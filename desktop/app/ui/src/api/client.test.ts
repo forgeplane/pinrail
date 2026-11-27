@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { ApiError, errorMessage, subscribe } from "./client";
+import { ApiError, errorMessage, request, setServerSource, subscribe } from "./client";
 import eventsSource from "../../../../core/src/events.rs?raw";
 
 /** Stands in for the browser's EventSource: records the listeners the client adds. */
@@ -147,5 +147,25 @@ describe("errorMessage", () => {
   test("is the fallback for anything else", () => {
     expect(errorMessage(new TypeError("Failed to fetch"))).toBe("Pinrail could not be reached.");
     expect(errorMessage(null, "The item was not saved.")).toBe("The item was not saved.");
+  });
+});
+
+describe("setServerSource", () => {
+  test("sends requests to the server and with the token that the page gives", async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return new Response("{}", { status: 200 });
+    });
+    setServerSource(async () => ({ url: "http://127.0.0.1:5000", token: "first" }));
+    await request("POST", "/api/v1/things", {});
+    // a new source replaces the server read before
+    setServerSource(async () => ({ url: "http://127.0.0.1:6000", token: "second" }));
+    await request("POST", "/api/v1/things", {});
+    expect(calls.map((c) => [c.url, (c.init.headers as Record<string, string>).authorization])).toEqual([
+      ["http://127.0.0.1:5000/api/v1/things", "Bearer first"],
+      ["http://127.0.0.1:6000/api/v1/things", "Bearer second"],
+    ]);
+    vi.unstubAllGlobals();
   });
 });
