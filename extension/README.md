@@ -19,6 +19,23 @@ has a fixed `key`.
 The extension looks for the app on port 4747. If the app uses another port,
 set it on the extension's options page.
 
+## Pick elements
+
+Press **Pick** in the side panel, or `Alt+Shift+P` on the page, to start
+picking. A highlight follows the pointer and shows the element's tag, its id
+or first class, and its size.
+
+- Click an element to pick it. The page does not receive the click.
+- Drag to pick a rectangular region.
+- Press Arrow Up to highlight the parent element, and Arrow Down to return
+  to the child.
+- Press Escape to end picking.
+
+The panel shows the selector of the last pick. The **Pick** button works on
+pages served from this computer (`localhost` and `127.0.0.1`). On any other
+page, start picking with the shortcut. You can change the shortcut at
+`chrome://extensions/shortcuts`.
+
 ## Test it
 
 ```sh

@@ -46,3 +46,8 @@ h1 {
 [data-state="error"] {
   color: var(--error);
 }
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
