@@ -9,7 +9,13 @@
   "side_panel": { "default_path": "panel.html" },
   "options_page": "options.html",
   "action": { "default_title": "Pinrail" },
-  "permissions": ["sidePanel", "storage"],
+  "permissions": ["sidePanel", "storage", "scripting", "activeTab"],
+  "commands": {
+    "pick": {
+      "suggested_key": { "default": "Alt+Shift+P" },
+      "description": "Pick an element on the page"
+    }
+  },
   "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
   "incognito": "not_allowed"
 }

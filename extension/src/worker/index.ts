@@ -1,21 +1,37 @@
 // The service worker: it talks to the Pinrail app for the extension's
-// pages, and opens the side panel from the toolbar button.
+// pages, opens the side panel from the toolbar button, and starts the
+// picker on a tab.
 
 import { probe, savedPort } from "../shared/app";
-import type { Request } from "../shared/messages";
+import type { PickerEvent, Request } from "../shared/messages";
+import { onPickerEvent, startPicking, startPickingOnActiveTab, stopPickingOnActiveTab } from "./picking";
 
 chrome.runtime.onInstalled.addListener(() => {
   void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
 });
 
-chrome.runtime.onMessage.addListener((request: Request, sender, reply) => {
-  // only the extension's own pages talk to the worker
+chrome.commands.onCommand.addListener((command, tab) => {
+  if (command === "pick" && tab?.id !== undefined) void startPicking(tab.id);
+});
+
+chrome.runtime.onMessage.addListener((message: Request | PickerEvent, sender, reply) => {
+  // only the extension's own pages and its picker talk to the worker
   if (sender.id !== chrome.runtime.id) return false;
-  if (request.type === "probe") {
-    void savedPort()
-      .then((port) => probe(port))
-      .then(reply);
-    return true;
+  switch (message.type) {
+    case "probe":
+      void savedPort()
+        .then((port) => probe(port))
+        .then(reply);
+      return true;
+    case "start-picking":
+      void startPickingOnActiveTab().then(reply);
+      return true;
+    case "stop-picking":
+      void stopPickingOnActiveTab();
+      return false;
+    case "picked":
+    case "picking-ended":
+      onPickerEvent(message, sender);
+      return false;
   }
-  return false;
 });
