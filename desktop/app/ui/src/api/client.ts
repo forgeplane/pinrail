@@ -1,5 +1,7 @@
-// The typed client for /api/v1. Inside the app the shell asks Tauri for the
-// server's URL and the person token. In a browser (development, tests) it uses
+// The typed client for /api/v1. A page other than the app's window, such as
+// the browser extension's side panel, gives the server and its token with
+// setServerSource. Inside the app the shell asks Tauri for the server's URL
+// and the person token. In a browser (development, tests) it uses
 // the server set as window.__PINRAIL_SERVER__ before the page loads, which the
 // end-to-end tests set for the core of each worker, else VITE_PINRAIL_URL or
 // the default port, and VITE_PINRAIL_TOKEN.
@@ -73,13 +75,23 @@ export function errorMessage(error: unknown, fallback = "Pinrail could not be re
   return error.violations[0]?.message ?? error.message;
 }
 
-type Server = { url: string; token: string };
+export type Server = { url: string; token: string };
 let server: Promise<Server> | undefined;
+let source: (() => Promise<Server>) | undefined;
+
+/** Takes the server and the token from `read` from now on, in place of
+ *  the app's. A page calls it before its first request, and again when
+ *  the server or the token changes. */
+export function setServerSource(read: () => Promise<Server>) {
+  source = read;
+  server = undefined;
+}
 
 export const inTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 function serverInfo(): Promise<Server> {
   server ??= (async () => {
+    if (source) return source();
     if (inTauri()) {
       const { invoke } = await import("@tauri-apps/api/core");
       return invoke<Server>("server_url");

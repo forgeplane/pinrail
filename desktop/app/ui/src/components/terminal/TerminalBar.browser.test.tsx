@@ -3,7 +3,7 @@
 import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup, render } from "../../testing/render";
-import { TerminalBar } from "./TerminalPane";
+import { TerminalBar } from "./HostedTerminal";
 import type { TerminalState } from "./terminalPool";
 
 afterEach(() => cleanup());
@@ -29,8 +29,8 @@ test.each([
   expect(status.element().querySelector(".terminal-dot")?.classList.contains(tone)).toBe(true);
 });
 
-test("keeps the size, and shows the key to the summary as a key cap", async () => {
-  await render(<TerminalBar state={state({})} failed={null} />);
+test("keeps the size, and shows the page's keys as key caps", async () => {
+  await render(<TerminalBar state={state({})} failed={null} hints={[{ keys: ["Ctrl", "`"], label: "Summary" }]} />);
   await expect.element(page.getByText("97 × 36")).toBeVisible();
   await expect.element(page.getByText("Ctrl+`", { exact: true })).toHaveClass("key-cap");
 });
