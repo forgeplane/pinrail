@@ -30,9 +30,9 @@ test("the side panel says when the app does not answer", async ({ context, exten
   await expect(panel.locator("#status")).toHaveText("Pinrail is not running on port 9.");
 });
 
-// The core's CORS allows only the app's own window. A JSON POST needs a
-// preflight, so it reaches the core only if Chrome exempts the extension's
-// requests to its host permissions from CORS.
+// The core's CORS allows only the app's window and paired extensions. A
+// JSON POST needs a preflight, so it reaches the core only if Chrome
+// exempts the extension's requests to its host permissions from CORS.
 test("the service worker's JSON requests to the app are not held to CORS", async ({ worker }) => {
   const { url } = loadState();
   const answer = await worker.evaluate(async (url) => {
@@ -44,7 +44,8 @@ test("the service worker's JSON requests to the app are not held to CORS", async
     return { status: response.status, body: await response.json(), origin: location.origin };
   }, url);
   expect(answer.origin).toMatch(/^chrome-extension:\/\//);
-  // the core's own refusal of an empty review, so the request reached it
-  expect(answer.status).toBe(422);
-  expect(answer.body.error).toBeTruthy();
+  // the core's own refusal of an extension that is not paired, so the
+  // request reached it
+  expect(answer.status).toBe(403);
+  expect(answer.body.error).toBe("unpaired_extension");
 });
