@@ -37,6 +37,7 @@ pub struct Pinrail {
     projects: Projects,
     items: Items,
     notifications: crate::notifications::Notifications,
+    browser: crate::browser::Browser,
     attachments: Attachments,
     session_files: crate::session_files::SessionFiles,
     bundles: Bundles,
@@ -77,6 +78,11 @@ impl Pinrail {
     /// and done state.
     pub fn notifications(&self) -> &crate::notifications::Notifications {
         &self.notifications
+    }
+
+    /// Browser extensions: pairing, and the paired extensions' tokens.
+    pub fn browser(&self) -> &crate::browser::Browser {
+        &self.browser
     }
 
     /// The plugin bundles the app holds, by hash.
@@ -213,6 +219,7 @@ impl Pinrail {
         if let Err(error) = notifications.reconcile() {
             tracing::warn!("the notifications could not be reconciled: {error}");
         }
+        let browser = crate::browser::Browser::new(db.clone());
         let themes = Themes::open(&config.themes_dir(), db.clone(), events.bus())?;
         let plugins = PluginService::new(
             db.clone(),
@@ -270,6 +277,7 @@ impl Pinrail {
             projects,
             items,
             notifications,
+            browser,
             attachments,
             session_files,
             bundles,

@@ -186,7 +186,7 @@ impl Config {
 }
 
 /// 32 random bytes, in hex.
-fn new_token() -> String {
+pub(crate) fn new_token() -> String {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).expect("the operating system's random numbers");
     bytes.iter().map(|b| format!("{b:02x}")).collect()

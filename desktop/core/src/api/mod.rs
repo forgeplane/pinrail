@@ -2,6 +2,7 @@
 //! SDK under `/sdk/v1`, all bound to loopback.
 
 mod attachments;
+mod browser;
 mod error;
 mod files;
 mod guard;
@@ -90,6 +91,7 @@ fn router_with(state: ApiState) -> Router {
         .merge(items::routes())
         .merge(notifications::routes())
         .merge(attachments::routes())
+        .merge(browser::routes())
         .merge(session_files::routes())
         .merge(plugins::routes())
         .merge(sse::routes())
@@ -246,6 +248,7 @@ pub async fn serve(
                 // the files of sessions deleted some other way than by the person
                 sweep_step("session files", || app.session_files().sweep());
                 sweep_step("events", || app.events().sweep(chrono::Utc::now()));
+                app.browser().sweep(chrono::Utc::now());
                 // what no hook reports: an agent gone, an interrupt
                 if let Some(home) = crate::config::home_dir() {
                     sweep_step("presence", || {
