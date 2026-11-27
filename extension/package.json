@@ -1,0 +1,18 @@
+{
+  "name": "pinrail-extension",
+  "private": true,
+  "version": "0.1.0",
+  "description": "The Pinrail browser extension",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "test": "tsc --noEmit && vitest run"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.1.0",
+    "typescript": "^5",
+    "vite": "^7",
+    "vitest": "^5.0.2"
+  }
+}

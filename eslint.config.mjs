@@ -44,6 +44,11 @@ export default tseslint.config(
     // a plain view's types come from a triple-slash reference to the SDK's
     rules: { "@typescript-eslint/triple-slash-reference": "off" },
   },
+  // the browser extension, and the tests that run code in its service worker
+  {
+    files: ["extension/src/**", "e2e/extension/**"],
+    languageOptions: { globals: { ...globals.browser, ...globals.webextensions } },
+  },
   // code that runs in Node: scripts, tests, the SDK's tools, build configs
   {
     files: ["**/*.cjs", "**/*.mjs", "**/tests/**", "**/test/**", "e2e/**", "**/*.config.*"],
