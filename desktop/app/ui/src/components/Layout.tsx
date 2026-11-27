@@ -54,6 +54,7 @@ import { Tooltip } from "./Tooltip";
 import { SetupDialog } from "./welcome/SetupDialog";
 import { WhatsNewDialog } from "./WhatsNewDialog";
 import { QuitAsk } from "./QuitDialog";
+import { BrowserPairingAsk } from "./BrowserPairingAsk";
 import { useLatest } from "../lib/useLatest";
 
 // On macOS the window has no title bar of its own: the traffic lights sit
@@ -437,6 +438,7 @@ export function Layout({ children }: { children: ReactNode }) {
         }
       />
       <QuitAsk />
+      <BrowserPairingAsk />
       {help ? <ShortcutsDialog plugin={topbar?.plugin} onClose={() => setHelp(false)} /> : null}
       {whatsNew ? <WhatsNewDialog releases={whatsNew} onAction={openFromWhatsNew} onClose={closeWhatsNew} /> : null}
       {feedback ? (

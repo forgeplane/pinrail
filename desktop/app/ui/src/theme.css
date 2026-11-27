@@ -2564,6 +2564,57 @@ body.is-resizing iframe {
 .discard-what {
   font-weight: 500;
 }
+/* pairing a browser extension: the code to compare, what it may do */
+.pairing-dialog {
+  width: min(460px, calc(100vw - 32px));
+}
+.pairing-dialog p {
+  margin: 0;
+  font-size: var(--text-base);
+  line-height: 1.45;
+}
+.pairing-dialog .pairing-code {
+  font-family: var(--mono);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-align: center;
+  padding: 10px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--accent-bg);
+}
+.pairing-scopes {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+  font-size: var(--text-base);
+}
+.pairing-optional {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 6px;
+  font-size: var(--text-base);
+}
+.pairing-optional legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+.pairing-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pairing-error {
+  color: var(--danger);
+}
+.browser-scopes {
+  margin: 0;
+  padding-left: 18px;
+}
 .app-dialog.quit-dialog {
   width: min(540px, calc(100vw - 32px));
 }

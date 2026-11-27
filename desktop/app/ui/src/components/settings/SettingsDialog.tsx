@@ -7,6 +7,7 @@ import {
   Bot,
   Database,
   FolderOpen,
+  Globe,
   Info,
   Keyboard,
   ListChecks,
@@ -30,6 +31,7 @@ import { Tooltip } from "../Tooltip";
 import { Segmented, ShortcutRecorder, Toggle } from "./controls";
 import { SettingsGroup, SettingsPage, SettingsRow } from "./layout";
 import { AgentsSection } from "./AgentsSection";
+import { BrowserSection } from "./BrowserSection";
 import { NotificationsSection } from "./NotificationsSection";
 import { ThemeRows } from "./ThemeRows";
 import { CliRow } from "./CliRow";
@@ -48,6 +50,7 @@ export type SettingsSection =
   | "terminal"
   | "shortcuts"
   | "agents"
+  | "browser"
   | "plugins"
   | "data"
   | "privacy"
@@ -61,6 +64,7 @@ const SECTIONS: { key: SettingsSection; label: string; icon: ReactNode }[] = [
   { key: "terminal", label: "Terminal", icon: <SquareTerminal size={15} /> },
   { key: "shortcuts", label: "Shortcuts", icon: <Keyboard size={15} /> },
   { key: "agents", label: "Agents", icon: <Bot size={15} /> },
+  { key: "browser", label: "Browser", icon: <Globe size={15} /> },
   { key: "plugins", label: "Plugins", icon: <Blocks size={15} /> },
   { key: "data", label: "Data", icon: <Database size={15} /> },
   { key: "privacy", label: "Privacy", icon: <ShieldCheck size={15} /> },
@@ -501,6 +505,8 @@ export function SettingsDialog({
             <AgentsSection open={open && section === "agents"} />
           </SettingsPage>
         ) : null}
+
+        {section === "browser" ? <BrowserSection /> : null}
 
         {section === "plugins" ? (
           <PluginsSection

@@ -426,6 +426,35 @@ export type NoticeSubject =
   | { kind: "item"; id: string; key: string }
   | { kind: "session"; id: string; agent: string };
 
+/** A browser extension's request to be paired, as `browser_pairing`
+ *  notices give it. */
+export type BrowserPairing = {
+  id: string;
+  /** the extension's name, such as "Pinrail" */
+  name: string;
+  /** the browser and system it runs in, such as "Chrome on macOS" */
+  browser: string;
+  origin: string;
+  /** the scopes the extension asks for */
+  scopes: string[];
+  /** the code the extension shows, for the person to compare */
+  code: string;
+  expires_at: string;
+  state: "pending" | "approved" | "denied" | "expired";
+};
+
+/** A paired browser extension. */
+export type BrowserExtension = {
+  id: string;
+  name: string;
+  browser: string;
+  origin: string;
+  /** the scopes the person granted */
+  scopes: string[];
+  created_at: string;
+  last_used_at: string | null;
+};
+
 export type Notice = {
   event_id: number;
   kind: string;
@@ -437,6 +466,8 @@ export type Notice = {
   subject: NoticeSubject | null;
   review_id: string | null;
   review: Review | null;
+  /** for browser_pairing: the pairing and where it stands */
+  pairing?: BrowserPairing;
   /** for settings_changed: the settings that changed, as JSON pointers */
   keys?: string[];
   /** for session_status: the session and the status the agent reported;

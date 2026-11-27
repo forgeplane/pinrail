@@ -8,6 +8,7 @@
 
 import type { Attached } from "../lib/attach";
 import type {
+  BrowserExtension,
   CatalogEntry,
   Info,
   Inspection,
@@ -445,6 +446,15 @@ export const api = {
     request<{ removed: string; link: boolean; version: string }>("DELETE", `/api/v1/plugins/${seg(name)}`),
   themes: () => request<{ themes: ThemeEntry[] }>("GET", "/api/v1/themes"),
   createTheme: (id: string, from: string) => request<{ path: string }>("POST", "/api/v1/themes", { id, from }),
+  /** the paired browser extensions, newest first */
+  browserExtensions: () =>
+    request<{ extensions: BrowserExtension[] }>("GET", "/api/v1/browser/extensions", undefined, { asPerson: true }),
+  /** removes a paired browser extension: its token stops working */
+  removeBrowserExtension: (id: string) => request<void>("DELETE", `/api/v1/browser/extensions/${seg(id)}`),
+  /** pairs the extension that asked, with the scopes the person grants */
+  approvePairing: (id: string, scopes: string[]) =>
+    request<BrowserExtension>("POST", `/api/v1/browser/pairings/${seg(id)}/approve`, { scopes }),
+  denyPairing: (id: string) => request<void>("POST", `/api/v1/browser/pairings/${seg(id)}/deny`),
   settings: () => request<ServerSettings>("GET", "/api/v1/settings"),
   patchSettings: (patch: Record<string, unknown>) => request<ServerSettings>("PATCH", "/api/v1/settings", patch),
   telemetry: () => request<TelemetryStatus>("GET", "/api/v1/telemetry"),
