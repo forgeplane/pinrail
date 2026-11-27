@@ -379,3 +379,69 @@ fn a_move_and_a_decision_have_one_winner() {
         Some(b1.as_str())
     );
 }
+
+fn extension<'a>(
+    id: &'a str,
+    origin: &'a str,
+    token_digest: &'a str,
+) -> pinrail_core::db::NewBrowserExtension<'a> {
+    pinrail_core::db::NewBrowserExtension {
+        id,
+        name: "Pinrail",
+        browser: "Chrome",
+        origin,
+        token_digest,
+        scopes: &[],
+    }
+}
+
+#[test]
+fn a_revoked_browser_extension_is_not_listed_and_its_token_finds_nothing() {
+    let db = Db::in_memory().unwrap();
+    let now = Utc::now();
+    let scopes = ["sessions:read".to_string(), "sessions:message".to_string()];
+    let mut new = extension("bx_1", "chrome-extension://abc", "d1");
+    new.scopes = &scopes;
+    let added = db.add_browser_extension(&new, now).unwrap();
+    assert_eq!(added.scopes, scopes);
+    assert_eq!(added.last_used_at, None);
+    assert_eq!(
+        db.browser_extension_for_token("d1").unwrap().unwrap().id,
+        "bx_1"
+    );
+
+    db.touch_browser_extension("bx_1", now).unwrap();
+    let listed = db.browser_extensions().unwrap();
+    assert_eq!(listed.len(), 1);
+    assert!(listed[0].last_used_at.is_some());
+
+    assert!(db.revoke_browser_extension("bx_1", now).unwrap());
+    assert!(db.browser_extensions().unwrap().is_empty());
+    assert!(db.browser_extension_for_token("d1").unwrap().is_none());
+    // there is nothing left to revoke
+    assert!(!db.revoke_browser_extension("bx_1", now).unwrap());
+}
+
+#[test]
+fn pairing_again_from_an_origin_revokes_its_earlier_extension() {
+    let db = Db::in_memory().unwrap();
+    let now = Utc::now();
+    let (chrome, firefox) = ("chrome-extension://abc", "moz-extension://def");
+    db.add_browser_extension(&extension("bx_1", chrome, "d1"), now)
+        .unwrap();
+    db.add_browser_extension(&extension("bx_2", firefox, "d2"), now)
+        .unwrap();
+    db.add_browser_extension(&extension("bx_3", chrome, "d3"), now)
+        .unwrap();
+
+    let mut ids: Vec<String> = db
+        .browser_extensions()
+        .unwrap()
+        .into_iter()
+        .map(|e| e.id)
+        .collect();
+    ids.sort();
+    assert_eq!(ids, ["bx_2", "bx_3"]);
+    assert!(db.browser_extension_for_token("d1").unwrap().is_none());
+    assert!(db.browser_extension_for_token("d3").unwrap().is_some());
+}
