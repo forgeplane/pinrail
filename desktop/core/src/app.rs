@@ -219,7 +219,7 @@ impl Pinrail {
         if let Err(error) = notifications.reconcile() {
             tracing::warn!("the notifications could not be reconciled: {error}");
         }
-        let browser = crate::browser::Browser::new(db.clone());
+        let browser = crate::browser::Browser::new(db.clone(), events.bus());
         let themes = Themes::open(&config.themes_dir(), db.clone(), events.bus())?;
         let plugins = PluginService::new(
             db.clone(),

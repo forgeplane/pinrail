@@ -9,6 +9,7 @@ use axum::http::{Request, StatusCode};
 use chrono::Utc;
 use common::{App, app};
 use http_body_util::BodyExt;
+use pinrail_core::events::Notice;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -704,4 +705,94 @@ async fn cross_origin_requests_are_answered_for_paired_extensions() {
     let path = format!("/api/v1/browser/extensions/{id}");
     common::call(&app, "DELETE", &path, None).await;
     assert_eq!(preflight(&app, CHROME, &messages).await, None);
+}
+
+/// The browser notices published since the last look: each one's kind,
+/// and the state of the pairing it is about.
+fn heard(notices: &mut tokio::sync::broadcast::Receiver<Notice>) -> Vec<(String, Value)> {
+    let mut heard = Vec::new();
+    while let Ok(notice) = notices.try_recv() {
+        if notice.kind.starts_with("browser_") {
+            let state = notice.pairing.map_or(Value::Null, |p| p["state"].clone());
+            heard.push((notice.kind, state));
+        }
+    }
+    heard
+}
+
+fn pairing_notice(state: &str) -> (String, Value) {
+    ("browser_pairing".to_string(), json!(state))
+}
+
+fn extensions_notice() -> (String, Value) {
+    ("browser_extensions_changed".to_string(), Value::Null)
+}
+
+#[tokio::test]
+async fn the_app_hears_of_each_pairing_and_how_it_ends() {
+    let app = app();
+    let mut notices = app.state.events().subscribe();
+
+    // the notice carries what the app shows the person
+    let pairing = request_pairing(&app, CHROME, &["sessions:read"]).await;
+    let notice = notices.try_recv().unwrap();
+    assert_eq!(notice.kind, "browser_pairing");
+    assert_eq!(notice.pairing, Some(pairing.clone()));
+    assert_eq!(pairing["state"], "pending");
+    assert!(pairing.get("secret_digest").is_none());
+
+    let id = pairing["id"].as_str().unwrap();
+    approve(&app, id, &["sessions:read"]).await;
+    assert_eq!(
+        heard(&mut notices),
+        [pairing_notice("approved"), extensions_notice()]
+    );
+
+    let pairing = request_pairing(&app, FIREFOX, &["sessions:read"]).await;
+    deny(&app, pairing["id"].as_str().unwrap()).await;
+    assert_eq!(
+        heard(&mut notices),
+        [pairing_notice("pending"), pairing_notice("denied")]
+    );
+
+    // an answered pairing that expires uncollected is not news
+    request_pairing(&app, FIREFOX, &["sessions:read"]).await;
+    app.state
+        .browser()
+        .sweep(Utc::now() + chrono::Duration::seconds(121));
+    assert_eq!(
+        heard(&mut notices),
+        [pairing_notice("pending"), pairing_notice("expired")]
+    );
+
+    // a client that was away reads the same notices
+    let replayed: Vec<Value> = app
+        .state
+        .events()
+        .after(0, 1000)
+        .unwrap()
+        .into_iter()
+        .filter(|notice| notice.kind == "browser_pairing")
+        .map(|notice| notice.pairing.unwrap()["state"].clone())
+        .collect();
+    assert_eq!(
+        replayed,
+        [
+            "pending", "approved", "pending", "denied", "pending", "expired"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn the_app_hears_when_an_extension_is_removed() {
+    let app = app();
+    let (_, id) = pair(&app, CHROME, &["sessions:read"]).await;
+    let mut notices = app.state.events().subscribe();
+
+    let path = format!("/api/v1/browser/extensions/{id}");
+    common::call(&app, "DELETE", &path, None).await;
+    assert_eq!(heard(&mut notices), [extensions_notice()]);
+    // removing it again changes nothing
+    common::call(&app, "DELETE", &path, None).await;
+    assert_eq!(heard(&mut notices), []);
 }

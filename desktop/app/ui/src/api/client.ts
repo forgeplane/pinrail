@@ -609,6 +609,8 @@ export function subscribe(handlers: {
       "item_deleted",
       "history_swept",
       "notification_changed",
+      "browser_pairing",
+      "browser_extensions_changed",
       // the stored notices no longer reach back to the last one seen
       "resync",
     ]) {

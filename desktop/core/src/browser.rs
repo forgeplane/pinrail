@@ -9,6 +9,10 @@
 //!
 //! A pairing that waits is kept in memory only. A paired extension is a
 //! row in the database, with the SHA-256 digest of its token.
+//!
+//! The app hears of each pairing, and of how it ends, as a
+//! `browser_pairing` notice, and of a change to the paired extensions as
+//! `browser_extensions_changed`.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
@@ -20,6 +24,7 @@ use tokio::sync::Notify;
 
 use crate::db::{BrowserExtension, Db, NewBrowserExtension};
 use crate::error::{Error, Violation};
+use crate::events::{self, Bus, Notice};
 use crate::reviews::iso;
 use crate::runtime::digest;
 
@@ -152,6 +157,15 @@ struct Pairing {
 
 impl Pairing {
     fn to_json(&self) -> Value {
+        self.json_as(match self.outcome {
+            Outcome::Pending => "pending",
+            Outcome::Approved { .. } => "approved",
+            Outcome::Denied => "denied",
+        })
+    }
+
+    /// The pairing in this state.
+    fn json_as(&self, state: &str) -> Value {
         json!({
             "id": self.id,
             "name": self.name,
@@ -160,11 +174,7 @@ impl Pairing {
             "scopes": self.scopes,
             "code": self.code,
             "expires_at": iso(self.expires_at),
-            "state": match self.outcome {
-                Outcome::Pending => "pending",
-                Outcome::Approved { .. } => "approved",
-                Outcome::Denied => "denied",
-            },
+            "state": state,
         })
     }
 }
@@ -173,6 +183,7 @@ impl Pairing {
 #[derive(Debug)]
 pub struct Browser {
     db: Arc<Db>,
+    bus: Bus,
     pairings: Mutex<Vec<Pairing>>,
     /// The origins of the paired extensions, which every request is
     /// checked against: read from the database when it changes.
@@ -182,9 +193,10 @@ pub struct Browser {
 }
 
 impl Browser {
-    pub(crate) fn new(db: Arc<Db>) -> Self {
+    pub(crate) fn new(db: Arc<Db>, bus: Bus) -> Self {
         let browser = Browser {
             db,
+            bus,
             pairings: Mutex::default(),
             origins: RwLock::default(),
             ended: Notify::new(),
@@ -234,8 +246,7 @@ impl Browser {
             return Err(Error::Invalid(violations).into());
         }
 
-        let mut pairings = self.pairings();
-        pairings.retain(|p| p.expires_at > now);
+        let mut pairings = self.pairings(now);
         let waiting = pairings
             .iter()
             .filter(|p| matches!(p.outcome, Outcome::Pending))
@@ -256,6 +267,8 @@ impl Browser {
         };
         let json = pairing.to_json();
         pairings.push(pairing);
+        drop(pairings);
+        self.announce(events::BROWSER_PAIRING, &json);
         Ok(json)
     }
 
@@ -263,8 +276,8 @@ impl Browser {
     /// the extension asked for. Records the extension and answers it. Its
     /// token waits for the extension to collect it.
     pub fn approve(&self, id: &str, body: &Value, now: DateTime<Utc>) -> Result<Value, Error> {
-        let mut pairings = self.pairings();
-        let pairing = pending(&mut pairings, id, now)?;
+        let mut pairings = self.pairings(now);
+        let pairing = pending(&mut pairings, id)?;
         let granted = scopes(body.get("scopes")).map_err(|v| Error::Invalid(vec![v]))?;
         if let Some(extra) = granted.iter().find(|s| !pairing.scopes.contains(s)) {
             return Err(Error::invalid(
@@ -286,18 +299,24 @@ impl Browser {
         )?;
         let json = extension.to_json();
         pairing.outcome = Outcome::Approved { token, extension };
+        let approved = pairing.to_json();
         drop(pairings);
         self.read_origins()?;
         self.ended.notify_waiters();
+        self.announce(events::BROWSER_PAIRING, &approved);
+        self.announce(events::BROWSER_EXTENSIONS_CHANGED, &json!({}));
         Ok(json)
     }
 
     /// Denies a pairing.
     pub fn deny(&self, id: &str, now: DateTime<Utc>) -> Result<(), Error> {
-        let mut pairings = self.pairings();
-        pending(&mut pairings, id, now)?.outcome = Outcome::Denied;
+        let mut pairings = self.pairings(now);
+        let pairing = pending(&mut pairings, id)?;
+        pairing.outcome = Outcome::Denied;
+        let denied = pairing.to_json();
         drop(pairings);
         self.ended.notify_waiters();
+        self.announce(events::BROWSER_PAIRING, &denied);
         Ok(())
     }
 
@@ -339,8 +358,7 @@ impl Browser {
         secret: &str,
         now: DateTime<Utc>,
     ) -> Result<Result<Paired, DateTime<Utc>>, PairingError> {
-        let mut pairings = self.pairings();
-        pairings.retain(|p| p.expires_at > now);
+        let mut pairings = self.pairings(now);
         let Some(at) = pairings.iter().position(|p| p.id == id) else {
             return Err(not_found(id).into());
         };
@@ -361,14 +379,7 @@ impl Browser {
 
     /// Forgets the pairings that expired, as of `now`.
     pub fn sweep(&self, now: DateTime<Utc>) {
-        let mut pairings = self.pairings();
-        let before = pairings.len();
-        pairings.retain(|p| p.expires_at > now);
-        let expired = pairings.len() < before;
-        drop(pairings);
-        if expired {
-            self.ended.notify_waiters();
-        }
+        drop(self.pairings(now));
     }
 
     /// The paired extensions, newest first.
@@ -382,7 +393,9 @@ impl Browser {
         if !self.db.revoke_browser_extension(id, now)? {
             return Err(Error::NotFound(format!("browser extension {id}")));
         }
-        self.read_origins()
+        self.read_origins()?;
+        self.announce(events::BROWSER_EXTENSIONS_CHANGED, &json!({}));
+        Ok(())
     }
 
     /// The extension a browser token belongs to, unless it is revoked or
@@ -429,8 +442,33 @@ impl Browser {
         Ok(())
     }
 
-    fn pairings(&self) -> MutexGuard<'_, Vec<Pairing>> {
-        self.pairings.lock().unwrap_or_else(PoisonError::into_inner)
+    /// The pairings, without those that expired as of `now`: the
+    /// extensions that wait for one of them are woken, and the app hears of
+    /// each that the person had not answered.
+    fn pairings(&self, now: DateTime<Utc>) -> MutexGuard<'_, Vec<Pairing>> {
+        let mut pairings = self.pairings.lock().unwrap_or_else(PoisonError::into_inner);
+        let before = pairings.len();
+        pairings.retain(|pairing| {
+            if pairing.expires_at > now {
+                return true;
+            }
+            if matches!(pairing.outcome, Outcome::Pending) {
+                self.announce(events::BROWSER_PAIRING, &pairing.json_as("expired"));
+            }
+            false
+        });
+        if pairings.len() < before {
+            self.ended.notify_waiters();
+        }
+        pairings
+    }
+
+    /// Records an event and publishes its notice.
+    fn announce(&self, kind: &str, attrs: &Value) {
+        match self.db.append_event(None, kind, None, attrs) {
+            Ok(event_id) => self.bus.publish(Notice::new(event_id, kind, attrs)),
+            Err(error) => tracing::warn!("a {kind} event was not recorded: {error}"),
+        }
     }
 }
 
@@ -439,12 +477,7 @@ fn not_found(id: &str) -> Error {
 }
 
 /// The pairing of this id while it waits for the person.
-fn pending<'a>(
-    pairings: &'a mut Vec<Pairing>,
-    id: &str,
-    now: DateTime<Utc>,
-) -> Result<&'a mut Pairing, Error> {
-    pairings.retain(|p| p.expires_at > now);
+fn pending<'a>(pairings: &'a mut [Pairing], id: &str) -> Result<&'a mut Pairing, Error> {
     let pairing = pairings
         .iter_mut()
         .find(|p| p.id == id)
