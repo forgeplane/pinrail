@@ -8,6 +8,7 @@
 //! installed plugins, and the blobs uploaded beside reviews.
 
 mod blobs;
+mod browser;
 mod bundles;
 mod events;
 mod item_work;
@@ -26,6 +27,7 @@ mod schema;
 mod search;
 mod sessions;
 
+pub use browser::{BrowserExtension, NewBrowserExtension};
 pub use bundles::BundleRecord;
 pub use events::{Event, EventActor, EventSubject, NewEvent, recording};
 pub use item_work::{Claim, Comment, Edited, Entry, ItemChange, ItemReview, ItemSession, Place};
