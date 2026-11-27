@@ -13,8 +13,9 @@
     "types": ["vite/client"],
     "paths": {
       "pinrail-sdk/host": ["../../sdk/host/host.d.ts"],
-      "pinrail-sdk/types": ["../../sdk/types.d.ts"]
+      "pinrail-sdk/types": ["../../sdk/types.d.ts"],
+      "@pinrail/client": ["../../packages/client/src/index.ts"]
     }
   },
-  "include": ["ui/src", "ui/bench"]
+  "include": ["ui/src", "ui/bench", "../../packages/client/src"]
 }

@@ -6,7 +6,9 @@ import { useCallback, useRef, useState, type ClipboardEvent, type DragEvent, typ
 import { api, errorMessage } from "../api/client";
 
 /** A file the Markdown links to, as the core takes it beside the text. */
-export type Attached = { sha256: string; size: number; media_type: string };
+import type { Attached } from "../api/types";
+
+export type { Attached };
 
 /** A name the core takes and a Markdown link can hold: no folders, no
  *  spaces or brackets, not hidden, at most 120 characters; and, as the core

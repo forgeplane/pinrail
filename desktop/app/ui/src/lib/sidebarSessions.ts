@@ -3,17 +3,32 @@
 // sessions, the waiting reviews, the choices and the time, so the component
 // only draws what they return.
 
-import type { Attention, Review, Session } from "../api/types";
+import type {
+  Attention,
+  ListedState,
+  Review,
+  Session,
+  SidebarDetail,
+  SidebarGrouping,
+  SidebarOrdering,
+  SidebarSessionChoices,
+} from "../api/types";
 import { age } from "./format";
 
-export type Grouping = "project" | "repository" | "status" | "updated" | "none";
-export type Ordering = "status" | "updated";
+export type Grouping = SidebarGrouping;
+export type Ordering = SidebarOrdering;
 /** What a session's mark shows: the attention it asks of the person. */
 export type State = Attention;
 /** The states the Status grouping and filter list; an unknown session is
  *  listed as idle. */
-export const LISTED_STATES = ["needs_you", "finished", "working", "idle", "stopped"] as const;
-export type ListedState = (typeof LISTED_STATES)[number];
+export const LISTED_STATES = [
+  "needs_you",
+  "finished",
+  "working",
+  "idle",
+  "stopped",
+] as const satisfies readonly ListedState[];
+export type { ListedState };
 /** The name of each state, as the marks, groups and filters show it. */
 export const STATE_LABEL: Record<State, string> = {
   needs_you: "Needs you",
@@ -26,26 +41,11 @@ export const STATE_LABEL: Record<State, string> = {
 /** The state a session is listed under. */
 export const listedAs = (state: State): ListedState => (state === "unknown" ? "idle" : state);
 /** The details a session's second line can show. */
-export type Detail = "activity" | "status" | "repo" | "branch" | "agent";
+export type Detail = SidebarDetail;
 /** The details in the order the line shows them, whatever order they were chosen in. */
 export const DETAILS: Detail[] = ["activity", "status", "repo", "branch", "agent"];
 
-export type Choices = {
-  grouping: Grouping;
-  ordering: Ordering;
-  show_details: boolean;
-  details: Detail[];
-  show_reviews: boolean;
-  /** agents to list; none lists every agent */
-  agents: string[];
-  /** repositories to list, with "-" for none, and projects as
-   *  "project:<id>"; none lists every one */
-  repos: string[];
-  /** states to list; none lists every state */
-  states: ListedState[];
-  /** list the archived sessions too */
-  archived: boolean;
-};
+export type Choices = SidebarSessionChoices;
 
 export const DEFAULT_CHOICES: Choices = {
   grouping: "repository",

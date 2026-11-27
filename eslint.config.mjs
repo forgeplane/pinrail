@@ -24,6 +24,7 @@ export default tseslint.config(
   {
     files: [
       "desktop/app/ui/**",
+      "packages/*/src/**",
       "plugins/*/view/**",
       "plugins/*/src/**",
       "sdk/src/**",

@@ -25,6 +25,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "pinrail-sdk/host": path.resolve(__dirname, "..", "..", "sdk", "host", "host.js"),
+      "@pinrail/client": path.resolve(__dirname, "..", "..", "packages", "client", "src", "index.ts"),
     },
   },
   test: {
