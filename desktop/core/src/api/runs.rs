@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use super::ApiState;
 use super::error::ApiError;
-use super::guard::{Person, refuse};
+use super::guard::{Authorized, Person, SessionsRead, refuse};
 use crate::Pinrail;
 use crate::db::{Claim, ItemChange, RunFilters, RunRow};
 use crate::error::Error;
@@ -411,11 +411,12 @@ async fn show(
 }
 
 /// The last `lines` lines (20 by default, at most 500) a run's terminal
-/// showed, such as those of an agent that exited as it started. Only the
-/// person reads a terminal.
+/// showed, such as those of an agent that exited as it started. The person
+/// reads a terminal, or a paired browser extension that was granted
+/// `sessions:read`.
 async fn output(
     State(state): State<Arc<Pinrail>>,
-    _person: Person,
+    _allowed: Authorized<SessionsRead>,
     Path(id): Path<String>,
     Query(query): Query<std::collections::HashMap<String, String>>,
 ) -> Response {
@@ -431,11 +432,11 @@ async fn output(
 }
 
 /// A run's screen as a paint any emulator reads, with its columns and
-/// rows: for an ended run, the screen it ended with. Only the person reads
-/// a terminal.
+/// rows: for an ended run, the screen it ended with. The person reads a
+/// terminal, or a paired browser extension that was granted `sessions:read`.
 async fn screen(
     State(state): State<Arc<Pinrail>>,
-    _person: Person,
+    _allowed: Authorized<SessionsRead>,
     Path(id): Path<String>,
 ) -> Response {
     match state.runtime().screen(&id).await {

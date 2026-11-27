@@ -114,8 +114,12 @@ fn router_with(state: ApiState) -> Router {
             state.clone(),
             guard::window_writes,
         ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            guard::extension_origins,
+        ))
         .layer(axum::middleware::from_fn(guard::json_writes))
-        .layer(cors())
+        .layer(cors(state.app.clone()))
         // outermost: a request from a page that rebound its name to loopback
         // is refused before anything else looks at it
         .layer(axum::middleware::from_fn(guard::loopback_host))
@@ -352,13 +356,22 @@ pub(crate) fn shell_origins() -> Vec<String> {
     origins
 }
 
-fn cors() -> CorsLayer {
-    let origins = shell_origins()
-        .into_iter()
-        .map(|origin| origin.parse().unwrap())
-        .collect::<Vec<_>>();
+/// Cross-origin requests are answered for the shell's origins and for the
+/// origins of the paired browser extensions, which change while the server
+/// runs. Any extension may also use the routes it is paired through.
+fn cors(app: Arc<Pinrail>) -> CorsLayer {
+    let shell = shell_origins();
+    let allowed = move |origin: &HeaderValue, request: &axum::http::request::Parts| {
+        let Ok(origin) = origin.to_str() else {
+            return false;
+        };
+        shell.iter().any(|s| s == origin)
+            || app.browser().is_paired(origin)
+            || (crate::browser::is_extension_origin(origin)
+                && browser::is_pairing_route(request.uri.path()))
+    };
     CorsLayer::new()
-        .allow_origin(AllowOrigin::list(origins))
+        .allow_origin(AllowOrigin::predicate(allowed))
         .allow_methods([
             axum::http::Method::GET,
             axum::http::Method::POST,

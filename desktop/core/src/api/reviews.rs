@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 
 use super::ApiState;
 use super::error::ApiError;
+use super::guard::{Authorized, SessionsMessage};
 use super::parse_body;
 use crate::Pinrail;
 use crate::db::{
@@ -1111,7 +1112,7 @@ fn parse_report(body: &Value) -> Result<Report, Error> {
 /// until the agent next reports a status. Answers 201 with the message and
 /// its `route`.
 async fn send_message(
-    _person: super::guard::Person,
+    _allowed: Authorized<SessionsMessage>,
     State(state): State<Arc<Pinrail>>,
     Path((agent, id)): Path<(String, String)>,
     Json(body): Json<Value>,
@@ -1138,7 +1139,7 @@ pub(super) fn deliver_later(state: &Arc<Pinrail>, agent: &str, id: &str) {
 /// again, as the person asks. Answers 202; the message's state follows as
 /// events.
 async fn type_message(
-    _person: super::guard::Person,
+    _allowed: Authorized<SessionsMessage>,
     State(state): State<Arc<Pinrail>>,
     Path((agent, id, message)): Path<(String, String, i64)>,
 ) -> Result<StatusCode, ApiError> {
@@ -1187,7 +1188,7 @@ async fn acknowledge_messages(
 /// Deletes a message the agent has not received yet. Answers 204, or 409
 /// once the agent has received it.
 async fn delete_message(
-    _person: super::guard::Person,
+    _allowed: Authorized<SessionsMessage>,
     State(state): State<Arc<Pinrail>>,
     Path((agent, id, message)): Path<(String, String, i64)>,
 ) -> Result<StatusCode, ApiError> {

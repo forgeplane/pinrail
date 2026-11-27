@@ -27,6 +27,9 @@ use super::parse_body;
 use crate::Pinrail;
 use crate::browser::{PAIRING_SECONDS, Paired, PairingError, is_extension_origin};
 
+/// The route that starts a pairing.
+const PAIRINGS: &str = "/api/v1/browser/pairings";
+
 pub fn routes() -> Router<ApiState> {
     Router::new()
         .route("/api/v1/browser/pairings", post(request))
@@ -35,6 +38,17 @@ pub fn routes() -> Router<ApiState> {
         .route("/api/v1/browser/pairings/{id}/deny", post(deny))
         .route("/api/v1/browser/extensions", get(extensions))
         .route("/api/v1/browser/extensions/{id}", delete(remove))
+}
+
+/// Whether a request is one an extension makes to be paired: starting a
+/// pairing, or waiting for one.
+pub(super) fn is_pairing_route(path: &str) -> bool {
+    path == PAIRINGS
+        || path
+            .strip_prefix(PAIRINGS)
+            .and_then(|rest| rest.strip_prefix('/'))
+            .and_then(|rest| rest.strip_suffix("/wait"))
+            .is_some_and(|id| !id.is_empty() && !id.contains('/'))
 }
 
 impl IntoResponse for PairingError {

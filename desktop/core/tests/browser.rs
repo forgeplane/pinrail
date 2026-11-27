@@ -1,4 +1,5 @@
-//! Browser extensions: pairing one, the token it receives, and removing it.
+//! Browser extensions: pairing one, what its token allows, what the API
+//! refuses an extension, and removing one.
 
 mod common;
 
@@ -29,8 +30,10 @@ async fn send(
     let mut request = Request::builder()
         .method(method)
         .uri(path)
-        .header("host", "127.0.0.1:4747")
-        .header("content-type", "application/json");
+        .header("host", "127.0.0.1:4747");
+    if !headers.iter().any(|(name, _)| *name == "content-type") {
+        request = request.header("content-type", "application/json");
+    }
     for (name, value) in headers {
         request = request.header(*name, *value);
     }
@@ -407,4 +410,298 @@ async fn only_the_person_answers_pairings_and_manages_extensions() {
     // the pairing still waits
     let (status, _) = wait(&app.router, CHROME, id, SECRET, 0).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
+}
+
+/// A request from the extension at `origin` with this browser token.
+async fn send_as(
+    app: &App,
+    origin: &str,
+    token: Option<&str>,
+    method: &str,
+    path: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let bearer = token.map(|token| format!("Bearer {token}"));
+    let mut headers = vec![("origin", origin)];
+    if let Some(bearer) = &bearer {
+        headers.push(("authorization", bearer));
+    }
+    send(&app.router, method, path, &headers, body).await
+}
+
+/// A session, as the agent names it by its own id.
+const SESSION: &str = "/api/v1/sessions/claude-code/s-1";
+
+/// Starts the session, as its agent's first status does, and answers its
+/// path by Pinrail's id, as the person's routes name it.
+async fn start_session(app: &App) -> String {
+    let path = format!("{SESSION}/status");
+    let body = Some(json!({"text": "Working"}));
+    let (status, _) = send(&app.router, "POST", &path, &[], body).await;
+    assert_eq!(status, StatusCode::OK);
+    format!(
+        "/api/v1/sessions/claude-code/{}",
+        common::sid(app, "claude-code", "s-1")
+    )
+}
+
+/// A message for the agent.
+fn text() -> Option<Value> {
+    Some(json!({"text": "Use the blue button"}))
+}
+
+#[tokio::test]
+async fn an_unpaired_extension_reaches_only_the_pairing_routes() {
+    let app = app();
+    let person = app.state.config().person_token.clone();
+    for (method, path) in [
+        ("GET", "/api/v1/reviews"),
+        ("GET", "/api/v1/info"),
+        ("GET", "/api/v1/events"),
+        ("POST", "/api/v1/reviews"),
+        ("POST", "/api/v1/sessions/claude-code/s-1/status"),
+        ("GET", "/api/v1/browser/extensions"),
+        ("POST", "/api/v1/browser/pairings/bp_1/approve"),
+    ] {
+        for origin in [CHROME, FIREFOX] {
+            // even with the person token, which an extension never holds
+            let (status, refused) =
+                send_as(&app, origin, Some(&person), method, path, Some(json!({}))).await;
+            assert_eq!(
+                status,
+                StatusCode::FORBIDDEN,
+                "{method} {path} from {origin}"
+            );
+            assert_eq!(refused["error"], "unpaired_extension");
+        }
+    }
+    // a web page's origin is not an extension's: the other guards judge it
+    let page = [("origin", "https://chrome-extension.example")];
+    let (status, _) = send(&app.router, "GET", "/api/v1/info", &page, None).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let pairing = request_pairing(&app, CHROME, &["sessions:read"]).await;
+    let id = pairing["id"].as_str().unwrap();
+    let (status, _) = wait(&app.router, CHROME, id, SECRET, 0).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // once paired, it reads; the other extension still does not
+    approve(&app, id, &["sessions:read"]).await;
+    let (status, _) = send_as(&app, CHROME, None, "GET", "/api/v1/reviews", None).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = send_as(&app, FIREFOX, None, "GET", "/api/v1/reviews", None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn a_paired_extension_writes_only_with_its_browser_token() {
+    let app = app();
+    let (chrome, _) = pair(&app, CHROME, &["sessions:read"]).await;
+    let (firefox, _) = pair(&app, FIREFOX, &["sessions:read"]).await;
+    let person = app.state.config().person_token.clone();
+    // a write that a program makes without any token
+    let path = format!("{SESSION}/status");
+    let body = || Some(json!({"text": "Working"}));
+
+    for token in [None, Some("nope"), Some(&person), Some(&firefox)] {
+        let (status, refused) = send_as(&app, CHROME, token, "POST", &path, body()).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{token:?}");
+        assert_eq!(refused["error"], "browser_token");
+    }
+    let (status, _) = send_as(&app, CHROME, Some(&chrome), "POST", &path, body()).await;
+    assert_eq!(status, StatusCode::OK);
+
+    // reading needs no token, as from the app's window
+    let (status, _) = send_as(&app, CHROME, None, "GET", "/api/v1/sessions", None).await;
+    assert_eq!(status, StatusCode::OK);
+    // and it can always pair again, as after losing its token
+    request_pairing(&app, CHROME, &["sessions:read"]).await;
+}
+
+#[tokio::test]
+async fn a_browser_token_allows_only_the_scopes_granted() {
+    let app = app();
+    let session = start_session(&app).await;
+    let (reader, _) = pair(&app, CHROME, &["sessions:read"]).await;
+    let scopes = ["sessions:message", "sessions:files", "browser:link"];
+    let (writer, _) = pair(&app, FIREFOX, &scopes).await;
+    let messages = format!("{session}/messages");
+
+    let (status, refused) = send_as(&app, CHROME, Some(&reader), "POST", &messages, text()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(refused["error"], "scope");
+    let said = refused["message"].as_str().unwrap();
+    assert!(said.contains("sessions:message"), "{said}");
+
+    let (status, message) = send_as(&app, FIREFOX, Some(&writer), "POST", &messages, text()).await;
+    assert_eq!(status, StatusCode::CREATED, "{message}");
+    let message = format!("{messages}/{}", message["id"]);
+    // retyping is allowed, though Pinrail does not run this session
+    let retype = format!("{message}/type");
+    let (status, _) = send_as(&app, CHROME, Some(&reader), "POST", &retype, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = send_as(&app, FIREFOX, Some(&writer), "POST", &retype, None).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, _) = send_as(&app, CHROME, Some(&reader), "DELETE", &message, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = send_as(&app, FIREFOX, Some(&writer), "DELETE", &message, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // a session file
+    let file = format!("{session}/files/shot.png");
+    for (origin, token, expected) in [
+        (CHROME, &reader, StatusCode::FORBIDDEN),
+        (FIREFOX, &writer, StatusCode::CREATED),
+    ] {
+        let bearer = format!("Bearer {token}");
+        let headers = [
+            ("origin", origin),
+            ("authorization", bearer.as_str()),
+            ("content-type", "application/octet-stream"),
+        ];
+        let (status, _) = send(&app.router, "PUT", &file, &headers, Some(json!("png"))).await;
+        assert_eq!(status, expected, "{origin}");
+    }
+
+    // what only the person does stays the person's, whatever the scopes
+    for (method, path) in [
+        ("PATCH", "/api/v1/settings".to_string()),
+        ("PUT", format!("{session}/archive")),
+        ("GET", "/api/v1/browser/extensions".to_string()),
+    ] {
+        let body = Some(json!({}));
+        let (status, refused) = send_as(&app, FIREFOX, Some(&writer), method, &path, body).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{method} {path}");
+        assert_eq!(refused["error"], "person_token");
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn reading_a_runs_output_and_screen_needs_the_scope_to_read_sessions() {
+    let app = app();
+    let (reader, _) = pair(&app, CHROME, &["sessions:read"]).await;
+    let (writer, _) = pair(&app, FIREFOX, &["sessions:message"]).await;
+    for path in ["/api/v1/runs/run_1/output", "/api/v1/runs/run_1/screen"] {
+        let (status, _) = send_as(&app, CHROME, None, "GET", path, None).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{path}");
+        let (status, refused) = send_as(&app, FIREFOX, Some(&writer), "GET", path, None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
+        assert_eq!(refused["error"], "scope");
+        // allowed: there is no such run to read
+        let (status, _) = send_as(&app, CHROME, Some(&reader), "GET", path, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+        // the person reads it as before
+        let (status, _) = common::call(&app, "GET", path, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+    }
+}
+
+#[tokio::test]
+async fn a_removed_extensions_token_and_origin_are_refused() {
+    let app = app();
+    let session = start_session(&app).await;
+    let (token, id) = pair(&app, CHROME, &["sessions:message"]).await;
+    let messages = format!("{session}/messages");
+    let (status, _) = send_as(&app, CHROME, Some(&token), "POST", &messages, text()).await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let path = format!("/api/v1/browser/extensions/{id}");
+    common::call(&app, "DELETE", &path, None).await;
+
+    // from the extension, which is unpaired again
+    let (status, refused) = send_as(&app, CHROME, Some(&token), "POST", &messages, text()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(refused["error"], "unpaired_extension");
+    let (status, _) = send_as(&app, CHROME, None, "GET", "/api/v1/sessions", None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    // and from a program that kept the token
+    let bearer = format!("Bearer {token}");
+    let headers = [("authorization", bearer.as_str())];
+    let (status, _) = send(&app.router, "POST", &messages, &headers, text()).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn a_browser_token_works_only_from_its_extensions_origin() {
+    let app = app();
+    let session = start_session(&app).await;
+    let (chrome, _) = pair(&app, CHROME, &["sessions:message"]).await;
+    pair(&app, FIREFOX, &["sessions:read"]).await;
+    let messages = format!("{session}/messages");
+
+    let (status, _) = send_as(&app, FIREFOX, Some(&chrome), "POST", &messages, text()).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = send_as(&app, CHROME, Some(&chrome), "POST", &messages, text()).await;
+    assert_eq!(status, StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn the_use_of_a_browser_token_is_recorded() {
+    let app = app();
+    let session = start_session(&app).await;
+    let (token, _) = pair(&app, CHROME, &["sessions:message"]).await;
+    assert_eq!(extensions(&app).await[0]["last_used_at"], Value::Null);
+
+    let before = Utc::now();
+    let messages = format!("{session}/messages");
+    send_as(&app, CHROME, Some(&token), "POST", &messages, text()).await;
+    let listed = extensions(&app).await;
+    let used = pinrail_core::reviews::parse_datetime(listed[0]["last_used_at"].as_str().unwrap());
+    assert!(used.unwrap() >= before - chrono::Duration::seconds(1));
+}
+
+/// The origin that a preflight for `path` from `origin` is allowed, if any.
+async fn preflight(app: &App, origin: &str, path: &str) -> Option<String> {
+    let request = Request::builder()
+        .method("OPTIONS")
+        .uri(path)
+        .header("host", "127.0.0.1:4747")
+        .header("origin", origin)
+        .header("access-control-request-method", "POST")
+        .header(
+            "access-control-request-headers",
+            "authorization,content-type",
+        )
+        .body(Body::empty())
+        .unwrap();
+    let response = app.router.clone().oneshot(request).await.unwrap();
+    response
+        .headers()
+        .get("access-control-allow-origin")
+        .map(|v| v.to_str().unwrap().to_string())
+}
+
+#[tokio::test]
+async fn cross_origin_requests_are_answered_for_paired_extensions() {
+    let app = app();
+    let messages = format!("{SESSION}/messages");
+    assert_eq!(preflight(&app, CHROME, &messages).await, None);
+    // any extension may ask to be paired, and wait for the answer
+    let pairings = "/api/v1/browser/pairings";
+    let allowed = Some(CHROME.to_string());
+    assert_eq!(preflight(&app, CHROME, pairings).await, allowed);
+    let waiting = format!("{pairings}/bp_1/wait");
+    assert_eq!(preflight(&app, CHROME, &waiting).await, allowed);
+    let approving = format!("{pairings}/bp_1/approve");
+    assert_eq!(preflight(&app, CHROME, &approving).await, None);
+    // a web page may not
+    assert_eq!(
+        preflight(&app, "https://evil.example", pairings).await,
+        None
+    );
+
+    let (_, id) = pair(&app, CHROME, &["sessions:message"]).await;
+    assert_eq!(preflight(&app, CHROME, &messages).await, allowed);
+    assert_eq!(preflight(&app, FIREFOX, &messages).await, None);
+    // the app's window, as before
+    let shell = "tauri://localhost";
+    assert_eq!(
+        preflight(&app, shell, &messages).await.as_deref(),
+        Some(shell)
+    );
+
+    let path = format!("/api/v1/browser/extensions/{id}");
+    common::call(&app, "DELETE", &path, None).await;
+    assert_eq!(preflight(&app, CHROME, &messages).await, None);
 }

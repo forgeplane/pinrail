@@ -1,6 +1,7 @@
 //! `/api/v1/sessions/{agent}/{id}/files/{name}`: a file the person attaches to a
 //! session's prompt, such as a pasted screenshot, saved where the agent can
-//! open it by its path. Only the person saves one.
+//! open it by its path. The person saves one, or a paired browser extension
+//! that was granted `sessions:files`.
 
 use std::sync::Arc;
 
@@ -16,7 +17,7 @@ use tokio_util::io::ReaderStream;
 
 use super::ApiState;
 use super::error::ApiError;
-use super::guard::{Person, megabytes, refuse};
+use super::guard::{Authorized, SessionsFiles, megabytes, refuse};
 use crate::Pinrail;
 use crate::error::Error;
 use crate::session_files::MAX_BYTES;
@@ -33,7 +34,7 @@ pub fn routes() -> Router<ApiState> {
 /// `{path, name}`: the file's absolute path and the name it was saved
 /// under; 404 when the session is unknown, 413 past the cap.
 async fn save(
-    _person: Person,
+    _allowed: Authorized<SessionsFiles>,
     State(state): State<Arc<Pinrail>>,
     Path((agent, id, name)): Path<(String, String, String)>,
     headers: HeaderMap,

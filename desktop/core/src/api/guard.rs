@@ -14,7 +14,14 @@
 //! a write must say it is JSON, which no page can send cross-origin
 //! without a preflight, and the preflight is refused to every origin but
 //! the shell's.
+//!
+//! A browser extension is not a page: with access to localhost it can send
+//! any request, JSON included, and read the answer. So a request from an
+//! extension's origin is refused unless the person paired that extension,
+//! and a paired extension's write must carry its browser token, which
+//! allows only the scopes the person granted.
 
+use std::marker::PhantomData;
 use std::sync::Arc;
 
 use axum::Json;
@@ -26,6 +33,8 @@ use axum::response::{IntoResponse, Response};
 use serde_json::json;
 
 use crate::Pinrail;
+use crate::browser::{Scope, is_extension_origin};
+use crate::db::BrowserExtension;
 
 /// The most a JSON body may be. Payloads carry text and small inlined
 /// images; files belong beside a review, not inside its JSON.
@@ -94,6 +103,128 @@ pub(crate) async fn window_writes(
     unauthorized()
 }
 
+/// Refuses a request from a browser extension, by its `Origin`, unless the
+/// extension is paired, and a write from a paired extension without its
+/// browser token. The routes an extension is paired through are open to
+/// every extension. A program on this machine can send any `Origin`, so a
+/// paired origin alone proves nothing, as with the app's window.
+pub(crate) async fn extension_origins(
+    State(state): State<super::ApiState>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let origin = request
+        .headers()
+        .get(header::ORIGIN)
+        .and_then(|v| v.to_str().ok())
+        .filter(|origin| is_extension_origin(origin));
+    let Some(origin) = origin else {
+        return next.run(request).await;
+    };
+    if super::browser::is_pairing_route(request.uri().path()) {
+        return next.run(request).await;
+    }
+    if !state.app.browser().is_paired(origin) {
+        return refuse(
+            StatusCode::FORBIDDEN,
+            "unpaired_extension",
+            "this browser extension is not paired with Pinrail".into(),
+        );
+    }
+    let reads = matches!(
+        *request.method(),
+        Method::GET | Method::HEAD | Method::OPTIONS
+    );
+    if reads || browser_extension(&state.app, request.headers()).is_some() {
+        return next.run(request).await;
+    }
+    refuse(
+        StatusCode::UNAUTHORIZED,
+        "browser_token",
+        "a paired browser extension must send its browser token to do this".into(),
+    )
+}
+
+/// A scope that a route asks of a browser token.
+pub(crate) trait Grant {
+    const SCOPE: Scope;
+}
+
+/// Reading sessions, runs and what their terminals show.
+pub(crate) struct SessionsRead;
+/// Sending, retyping and deleting a message.
+pub(crate) struct SessionsMessage;
+/// Saving a session file.
+pub(crate) struct SessionsFiles;
+
+impl Grant for SessionsRead {
+    const SCOPE: Scope = Scope::SessionsRead;
+}
+
+impl Grant for SessionsMessage {
+    const SCOPE: Scope = Scope::SessionsMessage;
+}
+
+impl Grant for SessionsFiles {
+    const SCOPE: Scope = Scope::SessionsFiles;
+}
+
+/// A handler's proof that the request may do what the scope `G` allows: it
+/// carries the person token, or the token of a paired browser extension
+/// that the person granted the scope. The use of a browser token is
+/// recorded.
+pub(crate) struct Authorized<G>(PhantomData<fn() -> G>);
+
+impl<S, G> FromRequestParts<S> for Authorized<G>
+where
+    Arc<Pinrail>: FromRef<S>,
+    S: Send + Sync,
+    G: Grant,
+{
+    type Rejection = Response;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Response> {
+        let app = Arc::<Pinrail>::from_ref(state);
+        if has_person_token(&parts.headers, &app.config().person_token) {
+            return Ok(Authorized(PhantomData));
+        }
+        let scope = G::SCOPE.name();
+        match browser_extension(&app, &parts.headers) {
+            Some(extension) if extension.scopes.iter().any(|s| s == scope) => {
+                Ok(Authorized(PhantomData))
+            }
+            Some(_) => Err(refuse(
+                StatusCode::FORBIDDEN,
+                "scope",
+                format!("this browser extension was not granted {scope}"),
+            )),
+            None => Err(unauthorized()),
+        }
+    }
+}
+
+/// The paired extension whose browser token `Authorization` carries, when
+/// the request comes from no other origin than the extension's.
+fn browser_extension(app: &Pinrail, headers: &HeaderMap) -> Option<BrowserExtension> {
+    let token = bearer(headers)?;
+    let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok());
+    app.browser()
+        .authorize(token, origin, chrono::Utc::now())
+        .unwrap_or_else(|error| {
+            tracing::warn!("a browser token could not be checked: {error:?}");
+            None
+        })
+}
+
+/// The token of `Authorization: Bearer <token>`.
+fn bearer(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .map(str::trim)
+}
+
 /// A handler's proof that the person made the request: it carries the
 /// person token. For what only the person does, such as sending an agent a
 /// message or changing settings.
@@ -118,14 +249,10 @@ where
 
 /// Whether `Authorization` is `Bearer <token>`, compared in constant time.
 fn has_person_token(headers: &HeaderMap, token: &str) -> bool {
-    let Some(given) = headers
-        .get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
-    else {
+    let Some(given) = bearer(headers) else {
         return false;
     };
-    let (given, token) = (given.trim().as_bytes(), token.as_bytes());
+    let (given, token) = (given.as_bytes(), token.as_bytes());
     given.len() == token.len()
         && !token.is_empty()
         && given
