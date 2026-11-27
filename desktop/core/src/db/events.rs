@@ -253,6 +253,8 @@ impl Db {
             e::PREFIX_CHANGED,
             e::HISTORY_SWEPT,
             e::NOTIFICATION_CHANGED,
+            e::BROWSER_PAIRING,
+            e::BROWSER_EXTENSIONS_CHANGED,
         ]);
         let presence = list(&[e::SESSION_PRESENCE, e::SESSION_SEEN]);
         let deletions = list(&[

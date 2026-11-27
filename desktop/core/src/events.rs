@@ -74,6 +74,11 @@ pub const ITEM_DELETED: &str = "item_deleted";
 /// The person marked a notification read, unread, done or not done, or
 /// marked a list read.
 pub const NOTIFICATION_CHANGED: &str = "notification_changed";
+/// A browser extension asked to be paired, or its pairing was approved or
+/// denied, or expired.
+pub const BROWSER_PAIRING: &str = "browser_pairing";
+/// A browser extension was paired or removed.
+pub const BROWSER_EXTENSIONS_CHANGED: &str = "browser_extensions_changed";
 /// Reviews past the history's keep-days were deleted.
 pub const HISTORY_SWEPT: &str = "history_swept";
 
@@ -108,6 +113,10 @@ pub struct Notice {
     /// to or the reason it ended.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub run: Option<Value>,
+    /// The pairing, for `browser_pairing`: the extension that asks, the code
+    /// to compare, when it expires and its `state`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pairing: Option<Value>,
     /// The person's notification the event changed, as it is now, and how
     /// many notifications wait and are unread: on a live notice alone.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -155,6 +164,7 @@ impl Notice {
             ]),
             item: about(&[ITEM_CHANGED, ITEM_DELETED, PREFIX_CHANGED]),
             run: about(&[RUN_STARTED, RUN_BOUND, RUN_ENDED]),
+            pairing: about(&[BROWSER_PAIRING]),
             notification: None,
             counts: None,
             announce: None,
