@@ -50,6 +50,16 @@ pub fn next_comment() -> String {
     format!("c_{}", &next()[PREFIX.len()..])
 }
 
+/// The next browser extension id: `bx_` and a ULID from the same sequence.
+pub fn next_browser_extension() -> String {
+    format!("bx_{}", &next()[PREFIX.len()..])
+}
+
+/// The next pairing id: `bp_` and a ULID from the same sequence.
+pub fn next_pairing() -> String {
+    format!("bp_{}", &next()[PREFIX.len()..])
+}
+
 /// The next id for a clock that reads `ms`.
 fn next_at(ms: u64) -> String {
     let ms = ms & ((1 << 48) - 1);
