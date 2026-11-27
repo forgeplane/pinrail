@@ -23,6 +23,8 @@ const ALLOWED = [
 
 // The app's side of the plugin protocol, from the SDK package beside the app.
 const host = path.resolve(__dirname, "..", "..", "sdk", "host");
+// The packages the app shares with the browser extension, as their sources.
+const packages = path.resolve(__dirname, "..", "..", "packages");
 
 // The UI lives in ui/; Tauri loads the built files from dist/. A production
 // build also records every npm package that ends up in the bundle, with its
@@ -30,7 +32,12 @@ const host = path.resolve(__dirname, "..", "..", "sdk", "host");
 // on a package under a licence outside ALLOWED.
 export default defineConfig({
   root: "ui",
-  resolve: { alias: { "pinrail-sdk/host": path.join(host, "host.js") } },
+  resolve: {
+    alias: {
+      "pinrail-sdk/host": path.join(host, "host.js"),
+      "@pinrail/client": path.join(packages, "client", "src", "index.ts"),
+    },
+  },
   plugins: [
     react(),
     {
@@ -72,6 +79,6 @@ export default defineConfig({
     },
   ],
   clearScreen: false,
-  server: { port: 5173, strictPort: true, fs: { allow: [searchForWorkspaceRoot(process.cwd()), host] } },
+  server: { port: 5173, strictPort: true, fs: { allow: [searchForWorkspaceRoot(process.cwd()), host, packages] } },
   build: { outDir: "../dist", emptyOutDir: true },
 });

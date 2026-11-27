@@ -1,0 +1,10 @@
+{
+  "name": "@pinrail/client",
+  "private": true,
+  "description": "The typed client for Pinrail's /api/v1, shared by the app and the browser extension",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}
