@@ -1,0 +1,107 @@
+import type { BrowserContext, Page, Worker } from "@playwright/test";
+import { expect, test } from "./fixtures";
+
+type Site = { url: string; other: string };
+
+/** Opens the test page and the panel, and presses the panel's Pick button for the page. */
+async function startPicking(context: BrowserContext, extensionId: string, site: Site) {
+  const panel = await context.newPage();
+  await panel.goto(`chrome-extension://${extensionId}/panel.html`);
+  const page = await context.newPage();
+  await page.goto(`${site.url}/picker.html?remote=${encodeURIComponent(`${site.other}/frame.html`)}`);
+  // the panel picks on the active tab, as it does from the side of the window
+  await page.bringToFront();
+  await panel.getByRole("button", { name: "Pick" }).click();
+  await expect(page.locator("pinrail-picker")).toBeAttached();
+  return { page, panel, selector: panel.locator("#selector") };
+}
+
+function lastPick(worker: Worker) {
+  return worker.evaluate(async () => (await chrome.storage.session.get("lastPick")).lastPick);
+}
+
+/** Drags from one corner of a rectangle around the two elements to the other. */
+async function dragAround(page: Page, first: string, last: string) {
+  const from = (await page.locator(first).boundingBox())!;
+  const to = (await page.locator(last).boundingBox())!;
+  await page.mouse.move(from.x - 4, from.y - 4);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2);
+  await page.mouse.move(to.x + to.width + 4, to.y + to.height + 4);
+  await page.mouse.up();
+}
+
+test("a click picks the element, and the panel shows its selector", async ({ context, extensionId, site, worker }) => {
+  const { page, selector } = await startPicking(context, extensionId, site);
+  await page.locator(".save").click();
+  // the button's id is generated, so its class names it
+  await expect(selector).toHaveText("button.save");
+  expect(await lastPick(worker)).toMatchObject({
+    kind: "element",
+    tag: "button",
+    text: "Save changes",
+    role: "button",
+    page: { url: page.url(), title: "Settings" },
+  });
+
+  // the page did not take the click, and takes one after Escape ends picking
+  await expect(page.locator("#clicks")).toHaveText("Clicks: 0");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("pinrail-picker")).not.toBeAttached();
+  await page.locator(".save").click();
+  await expect(page.locator("#clicks")).toHaveText("Clicks: 1");
+});
+
+test("Arrow Up moves the pick to the parent, and Arrow Down back to the child", async ({
+  context,
+  extensionId,
+  site,
+}) => {
+  const { page, selector } = await startPicking(context, extensionId, site);
+  const grace = page.locator(".members li").nth(1);
+  await grace.hover();
+  await page.keyboard.press("ArrowUp");
+  await grace.click();
+  await expect(selector).toHaveText("ul.members");
+
+  await page.keyboard.press("ArrowDown");
+  await grace.click();
+  await expect(selector).toHaveText("ul.members > li:nth-of-type(2)");
+});
+
+test("a drag picks a region with the elements it covers", async ({ context, extensionId, site, worker }) => {
+  const { page, selector } = await startPicking(context, extensionId, site);
+  await dragAround(page, ".search", ".filters");
+  await expect(selector).toHaveText(/^Region \d+ × \d+, around input\.search, div\.filters$/);
+  const pick = await lastPick(worker);
+  expect(pick.kind).toBe("region");
+  const search = (await page.locator(".search").boundingBox())!;
+  expect(pick.rect.x).toBeCloseTo(search.x - 4, 0);
+  expect(pick.rect.y).toBeCloseTo(search.y - 4, 0);
+});
+
+test("the picker reaches into shadow roots and frames", async ({ context, extensionId, site, worker }) => {
+  const { page, selector } = await startPicking(context, extensionId, site);
+  await page.locator("user-card .follow").click();
+  await expect(selector).toHaveText("user-card >>> button.follow");
+
+  // a frame of the page's origin, which the page's picker serves
+  await page.frameLocator(".preview").locator(".inner").click();
+  await expect(selector).toHaveText("button.inner");
+  expect(await lastPick(worker)).toMatchObject({
+    frame: { selector: "iframe.preview", url: `${site.url}/frame.html` },
+    page: { url: page.url() },
+  });
+
+  // a frame of another origin, which has a picker of its own
+  await page.frameLocator(".remote").locator(".note").click();
+  await expect(selector).toHaveText("p.note");
+  expect(await lastPick(worker)).toMatchObject({
+    frame: { selector: null, url: `${site.other}/frame.html` },
+    page: { url: page.url(), title: "Settings" },
+  });
+
+  // Escape in the page ends picking in that frame too
+  await page.keyboard.press("Escape");
+  await expect(page.frameLocator(".remote").locator("pinrail-picker")).not.toBeAttached();
+});
