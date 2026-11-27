@@ -289,6 +289,16 @@ jobs:
         env:
           SHELL_WORKERS: 3
         run: node run-shell.mjs
+      # The browser extension, unpacked in Chromium against a headless
+      # server. Chromium's headless shell loads no extensions, so this step
+      # installs the full browser, on one Linux runner only.
+      - name: Browser extension
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          (cd extension && npm ci && npm test && npm run build)
+          cd e2e
+          npx playwright install chromium
+          npx playwright test -c extension.config.ts
       # The traces of the tests that ran again after a failure, kept also
       # when the retry passed, so a flaky test can be looked into. A run
       # where nothing failed has none.

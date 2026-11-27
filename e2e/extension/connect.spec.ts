@@ -1,0 +1,50 @@
+import fs from "node:fs";
+import path from "node:path";
+import { root, loadState } from "../helpers/state";
+import { expect, test } from "./fixtures";
+
+test("the extension's id is fixed by the key in its manifest", async ({ extensionId }) => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "extension", "public", "manifest.json"), "utf8"));
+  expect(manifest.key).toBeTruthy();
+  expect(extensionId).toBe("ompeehkpcmgjbffafjikiobifcjnnffg");
+});
+
+test("the side panel finds the app on the port set in the options", async ({ context, extensionId }) => {
+  const { port } = loadState();
+  const options = await context.newPage();
+  await options.goto(`chrome-extension://${extensionId}/options.html`);
+  await expect(options.locator("#port")).toHaveValue("4747");
+  await options.locator("#port").fill(String(port));
+  await options.getByRole("button", { name: "Save" }).click();
+  await expect(options.locator("#status")).toContainText(`answers on port ${port}`);
+
+  const panel = await context.newPage();
+  await panel.goto(`chrome-extension://${extensionId}/panel.html`);
+  await expect(panel.locator("#status")).toHaveText(new RegExp(`^Connected to Pinrail .+ on port ${port}\\.$`));
+});
+
+test("the side panel says when the app does not answer", async ({ context, extensionId, worker }) => {
+  await worker.evaluate(() => chrome.storage.local.set({ port: 9 }));
+  const panel = await context.newPage();
+  await panel.goto(`chrome-extension://${extensionId}/panel.html`);
+  await expect(panel.locator("#status")).toHaveText("Pinrail is not running on port 9.");
+});
+
+// The core's CORS allows only the app's own window. A JSON POST needs a
+// preflight, so it reaches the core only if Chrome exempts the extension's
+// requests to its host permissions from CORS.
+test("the service worker's JSON requests to the app are not held to CORS", async ({ worker }) => {
+  const { url } = loadState();
+  const answer = await worker.evaluate(async (url) => {
+    const response = await fetch(`${url}/api/v1/reviews`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    return { status: response.status, body: await response.json(), origin: location.origin };
+  }, url);
+  expect(answer.origin).toMatch(/^chrome-extension:\/\//);
+  // the core's own refusal of an empty review, so the request reached it
+  expect(answer.status).toBe(422);
+  expect(answer.body.error).toBeTruthy();
+});

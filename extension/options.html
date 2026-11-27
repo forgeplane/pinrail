@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pinrail options</title>
+    <link rel="stylesheet" href="/src/shared/page.css" />
+  </head>
+  <body>
+    <h1>Pinrail options</h1>
+    <form id="form">
+      <label for="port">Port of the Pinrail app</label>
+      <input id="port" name="port" inputmode="numeric" size="6" />
+      <button type="submit">Save</button>
+    </form>
+    <p id="status" class="muted"></p>
+    <script type="module" src="/src/options/index.ts"></script>
+  </body>
+</html>
