@@ -20,7 +20,7 @@ use pinrail_host::link::{Channel, HostError, HostState};
 use serde_json::{Value, json};
 
 use super::ApiState;
-use super::guard::{Person, refuse};
+use super::guard::{Authorized, TerminalsAttach, refuse};
 use crate::runtime::LOCAL;
 
 /// How long a ticket opens an attach.
@@ -50,31 +50,44 @@ const SNAPSHOT: u8 = 0x02;
 const INPUT: u8 = 0x10;
 const REPLY: u8 = 0x11;
 
-/// The tickets not yet used: the terminal each opens, and when it expires.
+/// A ticket not yet used: the terminal it opens, the browser extension's
+/// origin it was issued to (none for the app's window), and when it expires.
+struct Issued {
+    terminal: String,
+    origin: Option<String>,
+    until: Instant,
+}
+
+/// The tickets not yet used.
 #[derive(Clone, Default)]
-pub struct Tickets(Arc<Mutex<HashMap<String, (String, Instant)>>>);
+pub struct Tickets(Arc<Mutex<HashMap<String, Issued>>>);
 
 impl Tickets {
-    fn issue(&self, terminal: &str) -> String {
+    fn issue(&self, terminal: &str, origin: Option<String>) -> String {
         let mut bytes = [0u8; 32];
         getrandom::fill(&mut bytes).expect("the operating system's random numbers");
         let ticket: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
         let mut tickets = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        tickets.retain(|_, (_, until)| *until > Instant::now());
+        tickets.retain(|_, issued| issued.until > Instant::now());
         tickets.insert(
             ticket.clone(),
-            (terminal.to_string(), Instant::now() + TICKET_FOR),
+            Issued {
+                terminal: terminal.to_string(),
+                origin,
+                until: Instant::now() + TICKET_FOR,
+            },
         );
         ticket
     }
 
-    /// Uses up a ticket: whether it was issued for `terminal` and has not
-    /// expired.
-    fn take(&self, ticket: &str, terminal: &str) -> bool {
+    /// Uses up a ticket issued for `terminal` that has not expired, and
+    /// answers the extension origin it was issued to, if any.
+    fn take(&self, ticket: &str, terminal: &str) -> Option<Option<String>> {
         let mut tickets = self.0.lock().unwrap_or_else(|e| e.into_inner());
         tickets
             .remove(ticket)
-            .is_some_and(|(issued, until)| issued == terminal && until > Instant::now())
+            .filter(|issued| issued.terminal == terminal && issued.until > Instant::now())
+            .map(|issued| issued.origin)
     }
 }
 
@@ -84,11 +97,13 @@ pub fn routes() -> Router<ApiState> {
         .route("/api/v1/terminals/{terminal}/attach", get(attach))
 }
 
-/// A ticket that opens one attach to the terminal within 30 seconds.
-/// The terminal is `<host>:<terminal id>`. Answers 201.
+/// A ticket that opens one attach to the terminal within 30 seconds, for
+/// the app's window or a browser extension granted the terminals. An
+/// extension's ticket opens the terminal from its own origin only. The
+/// terminal is `<host>:<terminal id>`. Answers 201.
 async fn ticket(
     State(state): State<ApiState>,
-    _person: Person,
+    allowed: Authorized<TerminalsAttach>,
     Path(terminal): Path<String>,
 ) -> Response {
     if host_terminal(&terminal).is_none() {
@@ -98,7 +113,9 @@ async fn ticket(
             format!("terminal {terminal} not found"),
         );
     }
-    let ticket = state.tickets.issue(&terminal);
+    let ticket = state
+        .tickets
+        .issue(&terminal, allowed.extension.map(|e| e.origin));
     (
         StatusCode::CREATED,
         Json(json!({"ticket": ticket, "expires_in": TICKET_FOR.as_secs()})),
@@ -123,17 +140,24 @@ async fn attach(
     headers: HeaderMap,
     upgrade: WebSocketUpgrade,
 ) -> Response {
-    let refused = match headers
+    let origin = headers
         .get(header::ORIGIN)
-        .map(|o| o.to_str().unwrap_or(""))
-    {
-        Some(origin) if !super::shell_origins().iter().any(|s| s == origin) => {
-            Some((close::FORBIDDEN_ORIGIN, "forbidden origin"))
+        .map(|o| o.to_str().unwrap_or(""));
+    let from_shell = origin.is_none_or(|o| super::shell_origins().iter().any(|s| s == o));
+    let ticket = query.get("ticket").map(String::as_str).unwrap_or("");
+    let forbidden = Some((close::FORBIDDEN_ORIGIN, "forbidden origin"));
+    let refused = match state.tickets.take(ticket, &terminal) {
+        // an extension's ticket, from that extension
+        Some(Some(issued)) if origin == Some(issued.as_str()) => None,
+        Some(Some(_)) => forbidden,
+        // the window's ticket, from the window or a program
+        Some(None) if from_shell => None,
+        Some(None) => forbidden,
+        // a page of another origin is refused for its origin first
+        None if !from_shell && !origin.is_some_and(crate::browser::is_extension_origin) => {
+            forbidden
         }
-        _ => {
-            let ticket = query.get("ticket").map(String::as_str).unwrap_or("");
-            (!state.tickets.take(ticket, &terminal)).then_some((close::BAD_TICKET, "bad ticket"))
-        }
+        None => Some((close::BAD_TICKET, "bad ticket")),
     };
     let app = state.app.clone();
     upgrade
