@@ -70,3 +70,18 @@ test("a pill looks its work item up again when the item changes", async () => {
   core.notice({ kind: "item_changed", item: { id: "wi_77", key: "ACME-77", agent: null, session: null } } as never);
   await expect.element(message.getByRole("link", { name: "ACME-77 New title" })).toBeVisible();
 });
+
+test("a message's picks show as pills, with the selector on hover", async () => {
+  await render(
+    <div data-testid="message">
+      <AttachedText
+        text={'Make <pinrail-pick n="1" label="figure">main > section.hero > figure.illo</pinrail-pick> smaller'}
+      />
+    </div>,
+  );
+  await expect.element(page.getByTestId("message")).toHaveTextContent("Make 1figure smaller");
+  const pill = page.getByLabelText("Pick 1: figure");
+  await expect.element(pill).toBeVisible();
+  await pill.hover();
+  await expect.element(page.getByRole("tooltip")).toHaveTextContent("main > section.hero > figure.illo");
+});
