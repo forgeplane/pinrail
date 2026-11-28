@@ -7,6 +7,8 @@ import { cleanup, render } from "../../testing/render";
 import { MessageComposer } from "./composers";
 
 vi.mock("../../api/client", async (real) => (await import("../../testing/core")).fakeClient(await real()));
+// paths quoted as on macOS and Linux, whichever system runs the test
+vi.mock("../../lib/platform", () => ({ onWindows: false }));
 
 afterEach(() => {
   cleanup();
