@@ -86,7 +86,11 @@ export function Panel() {
       ) : null}
       {state.kind === "unpaired" ? <Connect port={state.connection.port} onPaired={paired} /> : null}
       {state.kind === "paired" ? (
-        <Sessions onLost={lost} canAttach={state.scopes.includes("terminals:attach")} />
+        <Sessions
+          onLost={lost}
+          canAttach={state.scopes.includes("terminals:attach")}
+          canAnswer={state.scopes.includes("questions:answer")}
+        />
       ) : null}
     </div>
   );

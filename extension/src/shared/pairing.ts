@@ -5,13 +5,15 @@
 
 import { appUrl } from "./app";
 
-/** What the extension asks for: the base access, and the terminal. */
+/** What the extension asks for: the base access, the terminal, and
+ *  answering questions, which the person grants one by one. */
 export const REQUESTED_SCOPES = [
   "sessions:read",
   "sessions:message",
   "sessions:files",
   "browser:link",
   "terminals:attach",
+  "questions:answer",
 ];
 
 /** A pairing that waits for the person. */
