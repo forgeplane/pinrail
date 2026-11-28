@@ -29,6 +29,14 @@
       p {
         margin: 0;
       }
+      h2 {
+        margin: 8px 0 4px;
+        font-size: var(--text-base);
+      }
+      section {
+        display: grid;
+        gap: 8px;
+      }
     </style>
   </head>
   <body>
@@ -43,6 +51,17 @@
       </form>
       <p class="muted">Pinrail listens on port 4747 unless you changed it in its settings.</p>
       <p id="status" role="status"></p>
+      <section id="microphone" aria-labelledby="microphone-title">
+        <h2 id="microphone-title">Dictation</h2>
+        <p class="muted">
+          To dictate a message in the side panel, allow Pinrail to use the microphone. Chrome turns speech into text
+          with its own speech service.
+        </p>
+        <div class="row">
+          <button id="allow-microphone" type="button" class="button">Allow the microphone</button>
+        </div>
+        <p id="microphone-status" role="status"></p>
+      </section>
     </main>
     <script type="module" src="/src/options/index.ts"></script>
   </body>
