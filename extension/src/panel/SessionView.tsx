@@ -15,11 +15,12 @@ import {
   SquareTerminal,
   TriangleAlert,
 } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { SessionRef } from "../shared/originMemory";
 import { messageState, sessionName, splitFeedback, thread, type Entry } from "./model";
 import { AddItem } from "./AddItem";
 import { batchStore, useBatch } from "./batch";
+import { renderMarkdown } from "./markdown";
 import { SessionTerminal, useLiveRun } from "./SessionTerminal";
 import { allowCapture, sendWithPicks } from "./sendPicks";
 import { QuestionCard } from "./QuestionCard";
@@ -328,7 +329,7 @@ function ThreadEntry({ entry, canAnswer, onAnswered }: { entry: Entry; canAnswer
     case "reply":
       return (
         <div className="entry entry-agent">
-          <Clamped text={entry.text} />
+          <Clamped text={entry.text} markdown />
         </div>
       );
     case "status":
@@ -337,7 +338,7 @@ function ThreadEntry({ entry, canAnswer, onAnswered }: { entry: Entry; canAnswer
           {entry.status.kind === "done" || entry.status.kind === "start" ? (
             <span className="muted">{entry.status.kind === "done" ? "Done: " : "Started: "}</span>
           ) : null}
-          {entry.status.text}
+          {entry.status.kind === "note" ? <Clamped text={entry.status.text} markdown /> : entry.status.text}
         </div>
       );
     case "message": {
@@ -380,13 +381,20 @@ function ThreadEntry({ entry, canAnswer, onAnswered }: { entry: Entry; canAnswer
   }
 }
 
-/** Long text cut to a few lines, with Show more. */
-function Clamped({ text }: { text: string }) {
+/** Long text cut to a few lines, with Show more. An agent's text is Markdown. */
+function Clamped({ text, markdown = false }: { text: string; markdown?: boolean }) {
   const [open, setOpen] = useState(false);
+  const html = useMemo(() => (markdown ? renderMarkdown(text) : null), [markdown, text]);
   const long = text.length > 480 || text.split("\n").length > 8;
+  const folded = long && !open;
   return (
     <>
-      <div className={long && !open ? "clamped" : undefined}>{text}</div>
+      {html !== null ? (
+        // the renderer keeps no raw HTML, and only web and mail links
+        <div className={`markdown ${folded ? "is-folded" : ""}`} dangerouslySetInnerHTML={{ __html: html }} />
+      ) : (
+        <div className={folded ? "clamped" : undefined}>{text}</div>
+      )}
       {long ? (
         <button type="button" className="show-more" onClick={() => setOpen(!open)}>
           {open ? "Show less" : "Show more"}
