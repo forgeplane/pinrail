@@ -35,7 +35,7 @@ test("a click picks the element, and the panel shows its selector", async ({ con
   const { page, selector } = await startPicking(context, extensionId, site);
   await page.locator(".save").click();
   // the button's id is generated, so its class names it
-  await expect(selector).toHaveText("button.save");
+  await expect(selector).toHaveAttribute("data-selector", "button.save");
   expect(await lastPick(worker)).toMatchObject({
     kind: "element",
     tag: "button",
@@ -44,12 +44,28 @@ test("a click picks the element, and the panel shows its selector", async ({ con
     page: { url: page.url(), title: "Settings" },
   });
 
-  // the page did not take the click, and takes one after Escape ends picking
-  await expect(page.locator("#clicks")).toHaveText("Clicks: 0");
-  await page.keyboard.press("Escape");
+  // the click picked once and ended picking; the page did not take it, and
+  // takes the next one
   await expect(page.locator("pinrail-picker")).not.toBeAttached();
+  await expect(page.locator("#clicks")).toHaveText("Clicks: 0");
   await page.locator(".save").click();
   await expect(page.locator("#clicks")).toHaveText("Clicks: 1");
+});
+
+test("Shift-click keeps picking, and Escape ends it", async ({ context, extensionId, site, worker }) => {
+  const { page, selector } = await startPicking(context, extensionId, site);
+  await page.locator(".save").click({ modifiers: ["Shift"] });
+  await expect(selector).toHaveAttribute("data-selector", "button.save");
+  await page.locator(".search").click({ modifiers: ["Shift"] });
+  await expect(selector).toHaveAttribute("data-selector", "input.search");
+  await expect(page.locator("pinrail-picker")).toBeAttached();
+  const numbers = await worker.evaluate(async () =>
+    ((await chrome.storage.session.get("batch")).batch as { number: number }[]).map((b) => b.number),
+  );
+  expect(numbers).toEqual([1, 2]);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("pinrail-picker")).not.toBeAttached();
+  await expect(page.locator("#clicks")).toHaveText("Clicks: 0");
 });
 
 test("Arrow Up moves the pick to the parent, and Arrow Down back to the child", async ({
@@ -61,18 +77,18 @@ test("Arrow Up moves the pick to the parent, and Arrow Down back to the child", 
   const grace = page.locator(".members li").nth(1);
   await grace.hover();
   await page.keyboard.press("ArrowUp");
-  await grace.click();
-  await expect(selector).toHaveText("ul.members");
+  await grace.click({ modifiers: ["Shift"] });
+  await expect(selector).toHaveAttribute("data-selector", "ul.members");
 
   await page.keyboard.press("ArrowDown");
-  await grace.click();
-  await expect(selector).toHaveText("ul.members > li:nth-of-type(2)");
+  await grace.click({ modifiers: ["Shift"] });
+  await expect(selector).toHaveAttribute("data-selector", "ul.members > li:nth-of-type(2)");
 });
 
 test("a drag picks a region with the elements it covers", async ({ context, extensionId, site, worker }) => {
   const { page, selector } = await startPicking(context, extensionId, site);
   await dragAround(page, ".search", ".filters");
-  await expect(selector).toHaveText(/^Region \d+ × \d+, around input\.search, div\.filters$/);
+  await expect(selector).toHaveAttribute("data-selector", /^Region \d+ × \d+, around input\.search, div\.filters$/);
   const pick = await lastPick(worker);
   expect(pick.kind).toBe("region");
   const search = (await page.locator(".search").boundingBox())!;
@@ -82,20 +98,26 @@ test("a drag picks a region with the elements it covers", async ({ context, exte
 
 test("the picker reaches into shadow roots and frames", async ({ context, extensionId, site, worker }) => {
   const { page, selector } = await startPicking(context, extensionId, site);
-  await page.locator("user-card .follow").click();
-  await expect(selector).toHaveText("user-card >>> button.follow");
+  await page.locator("user-card .follow").click({ modifiers: ["Shift"] });
+  await expect(selector).toHaveAttribute("data-selector", "user-card >>> button.follow");
 
   // a frame of the page's origin, which the page's picker serves
-  await page.frameLocator(".preview").locator(".inner").click();
-  await expect(selector).toHaveText("button.inner");
+  await page
+    .frameLocator(".preview")
+    .locator(".inner")
+    .click({ modifiers: ["Shift"] });
+  await expect(selector).toHaveAttribute("data-selector", "button.inner");
   expect(await lastPick(worker)).toMatchObject({
     frame: { selector: "iframe.preview", url: `${site.url}/frame.html` },
     page: { url: page.url() },
   });
 
   // a frame of another origin, which has a picker of its own
-  await page.frameLocator(".remote").locator(".note").click();
-  await expect(selector).toHaveText("p.note");
+  await page
+    .frameLocator(".remote")
+    .locator(".note")
+    .click({ modifiers: ["Shift"] });
+  await expect(selector).toHaveAttribute("data-selector", "p.note");
   expect(await lastPick(worker)).toMatchObject({
     frame: { selector: null, url: `${site.other}/frame.html` },
     page: { url: page.url(), title: "Settings" },

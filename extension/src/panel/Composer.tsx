@@ -4,14 +4,22 @@
 // buttons a row under it. It grows with the text up to a limit, then
 // scrolls. Enter sends and Shift+Enter starts a new line.
 //
-// The field is editable rich text rather than a text area, so that picks
-// can sit in it as pills; what is typed or pasted stays plain text.
+// Each pick shows in the text as a pill, put where the caret was when it
+// was picked, so that the person writes about the picks around them.
+// Deleting a pill removes its pick. What is typed or pasted stays plain
+// text, and the message is that text with each pill as its pick's tag.
 
+import { pickTag } from "@pinrail/client";
 import { ArrowUp, Mic } from "lucide-react";
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import type { Batched } from "../shared/messages";
+import { useMessageBox } from "./batch";
+import { pickRef, pillElement } from "./pills";
 import { allowMicrophone, canDictate, listen } from "./speech";
 
 export type ComposerHandle = {
+  /** The message: the text, with each pill as its pick's tag. */
+  message(): string;
   /** Empties the field, after the message was sent. */
   clear(): void;
   focus(): void;
@@ -21,7 +29,11 @@ type Notice = { text: string; action?: { label: string; run: () => void } };
 
 type Props = {
   placeholder: string;
-  /** the text, as it changes */
+  /** the picks not sent yet, which show as pills */
+  picks: Batched[];
+  /** a pill was deleted from the text */
+  onRemovePick: (number: number) => void;
+  /** the text without the pills, as it changes */
   onChange: (text: string) => void;
   onSubmit: () => void;
   /** whether the send button can send */
@@ -30,40 +42,66 @@ type Props = {
   onNotice: (notice: Notice | null) => void;
 };
 
-/** The field's content as text, with its line breaks. */
-function serialize(node: Node): string {
+/** The pill's pick number, if the node is a pill. */
+const pillOf = (node: Node) =>
+  node instanceof HTMLElement && node.dataset.pill !== undefined ? Number(node.dataset.pill) : null;
+
+/** The field's content as text, with each pill written by `pill`. */
+function serialize(node: Node, pill: (number: number) => string): string {
   let out = "";
   node.childNodes.forEach((child) => {
-    if (child.nodeType === Node.TEXT_NODE) out += (child as Text).data;
+    const number = pillOf(child);
+    if (number !== null) out += pill(number);
+    else if (child.nodeType === Node.TEXT_NODE) out += (child as Text).data;
     else if (child.nodeName === "BR") out += "\n";
     else {
       // a line the browser wrapped in a block of its own
       if (child.nodeName === "DIV" && out && !out.endsWith("\n")) out += "\n";
-      out += serialize(child);
+      out += serialize(child, pill);
     }
   });
   return out;
 }
 
 export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
-  { placeholder, onChange, onSubmit, canSend, onNotice },
+  { placeholder, picks, onRemovePick, onChange, onSubmit, canSend, onNotice },
   ref,
 ) {
+  useMessageBox();
   const field = useRef<HTMLDivElement>(null);
   const [empty, setEmpty] = useState(true);
   const [wide, setWide] = useState(false);
+  /** how much the field holds, which its height follows */
+  const [size, setSize] = useState(0);
   const [listening, setListening] = useState(false);
   const stopListening = useRef<(() => void) | null>(null);
-  /** where the caret was last in the field, where dictation writes */
+  /** where the caret was last in the field, where the next pill goes */
   const caret = useRef<Range | null>(null);
+  /** the picks whose pills the field shows, by number */
+  const shown = useRef(new Set<number>());
+  const latest = useRef({ picks, onRemovePick, onChange });
+  latest.current = { picks, onRemovePick, onChange };
+
+  const pillsIn = () =>
+    new Set([...field.current!.querySelectorAll<HTMLElement>("[data-pill]")].map((pill) => Number(pill.dataset.pill)));
 
   const changed = () => {
-    const text = serialize(field.current!).trim();
-    setEmpty(!text);
-    onChange(text);
+    const el = field.current!;
+    const text = serialize(el, () => "").trim();
+    // a pill the person deleted takes its pick with it
+    const present = pillsIn();
+    for (const number of [...shown.current]) {
+      if (present.has(number)) continue;
+      shown.current.delete(number);
+      latest.current.onRemovePick(number);
+    }
+    setEmpty(!text && present.size === 0);
+    setSize(text.length + present.size);
+    latest.current.onChange(text);
   };
 
-  // the caret, kept while the field has it
+  // the caret, kept while the field has it, so that a pick made in the page
+  // goes where the person was writing
   useEffect(() => {
     const keep = () => {
       const selection = getSelection();
@@ -75,20 +113,70 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     return () => document.removeEventListener("selectionchange", keep);
   }, []);
 
+  // a new pick goes in as a pill; a pick no longer in the batch goes out
+  useEffect(() => {
+    const el = field.current!;
+    const wanted = new Map(picks.map((b) => [b.number, b]));
+    for (const pill of el.querySelectorAll<HTMLElement>("[data-pill]")) {
+      if (!wanted.has(Number(pill.dataset.pill))) pill.remove();
+    }
+    for (const number of [...shown.current]) if (!wanted.has(number)) shown.current.delete(number);
+    for (const { number, pick } of picks) {
+      if (shown.current.has(number)) continue;
+      shown.current.add(number);
+      const range = caret.current && el.contains(caret.current.startContainer) ? caret.current : document.createRange();
+      if (range !== caret.current) {
+        range.selectNodeContents(el);
+        range.collapse(false);
+      }
+      // a space on each side, unless one is there already
+      const at = range.startContainer;
+      const before =
+        at.nodeType === Node.TEXT_NODE
+          ? (at as Text).data.slice(0, range.startOffset)
+          : (at.childNodes[range.startOffset - 1]?.textContent ?? "");
+      const nodes: Node[] = [];
+      if (before && !/\s$/.test(before)) nodes.push(document.createTextNode(" "));
+      nodes.push(pillElement(pickRef(number, pick)));
+      const after = document.createTextNode(" ");
+      nodes.push(after);
+      for (const node of nodes.reverse()) range.insertNode(node);
+      const next = document.createRange();
+      next.setStart(after, 1);
+      next.collapse(true);
+      caret.current = next;
+      if (document.activeElement === el) {
+        getSelection()?.removeAllRanges();
+        getSelection()?.addRange(next.cloneRange());
+      }
+    }
+    const text = serialize(el, () => "").trim();
+    setEmpty(!text && pillsIn().size === 0);
+    setSize(text.length + pillsIn().size);
+  }, [picks]);
+
   // wide once the text no longer fits on one line, and narrow again only
   // when it is emptied, so the buttons do not jump back and forth
   useLayoutEffect(() => {
     const el = field.current!;
     if (empty) setWide(false);
     else if (!wide && el.scrollHeight > parseFloat(getComputedStyle(el).lineHeight) * 1.6) setWide(true);
-  });
+  }, [empty, wide, size]);
 
   useImperativeHandle(ref, () => ({
+    message() {
+      const refs = new Map(latest.current.picks.map((b) => [b.number, pickRef(b.number, b.pick)]));
+      return serialize(field.current!, (number) => {
+        const ref = refs.get(number);
+        return ref ? pickTag(ref) : "";
+      }).trim();
+    },
     clear() {
       field.current!.replaceChildren();
+      shown.current.clear();
       caret.current = null;
       setEmpty(true);
-      onChange("");
+      latest.current.onChange("");
     },
     focus: () => field.current?.focus(),
   }));

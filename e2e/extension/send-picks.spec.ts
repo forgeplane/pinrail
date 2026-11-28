@@ -1,5 +1,5 @@
-// Picks go to the agent with the person's message: a message that names
-// each pick, and the picks in full for `pinrail browser picks`.
+// Picks go to the agent in the person's message, as pills in the text that
+// reach the agent as tags, and in full for `pinrail browser picks`.
 
 import fs from "node:fs";
 import { pinrail } from "../helpers/pinrail";
@@ -25,37 +25,70 @@ test("picked elements go to the agent with a message, and in full for the CLI", 
   const page = await context.newPage();
   await page.goto(`${site.url}/picker.html`);
   await page.bringToFront();
-  await panel.getByRole("button", { name: "Pick" }).click();
-  await expect(page.locator("pinrail-picker")).toBeAttached();
-  await page.locator("button.save").click();
-  await page.keyboard.press("Escape");
+  const box = panel.getByRole("textbox", { name: "Message to the agent" });
+  /** Picks the element in the page, which puts its pill at the caret. */
+  const pick = async (selector: string) => {
+    await panel.getByRole("button", { name: "Pick" }).click();
+    await expect(page.locator("pinrail-picker")).toBeAttached();
+    await page.locator(selector).click();
+    await expect(page.locator("pinrail-picker")).not.toBeAttached();
+  };
+  /** Types at the end of the message. */
+  const type = async (text: string) => {
+    await box.click();
+    await box.press("End");
+    await box.pressSequentially(text);
+  };
 
-  const picks = panel.getByRole("list", { name: "Picks" });
-  await expect(picks.getByTestId("pick-selector")).toHaveText(["button.save"]);
-  await panel.getByRole("textbox", { name: "Comment on pick 1" }).fill("Make it the primary style");
-  await panel.getByRole("textbox", { name: "Message to the agent" }).fill("Two fixes on this page.");
+  await type("Make");
+  await pick("button.save");
+  await expect(box.getByLabel("Pick 1: button.save")).toBeVisible();
+  await type("the primary style, and");
+  await pick("input.search");
+  await type("wider");
+  // a pill deleted from the message takes its pick with it
+  await pick("div.filters");
+  await expect(box.getByLabel(/^Pick 3:/)).toBeVisible();
+  await box.click();
+  await panel.keyboard.press("End");
+  await panel.keyboard.press("Backspace");
+  await panel.keyboard.press("Backspace");
+  await expect(box.getByLabel(/^Pick 3:/)).toHaveCount(0);
+  await expect
+    .poll(() =>
+      worker.evaluate(async () =>
+        ((await chrome.storage.session.get("batch")).batch as { number: number }[]).map((b) => b.number),
+      ),
+    )
+    .toEqual([1, 2]);
   if (shots) await panel.screenshot({ path: `${shots}/panel-picks.png` });
   await panel.getByRole("button", { name: "Send" }).click();
 
-  await expect(picks).toHaveCount(0);
+  await expect(box).toHaveText("");
   // Chrome captures a tab only with the person's permission, which a test
   // cannot give; EXTENSION_CAPTURES runs a build that holds it
   const captures = !!process.env.EXTENSION_CAPTURES;
   if (!captures) await expect(panel.getByRole("status").filter({ hasText: "without a screenshot" })).toBeVisible();
-  await expect(panel.getByTestId("sent-message")).toContainText("1. button.save");
+  const message = panel.getByTestId("sent-message");
+  await expect(message.getByLabel("Pick 1: button.save")).toBeVisible();
+  await expect(message.getByLabel("Pick 2: input.search")).toBeVisible();
+  if (shots) await panel.screenshot({ path: `${shots}/panel-picks-sent.png` });
 
   const delivered = pinrail(["status", "Reading the feedback"], { env });
-  expect(delivered.stdout).toContain("Two fixes on this page.");
-  expect(delivered.stdout).toContain("Make it the primary style");
-  expect(delivered.stdout).toContain("pinrail browser picks");
+  const text: string = JSON.parse(delivered.stdout).messages[0].text;
+  expect(text).toContain(
+    'Make <pinrail-pick n="1" label="button.save">button.save</pinrail-pick> the primary style, and ' +
+      '<pinrail-pick n="2" label="input.search">input.search</pinrail-pick> wider',
+  );
+  expect(text).toContain("pinrail browser picks");
   const shot = /\/[^\s"\\]+\/feedback-\d+\.png/.exec(delivered.stdout)?.[0];
   expect(!!shot).toBe(captures);
   if (shot && shots) fs.copyFileSync(shot, `${shots}/feedback-annotated.png`);
 
   const { url } = loadState();
   const recorded = await (await fetch(`${url}/api/v1/sessions/claude-code/${agentSession}/browser/picks`)).json();
-  expect(recorded.picks).toHaveLength(1);
-  expect(recorded.picks[0]).toMatchObject({ number: 1, selector: "button.save", comment: "Make it the primary style" });
+  expect(recorded.picks).toHaveLength(2);
+  expect(recorded.picks[0]).toMatchObject({ number: 1, selector: "button.save" });
 
   // the marker stays over the element, also after the page loads again
   await expect(page.locator("pinrail-markers")).toBeAttached();

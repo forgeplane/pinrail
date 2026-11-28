@@ -104,14 +104,15 @@ html body {
   list-style: none;
   margin: 6px 0 0;
   padding: 0;
-  display: grid;
-  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
 }
 
 .pick {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 0;
 }
 
 .pick-number {
@@ -910,4 +911,46 @@ html body {
 
 .review-banner .button-warning:hover {
   background: color-mix(in srgb, var(--sev-major) 88%, #000);
+}
+
+/* a pick in a message: its number, and a short label of the element */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  max-width: 100%;
+  margin: 0 1px;
+  padding: 0 7px 0 3px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--text);
+  font: var(--text-sm) / 1 var(--mono);
+  white-space: nowrap;
+  vertical-align: 1px;
+  user-select: all;
+  cursor: default;
+}
+
+.pill i {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--button-text);
+  font: 600 9.5px / 14px var(--font);
+  font-style: normal;
+  text-align: center;
+}
+
+/* a pill the caret is on, to delete it */
+.compose-field .pill:focus,
+.compose-field .pill::selection {
+  background: var(--accent-bg);
+}
+
+.entry-person .pill {
+  background: var(--bg);
 }

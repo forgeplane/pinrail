@@ -2,7 +2,7 @@
 // field to message its agent. A question or review waiting on the person
 // opens in the app.
 
-import { api, errorMessage, runtime, type Session } from "@pinrail/client";
+import { api, errorMessage, runtime, splitPicks, type Session } from "@pinrail/client";
 import {
   ArrowLeft,
   Check,
@@ -20,6 +20,7 @@ import { messageState, sessionName, splitFeedback, thread, type Entry } from "./
 import { AddItem } from "./AddItem";
 import { batchStore, useBatch } from "./batch";
 import { Composer, type ComposerHandle } from "./Composer";
+import { PickText } from "./pills";
 import { renderMarkdown } from "./markdown";
 import { SessionTerminal, useLiveRun } from "./SessionTerminal";
 import { allowCapture, sendWithPicks } from "./sendPicks";
@@ -126,7 +127,8 @@ export function SessionView({
   }, [entries.length]);
 
   const send = () => {
-    const message = text.trim();
+    // the text with the picks in it, as their tags
+    const message = composer.current?.message() ?? text.trim();
     if ((!message && !batch.length) || sending) return;
     setSending(true);
     const sending_ = batch.length
@@ -314,7 +316,9 @@ export function SessionView({
       <div className="composer">
         <Composer
           ref={composer}
-          placeholder={batch.length ? "Message the agent about the picks" : "Message the agent"}
+          placeholder="Message the agent"
+          picks={batch}
+          onRemovePick={(number) => void batchStore.remove(number)}
           onChange={setText}
           onSubmit={send}
           canSend={(!!text.trim() || !!batch.length) && !sending}
@@ -353,7 +357,7 @@ function ThreadEntry({ entry, canAnswer, onAnswered }: { entry: Entry; canAnswer
       return (
         <div className="entry entry-message" data-testid="sent-message">
           <div className="entry-person">
-            {said ? <Clamped text={said} /> : null}
+            {said ? <Clamped text={said} pills /> : null}
             {feedback ? (
               <details className="entry-feedback">
                 <summary>{feedback.summary}</summary>
@@ -389,7 +393,7 @@ function ThreadEntry({ entry, canAnswer, onAnswered }: { entry: Entry; canAnswer
 }
 
 /** Long text cut to a few lines, with Show more. An agent's text is Markdown. */
-function Clamped({ text, markdown = false }: { text: string; markdown?: boolean }) {
+function Clamped({ text, markdown = false, pills = false }: { text: string; markdown?: boolean; pills?: boolean }) {
   const [open, setOpen] = useState(false);
   const html = useMemo(() => (markdown ? renderMarkdown(text) : null), [markdown, text]);
   const long = text.length > 480 || text.split("\n").length > 8;
@@ -400,7 +404,7 @@ function Clamped({ text, markdown = false }: { text: string; markdown?: boolean 
         // the renderer keeps no raw HTML, and only web and mail links
         <div className={`markdown ${folded ? "is-folded" : ""}`} dangerouslySetInnerHTML={{ __html: html }} />
       ) : (
-        <div className={folded ? "clamped" : undefined}>{text}</div>
+        <div className={folded ? "clamped" : undefined}>{pills ? <PickText parts={splitPicks(text)} /> : text}</div>
       )}
       {long ? (
         <button type="button" className="show-more" onClick={() => setOpen(!open)}>

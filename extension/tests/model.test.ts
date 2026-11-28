@@ -1,6 +1,14 @@
 import type { Review, Session, SessionMessage, SessionStatus } from "@pinrail/client";
 import { describe, expect, it } from "vitest";
-import { groupSessions, messageState, needingYou, sessionLine, sessionName, thread } from "../src/panel/model";
+import {
+  groupSessions,
+  messageState,
+  needingYou,
+  sessionLine,
+  sessionName,
+  splitFeedback,
+  thread,
+} from "../src/panel/model";
 
 const session = (over: Partial<Session>): Session =>
   ({
@@ -81,5 +89,22 @@ describe("thread", () => {
     expect(messageState({ ...message, state: "delivered" })).toBe("Delivered");
     expect(messageState({ ...message, state: "queued", route: "queue" })).toBe("Waiting for the agent's next status");
     expect(messageState({ ...message, state: "queued", route: "type" })).toBe("Waiting to be typed");
+  });
+});
+
+describe("splitFeedback", () => {
+  it("parts a message with picks into what the person wrote and the details under it", () => {
+    const said =
+      'Make <pinrail-pick n="1" label="figure">figure.illo</pinrail-pick> and <pinrail-pick n="2" label="h1.title">h1.title</pinrail-pick> line up';
+    const details =
+      "Feedback on http://localhost:5173/shop (1280×800).\nDetails and per-element screenshots: pinrail browser picks";
+    expect(splitFeedback(`${said}\n\n${details}`)).toEqual({
+      said,
+      feedback: { summary: "Feedback on /shop · 2 picks", body: details },
+    });
+  });
+
+  it("leaves a message without picks as it is", () => {
+    expect(splitFeedback("Make the header sticky")).toEqual({ said: "Make the header sticky", feedback: null });
   });
 });

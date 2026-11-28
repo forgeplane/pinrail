@@ -43,19 +43,13 @@ const batch: Batched[] = [
 ];
 
 describe("feedbackMessage", () => {
-  it("names the page, each pick with its number, comment and component, and the screenshot", () => {
-    expect(feedbackMessage("Please fix these.", batch, "/data/sessions/ses_1/files/feedback.png")).toBe(
+  it("is the text with its picks, then the page, the screenshot and where the details are", () => {
+    const text = 'Make <pinrail-pick n="1" label="button.save">form.settings > button.save</pinrail-pick> shorter.';
+    expect(feedbackMessage(text, batch, "/data/sessions/ses_1/files/feedback.png")).toBe(
       [
-        "Please fix these.",
+        text,
         "",
-        "Feedback on http://localhost:5173/settings?tab=plugins (1440×900):",
-        "",
-        "1. form.settings > div.actions > button.save",
-        '   <button class="save"> "Save changes", SaveButton (/src/settings/SaveButton.tsx:12)',
-        "   It wraps onto two lines.",
-        "3. Region (820, 140, 310×48), around input.search, div.filters",
-        "   More space here.",
-        "",
+        "Feedback on http://localhost:5173/settings?tab=plugins (1440×900).",
         "/data/sessions/ses_1/files/feedback.png",
         "Details and per-element screenshots: pinrail browser picks",
       ].join("\n"),
@@ -66,15 +60,8 @@ describe("feedbackMessage", () => {
     expect(feedbackMessage("", batch, null)).not.toContain(".png");
   });
 
-  it("keeps to the core's limit, details first to go", () => {
-    const long = Array.from({ length: 12 }, (_, i) => ({
-      number: i + 1,
-      comment: "x".repeat(300),
-      pick: button,
-    }));
-    const message = feedbackMessage("", long, null);
-    expect(message.length).toBeLessThanOrEqual(MESSAGE_MAX);
-    expect(message).not.toContain("SaveButton");
+  it("keeps to the core's limit", () => {
+    expect(feedbackMessage("x".repeat(5000), batch, null).length).toBeLessThanOrEqual(MESSAGE_MAX);
   });
 });
 
