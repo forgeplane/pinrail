@@ -72,6 +72,7 @@ import { useWindowKey } from "../lib/useWindowKey";
 import { useResizableWidth } from "../lib/useResizableWidth";
 import { useLatest } from "../lib/useLatest";
 import { readStored } from "../lib/storage";
+import { sessionOf, sessionPath } from "../lib/url";
 
 /** Whether the session's details show beside the thread, and their width,
  *  stored on this machine. */
@@ -99,6 +100,8 @@ type ThreadProps = {
   onMoved?: (session: { agent: string; id: string }, view: string) => void;
   /** the start of a stage to open the thread at, by its status's id */
   stage?: number;
+  /** a question of the session to open the thread at, by its review's id */
+  question?: string;
   /** the review shown in the side panel beside the thread, when reviews
    *  open in a panel: the session's page passes it */
   reviewPanel?: (panel: ReviewPanelProps) => ReactNode;
@@ -114,10 +117,7 @@ export type ReviewPanelProps = {
   onClose: () => void;
 };
 
-/** A session's page. */
-
-export const sessionPath = (s: { agent: string; id: string }) =>
-  `/sessions/${encodeURIComponent(s.agent)}/${encodeURIComponent(s.id)}`;
+export { sessionOf, sessionPath };
 
 /** Below this width, a session page hides its details at first, and
  *  shows them over the thread when asked, so the terminal keeps its width. */
@@ -139,11 +139,6 @@ export function terminalArea(main: DOMRect): { width: number; height: number } {
 const places = new Map<string, { key: string; offset: number }>();
 const PLACES_KEPT = 50;
 
-/** The session of a review, when the agent that sent it said which. */
-export function sessionOf(review: Review): { agent: string; id: string } | null {
-  return review.requested_by && review.session ? { agent: review.requested_by, id: review.session } : null;
-}
-
 export function Thread({
   focus,
   session: given,
@@ -152,6 +147,7 @@ export function Thread({
   onSession,
   onMoved,
   stage,
+  question,
   reviewPanel,
 }: ThreadProps) {
   const { settings: prefs } = useSettings();
@@ -402,7 +398,7 @@ export function Thread({
 
   // the questions the keys and the chat box answer: those picked, else the
   // ones opened, else the first waiting
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(question ?? null);
   const active = useMemo(() => {
     const waitingQuestions = (id: string | null | undefined) =>
       !!id && items.some((r) => r.id === id && r.kind === "question" && r.status === "pending");
@@ -566,6 +562,14 @@ export function Thread({
     },
     [jump, chooseView, showTerminalRef],
   );
+  // a question asked for, such as from a link to it, is shown once the
+  // thread has it
+  const jumpedTo = useRef<string | null>(null);
+  useEffect(() => {
+    if (!question || jumpedTo.current === question || !items.some((r) => r.id === question)) return;
+    jumpedTo.current = question;
+    jumpInSummary(`set-${question}`, "start");
+  }, [question, items, jumpInSummary]);
   useEffect(() => {
     if (!pendingJump || showTerminal) return;
     const frame = requestAnimationFrame(() => {

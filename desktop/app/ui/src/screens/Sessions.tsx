@@ -435,6 +435,8 @@ export function SessionScreen() {
   const navigate = useNavigate();
   // the stage the command palette opened the thread at
   const stage = (location.state as { stage?: number } | null)?.stage;
+  // the question a link to it opened the session at
+  const question = (location.state as { question?: string } | null)?.question;
   // the task the agent works on names the session, once the thread has it;
   // kept with the session it names, so that a title loaded for the session
   // shown before is not this one's
@@ -458,9 +460,10 @@ export function SessionScreen() {
   return (
     <div className="review-page thread-page">
       <Thread
-        key={`${shown}/${stage ?? ""}`}
+        key={`${shown}/${stage ?? ""}/${question ?? ""}`}
         session={{ agent, id }}
         stage={stage}
+        question={question}
         onSession={(s) => {
           setTitled({ key: `${s.agent}/${s.id}`, title: sessionLabel(s) });
           // with the view the person may have chosen meanwhile

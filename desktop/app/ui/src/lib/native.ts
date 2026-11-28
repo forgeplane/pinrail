@@ -4,9 +4,10 @@
 
 import { useEffect } from "react";
 import { useNavigate } from "react-router";
-import { inTauri } from "../api/client";
+import { api, inTauri } from "../api/client";
+import type { Review } from "../api/types";
 import { useSettings } from "../state/settings";
-import { reviewPath } from "./url";
+import { reviewPath, sessionOf, sessionPath } from "./url";
 import { useLatest } from "./useLatest";
 
 const OPEN_EVENT = "pinrail:open";
@@ -100,6 +101,17 @@ export function useExternalLinks() {
   }, []);
 }
 
+/** Where a link to a review leads: a question to its session's page, at
+ *  the question, and any other review where the person opens reviews. */
+export function reviewDestination(
+  review: Review,
+  openIn: "panel" | "page",
+): { path: string; state?: { question: string } } {
+  const session = review.kind === "question" ? sessionOf(review) : null;
+  if (session) return { path: sessionPath(session), state: { question: review.id } };
+  return { path: reviewPath(review.id, openIn) };
+}
+
 export function useNativeRoutes() {
   // react-router hands out a new navigate on every change of page: read it
   // through a ref, so the listener and the saved route are taken once per
@@ -120,8 +132,17 @@ export function useNativeRoutes() {
       ]);
       const go = (route: string) => {
         const review = route.match(/^\/reviews\/([^/?#]+)$/)?.[1];
-        if (review) navigateRef.current(reviewPath(decodeURIComponent(review), openInRef.current));
-        else if (route) navigateRef.current(route);
+        if (review) {
+          const id = decodeURIComponent(review);
+          // a question opens in its session, which only the review says
+          api.getReview(id).then(
+            (found) => {
+              const { path, state } = reviewDestination(found, openInRef.current);
+              navigateRef.current(path, { state });
+            },
+            () => navigateRef.current(reviewPath(id, openInRef.current)),
+          );
+        } else if (route) navigateRef.current(route);
       };
       // the app also saves each route for a shell not listening yet; one
       // that arrived here is taken, so it cannot come back later
