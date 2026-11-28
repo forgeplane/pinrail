@@ -35,3 +35,18 @@ test("a prompt shows its files as a note's chips, opens an image in a pop-up, an
   // outside the app, a file is downloaded rather than shown in Finder
   await expect.element(page.getByRole("button", { name: "Save build.log" })).toBeVisible();
 });
+
+test("a message's picks show as pills, with the selector on hover", async () => {
+  await render(
+    <div data-testid="message">
+      <AttachedText
+        text={'Make <pinrail-pick n="1" label="figure">main > section.hero > figure.illo</pinrail-pick> smaller'}
+      />
+    </div>,
+  );
+  await expect.element(page.getByTestId("message")).toHaveTextContent("Make 1figure smaller");
+  const pill = page.getByLabelText("Pick 1: figure");
+  await expect.element(pill).toBeVisible();
+  await pill.hover();
+  await expect.element(page.getByRole("tooltip")).toHaveTextContent("main > section.hero > figure.illo");
+});

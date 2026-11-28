@@ -1,14 +1,16 @@
 // A message or a prompt with the files attached to it shown as a note's
 // files are, not as their paths: a chip for each, an image's thumbnail
 // opening it in a pop-up, and a chip for each image the agent shows as
-// [Image #N].
+// [Image #N]. The elements the person picked in the browser show as pills.
 
+import { splitPicks, type PickRef } from "@pinrail/client";
 import { Image } from "lucide-react";
 import { useEffect, useState } from "react";
 import { inTauri, serverUrl } from "../../api/client";
 import { attachedParts, isImage, type AttachedFile } from "../../lib/attachedPaths";
 import { revealFile } from "../../lib/native";
 import { NoteFiles } from "../NoteFiles";
+import { Tooltip } from "../Tooltip";
 
 /** Where the thread reads an attached file from. */
 function useFileUrl(): (file: AttachedFile) => string | null {
@@ -79,11 +81,35 @@ export function AttachedBadges({ files, images }: { files: AttachedFile[]; image
 }
 
 /** A text with its attached paths and image placeholders as badges. */
+/** A pick from the browser extension, as a pill: its number and a short
+ *  label of the element, with the element's selector on hover. */
+function PickPill({ pick }: { pick: PickRef }) {
+  return (
+    <Tooltip label={pick.selector} side="top">
+      <span className="pick-pill" aria-label={`Pick ${pick.number}: ${pick.label}`} tabIndex={0}>
+        <i aria-hidden>{pick.number}</i>
+        {pick.label}
+      </span>
+    </Tooltip>
+  );
+}
+
+/** Text with the picks in it, which the browser extension writes as tags, shown as pills. */
+function WithPicks({ text }: { text: string }) {
+  return (
+    <>
+      {splitPicks(text).map((part, i) =>
+        typeof part === "string" ? part : <PickPill key={`${part.number}-${i}`} pick={part} />,
+      )}
+    </>
+  );
+}
+
 export function AttachedText({ text }: { text: string }) {
   const parts = attachedParts(text);
   return (
     <>
-      {parts.text}
+      <WithPicks text={parts.text} />
       <AttachedBadges files={parts.files} images={parts.images} />
     </>
   );

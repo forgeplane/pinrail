@@ -10456,3 +10456,31 @@ body.is-resizing-rows {
 .thread-moved {
   margin: 12px 32px 0;
 }
+
+/* An element the person picked in the browser, in a message: its number
+   and a short label, as the browser extension shows it. */
+.pick-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  margin: 0 1px;
+  padding: 0 7px 0 3px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  font: var(--text-sm) / 1 var(--mono);
+  white-space: nowrap;
+  vertical-align: 1px;
+}
+.pick-pill i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--button-text);
+  font: 600 9.5px / 14px var(--font);
+  font-style: normal;
+  text-align: center;
+}
