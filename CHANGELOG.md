@@ -9,6 +9,27 @@ wait for a release, and takes the version's name when it is tagged.
 
 The `pinrail` command ships inside the app and carries the app's version.
 
+## [Unreleased]
+
+### Added
+
+- The Pinrail browser extension for Chrome and other Chromium browsers
+  shows your sessions in the browser's side panel, beside the page you
+  are developing. Message an agent, watch and type into its terminal,
+  answer its questions, start and resume agents, and add work items.
+  The number on its icon counts the sessions that need you. See
+  [The browser extension](docs/using/browser-extension.md).
+- Pick elements on a page with the browser extension, or drag over a
+  region, and send them to an agent with your message. The agent gets
+  each element's selector, your comment, its component and source file
+  in a development build, and a screenshot with each pick numbered.
+  After a change, **Check again** shows each element as sent and as it
+  is now.
+- Connect a browser to Pinrail from the extension. The app asks you to
+  compare a code and to choose what the browser may do, and
+  **Settings › Browser** lists the connected browsers, which you can
+  remove.
+
 ## [0.7.0]
 
 ### Added

@@ -1,0 +1,69 @@
+---
+title: The browser extension
+description: "Work with your agents beside the page you are developing: see your sessions, watch an agent's terminal, pick elements on the page and send them with a screenshot, and answer questions, in Chrome's side panel."
+---
+
+The Pinrail browser extension puts your agent sessions in Chrome's side panel, beside the page you are developing. You can message an agent, watch and type into its terminal, pick elements on the page and send them to the agent with a screenshot, and answer the agent's questions, without switching to the app.
+
+The extension works in Chrome and other Chromium browsers, such as Edge, Brave and Arc. It talks to the Pinrail app on your computer, which must be running.
+
+## Install and connect
+
+1. Install the extension. Until it is in the Chrome Web Store, download the extension's archive from the Pinrail release, unzip it, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the unzipped folder.
+2. Click the Pinrail icon in the toolbar. The side panel opens.
+3. Click **Connect to Pinrail**. The side panel shows a code.
+4. In the Pinrail app, a dialog asks to connect the browser and shows the same code. Check that the codes match, choose what the browser may do, and click **Connect**.
+
+The browser stays connected when you restart it or the app. To disconnect it, open **Settings › Browser** in the app and click **Remove**.
+
+### What a connected browser may do
+
+Every connected browser can see your sessions and their threads, send messages to your agents, attach files to sessions, and send the elements you pick. In the connection dialog you also choose whether it may:
+
+- watch and type into your agents' terminals,
+- answer your agents' questions,
+- start, resume and stop agents,
+- add work items.
+
+A browser can never change your settings, install plugins or decide reviews. Reviews open in the app.
+
+If Pinrail uses another port than 4747, set it on the extension's options page.
+
+## Sessions
+
+The side panel lists your sessions as the app's sidebar does: those that need you first, then those that work, have finished, are idle or have stopped. The number on the Pinrail icon counts the sessions that need you.
+
+Click a session to open it. You see its thread and a field to message the agent. When Pinrail runs the agent, you also see its terminal; use **Terminal** and **Thread** to switch between them. **Open in tab** shows the session in a browser tab, at a tab's width.
+
+The panel remembers the session you used beside each site, such as `http://localhost:5173`, and opens it the next time you are on that site.
+
+### The terminal
+
+The terminal in the side panel is the agent's own terminal, as the app shows it. You watch it at first. Click it or type to take control, which sizes the terminal to the side panel. The app's window and the side panel can show the same terminal at once: one of them types, and the other watches.
+
+A few keys never reach the terminal, because the browser keeps them: Ctrl+W, Ctrl+T, Ctrl+N and Ctrl+Tab, and Cmd+W, Cmd+T and Cmd+N on macOS.
+
+## Pick elements
+
+Picking lets you show the agent exactly what you mean on the page.
+
+1. Click **Pick** in the side panel, or press **Alt+Shift+P** on the page.
+2. Click an element, or drag over a region. Press Arrow Up to pick the element's parent, and Arrow Down to go back. Press Escape to stop.
+3. Each pick gets a number. In the side panel, write what to change beside each pick.
+4. Open a session and send a message. The picks go with it.
+
+The agent receives your message, the page's address, each pick with its CSS selector and your comment, and the path of a screenshot of the page with each pick outlined and numbered. When the page is a development build of React, Vue, Svelte or Astro, a pick also names its component and source file. The agent reads every detail of the picks, such as each element's HTML, styles and screenshot, with `pinrail browser picks`.
+
+Chrome lets the extension capture a tab after you press the picking shortcut on it, or once you allowed it to capture tabs. If a batch of picks goes without a screenshot, the side panel offers **Allow screenshots**.
+
+### Check a pick again
+
+After you send picks, their numbers stay on the page, over their elements, also after the page reloads. When the agent has made a change, click **Check again** under **Sent picks**. The side panel shows each element as you sent it and as it is now, or says that the element is no longer on the page. Write in a pick's reply field to send the agent a message about that pick.
+
+### In DevTools
+
+The extension adds a Pinrail panel to DevTools, with the same sessions, terminal and picks as the side panel, and a Pinrail pane to the Elements panel. In the Elements pane, **Add to picks** adds the element selected in the Elements panel to your picks.
+
+## Questions
+
+When an agent asks a question and the browser may answer questions, the question shows in the session's thread with its choices, the agent's recommendation and its context. Choose your answers and click **Answer**. A question you leave blank is sent as unanswered. **Open in Pinrail** opens the question in the app.
