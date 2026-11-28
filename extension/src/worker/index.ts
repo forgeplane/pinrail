@@ -6,6 +6,7 @@ import { probe, savedPort } from "../shared/app";
 import type { PickerEvent, Request } from "../shared/messages";
 import { reloadOnRebuild } from "../shared/devReload";
 import { watchBadge } from "./badge";
+import { clearMarkers, locateMarkers, showMarkers, watchMarkers } from "./markers";
 import {
   captureActiveTab,
   onPickerEvent,
@@ -19,6 +20,7 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 
 watchBadge();
+watchMarkers();
 reloadOnRebuild({ page: false });
 
 chrome.commands.onCommand.addListener((command, tab) => {
@@ -37,8 +39,17 @@ chrome.runtime.onMessage.addListener((message: Request | PickerEvent, sender, re
     case "start-picking":
       void startPickingOnActiveTab().then(reply);
       return true;
+    case "show-markers":
+      void showMarkers(message.url, message.markers).then(() => reply());
+      return true;
+    case "clear-markers":
+      void clearMarkers(message.url).then(() => reply());
+      return true;
+    case "locate-markers":
+      void locateMarkers().then(reply);
+      return true;
     case "capture":
-      void captureActiveTab().then(reply);
+      void captureActiveTab(message.withoutMarkers).then(reply);
       return true;
     case "stop-picking":
       void stopPickingOnActiveTab();

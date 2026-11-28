@@ -9,6 +9,7 @@ import { messageState, sessionName, thread, type Entry } from "./model";
 import { batchStore, useBatch } from "./batch";
 import { SessionTerminal, useLiveRun } from "./SessionTerminal";
 import { allowCapture, sendWithPicks } from "./sendPicks";
+import { SentPicks } from "./SentPicks";
 
 type Detail = Awaited<ReturnType<typeof api.session>>;
 
@@ -39,6 +40,8 @@ export function SessionView({
   const batch = useBatch();
   /** the last picks went without a screenshot, for want of the permission */
   const [capture, setCapture] = useState(false);
+  /** goes up with each batch sent, which loads the sent picks again */
+  const [sentBatches, setSentBatches] = useState(0);
   const end = useRef<HTMLDivElement>(null);
   const run = useLiveRun(session, changes);
   const terminal = canAttach ? (run?.terminal ?? null) : null;
@@ -80,6 +83,7 @@ export function SessionView({
       ? sendWithPicks(session, message, batch).then(({ message, shot }) => {
           void batchStore.clear();
           setCapture(shot === "needs-permission");
+          setSentBatches((n) => n + 1);
           return message;
         })
       : api.sendMessage(session.agent, session.id, message, crypto.randomUUID());
@@ -160,6 +164,7 @@ export function SessionView({
           {error}
         </p>
       ) : null}
+      <SentPicks session={session} changes={changes + sentBatches} />
       {capture ? (
         <p className="notice" role="status">
           The picks went without a screenshot: Chrome lets Pinrail capture a tab only with your permission.{" "}
