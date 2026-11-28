@@ -443,6 +443,21 @@ export type BrowserPairing = {
   state: "pending" | "approved" | "denied" | "expired";
 };
 
+/** A browser tab that the person shares with a session through the extension. */
+export type SharedTab = {
+  /** the browser's id of the tab */
+  id: string;
+  url: string;
+  title: string;
+  /** `paused` after the tab moved to another site, until the person confirms */
+  state: "shared" | "paused";
+  /** whether the agent may change the page */
+  actions: boolean;
+  /** whether the extension that shares it is connected */
+  connected: boolean;
+  shared_at: string;
+};
+
 /** A paired browser extension. */
 export type BrowserExtension = {
   id: string;
@@ -471,7 +486,8 @@ export type Notice = {
   /** for settings_changed: the settings that changed, as JSON pointers */
   keys?: string[];
   /** for session_status: the session and the status the agent reported;
-   *  for session_renamed: the person's name for it, or null */
+   *  for session_renamed: the person's name for it, or null; for
+   *  browser_tabs_changed: the session whose shared tabs changed */
   session?: {
     agent: string;
     id: string;

@@ -42,7 +42,7 @@ async fn send(
 /// The writes only the person makes, through the app's window: they need
 /// the person token from whoever sends them. Every other write is open to
 /// programs, which act as themselves.
-const PERSON_ONLY: [(&str, &str); 43] = [
+const PERSON_ONLY: [(&str, &str); 44] = [
     ("PATCH", "/api/v1/sessions/{agent}/{id}"),
     ("DELETE", "/api/v1/sessions/{agent}/{id}"),
     ("POST", "/api/v1/sessions/{agent}/{id}/messages"),
@@ -92,6 +92,7 @@ const PERSON_ONLY: [(&str, &str); 43] = [
     ("POST", "/api/v1/browser/pairings/{id}/approve"),
     ("POST", "/api/v1/browser/pairings/{id}/deny"),
     ("DELETE", "/api/v1/browser/extensions/{id}"),
+    ("DELETE", "/api/v1/sessions/{agent}/{id}/browser/tabs/{tab}"),
 ];
 
 /// The writes only a paired browser extension makes, with its browser

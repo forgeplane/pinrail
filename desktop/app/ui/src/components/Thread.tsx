@@ -24,6 +24,7 @@ import { EndedRun } from "./session/EndedRun";
 import { OpenInPinrail, ResumeButton, StopButton } from "./session/RunControls";
 import { MovedRun } from "./session/MovedRun";
 import { OutsideRun, type Outside } from "./session/OutsideRun";
+import { SharedTabs } from "./session/SharedTabs";
 import { WaitMark } from "./WaitMark";
 import { runtime } from "../api/runtime";
 import { MuteToggle } from "./MuteToggle";
@@ -730,6 +731,7 @@ export function Thread({
                 </span>
               ) : null}
               {held.length ? <HeldItems items={held} /> : null}
+              {session && !focus ? <SharedTabs agent={session.agent} id={session.id} /> : null}
               {named && focus ? (
                 // from a question, the session's own page
                 <Link

@@ -15,6 +15,7 @@ import {
   startPickingOnActiveTab,
   stopPickingOnActiveTab,
 } from "./picking";
+import { watchSharing } from "./sharing";
 
 chrome.runtime.onInstalled.addListener(() => {
   void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
@@ -22,6 +23,7 @@ chrome.runtime.onInstalled.addListener(() => {
 
 watchBadge();
 watchMarkers();
+watchSharing();
 reloadOnRebuild({ page: false });
 
 chrome.commands.onCommand.addListener((command, tab) => {

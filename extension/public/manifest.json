@@ -23,6 +23,9 @@
     "sidePanel",
     "storage"
   ],
+  "optional_permissions": [
+    "debugger"
+  ],
   "commands": {
     "pick": {
       "suggested_key": {

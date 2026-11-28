@@ -1,0 +1,267 @@
+// Sharing the tab beside the panel with the open session: the buttons to
+// share it and to stop, what a shared tab lets the agent read, the offer
+// to tell the agent, and the list of what the agent did with the tab.
+
+import { api, errorMessage } from "@pinrail/client";
+import { useCallback, useEffect, useState } from "react";
+import { originOf, type SessionRef } from "../shared/originMemory";
+import {
+  ACTIVITY,
+  LINK_PROBLEM,
+  SHARES,
+  rememberedShare,
+  sendShare,
+  sharedMessage,
+  type Activities,
+  type ShareRequest,
+  type SharedWith,
+  type Shares,
+} from "../shared/share";
+import { ActivityList } from "./Activity";
+import "./share.css";
+
+type Tab = { id: number; url: string; origin: string | null };
+
+/** The tab that the panel is beside, or the one `?tab=` names when the panel is open as a page. */
+function useTab(): Tab | null {
+  const [tab, setTab] = useState<Tab | null>(null);
+  useEffect(() => {
+    const named = Number(new URLSearchParams(location.search).get("tab"));
+    const read = async () => {
+      const found = named
+        ? await chrome.tabs.get(named).catch(() => undefined)
+        : (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
+      setTab(found?.id === undefined ? null : { id: found.id, url: found.url ?? "", origin: originOf(found.url) });
+    };
+    const changed = () => void read();
+    void read();
+    chrome.tabs.onActivated.addListener(changed);
+    chrome.tabs.onUpdated.addListener(changed);
+    chrome.windows.onFocusChanged.addListener(changed);
+    return () => {
+      chrome.tabs.onActivated.removeListener(changed);
+      chrome.tabs.onUpdated.removeListener(changed);
+      chrome.windows.onFocusChanged.removeListener(changed);
+    };
+  }, []);
+  return tab;
+}
+
+/** A value in the extension's session storage, as it changes. */
+function useStored<T>(key: string): T | undefined {
+  const [value, setValue] = useState<T | undefined>();
+  useEffect(() => {
+    const changed = (changes: Record<string, chrome.storage.StorageChange>) => {
+      if (changes[key]) setValue(changes[key].newValue as T | undefined);
+    };
+    chrome.storage.session.onChanged.addListener(changed);
+    void chrome.storage.session.get(key).then((stored) => setValue(stored[key] as T | undefined));
+    return () => chrome.storage.session.onChanged.removeListener(changed);
+  }, [key]);
+  return value;
+}
+
+/** A site as the panel names it: without the scheme. */
+const site = (origin: string) => origin.replace(/^https?:\/\//, "");
+
+export function ShareTab({ session, name }: { session: SessionRef; name: string }) {
+  const tab = useTab();
+  const shares = useStored<Shares>(SHARES);
+  const activities = useStored<Activities>(ACTIVITY);
+  const problem = useStored<string | null>(LINK_PROBLEM);
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [before, setBefore] = useState<SharedWith | null>(null);
+
+  const origin = tab?.origin ?? null;
+  const share = tab ? shares?.[tab.id] : undefined;
+  const isShared = Boolean(share);
+  // read again when sharing ends, since sharing is what the extension remembers
+  useEffect(() => {
+    let gone = false;
+    if (origin && !isShared) void rememberedShare(origin).then((remembered) => !gone && setBefore(remembered));
+    return () => {
+      gone = true;
+    };
+  }, [origin, isShared]);
+
+  const ask = useCallback(async (request: ShareRequest) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const answer = await sendShare(request);
+      if (!answer.ok) setError(answer.error);
+      return answer.ok;
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  if (!tab || !origin) return null;
+  const here: SharedWith = { ...session, name };
+
+  const start = async (shareWith: SharedWith, reload: boolean) => {
+    // the browser asks the person once, the first time a tab is shared
+    const allowed =
+      (await chrome.permissions.contains({ permissions: ["debugger"] })) ||
+      (await chrome.permissions.request({ permissions: ["debugger"] }).catch(() => false));
+    if (!allowed)
+      return setError("Pinrail reads a shared tab through the browser's debugger. Allow it to share a tab.");
+    if (await ask({ type: "share-tab", tabId: tab.id, with: shareWith, reload })) setAsking(false);
+  };
+
+  const tell = () => {
+    setBusy(true);
+    api.sendMessage(share!.with.agent, share!.with.id, sharedMessage(share!.origin), crypto.randomUUID()).then(
+      () => void ask({ type: "set-told", tabId: tab.id }),
+      (e: unknown) => {
+        setBusy(false);
+        setError(errorMessage(e, "The message could not be sent."));
+      },
+    );
+  };
+
+  // what went wrong here, or why the app does not take the tab
+  const wrong = error ?? problem;
+  const failure = wrong ? (
+    <p className="error" role="alert">
+      {wrong}
+    </p>
+  ) : null;
+
+  if (share) {
+    const mine = share.with.agent === session.agent && share.with.id === session.id;
+    return (
+      <section className="share is-shared" aria-label="Shared tab">
+        <div className="share-row">
+          <span className={`share-dot ${share.state === "paused" ? "is-paused" : ""}`} aria-hidden />
+          <span className="share-what">
+            {share.state === "paused" ? (
+              <>
+                This tab moved to <strong>{site(share.movedTo ?? "another site")}</strong>. Sharing is paused.
+              </>
+            ) : (
+              <>
+                Sharing <strong>{site(share.origin)}</strong> with {mine ? "this session" : share.with.name}
+              </>
+            )}
+          </span>
+          <button
+            type="button"
+            className="button"
+            disabled={busy}
+            onClick={() => void ask({ type: "stop-sharing", tabId: tab.id })}
+          >
+            Stop sharing
+          </button>
+        </div>
+        {share.state === "paused" && share.movedTo ? (
+          <div className="share-actions">
+            <button
+              type="button"
+              className="button button-primary"
+              disabled={busy}
+              onClick={() => void ask({ type: "share-moved-tab", tabId: tab.id })}
+            >
+              Share {site(share.movedTo)}
+            </button>
+          </div>
+        ) : null}
+        {!mine && share.state === "shared" ? (
+          <div className="share-actions">
+            <button type="button" className="button" disabled={busy} onClick={() => void start(here, false)}>
+              Share with this session instead
+            </button>
+          </div>
+        ) : null}
+        {failure}
+        {!share.told && share.state === "shared" ? (
+          <div className="share-offer">
+            <p>Tell the agent that it can read this tab:</p>
+            <p className="share-message">{sharedMessage(share.origin)}</p>
+            <div className="share-actions">
+              <button type="button" className="button button-primary" disabled={busy} onClick={tell}>
+                Send to the agent
+              </button>
+              <button
+                type="button"
+                className="button button-quiet"
+                disabled={busy}
+                onClick={() => void ask({ type: "set-told", tabId: tab.id })}
+              >
+                Not now
+              </button>
+            </div>
+          </div>
+        ) : null}
+        <ActivityList entries={activities?.[tab.id] ?? []} />
+      </section>
+    );
+  }
+
+  if (asking) {
+    return (
+      <section className="share is-asking" aria-label="Share this tab">
+        <p>
+          The agent of <strong>{name}</strong> will be able to read <strong>{site(origin)}</strong> in this tab: its
+          console messages, network requests, elements, styles and screenshots.
+        </p>
+        <p className="muted">
+          What the agent reads can be sent to the provider of its model. Requests made before sharing are not captured,
+          so reload the page to capture them.
+        </p>
+        {failure}
+        <div className="share-actions">
+          <button
+            type="button"
+            className="button button-primary"
+            disabled={busy}
+            onClick={() => void start(here, true)}
+          >
+            Share and reload
+          </button>
+          <button type="button" className="button" disabled={busy} onClick={() => void start(here, false)}>
+            Share without reloading
+          </button>
+          <button type="button" className="button button-quiet" disabled={busy} onClick={() => setAsking(false)}>
+            Cancel
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  const again = before && before.agent === session.agent && before.id === session.id;
+  return (
+    <section className="share" aria-label="Share this tab">
+      <div className="share-row">
+        <span className="share-what muted">
+          {before ? (
+            <>
+              You shared {site(origin)} with {again ? "this session" : before.name} before.
+            </>
+          ) : (
+            <>The agent can read {site(origin)} when you share this tab.</>
+          )}
+        </span>
+        {before ? (
+          <button
+            type="button"
+            className="button button-primary"
+            disabled={busy}
+            onClick={() => void start(before, true)}
+          >
+            Share again
+          </button>
+        ) : null}
+        {!again ? (
+          <button type="button" className="button" disabled={busy} onClick={() => setAsking(true)}>
+            Share this tab
+          </button>
+        ) : null}
+      </div>
+      {failure}
+    </section>
+  );
+}

@@ -4096,6 +4096,43 @@ body.is-resizing iframe {
   flex: none;
   color: var(--faint);
 }
+/* the browser tabs shared with the session: a chip for each, with the
+   button that stops sharing it */
+.thread-meta > .shared-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.shared-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 2px 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-hover);
+  font-size: var(--text-xs);
+  line-height: 18px;
+}
+.shared-tab-host {
+  color: var(--text);
+}
+.shared-tab-state {
+  color: var(--faint);
+}
+.shared-tab-stop {
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  cursor: pointer;
+}
+.shared-tab-stop:hover,
+.shared-tab-stop:focus-visible {
+  background: var(--bg-active, var(--bg-hover));
+  color: var(--text);
+}
 .thread-meta-where {
   display: inline-flex;
   align-items: center;

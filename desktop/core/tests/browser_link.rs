@@ -1,6 +1,6 @@
-//! The browser link: a paired extension opens it with a ticket, once and
-//! from its own origin, and the core closes it when another link of the
-//! extension replaces it or the person removes the extension.
+//! The browser link: a paired extension opens it with a ticket and shares
+//! tabs with sessions, until it stops, the person stops it in the app, or
+//! the person removes the extension.
 
 mod common;
 
@@ -9,7 +9,7 @@ use std::time::Duration;
 use axum::http::StatusCode;
 use common::{App, app, call, call_as};
 use futures_util::{SinkExt, StreamExt};
-use pinrail_core::browser_link::VERSION;
+use pinrail_core::browser_link::{MAX_TABS, VERSION};
 use serde_json::{Value, json};
 use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::Message;
@@ -256,4 +256,110 @@ async fn removing_the_extension_closes_its_link_and_ends_its_sharing() {
     let link = served.app.state.browser_link();
     assert!(!link.is_connected(&extension));
     assert!(link.tabs(AGENT, &id).is_empty());
+}
+
+impl Served {
+    /// A request an agent makes of its session's tabs.
+    async fn agent(&self, name: &str, rest: &str) -> (StatusCode, Value) {
+        let path = format!("/api/v1/sessions/{AGENT}/{name}/browser/{rest}");
+        call_as(&self.app, "GET", &path, None, &[]).await
+    }
+}
+
+#[tokio::test]
+async fn a_shared_tab_is_listed_for_its_session_until_it_is_no_longer_shared() {
+    let served = served().await;
+    let (token, _) = pair(&served.app, CHROME, &["browser:link"]).await;
+    let id = session(&served.app, "abc").await;
+    let other = session(&served.app, "xyz").await;
+    let mut notices = served.app.state.events().subscribe();
+    let mut socket = served.link(&token, json!([tab(7, &id)])).await;
+
+    // by the agent's own id, as the CLI asks, and by Pinrail's, as the app does
+    for name in ["abc", id.as_str()] {
+        let (status, listed) = served.agent(name, "tabs").await;
+        assert_eq!(status, StatusCode::OK, "{listed}");
+        let tabs = listed["tabs"].as_array().unwrap();
+        assert_eq!(tabs.len(), 1, "{listed}");
+        assert_eq!(tabs[0]["id"], "7");
+        assert_eq!(tabs[0]["url"], "http://localhost:5173/settings");
+        assert_eq!(tabs[0]["title"], "Settings");
+        assert_eq!(tabs[0]["state"], "shared");
+        assert_eq!(tabs[0]["actions"], false);
+        assert_eq!(tabs[0]["connected"], true);
+    }
+    // a tab is shared with one session
+    assert_eq!(served.agent("xyz", "tabs").await.1["tabs"], json!([]));
+    assert_eq!(served.agent("nobody", "tabs").await.1["tabs"], json!([]));
+    let notice = notices.recv().await.unwrap();
+    assert_eq!(notice.kind, "browser_tabs_changed");
+    assert_eq!(notice.session.unwrap()["id"], id);
+
+    // the tab moves to another site, and then to the other session
+    let mut moved = tab(7, &id);
+    moved["state"] = json!("paused");
+    say(&mut socket, json!({ "t": "tabs", "tabs": [moved] })).await;
+    say(
+        &mut socket,
+        json!({ "t": "tabs", "tabs": [tab(7, &other)] }),
+    )
+    .await;
+    say(&mut socket, json!({ "t": "ping" })).await;
+    hear(&mut socket).await;
+    assert_eq!(served.agent("abc", "tabs").await.1["tabs"], json!([]));
+    assert_eq!(served.agent("xyz", "tabs").await.1["tabs"][0]["id"], "7");
+
+    say(&mut socket, json!({ "t": "tabs", "tabs": [] })).await;
+    say(&mut socket, json!({ "t": "ping" })).await;
+    hear(&mut socket).await;
+    assert_eq!(served.agent("xyz", "tabs").await.1["tabs"], json!([]));
+}
+
+#[tokio::test]
+async fn a_tab_is_refused_for_an_unknown_session_and_past_four_in_a_session() {
+    let served = served().await;
+    let (token, _) = pair(&served.app, CHROME, &["browser:link"]).await;
+    let id = session(&served.app, "abc").await;
+    let mut tabs: Vec<Value> = (1..=MAX_TABS as i64 + 1).map(|n| tab(n, &id)).collect();
+    tabs.push(tab(99, "s_unknown"));
+    let ticket = served.ticket(&token).await;
+    let mut socket = served.connect(&ticket, Some(CHROME)).await;
+    hear(&mut socket).await;
+    say(
+        &mut socket,
+        json!({ "t": "hello", "v": VERSION, "tabs": tabs }),
+    )
+    .await;
+
+    let refused = [hear(&mut socket).await, hear(&mut socket).await];
+    assert_eq!(refused[0]["t"], "refused");
+    assert_eq!(refused[0]["tab"], MAX_TABS as i64 + 1);
+    assert!(
+        refused[0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("4 tabs are already shared")
+    );
+    assert_eq!(refused[1]["tab"], 99);
+    let listed = served.agent("abc", "tabs").await.1;
+    assert_eq!(listed["tabs"].as_array().unwrap().len(), MAX_TABS);
+}
+
+#[tokio::test]
+async fn the_person_stops_sharing_a_tab_from_the_app() {
+    let served = served().await;
+    let (token, _) = pair(&served.app, CHROME, &["browser:link"]).await;
+    let id = session(&served.app, "abc").await;
+    let mut socket = served.link(&token, json!([tab(7, &id)])).await;
+
+    let path = format!("/api/v1/sessions/{AGENT}/{id}/browser/tabs/7");
+    // an agent cannot
+    let (status, _) = call_as(&served.app, "DELETE", &path, None, &[]).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, body) = call(&served.app, "DELETE", &path, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(hear(&mut socket).await, json!({ "t": "unshare", "tab": 7 }));
+    assert_eq!(served.agent("abc", "tabs").await.1["tabs"], json!([]));
+    let (status, _) = call(&served.app, "DELETE", &path, None).await;
+    assert_eq!(status, StatusCode::CONFLICT);
 }

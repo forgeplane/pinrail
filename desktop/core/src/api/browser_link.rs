@@ -1,30 +1,100 @@
-//! The browser link of a paired extension.
+//! The browser link of a paired extension, and the tabs it shares with
+//! sessions.
 //!
 //! The extension asks for a ticket with `POST
 //! /api/v1/browser/link/tickets`, and opens `GET /api/v1/browser/link` with
 //! it, since a browser cannot set `Authorization` on a WebSocket.
+//!
+//! `GET /api/v1/sessions/{agent}/{id}/browser/tabs` lists the tabs shared
+//! with a session, which the path names by Pinrail's id or by the agent's
+//! own. The person stops sharing one with `DELETE` on the tab.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::extract::ws::{CloseFrame, Message, WebSocketUpgrade};
-use axum::extract::{Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use futures_util::{SinkExt, StreamExt};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::ApiState;
-use super::guard::{self, Paired};
+use super::error::ApiError;
+use super::guard::{self, Paired, Person, refuse};
 use crate::Pinrail;
-use crate::browser_link::{Frame, MAX_FROM_EXTENSION, close};
+use crate::browser_link::{Frame, LinkError, MAX_FROM_EXTENSION, close};
 
 pub fn routes() -> Router<ApiState> {
     Router::new()
         .route("/api/v1/browser/link/tickets", post(ticket))
         .route("/api/v1/browser/link", get(link))
+        .route("/api/v1/sessions/{agent}/{id}/browser/tabs", get(tabs))
+        .route(
+            "/api/v1/sessions/{agent}/{id}/browser/tabs/{tab}",
+            delete(stop_sharing),
+        )
+}
+
+impl IntoResponse for LinkError {
+    fn into_response(self) -> Response {
+        let (status, kind, message) = match self {
+            LinkError::Offline => (
+                StatusCode::CONFLICT,
+                "browser_offline".to_string(),
+                "The browser extension that shares the tab is not connected to Pinrail. \
+                 Ask the person to open the browser."
+                    .to_string(),
+            ),
+            LinkError::NoSharedTab => (
+                StatusCode::CONFLICT,
+                "no_shared_tab".to_string(),
+                "No tab is shared with this session. Ask the person to share a tab with it \
+                 from the Pinrail side panel in their browser."
+                    .to_string(),
+            ),
+            LinkError::UnknownTab(id) => (
+                StatusCode::NOT_FOUND,
+                "not_found".to_string(),
+                format!(
+                    "tab {id} is not shared with this session; pinrail browser tabs lists the tabs that are"
+                ),
+            ),
+            LinkError::Paused => (
+                StatusCode::CONFLICT,
+                "tab_paused".to_string(),
+                "The shared tab moved to another site, and capture is paused. Ask the person \
+                 to confirm sharing it in the Pinrail side panel."
+                    .to_string(),
+            ),
+            LinkError::ActionsNotAllowed => (
+                StatusCode::FORBIDDEN,
+                "actions_not_allowed".to_string(),
+                "The person has not allowed actions on this tab.".to_string(),
+            ),
+            LinkError::RunMismatch(message) => {
+                (StatusCode::FORBIDDEN, "run_mismatch".to_string(), message)
+            }
+            LinkError::Timeout => (
+                StatusCode::GATEWAY_TIMEOUT,
+                "browser_timeout".to_string(),
+                "The browser did not answer in time.".to_string(),
+            ),
+            LinkError::Refused(kind, message) => {
+                let status = match kind.as_str() {
+                    "browser_timeout" => StatusCode::GATEWAY_TIMEOUT,
+                    "not_found" => StatusCode::NOT_FOUND,
+                    "invalid" => StatusCode::UNPROCESSABLE_ENTITY,
+                    _ => StatusCode::BAD_GATEWAY,
+                };
+                (status, kind, message)
+            }
+            LinkError::Failed(error) => return ApiError(error).into_response(),
+        };
+        refuse(status, &kind, message)
+    }
 }
 
 /// A ticket that opens the link once, within 30 seconds, for the paired
@@ -101,4 +171,34 @@ async fn link(
                 .serve(&extension, Box::pin(from), Box::pin(to))
                 .await;
         })
+}
+
+/// The tabs shared with the session, as `tabs`, in the order they were
+/// shared: each with its `id`, `url`, `title`, `state` (`shared` or
+/// `paused`), whether `actions` are allowed, and whether its extension is
+/// `connected`.
+async fn tabs(
+    State(state): State<Arc<Pinrail>>,
+    Path((agent, id)): Path<(String, String)>,
+) -> Result<Json<Value>, LinkError> {
+    let tabs = match state.browser_link().session(&agent, &id)? {
+        Some(session) => state.browser_link().tabs(&agent, &session),
+        None => Vec::new(),
+    };
+    Ok(Json(json!({ "tabs": tabs })))
+}
+
+/// Stops sharing a tab with the session, as the person does in the app.
+/// Answers 204.
+async fn stop_sharing(
+    _person: Person,
+    State(state): State<Arc<Pinrail>>,
+    Path((agent, id, tab)): Path<(String, String, String)>,
+) -> Result<StatusCode, LinkError> {
+    let session = state
+        .browser_link()
+        .session(&agent, &id)?
+        .ok_or(LinkError::NoSharedTab)?;
+    state.browser_link().stop_sharing(&agent, &session, &tab)?;
+    Ok(StatusCode::NO_CONTENT)
 }
