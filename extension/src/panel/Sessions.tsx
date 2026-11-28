@@ -15,7 +15,15 @@ function sessionInAddress(): SessionRef | null {
   return agent && id ? { agent, id } : null;
 }
 
-export function Sessions({ onLost, canAttach }: { onLost: (error: unknown) => boolean; canAttach: boolean }) {
+export function Sessions({
+  onLost,
+  canAttach,
+  canAnswer,
+}: {
+  onLost: (error: unknown) => boolean;
+  canAttach: boolean;
+  canAnswer: boolean;
+}) {
   const [sessions, setSessions] = useState<Session[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<SessionRef | null>(sessionInAddress);
@@ -91,6 +99,7 @@ export function Sessions({ onLost, canAttach }: { onLost: (error: unknown) => bo
         summary={session}
         changes={changes}
         canAttach={canAttach}
+        canAnswer={canAnswer}
         onBack={() => setOpen(null)}
         onLost={onLost}
       />

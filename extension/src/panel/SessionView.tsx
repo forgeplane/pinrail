@@ -9,6 +9,7 @@ import { messageState, sessionName, thread, type Entry } from "./model";
 import { batchStore, useBatch } from "./batch";
 import { SessionTerminal, useLiveRun } from "./SessionTerminal";
 import { allowCapture, sendWithPicks } from "./sendPicks";
+import { QuestionCard } from "./QuestionCard";
 import { SentPicks } from "./SentPicks";
 
 type Detail = Awaited<ReturnType<typeof api.session>>;
@@ -21,6 +22,7 @@ export function SessionView({
   summary,
   changes,
   canAttach,
+  canAnswer,
   onBack,
   onLost,
 }: {
@@ -30,10 +32,14 @@ export function SessionView({
   changes: number;
   /** whether this browser may show the agent's terminal */
   canAttach: boolean;
+  /** whether this browser may answer the agent's questions */
+  canAnswer: boolean;
   onBack: () => void;
   onLost: (error: unknown) => boolean;
 }) {
   const [detail, setDetail] = useState<Detail | null>(null);
+  /** goes up when the panel itself changed the session, as by an answer */
+  const [reloads, setReloads] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
@@ -66,7 +72,7 @@ export function SessionView({
     return () => {
       gone = true;
     };
-  }, [session.agent, session.id, changes, onLost]);
+  }, [session.agent, session.id, changes, reloads, onLost]);
 
   const entries = detail ? thread(detail).slice(-SHOWN) : [];
   useEffect(() => {
@@ -155,7 +161,12 @@ export function SessionView({
         {detail === null && !error ? <p className="muted">Loading the thread…</p> : null}
         {detail && entries.length === 0 ? <p className="muted">Nothing in this session yet.</p> : null}
         {entries.map((entry, i) => (
-          <ThreadEntry key={`${entry.kind}-${entry.at}-${i}`} entry={entry} />
+          <ThreadEntry
+            key={`${entry.kind}-${entry.at}-${i}`}
+            entry={entry}
+            canAnswer={canAnswer}
+            onAnswered={() => setReloads((n) => n + 1)}
+          />
         ))}
         <div ref={end} />
       </div>
@@ -199,7 +210,7 @@ export function SessionView({
   );
 }
 
-function ThreadEntry({ entry }: { entry: Entry }) {
+function ThreadEntry({ entry, canAnswer, onAnswered }: { entry: Entry; canAnswer: boolean; onAnswered: () => void }) {
   switch (entry.kind) {
     case "prompt":
       return <div className="entry entry-person">{entry.text}</div>;
@@ -223,6 +234,8 @@ function ThreadEntry({ entry }: { entry: Entry }) {
       );
     case "review": {
       const waiting = entry.review.status === "pending";
+      if (waiting && canAnswer && entry.review.kind === "question")
+        return <QuestionCard review={entry.review} onAnswered={onAnswered} />;
       return (
         <div className={`entry entry-review ${waiting ? "is-waiting" : ""}`}>
           <span>

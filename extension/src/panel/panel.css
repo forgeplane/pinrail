@@ -514,3 +514,71 @@ html body {
   background: var(--bg);
   color: var(--fg);
 }
+
+.question-card {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--warn);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.question-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.question-badge {
+  font-weight: 600;
+  color: var(--warn);
+}
+
+.question {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.question legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-weight: 500;
+}
+
+.question-context {
+  margin: 0 0 4px;
+  color: var(--muted);
+  white-space: pre-wrap;
+  font-size: 12px;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.recommended {
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--accent-bg);
+}
+
+.question textarea {
+  font: inherit;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.question-card .button-primary {
+  justify-self: start;
+}
