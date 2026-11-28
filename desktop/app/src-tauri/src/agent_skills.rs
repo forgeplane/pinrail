@@ -476,6 +476,7 @@ mod tests {
             paths,
             [
                 "SKILL.md",
+                "references/browser.md",
                 "references/building.md",
                 "references/delegating.md"
             ]

@@ -64,6 +64,24 @@ After you send picks, their numbers stay on the page, over their elements, also 
 
 The extension adds a Pinrail panel to DevTools, with the same sessions, terminal and picks as the side panel, and a Pinrail pane to the Elements panel. In the Elements pane, **Add to picks** adds the element selected in the Elements panel to your picks.
 
+## Share a tab
+
+Share the tab you are developing with a session, and its agent reads the tab's console messages, network requests, elements, styles and screenshots itself, with `pinrail browser`, instead of asking you to copy them.
+
+1. Open the session in the side panel, beside the page.
+2. Click **Share this tab**. The panel names the session and what its agent can read.
+3. Click **Share and reload**. The page reloads, because the browser reports only the requests made after sharing starts.
+
+The first time you share a tab, Chrome asks you to let the extension use its debugger. While a tab is shared, Chrome shows a bar that says the extension is debugging it.
+
+The side panel lists each command the agent runs on the tab, and offers to send the agent a message that says the tab is shared. The session's header in the Pinrail app shows each shared tab with **Stop sharing**.
+
+- **Cookies and passwords.** The values of the `Cookie`, `Set-Cookie`, `Authorization` and `Proxy-Authorization` headers are replaced with `[redacted]` before they leave the browser. Clear **Hide cookie and authorization headers** to send them. Request and response bodies are sent as they are, and what the agent reads can be sent to the provider of its model.
+- **Actions.** The agent reads the tab, and cannot change it, until you tick **Let the agent open pages and run JavaScript in this tab**. Then it can open an address in the tab and run JavaScript in its page.
+- **Another site.** When a shared tab moves to another site, sharing pauses until you share that site. On a site you shared before, the panel offers **Share again** with the same session.
+
+Sharing ends when you click **Stop sharing**, close the tab, or dismiss Chrome's debugging bar. Pinrail keeps the last 2,000 console messages and 1,000 requests of each shared tab in memory, at most four tabs for each session, and discards them when sharing ends and when the app quits.
+
 ## Questions
 
 When an agent asks a question and the browser may answer questions, the question shows in the session's thread with its choices, the agent's recommendation and its context. Choose your answers and click **Answer**. A question you leave blank is sent as unanswered. **Open in Pinrail** opens the question in the app.
