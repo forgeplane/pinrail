@@ -18,10 +18,14 @@ import {
 import { watchSharing } from "./sharing";
 
 chrome.runtime.onInstalled.addListener(() => {
-  void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+  // Chrome's side panel; Firefox shows the panel in its sidebar instead
+  void chrome.sidePanel?.setPanelBehavior({ openPanelOnActionClick: true });
 });
 
 watchBadge();
+// in Firefox the toolbar button opens and closes the sidebar
+const sidebar = (globalThis as { browser?: { sidebarAction?: { toggle(): Promise<void> } } }).browser?.sidebarAction;
+if (sidebar) chrome.action.onClicked.addListener(() => void sidebar.toggle());
 watchMarkers();
 watchSharing();
 reloadOnRebuild({ page: false });

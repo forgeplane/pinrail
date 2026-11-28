@@ -64,6 +64,12 @@ function useStored<T>(key: string): T | undefined {
 /** A site as the panel names it: without the scheme. */
 const site = (origin: string) => origin.replace(/^https?:\/\//, "");
 
+/** Whether this browser can share a tab: it offers the debugger, as Chromium browsers do. */
+const canShare = [
+  ...(chrome.runtime.getManifest().permissions ?? []),
+  ...(chrome.runtime.getManifest().optional_permissions ?? []),
+].includes("debugger");
+
 export function ShareTab({ session, name }: { session: SessionRef; name: string }) {
   const tab = useTab();
   const shares = useStored<Shares>(SHARES);
@@ -249,6 +255,15 @@ export function ShareTab({ session, name }: { session: SessionRef; name: string 
   }
 
   const again = before && before.agent === session.agent && before.id === session.id;
+  // sharing reads the tab through the browser's debugger, which Firefox has not
+  if (!canShare)
+    return (
+      <section className="share" aria-label="Share this tab">
+        <p className="share-what muted">
+          Sharing a tab with the agent needs Chrome or another Chromium browser. Picks work here.
+        </p>
+      </section>
+    );
   return (
     <section className="share" aria-label="Share this tab">
       <div className="share-row">

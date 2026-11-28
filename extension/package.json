@@ -8,7 +8,8 @@
   "scripts": {
     "dev": "node dev.mjs",
     "build": "tsc --noEmit && vite build && vite build --config vite.picker.config.ts && vite build --config vite.markers.config.ts",
-    "test": "tsc --noEmit && vitest run"
+    "test": "tsc --noEmit && vitest run",
+    "build:firefox": "npm run build && node firefox.mjs"
   },
   "devDependencies": {
     "@types/chrome": "^0.1.0",
