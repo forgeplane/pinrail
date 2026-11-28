@@ -306,3 +306,32 @@ test("a shared tab that stays idle for minutes is still read over the same link"
   expect(waited.entries[0].text).toBe("still here after the wait");
   expect(pinrail(["browser", "dom", "h1", "--markdown"], { env }).stdout).toBe('h1 "Shop"\n');
 });
+
+test("the agent opens pages and runs JavaScript in a tab only once the person allows it", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  const shared = await beside(context, extensionId, worker, site, "actions");
+  const { page, panel, env } = shared;
+  await share(shared);
+
+  const refused = pinrail(["browser", "eval", "document.title"], { env });
+  expect(refused.code).toBe(2);
+  expect(refused.stderr).toContain("actions");
+
+  const allow = panel.getByRole("checkbox", { name: "Let the agent open pages and run JavaScript in this tab" });
+  // the box shows what the worker keeps, a moment after the click
+  await allow.click();
+  await expect(allow).toBeChecked();
+  await expect.poll(() => pinrailJson(["browser", "tabs"], { env }).tabs[0].actions).toBe(true);
+  expect(pinrailJson(["browser", "eval", "document.querySelector('h1').textContent"], { env }).value).toBe("Shop");
+  expect(pinrailJson(["browser", "eval", "Promise.resolve(1 + 2)"], { env }).value).toBe(3);
+  expect(pinrailJson(["browser", "eval", "missing.thing"], { env }).threw).toContain("ReferenceError");
+
+  const opened = await pinrailWhileLoading(["browser", "navigate", `${site.url}/shop.html?step=2`], env);
+  expect(opened.navigated).toBe(`${site.url}/shop.html?step=2`);
+  await expect(page).toHaveURL(/step=2/);
+  await expect(panel.getByLabel("Shared tab")).toContainText("navigate");
+});

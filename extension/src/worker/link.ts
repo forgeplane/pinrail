@@ -38,7 +38,7 @@ export type CommandResult = { result: unknown; binary?: Uint8Array };
 /** Why a command could not be done, with the kind the app answers the agent with. */
 export class CommandError extends Error {
   constructor(
-    readonly kind: "not_found" | "invalid" | "browser_failed" | "browser_timeout",
+    readonly kind: "not_found" | "invalid" | "browser_failed" | "browser_timeout" | "actions_not_allowed",
     message: string,
   ) {
     super(message);

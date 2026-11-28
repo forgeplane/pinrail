@@ -207,6 +207,40 @@ async function reload({ send, waitFor }: Target, params: Params): Promise<Comman
   return { result: { reloaded: true, loaded: done } };
 }
 
+/** Opens a web address in the tab, and with `wait`, answers once it loaded. */
+async function navigate({ send, waitFor }: Target, params: Params): Promise<CommandResult> {
+  const url = String(params.url ?? "");
+  if (!/^https?:\/\//i.test(url)) throw new CommandError("invalid", "The address must start with http:// or https://.");
+  const loaded = waitFor("Page.loadEventFired", LOAD_WITHIN);
+  const answer = await send("Page.navigate", { url });
+  if (answer.errorText) throw new CommandError("browser_failed", `The page did not open: ${answer.errorText}`);
+  return { result: { navigated: url, loaded: await loaded } };
+}
+
+/** The most an evaluation's result may be, as JSON. */
+const MAX_RESULT = 64 * 1024;
+
+/** Evaluates JavaScript in the page, awaiting a promise, and answers its value as JSON. */
+async function evaluate({ send }: Target, params: Params): Promise<CommandResult> {
+  const answer = await send("Runtime.evaluate", {
+    expression: String(params.expression ?? ""),
+    returnByValue: true,
+    awaitPromise: true,
+    userGesture: true,
+    objectGroup: "pinrail",
+    timeout: 10_000,
+  });
+  if (answer.exceptionDetails) {
+    const thrown = answer.exceptionDetails.exception?.description ?? answer.exceptionDetails.text;
+    return { result: { threw: String(thrown).slice(0, MAX_RESULT) } };
+  }
+  const value = answer.result?.value;
+  const json = value === undefined ? undefined : JSON.stringify(value);
+  if (json !== undefined && json.length > MAX_RESULT)
+    return { result: { type: answer.result.type, cut: true, json: json.slice(0, MAX_RESULT) } };
+  return { result: { type: answer.result?.type, value: value ?? answer.result?.description ?? null } };
+}
+
 /** A body as text, cut at the limit, or described when it is not text. */
 function bodyText(text: string, base64: boolean): Params {
   if (base64) return { binary: true, bytes: Math.floor((text.length * 3) / 4) };
@@ -246,6 +280,10 @@ function command(target: Target, { command, params }: Command): Promise<CommandR
       return reload(target, params);
     case "body":
       return body(target, params);
+    case "navigate":
+      return navigate(target, params);
+    case "eval":
+      return evaluate(target, params);
     default:
       throw new CommandError("invalid", `This extension does not know the command ${command}.`);
   }

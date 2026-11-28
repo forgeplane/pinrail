@@ -57,7 +57,7 @@ function linkTab(share: Share): LinkTab {
     url: share.url,
     title: share.title,
     state: share.state,
-    actions: false,
+    actions: share.actions === true,
   };
 }
 
@@ -72,12 +72,18 @@ function record(tabId: number, entry: { command: string; detail: string; error?:
   void chrome.storage.session.set({ [ACTIVITY]: activities });
 }
 
+/** The commands that act on the page, which the person allows per tab. */
+const ACTIONS = ["navigate", "eval"];
+
 /** Runs a command of the app on a shared tab, and lists it for the person. */
 async function run(command: Command): Promise<CommandResult> {
   await ready;
   const done = { command: command.command, detail: describe(command) };
   try {
     if (!shares[command.tab]) throw new CommandError("not_found", "This tab is no longer shared.");
+    // the core checks this too; the extension does not take the core's word for it
+    if (ACTIONS.includes(command.command) && !shares[command.tab].actions)
+      throw new CommandError("actions_not_allowed", "The person has not allowed actions on this tab.");
     const answer = await runCommand(target(command.tab), command);
     record(command.tab, done);
     return answer;
@@ -261,12 +267,14 @@ async function onRequest(request: ShareRequest): Promise<ShareAnswer> {
       });
     case "set-redact":
       return change(request.tabId, (share) => ({ ...share, redact: request.redact }));
+    case "set-actions":
+      return change(request.tabId, (share) => ({ ...share, actions: request.actions }));
     case "set-told":
       return change(request.tabId, (share) => ({ ...share, told: true }));
   }
 }
 
-const REQUESTS = ["share-tab", "stop-sharing", "share-moved-tab", "set-redact", "set-told"];
+const REQUESTS = ["share-tab", "stop-sharing", "share-moved-tab", "set-redact", "set-actions", "set-told"];
 
 /** Reads the shared tabs a stopped worker left, and takes them up again. */
 async function restore() {

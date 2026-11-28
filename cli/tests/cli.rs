@@ -5790,3 +5790,24 @@ fn browser_picks_says_when_the_person_sent_none() {
         "The person has sent no picks to this session. They pick elements with the Pinrail browser extension.\n"
     );
 }
+
+#[test]
+fn browser_eval_prints_the_value_as_json_or_what_the_page_threw() {
+    let server = MockServer::start(Box::new(|_, _, body| {
+        let asked: serde_json::Value = serde_json::from_str(body).unwrap();
+        let answer = if asked["params"]["expression"] == "boom()" {
+            serde_json::json!({ "threw": "ReferenceError: boom is not defined" })
+        } else {
+            serde_json::json!({ "type": "object", "value": { "items": 2 } })
+        };
+        (200, answer.to_string())
+    }));
+    let (code, stdout, stderr) = browser(&server, &["eval", "cart()"], &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(stdout, "{\n  \"items\": 2\n}\n");
+    let (_, stdout, _) = browser(&server, &["eval", "boom()"], &[]);
+    assert_eq!(
+        stdout,
+        "The expression threw:\nReferenceError: boom is not defined\n"
+    );
+}
