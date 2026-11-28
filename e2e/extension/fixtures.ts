@@ -31,15 +31,21 @@ function withGranted(permissions: string[]): string {
   fs.cpSync(dist, copy, { recursive: true });
   const file = path.join(copy, "manifest.json");
   const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
-  manifest.permissions = [...manifest.permissions, ...permissions];
-  manifest.optional_permissions = manifest.optional_permissions.filter((p: string) => !permissions.includes(p));
+  // a host pattern, such as <all_urls>, is a host permission
+  const hosts = permissions.filter((p) => p.includes("://") || p === "<all_urls>");
+  const apis = permissions.filter((p) => !hosts.includes(p));
+  manifest.permissions = [...manifest.permissions, ...apis];
+  manifest.host_permissions = [...manifest.host_permissions, ...hosts];
+  manifest.optional_permissions = (manifest.optional_permissions ?? []).filter((p: string) => !apis.includes(p));
   fs.writeFileSync(file, JSON.stringify(manifest));
   return copy;
 }
 
 type Fixtures = {
-  /** The optional permissions that the person has granted, such as `debugger`. */
+  /** The optional permissions that the person has granted, such as `debugger` or `<all_urls>`. */
   granted: string[];
+  /** The browser's colour scheme. */
+  scheme: "light" | "dark";
   context: BrowserContext;
   worker: Worker;
   extensionId: string;
@@ -50,7 +56,8 @@ type Fixtures = {
 /** A Chromium profile with the unpacked extension, and its service worker. */
 export const test = base.extend<Fixtures>({
   granted: [[], { option: true }],
-  context: async ({ granted }, use) => {
+  scheme: ["light", { option: true }],
+  context: async ({ granted, scheme }, use) => {
     if (!fs.existsSync(path.join(dist, "manifest.json"))) {
       throw new Error("extension/dist is missing: run `npm run build` in extension/");
     }
@@ -58,6 +65,7 @@ export const test = base.extend<Fixtures>({
     // the bundled Chromium loads extensions headless
     const context = await chromium.launchPersistentContext("", {
       channel: "chromium",
+      colorScheme: scheme,
       args: [`--disable-extensions-except=${loaded}`, `--load-extension=${loaded}`],
     });
     await use(context);
