@@ -350,7 +350,11 @@ enum Command {
     ///     pinrail browser tabs
     ///     pinrail browser console --level error
     ///     pinrail browser network --failed
-    ///     pinrail browser request r_12 --headers
+    ///     pinrail browser request r_12 --headers --body
+    ///     pinrail browser dom "form.settings"
+    ///     pinrail browser styles "button.save" --property color,display
+    ///     pinrail browser screenshot "button.save" --out save.png
+    ///     pinrail browser reload --wait
     ///
     /// The commands read, and do not click or type in the page. They find
     /// the agent and its session as status does, and a session reads only

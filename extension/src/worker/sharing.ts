@@ -1,6 +1,6 @@
 // Sharing tabs with sessions. The worker attaches the browser's debugger
-// to a shared tab, and forwards its console and network events to the
-// Pinrail app over the browser link.
+// to a shared tab, forwards its console and network events to the Pinrail
+// app over the browser link, and answers the app's commands on the tab.
 // Sharing ends when the person stops it in the panel or in the app, closes
 // the tab, or dismisses the browser's debugging bar. A shared tab that
 // moves to another site is paused until the person confirms it.
@@ -21,9 +21,10 @@ import {
   type SharedWith,
   type Shares,
 } from "../shared/share";
-import { PROTOCOL, debuggerMessage, heard, send, type Params } from "./debuggee";
+import { describe, runCommand } from "./commands";
+import { PROTOCOL, debuggerMessage, heard, send, target, type Params } from "./debuggee";
 import { createForwarder } from "./forwarding";
-import { CommandError, createLink, type LinkTab } from "./link";
+import { CommandError, createLink, type Command, type CommandResult, type LinkTab } from "./link";
 
 let shares: Shares = {};
 let activities: Activities = {};
@@ -37,7 +38,7 @@ const link = createLink({
     return { url: appUrl(port), token };
   },
   tabs: () => Object.values(shares).map(linkTab),
-  run: () => Promise.reject(new CommandError("invalid", "This extension runs no commands on a tab yet.")),
+  run: (command) => run(command),
   opened: () => forwarder.flush(),
   flush: () => forwarder.flush(),
   unshare: (tab) => void stop(tab),
@@ -69,6 +70,23 @@ function record(tabId: number, entry: { command: string; detail: string; error?:
   if (!shares[tabId]) return;
   activities = { ...activities, [tabId]: withActivity(activities[tabId] ?? [], { at: Date.now(), ...entry }) };
   void chrome.storage.session.set({ [ACTIVITY]: activities });
+}
+
+/** Runs a command of the app on a shared tab, and lists it for the person. */
+async function run(command: Command): Promise<CommandResult> {
+  await ready;
+  const done = { command: command.command, detail: describe(command) };
+  try {
+    if (!shares[command.tab]) throw new CommandError("not_found", "This tab is no longer shared.");
+    const answer = await runCommand(target(command.tab), command);
+    record(command.tab, done);
+    return answer;
+  } catch (error) {
+    record(command.tab, { ...done, error: (error as Error).message });
+    // what the debugger refused is said in its own words
+    if (error instanceof CommandError) throw error;
+    throw new CommandError("browser_failed", debuggerMessage(error));
+  }
 }
 
 /** The site of the page that a tab's main frame moved to, if it is a web page. */

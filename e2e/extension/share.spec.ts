@@ -1,5 +1,11 @@
 import type { BrowserContext, Page, Worker } from "@playwright/test";
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { pinrail, pinrailJson } from "../helpers/pinrail";
+import { scratch } from "../helpers/scratch";
+import { cliEnv, loadState } from "../helpers/state";
 import { expect, test } from "./fixtures";
 import { pair } from "./pairing";
 
@@ -9,6 +15,20 @@ const shots = process.env.PANEL_SHOTS;
 // the browser asks the person for the debugger the first time a tab is
 // shared, which nobody answers here
 test.use({ granted: ["debugger"] });
+
+/**
+ * Runs the CLI without blocking the test, and parses its JSON. A page
+ * loads only while Playwright can answer the browser, so a command that
+ * waits for a load cannot hold up the test's process as `pinrail` does.
+ */
+function pinrailWhileLoading(args: string[], env: NodeJS.ProcessEnv): Promise<any> {
+  return new Promise((resolve, reject) => {
+    execFile(loadState().cli, args, { cwd: os.tmpdir(), env: { ...cliEnv(), ...env } }, (error, stdout, stderr) => {
+      if (error) reject(new Error(`pinrail ${args.join(" ")} failed: ${stderr}`));
+      else resolve(JSON.parse(stdout));
+    });
+  });
+}
 
 type Site = { url: string; other: string };
 type Shared = { page: Page; panel: Page; env: NodeJS.ProcessEnv; host: string };
@@ -123,6 +143,71 @@ test("an agent reads the console and the network of a tab shared with its sessio
   expect(pinrailJson(["browser", "tabs"], { env }).tabs).toEqual([]);
 });
 
+test("an agent reads the elements and styles of a shared tab, pictures it and reloads it", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  const shared = await beside(context, extensionId, worker, site, "page");
+  const { page, env } = shared;
+  await share(shared);
+  await expect(page.locator("#result")).toHaveText("Prices: 404");
+
+  const outline = pinrail(["browser", "dom", "form.cart", "--markdown"], { env });
+  expect(outline.stderr).toBe("");
+  expect(outline.stdout).toBe(
+    [
+      "form.cart[aria-label=Cart]",
+      '  label[for=coupon] "Coupon"',
+      "  input#coupon[type=text][name=coupon][placeholder=Code]",
+      "  ul.items",
+      '    li "Notebook"',
+      '    li "Pencil"',
+      '  button.checkout[type=button] "Check out"',
+      '  output#result "Prices: 404"',
+      "",
+    ].join("\n"),
+  );
+  const html = pinrailJson(["browser", "dom", "ul.items li", "--html"], { env });
+  expect(html).toMatchObject({ html: "<li>Notebook</li>", matches: 2, cut: false });
+  const a11y = pinrail(["browser", "dom", "form.cart", "--a11y", "--markdown"], { env }).stdout;
+  expect(a11y).toContain('form "Cart"');
+  expect(a11y).toContain('button "Check out"');
+  const missing = pinrail(["browser", "dom", ".no-such-element"], { env });
+  expect(missing.code).toBe(2);
+  expect(missing.stderr).toContain("No element matches .no-such-element.");
+
+  const styles = pinrailJson(["browser", "styles", ".checkout", "--property", "color,background-color"], { env });
+  expect(styles.computed).toEqual({ color: "rgb(255, 255, 255)", "background-color": "rgb(91, 95, 199)" });
+  expect(styles.rules).toHaveLength(1);
+  expect(styles.rules[0].selector).toBe(".checkout");
+  expect(styles.rules[0].properties).toEqual({ color: "rgb(255, 255, 255)" });
+  expect(styles.rules[0].source).toMatch(/shop\.html.*:\d+$/);
+
+  const out = path.join(scratch("pinrail-shot-"), "checkout.png");
+  const taken = pinrailJson(["browser", "screenshot", ".checkout", "--out", out], { env });
+  const box = (await page.locator(".checkout").boundingBox())!;
+  expect(taken).toMatchObject({ path: out, width: Math.round(box.width), height: Math.round(box.height) });
+  expect(fs.readFileSync(out).subarray(1, 4).toString()).toBe("PNG");
+  const whole = path.join(path.dirname(out), "page.png");
+  expect(pinrail(["browser", "screenshot", "--full-page", "--out", whole], { env }).code).toBe(0);
+  expect(fs.statSync(whole).size).toBeGreaterThan(fs.statSync(out).size);
+
+  // a reload that waits answers with the errors the page logged while it loaded
+  await page.evaluate(() => console.error("an error from before the reload"));
+  const reloaded = await pinrailWhileLoading(["browser", "reload", "--wait"], env);
+  expect(reloaded.loaded).toBe(true);
+  const errors = reloaded.errors.map((entry: any) => entry.text);
+  expect(errors).toContain("price is missing for Pencil");
+  expect(errors).not.toContain("an error from before the reload");
+  // the bodies of a request, while the browser holds them
+  await expect(page.locator("#result")).toHaveText("Prices: 404");
+  const prices = pinrailJson(["browser", "network", "--grep", "prices.json"], { env }).requests.at(-1);
+  const read = pinrailJson(["browser", "request", prices.id, "--body"], { env });
+  expect(read.response_body).toEqual({ text: "", cut: false, length: 0 });
+});
+
 test("a shared tab that moves to another site is paused until the person shares that site", async ({
   context,
   extensionId,
@@ -147,10 +232,14 @@ test("a shared tab that moves to another site is paused until the person shares 
   expect(pinrailJson(["browser", "console", "--since", cursor], { env }).entries).toEqual([]);
   const requests = pinrailJson(["browser", "network"], { env }).requests;
   expect(requests.filter((r: any) => r.url?.startsWith(site.other))).toEqual([]);
+  const refused = pinrail(["browser", "dom"], { env });
+  expect(refused.code).toBe(2);
+  expect(refused.stderr).toContain("moved to another site");
 
   await panel.getByRole("button", { name: `Share ${moved}` }).click();
   await expect(panel.getByLabel("Shared tab")).toContainText(`Sharing ${moved} with this session`);
   expect(pinrailJson(["browser", "tabs"], { env }).tabs[0].state).toBe("shared");
+  expect(pinrail(["browser", "dom", "h1"], { env }).code).toBe(0);
 });
 
 test("the panel offers to tell the agent about the tab, and to share a site again", async ({
@@ -164,7 +253,11 @@ test("the panel offers to tell the agent about the tab, and to share a site agai
   await share(shared);
   const offer = `The tab ${site.url} is shared with you. Run \`pinrail browser --help\`.`;
   await expect(panel.getByLabel("Shared tab")).toContainText(offer);
-  if (shots) await panel.screenshot({ path: `${shots}/share-shared.png` });
+  if (shots) {
+    // the browser's debugging bar has just changed the window's size
+    await panel.waitForTimeout(500);
+    await panel.screenshot({ path: `${shots}/share-shared.png` });
+  }
   await panel.getByRole("button", { name: "Send to the agent" }).click();
   await expect(panel.getByTestId("sent-message")).toContainText(offer);
   await expect(panel.getByRole("button", { name: "Send to the agent" })).toHaveCount(0);
@@ -211,4 +304,5 @@ test("a shared tab that stays idle for minutes is still read over the same link"
   await page.evaluate(() => console.log("still here after the wait"));
   const waited = pinrailJson(["browser", "console", "--wait-for", "still here", "--since", cursor], { env });
   expect(waited.entries[0].text).toBe("still here after the wait");
+  expect(pinrail(["browser", "dom", "h1", "--markdown"], { env }).stdout).toBe('h1 "Shop"\n');
 });

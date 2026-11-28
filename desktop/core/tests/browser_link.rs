@@ -1,6 +1,6 @@
 //! The browser link: a paired extension opens it with a ticket, shares tabs
 //! with sessions and forwards their console and network events, and an
-//! agent reads them for its own session.
+//! agent reads them and runs commands on the tabs of its own session.
 
 mod common;
 
@@ -636,4 +636,204 @@ async fn a_run_reads_the_tabs_of_its_own_session_only() {
     let unknown = [("authorization", "Run of-nobody")];
     let (status, _) = call_as(&served.app, "GET", &path, None, &unknown).await;
     assert_eq!(status, StatusCode::OK);
+}
+
+/// An agent's command on the tabs of the session `abc`, answered while
+/// the test plays the extension.
+fn command(served: &Served, body: Value) -> tokio::task::JoinHandle<axum::response::Response> {
+    let router = served.app.router.clone();
+    tokio::spawn(async move {
+        let request =
+            axum::http::Request::post(format!("/api/v1/sessions/{AGENT}/abc/browser/commands"))
+                .header("host", "127.0.0.1:4747")
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(body.to_string()))
+                .unwrap();
+        tower::ServiceExt::oneshot(router, request).await.unwrap()
+    })
+}
+
+async fn json_of(response: axum::response::Response) -> Value {
+    let bytes = http_body_util::BodyExt::collect(response.into_body())
+        .await
+        .unwrap()
+        .to_bytes();
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+#[tokio::test]
+async fn a_command_goes_to_the_extension_and_its_answer_back() {
+    let served = served().await;
+    let (mut socket, _, _) = captured(&served).await;
+
+    let asked = command(
+        &served,
+        json!({ "command": "dom", "params": { "selector": "form", "depth": 2 } }),
+    );
+    let sent = hear(&mut socket).await;
+    assert_eq!(sent["t"], "command");
+    assert_eq!(sent["tab"], 7);
+    assert_eq!(sent["command"], "dom");
+    assert_eq!(sent["params"], json!({ "selector": "form", "depth": 2 }));
+    say(
+        &mut socket,
+        json!({ "t": "reply", "id": sent["id"], "ok": true, "result": { "root": { "tag": "form" } } }),
+    )
+    .await;
+    let response = asked.await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(json_of(response).await["root"]["tag"], "form");
+
+    // what the extension could not do, in its words
+    let asked = command(
+        &served,
+        json!({ "command": "styles", "params": { "selector": ".gone" } }),
+    );
+    let sent = hear(&mut socket).await;
+    say(
+        &mut socket,
+        json!({
+            "t": "reply", "id": sent["id"], "ok": false,
+            "error": "not_found", "message": "No element matches .gone.",
+        }),
+    )
+    .await;
+    let response = asked.await.unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    let body = json_of(response).await;
+    assert_eq!(body["error"], "not_found");
+    assert_eq!(body["message"], "No element matches .gone.");
+
+    let response = command(&served, json!({ "command": "click" }))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let response = command(
+        &served,
+        json!({ "command": "eval", "params": { "expression": "1" } }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(json_of(response).await["error"], "actions_not_allowed");
+}
+
+#[tokio::test]
+async fn a_screenshot_comes_back_as_a_png_with_its_result() {
+    let served = served().await;
+    let (mut socket, _, _) = captured(&served).await;
+    let asked = command(&served, json!({ "command": "screenshot" }));
+    let sent = hear(&mut socket).await;
+    say(
+        &mut socket,
+        json!({
+            "t": "reply", "id": sent["id"], "ok": true, "binary": true,
+            "result": { "width": 800, "height": 600, "scale": 1 },
+        }),
+    )
+    .await;
+    let png = b"\x89PNG\r\n\x1a\nnot really".to_vec();
+    socket
+        .send(Message::Binary(png.clone().into()))
+        .await
+        .unwrap();
+    let response = asked.await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["content-type"], "image/png");
+    let result: Value =
+        serde_json::from_str(response.headers()["x-pinrail-result"].to_str().unwrap()).unwrap();
+    assert_eq!(result["width"], 800);
+    let bytes = http_body_util::BodyExt::collect(response.into_body())
+        .await
+        .unwrap()
+        .to_bytes();
+    assert_eq!(bytes.to_vec(), png);
+}
+
+#[tokio::test]
+async fn a_reload_that_waits_answers_with_the_errors_logged_since() {
+    let served = served().await;
+    let (mut socket, _, _) = captured(&served).await;
+    let asked = command(
+        &served,
+        json!({ "command": "reload", "params": { "wait": true } }),
+    );
+    let sent = hear(&mut socket).await;
+    assert_eq!(sent["params"]["wait"], true);
+    say(
+        &mut socket,
+        json!({ "t": "events", "tab": 7, "console": [
+            { "level": "error", "text": "the last error of the page before" },
+            { "kind": "navigation", "level": "info", "text": "Navigated to http://localhost:5173/settings" },
+            { "level": "log", "text": "Settings loaded" },
+            { "level": "error", "text": "Failed to load resource: 500" },
+        ] }),
+    )
+    .await;
+    say(
+        &mut socket,
+        json!({ "t": "reply", "id": sent["id"], "ok": true, "result": { "loaded": true } }),
+    )
+    .await;
+    let reloaded = json_of(asked.await.unwrap()).await;
+    assert_eq!(reloaded["loaded"], true);
+    // the errors from before the reload are not among them, even the one
+    // that reached the core after the command
+    let errors = reloaded["errors"].as_array().unwrap();
+    assert_eq!(errors.len(), 1, "{reloaded}");
+    assert_eq!(errors[0]["text"], "Failed to load resource: 500");
+    assert_eq!(reloaded["cursor"], "c_8");
+}
+
+#[tokio::test]
+async fn a_paused_tab_takes_no_command() {
+    let served = served().await;
+    let (mut socket, id, _) = captured(&served).await;
+    let mut moved = tab(7, &id);
+    moved["state"] = json!("paused");
+    say(&mut socket, json!({ "t": "tabs", "tabs": [moved] })).await;
+    say(&mut socket, json!({ "t": "ping" })).await;
+    hear(&mut socket).await;
+    let response = command(&served, json!({ "command": "dom" })).await.unwrap();
+    assert_eq!(response.status(), StatusCode::CONFLICT);
+    assert_eq!(json_of(response).await["error"], "tab_paused");
+    // what it held before is still read
+    assert_eq!(served.agent("abc", "console").await.0, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_command_the_extension_does_not_answer_times_out() {
+    let served = served().await;
+    let (mut socket, _, _) = captured(&served).await;
+    let asked = command(&served, json!({ "command": "dom" }));
+    assert_eq!(hear(&mut socket).await["t"], "command");
+    let response = tokio::time::timeout(Duration::from_secs(15), asked)
+        .await
+        .expect("the command was not answered")
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::GATEWAY_TIMEOUT);
+    assert_eq!(json_of(response).await["error"], "browser_timeout");
+}
+
+#[tokio::test]
+async fn a_command_is_refused_while_the_extension_is_not_connected() {
+    let served = served().await;
+    let (socket, _, _) = captured(&served).await;
+    drop(socket);
+    // the core notices that the link closed
+    for _ in 0..100 {
+        if served.agent("abc", "tabs").await.1["tabs"][0]["connected"] == false {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let response = command(&served, json!({ "command": "dom" })).await.unwrap();
+    assert_eq!(response.status(), StatusCode::CONFLICT);
+    assert_eq!(json_of(response).await["error"], "browser_offline");
+    // a session with no tab is told to ask for one
+    let commands = format!("/api/v1/sessions/{AGENT}/xyz/browser/commands");
+    let asked = Some(json!({ "command": "dom" }));
+    let (status, body) = call_as(&served.app, "POST", &commands, asked, &[]).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"], "no_shared_tab");
 }

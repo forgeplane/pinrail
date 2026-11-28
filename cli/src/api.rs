@@ -511,6 +511,38 @@ impl Client {
         Self::body(resp.status().as_u16(), &mut resp)
     }
 
+    /// A command on a browser tab shared with the agent's session: its
+    /// result, and the bytes of a screenshot when it is one.
+    pub fn browser_command(
+        &self,
+        agent: &str,
+        session: &str,
+        body: &Value,
+        within: Duration,
+    ) -> Result<(Value, Option<Vec<u8>>)> {
+        let url = format!("{}{}/commands", self.base, browser_path(agent, session));
+        let request = run_header(Self::agent(within).post(&url).header(CLIENT_HEADER, "cli"));
+        let mut resp = request.send_json(body).map_err(|e| self.failed(e))?;
+        let status = resp.status().as_u16();
+        let png = resp
+            .headers()
+            .get("content-type")
+            .is_some_and(|kind| kind == "image/png");
+        if !png || !(200..300).contains(&status) {
+            return Ok((Self::body(status, &mut resp)?, None));
+        }
+        let result = resp
+            .headers()
+            .get("x-pinrail-result")
+            .and_then(|result| serde_json::from_slice(result.as_bytes()).ok())
+            .unwrap_or_else(|| serde_json::json!({}));
+        let bytes = resp
+            .body_mut()
+            .read_to_vec()
+            .context("reading the screenshot")?;
+        Ok((result, Some(bytes)))
+    }
+
     pub(crate) fn get(&self, path: &str, query: &[(&str, String)]) -> Result<Value> {
         let mut req = self.person_header(self.agent.get(format!("{}{path}", self.base)));
         for (k, v) in query {

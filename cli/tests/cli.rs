@@ -5629,3 +5629,101 @@ fn browser_without_a_session_says_it_found_none() {
     assert_eq!(code, 1, "{stderr}");
     assert!(stderr.contains("needs an agent session"), "{stderr}");
 }
+
+#[test]
+fn browser_request_prints_the_bodies_when_asked() {
+    let server = MockServer::start(Box::new(|method, _, body| match method {
+        "GET" => (200, saved_request().to_string()),
+        _ => {
+            let asked: serde_json::Value = serde_json::from_str(body).unwrap();
+            assert_eq!(
+                asked,
+                serde_json::json!({ "command": "body", "params": { "request": "r_2" } })
+            );
+            let bodies = serde_json::json!({
+                "request_body": { "text": "{\"name\":\"\"}", "cut": false },
+                "response_body": { "text": "{\"error\":\"name is required\"}", "cut": false },
+            });
+            (200, bodies.to_string())
+        }
+    }));
+    let (code, stdout, stderr) = browser(&server, &["request", "r_2", "--body"], &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert!(
+        stdout.ends_with(
+            "Duration: 500 ms\n\
+             \nRequest body:\n\n```\n{\"name\":\"\"}\n```\n\
+             \nResponse body:\n\n```\n{\"error\":\"name is required\"}\n```\n"
+        ),
+        "{stdout}"
+    );
+    assert_eq!(
+        server.requests()[1],
+        "POST /api/v1/sessions/claude-code/c-1/browser/commands"
+    );
+}
+
+#[test]
+fn browser_dom_sends_the_selector_and_prints_the_outline() {
+    let sent = Arc::new(Mutex::new(Vec::<serde_json::Value>::new()));
+    let seen = sent.clone();
+    let server = MockServer::start(Box::new(move |_, _, body| {
+        seen.lock()
+            .unwrap()
+            .push(serde_json::from_str(body).unwrap());
+        let outline = serde_json::json!({
+            "selector": "form.cart", "matches": 1, "depth": 2, "nodes": 3, "cut": false, "deeper": [],
+            "root": { "tag": "form", "classes": ["cart"], "children": [
+                { "tag": "input", "id": "coupon", "attributes": { "type": "text" } },
+                { "tag": "button", "classes": ["checkout"], "text": "Check out" },
+            ] },
+        });
+        (200, outline.to_string())
+    }));
+    let run = [("PINRAIL_RUN_TOKEN", "tok-1")];
+    let args = ["dom", "form.cart", "--depth", "2", "--tab", "7"];
+    let (code, stdout, stderr) = browser(&server, &args, &run);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        stdout,
+        "form.cart\n\
+         \x20 input#coupon[type=text]\n\
+         \x20 button.checkout \"Check out\"\n"
+    );
+    assert_eq!(
+        sent.lock().unwrap()[0],
+        serde_json::json!({
+            "command": "dom", "tab": "7",
+            "params": { "selector": "form.cart", "depth": 2, "html": false, "a11y": false },
+        })
+    );
+    assert_eq!(server.authorizations(), ["Run tok-1"]);
+}
+
+#[test]
+fn browser_reload_prints_the_errors_the_page_logged() {
+    let server = MockServer::start(Box::new(|_, _, body| {
+        let asked: serde_json::Value = serde_json::from_str(body).unwrap();
+        let reloaded = if asked["params"]["wait"] == true {
+            serde_json::json!({
+                "reloaded": true, "loaded": true, "cursor": "c_9",
+                "errors": [{ "kind": "console", "level": "error", "text": "price is missing" }],
+            })
+        } else {
+            serde_json::json!({ "reloaded": true })
+        };
+        (200, reloaded.to_string())
+    }));
+    let (code, stdout, stderr) = browser(&server, &["reload"], &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(stdout, "Reloading the tab.\n");
+    let (code, stdout, stderr) = browser(&server, &["reload", "--wait", "--hard"], &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        stdout,
+        "Reloaded the tab, and the page finished loading.\n\
+         1 error was logged:\n\
+         - error  price is missing\n\
+         Next: pinrail browser console --since c_9\n"
+    );
+}
