@@ -32,6 +32,8 @@ export default defineConfig(({ mode }) => ({
         worker: here("src/worker/index.ts"),
         panel: here("panel.html"),
         options: here("options.html"),
+        devtools: here("devtools.html"),
+        "elements-pane": here("elements-pane.html"),
       },
       output: {
         entryFileNames: "[name].js",

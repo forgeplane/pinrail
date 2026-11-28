@@ -13,7 +13,8 @@ export type Request =
   | { type: "capture"; withoutMarkers?: boolean }
   | { type: "show-markers"; url: string; markers: Marker[] }
   | { type: "clear-markers"; url: string }
-  | { type: "locate-markers" };
+  | { type: "locate-markers" }
+  | { type: "pick-inspected"; tabId: number };
 
 /** A screenshot of the visible tab, as a PNG data URL, or why there is none. */
 export type Captured =
@@ -24,7 +25,7 @@ export type Started = { ok: true } | { ok: false; error: string };
 
 export type Response<R extends Request> = R extends { type: "probe" }
   ? Probe
-  : R extends { type: "start-picking" }
+  : R extends { type: "start-picking" } | { type: "pick-inspected" }
     ? Started
     : R extends { type: "capture" }
       ? Captured
@@ -36,7 +37,7 @@ export type Response<R extends Request> = R extends { type: "probe" }
 export type PickerEvent = { type: "picked"; pick: Pick } | { type: "picking-ended" };
 
 /** What the service worker tells the pickers in a tab's frames. */
-export type PickerCommand = { type: "stop-picking" };
+export type PickerCommand = { type: "stop-picking" } | { type: "pick-marked" };
 
 /** The key in the extension's session storage that holds the last pick. */
 export const LAST_PICK = "lastPick";

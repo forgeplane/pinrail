@@ -112,3 +112,22 @@ export async function captureActiveTab(withoutMarkers = false): Promise<Captured
     };
   }
 }
+
+/** Picks the element that DevTools' Elements panel selected on the tab,
+ *  which the Elements pane marked: the picker is injected without picking. */
+export async function pickInspected(tabId: number): Promise<Started> {
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => {
+        (globalThis as { pinrailPickerQuiet?: boolean }).pinrailPickerQuiet = true;
+      },
+    });
+    await chrome.scripting.executeScript({ target: { tabId }, files: ["picker.js"] });
+    const command: PickerCommand = { type: "pick-marked" };
+    await chrome.tabs.sendMessage(tabId, command);
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "Pinrail cannot pick on this page." };
+  }
+}

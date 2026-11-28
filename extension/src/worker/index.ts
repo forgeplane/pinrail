@@ -10,6 +10,7 @@ import { clearMarkers, locateMarkers, showMarkers, watchMarkers } from "./marker
 import {
   captureActiveTab,
   onPickerEvent,
+  pickInspected,
   startPicking,
   startPickingOnActiveTab,
   stopPickingOnActiveTab,
@@ -44,6 +45,9 @@ chrome.runtime.onMessage.addListener((message: Request | PickerEvent, sender, re
       return true;
     case "clear-markers":
       void clearMarkers(message.url).then(() => reply());
+      return true;
+    case "pick-inspected":
+      void pickInspected(message.tabId).then(reply);
       return true;
     case "locate-markers":
       void locateMarkers().then(reply);
