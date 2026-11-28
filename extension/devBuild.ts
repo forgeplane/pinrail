@@ -9,7 +9,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Plugin } from "vite";
 
-const CORE = ["worker.js", "picker.js", "markers.js", "manifest.json"];
+const CORE = ["worker.js", "picker.js", "markers.js", "capture-page.js", "capture-relay.js", "manifest.json"];
 
 export function devBuild(outDir: string): Plugin {
   return {

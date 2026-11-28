@@ -216,6 +216,9 @@ struct Tab {
     paused: bool,
     /// Whether the agent may change the page.
     actions: bool,
+    /// Whether the extension keeps the browser's debugger attached, for the
+    /// browser's own messages and response bodies.
+    full: bool,
     shared_at: DateTime<Utc>,
     console: Ring,
     network: Ring,
@@ -235,6 +238,7 @@ impl Tab {
             "title": self.title,
             "state": if self.paused { "paused" } else { "shared" },
             "actions": self.actions,
+            "capture": if self.full { "full" } else { "light" },
             "connected": connected,
             "shared_at": iso(self.shared_at),
             "console": self.console.totals(),
@@ -546,6 +550,7 @@ impl BrowserLink {
                         title: String::new(),
                         paused: false,
                         actions: false,
+                        full: false,
                         shared_at: Utc::now(),
                         console: Ring::default(),
                         network: Ring::default(),
@@ -559,6 +564,7 @@ impl BrowserLink {
             held.title = text("title", MAX_TITLE);
             held.paused = shared["state"] == "paused";
             held.actions = shared["actions"] == true;
+            held.full = shared["capture"] == "full";
             kept.push(tab);
             changed.push((agent, session));
         }

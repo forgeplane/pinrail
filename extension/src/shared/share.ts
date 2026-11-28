@@ -23,6 +23,10 @@ export type Share = {
   movedTo?: string;
   /** whether cookie and authorization headers are hidden from the agent */
   redact: boolean;
+  /** light, the default, reads the tab without keeping the browser's debugger
+   *  attached, so Chrome shows no debugging bar; full keeps it attached, for
+   *  the browser's own warnings and response bodies */
+  mode?: "light" | "full";
   /** whether the agent may navigate the tab and run JavaScript in it; off until the person turns it on */
   actions?: boolean;
   /** the browser's id of the tab's main frame */
@@ -61,7 +65,8 @@ export type Activities = Record<number, Activity[]>;
 
 /** What the side panel asks of the service worker about sharing. */
 export type ShareRequest =
-  | { type: "share-tab"; tabId: number; with: SharedWith; reload: boolean }
+  | { type: "share-tab"; tabId: number; with: SharedWith; reload: boolean; full?: boolean }
+  | { type: "set-mode"; tabId: number; full: boolean }
   | { type: "stop-sharing"; tabId: number }
   /** share the site that a paused tab moved to */
   | { type: "share-moved-tab"; tabId: number }

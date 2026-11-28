@@ -21,7 +21,9 @@ import {
   type SharedWith,
   type Shares,
 } from "../shared/share";
+import type { ConsoleEntry } from "../shared/capture";
 import { describe, runCommand } from "./commands";
+import { injectCapture, registerCapture, sitePattern, unregisterCapture, watchRequests } from "./light";
 import { PROTOCOL, debuggerMessage, heard, send, target, type Params } from "./debuggee";
 import { createForwarder } from "./forwarding";
 import { CommandError, createLink, type Command, type CommandResult, type LinkTab } from "./link";
@@ -58,6 +60,7 @@ function linkTab(share: Share): LinkTab {
     title: share.title,
     state: share.state,
     actions: share.actions === true,
+    capture: share.mode === "full" ? "full" : "light",
   };
 }
 
@@ -84,7 +87,16 @@ async function run(command: Command): Promise<CommandResult> {
     // the core checks this too; the extension does not take the core's word for it
     if (ACTIONS.includes(command.command) && !shares[command.tab].actions)
       throw new CommandError("actions_not_allowed", "The person has not allowed actions on this tab.");
-    const answer = await runCommand(target(command.tab), command);
+    const share = shares[command.tab];
+    if (share.mode !== "full" && command.command === "body")
+      throw new CommandError(
+        "invalid",
+        "Response bodies are kept in full capture only: the person turns it on for the tab in the Pinrail side panel.",
+      );
+    const answer =
+      share.mode === "full"
+        ? await runCommand(target(command.tab), command)
+        : await whileAttached(command.tab, () => runCommand(target(command.tab), command));
     record(command.tab, done);
     return answer;
   } catch (error) {
@@ -93,6 +105,39 @@ async function run(command: Command): Promise<CommandResult> {
     if (error instanceof CommandError) throw error;
     throw new CommandError("browser_failed", debuggerMessage(error));
   }
+}
+
+/** How many commands of each light share hold the debugger. */
+const holding = new Map<number, number>();
+
+/** Runs `work` with the debugger attached to a light share's tab, and lets it go after. */
+async function whileAttached<T>(tabId: number, work: () => Promise<T>): Promise<T> {
+  const held = holding.get(tabId) ?? 0;
+  holding.set(tabId, held + 1);
+  try {
+    if (held === 0) {
+      listen();
+      await chrome.debugger.attach({ tabId }, PROTOCOL);
+      await send(tabId)("Page.enable");
+      await send(tabId)("Runtime.enable");
+    }
+    return await work();
+  } finally {
+    const left = (holding.get(tabId) ?? 1) - 1;
+    if (left > 0) holding.set(tabId, left);
+    else {
+      holding.delete(tabId);
+      // Chrome takes the debugging bar away a moment after this
+      if (shares[tabId]?.mode !== "full") await chrome.debugger.detach({ tabId }).catch(() => {});
+    }
+  }
+}
+
+/** Starts light capture of a tab: the capture scripts for its site, in it now or from its reload. */
+async function captureLightly(tabId: number, origin: string, reload: boolean) {
+  await registerCapture(origin);
+  if (reload) await chrome.tabs.reload(tabId);
+  else await injectCapture(tabId);
 }
 
 /** The site of the page that a tab's main frame moved to, if it is a web page. */
@@ -107,7 +152,8 @@ async function onEvent(source: chrome.debugger.Debuggee, method: string, params:
   heard(tabId, method, params);
   await ready;
   const share = shares[tabId];
-  if (!share) return;
+  // a light share has the debugger only while a command runs, and takes its events from the page
+  if (!share || share.mode !== "full") return;
 
   const site = movedTo(method, params);
   if (site && site !== share.origin && share.state === "shared") {
@@ -128,8 +174,9 @@ async function onEvent(source: chrome.debugger.Debuggee, method: string, params:
 }
 
 function onDetach(source: chrome.debugger.Debuggee) {
-  // the person dismissed the browser's debugging bar, or the tab closed
-  if (source.tabId !== undefined) void forget(source.tabId);
+  // the person dismissed the browser's debugging bar, or the tab closed; a
+  // light share lets the debugger go after each command
+  if (source.tabId !== undefined && shares[source.tabId]?.mode === "full") void forget(source.tabId);
 }
 
 /** Listens to the debugger, once the person granted its permission. */
@@ -162,7 +209,7 @@ async function enable(tabId: number) {
   await to("Runtime.enable");
 }
 
-async function share(tabId: number, session: SharedWith, reload: boolean): Promise<ShareAnswer> {
+async function share(tabId: number, session: SharedWith, reload: boolean, full = false): Promise<ShareAnswer> {
   listen();
   if (!chrome.debugger) return { ok: false, error: "Allow Pinrail to use the debugger to share a tab." };
   const tab = await chrome.tabs.get(tabId).catch(() => undefined);
@@ -176,7 +223,8 @@ async function share(tabId: number, session: SharedWith, reload: boolean): Promi
     return { ok: false, error: (problem as string | null) ?? "The Pinrail app could not be reached." };
   }
   const before = shares[tabId];
-  if (!before) {
+  const mode = before?.mode ?? (full ? "full" : "light");
+  if (!before && mode === "full") {
     try {
       await chrome.debugger.attach({ tabId }, PROTOCOL);
     } catch (error) {
@@ -194,6 +242,7 @@ async function share(tabId: number, session: SharedWith, reload: boolean): Promi
       title: tab.title ?? "",
       state: "shared",
       redact: before?.redact ?? true,
+      mode,
       frameId: before?.frameId,
       told: false,
       sharedAt: Date.now(),
@@ -205,13 +254,18 @@ async function share(tabId: number, session: SharedWith, reload: boolean): Promi
   void mark(tabId, shares[tabId]);
   void rememberShare(origin, session);
   try {
-    if (!before) {
-      const { frameTree } = await send(tabId)("Page.getFrameTree");
-      shares = { ...shares, [tabId]: { ...shares[tabId], frameId: frameTree.frame.id } };
-      await save();
-      await enable(tabId);
+    if (mode === "light") {
+      if (!before) await captureLightly(tabId, origin, reload);
+      else if (reload) await chrome.tabs.reload(tabId);
+    } else {
+      if (!before) {
+        const { frameTree } = await send(tabId)("Page.getFrameTree");
+        shares = { ...shares, [tabId]: { ...shares[tabId], frameId: frameTree.frame.id } };
+        await save();
+        await enable(tabId);
+      }
+      if (reload) await send(tabId)("Page.reload");
     }
-    if (reload) await send(tabId)("Page.reload");
   } catch (error) {
     await stop(tabId);
     return { ok: false, error: `The browser did not let Pinrail read this tab: ${debuggerMessage(error)}` };
@@ -229,6 +283,12 @@ async function forget(tabId: number, problem?: string) {
   activities = lists;
   forwarder.forget(tabId);
   await chrome.storage.session.set({ [SHARES]: shares, [ACTIVITY]: activities });
+  const gone = _gone as Share;
+  if (gone.mode !== "full") {
+    const pattern = sitePattern(gone.origin);
+    const used = Object.values(shares).some((s) => s.mode !== "full" && sitePattern(s.origin) === pattern);
+    if (!used) await unregisterCapture(gone.origin);
+  }
   if (problem) await chrome.storage.session.set({ [LINK_PROBLEM]: problem });
   link.sendTabs();
   if (Object.keys(shares).length === 0) link.stop();
@@ -256,15 +316,21 @@ async function onRequest(request: ShareRequest): Promise<ShareAnswer> {
   await ready;
   switch (request.type) {
     case "share-tab":
-      return share(request.tabId, request.with, request.reload);
+      return share(request.tabId, request.with, request.reload, request.full);
+    case "set-mode":
+      return setMode(request.tabId, request.full);
     case "stop-sharing":
       await stop(request.tabId);
       return { ok: true };
-    case "share-moved-tab":
-      return change(request.tabId, ({ movedTo: site, ...share }) => {
+    case "share-moved-tab": {
+      const answer = await change(request.tabId, ({ movedTo: site, ...share }) => {
         if (site) void rememberShare(site, share.with);
         return { ...share, origin: site ?? share.origin, state: "shared" };
       });
+      const moved = shares[request.tabId];
+      if (answer.ok && moved?.mode !== "full") await captureLightly(request.tabId, moved.origin, false).catch(() => {});
+      return answer;
+    }
     case "set-redact":
       return change(request.tabId, (share) => ({ ...share, redact: request.redact }));
     case "set-actions":
@@ -274,7 +340,63 @@ async function onRequest(request: ShareRequest): Promise<ShareAnswer> {
   }
 }
 
-const REQUESTS = ["share-tab", "stop-sharing", "share-moved-tab", "set-redact", "set-actions", "set-told"];
+const REQUESTS = ["share-tab", "stop-sharing", "share-moved-tab", "set-redact", "set-actions", "set-told", "set-mode"];
+
+/** Turns full capture of a shared tab on, with the debugger attached all the time, or off. */
+async function setMode(tabId: number, full: boolean): Promise<ShareAnswer> {
+  const share = shares[tabId];
+  if (!share) return { ok: false, error: "This tab is not shared." };
+  if ((share.mode === "full") === full) return { ok: true };
+  try {
+    if (full) {
+      await chrome.debugger.attach({ tabId }, PROTOCOL);
+      const { frameTree } = await send(tabId)("Page.getFrameTree");
+      shares = { ...shares, [tabId]: { ...share, mode: "full", frameId: frameTree.frame.id } };
+      await enable(tabId);
+    } else {
+      shares = { ...shares, [tabId]: { ...share, mode: "light" } };
+      await chrome.debugger.detach({ tabId }).catch(() => {});
+      await captureLightly(tabId, share.origin, false);
+    }
+  } catch (error) {
+    return { ok: false, error: `The browser did not let Pinrail read this tab: ${debuggerMessage(error)}` };
+  }
+  await save();
+  link.sendTabs();
+  return { ok: true };
+}
+
+/** What the light capture scripts of a tab caught: the console, and navigations among the requests. */
+function onPageConsole(tabId: number | undefined, frameId: number | undefined, entries: ConsoleEntry[]) {
+  if (tabId === undefined || frameId !== 0) return;
+  const share = shares[tabId];
+  if (!share || share.mode === "full" || share.state !== "shared") return;
+  const markers = entries
+    .filter((e) => e.kind === "navigation" || e.kind === "load")
+    .map((e) => ({
+      marker: e.kind,
+      url: e.kind === "navigation" ? e.text.replace(/^Navigated to /, "") : "",
+      at: e.at,
+    }));
+  forwarder.push(share, { console: entries, network: markers });
+}
+
+/** A light share's tab moved to another site, or back: what the debugger says of a full share. */
+async function onMoved(tabId: number, url: string) {
+  const share = shares[tabId];
+  if (!share || share.mode === "full") return;
+  const site = originOf(url);
+  if (!site) return;
+  if (site !== share.origin && share.state === "shared") {
+    shares = { ...shares, [tabId]: { ...share, state: "paused", movedTo: site, url } };
+    forwarder.drop(tabId);
+  } else if (site === share.origin && share.state === "paused") {
+    const { movedTo: _moved, ...back } = share;
+    shares = { ...shares, [tabId]: { ...back, state: "shared", url } };
+  } else return;
+  await save();
+  link.sendTabs();
+}
 
 /** Reads the shared tabs a stopped worker left, and takes them up again. */
 async function restore() {
@@ -283,8 +405,10 @@ async function restore() {
   activities = (stored[ACTIVITY] as Activities | undefined) ?? {};
   for (const share of Object.values(shares)) {
     try {
-      // the debugger is still attached when the worker alone was stopped
-      await send(share.tabId)("Page.enable");
+      // the debugger is still attached when the worker alone was stopped;
+      // a light share's scripts stay registered
+      if (share.mode === "full") await send(share.tabId)("Page.enable");
+      else await registerCapture(share.origin);
     } catch {
       const { [share.tabId]: _gone, ...left } = shares;
       shares = left;
@@ -299,6 +423,24 @@ export function watchSharing() {
   listen();
   ready = restore();
   chrome.permissions.onAdded.addListener(listen);
+  watchRequests(
+    (tabId, request) => {
+      const share = shares[tabId];
+      if (!share || share.mode === "full" || share.state !== "shared") return null;
+      // the request for the next page, when it is of another site, is that site's
+      if (request.type === "main_frame" && originOf(request.url) !== share.origin) return null;
+      return { redact: share.redact };
+    },
+    (tabId, update) => {
+      const share = shares[tabId];
+      if (share) forwarder.push(share, { network: [update] });
+    },
+  );
+  chrome.runtime.onMessage.addListener((message: { type?: string; entries?: ConsoleEntry[] }, sender) => {
+    if (sender.id !== chrome.runtime.id || message?.type !== "page-console") return false;
+    void ready.then(() => onPageConsole(sender.tab?.id, sender.frameId, message.entries ?? []));
+    return false;
+  });
   chrome.runtime.onMessage.addListener((message: ShareRequest, sender, reply) => {
     if (sender.id !== chrome.runtime.id || !REQUESTS.includes(message?.type)) return false;
     void onRequest(message).then(reply, (error: unknown) => reply({ ok: false, error: (error as Error).message }));
@@ -306,6 +448,7 @@ export function watchSharing() {
   });
   chrome.tabs.onRemoved.addListener((tabId) => void forget(tabId));
   chrome.tabs.onUpdated.addListener((tabId, changed, tab) => {
+    if (changed.url !== undefined) void ready.then(() => onMoved(tabId, changed.url!));
     // the app shows the page's address and title beside the session
     if (changed.url === undefined && changed.title === undefined) return;
     void ready.then(() => {

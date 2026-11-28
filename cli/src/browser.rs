@@ -634,6 +634,11 @@ fn tabs(answer: &Value) -> String {
         } else {
             "read only"
         };
+        let state = if tab["capture"] == "full" {
+            format!("{state}, full capture")
+        } else {
+            state.to_string()
+        };
         out.push_str(&format!(
             "- {}  {}  {}  ({state})\n",
             text(&tab["id"]),

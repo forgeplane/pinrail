@@ -32,7 +32,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Share a browser tab with a session from the Pinrail browser extension.
   The session's agent reads the tab's console messages, network requests,
   elements, styles and screenshots with `pinrail browser`, and the
-  session's header shows each shared tab with **Stop sharing**.
+  session's header shows each shared tab with **Stop sharing**. Chrome
+  shows its debugging bar only while a command runs, unless you turn on
+  full capture for the browser's own messages and response bodies.
 - An agent that Pinrail starts receives a short note before the first
   message you send it. The note tells the agent how to read, claim and
   report on work items. The session's thread shows only your message.

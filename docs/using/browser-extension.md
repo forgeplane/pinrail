@@ -70,9 +70,11 @@ Share the tab you are developing with a session, and its agent reads the tab's c
 
 1. Open the session in the side panel, beside the page.
 2. Click **Share this tab**. The panel names the session and what its agent can read.
-3. Click **Share and reload**. The page reloads, because the browser reports only the requests made after sharing starts.
+3. Click **Share and reload**. The first time you share a site, Chrome asks you to give Pinrail access to it. The page then reloads, because the extension reads only the messages and requests that come after sharing starts.
 
-Sharing reads the tab through Chrome's debugger, which you allow when you install the extension. While a tab is shared, Chrome shows a bar that says the extension is debugging it.
+The extension reads the page's console messages, uncaught errors and network requests through its access to the site. For the elements, the styles, a screenshot or a reload, it attaches Chrome's debugger while the command runs, and Chrome shows its debugging bar for that moment.
+
+**Full capture**, under **Options and activity**, keeps the debugger attached while the tab is shared. The agent then also reads the messages that the browser itself logs, such as a failed request or a blocked resource, and the bodies of requests and responses. While full capture is on, Chrome shows a bar on every tab that says the extension is debugging the browser.
 
 The side panel lists each command the agent runs on the tab, and offers to send the agent a message that says the tab is shared. The session's header in the Pinrail app shows each shared tab with **Stop sharing**.
 
@@ -80,7 +82,7 @@ The side panel lists each command the agent runs on the tab, and offers to send 
 - **Actions.** The agent reads the tab, and cannot change it, until you tick **Let the agent open pages and run JavaScript in this tab**. Then it can open an address in the tab and run JavaScript in its page.
 - **Another site.** When a shared tab moves to another site, sharing pauses until you share that site. On a site you shared before, the panel offers **Share again** with the same session.
 
-Sharing ends when you click **Stop sharing**, close the tab, or dismiss Chrome's debugging bar. Pinrail keeps the last 2,000 console messages and 1,000 requests of each shared tab in memory, at most four tabs for each session, and discards them when sharing ends and when the app quits.
+Sharing ends when you click **Stop sharing** or close the tab. With full capture, it also ends when you dismiss Chrome's debugging bar. Pinrail keeps the last 2,000 console messages and 1,000 requests of each shared tab in memory, at most four tabs for each session, and discards them when sharing ends and when the app quits.
 
 ## Questions
 

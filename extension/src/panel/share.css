@@ -160,3 +160,17 @@
 .activity-empty {
   margin: 0;
 }
+
+.share-option:has(.share-hint) {
+  align-items: flex-start;
+}
+
+.share-option:has(.share-hint) input {
+  margin-top: 2px;
+}
+
+.share-hint {
+  display: block;
+  color: var(--dim);
+  font-size: var(--text-xs);
+}

@@ -41,6 +41,7 @@ const tab = {
   title: "Shop",
   state: "shared" as const,
   actions: false,
+  capture: "light" as const,
 };
 
 function host(over: Partial<LinkHost> = {}) {
