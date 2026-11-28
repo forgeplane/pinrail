@@ -5,7 +5,8 @@
 //! token, and shows the code it is answered with. It then long-polls
 //! `GET /pairings/{id}/wait` with the secret whose digest it gave, as
 //! `Authorization: Bearer <secret>`. The person approves or denies the
-//! pairing in the app. An approved extension receives its token once.
+//! pairing in the app. An approved extension receives its token once, and
+//! checks it with `GET /extension`, which answers what it was granted.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -36,6 +37,7 @@ pub fn routes() -> Router<ApiState> {
         .route("/api/v1/browser/pairings/{id}/wait", get(wait))
         .route("/api/v1/browser/pairings/{id}/approve", post(approve))
         .route("/api/v1/browser/pairings/{id}/deny", post(deny))
+        .route("/api/v1/browser/extension", get(current))
         .route("/api/v1/browser/extensions", get(extensions))
         .route("/api/v1/browser/extensions/{id}", delete(remove))
 }
@@ -153,6 +155,36 @@ async fn deny(
 ) -> Result<StatusCode, ApiError> {
     state.browser().deny(&id, Utc::now())?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// The paired extension whose browser token the request carries, with the
+/// scopes the person granted it: how an extension learns that it is still
+/// paired, since its reads need no token. Answers 401 for a token that is
+/// unknown, revoked, or sent from another extension's origin.
+async fn current(State(state): State<Arc<Pinrail>>, headers: HeaderMap) -> Response {
+    let token = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .map(str::trim);
+    let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok());
+    let extension = token.and_then(|token| {
+        state
+            .browser()
+            .authorize(token, origin, Utc::now())
+            .unwrap_or_else(|error| {
+                tracing::warn!("a browser token could not be checked: {error:?}");
+                None
+            })
+    });
+    match extension {
+        Some(extension) => Json(extension.to_json()).into_response(),
+        None => refuse(
+            StatusCode::UNAUTHORIZED,
+            "browser_token",
+            "this browser extension is not paired with Pinrail".into(),
+        ),
+    }
 }
 
 /// The paired extensions, newest first, as `extensions`.
