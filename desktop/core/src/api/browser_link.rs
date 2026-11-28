@@ -135,6 +135,7 @@ impl IntoResponse for LinkError {
                     "browser_timeout" => StatusCode::GATEWAY_TIMEOUT,
                     "not_found" => StatusCode::NOT_FOUND,
                     "invalid" => StatusCode::UNPROCESSABLE_ENTITY,
+                    "actions_not_allowed" => StatusCode::FORBIDDEN,
                     _ => StatusCode::BAD_GATEWAY,
                 };
                 (status, kind, message)

@@ -156,6 +156,24 @@ enum BrowserCommand {
         #[arg(long)]
         wait: bool,
     },
+    /// Open a web address in the shared tab
+    ///
+    /// Needs the person's permission for actions on the tab, which they
+    /// give in the Pinrail side panel.
+    Navigate {
+        /// The address, such as http://localhost:5173/settings. Not named
+        /// `url`, which is the global option of the app's address
+        #[arg(value_name = "URL")]
+        address: String,
+    },
+    /// Run JavaScript in the shared tab's page and print the result as JSON
+    ///
+    /// A promise is awaited. Needs the person's permission for actions on
+    /// the tab, which they give in the Pinrail side panel.
+    Eval {
+        /// The expression, such as document.title
+        expression: String,
+    },
     /// Print the elements the person picked on a page and sent you
     ///
     /// The person picks elements with the Pinrail browser extension and
@@ -319,6 +337,23 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
             let params = json!({ "hard": hard, "wait": wait });
             output.data(&session.command("reload", params)?.0, reload);
         }
+        BrowserCommand::Navigate { address } => {
+            let answer = session.command("navigate", json!({ "url": address }))?.0;
+            output.data(&answer, |a: &Value| {
+                let loaded = if a["loaded"] == true {
+                    ""
+                } else {
+                    ", still loading"
+                };
+                format!("Opened {}{loaded}.\n", text(&a["navigated"]))
+            });
+        }
+        BrowserCommand::Eval { expression } => {
+            let answer = session
+                .command("eval", json!({ "expression": expression }))?
+                .0;
+            output.data(&answer, evaluated);
+        }
         BrowserCommand::Picks { all, number } => {
             let query = if all {
                 vec![("all", "true".to_string())]
@@ -340,6 +375,20 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
         }
     }
     Ok(0)
+}
+
+/// What an evaluation gave: its value as JSON, or what it threw.
+fn evaluated(answer: &Value) -> String {
+    if let Some(thrown) = answer["threw"].as_str() {
+        return format!("The expression threw:\n{thrown}\n");
+    }
+    if answer["cut"] == true {
+        return format!("{}… (cut at 64 KB)\n", text(&answer["json"]));
+    }
+    format!(
+        "{}\n",
+        serde_json::to_string_pretty(&answer["value"]).unwrap_or_default()
+    )
 }
 
 /// The picks the person sent, each in full.

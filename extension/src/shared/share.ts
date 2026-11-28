@@ -23,6 +23,8 @@ export type Share = {
   movedTo?: string;
   /** whether cookie and authorization headers are hidden from the agent */
   redact: boolean;
+  /** whether the agent may navigate the tab and run JavaScript in it; off until the person turns it on */
+  actions?: boolean;
   /** the browser's id of the tab's main frame */
   frameId?: string;
   /** whether the person answered the offer to tell the agent */
@@ -64,6 +66,7 @@ export type ShareRequest =
   /** share the site that a paused tab moved to */
   | { type: "share-moved-tab"; tabId: number }
   | { type: "set-redact"; tabId: number; redact: boolean }
+  | { type: "set-actions"; tabId: number; actions: boolean }
   | { type: "set-told"; tabId: number };
 
 /** Whether the service worker did it, or why not. */

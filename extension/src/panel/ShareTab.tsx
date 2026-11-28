@@ -203,6 +203,14 @@ export function ShareTab({ session, name }: { session: SessionRef; name: string 
           />
           Hide cookie and authorization headers
         </label>
+        <label className="share-option">
+          <input
+            type="checkbox"
+            checked={share.actions === true}
+            onChange={(event) => void ask({ type: "set-actions", tabId: tab.id, actions: event.target.checked })}
+          />
+          Let the agent open pages and run JavaScript in this tab
+        </label>
         <ActivityList entries={activities?.[tab.id] ?? []} />
       </section>
     );
