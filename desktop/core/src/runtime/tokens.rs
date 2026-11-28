@@ -36,6 +36,17 @@ impl std::fmt::Display for Mismatch {
 }
 
 impl super::Runtime {
+    /// The session of the run a token belongs to, as `(agent, id)` by
+    /// Pinrail's id: `None` for a token no live run has, and `Some(None)`
+    /// for a run that is in no session yet.
+    pub fn session_of_token(
+        &self,
+        token: &str,
+    ) -> Result<Option<Option<(String, String)>>, crate::error::Error> {
+        let run = self.db.run_for_token(&digest(token), Utc::now())?;
+        Ok(run.map(|run| run.session))
+    }
+
     /// The session a report names by the agent and the agent's own id for
     /// it, `agent_session`, by Pinrail's id. Sent with the token of a run,
     /// from the run's own process, the report is for the run's session,

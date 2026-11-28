@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Shop</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 24px;
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
+        color: #1c1c1e;
+      }
+      .cart {
+        display: grid;
+        gap: 12px;
+        max-width: 360px;
+        padding: 16px;
+        border: 1px solid #d9d9de;
+        border-radius: 8px;
+      }
+      .checkout {
+        padding: 8px 12px;
+        border: 0;
+        border-radius: 6px;
+        background: #5b5fc7;
+        color: rgb(255, 255, 255);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Shop</h1>
+    <form class="cart" aria-label="Cart">
+      <label for="coupon">Coupon</label>
+      <input id="coupon" name="coupon" type="text" placeholder="Code" />
+      <ul class="items">
+        <li>Notebook</li>
+        <li>Pencil</li>
+      </ul>
+      <button type="button" class="checkout">Check out</button>
+      <output id="result"></output>
+    </form>
+    <a id="elsewhere" href="#">Another site</a>
+    <script>
+      // each load logs, and fails a request, as a page under development does
+      console.log("shop loaded", { items: 2, coupon: null });
+      console.error("price is missing for", "Pencil");
+      fetch("/prices.json", { headers: { Authorization: "Bearer secret-of-the-page" } }).then(async (response) => {
+        await response.text();
+        document.getElementById("result").textContent = `Prices: ${response.status}`;
+      });
+      document.querySelector(".checkout").addEventListener("click", () => {
+        console.warn("checking out");
+        throw new TypeError("total is not a function");
+      });
+      // the other origin that serves this page, for a move to another site
+      const other = new URLSearchParams(location.search).get("other");
+      if (other) document.getElementById("elsewhere").href = other;
+    </script>
+  </body>
+</html>

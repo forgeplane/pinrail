@@ -8,6 +8,7 @@ mod ask;
 mod attach;
 mod attachments;
 mod briefs;
+mod browser;
 mod describe;
 #[cfg(feature = "docs")]
 mod docs;
@@ -62,7 +63,7 @@ pub const EXITS: &[(u8, &str)] = &[
     ),
     (
         EXIT_TIMEOUT,
-        "`--timeout` ran out. The review is still pending, the session is in none of the states that `session wait` waits for, or the run has not shown the text that `output --wait-for` waits for.",
+        "`--timeout` ran out. The review is still pending, the session is in none of the states that `session wait` waits for, or the text that `output --wait-for` or `browser console --wait-for` waits for has not shown.",
     ),
     (
         EXIT_DISCARDED,
@@ -374,6 +375,23 @@ enum Command {
     /// received the message. Like start, this command acts as you.
     #[command(verbatim_doc_comment)]
     Send(sessions::SendArgs),
+    /// Read the browser tabs that the person shared with this session
+    ///
+    /// The person shares a tab from the Pinrail extension's side panel in
+    /// their browser. The agent of the session it is shared with can then
+    /// read the page:
+    ///
+    ///     pinrail browser tabs
+    ///     pinrail browser console --level error
+    ///     pinrail browser network --failed
+    ///     pinrail browser request r_12 --headers
+    ///
+    /// The commands read, and do not click or type in the page. They find
+    /// the agent and its session as status does, and a session reads only
+    /// the tabs shared with it. When no tab is shared, ask the person to
+    /// share one.
+    #[command(verbatim_doc_comment)]
+    Browser(browser::BrowserArgs),
     /// Print the last lines an agent's terminal showed
     ///
     ///     pinrail output run_01J…
@@ -1231,6 +1249,7 @@ fn run(cli: Cli) -> Result<u8> {
         Command::Sessions(args) => sessions::sessions(&client, args, output),
         Command::Session(args) => sessions::session(&client, args, output),
         Command::Send(args) => sessions::send(&runs::as_person(client)?, args, output),
+        Command::Browser(args) => browser::run(&client, args, output),
         Command::Output(args) => runs::output(&runs::as_person(client)?, args, output),
         Command::Stop(args) => runs::stop(&runs::as_person(client)?, args, output),
         Command::Host(args) => runs::host(&runs::as_person(client)?, args, pretty),
