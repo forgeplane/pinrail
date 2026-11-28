@@ -4,6 +4,7 @@
 
 import type { Review } from "@pinrail/client";
 import { ArrowDown, ExternalLink } from "lucide-react";
+import { AppLink } from "./AppLink";
 
 export function ReviewBanner({
   reviews,
@@ -40,10 +41,10 @@ export function ReviewBanner({
                 <ArrowDown size={13} />
               </button>
             ) : (
-              <a className="button button-warning review-banner-open" href={`pinrail://reviews/${review.id}`}>
+              <AppLink className="button button-warning review-banner-open" href={`pinrail://reviews/${review.id}`}>
                 Open in Pinrail
                 <ExternalLink size={13} />
-              </a>
+              </AppLink>
             )}
           </li>
         ))}

@@ -6,6 +6,7 @@
 import { api, errorMessage, type Review } from "@pinrail/client";
 import { ExternalLink, MessageCircleQuestion } from "lucide-react";
 import { useEffect, useState } from "react";
+import { AppLink } from "./AppLink";
 
 type Question = {
   id: string;
@@ -82,10 +83,10 @@ export function QuestionCard({ review, onAnswered }: { review: Review; onAnswere
           <MessageCircleQuestion size={14} />
           Question
         </span>
-        <a className="button button-quiet" href={`pinrail://reviews/${review.id}`}>
+        <AppLink className="button button-quiet" href={`pinrail://reviews/${review.id}`}>
           <ExternalLink size={13} />
           Open in Pinrail
-        </a>
+        </AppLink>
       </div>
       {questions === null && !error ? <p className="muted">Loading…</p> : null}
       {questions?.map((q) => (

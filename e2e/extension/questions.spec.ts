@@ -80,6 +80,18 @@ test("a review waiting for the person shows in a banner over the session", async
     "href",
     `pinrail://reviews/${id}`,
   );
+  // Chrome opens an app's link from a tab, with its prompt, and not from the side panel
+  await panel.evaluate(() => {
+    const opened: string[] = [];
+    (window as any).opened = opened;
+    chrome.tabs.update = ((tabId: number, change: { url: string }) => {
+      opened.push(change.url);
+      return Promise.resolve({ id: tabId });
+    }) as any;
+  });
+  await banner.getByRole("link", { name: "Open in Pinrail" }).click();
+  await expect.poll(() => panel.evaluate(() => (window as any).opened)).toEqual([`pinrail://reviews/${id}`]);
+  await expect(panel).toHaveURL(/panel\.html/);
   // a question the panel answers is answered in its card
   await banner.getByRole("button", { name: "Answer" }).click();
   const question = panel.getByRole("form", { name: /Keep the old endpoint/ });
