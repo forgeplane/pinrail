@@ -1,0 +1,91 @@
+// The side panel: it finds the Pinrail app, pairs with it once, and then
+// shows the sessions and the one the person opens. The Pick bar is there
+// in every state, since picking needs no pairing.
+
+import { ApiError, api } from "@pinrail/client";
+import { useCallback, useEffect, useState } from "react";
+import { probe } from "../shared/app";
+import { connectClient, saveToken, savedConnection, type Connection } from "../shared/connection";
+import { Connect } from "./Connect";
+import { PickBar } from "./PickBar";
+import { Sessions } from "./Sessions";
+
+type State =
+  | { kind: "checking" }
+  | { kind: "offline"; error: string; port: number }
+  | { kind: "unpaired"; connection: Connection }
+  | { kind: "paired"; connection: Connection; version: string; scopes: string[] };
+
+export function Panel() {
+  const [state, setState] = useState<State>({ kind: "checking" });
+
+  const check = useCallback(async () => {
+    const connection = await savedConnection();
+    const found = await probe(connection.port);
+    if (!found.ok) return setState({ kind: "offline", error: found.error, port: connection.port });
+    connectClient(connection);
+    if (!connection.token) return setState({ kind: "unpaired", connection });
+    try {
+      // the token, checked: the person may have removed this browser in the app
+      const { scopes } = await api.currentBrowserExtension();
+      setState({ kind: "paired", connection, version: found.info.version, scopes });
+    } catch (error) {
+      if (!(error instanceof ApiError && (error.status === 401 || error.status === 403))) throw error;
+      await saveToken(null);
+      setState({ kind: "unpaired", connection: { ...connection, token: null } });
+    }
+  }, []);
+
+  useEffect(() => {
+    void check();
+  }, [check]);
+
+  /** The app no longer takes the token: the person removed this browser. */
+  const lost = useCallback(
+    (error: unknown) => {
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        void saveToken(null).then(check);
+        return true;
+      }
+      return false;
+    },
+    [check],
+  );
+
+  const paired = useCallback((token: string) => void saveToken(token).then(check), [check]);
+
+  return (
+    <div className="panel">
+      <header className="panel-head">
+        <span className="panel-title">Pinrail</span>
+        <span className="panel-status" id="status" data-state={state.kind}>
+          {state.kind === "checking"
+            ? "Looking for the Pinrail app…"
+            : state.kind === "offline"
+              ? state.error
+              : state.kind === "unpaired"
+                ? "Not connected"
+                : `Connected to Pinrail ${state.version} on port ${state.connection.port}.`}
+        </span>
+      </header>
+      <PickBar />
+      {state.kind === "offline" ? (
+        <div className="panel-empty">
+          <p>Open the Pinrail app on this computer, then try again.</p>
+          <p className="muted">
+            If Pinrail uses another port than {state.port}, set it in the{" "}
+            <a href="options.html" target="_blank" rel="noreferrer">
+              extension's options
+            </a>
+            .
+          </p>
+          <button type="button" className="button" onClick={() => void check()}>
+            Try again
+          </button>
+        </div>
+      ) : null}
+      {state.kind === "unpaired" ? <Connect port={state.connection.port} onPaired={paired} /> : null}
+      {state.kind === "paired" ? <Sessions onLost={lost} /> : null}
+    </div>
+  );
+}

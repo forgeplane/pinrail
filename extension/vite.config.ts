@@ -1,10 +1,17 @@
 import { fileURLToPath } from "node:url";
+import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+
+/** A path in this folder. */
+const here = (file: string) => fileURLToPath(new URL(file, import.meta.url));
 
 // The extension's pages and its service worker, built into dist/, which
 // the browser loads as an unpacked extension. The manifest is copied from
 // public/. Each entry keeps a fixed name, since the manifest names them.
 export default defineConfig({
+  plugins: [react()],
+  // the client the app's window uses, from its sources
+  resolve: { alias: { "@pinrail/client": here("../packages/client/src/index.ts") } },
   build: {
     outDir: "dist",
     emptyOutDir: true,
@@ -12,9 +19,9 @@ export default defineConfig({
     modulePreload: false,
     rollupOptions: {
       input: {
-        worker: fileURLToPath(new URL("src/worker/index.ts", import.meta.url)),
-        panel: fileURLToPath(new URL("panel.html", import.meta.url)),
-        options: fileURLToPath(new URL("options.html", import.meta.url)),
+        worker: here("src/worker/index.ts"),
+        panel: here("panel.html"),
+        options: here("options.html"),
       },
       output: {
         entryFileNames: "[name].js",
@@ -23,5 +30,5 @@ export default defineConfig({
       },
     },
   },
-  test: { include: ["tests/**/*.test.ts"] },
+  test: { include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"] },
 });

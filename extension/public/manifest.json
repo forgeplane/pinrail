@@ -5,17 +5,35 @@
   "version": "0.1.0",
   "minimum_chrome_version": "118",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA6E7rd+AhtC1cQc/OkyTh+2pH46QeOv9zzyrzbZDcDWV/kUQrEQREUtXPiRxi4jch9WM74t8i6CQpjxc3tfH5VIAdCBbR7B2rv6XemML9xFUO0EcULCFsE50jQWDmLpGHEbE487LKSjyDf8d2PPoL9obPHdFiktwXz4qB2xn2dT97+dI1Z3E8wlM/3VnWDwCCgtMOna5/tK2O4Iyp4HKygUoPlz/vO0s0hdnAjGVamQEKWS/Io+PxgkbUidoc0nZYfFky3ye+9zYPgtOW5D4MqZW0WDRtIvZbO9IpsR4q83Mj19QmawX8Uzq2pvY45rk+z5v47hlurfHb25MVDMjpKQIDAQAB",
-  "background": { "service_worker": "worker.js", "type": "module" },
-  "side_panel": { "default_path": "panel.html" },
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  },
   "options_page": "options.html",
-  "action": { "default_title": "Pinrail" },
-  "permissions": ["sidePanel", "storage", "scripting", "activeTab"],
+  "action": {
+    "default_title": "Pinrail"
+  },
+  "permissions": [
+    "activeTab",
+    "alarms",
+    "scripting",
+    "sidePanel",
+    "storage"
+  ],
   "commands": {
     "pick": {
-      "suggested_key": { "default": "Alt+Shift+P" },
+      "suggested_key": {
+        "default": "Alt+Shift+P"
+      },
       "description": "Pick an element on the page"
     }
   },
-  "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
   "incognito": "not_allowed"
 }

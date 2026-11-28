@@ -9,7 +9,10 @@ test("the extension's id is fixed by the key in its manifest", async ({ extensio
   expect(extensionId).toBe("ompeehkpcmgjbffafjikiobifcjnnffg");
 });
 
-test("the side panel finds the app on the port set in the options", async ({ context, extensionId }) => {
+test("the side panel finds the app on the port set in the options, and offers to connect", async ({
+  context,
+  extensionId,
+}) => {
   const { port } = loadState();
   const options = await context.newPage();
   await options.goto(`chrome-extension://${extensionId}/options.html`);
@@ -20,7 +23,8 @@ test("the side panel finds the app on the port set in the options", async ({ con
 
   const panel = await context.newPage();
   await panel.goto(`chrome-extension://${extensionId}/panel.html`);
-  await expect(panel.locator("#status")).toHaveText(new RegExp(`^Connected to Pinrail .+ on port ${port}\\.$`));
+  await expect(panel.locator("#status")).toHaveText("Not connected");
+  await expect(panel.getByRole("button", { name: "Connect to Pinrail" })).toBeVisible();
 });
 
 test("the side panel says when the app does not answer", async ({ context, extensionId, worker }) => {

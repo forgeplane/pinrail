@@ -4,11 +4,14 @@
 
 import { probe, savedPort } from "../shared/app";
 import type { PickerEvent, Request } from "../shared/messages";
+import { watchBadge } from "./badge";
 import { onPickerEvent, startPicking, startPickingOnActiveTab, stopPickingOnActiveTab } from "./picking";
 
 chrome.runtime.onInstalled.addListener(() => {
   void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
 });
+
+watchBadge();
 
 chrome.commands.onCommand.addListener((command, tab) => {
   if (command === "pick" && tab?.id !== undefined) void startPicking(tab.id);
