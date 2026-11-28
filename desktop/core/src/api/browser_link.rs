@@ -1,16 +1,20 @@
-//! The browser link of a paired extension, and the tabs it shares with
-//! sessions.
+//! The browser link, and what an agent reads of the tabs shared with its
+//! session.
 //!
-//! The extension asks for a ticket with `POST
+//! A paired extension asks for a ticket with `POST
 //! /api/v1/browser/link/tickets`, and opens `GET /api/v1/browser/link` with
 //! it, since a browser cannot set `Authorization` on a WebSocket.
 //!
-//! `GET /api/v1/sessions/{agent}/{id}/browser/tabs` lists the tabs shared
-//! with a session, which the path names by Pinrail's id or by the agent's
-//! own. The person stops sharing one with `DELETE` on the tab.
+//! The routes under `/api/v1/sessions/{agent}/{id}/browser` are the
+//! agent's. They take no token, as the other routes an agent uses, and
+//! name the session by the agent's own id. A request with `Authorization:
+//! Run <token>`, which the CLI sends from a run that Pinrail hosts, is
+//! refused with 403 `run_mismatch` for another session than the run's.
+//! They answer 409 `no_shared_tab` when no tab is shared with the session.
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::extract::ws::{CloseFrame, Message, WebSocketUpgrade};
 use axum::extract::{Path, Query, State};
@@ -25,7 +29,13 @@ use super::ApiState;
 use super::error::ApiError;
 use super::guard::{self, Paired, Person, refuse};
 use crate::Pinrail;
-use crate::browser_link::{Frame, LinkError, MAX_FROM_EXTENSION, close};
+use crate::browser_link::{
+    ConsoleQuery, Frame, LinkError, MAX_FROM_EXTENSION, NetworkQuery, close,
+};
+use crate::error::Error;
+
+/// The longest a read waits for a console message, in seconds.
+const LONGEST_WAIT: u64 = 15;
 
 pub fn routes() -> Router<ApiState> {
     Router::new()
@@ -35,6 +45,18 @@ pub fn routes() -> Router<ApiState> {
         .route(
             "/api/v1/sessions/{agent}/{id}/browser/tabs/{tab}",
             delete(stop_sharing),
+        )
+        .route(
+            "/api/v1/sessions/{agent}/{id}/browser/console",
+            get(console),
+        )
+        .route(
+            "/api/v1/sessions/{agent}/{id}/browser/network",
+            get(network),
+        )
+        .route(
+            "/api/v1/sessions/{agent}/{id}/browser/network/{request}",
+            get(request),
         )
 }
 
@@ -173,17 +195,97 @@ async fn link(
         })
 }
 
+/// The run token of `Authorization: Run <token>`.
+fn run_token(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get(header::AUTHORIZATION)?
+        .to_str()
+        .ok()?
+        .strip_prefix("Run ")
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+}
+
+/// Pinrail's id of the session the path names, by the agent's own id or by
+/// Pinrail's. A request with the token of a run in another session is
+/// refused. A session Pinrail does not know shares no tab.
+fn session(
+    state: &Pinrail,
+    headers: &HeaderMap,
+    agent: &str,
+    id: &str,
+) -> Result<String, LinkError> {
+    let session = state.browser_link().session(agent, id)?;
+    if let Some(token) = run_token(headers)
+        && let Some(theirs) = state.runtime().session_of_token(token)?
+    {
+        let named = session.as_deref().map(|session| (agent, session));
+        let run = theirs.as_ref().map(|(a, s)| (a.as_str(), s.as_str()));
+        if named != run || run.is_none() {
+            let theirs = match run {
+                Some((agent, session)) => format!("session {session} of {agent}"),
+                None => "no session yet".to_string(),
+            };
+            return Err(LinkError::RunMismatch(format!(
+                "the request is for session {id} of {agent}, but its run is in {theirs}"
+            )));
+        }
+    }
+    session.ok_or(LinkError::NoSharedTab)
+}
+
+/// The entries after a cursor such as `c_1042`, as its number.
+fn cursor(params: &HashMap<String, String>) -> Result<Option<u64>, LinkError> {
+    let Some(after) = params.get("after").filter(|after| !after.is_empty()) else {
+        return Ok(None);
+    };
+    after
+        .trim_start_matches(|c: char| c.is_ascii_alphabetic() || c == '_')
+        .parse()
+        .map(Some)
+        .map_err(|_| {
+            Error::invalid("/after", "must be a cursor a listing gave, such as c_1042").into()
+        })
+}
+
+fn limit(params: &HashMap<String, String>) -> usize {
+    params
+        .get("limit")
+        .and_then(|limit| limit.parse().ok())
+        .unwrap_or(0)
+}
+
+/// The options of a read, as the agent gave them, for the extension's list
+/// of what the agent did.
+fn options(params: &HashMap<String, String>, names: &[(&str, &str)]) -> String {
+    names
+        .iter()
+        .filter_map(|(key, flag)| {
+            let value = params.get(*key).filter(|value| !value.is_empty())?;
+            Some(if value == "true" {
+                flag.to_string()
+            } else {
+                format!("{flag} {value}")
+            })
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// The tabs shared with the session, as `tabs`, in the order they were
 /// shared: each with its `id`, `url`, `title`, `state` (`shared` or
-/// `paused`), whether `actions` are allowed, and whether its extension is
-/// `connected`.
+/// `paused`), whether `actions` are allowed, whether its extension is
+/// `connected`, and how many console and network entries the core holds
+/// and dropped.
 async fn tabs(
     State(state): State<Arc<Pinrail>>,
     Path((agent, id)): Path<(String, String)>,
+    headers: HeaderMap,
 ) -> Result<Json<Value>, LinkError> {
-    let tabs = match state.browser_link().session(&agent, &id)? {
-        Some(session) => state.browser_link().tabs(&agent, &session),
-        None => Vec::new(),
+    let tabs = match session(&state, &headers, &agent, &id) {
+        Ok(session) => state.browser_link().tabs(&agent, &session),
+        Err(LinkError::NoSharedTab) => Vec::new(),
+        Err(refused) => return Err(refused),
     };
     Ok(Json(json!({ "tabs": tabs })))
 }
@@ -201,4 +303,124 @@ async fn stop_sharing(
         .ok_or(LinkError::NoSharedTab)?;
     state.browser_link().stop_sharing(&agent, &session, &tab)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// The console messages of a shared tab, oldest first, as `entries`: the
+/// last `limit` (50 unless given, 500 at most), or the first `limit` after
+/// the cursor `after`. `level` keeps the levels it names, separated by
+/// commas, among `error`, `warn`, `info`, `log` and `debug`, and `grep` the
+/// entries that contain its text. `tab` names a tab other than the one
+/// shared last. The answer has the `cursor` to read on from, whether
+/// `more` entries follow, how many `earlier` ones were left out, and how
+/// many the core `dropped`.
+///
+/// With `wait_for`, the request waits until an entry after the cursor
+/// contains the text, for `timeout` seconds, 15 at most, and answers
+/// `matched` with that entry or without.
+async fn console(
+    State(state): State<Arc<Pinrail>>,
+    Path((agent, id)): Path<(String, String)>,
+    Query(params): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+) -> Result<Response, LinkError> {
+    let session = session(&state, &headers, &agent, &id)?;
+    let tab = params.get("tab").map(String::as_str);
+    let after = cursor(&params)?;
+    if let Some(text) = params.get("wait_for").filter(|text| !text.is_empty()) {
+        let timeout = params
+            .get("timeout")
+            .and_then(|t| t.parse::<u64>().ok())
+            .unwrap_or(LONGEST_WAIT)
+            .min(LONGEST_WAIT);
+        let waited = state
+            .browser_link()
+            .wait_for_console(
+                &agent,
+                &session,
+                tab,
+                text,
+                after,
+                Duration::from_secs(timeout),
+            )
+            .await?;
+        return Ok(Json(waited).into_response());
+    }
+    let query = ConsoleQuery {
+        levels: params
+            .get("level")
+            .map(|levels| {
+                levels
+                    .split(',')
+                    .map(|level| level.trim().to_string())
+                    .filter(|level| !level.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default(),
+        after,
+        limit: limit(&params),
+        grep: params.get("grep").filter(|grep| !grep.is_empty()).cloned(),
+    };
+    let what = options(
+        &params,
+        &[
+            ("level", "--level"),
+            ("grep", "--grep"),
+            ("after", "--since"),
+        ],
+    );
+    let listed = state
+        .browser_link()
+        .console(&agent, &session, tab, &query, Some(&what))?;
+    Ok(Json(listed).into_response())
+}
+
+/// The network requests of a shared tab as `requests`, without their
+/// headers, in the order they last changed, with `limit`, `after` and `tab`
+/// as for the console. `failed=true` keeps the requests that failed or
+/// were answered with 400 or more, `url` those whose address contains its
+/// text, and `method` those of one method.
+async fn network(
+    State(state): State<Arc<Pinrail>>,
+    Path((agent, id)): Path<(String, String)>,
+    Query(params): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+) -> Result<Response, LinkError> {
+    let session = session(&state, &headers, &agent, &id)?;
+    let query = NetworkQuery {
+        failed: params.get("failed").is_some_and(|failed| failed == "true"),
+        url: params.get("url").filter(|url| !url.is_empty()).cloned(),
+        method: params.get("method").filter(|m| !m.is_empty()).cloned(),
+        after: cursor(&params)?,
+        limit: limit(&params),
+    };
+    let what = options(
+        &params,
+        &[
+            ("failed", "--failed"),
+            ("url", "--grep"),
+            ("method", "--method"),
+            ("after", "--since"),
+        ],
+    );
+    let tab = params.get("tab").map(String::as_str);
+    let listed = state
+        .browser_link()
+        .network(&agent, &session, tab, &query, &what)?;
+    Ok(Json(listed).into_response())
+}
+
+/// One request of a shared tab in full: what a listing gives, and its
+/// `request_headers` and `response_headers` as the extension sent them.
+async fn request(
+    State(state): State<Arc<Pinrail>>,
+    Path((agent, id, request)): Path<(String, String, String)>,
+    Query(params): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+) -> Result<Response, LinkError> {
+    let session = session(&state, &headers, &agent, &id)?;
+    let tab = params.get("tab").map(String::as_str);
+    let found = state
+        .browser_link()
+        .request(&agent, &session, tab, &request)?;
+    Ok(Json(found).into_response())
 }

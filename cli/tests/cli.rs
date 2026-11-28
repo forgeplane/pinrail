@@ -5374,3 +5374,258 @@ fn a_hook_takes_the_agent_process_its_input_names_only_from_its_parent() {
         }
     }
 }
+
+/// `pinrail browser` as an agent runs it in its session `c-1`, printing
+/// the Markdown an agent reads, with these variables added.
+fn browser(server: &MockServer, args: &[&str], env: &[(&str, &str)]) -> (i32, String, String) {
+    let mut cmd = pinrail();
+    cmd.arg("browser")
+        .args(args)
+        .env("PINRAIL_JSON", "0")
+        .env("PINRAIL_URL", &server.url)
+        .env("CLAUDECODE", "1")
+        .env("CLAUDE_CODE_SESSION_ID", "c-1")
+        .envs(env.iter().copied())
+        .current_dir(std::env::temp_dir());
+    let out = cmd.output().unwrap();
+    (
+        out.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&out.stdout).to_string(),
+        String::from_utf8_lossy(&out.stderr).to_string(),
+    )
+}
+
+#[test]
+fn browser_console_reads_the_sessions_tab_and_prints_the_next_cursor() {
+    let server = MockServer::start(Box::new(|_, _, _| {
+        let listed = serde_json::json!({
+            "tab": { "id": "7", "url": "http://localhost:5173/settings", "title": "Settings" },
+            "entries": [
+                { "seq": 41, "kind": "console", "level": "warn", "text": "Slow render" },
+                { "seq": 42, "kind": "exception", "level": "error",
+                  "text": "TypeError: save is not a function",
+                  "url": "http://localhost:5173/src/form.ts", "line": 40, "column": 9,
+                  "stack": [{ "function": "onClick", "url": "http://localhost:5173/src/form.ts",
+                              "line": 40, "column": 9 }] },
+            ],
+            "cursor": "c_42", "more": false, "earlier": 3, "dropped": 12,
+        });
+        (200, listed.to_string())
+    }));
+    let args = [
+        "console",
+        "--level",
+        "error,warn",
+        "--since",
+        "c_3",
+        "--grep",
+        "save",
+        "--tab",
+        "7",
+    ];
+    let (code, stdout, stderr) = browser(&server, &args, &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        server.requests(),
+        [
+            "GET /api/v1/sessions/claude-code/c-1/browser/console?limit=50&level=error%2Cwarn&after=c_3&grep=save&tab=7"
+        ]
+    );
+    assert_eq!(
+        stdout,
+        "2 console messages from Settings (http://localhost:5173/settings):\n\
+         3 earlier messages are not shown; --limit prints more.\n\
+         12 older messages were dropped: Pinrail keeps the last 2,000 of a tab.\n\
+         - warn  Slow render\n\
+         - error  TypeError: save is not a function  (/src/form.ts:40:9)\n\
+         \x20   at onClick (/src/form.ts:40:9)\n\
+         Next: pinrail browser console --since c_42\n"
+    );
+    // a session that Pinrail does not host sends no token
+    assert!(server.authorizations().is_empty());
+}
+
+#[test]
+fn browser_sends_the_token_of_the_run_it_is_part_of() {
+    let server = MockServer::start(Box::new(|_, _, _| (200, r#"{"tabs":[]}"#.to_string())));
+    let run = [("PINRAIL_RUN_TOKEN", "tok-1")];
+    let (code, stdout, stderr) = browser(&server, &["tabs"], &run);
+    assert_eq!(code, 0, "{stderr}");
+    assert!(
+        stdout.starts_with("No tab is shared with this session."),
+        "{stdout}"
+    );
+    assert_eq!(server.authorizations(), ["Run tok-1"]);
+}
+
+#[test]
+fn browser_tabs_lists_the_tabs_shared_with_the_session() {
+    let server = MockServer::start(Box::new(|_, _, _| {
+        let listed = serde_json::json!({ "tabs": [
+            { "id": "7", "url": "http://localhost:5173/settings", "title": "Settings",
+              "state": "shared", "actions": false, "connected": true },
+            { "id": "9", "url": "https://example.com/", "title": "Example",
+              "state": "paused", "actions": false, "connected": true },
+        ] });
+        (200, listed.to_string())
+    }));
+    let (code, stdout, stderr) = browser(&server, &["tabs"], &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        stdout,
+        "2 tabs are shared with this session:\n\
+         - 7  Settings  http://localhost:5173/settings  (read only)\n\
+         - 9  Example  https://example.com/  (paused: the tab moved to another site)\n"
+    );
+}
+
+#[test]
+fn browser_console_wait_for_asks_again_from_the_cursor_until_the_timeout() {
+    let polls = Arc::new(Mutex::new(0));
+    let asked = polls.clone();
+    let server = MockServer::start(Box::new(move |_, _, _| {
+        let mut polls = asked.lock().unwrap();
+        *polls += 1;
+        let waited = serde_json::json!({
+            "matched": false, "entries": [], "cursor": format!("c_{}", 10 + *polls),
+            "tab": { "id": "7", "url": "http://localhost:5173/", "title": "" },
+        });
+        (200, waited.to_string())
+    }));
+    let args = ["console", "--wait-for", "server ready", "--timeout", "0"];
+    let (code, stdout, stderr) = browser(&server, &args, &[]);
+    assert_eq!(code, 4, "{stderr}");
+    assert!(
+        stderr.contains("no console message contained \"server ready\""),
+        "{stderr}"
+    );
+    assert!(
+        stdout.contains("Next: pinrail browser console --since c_11"),
+        "{stdout}"
+    );
+    assert_eq!(
+        server.requests(),
+        ["GET /api/v1/sessions/claude-code/c-1/browser/console?wait_for=server%20ready&timeout=0"]
+    );
+
+    // a message that matches ends the wait, and is printed
+    let server = MockServer::start(Box::new(|_, path, _| {
+        let matched = path.contains("after=c_5");
+        let entries = if matched {
+            serde_json::json!([{ "level": "info", "text": "server ready on 5173" }])
+        } else {
+            serde_json::json!([])
+        };
+        let waited = serde_json::json!({
+            "matched": matched, "cursor": "c_5", "entries": entries,
+            "tab": { "id": "7", "url": "http://localhost:5173/", "title": "" },
+        });
+        (200, waited.to_string())
+    }));
+    let args = ["console", "--wait-for", "server ready", "--timeout", "30"];
+    let (code, stdout, stderr) = browser(&server, &args, &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert!(stdout.contains("- info  server ready on 5173"), "{stdout}");
+    assert_eq!(server.requests().len(), 2);
+}
+
+#[test]
+fn browser_network_lists_a_request_per_line() {
+    let server = MockServer::start(Box::new(|_, _, _| {
+        let listed = serde_json::json!({
+            "tab": { "id": "7", "url": "http://localhost:5173/settings", "title": "Settings" },
+            "requests": [
+                { "marker": "navigation", "url": "http://localhost:5173/settings" },
+                { "id": "r_1", "method": "GET", "url": "http://localhost:5173/settings", "status": 200,
+                  "type": "document", "size": 2048, "duration_ms": 250 },
+                { "id": "r_2", "method": "POST", "url": "http://localhost:5173/api/save", "status": 500,
+                  "type": "fetch", "size": 31, "duration_ms": 500 },
+                { "id": "r_3", "method": "GET", "url": "https://cdn.example/app.js", "type": "script",
+                  "failed": "net::ERR_CONNECTION_REFUSED" },
+                { "id": "r_4", "method": "GET", "url": "http://localhost:5173/slow", "type": "fetch" },
+            ],
+            "cursor": "n_33", "more": false, "earlier": 0, "dropped": 0,
+        });
+        (200, listed.to_string())
+    }));
+    let args = ["network", "--failed", "--method", "POST", "--grep", "/api/"];
+    let (code, stdout, stderr) = browser(&server, &args, &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        server.requests(),
+        [
+            "GET /api/v1/sessions/claude-code/c-1/browser/network?limit=50&failed=true&url=%2Fapi%2F&method=POST"
+        ]
+    );
+    assert_eq!(
+        stdout,
+        "4 requests from Settings (http://localhost:5173/settings):\n\
+         -- Navigated to /settings --\n\
+         - r_1  GET  /settings  200  document  2.0 kB  250 ms\n\
+         - r_2  POST  /api/save  500  fetch  31 B  500 ms\n\
+         - r_3  GET  https://cdn.example/app.js  failed: net::ERR_CONNECTION_REFUSED  script\n\
+         - r_4  GET  /slow  pending  fetch\n\
+         Next: pinrail browser network --since n_33\n"
+    );
+}
+
+/// A request as the app holds it, with its headers.
+fn saved_request() -> serde_json::Value {
+    serde_json::json!({
+        "id": "r_2", "method": "POST", "url": "http://localhost:5173/api/save",
+        "status": 500, "status_text": "Internal Server Error", "type": "fetch",
+        "mime": "application/json", "size": 31, "duration_ms": 500,
+        "request_headers": { "Authorization": "[redacted]" },
+        "response_headers": { "Content-Type": "application/json" },
+    })
+}
+
+#[test]
+fn browser_request_prints_the_headers_when_asked() {
+    let server = MockServer::start(Box::new(|_, _, _| (200, saved_request().to_string())));
+    let (code, stdout, stderr) = browser(&server, &["request", "r_2"], &[]);
+    assert_eq!(code, 0, "{stderr}");
+    let facts = "r_2  POST http://localhost:5173/api/save\n\
+                 Status: 500 Internal Server Error\n\
+                 Type: fetch\n\
+                 Content type: application/json\n\
+                 Size: 31 B\n\
+                 Duration: 500 ms\n";
+    assert_eq!(stdout, facts);
+    assert_eq!(
+        server.requests(),
+        ["GET /api/v1/sessions/claude-code/c-1/browser/network/r_2"]
+    );
+
+    let (code, stdout, stderr) = browser(&server, &["request", "r_2", "--headers"], &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        stdout,
+        format!(
+            "{facts}\nRequest headers:\n  Authorization: [redacted]\n\
+             \nResponse headers:\n  Content-Type: application/json\n"
+        )
+    );
+}
+
+#[test]
+fn browser_says_what_to_do_when_no_tab_is_shared() {
+    let server = MockServer::start(Box::new(|_, _, _| {
+        (
+            409,
+            r#"{"error":"no_shared_tab","message":"No tab is shared with this session. Ask the person to share a tab with it from the Pinrail side panel in their browser.","violations":[]}"#
+                .to_string(),
+        )
+    }));
+    let (code, _, stderr) = browser(&server, &["console"], &[]);
+    assert_eq!(code, 2, "{stderr}");
+    assert!(stderr.contains("Ask the person to share a tab"), "{stderr}");
+}
+
+#[test]
+fn browser_without_a_session_says_it_found_none() {
+    let server = MockServer::start(Box::new(|_, _, _| panic!("nothing is sent")));
+    let (code, _, stderr) = run(&server, &["browser", "tabs"]);
+    assert_eq!(code, 1, "{stderr}");
+    assert!(stderr.contains("needs an agent session"), "{stderr}");
+}

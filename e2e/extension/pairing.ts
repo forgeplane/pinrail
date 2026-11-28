@@ -1,6 +1,7 @@
 // Pairing the extension in a test, as the person would: the side panel asks,
 // and the app approves the pairing that shows the panel's code.
 
+import { createHash, randomBytes } from "node:crypto";
 import type { BrowserContext, Page, Worker } from "@playwright/test";
 import { loadState, personToken } from "../helpers/state";
 import { expect } from "./fixtures";
@@ -63,4 +64,39 @@ export async function pairedPanel(
   expect(approved.status, await approved.text()).toBeLessThan(300);
   await expect(panel.locator("#status")).toContainText("Connected to Pinrail");
   return panel;
+}
+
+/**
+ * Pairs the extension with the test's server without its side panel: the
+ * request an extension makes, the person's approval, and the token saved
+ * where the extension keeps it.
+ */
+export async function pair(worker: Worker, extensionId: string, scopes: string[]): Promise<string> {
+  const { url, port } = loadState();
+  const origin = `chrome-extension://${extensionId}`;
+  const secret = randomBytes(32).toString("hex");
+  const asked = await fetch(`${url}/api/v1/browser/pairings`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: origin },
+    body: JSON.stringify({
+      name: "Pinrail",
+      browser: "Chromium",
+      scopes,
+      secret_digest: createHash("sha256").update(secret).digest("hex"),
+    }),
+  });
+  if (asked.status !== 201) throw new Error(`the pairing was refused: ${await asked.text()}`);
+  const { id } = (await asked.json()) as { id: string };
+  const approved = await fetch(`${url}/api/v1/browser/pairings/${id}/approve`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${personToken}` },
+    body: JSON.stringify({ scopes }),
+  });
+  if (!approved.ok) throw new Error(`the pairing was not approved: ${await approved.text()}`);
+  const waited = await fetch(`${url}/api/v1/browser/pairings/${id}/wait?timeout=5`, {
+    headers: { Authorization: `Bearer ${secret}`, Origin: origin },
+  });
+  const { token } = (await waited.json()) as { token: string };
+  await worker.evaluate(({ port, token }) => chrome.storage.local.set({ port, token }), { port, token });
+  return token;
 }

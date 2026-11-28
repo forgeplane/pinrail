@@ -491,6 +491,26 @@ impl Client {
         std::io::copy(&mut resp.body_mut().as_reader(), out).context("reading the file")
     }
 
+    /// A read of the browser tabs shared with the agent's session, answered
+    /// within `within`. A run that Pinrail hosts sends its token, so the
+    /// app refuses it another session's tabs.
+    pub fn browser_get(
+        &self,
+        agent: &str,
+        session: &str,
+        rest: &str,
+        query: &[(&str, String)],
+        within: Duration,
+    ) -> Result<Value> {
+        let url = format!("{}{}/{rest}", self.base, browser_path(agent, session));
+        let mut request = run_header(Self::agent(within).get(&url));
+        for (key, value) in query {
+            request = request.query(*key, value);
+        }
+        let mut resp = request.call().map_err(|e| self.failed(e))?;
+        Self::body(resp.status().as_u16(), &mut resp)
+    }
+
     pub(crate) fn get(&self, path: &str, query: &[(&str, String)]) -> Result<Value> {
         let mut req = self.person_header(self.agent.get(format!("{}{path}", self.base)));
         for (k, v) in query {
@@ -566,6 +586,24 @@ impl Client {
             }
             .into())
         }
+    }
+}
+
+/// The routes of the browser tabs shared with a session.
+fn browser_path(agent: &str, session: &str) -> String {
+    format!(
+        "/api/v1/sessions/{}/{}/browser",
+        segment(agent),
+        segment(session)
+    )
+}
+
+/// Adds the token of the run this command is part of, when Pinrail hosts
+/// the agent, as `Authorization: Run <token>`.
+fn run_header<B>(request: ureq::RequestBuilder<B>) -> ureq::RequestBuilder<B> {
+    match std::env::var("PINRAIL_RUN_TOKEN") {
+        Ok(token) if !token.is_empty() => request.header("authorization", format!("Run {token}")),
+        _ => request,
     }
 }
 

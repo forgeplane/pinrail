@@ -1,6 +1,6 @@
-//! The browser link: a paired extension opens it with a ticket and shares
-//! tabs with sessions, until it stops, the person stops it in the app, or
-//! the person removes the extension.
+//! The browser link: a paired extension opens it with a ticket, shares tabs
+//! with sessions and forwards their console and network events, and an
+//! agent reads them for its own session.
 
 mod common;
 
@@ -362,4 +362,278 @@ async fn the_person_stops_sharing_a_tab_from_the_app() {
     assert_eq!(served.agent("abc", "tabs").await.1["tabs"], json!([]));
     let (status, _) = call(&served.app, "DELETE", &path, None).await;
     assert_eq!(status, StatusCode::CONFLICT);
+}
+
+/// What the extension forwards of a page that logs, throws and fails a
+/// request.
+fn events() -> Value {
+    json!({
+        "t": "events", "tab": 7,
+        "console": [
+            { "kind": "navigation", "level": "info", "text": "Navigated to http://localhost:5173/settings", "at": 1 },
+            { "level": "log", "text": "Settings loaded", "url": "http://localhost:5173/src/main.ts", "line": 12, "column": 3, "at": 2 },
+            { "level": "warn", "text": "Slow render", "at": 3 },
+            {
+                "kind": "exception", "level": "error", "text": "TypeError: save is not a function", "at": 4,
+                "url": "http://localhost:5173/src/form.ts", "line": 40, "column": 9,
+                "stack": [{ "function": "onClick", "url": "http://localhost:5173/src/form.ts", "line": 40, "column": 9 }],
+            },
+        ],
+        "network": [
+            { "marker": "navigation", "url": "http://localhost:5173/settings", "at": 1 },
+            {
+                "key": "1000.1", "url": "http://localhost:5173/settings", "method": "GET", "type": "document",
+                "started": 10.0, "at": 1,
+            },
+            { "key": "1000.1", "status": 200, "mime": "text/html" },
+            { "key": "1000.1", "size": 2048, "ended": 10.25 },
+            {
+                "key": "1000.2", "url": "http://localhost:5173/api/save", "method": "POST", "type": "fetch",
+                "started": 11.0, "at": 2,
+                "request_headers": { "Authorization": "[redacted]", "Content-Type": "application/json" },
+            },
+            {
+                "key": "1000.2", "status": 500, "status_text": "Internal Server Error",
+                "response_headers": { "Set-Cookie": "[redacted]" },
+            },
+            { "key": "1000.2", "size": 31, "ended": 11.5 },
+            { "key": "1000.3", "url": "http://localhost:9/missing.js", "method": "GET", "type": "script", "started": 12.0 },
+            { "key": "1000.3", "failed": "net::ERR_CONNECTION_REFUSED", "ended": 12.1 },
+        ],
+    })
+}
+
+/// A link that shares tab 7 with the session `abc` and has forwarded
+/// `events`: the socket, the session's id and the extension's token.
+async fn captured(served: &Served) -> (Socket, String, String) {
+    let (token, _) = pair(&served.app, CHROME, &["browser:link"]).await;
+    let id = session(&served.app, "abc").await;
+    let mut socket = served.link(&token, json!([tab(7, &id)])).await;
+    say(&mut socket, events()).await;
+    say(&mut socket, json!({ "t": "ping" })).await;
+    assert_eq!(hear(&mut socket).await["t"], "pong");
+    (socket, id, token)
+}
+
+fn texts(listed: &Value) -> Vec<&str> {
+    listed["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["text"].as_str().unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn an_agent_reads_the_console_by_level_text_and_cursor() {
+    let served = served().await;
+    let (mut socket, _, _) = captured(&served).await;
+
+    let (status, listed) = served.agent("abc", "console").await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(listed["tab"]["id"], "7");
+    assert_eq!(listed["tab"]["url"], "http://localhost:5173/settings");
+    assert_eq!(texts(&listed).len(), 4);
+    assert_eq!(listed["cursor"], "c_4");
+    assert_eq!(listed["dropped"], 0);
+    let thrown = &listed["entries"][3];
+    assert_eq!(thrown["kind"], "exception");
+    assert_eq!(thrown["line"], 40);
+    assert_eq!(thrown["stack"][0]["function"], "onClick");
+    // the extension hears what the agent read
+    let told = hear(&mut socket).await;
+    assert_eq!(told["t"], "activity");
+    assert_eq!(told["tab"], 7);
+    assert_eq!(told["command"], "console");
+
+    let (_, listed) = served.agent("abc", "console?level=error,warn").await;
+    assert_eq!(
+        texts(&listed),
+        ["Slow render", "TypeError: save is not a function"]
+    );
+    assert_eq!(hear(&mut socket).await["detail"], "--level error,warn");
+    let (_, listed) = served.agent("abc", "console?grep=SETTINGS%20loaded").await;
+    assert_eq!(texts(&listed), ["Settings loaded"]);
+    let (_, listed) = served.agent("abc", "console?after=c_1&limit=2").await;
+    assert_eq!(texts(&listed), ["Settings loaded", "Slow render"]);
+    assert_eq!(listed["more"], true);
+    assert_eq!(listed["cursor"], "c_3");
+    let (_, listed) = served.agent("abc", "console?after=c_4").await;
+    assert_eq!(texts(&listed).len(), 0);
+    assert_eq!(listed["cursor"], "c_4");
+    let (_, listed) = served.agent("abc", "console?limit=1").await;
+    assert_eq!(texts(&listed), ["TypeError: save is not a function"]);
+    assert_eq!(listed["earlier"], 3);
+
+    let (status, body) = served.agent("abc", "console?after=soon").await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    let (status, body) = served.agent("abc", "console?tab=8").await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+}
+
+#[tokio::test]
+async fn a_read_waits_for_a_console_message() {
+    let served = served().await;
+    let (mut socket, _, _) = captured(&served).await;
+
+    // a message that is already there is found at once
+    let (_, found) = served.agent("abc", "console?wait_for=Slow&timeout=5").await;
+    assert_eq!(found["matched"], true);
+    assert_eq!(found["entries"][0]["text"], "Slow render");
+    // after the cursor, the wait is for a new message
+    let (_, waited) = served
+        .agent("abc", "console?wait_for=Slow&after=c_4&timeout=0")
+        .await;
+    assert_eq!(waited["matched"], false);
+    assert_eq!(waited["cursor"], "c_4");
+
+    let waiting = tokio::spawn({
+        let (router, app) = (served.app.router.clone(), served.app.state.clone());
+        async move {
+            let path = format!(
+                "/api/v1/sessions/{AGENT}/abc/browser/console?wait_for=server%20ready&after=c_4&timeout=10"
+            );
+            let request = axum::http::Request::get(path)
+                .header("host", "127.0.0.1:4747")
+                .body(axum::body::Body::empty())
+                .unwrap();
+            let response = tower::ServiceExt::oneshot(router, request).await.unwrap();
+            let _keep = app;
+            let bytes = http_body_util::BodyExt::collect(response.into_body())
+                .await
+                .unwrap()
+                .to_bytes();
+            serde_json::from_slice::<Value>(&bytes).unwrap()
+        }
+    });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(!waiting.is_finished());
+    say(
+        &mut socket,
+        json!({ "t": "events", "tab": 7, "console": [
+            { "level": "log", "text": "compiling" },
+            { "level": "info", "text": "server ready on 5173" },
+        ] }),
+    )
+    .await;
+    let found = tokio::time::timeout(Duration::from_secs(5), waiting)
+        .await
+        .expect("the wait was not answered")
+        .unwrap();
+    assert_eq!(found["matched"], true);
+    assert_eq!(found["entries"][0]["text"], "server ready on 5173");
+    assert_eq!(found["cursor"], "c_6");
+}
+
+#[tokio::test]
+async fn an_agent_lists_the_requests_and_reads_one_in_full() {
+    let served = served().await;
+    let (_socket, _, _) = captured(&served).await;
+
+    let (status, listed) = served.agent("abc", "network").await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let requests = listed["requests"].as_array().unwrap();
+    // the navigation, then each request once, however many events it took
+    assert_eq!(requests.len(), 4, "{listed}");
+    assert_eq!(requests[0]["marker"], "navigation");
+    let document = &requests[1];
+    assert_eq!(document["id"], "r_1");
+    assert_eq!(document["status"], 200);
+    assert_eq!(document["size"], 2048);
+    assert_eq!(document["duration_ms"], 250);
+    // a listing has no headers
+    assert!(requests[2].get("request_headers").is_none());
+
+    let (_, listed) = served.agent("abc", "network?failed=true").await;
+    let failed = listed["requests"].as_array().unwrap();
+    assert_eq!(failed.len(), 2, "{listed}");
+    assert_eq!(failed[0]["status"], 500);
+    assert_eq!(failed[1]["failed"], "net::ERR_CONNECTION_REFUSED");
+    let (_, listed) = served.agent("abc", "network?method=post").await;
+    assert_eq!(listed["requests"].as_array().unwrap().len(), 1);
+    let (_, listed) = served.agent("abc", "network?url=missing").await;
+    assert_eq!(listed["requests"][0]["id"], "r_3");
+    // nothing changed since the cursor
+    let cursor = listed["cursor"].as_str().unwrap();
+    let (_, listed) = served
+        .agent("abc", &format!("network?after={cursor}"))
+        .await;
+    assert_eq!(listed["requests"], json!([]));
+
+    let (status, one) = served.agent("abc", "network/r_2").await;
+    assert_eq!(status, StatusCode::OK, "{one}");
+    assert_eq!(one["url"], "http://localhost:5173/api/save");
+    assert_eq!(one["request_headers"]["Authorization"], "[redacted]");
+    assert_eq!(one["response_headers"]["Set-Cookie"], "[redacted]");
+    let (status, _) = served.agent("abc", "network/r_9").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn what_a_tab_holds_is_read_while_the_link_is_down_and_goes_with_the_tab() {
+    let served = served().await;
+    let (socket, _, token) = captured(&served).await;
+    drop(socket);
+    // the core notices that the link closed
+    for _ in 0..100 {
+        if served.agent("abc", "tabs").await.1["tabs"][0]["connected"] == false {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let (status, listed) = served.agent("abc", "console").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(texts(&listed).len(), 4);
+
+    // the extension comes back without the tab
+    let _socket = served.link(&token, json!([])).await;
+    let (status, body) = served.agent("abc", "console").await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"], "no_shared_tab");
+    assert!(body["message"].as_str().unwrap().contains("share a tab"));
+}
+
+#[tokio::test]
+async fn a_run_reads_the_tabs_of_its_own_session_only() {
+    let served = served().await;
+    let (_socket, _, _) = captured(&served).await;
+    let other = session(&served.app, "xyz").await;
+    let db = common::db(&served.app);
+    let token = "run-token-of-xyz";
+    db.insert_run(
+        &pinrail_core::db::NewRun {
+            id: "run_1",
+            host: "local",
+            agent: AGENT,
+            kind: "start",
+            folder: "/work/app",
+            argv: &[],
+            task: None,
+            args: &[],
+            created_by: "app",
+            token_digest: &pinrail_core::runtime::digest(token),
+            session: Some(&other),
+            agent_session: Some("xyz"),
+            checkout: None,
+        },
+        chrono::Utc::now(),
+    )
+    .unwrap();
+    let run = format!("Run {token}");
+    let headers = [("authorization", run.as_str())];
+    for rest in ["tabs", "console", "network", "network/r_1"] {
+        let path = format!("/api/v1/sessions/{AGENT}/abc/browser/{rest}");
+        let (status, body) = call_as(&served.app, "GET", &path, None, &headers).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{rest}: {body}");
+        assert_eq!(body["error"], "run_mismatch", "{rest}");
+    }
+
+    // its own session, and a token no run has, are as without a token
+    let path = format!("/api/v1/sessions/{AGENT}/xyz/browser/tabs");
+    let (status, body) = call_as(&served.app, "GET", &path, None, &headers).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let path = format!("/api/v1/sessions/{AGENT}/abc/browser/console");
+    let unknown = [("authorization", "Run of-nobody")];
+    let (status, _) = call_as(&served.app, "GET", &path, None, &unknown).await;
+    assert_eq!(status, StatusCode::OK);
 }

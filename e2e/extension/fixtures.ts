@@ -3,6 +3,7 @@ import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
+import { scratch } from "../helpers/scratch";
 import { root } from "../helpers/state";
 
 // EXTENSION_DIST loads another build, such as one that may capture tabs
@@ -23,7 +24,22 @@ function servePages(): Promise<http.Server> {
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
 }
 
+/** A copy of the build whose manifest grants these optional permissions from the start. */
+function withGranted(permissions: string[]): string {
+  if (permissions.length === 0) return dist;
+  const copy = path.join(scratch("pinrail-extension-"), "dist");
+  fs.cpSync(dist, copy, { recursive: true });
+  const file = path.join(copy, "manifest.json");
+  const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+  manifest.permissions = [...manifest.permissions, ...permissions];
+  manifest.optional_permissions = manifest.optional_permissions.filter((p: string) => !permissions.includes(p));
+  fs.writeFileSync(file, JSON.stringify(manifest));
+  return copy;
+}
+
 type Fixtures = {
+  /** The optional permissions that the person has granted, such as `debugger`. */
+  granted: string[];
   context: BrowserContext;
   worker: Worker;
   extensionId: string;
@@ -33,15 +49,16 @@ type Fixtures = {
 
 /** A Chromium profile with the unpacked extension, and its service worker. */
 export const test = base.extend<Fixtures>({
-  // eslint-disable-next-line no-empty-pattern
-  context: async ({}, use) => {
+  granted: [[], { option: true }],
+  context: async ({ granted }, use) => {
     if (!fs.existsSync(path.join(dist, "manifest.json"))) {
       throw new Error("extension/dist is missing: run `npm run build` in extension/");
     }
+    const loaded = withGranted(granted);
     // the bundled Chromium loads extensions headless
     const context = await chromium.launchPersistentContext("", {
       channel: "chromium",
-      args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`],
+      args: [`--disable-extensions-except=${loaded}`, `--load-extension=${loaded}`],
     });
     await use(context);
     await context.close();
