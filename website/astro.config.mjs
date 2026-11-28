@@ -151,6 +151,7 @@ export default defineConfig({
           items: [
             "docs/using/inbox",
             "docs/using/sessions",
+            "docs/using/browser-extension",
             "docs/using/work-items",
             "docs/using/projects",
             "docs/using/installing-plugins",
