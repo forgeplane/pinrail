@@ -1,7 +1,10 @@
 // An agent's question, answered in the side panel by a browser the person
 // let answer questions.
 
+import fs from "node:fs";
+import path from "node:path";
 import { pinrail, startWaiter } from "../helpers/pinrail";
+import { scratch } from "../helpers/scratch";
 import { expect, test } from "./fixtures";
 import { pairedPanel } from "./pairing";
 
@@ -54,7 +57,41 @@ test("without the grant, a question opens in the app", async ({ context, worker,
   const asking = startWaiter(["ask", "Call it --watch?", "--yes-no"], env);
   const panel = await pairedPanel(context, worker, extensionId, BASE);
   await panel.getByRole("button", { name: /Rename the CLI flag/ }).click();
-  await expect(panel.getByRole("link", { name: "Open in Pinrail" })).toBeVisible();
+  await expect(panel.getByLabel("Thread").getByRole("link", { name: "Open in Pinrail" })).toBeVisible();
   await expect(panel.getByRole("form", { name: /Question/ })).toHaveCount(0);
   asking.proc.kill();
+});
+
+test("a review waiting for the person shows in a banner over the session", async ({ context, worker, extensionId }) => {
+  const agentSession = `banner-${Date.now()}`;
+  const env = { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: agentSession };
+  expect(pinrail(["status", "--start", "Rework the hero"], { env }).code).toBe(0);
+  const data = path.join(scratch("pinrail-banner-"), "payload.json");
+  fs.writeFileSync(data, JSON.stringify({ groups: [{ title: "Hero", items: [{ id: 1, title: "Smaller figure" }] }] }));
+  const review = startWaiter(["submit", "list", "--title", "Hero section changes", "--data", data, "--wait"], env);
+  const id = await review.reviewId;
+  const asking = startWaiter(["ask", "Keep the old endpoint?", "--yes-no"], env);
+  const panel = await pairedPanel(context, worker, extensionId, [...BASE, "questions:answer"]);
+  await panel.getByRole("button", { name: /Rework the hero/ }).click();
+
+  const banner = panel.getByRole("region", { name: "Waiting for you" });
+  await expect(banner).toContainText("2 reviews wait for you");
+  await expect(banner.getByRole("link", { name: "Open in Pinrail" })).toHaveAttribute(
+    "href",
+    `pinrail://reviews/${id}`,
+  );
+  // a question the panel answers is answered in its card
+  await banner.getByRole("button", { name: "Answer" }).click();
+  const question = panel.getByRole("form", { name: /Keep the old endpoint/ });
+  await expect(question).toBeInViewport();
+  if (shots) await panel.screenshot({ path: `${shots}/review-banner.png` });
+
+  // the banner lists what still waits, and goes once nothing does
+  await question.getByLabel("Yes").check();
+  await question.getByRole("button", { name: "Answer" }).click();
+  expect((await asking.done).code).toBe(0);
+  await expect(banner).toContainText("Waiting for your review");
+  expect(pinrail(["withdraw", id, "--reason", "done"], { env }).code).toBe(0);
+  await expect(banner).toHaveCount(0);
+  review.proc.kill();
 });
