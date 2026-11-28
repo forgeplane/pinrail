@@ -20,7 +20,8 @@ const stamp = () => new Date().toISOString().replace(/\D/g, "").slice(0, 14);
 
 export async function sendWithPicks(session: SessionRef, text: string, batch: Batched[]) {
   const { agent, id } = session;
-  const captured = await send({ type: "capture" });
+  // without the markers of picks sent before, which this batch's replace
+  const captured = await send({ type: "capture", withoutMarkers: true });
   let screenshot: string | null = null;
   const shots: Record<number, string> = {};
   const when = stamp();

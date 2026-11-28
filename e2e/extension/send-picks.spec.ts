@@ -122,3 +122,78 @@ test("picked elements go to the agent with a message, and in full for the CLI", 
   await expect(sent.getByRole("textbox", { name: "Reply on pick 1" })).toHaveAttribute("placeholder", /Sent/);
   expect(pinrail(["status", "Looking"], { env }).stdout).toContain("About pick 1 (button.save): It is gone now?");
 });
+
+test.describe("with the permission to capture tabs", () => {
+  test.use({ granted: ["<all_urls>"] });
+
+  test("the screenshot of a message shows its own picks, not the markers of the one before", async ({
+    context,
+    worker,
+    extensionId,
+    site,
+  }) => {
+    const agentSession = `shots-${Date.now()}`;
+    const env = { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: agentSession };
+    expect(pinrail(["status", "--start", "Check the markers"], { env }).code).toBe(0);
+    const panel = await pairedPanel(context, worker, extensionId, SCOPES);
+    await panel.getByRole("button", { name: /Check the markers/ }).click();
+    const page = await context.newPage();
+    await page.goto(`${site.url}/picker.html`);
+    await page.bringToFront();
+    const box = panel.getByRole("textbox", { name: "Message to the agent" });
+    const sendPick = async (selector: string, text: string) => {
+      await panel.getByRole("button", { name: "Pick", exact: true }).click();
+      await expect(page.locator("pinrail-picker")).toBeAttached();
+      await page.locator(selector).click();
+      await box.click();
+      await box.press("End");
+      await box.pressSequentially(text);
+      await panel.getByRole("button", { name: "Send the message" }).click();
+      await expect(box).toHaveText("");
+    };
+
+    await sendPick("button.save", "first");
+    await expect(page.locator("pinrail-markers")).toBeAttached();
+    await sendPick("input.search", "second");
+
+    const messages = JSON.parse(pinrail(["status", "Looking"], { env }).stdout).messages;
+    // a second screenshot in the same second has a number after its time
+    const shot = /\/\S+\/feedback-[\d-]+\.png/.exec(messages.at(-1).text)![0];
+    const save = (await page.locator("button.save").boundingBox())!;
+    // the accent-coloured pixels on the edge of the first pick's element
+    const marked = await panel.evaluate(
+      async ({ data, rect, pageWidth }) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${data}`;
+        await image.decode();
+        const canvas = new OffscreenCanvas(image.width, image.height);
+        const context = canvas.getContext("2d")!;
+        context.drawImage(image, 0, 0);
+        // the screenshot is the page's viewport, in device pixels
+        const scale = image.width / pageWidth;
+        const x = Math.floor((rect.x - 4) * scale);
+        const y = Math.floor((rect.y - 4) * scale);
+        const width = Math.ceil((rect.width + 8) * scale);
+        const height = Math.ceil((rect.height + 8) * scale);
+        const { data: pixels } = context.getImageData(x, y, width, height);
+        let accent = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          // #5965cb, the markers' colour
+          if (
+            Math.abs(pixels[i] - 0x59) < 24 &&
+            Math.abs(pixels[i + 1] - 0x65) < 24 &&
+            Math.abs(pixels[i + 2] - 0xcb) < 24
+          )
+            accent += 1;
+        }
+        return accent;
+      },
+      {
+        data: fs.readFileSync(shot).toString("base64"),
+        rect: save,
+        pageWidth: await page.evaluate(() => innerWidth),
+      },
+    );
+    expect(marked).toBe(0);
+  });
+});
