@@ -23,7 +23,7 @@ required-features = ["docs"]
 [dependencies]
 axum = { version = "0.8", features = ["ws"] }
 chrono = { version = "0.4", features = ["serde"] }
-futures-util = "0.3"
+futures-util = { version = "0.3", features = ["sink"] }
 getrandom = "0.3"
 include_dir = "0.7"
 jsonschema = { version = "0.56", default-features = false }
@@ -56,6 +56,8 @@ pinrail-host = { path = "../host" }
 pinrail-runtime = { path = "../runtime", features = ["stand-in"] }
 http-body-util = "0.1"
 tempfile = "3"
+# a clock that the link's test moves by minutes
+tokio = { version = "1", features = ["test-util"] }
 # a WebSocket client for the attach tests, the one axum serves with
 tokio-tungstenite = "0.29"
 tower = { version = "0.5", features = ["util"] }

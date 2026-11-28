@@ -14,6 +14,7 @@ pub mod api;
 pub mod app;
 pub mod attachments;
 pub mod browser;
+pub mod browser_link;
 pub mod config;
 pub mod db;
 #[cfg(any(test, feature = "docs"))]
