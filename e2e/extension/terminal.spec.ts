@@ -11,12 +11,21 @@ import { pairedPanel } from "./pairing";
 const shots = process.env.PANEL_SHOTS;
 const BASE = ["sessions:read", "sessions:message", "sessions:files", "browser:link"];
 
-/** A session the CLI started, and its Pinrail id. */
-async function startedSession(task: string) {
+/** A session the CLI started, with `steps` statuses after its start, and its Pinrail id. */
+async function startedSession(task: string, steps = 0) {
   const agentSession = `term-${Date.now()}`;
   const env = { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: agentSession };
   expect(pinrail(["status", "--start", task], { env }).code).toBe(0);
   const { url } = loadState();
+  // the steps straight to the server, as the CLI sends them, one after another
+  for (let step = 1; step <= steps; step++) {
+    const sent = await fetch(`${url}/api/v1/sessions/claude-code/${agentSession}/status`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: `Step ${step}`, kind: "step" }),
+    });
+    expect(sent.status, await sent.text()).toBeLessThan(300);
+  }
   const { sessions } = (await (await fetch(`${url}/api/v1/sessions`)).json()) as {
     sessions: { id: string; agent_session: string | null }[];
   };
@@ -68,12 +77,13 @@ test("a session's live terminal shows in the side panel, and takes typing", asyn
   worker,
   extensionId,
 }) => {
-  const session = await startedSession("Fix the login redirect");
+  const session = await startedSession("Fix the login redirect", 40);
   let received: string[] = [];
   const panel = await pairedPanel(context, worker, extensionId, [...BASE, "terminals:attach"], async (page) => {
     received = await standInRun(page, session);
   });
-  await panel.getByRole("button", { name: /Fix the login redirect/ }).click();
+  // the row shows the newest status
+  await panel.getByRole("button", { name: /Step 40/ }).click();
   await expect(panel.getByRole("tab", { name: "Terminal" })).toHaveAttribute("aria-selected", "true");
   const bar = panel.getByTestId("terminal-bar");
   await expect(bar.getByRole("status")).toHaveText(/click to take control/);
@@ -83,9 +93,9 @@ test("a session's live terminal shows in the side panel, and takes typing", asyn
   await panel.keyboard.type("ls");
   await expect.poll(() => received.join("")).toBe("ls");
 
-  // the thread is a click away
+  // the thread is a click away, and opens at its newest entry
   await panel.getByRole("tab", { name: "Thread" }).click();
-  await expect(panel.getByLabel("Thread")).toContainText("Fix the login redirect");
+  await expect(panel.getByLabel("Thread").getByText("Step 40", { exact: true })).toBeInViewport();
 });
 
 test("a browser not granted terminals shows the thread alone", async ({ context, worker, extensionId }) => {

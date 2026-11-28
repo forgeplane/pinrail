@@ -120,11 +120,15 @@ export function SessionView({
   }, [session.agent, session.id, changes, reloads, onLost]);
 
   const entries = detail ? thread(detail).slice(-SHOWN) : [];
+  // the thread opens at its newest entry, also when it is switched to from
+  // the terminal, since a hidden thread does not scroll
+  const threadShown = !terminal || view === "thread";
   useEffect(() => {
+    if (!threadShown) return;
     // a block, since newer browsers answer scrollIntoView with a promise,
     // which React would take for the effect's cleanup
     void end.current?.scrollIntoView({ block: "end" });
-  }, [entries.length]);
+  }, [entries.length, threadShown]);
 
   const send = () => {
     // the text with the picks in it, as their tags
