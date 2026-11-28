@@ -10,7 +10,9 @@
     "noUnusedParameters": true,
     "isolatedModules": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "paths": { "@pinrail/client": ["../packages/client/src/index.ts"] }
   },
-  "include": ["src", "tests"]
+  "include": ["src", "tests", "../packages/client/src"]
 }

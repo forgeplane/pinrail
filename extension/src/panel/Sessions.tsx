@@ -1,0 +1,118 @@
+// The paired side panel: the sessions grouped by the attention they ask,
+// and the session the person opens. The session last used beside the
+// active tab's site opens by itself. Both follow the app's events.
+
+import { api, subscribe, type Session } from "@pinrail/client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { activeOrigin, rememberSession, rememberedSession, type SessionRef } from "../shared/originMemory";
+import { groupSessions, needingYou, sessionLine, sessionName } from "./model";
+import { SessionView } from "./SessionView";
+
+export function Sessions({ onLost }: { onLost: (error: unknown) => boolean }) {
+  const [sessions, setSessions] = useState<Session[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState<SessionRef | null>(null);
+  /** what the panel says of the session remembered for the site */
+  const [remembered, setRemembered] = useState<string | null>(null);
+  const [changes, setChanges] = useState(0);
+  const origin = useRef<string | null>(null);
+
+  const load = useCallback(
+    () =>
+      api.sessions().then(
+        ({ sessions }) => {
+          setSessions(sessions);
+          setError(null);
+          void chrome.action.setBadgeText({ text: needingYou(sessions) ? String(needingYou(sessions)) : "" });
+          return sessions;
+        },
+        (e: unknown) => {
+          if (!onLost(e)) setError("The sessions could not be loaded.");
+          return null;
+        },
+      ),
+    [onLost],
+  );
+
+  // the session remembered for the active tab's site opens first
+  useEffect(() => {
+    void Promise.all([load(), activeOrigin()]).then(async ([list, site]) => {
+      origin.current = site;
+      if (!site || !list) return;
+      const ref = await rememberedSession(site);
+      if (!ref) return;
+      const session = list.find((s) => s.agent === ref.agent && s.id === ref.id);
+      if (!session || session.archived_at) {
+        setRemembered(`The session you used on ${new URL(site).host} has ended or was archived.`);
+        return;
+      }
+      setOpen(ref);
+    });
+  }, [load]);
+
+  // the app's events: a change to sessions loads them again, at most every half second
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const close = subscribe({
+      onNotice: (notice) => {
+        if (!notice.kind.startsWith("session") && !notice.kind.startsWith("run") && notice.review_id === null) return;
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          void load();
+          setChanges((n) => n + 1);
+        }, 500);
+      },
+    });
+    return () => {
+      clearTimeout(timer);
+      close();
+    };
+  }, [load]);
+
+  const choose = (session: Session) => {
+    const ref = { agent: session.agent, id: session.id };
+    setOpen(ref);
+    setRemembered(null);
+    if (origin.current) void rememberSession(origin.current, ref);
+  };
+
+  if (open) {
+    const session = sessions?.find((s) => s.agent === open.agent && s.id === open.id);
+    return (
+      <SessionView session={open} summary={session} changes={changes} onBack={() => setOpen(null)} onLost={onLost} />
+    );
+  }
+
+  if (error)
+    return (
+      <p className="panel-empty error" role="alert">
+        {error}
+      </p>
+    );
+  if (!sessions) return <p className="panel-empty muted">Loading the sessions…</p>;
+  const groups = groupSessions(sessions.filter((s) => !s.archived_at));
+  return (
+    <div className="sessions">
+      {remembered ? <p className="notice">{remembered}</p> : null}
+      {groups.length === 0 ? <p className="panel-empty muted">No sessions yet.</p> : null}
+      {groups.map((group) => (
+        <section key={group.key} className="session-group" aria-label={group.label}>
+          <h2>{group.label}</h2>
+          <ul>
+            {group.sessions.map((session) => (
+              <li key={`${session.agent}/${session.id}`}>
+                <button type="button" className="session-row" onClick={() => choose(session)}>
+                  <span className={`dot is-${session.attention ?? "unknown"}`} aria-hidden />
+                  <span className="session-text">
+                    <span className="session-name">{sessionName(session)}</span>
+                    <span className="session-line muted">{sessionLine(session)}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}

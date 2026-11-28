@@ -4,16 +4,9 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Pinrail</title>
-    <link rel="stylesheet" href="/src/shared/page.css" />
   </head>
   <body>
-    <h1>Pinrail</h1>
-    <p id="status" class="muted">Looking for the Pinrail app…</p>
-    <button id="pick" type="button">Pick</button>
-    <p id="pick-status" class="muted">
-      Press Pick, then click an element on the page or drag over a region. Escape ends picking.
-    </p>
-    <p id="last-pick" hidden>Last pick: <code id="selector"></code></p>
-    <script type="module" src="/src/panel/index.ts"></script>
+    <div id="root"></div>
+    <script type="module" src="/src/panel/main.tsx"></script>
   </body>
 </html>
