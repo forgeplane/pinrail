@@ -12,7 +12,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "desktop/app/ui/src/components/terminal/**"
+      - "packages/terminal/**"
       - "desktop/app/ui/bench/terminal/**"
       - "desktop/app/package-lock.json"
       - "desktop/screen/**"
@@ -21,7 +21,7 @@ on:
       - ".github/workflows/bench-terminal.yml"
   pull_request:
     paths:
-      - "desktop/app/ui/src/components/terminal/**"
+      - "packages/terminal/**"
       - "desktop/app/ui/bench/terminal/**"
       - "desktop/app/package-lock.json"
       - "desktop/screen/**"

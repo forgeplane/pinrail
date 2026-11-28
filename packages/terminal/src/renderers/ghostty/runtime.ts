@@ -9,8 +9,15 @@
 // at commit ade47301, ported to the libghostty-vt 1.0 API. The licence is in
 // licenses/t3code.txt.
 
-/** Where the app serves the build scripts/ghostty-wasm.sh makes. */
-const WASM_URL = "/ghostty/ghostty-vt.wasm";
+/** Where the page serves the build scripts/ghostty-wasm.sh makes: the
+ *  app's window at this address, another page where it says. */
+let wasmUrl = "/ghostty/ghostty-vt.wasm";
+
+/** Sets where libghostty-vt's WebAssembly is served, before the first
+ *  terminal is shown. */
+export function setGhosttyWasmUrl(url: string) {
+  wasmUrl = url;
+}
 
 type WasmFunction = (...args: Array<number | bigint>) => number;
 
@@ -95,7 +102,7 @@ const typesOf = new WeakMap<WebAssembly.Module, TypeJson>();
 export function compileGhostty(): Promise<WebAssembly.Module> {
   compiled ??= (async () => {
     if (typeof WebAssembly === "undefined") throw new Error("this window cannot run WebAssembly");
-    const response = await fetch(WASM_URL);
+    const response = await fetch(wasmUrl);
     if (!response.ok) throw new Error(`libghostty-vt could not be loaded (${response.status})`);
     return WebAssembly.compileStreaming
       ? WebAssembly.compileStreaming(response)

@@ -42,7 +42,7 @@ const opt = (name, dflt) => {
 const list = (name, dflt) => opt(name, dflt).split(",").filter(Boolean);
 
 const RUNNERS = list("runners", "webkit");
-// the renderers the window registers (ui/src/components/terminal/renderers)
+// the renderers the window registers (packages/terminal/src/renderers)
 const ADAPTERS = list("adapters", "ghostty,xterm");
 const REPEAT = Number(opt("repeat", "1"));
 const VIEWPORT = { width: 1940, height: 760 };

@@ -1,0 +1,22 @@
+{
+  "name": "@pinrail/terminal",
+  "private": true,
+  "description": "The terminals of Pinrail's agents, shared by the app and the browser extension",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "peerDependencies": {
+    "@xterm/addon-clipboard": "*",
+    "@xterm/addon-search": "*",
+    "@xterm/addon-unicode11": "*",
+    "@xterm/addon-web-links": "*",
+    "@xterm/addon-webgl": "*",
+    "@xterm/xterm": "*",
+    "lucide-react": "*",
+    "react": "^19",
+    "react-dom": "^19"
+  }
+}

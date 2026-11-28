@@ -5,12 +5,12 @@
 // its settings from its props, so a page other than the app's window can
 // show it.
 
-import { KeyHints, type KeyHint } from "../KeyHints";
+import { KeyHints, type KeyHint } from "./ui/KeyHints";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { Found } from "../../lib/findText";
-import { isMac } from "../../lib/keys";
-import { reachesApp } from "../../lib/terminalKeys";
-import { FindBar, useFindBar } from "../FindBar";
+import type { Found } from "./lib/findText";
+import { isMac } from "./lib/keys";
+import { reachesApp } from "./lib/terminalKeys";
+import { FindBar, useFindBar } from "./ui/FindBar";
 import { terminalHost, type TerminalSettings } from "./host";
 import { RENDERERS } from "./renderers";
 import { appearanceFrom, TerminalPool, type PooledTerminal, type TerminalState } from "./terminalPool";

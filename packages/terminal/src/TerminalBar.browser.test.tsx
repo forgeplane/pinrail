@@ -2,11 +2,23 @@
 // state, what that state is, its size and the key to the summary.
 import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
-import { cleanup, render } from "../../testing/render";
+import { act, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { TerminalBar } from "./HostedTerminal";
 import type { TerminalState } from "./terminalPool";
 
-afterEach(() => cleanup());
+let root: Root | undefined;
+
+async function render(ui: ReactNode) {
+  const container = document.body.appendChild(document.createElement("div"));
+  root = createRoot(container);
+  await act(async () => root!.render(ui));
+}
+
+afterEach(() => {
+  act(() => root?.unmount());
+  document.body.replaceChildren();
+});
 
 const state = (over: Partial<TerminalState>) =>
   ({

@@ -20,6 +20,10 @@ export type TerminalHost = {
   attachUrl(terminal: string): Promise<string>;
   /** Opens a link that the person clicked in a terminal. */
   openLink(uri: string): void;
+  /** The paths of the files copied to the clipboard and of the files of
+   *  the last drag, for a page that can read them, as the app's window
+   *  can. Without them, a paste or a drop gives what the browser gives. */
+  files?: { copied(): Promise<string[]>; dragged(dropped?: FileList): Promise<string[]> };
 };
 
 let current: TerminalHost | undefined;
@@ -32,5 +36,10 @@ export function setTerminalHost(host: TerminalHost) {
 /** The page's host. */
 export function terminalHost(): TerminalHost {
   if (!current) throw new Error("No terminal host is registered.");
+  return current;
+}
+
+/** The page's host, if it registered one. */
+export function registeredHost(): TerminalHost | undefined {
   return current;
 }

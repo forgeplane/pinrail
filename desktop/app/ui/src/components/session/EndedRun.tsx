@@ -12,9 +12,9 @@ import { useSettings } from "../../state/settings";
 import { age } from "../../lib/format";
 import { agentOf } from "../AgentIcon";
 import { EmptyState } from "../EmptyState";
-import { RENDERERS } from "../terminal/renderers";
-import { appearanceFrom } from "../terminal/terminalPool";
-import { chooseRenderer, type TerminalView } from "../terminal/view";
+import { RENDERERS } from "@pinrail/terminal/renderers";
+import { appearanceFrom } from "@pinrail/terminal/terminalPool";
+import { chooseRenderer, type TerminalView } from "@pinrail/terminal/view";
 
 type Screen = { paint: string; cols: number; rows: number };
 

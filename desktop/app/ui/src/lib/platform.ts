@@ -1,3 +1,3 @@
-/** Whether the window runs on Windows, where the PATH is in the registry
- *  and a folder's separator is \\. */
-export const onWindows = /Win/i.test(typeof navigator === "undefined" ? "" : navigator.platform);
+// Moved to @pinrail/terminal, which the app shares with the browser extension.
+
+export * from "@pinrail/terminal/lib/platform";

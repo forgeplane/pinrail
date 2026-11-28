@@ -6,8 +6,8 @@
 // restores the host's binary snapshot exactly, and a `vt` paint otherwise.
 
 import "./ghostty.css";
-import { isMac } from "../../../../lib/keys";
-import { onWindows } from "../../../../lib/platform";
+import { isMac } from "../../lib/keys";
+import { onWindows } from "../../lib/platform";
 import type {
   BenchHooks,
   InputKind,

@@ -4,7 +4,7 @@
 import { useSyncExternalStore } from "react";
 import { useSettings } from "../../state/settings";
 import { isMac } from "../../lib/keys";
-import { failedRenderers, loadedRenderer, onRendererLoaded } from "../terminal/view";
+import { failedRenderers, loadedRenderer, onRendererLoaded } from "@pinrail/terminal/view";
 import { Select } from "../Select";
 import { Segmented, Toggle } from "./controls";
 import { SettingsGroup, SettingsPage, SettingsRow } from "./layout";

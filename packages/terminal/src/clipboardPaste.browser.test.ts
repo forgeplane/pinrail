@@ -4,7 +4,7 @@ import { expect, test, vi } from "vitest";
 import { dropInto, pasteInto } from "./clipboardPaste";
 
 // the paths below are a Unix system's, whichever runs the test
-vi.mock("../../lib/platform", () => ({ onWindows: false }));
+vi.mock("./lib/platform", () => ({ onWindows: false }));
 import { referenceRenderer } from "./testing/reference";
 import type { ViewOptions } from "./view";
 

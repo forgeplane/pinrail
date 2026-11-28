@@ -23,8 +23,8 @@ vi.mock("../../api/runtime", async (real) => {
   };
 });
 // a renderer that notes each theme it is given
-vi.mock("../terminal/renderers", async () => {
-  const { referenceRenderer } = await import("../terminal/testing/reference");
+vi.mock("@pinrail/terminal/renderers", async () => {
+  const { referenceRenderer } = await import("@pinrail/terminal/testing/reference");
   const renderer = {
     ...referenceRenderer,
     id: "ghostty",

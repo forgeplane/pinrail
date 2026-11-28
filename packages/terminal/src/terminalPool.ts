@@ -7,7 +7,7 @@
 
 import { allowFileDrop, dropInto, pasteInto } from "./clipboardPaste";
 import { TerminalStream, type ExitInfo, type Role, type SocketLike, type StreamState } from "./stream";
-import { currentTheme } from "../../lib/theme";
+import { currentTheme } from "./lib/theme";
 import type { TerminalRenderer, TerminalTheme, TerminalView, ViewOptions } from "./view";
 
 /** How many terminals stay attached. */

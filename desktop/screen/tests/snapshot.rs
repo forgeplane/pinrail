@@ -106,7 +106,7 @@ fn a_terminal_reports_the_memory_its_history_holds() {
 #[test]
 fn the_window_snapshot_fixture_is_this_builds() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../app/ui/src/components/terminal/testing");
+        .join("../../packages/terminal/src/testing");
     let (bin, json) = (
         dir.join("ghostty-snapshot.bin"),
         dir.join("ghostty-snapshot.json"),

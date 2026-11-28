@@ -25,6 +25,19 @@ const ALLOWED = [
 const host = path.resolve(__dirname, "..", "..", "sdk", "host");
 // The packages the app shares with the browser extension, as their sources.
 const packages = path.resolve(__dirname, "..", "..", "packages");
+/** What the packages import from the app's dependencies. */
+export const SHARED = [
+  "react",
+  "react-dom",
+  "@xterm/xterm",
+  "@xterm/addon-clipboard",
+  "@xterm/addon-search",
+  "@xterm/addon-unicode11",
+  "@xterm/addon-web-links",
+  "@xterm/addon-webgl",
+  "lucide-react",
+  "@fontsource/jetbrains-mono",
+];
 
 // The UI lives in ui/; Tauri loads the built files from dist/. A production
 // build also records every npm package that ends up in the bundle, with its
@@ -36,7 +49,10 @@ export default defineConfig({
     alias: {
       "pinrail-sdk/host": path.join(host, "host.js"),
       "@pinrail/client": path.join(packages, "client", "src", "index.ts"),
+      "@pinrail/terminal": path.join(packages, "terminal", "src"),
     },
+    // the packages' own imports of these resolve to the app's copies
+    dedupe: SHARED,
   },
   plugins: [
     react(),

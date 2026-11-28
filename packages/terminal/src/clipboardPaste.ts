@@ -2,55 +2,36 @@
 // quoted for the shell, as if they were dropped on it; otherwise the
 // clipboard's text; and an image alone as Ctrl+V, so that the agent reads
 // the image from the clipboard itself, as it does when the person presses
-// Ctrl+V. Outside the app, a paste of text alone is left to the renderer.
+// Ctrl+V. On a page whose host cannot read the clipboard's files, as
+// outside the app, a paste of text alone is left to the renderer.
 // Files dropped on a terminal paste their paths the same way.
 
-import { inTauri } from "../../api/client";
-import { quotePath } from "../../lib/shell";
+import { registeredHost } from "./host";
+import { quotePath } from "./lib/shell";
 import type { TerminalView } from "./view";
 
-/** The paths of the files copied to the clipboard, which only the app can
- *  read: none outside it. */
+/** The paths of the files copied to the clipboard, which only a page whose
+ *  host reads files can know: none elsewhere. */
 export async function copiedFiles(): Promise<string[]> {
-  if (!inTauri()) return [];
-  try {
-    const { invoke } = await import("@tauri-apps/api/core");
-    return await invoke<string[]>("clipboard_files");
-  } catch {
-    return [];
-  }
+  return (
+    (await registeredHost()
+      ?.files?.copied()
+      .catch(() => [])) ?? []
+  );
 }
 
-/** WebView2's channel to the app, which only the window on Windows has. */
-interface WebView2 {
-  postMessageWithAdditionalObjects?: (message: string, objects: FileList) => void;
-}
-
-/** The message a drop's files are posted to the app with, as
- *  src-tauri/src/clipboard_windows.rs reads it. */
-const DROP = "pinrail:dropped-files";
-let drops = 0;
-
-/** The paths of the files of the last drag, `dropped`, which only the app
- *  can read: none outside it. On Windows the page hands the app the
- *  dropped files, whose paths it reads; on macOS it reads the drag's own
- *  pasteboard. */
+/** The paths of the files of the last drag, `dropped`, which only a page
+ *  whose host reads files can know: none elsewhere. */
 export async function draggedFiles(dropped?: FileList): Promise<string[]> {
-  if (!inTauri()) return [];
-  const webview = (globalThis as { chrome?: { webview?: WebView2 } }).chrome?.webview;
-  // each drop has a number of its own, which its paths come back with
-  const id = ++drops;
-  if (webview?.postMessageWithAdditionalObjects) {
-    if (!dropped?.length) return [];
-    webview.postMessageWithAdditionalObjects(`${DROP}:${id}`, dropped);
-  }
-  try {
-    const { invoke } = await import("@tauri-apps/api/core");
-    return await invoke<string[]>("dragged_files", { id });
-  } catch {
-    return [];
-  }
+  return (
+    (await registeredHost()
+      ?.files?.dragged(dropped)
+      .catch(() => [])) ?? []
+  );
 }
+
+/** Whether the page's host reads the files of pastes and drops. */
+const readsFiles = () => registeredHost()?.files !== undefined;
 
 /** The paths of a paste's `file:` URLs, as Linux file managers copy files. */
 function uriListPaths(data: DataTransfer): string[] {
@@ -65,13 +46,13 @@ function uriListPaths(data: DataTransfer): string[] {
   );
 }
 
-/** Takes a paste from the renderer and pastes it into `view`: always in
- *  the app, which can read the files copied to the clipboard, and
- *  elsewhere only when it carries files or an image. */
+/** Takes a paste from the renderer and pastes it into `view`: always on a
+ *  page whose host reads the files copied to the clipboard, as the app's
+ *  window, and elsewhere only when it carries files or an image. */
 export function pasteInto(
   view: Pick<TerminalView, "paste" | "pressKey">,
   event: ClipboardEvent,
-  { files = copiedFiles, native = inTauri() }: { files?: () => Promise<string[]>; native?: boolean } = {},
+  { files = copiedFiles, native = readsFiles() }: { files?: () => Promise<string[]>; native?: boolean } = {},
 ) {
   const data = event.clipboardData;
   if (!data) return;
@@ -103,7 +84,7 @@ export function dropInto(
   event: DragEvent,
   {
     files = draggedFiles,
-    native = inTauri(),
+    native = readsFiles(),
   }: { files?: (dropped?: FileList) => Promise<string[]>; native?: boolean } = {},
 ) {
   const data = event.dataTransfer;
