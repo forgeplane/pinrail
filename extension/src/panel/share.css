@@ -70,6 +70,17 @@
   overflow-wrap: anywhere;
 }
 
+.share-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.share-option input {
+  margin: 0;
+}
+
 .activity {
   display: grid;
   gap: 4px;

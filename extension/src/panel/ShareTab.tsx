@@ -195,6 +195,14 @@ export function ShareTab({ session, name }: { session: SessionRef; name: string 
             </div>
           </div>
         ) : null}
+        <label className="share-option">
+          <input
+            type="checkbox"
+            checked={share.redact}
+            onChange={(event) => void ask({ type: "set-redact", tabId: tab.id, redact: event.target.checked })}
+          />
+          Hide cookie and authorization headers
+        </label>
         <ActivityList entries={activities?.[tab.id] ?? []} />
       </section>
     );
@@ -208,8 +216,8 @@ export function ShareTab({ session, name }: { session: SessionRef; name: string 
           console messages, network requests, elements, styles and screenshots.
         </p>
         <p className="muted">
-          What the agent reads can be sent to the provider of its model. Requests made before sharing are not captured,
-          so reload the page to capture them.
+          What the agent reads can be sent to the provider of its model. Cookie and authorization headers are hidden.
+          Requests made before sharing are not captured, so reload the page to capture them.
         </p>
         {failure}
         <div className="share-actions">
