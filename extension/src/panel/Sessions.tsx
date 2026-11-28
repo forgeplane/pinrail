@@ -6,6 +6,7 @@ import { api, subscribe, type Session } from "@pinrail/client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { activeOrigin, rememberSession, rememberedSession, type SessionRef } from "../shared/originMemory";
 import { groupSessions, needingYou, sessionLine, sessionName } from "./model";
+import { NewSession } from "./NewSession";
 import { SessionView } from "./SessionView";
 
 /** The session a tab of the panel was opened on, as `#session=<agent>/<id>`. */
@@ -19,11 +20,16 @@ export function Sessions({
   onLost,
   canAttach,
   canAnswer,
+  canRun,
+  canAddItems,
 }: {
   onLost: (error: unknown) => boolean;
   canAttach: boolean;
   canAnswer: boolean;
+  canRun: boolean;
+  canAddItems: boolean;
 }) {
+  const [creating, setCreating] = useState(false);
   const [sessions, setSessions] = useState<Session[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<SessionRef | null>(sessionInAddress);
@@ -100,6 +106,8 @@ export function Sessions({
         changes={changes}
         canAttach={canAttach}
         canAnswer={canAnswer}
+        canRun={canRun}
+        canAddItems={canAddItems}
         onBack={() => setOpen(null)}
         onLost={onLost}
       />
@@ -112,10 +120,28 @@ export function Sessions({
         {error}
       </p>
     );
+  if (creating)
+    return (
+      <NewSession
+        onCancel={() => setCreating(false)}
+        onStarted={(started) => {
+          setCreating(false);
+          void load();
+          choose({ ...started } as Session);
+        }}
+      />
+    );
   if (!sessions) return <p className="panel-empty muted">Loading the sessions…</p>;
   const groups = groupSessions(sessions.filter((s) => !s.archived_at));
   return (
     <div className="sessions">
+      {canRun ? (
+        <div className="sessions-head">
+          <button type="button" className="button" onClick={() => setCreating(true)}>
+            New session
+          </button>
+        </div>
+      ) : null}
       {remembered ? <p className="notice">{remembered}</p> : null}
       {groups.length === 0 ? <p className="panel-empty muted">No sessions yet.</p> : null}
       {groups.map((group) => (

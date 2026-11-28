@@ -90,6 +90,8 @@ export function Panel() {
           onLost={lost}
           canAttach={state.scopes.includes("terminals:attach")}
           canAnswer={state.scopes.includes("questions:answer")}
+          canRun={state.scopes.includes("runs:control")}
+          canAddItems={state.scopes.includes("items:write")}
         />
       ) : null}
     </div>

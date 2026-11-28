@@ -5,8 +5,9 @@
 
 import { appUrl } from "./app";
 
-/** What the extension asks for: the base access, the terminal, and
- *  answering questions, which the person grants one by one. */
+/** What the extension asks for: the base access, and what acts for the
+ *  person, which the person grants one by one: the terminal, answering
+ *  questions, starting agents and adding work items. */
 export const REQUESTED_SCOPES = [
   "sessions:read",
   "sessions:message",
@@ -14,6 +15,8 @@ export const REQUESTED_SCOPES = [
   "browser:link",
   "terminals:attach",
   "questions:answer",
+  "runs:control",
+  "items:write",
 ];
 
 /** A pairing that waits for the person. */

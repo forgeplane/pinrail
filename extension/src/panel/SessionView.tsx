@@ -2,10 +2,11 @@
 // field to message its agent. A question or review waiting on the person
 // opens in the app.
 
-import { api, errorMessage, type Session } from "@pinrail/client";
+import { api, errorMessage, runtime, type Session } from "@pinrail/client";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { SessionRef } from "../shared/originMemory";
 import { messageState, sessionName, thread, type Entry } from "./model";
+import { AddItem } from "./AddItem";
 import { batchStore, useBatch } from "./batch";
 import { SessionTerminal, useLiveRun } from "./SessionTerminal";
 import { allowCapture, sendWithPicks } from "./sendPicks";
@@ -23,6 +24,8 @@ export function SessionView({
   changes,
   canAttach,
   canAnswer,
+  canRun,
+  canAddItems,
   onBack,
   onLost,
 }: {
@@ -34,6 +37,10 @@ export function SessionView({
   canAttach: boolean;
   /** whether this browser may answer the agent's questions */
   canAnswer: boolean;
+  /** whether this browser may start, resume and stop the agent */
+  canRun: boolean;
+  /** whether this browser may add work items */
+  canAddItems: boolean;
   onBack: () => void;
   onLost: (error: unknown) => boolean;
 }) {
@@ -56,6 +63,25 @@ export function SessionView({
   );
   const showing = terminal ? view : "thread";
   const inTab = location.hash.includes("session=");
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState<string | null>(null);
+  const [acting, setActing] = useState(false);
+  const shown_ = detail?.session ?? summary;
+  const resumable = canRun && !run && !!shown_?.resume?.resume;
+  const act = (work: () => Promise<unknown>, failed: string) => {
+    setActing(true);
+    work().then(
+      () => {
+        setActing(false);
+        setReloads((n) => n + 1);
+      },
+      (e: unknown) => {
+        setActing(false);
+        if (!onLost(e)) setError(errorMessage(e, failed));
+      },
+    );
+  };
+  const size = { cols: 100, rows: 30 };
 
   useEffect(() => {
     let gone = false;
@@ -123,6 +149,38 @@ export function SessionView({
           <h2 className="session-name">{shown ? sessionName(shown) : "Session"}</h2>
           <span className="session-line muted">{shown?.status?.text ?? shown?.title ?? ""}</span>
         </div>
+        <div className="session-actions">
+          {resumable ? (
+            <button
+              type="button"
+              className="button"
+              disabled={acting}
+              onClick={() =>
+                act(
+                  () => runtime.resume(session, { ...size, local_id: crypto.randomUUID() }),
+                  "The agent could not be resumed.",
+                )
+              }
+            >
+              Resume
+            </button>
+          ) : null}
+          {canRun && run ? (
+            <button
+              type="button"
+              className="button button-quiet"
+              disabled={acting}
+              onClick={() => act(() => runtime.stop(run.id), "The agent could not be stopped.")}
+            >
+              Stop
+            </button>
+          ) : null}
+          {canAddItems && shown_?.repo ? (
+            <button type="button" className="button button-quiet" onClick={() => setAdding(true)}>
+              Add work item
+            </button>
+          ) : null}
+        </div>
         {terminal ? (
           <div className="session-tools">
             <div className="switch" role="tablist" aria-label="View">
@@ -156,6 +214,20 @@ export function SessionView({
           </div>
         ) : null}
       </div>
+      {adding && shown_?.repo ? (
+        <AddItem
+          repo={shown_.repo}
+          onDone={(key) => {
+            setAdding(false);
+            setAdded(key);
+          }}
+        />
+      ) : null}
+      {added ? (
+        <p className="notice" role="status">
+          Added {added}.
+        </p>
+      ) : null}
       {terminal && showing === "terminal" ? <SessionTerminal terminal={terminal} /> : null}
       <div className="thread" aria-label="Thread" hidden={showing === "terminal"}>
         {detail === null && !error ? <p className="muted">Loading the thread…</p> : null}
