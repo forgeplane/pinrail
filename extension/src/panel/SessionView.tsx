@@ -27,6 +27,7 @@ import { QuestionCard } from "./QuestionCard";
 import { ReviewBanner } from "./ReviewBanner";
 import { SentPicks } from "./SentPicks";
 import { ShareTab } from "./ShareTab";
+import { AppLink } from "./AppLink";
 
 type Detail = Awaited<ReturnType<typeof api.session>>;
 
@@ -382,10 +383,10 @@ function ThreadEntry({ entry, canAnswer, onAnswered }: { entry: Entry; canAnswer
             {entry.review.kind === "question" ? "Question" : "Review"}: {entry.review.title}
           </span>
           {waiting ? (
-            <a className="button button-quiet" href={`pinrail://reviews/${entry.review.id}`}>
+            <AppLink className="button button-quiet" href={`pinrail://reviews/${entry.review.id}`}>
               <ExternalLink size={13} />
               Open in Pinrail
-            </a>
+            </AppLink>
           ) : (
             <span className="entry-meta muted">{entry.review.status}</span>
           )}
