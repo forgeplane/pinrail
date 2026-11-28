@@ -197,3 +197,33 @@ test.describe("with the permission to capture tabs", () => {
     expect(marked).toBe(0);
   });
 });
+
+test("while picking, the arrow keys walk the pick even with the caret in the message box", async ({
+  context,
+  worker,
+  extensionId,
+  site,
+}) => {
+  const agentSession = `walk-${Date.now()}`;
+  const env = { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: agentSession };
+  expect(pinrail(["status", "--start", "Walk the pick"], { env }).code).toBe(0);
+  const panel = await pairedPanel(context, worker, extensionId, SCOPES);
+  await panel.getByRole("button", { name: /Walk the pick/ }).click();
+  const page = await context.newPage();
+  await page.goto(`${site.url}/picker.html`);
+  await page.bringToFront();
+  const box = panel.getByRole("textbox", { name: "Message to the agent" });
+
+  await panel.getByRole("button", { name: "Pick", exact: true }).click();
+  await expect(page.locator("pinrail-picker")).toBeAttached();
+  // the person goes back to writing while picking
+  await box.click();
+  await box.pressSequentially("Space");
+  const grace = page.locator(".members li").nth(1);
+  await grace.hover();
+  await panel.keyboard.press("ArrowUp");
+  await grace.click();
+  await expect(box.getByLabel("Pick 1: ul.members")).toBeVisible();
+  // once picking ends, the arrow keys are the box's again
+  await expect(box).toContainText("Space");
+});

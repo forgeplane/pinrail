@@ -10,6 +10,8 @@ export type Request =
   | { type: "probe" }
   | { type: "start-picking" }
   | { type: "stop-picking" }
+  /** moves the highlight to the parent or back to the child, from the panel */
+  | { type: "walk-pick"; to: "parent" | "child" }
   | { type: "capture"; withoutMarkers?: boolean }
   | { type: "show-markers"; url: string; markers: Marker[] }
   | { type: "clear-markers"; url: string }
@@ -37,7 +39,11 @@ export type Response<R extends Request> = R extends { type: "probe" }
 export type PickerEvent = { type: "picked"; pick: Pick } | { type: "picking-ended" };
 
 /** What the service worker tells the pickers in a tab's frames. */
-export type PickerCommand = { type: "stop-picking" } | { type: "pick-marked" };
+export type PickerCommand =
+  { type: "stop-picking" } | { type: "pick-marked" } | { type: "walk"; to: "parent" | "child" };
+
+/** The key in the extension's session storage that holds the tab being picked on, or null. */
+export const PICKING = "picking";
 
 /** The key in the extension's session storage that holds the last pick. */
 export const LAST_PICK = "lastPick";

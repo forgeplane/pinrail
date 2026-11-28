@@ -4,7 +4,7 @@
 
 import { Crosshair, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { send } from "../shared/messages";
+import { PICKING, send } from "../shared/messages";
 import type { Pick } from "../shared/pick";
 import { batchStore, useBatch, useMessageBoxOpen } from "./batch";
 import { Pill, pickRef } from "./pills";
@@ -21,12 +21,27 @@ export function describePick(pick: Pick): string {
 export function usePicking() {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    // the panel has the keyboard after a press of Pick, so Escape ends picking from here too
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") void send({ type: "stop-picking" });
+    // the panel may have the keyboard while the person picks, as after a
+    // press of Pick or with the caret in the message box: Escape ends
+    // picking from here too, and while picking, the arrow keys walk the
+    // highlight rather than move the caret
+    let picking = false;
+    const changed = (changes: Record<string, chrome.storage.StorageChange>) => {
+      if (PICKING in changes) picking = changes[PICKING].newValue != null;
     };
-    document.addEventListener("keydown", escape);
-    return () => document.removeEventListener("keydown", escape);
+    chrome.storage.session.onChanged.addListener(changed);
+    void chrome.storage.session.get(PICKING).then((stored) => (picking = stored[PICKING] != null));
+    const keys = (event: KeyboardEvent) => {
+      if (event.key === "Escape") void send({ type: "stop-picking" });
+      if (!picking || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+      event.preventDefault();
+      void send({ type: "walk-pick", to: event.key === "ArrowUp" ? "parent" : "child" });
+    };
+    document.addEventListener("keydown", keys, true);
+    return () => {
+      document.removeEventListener("keydown", keys, true);
+      chrome.storage.session.onChanged.removeListener(changed);
+    };
   }, []);
   const start = () =>
     void send({ type: "start-picking" }).then((started) => setError(started.ok ? null : started.error));
