@@ -1,5 +1,7 @@
 // Picking on a tab: the worker injects the picker and takes its picks.
 
+import type { Pick, PickSource } from "../shared/pick";
+import { readSource } from "./source";
 import { LAST_PICK, type PickerCommand, type PickerEvent, type Started } from "../shared/messages";
 
 async function activeTab(): Promise<number | undefined> {
@@ -52,6 +54,22 @@ export function onPickerEvent(event: PickerEvent, sender: chrome.runtime.Message
   const pick = event.pick;
   // a frame of another origin knows its own address, not the page's
   if (sender.frameId && sender.tab?.url) pick.page = { url: sender.tab.url, title: sender.tab.title ?? "" };
-  console.log("pick", pick);
-  void chrome.storage.session.set({ [LAST_PICK]: pick });
+  void withSource(pick, sender).then((pick) => chrome.storage.session.set({ [LAST_PICK]: pick }));
+}
+
+/** The pick with the source of its element, read in the page's own world. */
+async function withSource(pick: Pick, sender: chrome.runtime.MessageSender): Promise<Pick> {
+  const tabId = sender.tab?.id;
+  if (pick.kind !== "element" || tabId === undefined) return pick;
+  try {
+    const [result] = await chrome.scripting.executeScript({
+      target: { tabId, frameIds: [sender.frameId ?? 0] },
+      world: "MAIN",
+      func: readSource,
+      args: [pick.selector],
+    });
+    return { ...pick, component: (result?.result as PickSource | null) ?? null };
+  } catch {
+    return pick;
+  }
 }

@@ -1,0 +1,109 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from "vitest";
+import { readSource } from "../src/worker/source";
+
+afterEach(() => document.body.replaceChildren());
+
+/** An element in the page, with `props` set on it as a framework would. */
+function element(html: string, props: Record<string, unknown> = {}): HTMLElement {
+  document.body.innerHTML = html;
+  const e = document.body.querySelector("[data-picked]") as HTMLElement;
+  Object.assign(e, props);
+  return e;
+}
+
+describe("readSource", () => {
+  it("names React components and the file from React 18's debug source", () => {
+    function SaveButton() {}
+    function SettingsForm() {}
+    const form = { type: SettingsForm, return: null };
+    const button = {
+      type: SaveButton,
+      return: form,
+      _debugSource: { fileName: "/app/src/SaveButton.tsx", lineNumber: 12 },
+    };
+    element('<button data-picked class="save">Save</button>', {
+      __reactFiber$abc: { type: "button", return: button },
+    });
+    expect(readSource("button.save")).toEqual({
+      framework: "react",
+      names: ["SaveButton", "SettingsForm"],
+      file: "/app/src/SaveButton.tsx",
+      line: 12,
+      column: null,
+    });
+  });
+
+  it("reads React 19's stack for where the element was created", () => {
+    function Header() {}
+    const stack = [
+      "Error: react-stack-top-frame",
+      "    at exports.jsxDEV (http://localhost:5173/node_modules/.vite/deps/react_jsx-dev-runtime.js?v=1:250:30)",
+      "    at Header (http://localhost:5173/src/Header.tsx?t=17:8:5)",
+    ].join("\n");
+    element('<h1 data-picked id="title">Hi</h1>', {
+      __reactFiber$xyz: { type: "h1", _debugStack: { stack }, return: { type: Header, return: null } },
+    });
+    expect(readSource("#title")).toEqual({
+      framework: "react",
+      names: ["Header"],
+      file: "/src/Header.tsx",
+      line: 8,
+      column: 5,
+    });
+  });
+
+  it("names a Vue component and its file", () => {
+    element('<div><span data-picked class="tag">x</span></div>');
+    Object.assign(document.querySelector("div")!, {
+      __vueParentComponent: { type: { __name: "TagList", __file: "/app/src/TagList.vue" }, parent: null },
+    });
+    expect(readSource("span.tag")).toMatchObject({
+      framework: "vue",
+      names: ["TagList"],
+      file: "/app/src/TagList.vue",
+    });
+  });
+
+  it("gives Svelte's file, line and column", () => {
+    element('<p data-picked class="note">x</p>', {
+      __svelte_meta: { loc: { file: "src/Note.svelte", line: 3, column: 2 } },
+    });
+    expect(readSource("p.note")).toEqual({
+      framework: "svelte",
+      names: [],
+      file: "src/Note.svelte",
+      line: 3,
+      column: 2,
+    });
+  });
+
+  it("reads Astro's source attributes from the element or an ancestor", () => {
+    element(
+      '<section data-astro-source-file="/site/src/pages/index.astro" data-astro-source-loc="14:3"><a data-picked id="more">More</a></section>',
+    );
+    expect(readSource("#more")).toEqual({
+      framework: "astro",
+      names: [],
+      file: "/site/src/pages/index.astro",
+      line: 14,
+      column: 3,
+    });
+  });
+
+  it("finds the element through shadow roots", () => {
+    document.body.innerHTML = "<user-card></user-card>";
+    const shadow = document.querySelector("user-card")!.attachShadow({ mode: "open" });
+    shadow.innerHTML = '<button class="follow">Follow</button>';
+    Object.assign(shadow.querySelector("button")!, {
+      __svelte_meta: { loc: { file: "src/Card.svelte", line: 9, column: 1 } },
+    });
+    expect(readSource("user-card >>> button.follow")).toMatchObject({ file: "src/Card.svelte", line: 9 });
+  });
+
+  it("gives nothing for a page without a framework's marks", () => {
+    element('<div data-picked id="plain">x</div>');
+    expect(readSource("#plain")).toBeNull();
+    expect(readSource("#missing")).toBeNull();
+  });
+});

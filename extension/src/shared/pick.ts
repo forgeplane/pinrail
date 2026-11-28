@@ -40,7 +40,16 @@ export type ElementDetails = ElementSummary & {
   styles: Record<string, string>;
 };
 
-export type ElementPick = PickContext & ElementDetails & { kind: "element" };
+/** Where an element comes from, when a framework's development build says. */
+export type PickSource = {
+  framework: string;
+  names: string[];
+  file: string | null;
+  line: number | null;
+  column: number | null;
+};
+
+export type ElementPick = PickContext & ElementDetails & { kind: "element"; component?: PickSource | null };
 
 /** A rectangle drawn on the page, with the elements that it mostly covers. */
 export type RegionPick = PickContext & { kind: "region"; elements: ElementSummary[] };
