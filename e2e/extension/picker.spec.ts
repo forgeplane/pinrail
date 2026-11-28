@@ -85,6 +85,19 @@ test("Arrow Up moves the pick to the parent, and Arrow Down back to the child", 
   await expect(selector).toHaveAttribute("data-selector", "ul.members > li:nth-of-type(2)");
 });
 
+test("the arrow keys walk the pick from the side panel too, which has the keyboard after Pick", async ({
+  context,
+  extensionId,
+  site,
+}) => {
+  const { page, panel, selector } = await startPicking(context, extensionId, site);
+  const grace = page.locator(".members li").nth(1);
+  await grace.hover();
+  await panel.keyboard.press("ArrowUp");
+  await grace.click();
+  await expect(selector).toHaveAttribute("data-selector", "ul.members");
+});
+
 test("a drag picks a region with the elements it covers", async ({ context, extensionId, site, worker }) => {
   const { page, selector } = await startPicking(context, extensionId, site);
   await dragAround(page, ".search", ".filters");

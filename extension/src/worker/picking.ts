@@ -11,6 +11,7 @@ import {
   type PickerCommand,
   type PickerEvent,
   type Started,
+  PICKING,
 } from "../shared/messages";
 
 async function activeTab(): Promise<number | undefined> {
@@ -33,6 +34,7 @@ export async function startPickingOnActiveTab(): Promise<Started> {
 export async function startPicking(tabId: number): Promise<Started> {
   try {
     await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: ["picker.js"] });
+    await chrome.storage.session.set({ [PICKING]: tabId });
     return { ok: true };
   } catch {
     return {
@@ -44,9 +46,18 @@ export async function startPicking(tabId: number): Promise<Started> {
 
 /** Ends picking in every frame of the tab. */
 export function stopPicking(tabId: number) {
+  void chrome.storage.session.set({ [PICKING]: null });
   const command: PickerCommand = { type: "stop-picking" };
   // a tab without the picker has nobody to take the message
   chrome.tabs.sendMessage(tabId, command).catch(() => {});
+}
+
+/** Moves the highlight of the active tab's picker to the parent or the child. */
+export async function walkPickOnActiveTab(to: "parent" | "child") {
+  const tabId = await activeTab();
+  const command: PickerCommand = { type: "walk", to };
+  // the picker of the frame that has the highlight takes it; the others have none
+  if (tabId !== undefined) chrome.tabs.sendMessage(tabId, command).catch(() => {});
 }
 
 export async function stopPickingOnActiveTab() {

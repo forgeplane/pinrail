@@ -88,6 +88,7 @@ class Picker {
     chrome.runtime.onMessage.addListener((command: PickerCommand) => {
       if (command.type === "stop-picking") this.stop();
       else if (command.type === "pick-marked") this.pickMarked();
+      else if (command.type === "walk") this.walk(command.to);
     });
   }
 
@@ -238,18 +239,27 @@ class Picker {
       this.send({ type: "picking-ended" });
     } else if (event.key === "ArrowUp" && this.current) {
       this.swallow(event);
+      this.walk("parent");
+    } else if (event.key === "ArrowDown" && this.current) {
+      this.swallow(event);
+      this.walk("child");
+    }
+  }
+
+  /** Moves the highlight to the parent, or back to the child it came from. */
+  private walk(to: "parent" | "child") {
+    if (!this.active || !this.current) return;
+    if (to === "parent") {
       const parent = parentOf(this.current, document);
       if (!parent) return;
       this.trail.push(this.current);
       this.current = parent;
-      this.redraw();
-    } else if (event.key === "ArrowDown" && this.current) {
-      this.swallow(event);
+    } else {
       const child = this.trail.pop();
       if (!child) return;
       this.current = child;
-      this.redraw();
     }
+    this.redraw();
   }
 
   /**

@@ -14,6 +14,7 @@ import {
   startPicking,
   startPickingOnActiveTab,
   stopPickingOnActiveTab,
+  walkPickOnActiveTab,
 } from "./picking";
 import { watchSharing } from "./sharing";
 
@@ -63,6 +64,9 @@ chrome.runtime.onMessage.addListener((message: Request | PickerEvent, sender, re
       return true;
     case "stop-picking":
       void stopPickingOnActiveTab();
+      return false;
+    case "walk-pick":
+      void walkPickOnActiveTab(message.to);
       return false;
     case "picked":
     case "picking-ended":
