@@ -4,6 +4,7 @@
 // reads as an answer. Reviews with plugin views open in the app.
 
 import { api, errorMessage, type Review } from "@pinrail/client";
+import { ExternalLink, MessageCircleQuestion } from "lucide-react";
 import { useEffect, useState } from "react";
 
 type Question = {
@@ -76,8 +77,12 @@ export function QuestionCard({ review, onAnswered }: { review: Review; onAnswere
       }}
     >
       <div className="question-head">
-        <span className="question-badge">Question</span>
-        <a className="muted" href={`pinrail://reviews/${review.id}`}>
+        <span className="question-badge">
+          <MessageCircleQuestion size={14} />
+          Question
+        </span>
+        <a className="button button-quiet" href={`pinrail://reviews/${review.id}`}>
+          <ExternalLink size={13} />
           Open in Pinrail
         </a>
       </div>

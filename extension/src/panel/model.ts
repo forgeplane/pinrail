@@ -87,3 +87,25 @@ export function messageState(message: SessionMessage): string {
       return message.route === "type" ? "Waiting to be typed" : "Waiting for the agent's next status";
   }
 }
+
+/** A message that carries picks: the person's own text, and the feedback
+ *  the panel added, with a short summary of it, such as
+ *  "Feedback on /settings · 2 picks". */
+export function splitFeedback(text: string): {
+  said: string;
+  feedback: { summary: string; body: string } | null;
+} {
+  const at = text.startsWith("Feedback on ") ? 0 : text.indexOf("\n\nFeedback on ");
+  if (at < 0) return { said: text, feedback: null };
+  const said = text.slice(0, at).trim();
+  const body = text.slice(at).trim();
+  const page = /^Feedback on (\S+)/.exec(body)?.[1] ?? "";
+  let where = page;
+  try {
+    where = new URL(page).pathname;
+  } catch {
+    // not an address: as it is
+  }
+  const picks = (body.match(/^\d+\. /gm) ?? []).length;
+  return { said, feedback: { summary: `Feedback on ${where} · ${picks === 1 ? "1 pick" : `${picks} picks`}`, body } };
+}

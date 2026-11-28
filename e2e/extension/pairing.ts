@@ -62,7 +62,7 @@ export async function pairedPanel(
     body: JSON.stringify({ scopes }),
   });
   expect(approved.status, await approved.text()).toBeLessThan(300);
-  await expect(panel.locator("#status")).toContainText("Connected to Pinrail");
+  await expect(panel.locator("#status")).toHaveAttribute("title", /^Connected to Pinrail /);
   return panel;
 }
 

@@ -7,7 +7,9 @@
   gap: 8px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--border);
-  font-size: 12px;
+  font-size: var(--text-sm);
+  max-height: 50vh;
+  overflow-y: auto;
 }
 
 .share p {
@@ -29,7 +31,28 @@
 .share-what {
   flex: 1;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dim);
+}
+
+.share.is-shared .share-what {
+  color: var(--text);
+}
+
+.share-icon {
+  flex: none;
+  color: var(--faint);
+}
+
+.share-more summary {
+  cursor: pointer;
+  color: var(--dim);
+}
+
+.share-more[open] summary {
+  margin-bottom: 6px;
 }
 
 .share-row .button {
@@ -57,10 +80,6 @@
 .share-offer {
   display: grid;
   gap: 6px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg);
 }
 
 .share-message {
@@ -74,7 +93,12 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--muted);
+  color: var(--text);
+}
+
+.activity .is-failed .activity-command,
+.activity .is-failed .activity-error {
+  color: var(--danger);
 }
 
 .share-option input {

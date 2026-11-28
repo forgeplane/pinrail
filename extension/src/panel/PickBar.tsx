@@ -1,6 +1,8 @@
-// The Pick button and the batch of picks not sent yet: each with its
-// number, as the screenshot marks it, what it is, and a comment.
+// Picking: the Pick button in the panel's header, and under it the batch of
+// picks not sent yet, each with its number, as the screenshot marks it,
+// what it is, and a comment.
 
+import { Crosshair, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { send } from "../shared/messages";
 import type { Pick } from "../shared/pick";
@@ -14,10 +16,9 @@ export function describePick(pick: Pick): string {
   return around ? `${size}, around ${around}` : size;
 }
 
-export function PickBar() {
-  const batch = useBatch();
+/** Starting to pick on the active tab, and why it could not start. */
+export function usePicking() {
   const [error, setError] = useState<string | null>(null);
-
   useEffect(() => {
     // the panel has the keyboard after a press of Pick, so Escape ends picking from here too
     const escape = (event: KeyboardEvent) => {
@@ -26,74 +27,86 @@ export function PickBar() {
     document.addEventListener("keydown", escape);
     return () => document.removeEventListener("keydown", escape);
   }, []);
-
   const start = () =>
     void send({ type: "start-picking" }).then((started) => setError(started.ok ? null : started.error));
+  return { start, error, dismiss: () => setError(null) };
+}
 
+export function PickButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className="button pick-button"
+      onClick={onClick}
+      title="Click an element on the page, or drag over a region. Escape ends picking."
+    >
+      <Crosshair size={14} />
+      Pick
+    </button>
+  );
+}
+
+export function PickBar({ error }: { error: string | null }) {
+  const batch = useBatch();
+  if (!error && !batch.length) return null;
   return (
     <div className="pick-bar">
-      <div className="pick-bar-head">
-        <button type="button" className="button" onClick={start} title="Pick an element or drag over a region">
-          Pick
-        </button>
-        {error ? (
-          <span className="error" role="alert">
-            {error}
-          </span>
-        ) : batch.length ? (
-          <>
-            <span className="muted">
-              {batch.length === 1 ? "1 pick" : `${batch.length} picks`}, sent with your next message
-            </span>
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {batch.length ? (
+        <>
+          <div className="pick-bar-head">
+            <span>{batch.length === 1 ? "1 pick" : `${batch.length} picks`}, sent with your next message</span>
             <button type="button" className="button button-quiet" onClick={() => void batchStore.clear()}>
+              <Trash2 size={13} />
               Clear
             </button>
-          </>
-        ) : (
-          <span className="muted">Click an element or drag over a region. Escape ends picking.</span>
-        )}
-      </div>
-      {batch.length ? (
-        <ol className="picks" aria-label="Picks">
-          {batch.map(({ number, comment, pick }, i) => (
-            <li key={number} className="pick">
-              <span className="pick-number" aria-hidden>
-                {number}
-              </span>
-              <div className="pick-body">
-                <code
-                  className="pick-selector"
-                  data-testid="pick-selector"
-                  id={i === batch.length - 1 ? "selector" : undefined}
-                  title={describePick(pick)}
+          </div>
+          <ol className="picks" aria-label="Picks">
+            {batch.map(({ number, comment, pick }, i) => (
+              <li key={number} className="pick">
+                <span className="pick-number" aria-hidden>
+                  {number}
+                </span>
+                <div className="pick-body">
+                  <code
+                    className="pick-selector"
+                    data-testid="pick-selector"
+                    id={i === batch.length - 1 ? "selector" : undefined}
+                    title={describePick(pick)}
+                  >
+                    {describePick(pick)}
+                  </code>
+                  {pick.kind === "element" && pick.component?.names.length ? (
+                    <span className="pick-component">
+                      {pick.component.names[0]}
+                      {pick.component.file ? ` · ${pick.component.file.split("/").pop()}` : ""}
+                    </span>
+                  ) : null}
+                  <input
+                    className="pick-comment"
+                    aria-label={`Comment on pick ${number}`}
+                    placeholder="What to change"
+                    value={comment}
+                    onChange={(event) => void batchStore.comment(number, event.target.value)}
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`Remove pick ${number}`}
+                  title="Remove this pick"
+                  onClick={() => void batchStore.remove(number)}
                 >
-                  {describePick(pick)}
-                </code>
-                {pick.kind === "element" && pick.component?.names.length ? (
-                  <span className="pick-component muted">
-                    {pick.component.names[0]}
-                    {pick.component.file ? ` · ${pick.component.file.split("/").pop()}` : ""}
-                  </span>
-                ) : null}
-                <input
-                  className="pick-comment"
-                  aria-label={`Comment on pick ${number}`}
-                  placeholder="What to change"
-                  value={comment}
-                  onChange={(event) => void batchStore.comment(number, event.target.value)}
-                />
-              </div>
-              <button
-                type="button"
-                className="button button-quiet pick-remove"
-                aria-label={`Remove pick ${number}`}
-                onClick={() => void batchStore.remove(number)}
-              >
-                ×
-              </button>
-            </li>
-          ))}
-        </ol>
+                  <X size={14} />
+                </button>
+              </li>
+            ))}
+          </ol>
+        </>
       ) : null}
     </div>
   );

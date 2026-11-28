@@ -30,17 +30,21 @@ export function AddItem({ repo, onDone }: { repo: string; onDone: (added: string
         add();
       }}
     >
+      <h2>Work item in {repo}</h2>
       <label>
-        Work item in {repo}
+        Title
         <input autoFocus placeholder="Title" value={title} onChange={(event) => setTitle(event.target.value)} />
       </label>
-      <textarea
-        rows={2}
-        aria-label="Description"
-        placeholder="Description"
-        value={body}
-        onChange={(event) => setBody(event.target.value)}
-      />
+      <label>
+        Description
+        <textarea
+          rows={2}
+          aria-label="Description"
+          placeholder="Optional"
+          value={body}
+          onChange={(event) => setBody(event.target.value)}
+        />
+      </label>
       {error ? (
         <p className="error" role="alert">
           {error}

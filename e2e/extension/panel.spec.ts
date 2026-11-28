@@ -34,7 +34,7 @@ test("the side panel pairs once approved in the app, and messages an agent", asy
   });
   expect(approved.status, await approved.text()).toBeLessThan(300);
 
-  await expect(panel.locator("#status")).toContainText("Connected to Pinrail");
+  await expect(panel.locator("#status")).toHaveAttribute("title", /^Connected to Pinrail /);
   await expect(panel.getByRole("button", { name: /Fix the header/ })).toBeVisible();
   if (shots) await panel.screenshot({ path: `${shots}/panel-sessions.png` });
   await panel.getByRole("button", { name: /Fix the header/ }).click();

@@ -3,9 +3,21 @@
 // opens in the app.
 
 import { api, errorMessage, runtime, type Session } from "@pinrail/client";
+import {
+  ArrowLeft,
+  Check,
+  ExternalLink,
+  ListPlus,
+  MessagesSquare,
+  Play,
+  SendHorizontal,
+  Square,
+  SquareTerminal,
+  TriangleAlert,
+} from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { SessionRef } from "../shared/originMemory";
-import { messageState, sessionName, thread, type Entry } from "./model";
+import { messageState, sessionName, splitFeedback, thread, type Entry } from "./model";
 import { AddItem } from "./AddItem";
 import { batchStore, useBatch } from "./batch";
 import { SessionTerminal, useLiveRun } from "./SessionTerminal";
@@ -143,75 +155,86 @@ export function SessionView({
   return (
     <div className="session-view">
       <div className="session-head">
-        <button type="button" className="button button-quiet" onClick={onBack} aria-label="All sessions">
-          ←
+        <button type="button" className="icon-button" onClick={onBack} aria-label="All sessions" title="All sessions">
+          <ArrowLeft size={15} />
         </button>
         <div className="session-text">
-          <h2 className="session-name">{shown ? sessionName(shown) : "Session"}</h2>
-          <span className="session-line muted">{shown?.status?.text ?? shown?.title ?? ""}</span>
+          <h2 className="session-name" title={shown ? sessionName(shown) : undefined}>
+            {shown ? sessionName(shown) : "Session"}
+          </h2>
+          <span className="session-line">{shown?.status?.text ?? shown?.title ?? ""}</span>
         </div>
-        <div className="session-actions">
-          {resumable ? (
-            <button
-              type="button"
-              className="button"
-              disabled={acting}
-              onClick={() =>
-                act(
-                  () => runtime.resume(session, { ...size, local_id: crypto.randomUUID() }),
-                  "The agent could not be resumed.",
-                )
-              }
-            >
-              Resume
-            </button>
-          ) : null}
-          {canRun && run ? (
-            <button
-              type="button"
-              className="button button-quiet"
-              disabled={acting}
-              onClick={() => act(() => runtime.stop(run.id), "The agent could not be stopped.")}
-            >
-              Stop
-            </button>
-          ) : null}
-          {canAddItems && shown_?.repo ? (
-            <button type="button" className="button button-quiet" onClick={() => setAdding(true)}>
-              Add work item
-            </button>
-          ) : null}
-        </div>
+        {resumable ? (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Resume"
+            title="Resume the agent"
+            disabled={acting}
+            onClick={() =>
+              act(
+                () => runtime.resume(session, { ...size, local_id: crypto.randomUUID() }),
+                "The agent could not be resumed.",
+              )
+            }
+          >
+            <Play size={15} />
+          </button>
+        ) : null}
+        {canRun && run ? (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Stop"
+            title="Stop the agent"
+            disabled={acting}
+            onClick={() => act(() => runtime.stop(run.id), "The agent could not be stopped.")}
+          >
+            <Square size={14} />
+          </button>
+        ) : null}
+        {canAddItems && shown_?.repo ? (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Add work item"
+            title={`Add a work item to ${shown_.repo}`}
+            onClick={() => setAdding(true)}
+          >
+            <ListPlus size={15} />
+          </button>
+        ) : null}
+        {terminal && !inTab ? (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Open in tab"
+            title="Open in a tab, at a tab's width"
+            onClick={() =>
+              void chrome.tabs.create({
+                url: chrome.runtime.getURL(`panel.html#session=${session.agent}/${session.id}&view=${showing}`),
+              })
+            }
+          >
+            <ExternalLink size={14} />
+          </button>
+        ) : null}
         {terminal ? (
-          <div className="session-tools">
-            <div className="switch" role="tablist" aria-label="View">
-              {(["terminal", "thread"] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  role="tab"
-                  aria-selected={showing === v}
-                  className={showing === v ? "is-on" : ""}
-                  onClick={() => setView(v)}
-                >
-                  {v === "terminal" ? "Terminal" : "Thread"}
-                </button>
-              ))}
-            </div>
-            {inTab ? null : (
+          <div className="switch" role="tablist" aria-label="View">
+            {(["terminal", "thread"] as const).map((v) => (
               <button
+                key={v}
                 type="button"
-                className="button button-quiet"
-                title="Open in a tab, at a tab's width"
-                onClick={() =>
-                  void chrome.tabs.create({
-                    url: chrome.runtime.getURL(`panel.html#session=${session.agent}/${session.id}&view=${showing}`),
-                  })
-                }
+                role="tab"
+                aria-selected={showing === v}
+                title={v === "terminal" ? "Terminal" : "Thread"}
+                className={showing === v ? "is-on" : ""}
+                onClick={() => setView(v)}
               >
-                Open in tab
+                {v === "terminal" ? <SquareTerminal size={14} /> : <MessagesSquare size={14} />}
+                <span className="sr-only">{v === "terminal" ? "Terminal" : "Thread"}</span>
               </button>
-            )}
+            ))}
           </div>
         ) : null}
       </div>
@@ -226,7 +249,8 @@ export function SessionView({
       ) : null}
       {added ? (
         <p className="notice" role="status">
-          Added {added}.
+          <Check size={14} />
+          <span>Added {added}.</span>
         </p>
       ) : null}
       <ShareTab session={session} name={shown ? sessionName(shown) : "this session"} />
@@ -245,14 +269,16 @@ export function SessionView({
         <div ref={end} />
       </div>
       {error ? (
-        <p className="error" role="alert">
-          {error}
+        <p className="notice notice-danger" role="alert">
+          <TriangleAlert size={14} />
+          <span>{error}</span>
         </p>
       ) : null}
       <SentPicks session={session} changes={changes + sentBatches} />
       {capture ? (
-        <p className="notice" role="status">
-          The picks went without a screenshot: Chrome lets Pinrail capture a tab only with your permission.{" "}
+        <p className="notice notice-warning" role="status">
+          <TriangleAlert size={14} />
+          <span>The picks went without a screenshot: Chrome lets Pinrail capture a tab only with your permission.</span>
           <button
             type="button"
             className="button"
@@ -266,9 +292,15 @@ export function SessionView({
         <textarea
           aria-label="Message to the agent"
           placeholder={batch.length ? "Message the agent about the picks" : "Message the agent"}
-          rows={3}
+          rows={1}
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            setText(event.target.value);
+            // the field grows with what is typed, up to about six lines
+            const field = event.target;
+            field.style.height = "auto";
+            field.style.height = `${Math.min(field.scrollHeight, 120)}px`;
+          }}
           onKeyDown={keys}
         />
         <button
@@ -277,6 +309,7 @@ export function SessionView({
           disabled={(!text.trim() && !batch.length) || sending}
           onClick={send}
         >
+          <SendHorizontal size={14} />
           Send
         </button>
       </div>
@@ -287,9 +320,17 @@ export function SessionView({
 function ThreadEntry({ entry, canAnswer, onAnswered }: { entry: Entry; canAnswer: boolean; onAnswered: () => void }) {
   switch (entry.kind) {
     case "prompt":
-      return <div className="entry entry-person">{entry.text}</div>;
+      return (
+        <div className="entry entry-person">
+          <Clamped text={entry.text} />
+        </div>
+      );
     case "reply":
-      return <div className="entry entry-agent">{entry.text}</div>;
+      return (
+        <div className="entry entry-agent">
+          <Clamped text={entry.text} />
+        </div>
+      );
     case "status":
       return (
         <div className={`entry entry-status is-${entry.status.kind}`}>
@@ -299,13 +340,23 @@ function ThreadEntry({ entry, canAnswer, onAnswered }: { entry: Entry; canAnswer
           {entry.status.text}
         </div>
       );
-    case "message":
+    case "message": {
+      const { said, feedback } = splitFeedback(entry.message.text);
       return (
-        <div className="entry entry-person" data-testid="sent-message">
-          {entry.message.text}
-          <span className="entry-meta muted">{messageState(entry.message)}</span>
+        <div className="entry entry-message" data-testid="sent-message">
+          <div className="entry-person">
+            {said ? <Clamped text={said} /> : null}
+            {feedback ? (
+              <details className="entry-feedback">
+                <summary>{feedback.summary}</summary>
+                <pre>{feedback.body}</pre>
+              </details>
+            ) : null}
+          </div>
+          <span className="entry-meta">{messageState(entry.message)}</span>
         </div>
       );
+    }
     case "review": {
       const waiting = entry.review.status === "pending";
       if (waiting && canAnswer && entry.review.kind === "question")
@@ -316,7 +367,8 @@ function ThreadEntry({ entry, canAnswer, onAnswered }: { entry: Entry; canAnswer
             {entry.review.kind === "question" ? "Question" : "Review"}: {entry.review.title}
           </span>
           {waiting ? (
-            <a className="button" href={`pinrail://reviews/${entry.review.id}`}>
+            <a className="button button-quiet" href={`pinrail://reviews/${entry.review.id}`}>
+              <ExternalLink size={13} />
               Open in Pinrail
             </a>
           ) : (
@@ -326,4 +378,20 @@ function ThreadEntry({ entry, canAnswer, onAnswered }: { entry: Entry; canAnswer
       );
     }
   }
+}
+
+/** Long text cut to a few lines, with Show more. */
+function Clamped({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const long = text.length > 480 || text.split("\n").length > 8;
+  return (
+    <>
+      <div className={long && !open ? "clamped" : undefined}>{text}</div>
+      {long ? (
+        <button type="button" className="show-more" onClick={() => setOpen(!open)}>
+          {open ? "Show less" : "Show more"}
+        </button>
+      ) : null}
+    </>
+  );
 }

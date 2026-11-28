@@ -1,6 +1,7 @@
 // Pairing from the side panel: Connect asks the app, the panel shows the
 // code to compare, and waits until the person approves in the app.
 
+import { Globe, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { startPairing, waitForPairing, type Pairing } from "../shared/pairing";
 
@@ -42,20 +43,24 @@ export function Connect({ port, onPaired }: { port: number; onPaired: (token: st
 
   if (step.kind === "waiting") {
     return (
-      <div className="panel-empty">
-        <p>Approve the request in the Pinrail app. Check that it shows this code:</p>
+      <div className="empty-state">
+        <ShieldCheck size={28} />
+        <h2>Approve in Pinrail</h2>
+        <p>The Pinrail app asks to connect this browser. Check that it shows this code, then click Connect there.</p>
         <p className="pairing-code" data-testid="pairing-code">
           {step.pairing.code}
         </p>
-        <button type="button" className="button" onClick={() => setStep({ kind: "ready" })}>
+        <button type="button" className="button button-quiet" onClick={() => setStep({ kind: "ready" })}>
           Cancel
         </button>
       </div>
     );
   }
   return (
-    <div className="panel-empty">
-      <p>Connect this browser to Pinrail to see your sessions and send your agents messages.</p>
+    <div className="empty-state">
+      <Globe size={28} />
+      <h2>Connect this browser</h2>
+      <p>See your sessions beside the page you are developing, and send your agents messages and picks.</p>
       {step.kind === "ended" ? (
         <p className="error" role="alert">
           {step.message}
