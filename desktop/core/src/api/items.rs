@@ -27,7 +27,7 @@ use crate::reviews::Via;
 
 pub fn routes() -> Router<ApiState> {
     Router::new()
-        .route("/api/v1/items", get(list).post(add))
+        .route("/api/v1/items", get(list).post(add_route))
         .route("/api/v1/items/next", post(next))
         .route("/api/v1/items/search", get(search))
         .route("/api/v1/items/{item}", get(show).patch(edit).delete(delete))
@@ -276,13 +276,42 @@ fn unknown_fields(items: &[Value]) -> Result<(), Error> {
 /// `items`, a breakdown of several, each with a `ref` the others name it
 /// by, all added or none. Answers 201 with the item, or with `items`, each
 /// with its `ref`.
-async fn add(
+/// Adds an item, or a breakdown. A browser extension adds items for the
+/// person, when the person granted it items:write.
+async fn add_route(
     State(state): State<Arc<Pinrail>>,
+    super::guard::FromBrowser(browser): super::guard::FromBrowser,
+    headers: HeaderMap,
+    body: Bytes,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    if let Some(extension) = &browser {
+        let scope = crate::browser::Scope::ItemsWrite.name();
+        if !extension.scopes.iter().any(|s| s == scope) {
+            return super::guard::refuse(
+                StatusCode::FORBIDDEN,
+                "scope",
+                format!("this browser extension was not granted {scope}"),
+            );
+        }
+    }
+    add(state, browser.is_some(), headers, body)
+        .await
+        .into_response()
+}
+
+async fn add(
+    state: Arc<Pinrail>,
+    from_browser: bool,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
     let body = parse_body(&body)?;
-    let actor = actor(&state, &headers, &body)?;
+    let actor = if from_browser {
+        Actor::Person
+    } else {
+        actor(&state, &headers, &body)?
+    };
     let repo = text(&body, "repo")?.unwrap_or_default();
     let parent = text(&body, "parent")?
         .map(|p| ItemRef::parse(&p).map_err(|e| Error::invalid("/parent", e)))

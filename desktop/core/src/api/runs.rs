@@ -70,7 +70,7 @@ async fn host(
 /// and starts nothing.
 async fn start(
     State(state): State<Arc<Pinrail>>,
-    _person: Person,
+    _allowed: super::guard::Authorized<super::guard::RunsControl>,
     headers: axum::http::HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
@@ -183,7 +183,7 @@ fn claim_for(state: &Pinrail, item: &ItemRef, agent: &str, session: &str) -> Res
 /// or `not_resumable`.
 async fn resume(
     State(state): State<Arc<Pinrail>>,
-    _person: Person,
+    _allowed: super::guard::Authorized<super::guard::RunsControl>,
     headers: axum::http::HeaderMap,
     Path((agent, id)): Path<(String, String)>,
     Json(body): Json<Value>,
@@ -449,7 +449,7 @@ async fn screen(
 /// `force`. Answers 202: the run ends when the agent has exited.
 async fn stop(
     State(state): State<Arc<Pinrail>>,
-    _person: Person,
+    _allowed: super::guard::Authorized<super::guard::RunsControl>,
     Path(id): Path<String>,
     body: axum::body::Bytes,
 ) -> Response {

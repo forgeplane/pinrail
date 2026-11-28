@@ -945,3 +945,44 @@ async fn an_extension_answers_questions_only_when_granted_and_decides_no_review(
     assert_eq!(status, StatusCode::OK, "{decided}");
     assert_eq!(decided["status"], "decided");
 }
+
+#[tokio::test]
+async fn an_extension_starts_agents_and_adds_items_only_when_granted() {
+    let app = app();
+    let (plain, _) = pair(&app, CHROME, &["sessions:read"]).await;
+    let start = Some(json!({"agent": "claude-code", "folder": "/tmp"}));
+    let item = || Some(json!({"title": "Tidy the footer", "repo": "acme/app"}));
+
+    let (status, refused) = send_as(
+        &app,
+        CHROME,
+        Some(&plain),
+        "POST",
+        "/api/v1/runs",
+        start.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+    assert_eq!(refused["error"], "scope");
+    let (status, refused) =
+        send_as(&app, CHROME, Some(&plain), "POST", "/api/v1/items", item()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+    assert_eq!(refused["error"], "scope");
+
+    let (token, _) = pair(
+        &app,
+        CHROME,
+        &["sessions:read", "runs:control", "items:write"],
+    )
+    .await;
+    // past the browser's checks: the test core runs no agents
+    let (status, started) =
+        send_as(&app, CHROME, Some(&token), "POST", "/api/v1/runs", start).await;
+    assert!(
+        ![StatusCode::UNAUTHORIZED, StatusCode::FORBIDDEN].contains(&status),
+        "{status} {started}"
+    );
+    let (status, added) =
+        send_as(&app, CHROME, Some(&token), "POST", "/api/v1/items", item()).await;
+    assert_eq!(status, StatusCode::CREATED, "{added}");
+}
