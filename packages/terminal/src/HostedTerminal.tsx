@@ -12,7 +12,6 @@ import { isMac } from "./lib/keys";
 import { reachesApp } from "./lib/terminalKeys";
 import { FindBar, useFindBar } from "./ui/FindBar";
 import { terminalHost, type TerminalSettings } from "./host";
-import { RENDERERS } from "./renderers";
 import { appearanceFrom, TerminalPool, type PooledTerminal, type TerminalState } from "./terminalPool";
 import { chooseRenderer } from "./view";
 
@@ -30,7 +29,7 @@ export function terminalPool(): TerminalPool {
   if (shared) return shared;
   const host = terminalHost();
   const pool = new TerminalPool({
-    renderer: () => chooseRenderer(rendererSetting, RENDERERS),
+    renderer: () => chooseRenderer(rendererSetting, host.renderers),
     appearance: () => ({ ...appearanceFrom(document.body), ...viewSettings }),
     ticket: (terminal) => host.ticket(terminal),
     url: (terminal) => host.attachUrl(terminal),
