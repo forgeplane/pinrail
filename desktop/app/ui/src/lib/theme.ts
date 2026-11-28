@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { currentTheme } from "@pinrail/terminal/lib/theme";
 
 // The shell owns the theme. The preference is dark, light or system (the
 // OS's choice, followed live); the resolved scheme is stamped on the root
@@ -24,9 +25,7 @@ const NO_OVERLAY: Overlay = { shell: {}, plugin: {} };
 let overlays: Overlays = { dark: NO_OVERLAY, light: NO_OVERLAY };
 let appliedVariables: string[] = [];
 
-export function currentTheme(): Theme {
-  return document.documentElement.dataset.theme === "light" ? "light" : "dark";
-}
+export { currentTheme };
 
 export type Appearance = { theme: ThemePreference; text_size: "small" | "default" | "large" };
 

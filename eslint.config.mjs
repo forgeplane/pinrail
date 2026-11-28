@@ -73,25 +73,32 @@ export default tseslint.config(
   },
   // React: the rules of hooks, and complete dependency lists
   {
-    files: ["**/*.tsx", "**/*.jsx", "desktop/app/ui/**/*.ts", "plugins/artifact/src/**/*.ts"],
+    files: ["**/*.tsx", "**/*.jsx", "desktop/app/ui/**/*.ts", "packages/*/src/**/*.ts", "plugins/artifact/src/**/*.ts"],
     plugins: { "react-hooks": reactHooks },
     rules: {
       "react-hooks/rules-of-hooks": "error",
       "react-hooks/exhaustive-deps": "error",
     },
   },
-  // the app's UI: every rule of the React Compiler's, so that the code
-  // stays as the compiler can read it, with complete dependency lists
+  // the app's UI and the packages it shares: every rule of the React
+  // Compiler's, so that the code stays as the compiler can read it, with
+  // complete dependency lists
   {
-    files: ["desktop/app/ui/**/*.ts", "desktop/app/ui/**/*.tsx"],
+    files: ["desktop/app/ui/**/*.ts", "desktop/app/ui/**/*.tsx", "packages/*/src/**/*.ts", "packages/*/src/**/*.tsx"],
     rules: { ...reactHooks.configs["recommended-latest"].rules, "react-hooks/exhaustive-deps": "error" },
   },
-  // the window's terminal: only a renderer's adapter, in its own folder,
-  // may import a terminal library; the rest of the UI uses TerminalView
+  // the terminal: only a renderer's adapter, in its own folder, may import
+  // a terminal library; the rest of the UI uses TerminalView
   {
-    files: ["desktop/app/ui/**/*.ts", "desktop/app/ui/**/*.tsx"],
+    files: [
+      "desktop/app/ui/**/*.ts",
+      "desktop/app/ui/**/*.tsx",
+      "packages/terminal/**/*.ts",
+      "packages/terminal/**/*.tsx",
+      "extension/src/**",
+    ],
     // and the benchmark's comparison renderers, which the app never loads
-    ignores: ["desktop/app/ui/src/components/terminal/renderers/*/**", "desktop/app/ui/bench/terminal/adapters/**"],
+    ignores: ["packages/terminal/src/renderers/*/**", "desktop/app/ui/bench/terminal/adapters/**"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -100,7 +107,7 @@ export default tseslint.config(
             {
               group: ["@xterm/*", "xterm", "xterm-*", "ghostty-web", "@wterm/*", "**/vendor/ghostty*/**"],
               message:
-                "Only a renderer's adapter in components/terminal/renderers/<id>/, or a comparison in bench/terminal/adapters/, imports a terminal library.",
+                "Only a renderer's adapter in packages/terminal/src/renderers/<id>/, or a comparison in bench/terminal/adapters/, imports a terminal library.",
             },
           ],
         },

@@ -7,8 +7,8 @@
 // Cases: load, burst, stream, replay, idle, input, attach, memory, switch,
 // agents and screen, which README.md describes, and live for the checks.
 
-import { RENDERERS } from "../../src/components/terminal/renderers";
-import type { BenchHooks, TerminalRenderer, TerminalView, ViewOptions } from "../../src/components/terminal/view";
+import { RENDERERS } from "@pinrail/terminal/renderers";
+import type { BenchHooks, TerminalRenderer, TerminalView, ViewOptions } from "@pinrail/terminal/view";
 
 /** Renderers measured beside the app's for comparison, which the app does
  *  not register. */

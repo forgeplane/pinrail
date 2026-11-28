@@ -4,25 +4,29 @@
 // (ui/src/testing/), and end to end against the real core (e2e/shell).
 import path from "node:path";
 import { defineConfig } from "vitest/config";
+import { SHARED } from "./vite.config";
 
 export default defineConfig({
   resolve: {
     alias: {
       "pinrail-sdk/host": path.resolve(__dirname, "..", "..", "sdk", "host", "host.js"),
       "@pinrail/client": path.resolve(__dirname, "..", "..", "packages", "client", "src", "index.ts"),
+      "@pinrail/terminal": path.resolve(__dirname, "..", "..", "packages", "terminal", "src"),
     },
+    dedupe: SHARED,
   },
   test: {
     // and the checks of what the app ships, beside its build scripts
     // and Pinrail's plugins for agents, which run in Node too
     include: [
       "ui/src/**/*.test.ts",
+      "../../packages/*/src/**/*.test.ts",
       "scripts/**/*.test.mjs",
       "ui/bench/**/*.test.mjs",
       "../runtime/src/agents/*.test.mjs",
     ],
     // those run in a browser, with vitest.browser.config.ts
-    exclude: ["ui/src/**/*.browser.test.ts"],
+    exclude: ["ui/src/**/*.browser.test.ts", "../../packages/*/src/**/*.browser.test.ts"],
     environment: "node",
   },
 });

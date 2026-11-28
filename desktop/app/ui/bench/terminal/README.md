@@ -2,7 +2,7 @@
 
 This benchmark measures the window's terminal renderers against the window
 budgets that `budgets.mjs` sets. It loads each renderer from the app's registry
-(`ui/src/components/terminal/renderers/`), so it measures the code the app
+(`packages/terminal/src/renderers/`), so it measures the code the app
 ships, through the `TerminalView` interface the app uses.
 
 ## Running it
@@ -95,7 +95,7 @@ The input, selection and accessibility checks, and the hand checks, are in
 `checks.md`.
 
 A renderer tells the probes when it draws through the `BenchHooks` of
-`ui/src/components/terminal/view.ts`. Both renderers implement them.
+`packages/terminal/src/view.ts`. Both renderers implement them.
 
 ## Cases
 

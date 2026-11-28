@@ -25,7 +25,7 @@ import type {
   TerminalView,
   Unsubscribe,
   ViewOptions,
-} from "../../../src/components/terminal/view";
+} from "@pinrail/terminal/view";
 
 const ANSI = [
   "black",

@@ -4,7 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import type { ServerSettings } from "../../api/types";
 import { core } from "../../testing/core";
 import { cleanup, render } from "../../testing/render";
-import { loadRenderer } from "../terminal/view";
+import { loadRenderer } from "@pinrail/terminal/view";
 import { SettingsDialog } from "./SettingsDialog";
 
 vi.mock("../../api/client", async (real) => (await import("../../testing/core")).fakeClient(await real()));

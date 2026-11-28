@@ -12,7 +12,7 @@ import bold from "@fontsource/jetbrains-mono/files/jetbrains-mono-latin-700-norm
 import boldItalic from "@fontsource/jetbrains-mono/files/jetbrains-mono-latin-700-italic.woff2?url";
 import italic from "@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-italic.woff2?url";
 import regular from "@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2?url";
-import claudeCode from "../../../../../bench/terminal/corpus/recordings/claude-code.cast?raw";
+import claudeCode from "../../../../../desktop/app/ui/bench/terminal/corpus/recordings/claude-code.cast?raw";
 import { GhosttyCore } from "./core";
 import { CanvasRenderer } from "./renderer";
 import { GhosttyRuntime } from "./runtime";

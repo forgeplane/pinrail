@@ -1,18 +1,51 @@
 // A hosted terminal in the app's window: the app's settings, its tickets
 // and attach address, and its links, around HostedTerminal.
 
+import { HostedTerminal, setTerminalHost } from "@pinrail/terminal";
+import { inTauri } from "../../api/client";
 import { runtime } from "../../api/runtime";
 import { openAgentLink, revealFile } from "../../lib/native";
 import { useSettings } from "../../state/settings";
-import { HostedTerminal } from "./HostedTerminal";
-import { setTerminalHost } from "./host";
 
-export { terminalPool } from "./HostedTerminal";
+export { terminalPool } from "@pinrail/terminal";
+
+/** The paths of the files copied to the clipboard, which the shell reads
+ *  and a browser cannot. */
+async function copiedFiles() {
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<string[]>("clipboard_files");
+}
+
+/** WebView2's channel to the app, which only the window on Windows has. */
+interface WebView2 {
+  postMessageWithAdditionalObjects?: (message: string, objects: FileList) => void;
+}
+
+/** The message a drop's files are posted to the app with, as
+ *  src-tauri/src/clipboard_windows.rs reads it. */
+const DROP = "pinrail:dropped-files";
+let drops = 0;
+
+/** The paths of the files of the last drag, `dropped`. On Windows the page
+ *  hands the app the dropped files, whose paths it reads; on macOS it
+ *  reads the drag's own pasteboard. */
+async function draggedFiles(dropped?: FileList) {
+  const webview = (globalThis as { chrome?: { webview?: WebView2 } }).chrome?.webview;
+  // each drop has a number of its own, which its paths come back with
+  const id = ++drops;
+  if (webview?.postMessageWithAdditionalObjects) {
+    if (!dropped?.length) return [];
+    webview.postMessageWithAdditionalObjects(`${DROP}:${id}`, dropped);
+  }
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<string[]>("dragged_files", { id });
+}
 
 setTerminalHost({
   ticket: runtime.ticket,
   attachUrl: runtime.attachUrl,
   openLink: (uri) => openTerminalLink(uri),
+  files: inTauri() ? { copied: copiedFiles, dragged: draggedFiles } : undefined,
 });
 
 const HINTS = [{ keys: ["Ctrl", "`"], label: "Summary" }];
