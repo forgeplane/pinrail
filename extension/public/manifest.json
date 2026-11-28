@@ -19,12 +19,10 @@
   "permissions": [
     "activeTab",
     "alarms",
+    "debugger",
     "scripting",
     "sidePanel",
     "storage"
-  ],
-  "optional_permissions": [
-    "debugger"
   ],
   "commands": {
     "pick": {

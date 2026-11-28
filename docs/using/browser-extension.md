@@ -72,7 +72,7 @@ Share the tab you are developing with a session, and its agent reads the tab's c
 2. Click **Share this tab**. The panel names the session and what its agent can read.
 3. Click **Share and reload**. The page reloads, because the browser reports only the requests made after sharing starts.
 
-The first time you share a tab, Chrome asks you to let the extension use its debugger. While a tab is shared, Chrome shows a bar that says the extension is debugging it.
+Sharing reads the tab through Chrome's debugger, which you allow when you install the extension. While a tab is shared, Chrome shows a bar that says the extension is debugging it.
 
 The side panel lists each command the agent runs on the tab, and offers to send the agent a message that says the tab is shared. The session's header in the Pinrail app shows each shared tab with **Stop sharing**.
 

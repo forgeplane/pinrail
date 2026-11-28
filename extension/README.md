@@ -48,9 +48,9 @@ open pages and run JavaScript in this tab** on the shared tab.
 - **Share and reload** reloads the page, because the browser reports only
   the requests made after sharing starts. Console messages logged before
   sharing are captured, with their objects shown by type only.
-- The first time you share a tab, the browser asks you to allow the
-  extension to use its debugger. While a tab is shared, the browser shows
-  a bar that says the extension is debugging it.
+- Sharing reads the tab through the browser's debugger, which the
+  extension is granted when it is installed. While a tab is shared, the
+  browser shows a bar that says the extension is debugging it.
 - The values of the `Cookie`, `Set-Cookie`, `Authorization` and
   `Proxy-Authorization` headers are replaced with `[redacted]` before they
   leave the browser. Clear **Hide cookie and authorization headers** on a
