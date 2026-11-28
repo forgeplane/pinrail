@@ -94,6 +94,10 @@ const PERSON_ONLY: [(&str, &str); 43] = [
     ("DELETE", "/api/v1/browser/extensions/{id}"),
 ];
 
+/// The writes only a paired browser extension makes, with its browser
+/// token: the person's token does not do for them.
+const EXTENSION_ONLY: [(&str, &str); 1] = [("POST", "/api/v1/browser/link/tickets")];
+
 /// Every write route the API declares, as its method and path, read from
 /// the router's source, so that a route added later is checked too.
 fn write_routes() -> Vec<(String, String)> {
@@ -176,6 +180,7 @@ async fn every_write_needs_the_person_token_to_act_as_the_person() {
     }
     for (method, path) in &routes {
         let person_only = PERSON_ONLY.contains(&(method.as_str(), path.as_str()));
+        let extension_only = EXTENSION_ONLY.contains(&(method.as_str(), path.as_str()));
         let at = concrete(path);
         // saying it is the window is never enough
         for headers in [&forged[..], &wrong[..]] {
@@ -187,17 +192,21 @@ async fn every_write_needs_the_person_token_to_act_as_the_person() {
             );
             assert_eq!(body["error"], "person_token", "{method} {path}");
         }
-        let (status, _) = send(&app, method, &at, &window).await;
-        assert_ne!(
-            status,
-            StatusCode::UNAUTHORIZED,
+        let (status, body) = send(&app, method, &at, &window).await;
+        assert_eq!(
+            status == StatusCode::UNAUTHORIZED,
+            extension_only,
             "{method} {path} from the window"
         );
-        // a program that acts as itself is refused only what the person does
+        if extension_only {
+            assert_eq!(body["error"], "browser_token", "{method} {path}");
+        }
+        // a program that acts as itself is refused only what the person
+        // does, and what a paired extension does
         let (status, _) = send(&app, method, &at, &[("x-pinrail-client", "cli")]).await;
         assert_eq!(
             status == StatusCode::UNAUTHORIZED,
-            person_only,
+            person_only || extension_only,
             "{method} {path} from a program"
         );
     }

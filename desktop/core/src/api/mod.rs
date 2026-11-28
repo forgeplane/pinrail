@@ -3,6 +3,7 @@
 
 mod attachments;
 mod browser;
+mod browser_link;
 mod error;
 mod files;
 mod guard;
@@ -93,6 +94,7 @@ fn router_with(state: ApiState) -> Router {
         .merge(notifications::routes())
         .merge(attachments::routes())
         .merge(browser::routes())
+        .merge(browser_link::routes())
         .merge(session_files::routes())
         .merge(picks::routes())
         .merge(plugins::routes())

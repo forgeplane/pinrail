@@ -213,6 +213,13 @@ where
     }
 }
 
+/// Opening the browser link and sharing tabs.
+pub(crate) struct BrowserLink;
+
+impl Grant for BrowserLink {
+    const SCOPE: Scope = Scope::BrowserLink;
+}
+
 impl Grant for SessionsRead {
     const SCOPE: Scope = Scope::SessionsRead;
 }
@@ -271,6 +278,40 @@ where
                 format!("this browser extension was not granted {scope}"),
             )),
             None => Err(unauthorized()),
+        }
+    }
+}
+
+/// A handler's proof that a paired browser extension made the request, with
+/// a token that the person granted the scope `G`: the extension, for what
+/// only an extension does. The use of its token is recorded.
+pub(crate) struct Paired<G>(pub BrowserExtension, pub PhantomData<fn() -> G>);
+
+impl<S, G> FromRequestParts<S> for Paired<G>
+where
+    Arc<Pinrail>: FromRef<S>,
+    S: Send + Sync,
+    G: Grant,
+{
+    type Rejection = Response;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Response> {
+        let app = Arc::<Pinrail>::from_ref(state);
+        let scope = G::SCOPE.name();
+        match browser_extension(&app, &parts.headers) {
+            Some(extension) if extension.scopes.iter().any(|s| s == scope) => {
+                Ok(Paired(extension, PhantomData))
+            }
+            Some(_) => Err(refuse(
+                StatusCode::FORBIDDEN,
+                "scope",
+                format!("this browser extension was not granted {scope}"),
+            )),
+            None => Err(refuse(
+                StatusCode::UNAUTHORIZED,
+                "browser_token",
+                "this browser extension is not paired with Pinrail".into(),
+            )),
         }
     }
 }

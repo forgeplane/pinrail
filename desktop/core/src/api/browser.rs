@@ -195,12 +195,14 @@ async fn extensions(
     Ok(Json(json!({ "extensions": state.browser().extensions()? })))
 }
 
-/// Removes a paired extension, which revokes its token. Answers 204.
+/// Removes a paired extension, which revokes its token, closes its link
+/// and ends the sharing of its tabs. Answers 204.
 async fn remove(
     _person: Person,
     State(state): State<Arc<Pinrail>>,
     Path(id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
     state.browser().remove(&id, Utc::now())?;
+    state.browser_link().forget_extension(&id);
     Ok(StatusCode::NO_CONTENT)
 }

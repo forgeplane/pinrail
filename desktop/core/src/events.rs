@@ -79,6 +79,9 @@ pub const NOTIFICATION_CHANGED: &str = "notification_changed";
 pub const BROWSER_PAIRING: &str = "browser_pairing";
 /// A browser extension was paired or removed.
 pub const BROWSER_EXTENSIONS_CHANGED: &str = "browser_extensions_changed";
+/// The tabs a browser extension shares with a session changed, or its link
+/// opened or closed.
+pub const BROWSER_TABS_CHANGED: &str = "browser_tabs_changed";
 /// Reviews past the history's keep-days were deleted.
 pub const HISTORY_SWEPT: &str = "history_swept";
 
@@ -101,7 +104,8 @@ pub struct Notice {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keys: Option<Vec<String>>,
     /// The session, for the `session_*` notices: with its new status, the
-    /// message sent or deleted, or the messages delivered.
+    /// message sent or deleted, or the messages delivered. For
+    /// `browser_tabs_changed`, the session whose shared tabs changed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session: Option<Value>,
     /// The item, for `item_changed` and `item_deleted`: its key, and the
@@ -161,6 +165,7 @@ impl Notice {
                 SESSION_PRESENCE,
                 SESSION_TURN,
                 SESSION_SEEN,
+                BROWSER_TABS_CHANGED,
             ]),
             item: about(&[ITEM_CHANGED, ITEM_DELETED, PREFIX_CHANGED]),
             run: about(&[RUN_STARTED, RUN_BOUND, RUN_ENDED]),

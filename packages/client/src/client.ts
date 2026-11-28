@@ -586,6 +586,7 @@ export function subscribe(handlers: {
       "notification_changed",
       "browser_pairing",
       "browser_extensions_changed",
+      "browser_tabs_changed",
       // the stored notices no longer reach back to the last one seen
       "resync",
     ]) {
