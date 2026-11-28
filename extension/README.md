@@ -58,3 +58,17 @@ mise run test:extension
 This runs the type check and the unit tests, builds the extension, and loads
 it into Playwright's Chromium against a headless Pinrail server
 (`e2e/extension/`).
+
+## Release it
+
+The extension is released with the app and carries the app's version.
+`scripts/set-version.mjs` sets it in `public/manifest.json` and
+`package.json`; a prerelease's full name goes in the manifest's
+`version_name`, since Chrome takes only numbers as the version. The release
+workflow builds the extension and attaches `pinrail-extension-<version>.zip`
+to the draft release.
+
+To publish a release to the Chrome Web Store, upload that zip in the
+developer dashboard. The first upload gives the store's public key for the
+extension: put it in `public/manifest.json` as `key`, in place of the
+development key, so that unpacked builds keep the store's extension id.

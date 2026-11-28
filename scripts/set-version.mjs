@@ -35,6 +35,9 @@ const released = [
   "desktop/app/src-tauri/tauri.conf.json",
   "desktop/app/package.json",
   "desktop/app/package-lock.json",
+  "extension/public/manifest.json",
+  "extension/package.json",
+  "extension/package-lock.json",
   "CHANGELOG.md",
 ];
 // the official plugins' changelogs, whose unreleased sections this release
@@ -76,6 +79,17 @@ write("cli/Cargo.toml", /^version = "[^"]*"$/m, `version = "${version}"`);
 write("desktop/app/src-tauri/tauri.conf.json", /("version":\s*)"[^"]*"/, `$1"${version}"`);
 // npm writes the package's version and its lock file's two copies of it
 run("npm", ["version", version, "--no-git-tag-version", "--allow-same-version"], path.join(root, "desktop", "app"));
+// the browser extension ships with the app: Chrome takes up to four numbers
+// as its version, so a prerelease's name goes in version_name
+run("npm", ["version", version, "--no-git-tag-version", "--allow-same-version"], path.join(root, "extension"));
+{
+  const file = path.join(root, "extension", "public", "manifest.json");
+  const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+  manifest.version = version.split("-")[0];
+  if (version.includes("-")) manifest.version_name = version;
+  else delete manifest.version_name;
+  fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
+}
 
 for (const file of stamping ? stampChangelogs(root, plugins, version) : []) console.log(`named ${version} in ${file}`);
 // keep What's new notes for the last releases; the release commit removes the rest

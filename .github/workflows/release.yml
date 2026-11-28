@@ -583,11 +583,51 @@ jobs:
             ${{ matrix.bundles }}
             cli-dist/*
 
+  # The browser extension, unpacked, as a zip on the release: until it is in
+  # the Chrome Web Store, a person loads it from there in Developer mode.
+  # It bundles libghostty-vt's WebAssembly, which needs Zig.
+  extension:
+    needs: [draft]
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.draft.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+      - name: Zig version
+        id: zig
+        run: echo "version=$(sed -n 's/^zig = "\(.*\)"$/\1/p' mise.toml)" >> "$GITHUB_OUTPUT"
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ steps.zig.outputs.version }}
+          use-cache: false
+      - name: Build libghostty-vt's WebAssembly
+        run: sh scripts/ghostty-wasm.sh
+      - name: Build the extension
+        working-directory: extension
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - name: Upload the extension
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.draft.outputs.version }}
+        run: |
+          set -eu
+          (cd extension/dist && zip -qr "../../pinrail-extension-$VERSION.zip" .)
+          gh release upload "$GITHUB_REF_NAME" "pinrail-extension-$VERSION.zip" --repo "$GITHUB_REPOSITORY" --clobber
   checksums:
     # always(), as for the build: a test job skipped because main's CI ran
     # would otherwise skip this job too
-    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.draft.result == 'success' && needs.build.result == 'success'
-    needs: [draft, build]
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.draft.result == 'success' && needs.build.result == 'success' && needs.extension.result == 'success'
+    needs: [draft, build, extension]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
