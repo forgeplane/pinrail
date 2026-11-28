@@ -169,6 +169,10 @@ fn browser_may_write(path: &str) -> bool {
             | ["api", "v1", "sessions", _, _, "browser", ..]
             | ["api", "v1", "terminals", _, "tickets"]
             | ["api", "v1", "reviews", _, "decision"]
+            | ["api", "v1", "runs"]
+            | ["api", "v1", "runs", _, "stop"]
+            | ["api", "v1", "sessions", _, _, "resume"]
+            | ["api", "v1", "items"]
     )
 }
 
@@ -185,6 +189,8 @@ pub(crate) struct SessionsMessage;
 pub(crate) struct SessionsFiles;
 /// Watching and typing into the terminals of the agents Pinrail runs.
 pub(crate) struct TerminalsAttach;
+/// Starting, resuming and stopping the agents Pinrail runs.
+pub(crate) struct RunsControl;
 
 /// The browser extension a request comes from, by its token: none for the
 /// app's window and other programs. A route that a browser may use with a
@@ -221,6 +227,10 @@ impl Grant for SessionsFiles {
 
 impl Grant for TerminalsAttach {
     const SCOPE: Scope = Scope::TerminalsAttach;
+}
+
+impl Grant for RunsControl {
+    const SCOPE: Scope = Scope::RunsControl;
 }
 
 /// A handler's proof that the request may do what the scope `G` allows: it
