@@ -135,13 +135,40 @@ pub(crate) async fn extension_origins(
         *request.method(),
         Method::GET | Method::HEAD | Method::OPTIONS
     );
-    if reads || browser_extension(&state.app, request.headers()).is_some() {
+    if reads {
         return next.run(request).await;
+    }
+    if browser_extension(&state.app, request.headers()).is_some() {
+        if browser_may_write(request.uri().path()) {
+            return next.run(request).await;
+        }
+        return refuse(
+            StatusCode::FORBIDDEN,
+            "browser_not_allowed",
+            "a browser extension cannot do this; do it in the Pinrail app".into(),
+        );
     }
     refuse(
         StatusCode::UNAUTHORIZED,
         "browser_token",
         "a paired browser extension must send its browser token to do this".into(),
+    )
+}
+
+/// Whether a paired browser extension may write to `path`: the routes made
+/// for it, each of which checks its scope. Settings, plugins, projects,
+/// review decisions other than answers, and the rest are the person's, in
+/// the app.
+fn browser_may_write(path: &str) -> bool {
+    let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
+    matches!(
+        parts.as_slice(),
+        ["api", "v1", "browser", ..]
+            | ["api", "v1", "sessions", _, _, "messages", ..]
+            | ["api", "v1", "sessions", _, _, "files", _]
+            | ["api", "v1", "sessions", _, _, "browser", ..]
+            | ["api", "v1", "terminals", _, "tickets"]
+            | ["api", "v1", "reviews", _, "decision"]
     )
 }
 
@@ -158,6 +185,27 @@ pub(crate) struct SessionsMessage;
 pub(crate) struct SessionsFiles;
 /// Watching and typing into the terminals of the agents Pinrail runs.
 pub(crate) struct TerminalsAttach;
+
+/// The browser extension a request comes from, by its token: none for the
+/// app's window and other programs. A route that a browser may use with a
+/// scope of its own checks it.
+pub(crate) struct FromBrowser(pub(crate) Option<BrowserExtension>);
+
+impl<S> FromRequestParts<S> for FromBrowser
+where
+    Arc<Pinrail>: FromRef<S>,
+    S: Send + Sync,
+{
+    type Rejection = Response;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Response> {
+        let app = Arc::<Pinrail>::from_ref(state);
+        if has_person_token(&parts.headers, &app.config().person_token) {
+            return Ok(FromBrowser(None));
+        }
+        Ok(FromBrowser(browser_extension(&app, &parts.headers)))
+    }
+}
 
 impl Grant for SessionsRead {
     const SCOPE: Scope = Scope::SessionsRead;
