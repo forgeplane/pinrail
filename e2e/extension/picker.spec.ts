@@ -105,3 +105,27 @@ test("the picker reaches into shadow roots and frames", async ({ context, extens
   await page.keyboard.press("Escape");
   await expect(page.frameLocator(".remote").locator("pinrail-picker")).not.toBeAttached();
 });
+
+test("a picker left in the page after the extension reloads lets the page have its clicks", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  const { page } = await startPicking(context, extensionId, site);
+  const errors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  // the extension reloads, as after an update or a development rebuild,
+  // and the picker it injected stays in the page
+  await worker.evaluate(() => chrome.runtime.reload()).catch(() => {});
+  await page.waitForTimeout(1000);
+
+  // the first click finds the extension gone, and the picker steps aside
+  await page.locator("button.save").click();
+  await expect(page.locator("pinrail-picker")).not.toBeAttached();
+  await page.locator("button.save").click();
+  await expect(page.locator("#clicks")).toHaveText(/Clicks: [12]/);
+  expect(errors.filter((e) => e.includes("Extension context invalidated"))).toEqual([]);
+});

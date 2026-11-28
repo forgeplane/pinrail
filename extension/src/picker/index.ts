@@ -243,6 +243,15 @@ class Picker {
     }
   }
 
+  /** Whether the extension that injected this picker is still there. */
+  connected(): boolean {
+    try {
+      return Boolean(chrome.runtime?.id);
+    } catch {
+      return false;
+    }
+  }
+
   /** Picks the element that DevTools' Elements panel has selected, which
    *  the Elements pane marked in the page, and removes the mark. */
   pickMarked() {
@@ -272,8 +281,14 @@ class Picker {
   }
 
   private send(event: PickerEvent) {
-    // the extension was reloaded or removed, and this script is what is left of it
-    chrome.runtime.sendMessage(event).catch(() => this.stop());
+    // the extension was reloaded or removed, and this script is what is
+    // left of it: Chrome throws at once rather than rejecting, and the
+    // picker steps aside so that the page has its clicks again
+    try {
+      chrome.runtime.sendMessage(event).catch(() => this.stop());
+    } catch {
+      this.stop();
+    }
   }
 
   /** Draws the region being dragged, or the highlight of the current element. */
@@ -311,6 +326,7 @@ class Picker {
 // one picker for each document, however often the script is injected; an
 // injection to pick DevTools' selected element starts no picking
 const scope = globalThis as typeof globalThis & { pinrailPicker?: Picker; pinrailPickerQuiet?: boolean };
-scope.pinrailPicker ??= new Picker();
+// a picker of an earlier load of the extension has lost its connection to it
+if (!scope.pinrailPicker || !scope.pinrailPicker.connected()) scope.pinrailPicker = new Picker();
 if (!scope.pinrailPickerQuiet) scope.pinrailPicker.start();
 scope.pinrailPickerQuiet = false;
