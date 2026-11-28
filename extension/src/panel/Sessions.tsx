@@ -8,10 +8,17 @@ import { activeOrigin, rememberSession, rememberedSession, type SessionRef } fro
 import { groupSessions, needingYou, sessionLine, sessionName } from "./model";
 import { SessionView } from "./SessionView";
 
-export function Sessions({ onLost }: { onLost: (error: unknown) => boolean }) {
+/** The session a tab of the panel was opened on, as `#session=<agent>/<id>`. */
+function sessionInAddress(): SessionRef | null {
+  const named = new URLSearchParams(location.hash.slice(1)).get("session");
+  const [agent, id] = named?.split("/") ?? [];
+  return agent && id ? { agent, id } : null;
+}
+
+export function Sessions({ onLost, canAttach }: { onLost: (error: unknown) => boolean; canAttach: boolean }) {
   const [sessions, setSessions] = useState<Session[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<SessionRef | null>(null);
+  const [open, setOpen] = useState<SessionRef | null>(sessionInAddress);
   /** what the panel says of the session remembered for the site */
   const [remembered, setRemembered] = useState<string | null>(null);
   const [changes, setChanges] = useState(0);
@@ -38,7 +45,7 @@ export function Sessions({ onLost }: { onLost: (error: unknown) => boolean }) {
   useEffect(() => {
     void Promise.all([load(), activeOrigin()]).then(async ([list, site]) => {
       origin.current = site;
-      if (!site || !list) return;
+      if (!site || !list || sessionInAddress()) return;
       const ref = await rememberedSession(site);
       if (!ref) return;
       const session = list.find((s) => s.agent === ref.agent && s.id === ref.id);
@@ -79,7 +86,14 @@ export function Sessions({ onLost }: { onLost: (error: unknown) => boolean }) {
   if (open) {
     const session = sessions?.find((s) => s.agent === open.agent && s.id === open.id);
     return (
-      <SessionView session={open} summary={session} changes={changes} onBack={() => setOpen(null)} onLost={onLost} />
+      <SessionView
+        session={open}
+        summary={session}
+        changes={changes}
+        canAttach={canAttach}
+        onBack={() => setOpen(null)}
+        onLost={onLost}
+      />
     );
   }
 

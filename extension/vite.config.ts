@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 import { devBuild } from "./devBuild";
+import { ghosttyWasm } from "./ghosttyWasm";
 
 /** A path in this folder. */
 const here = (file: string) => fileURLToPath(new URL(file, import.meta.url));
@@ -10,9 +11,16 @@ const here = (file: string) => fileURLToPath(new URL(file, import.meta.url));
 // the browser loads as an unpacked extension. The manifest is copied from
 // public/. Each entry keeps a fixed name, since the manifest names them.
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), devBuild(here("dist"))],
-  // the client the app's window uses, from its sources
-  resolve: { alias: { "@pinrail/client": here("../packages/client/src/index.ts") } },
+  plugins: [react(), devBuild(here("dist")), ghosttyWasm(here("dist"))],
+  // the client and the terminal the app's window uses, from their sources,
+  // with their imports of React resolved here
+  resolve: {
+    alias: {
+      "@pinrail/client": here("../packages/client/src/index.ts"),
+      "@pinrail/terminal": here("../packages/terminal/src"),
+    },
+    dedupe: ["react", "react-dom", "lucide-react"],
+  },
   build: {
     outDir: "dist",
     // a development build rebuilds in place, beside the picker's build

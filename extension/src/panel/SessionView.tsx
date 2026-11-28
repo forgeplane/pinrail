@@ -6,6 +6,7 @@ import { api, errorMessage, type Session } from "@pinrail/client";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { SessionRef } from "../shared/originMemory";
 import { messageState, sessionName, thread, type Entry } from "./model";
+import { SessionTerminal, useLiveRun } from "./SessionTerminal";
 
 type Detail = Awaited<ReturnType<typeof api.session>>;
 
@@ -16,6 +17,7 @@ export function SessionView({
   session,
   summary,
   changes,
+  canAttach,
   onBack,
   onLost,
 }: {
@@ -23,6 +25,8 @@ export function SessionView({
   summary: Session | undefined;
   /** goes up with each change the app announces, which loads the thread again */
   changes: number;
+  /** whether this browser may show the agent's terminal */
+  canAttach: boolean;
   onBack: () => void;
   onLost: (error: unknown) => boolean;
 }) {
@@ -31,6 +35,13 @@ export function SessionView({
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const end = useRef<HTMLDivElement>(null);
+  const run = useLiveRun(session, changes);
+  const terminal = canAttach ? (run?.terminal ?? null) : null;
+  const [view, setView] = useState<"terminal" | "thread">(() =>
+    new URLSearchParams(location.hash.slice(1)).get("view") === "thread" ? "thread" : "terminal",
+  );
+  const showing = terminal ? view : "thread";
+  const inTab = location.hash.includes("session=");
 
   useEffect(() => {
     let gone = false;
@@ -90,8 +101,41 @@ export function SessionView({
           <h2 className="session-name">{shown ? sessionName(shown) : "Session"}</h2>
           <span className="session-line muted">{shown?.status?.text ?? shown?.title ?? ""}</span>
         </div>
+        {terminal ? (
+          <div className="session-tools">
+            <div className="switch" role="tablist" aria-label="View">
+              {(["terminal", "thread"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  role="tab"
+                  aria-selected={showing === v}
+                  className={showing === v ? "is-on" : ""}
+                  onClick={() => setView(v)}
+                >
+                  {v === "terminal" ? "Terminal" : "Thread"}
+                </button>
+              ))}
+            </div>
+            {inTab ? null : (
+              <button
+                type="button"
+                className="button button-quiet"
+                title="Open in a tab, at a tab's width"
+                onClick={() =>
+                  void chrome.tabs.create({
+                    url: chrome.runtime.getURL(`panel.html#session=${session.agent}/${session.id}&view=${showing}`),
+                  })
+                }
+              >
+                Open in tab
+              </button>
+            )}
+          </div>
+        ) : null}
       </div>
-      <div className="thread" aria-label="Thread">
+      {terminal && showing === "terminal" ? <SessionTerminal terminal={terminal} /> : null}
+      <div className="thread" aria-label="Thread" hidden={showing === "terminal"}>
         {detail === null && !error ? <p className="muted">Loading the thread…</p> : null}
         {detail && entries.length === 0 ? <p className="muted">Nothing in this session yet.</p> : null}
         {entries.map((entry, i) => (
