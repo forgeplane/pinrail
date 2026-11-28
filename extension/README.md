@@ -36,6 +36,38 @@ pages served from this computer (`localhost` and `127.0.0.1`). On any other
 page, start picking with the shortcut. You can change the shortcut at
 `chrome://extensions/shortcuts`.
 
+## Share a tab with a session
+
+Open a session in the side panel and press **Share this tab** on the page
+you are developing. The panel names the session and what its agent can
+read: the tab's console messages, network requests, elements, styles and
+screenshots. The agent reads them with `pinrail browser`, and cannot click
+or type in the page.
+
+- **Share and reload** reloads the page, because the browser reports only
+  the requests made after sharing starts. Console messages logged before
+  sharing are captured, with their objects shown by type only.
+- The first time you share a tab, the browser asks you to allow the
+  extension to use its debugger. While a tab is shared, the browser shows
+  a bar that says the extension is debugging it.
+- The values of the `Cookie`, `Set-Cookie`, `Authorization` and
+  `Proxy-Authorization` headers are replaced with `[redacted]` before they
+  leave the browser. Clear **Hide cookie and authorization headers** on a
+  shared tab to send them. Request and response bodies are not changed.
+- What the agent reads can be sent to the provider of its model.
+- The panel lists each command the agent runs on the tab, and offers to
+  send the agent a message that says the tab is shared.
+
+Sharing ends when you press **Stop sharing** in the panel or in the
+session's header in the Pinrail app, close the tab, or dismiss the
+browser's debugging bar. When a shared tab moves to another site, sharing
+pauses until you share that site. On a site you shared before, the panel
+offers **Share again** with the same session.
+
+Pinrail keeps the last 2,000 console messages and 1,000 requests of each
+shared tab in memory, and at most four tabs for each session. It discards
+them when sharing ends and when the app quits.
+
 ## Work on it
 
 ```sh
