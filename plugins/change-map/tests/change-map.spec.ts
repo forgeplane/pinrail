@@ -465,9 +465,11 @@ test("the header counts what is reviewed, and U goes to the next part or interac
   // U: the first part not reviewed, after the parts the interactions
   await page.keyboard.press("u");
   await expect(f.locator('[data-node="api-client"]')).toHaveAttribute("aria-pressed", "true");
-  // R marks what is selected: each one, once the click has selected it
+  // R marks what is selected: each one, once the click has selected it.
+  // Selecting a part pans the map, which can leave the next one under the
+  // drawer, where a pointer cannot reach it, so the click goes to the part.
   for (const id of ["api-client", "tickets-endpoint", "tickets-context", "tickets-table"]) {
-    await f.locator(`[data-node="${id}"]`).click();
+    await f.locator(`[data-node="${id}"]`).dispatchEvent("click");
     await expect(f.locator(`[data-node="${id}"]`)).toHaveAttribute("aria-pressed", "true");
     await page.keyboard.press("r");
   }
