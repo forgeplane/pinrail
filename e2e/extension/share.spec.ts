@@ -110,6 +110,7 @@ test("an agent reads the console and the network of a tab shared with its sessio
   expect(markdown).toMatch(/Next: pinrail browser network --since n_\d+/);
 
   // the panel lists what the agent ran, the latest first
+  await panel.getByText(/^Options and activity/).click();
   const activity = panel.getByRole("list", { name: "What the agent did" });
   await expect(activity.getByRole("listitem")).toContainText([
     "network --failed",
@@ -264,7 +265,8 @@ test("the panel offers to tell the agent about the tab, and to share a site agai
   expect(pinrail(["status", "Reading the page"], { env }).stdout).toContain("pinrail browser --help");
 
   await panel.getByRole("button", { name: "Stop sharing" }).click();
-  await expect(panel.getByLabel("Share this tab")).toContainText(`You shared ${host} with this session before.`);
+  await expect(panel.getByLabel("Share this tab")).toContainText(`Shared ${host} before`);
+  await expect(panel.getByTitle(`You shared ${host} with this session before.`)).toBeVisible();
   if (shots) await panel.screenshot({ path: `${shots}/share-again.png` });
   await panel.getByRole("button", { name: "Share again" }).click();
   await expect(panel.getByLabel("Shared tab")).toContainText(`Sharing ${host} with this session`);
@@ -321,6 +323,7 @@ test("the agent opens pages and runs JavaScript in a tab only once the person al
   expect(refused.code).toBe(2);
   expect(refused.stderr).toContain("actions");
 
+  await panel.getByText(/^Options and activity/).click();
   const allow = panel.getByRole("checkbox", { name: "Let the agent open pages and run JavaScript in this tab" });
   // the box shows what the worker keeps, a moment after the click
   await allow.click();

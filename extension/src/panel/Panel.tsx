@@ -7,7 +7,8 @@ import { useCallback, useEffect, useState } from "react";
 import { probe } from "../shared/app";
 import { connectClient, saveToken, savedConnection, type Connection } from "../shared/connection";
 import { Connect } from "./Connect";
-import { PickBar } from "./PickBar";
+import { PickBar, PickButton, usePicking } from "./PickBar";
+import { RefreshCw, Unplug } from "lucide-react";
 import { Sessions } from "./Sessions";
 
 type State =
@@ -18,6 +19,7 @@ type State =
 
 export function Panel() {
   const [state, setState] = useState<State>({ kind: "checking" });
+  const picking = usePicking();
 
   const check = useCallback(async () => {
     const connection = await savedConnection();
@@ -54,32 +56,40 @@ export function Panel() {
 
   const paired = useCallback((token: string) => void saveToken(token).then(check), [check]);
 
+  const status =
+    state.kind === "checking"
+      ? { label: "Connecting…", full: "Looking for the Pinrail app…" }
+      : state.kind === "offline"
+        ? { label: "Offline", full: state.error }
+        : state.kind === "unpaired"
+          ? { label: "Not connected", full: "This browser is not connected to Pinrail." }
+          : { label: "Connected", full: `Connected to Pinrail ${state.version} on port ${state.connection.port}.` };
+
   return (
     <div className="panel">
       <header className="panel-head">
         <span className="panel-title">Pinrail</span>
-        <span className="panel-status" id="status" data-state={state.kind}>
-          {state.kind === "checking"
-            ? "Looking for the Pinrail app…"
-            : state.kind === "offline"
-              ? state.error
-              : state.kind === "unpaired"
-                ? "Not connected"
-                : `Connected to Pinrail ${state.version} on port ${state.connection.port}.`}
+        <span className="panel-status" id="status" data-state={state.kind} title={status.full}>
+          <span className="status-dot" aria-hidden />
+          {status.label}
         </span>
+        {state.kind !== "offline" ? <PickButton onClick={picking.start} /> : null}
       </header>
-      <PickBar />
+      <PickBar error={picking.error} />
       {state.kind === "offline" ? (
-        <div className="panel-empty">
-          <p>Open the Pinrail app on this computer, then try again.</p>
-          <p className="muted">
-            If Pinrail uses another port than {state.port}, set it in the{" "}
+        <div className="empty-state">
+          <Unplug size={28} />
+          <h2>Pinrail is not running</h2>
+          <p>{state.error} Open the Pinrail app on this computer, then try again.</p>
+          <p>
+            If Pinrail uses another port, set it in the{" "}
             <a href="options.html" target="_blank" rel="noreferrer">
               extension's options
             </a>
             .
           </p>
           <button type="button" className="button" onClick={() => void check()}>
+            <RefreshCw size={13} />
             Try again
           </button>
         </div>

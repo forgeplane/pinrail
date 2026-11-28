@@ -28,7 +28,7 @@
 
 .terminal-surface {
   position: absolute;
-  inset: 6px 0 0 8px;
+  inset: 6px 0 0 12px;
 }
 
 .terminal-bar {
@@ -37,8 +37,8 @@
   gap: 12px;
   padding: 4px 12px;
   border-top: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 11px;
+  color: var(--faint);
+  font-size: var(--text-xs);
 }
 
 .terminal-size {

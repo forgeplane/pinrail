@@ -15,11 +15,15 @@ declare global {
 
 const STYLES = `
   .outline, .badge { position: fixed; box-sizing: border-box; pointer-events: none; }
-  .outline { border: 2px dashed rgba(91, 95, 199, 0.75); border-radius: 3px; }
+  .outline {
+    border: 2px dashed #5965cb; border-radius: 3px;
+    box-shadow: 0 0 0 1px #ffffff, inset 0 0 0 1px #ffffff;
+  }
   .badge {
     width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%;
-    background: #5b5fc7; color: #ffffff; display: grid; place-items: center;
-    font: 600 11px/1 system-ui, sans-serif; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    background: #5965cb; color: #ffffff; display: grid; place-items: center;
+    font: 600 11px/1 system-ui, sans-serif;
+    box-shadow: 0 0 0 1.5px #ffffff, 0 1px 4px rgba(0, 0, 0, 0.35);
     opacity: 0.85;
   }
 `;

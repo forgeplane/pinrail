@@ -4,6 +4,7 @@
 // pick sends the agent a message about it.
 
 import { api, serverUrl, type SentPick } from "@pinrail/client";
+import { ChevronDown, ChevronRight, RefreshCw, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { send } from "../shared/messages";
 import type { SessionRef } from "../shared/originMemory";
@@ -22,7 +23,7 @@ const stamp = () => new Date().toISOString().replace(/\D/g, "").slice(0, 14);
 export function SentPicks({ session, changes }: { session: SessionRef; changes: number }) {
   const [picks, setPicks] = useState<SentPick[]>([]);
   const [base, setBase] = useState("");
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const [checking, setChecking] = useState(false);
   const [note, setNote] = useState<{ text: string; permission?: boolean } | null>(null);
   const [loaded, setLoaded] = useState(0);
@@ -45,6 +46,7 @@ export function SentPicks({ session, changes }: { session: SessionRef; changes: 
 
   const checkAgain = async () => {
     setChecking(true);
+    setOpen(true);
     setNote(null);
     try {
       const located = await send({ type: "locate-markers" });
@@ -98,19 +100,22 @@ export function SentPicks({ session, changes }: { session: SessionRef; changes: 
   return (
     <section className="sent-picks" aria-label="Sent picks">
       <div className="sent-picks-head">
-        <button type="button" className="button button-quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? "▾" : "▸"} Sent picks ({picks.length})
+        <button type="button" className="sent-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          Sent picks ({picks.length})
         </button>
         <button type="button" className="button" disabled={checking} onClick={() => void checkAgain()}>
+          <RefreshCw size={13} />
           {checking ? "Checking…" : "Check again"}
         </button>
         <button type="button" className="button button-quiet" title="Remove the markers from the page" onClick={clear}>
-          Clear
+          Clear markers
         </button>
       </div>
       {note ? (
-        <p className="notice" role="status">
-          {note.text}{" "}
+        <p className={note.permission ? "notice notice-warning" : "notice"} role="status">
+          <TriangleAlert size={14} />
+          <span>{note.text}</span>
           {note.permission ? (
             <button type="button" className="button" onClick={() => void allowCapture().then(() => setNote(null))}>
               Allow screenshots
@@ -167,14 +172,14 @@ function SentPickRow({ pick, session, base }: { pick: SentPick; session: Session
         <div className="shots">
           {before ? (
             <figure>
-              <img src={before} alt={`Pick ${pick.number} as sent`} />
               <figcaption>Sent</figcaption>
+              <img src={before} alt={`Pick ${pick.number} as sent`} />
             </figure>
           ) : null}
           {after ? (
             <figure>
-              <img src={after} alt={`Pick ${pick.number} now`} />
               <figcaption>Now</figcaption>
+              <img src={after} alt={`Pick ${pick.number} now`} />
             </figure>
           ) : null}
         </div>

@@ -3,6 +3,7 @@
 // to tell the agent, and the list of what the agent did with the tab.
 
 import { api, errorMessage } from "@pinrail/client";
+import { Globe } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { originOf, type SessionRef } from "../shared/originMemory";
 import {
@@ -155,7 +156,7 @@ export function ShareTab({ session, name }: { session: SessionRef; name: string 
           </span>
           <button
             type="button"
-            className="button"
+            className="button button-quiet"
             disabled={busy}
             onClick={() => void ask({ type: "stop-sharing", tabId: tab.id })}
           >
@@ -201,23 +202,28 @@ export function ShareTab({ session, name }: { session: SessionRef; name: string 
             </div>
           </div>
         ) : null}
-        <label className="share-option">
-          <input
-            type="checkbox"
-            checked={share.redact}
-            onChange={(event) => void ask({ type: "set-redact", tabId: tab.id, redact: event.target.checked })}
-          />
-          Hide cookie and authorization headers
-        </label>
-        <label className="share-option">
-          <input
-            type="checkbox"
-            checked={share.actions === true}
-            onChange={(event) => void ask({ type: "set-actions", tabId: tab.id, actions: event.target.checked })}
-          />
-          Let the agent open pages and run JavaScript in this tab
-        </label>
-        <ActivityList entries={activities?.[tab.id] ?? []} />
+        <details className="share-more">
+          <summary>
+            Options and activity{(activities?.[tab.id]?.length ?? 0) ? ` (${activities?.[tab.id]?.length})` : ""}
+          </summary>
+          <label className="share-option">
+            <input
+              type="checkbox"
+              checked={share.redact}
+              onChange={(event) => void ask({ type: "set-redact", tabId: tab.id, redact: event.target.checked })}
+            />
+            Hide cookie and authorization headers
+          </label>
+          <label className="share-option">
+            <input
+              type="checkbox"
+              checked={share.actions === true}
+              onChange={(event) => void ask({ type: "set-actions", tabId: tab.id, actions: event.target.checked })}
+            />
+            Let the agent open pages and run JavaScript in this tab
+          </label>
+          <ActivityList entries={activities?.[tab.id] ?? []} />
+        </details>
       </section>
     );
   }
@@ -259,7 +265,7 @@ export function ShareTab({ session, name }: { session: SessionRef; name: string 
   if (!canShare)
     return (
       <section className="share" aria-label="Share this tab">
-        <p className="share-what muted">
+        <p className="share-what">
           Sharing a tab with the agent needs Chrome or another Chromium browser. Picks work here.
         </p>
       </section>
@@ -267,14 +273,16 @@ export function ShareTab({ session, name }: { session: SessionRef; name: string 
   return (
     <section className="share" aria-label="Share this tab">
       <div className="share-row">
-        <span className="share-what muted">
-          {before ? (
-            <>
-              You shared {site(origin)} with {again ? "this session" : before.name} before.
-            </>
-          ) : (
-            <>The agent can read {site(origin)} when you share this tab.</>
-          )}
+        <Globe size={14} className="share-icon" aria-hidden />
+        <span
+          className="share-what"
+          title={
+            before
+              ? `You shared ${site(origin)} with ${again ? "this session" : before.name} before.`
+              : `The agent can read ${site(origin)} when you share this tab.`
+          }
+        >
+          {before ? <>Shared {site(origin)} before</> : site(origin)}
         </span>
         {before ? (
           <button

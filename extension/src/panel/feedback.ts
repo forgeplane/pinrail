@@ -99,15 +99,24 @@ export async function annotated(dataUrl: string, batch: Batched[]): Promise<Blob
     const scale = shot.width / pick.viewport.width;
     const r = inShot(pick, scale);
     if (!r) continue;
+    // a white halo under the outline keeps it seen on any colour
+    g.setLineDash([]);
+    g.lineWidth = 4 * scale;
+    g.strokeStyle = "#ffffff";
+    g.strokeRect(r.x, r.y, r.width, r.height);
     g.lineWidth = 2 * scale;
-    g.strokeStyle = "#5b5fc7";
+    g.strokeStyle = "#5965cb";
     g.setLineDash(pick.kind === "region" ? [6 * scale, 4 * scale] : []);
     g.strokeRect(r.x, r.y, r.width, r.height);
     const radius = 11 * scale;
     const cx = Math.max(radius, r.x);
     const cy = Math.max(radius, r.y);
     g.setLineDash([]);
-    g.fillStyle = "#5b5fc7";
+    g.fillStyle = "#ffffff";
+    g.beginPath();
+    g.arc(cx, cy, radius + 1.5 * scale, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "#5965cb";
     g.beginPath();
     g.arc(cx, cy, radius, 0, Math.PI * 2);
     g.fill();

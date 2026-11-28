@@ -3,6 +3,7 @@
 // active tab's site opens by itself. Both follow the app's events.
 
 import { api, subscribe, type Session } from "@pinrail/client";
+import { Info, MessagesSquare, Plus, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { activeOrigin, rememberSession, rememberedSession, type SessionRef } from "../shared/originMemory";
 import { groupSessions, needingYou, sessionLine, sessionName } from "./model";
@@ -116,8 +117,9 @@ export function Sessions({
 
   if (error)
     return (
-      <p className="panel-empty error" role="alert">
-        {error}
+      <p className="notice notice-danger" role="alert">
+        <TriangleAlert size={14} />
+        <span>{error}</span>
       </p>
     );
   if (creating)
@@ -131,19 +133,37 @@ export function Sessions({
         }}
       />
     );
-  if (!sessions) return <p className="panel-empty muted">Loading the sessions…</p>;
+  if (!sessions) return <p className="empty-state">Loading the sessions…</p>;
   const groups = groupSessions(sessions.filter((s) => !s.archived_at));
   return (
     <div className="sessions">
-      {canRun ? (
-        <div className="sessions-head">
-          <button type="button" className="button" onClick={() => setCreating(true)}>
-            New session
+      <div className="sessions-head">
+        <h2>Sessions</h2>
+        {canRun ? (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="New session"
+            title="Start an agent"
+            onClick={() => setCreating(true)}
+          >
+            <Plus size={16} />
           </button>
+        ) : null}
+      </div>
+      {remembered ? (
+        <p className="notice">
+          <Info size={14} />
+          <span>{remembered}</span>
+        </p>
+      ) : null}
+      {groups.length === 0 ? (
+        <div className="empty-state">
+          <MessagesSquare size={28} />
+          <h2>No sessions yet</h2>
+          <p>Sessions appear here when an agent reports to Pinrail.</p>
         </div>
       ) : null}
-      {remembered ? <p className="notice">{remembered}</p> : null}
-      {groups.length === 0 ? <p className="panel-empty muted">No sessions yet.</p> : null}
       {groups.map((group) => (
         <section key={group.key} className="session-group" aria-label={group.label}>
           <h2>{group.label}</h2>

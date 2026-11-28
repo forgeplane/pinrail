@@ -31,7 +31,8 @@ test("the side panel says when the app does not answer", async ({ context, exten
   await worker.evaluate(() => chrome.storage.local.set({ port: 9 }));
   const panel = await context.newPage();
   await panel.goto(`chrome-extension://${extensionId}/panel.html`);
-  await expect(panel.locator("#status")).toHaveText("Pinrail is not running on port 9.");
+  await expect(panel.locator("#status")).toHaveText("Offline");
+  await expect(panel.getByText("Pinrail is not running on port 9.", { exact: false })).toBeVisible();
 });
 
 // The core's CORS allows only the app's window and paired extensions. A
