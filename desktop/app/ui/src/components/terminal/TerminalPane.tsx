@@ -1,7 +1,7 @@
 // A hosted terminal in the app's window: the app's settings, its tickets
 // and attach address, and its links, around HostedTerminal.
 
-import { HostedTerminal, setTerminalHost } from "@pinrail/terminal";
+import { HostedTerminal, RENDERERS, setTerminalHost } from "@pinrail/terminal";
 import { inTauri } from "../../api/client";
 import { runtime } from "../../api/runtime";
 import { openAgentLink, revealFile } from "../../lib/native";
@@ -42,6 +42,7 @@ async function draggedFiles(dropped?: FileList) {
 }
 
 setTerminalHost({
+  renderers: RENDERERS,
   ticket: runtime.ticket,
   attachUrl: runtime.attachUrl,
   openLink: (uri) => openTerminalLink(uri),

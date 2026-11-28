@@ -14,6 +14,10 @@ export type TerminalSettings = {
 };
 
 export type TerminalHost = {
+  /** The renderers the page may use, by id: RENDERERS for every renderer
+   *  the package has, or fewer, which keeps the others out of the page's
+   *  bundle. */
+  renderers: Registry;
   /** A ticket that opens one attach to `terminal`. */
   ticket(terminal: string): Promise<string>;
   /** The WebSocket address of a terminal's attach, without its query. */
@@ -25,6 +29,8 @@ export type TerminalHost = {
    *  can. Without them, a paste or a drop gives what the browser gives. */
   files?: { copied(): Promise<string[]>; dragged(dropped?: FileList): Promise<string[]> };
 };
+
+import type { Registry } from "./view";
 
 let current: TerminalHost | undefined;
 
