@@ -2,10 +2,18 @@
 // worker, and the picker in a tab.
 
 import type { Probe } from "./app";
+import type { Located, Marker } from "./markers";
 import type { Pick } from "./pick";
 
 /** What the extension's pages ask of the service worker. */
-export type Request = { type: "probe" } | { type: "start-picking" } | { type: "stop-picking" } | { type: "capture" };
+export type Request =
+  | { type: "probe" }
+  | { type: "start-picking" }
+  | { type: "stop-picking" }
+  | { type: "capture"; withoutMarkers?: boolean }
+  | { type: "show-markers"; url: string; markers: Marker[] }
+  | { type: "clear-markers"; url: string }
+  | { type: "locate-markers" };
 
 /** A screenshot of the visible tab, as a PNG data URL, or why there is none. */
 export type Captured =
@@ -20,7 +28,9 @@ export type Response<R extends Request> = R extends { type: "probe" }
     ? Started
     : R extends { type: "capture" }
       ? Captured
-      : void;
+      : R extends { type: "locate-markers" }
+        ? Located | null
+        : void;
 
 /** What the picker tells the service worker. */
 export type PickerEvent = { type: "picked"; pick: Pick } | { type: "picking-ended" };

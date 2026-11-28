@@ -953,3 +953,24 @@ export type SidebarSessionChoices = {
   /** list the archived sessions too */
   archived: boolean;
 };
+
+/** A pick sent from the browser extension, as the core keeps it: the
+ *  extension's pick, with what the core and the panel added. */
+export type SentPick = {
+  id: string;
+  batch: number;
+  number: number;
+  at: string;
+  kind: "element" | "region";
+  selector?: string;
+  comment?: string;
+  /** the element's part of the screenshot sent, a session file's path */
+  screenshot?: string | null;
+  /** the page's screenshot with the markers */
+  page_screenshot?: string | null;
+  page?: { url: string; title: string };
+  rect?: { x: number; y: number; width: number; height: number };
+  /** the last check: the element's part of a new screenshot, or that its selector matches nothing */
+  checked?: { at: string; screenshot: string | null; lost: boolean };
+  [field: string]: unknown;
+};

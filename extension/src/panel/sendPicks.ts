@@ -46,6 +46,20 @@ export async function sendWithPicks(session: SessionRef, text: string, batch: Ba
     })),
   );
   const message = await api.sendMessage(agent, id, feedbackMessage(text, batch, screenshot), crypto.randomUUID());
+  // the markers stay on the page, for the person to check the picks again
+  const url = batch[0]?.pick.page.url;
+  if (url)
+    await send({
+      type: "show-markers",
+      url,
+      markers: batch
+        .filter(({ pick }) => !pick.frame)
+        .map(({ number, pick }) => ({
+          number,
+          selector: pick.kind === "element" ? pick.selector : null,
+          rect: pick.rect,
+        })),
+    });
   const shot: Shot = captured.ok ? "taken" : captured.needsPermission ? "needs-permission" : "failed";
   return { message, shot };
 }

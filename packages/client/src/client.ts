@@ -6,6 +6,7 @@
 
 import type {
   Attached,
+  SentPick,
   BrowserExtension,
   CatalogEntry,
   Info,
@@ -355,6 +356,12 @@ export const api = {
       "POST",
       `/api/v1/sessions/${seg(agent)}/${seg(id)}/browser/picks`,
       { picks },
+    ),
+  /** the last batch of picks sent to the session, or with `all` every pick it keeps */
+  picks: (agent: string, id: string, all = false) =>
+    request<{ picks: SentPick[]; dropped: number }>(
+      "GET",
+      `/api/v1/sessions/${seg(agent)}/${seg(id)}/browser/picks${all ? "?all=true" : ""}`,
     ),
   /** merges fields into a pick, as after the person checked it again */
   updatePick: (agent: string, id: string, pick: string, fields: object) =>

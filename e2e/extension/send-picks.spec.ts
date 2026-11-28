@@ -56,4 +56,36 @@ test("picked elements go to the agent with a message, and in full for the CLI", 
   const recorded = await (await fetch(`${url}/api/v1/sessions/claude-code/${agentSession}/browser/picks`)).json();
   expect(recorded.picks).toHaveLength(1);
   expect(recorded.picks[0]).toMatchObject({ number: 1, selector: "button.save", comment: "Make it the primary style" });
+
+  // the marker stays over the element, also after the page loads again
+  await expect(page.locator("pinrail-markers")).toBeAttached();
+  await page.reload();
+  await expect(page.locator("pinrail-markers")).toBeAttached();
+
+  // the element changes, or goes: Check again shows it now, or says it is gone
+  if (captures) {
+    await page.evaluate(() => {
+      const button = document.querySelector<HTMLElement>("button.save")!;
+      button.style.background = "#5b5fc7";
+      button.style.color = "white";
+    });
+    await page.bringToFront();
+    const sent = panel.getByRole("region", { name: "Sent picks" });
+    await sent.getByRole("button", { name: "Check again" }).click();
+    await expect(sent.getByRole("img", { name: "Pick 1 now" })).toBeVisible();
+    if (shots) await panel.screenshot({ path: `${shots}/panel-check-again.png` });
+  }
+  await page.evaluate(() => document.querySelector("button.save")!.remove());
+  await page.bringToFront();
+  const sent = panel.getByRole("region", { name: "Sent picks" });
+  await sent.getByRole("button", { name: "Check again" }).click();
+  await expect(sent.getByTestId("sent-pick").first()).toContainText("Not on the page any more");
+  if (captures) await expect(sent.getByRole("img", { name: "Pick 1 as sent" })).toBeVisible();
+  if (shots) await panel.screenshot({ path: `${shots}/panel-sent-picks.png` });
+
+  // a reply on the pick reaches the agent
+  await sent.getByRole("textbox", { name: "Reply on pick 1" }).fill("It is gone now?");
+  await sent.getByRole("textbox", { name: "Reply on pick 1" }).press("Enter");
+  await expect(sent.getByRole("textbox", { name: "Reply on pick 1" })).toHaveAttribute("placeholder", /Sent/);
+  expect(pinrail(["status", "Looking"], { env }).stdout).toContain("About pick 1 (button.save): It is gone now?");
 });

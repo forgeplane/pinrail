@@ -91,11 +91,16 @@ async function withSource(pick: Pick, sender: chrome.runtime.MessageSender): Pro
 /** A screenshot of the tab the person looks at. Chrome allows it after the
  *  person invoked the extension on the tab, as with the picking shortcut,
  *  or once they allowed the extension to capture tabs. */
-export async function captureActiveTab(): Promise<Captured> {
+export async function captureActiveTab(withoutMarkers = false): Promise<Captured> {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab?.windowId) return { ok: false, error: "There is no tab to capture.", needsPermission: false };
+  const hide = (hidden: boolean) =>
+    tab.id !== undefined && withoutMarkers
+      ? chrome.tabs.sendMessage(tab.id, { type: "hide-markers", hidden }).catch(() => {})
+      : Promise.resolve();
   try {
-    const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
+    await hide(true);
+    const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" }).finally(() => hide(false));
     return { ok: true, dataUrl, tabUrl: tab.url ?? null };
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
