@@ -224,6 +224,18 @@ pub fn make_private(path: &std::path::Path) -> io::Result<()> {
     set_private(path, &user)
 }
 
+/// The current user as SDDL writes them: by their SID, except the
+/// computer's own Administrator, RID 500, whom it names LA.
+#[cfg(test)]
+pub fn sddl_user() -> String {
+    let user = sid_text(&current_user().unwrap());
+    if user.ends_with("-500") {
+        "LA".to_string()
+    } else {
+        user
+    }
+}
+
 /// Whether `acl`, a folder's DACL in SDDL, is what [`make_private`] sets
 /// for `user`: protected, and granting all to the system and `user` only,
 /// for the folder and all inside it.

@@ -773,7 +773,7 @@ mod imp {
                 LocalFree(descriptor);
                 sddl
             };
-            let user = crate::win::sid_text(&crate::win::current_user().unwrap());
+            let user = crate::win::sddl_user();
             // a protected DACL, no other grant, and an integrity label
             assert!(sddl.contains("D:P"), "{sddl}");
             assert!(

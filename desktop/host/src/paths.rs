@@ -256,7 +256,7 @@ mod windows_tests {
         let paths = Paths::new(data.path());
         paths.create().unwrap();
         std::fs::write(paths.registration(), "{}").unwrap();
-        let user = crate::win::sid_text(&crate::win::current_user().unwrap());
+        let user = crate::win::sddl_user();
         for path in [paths.host_dir.clone(), paths.registration()] {
             let acl = crate::win::acl_of(&path).unwrap();
             // protected, so nothing from the folders above applies
