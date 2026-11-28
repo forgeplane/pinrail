@@ -2,7 +2,16 @@
 
 import type { Pick, PickSource } from "../shared/pick";
 import { readSource } from "./source";
-import { LAST_PICK, type PickerCommand, type PickerEvent, type Started } from "../shared/messages";
+import {
+  BATCH,
+  BATCH_MAX,
+  LAST_PICK,
+  type Batched,
+  type Captured,
+  type PickerCommand,
+  type PickerEvent,
+  type Started,
+} from "../shared/messages";
 
 async function activeTab(): Promise<number | undefined> {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -54,7 +63,12 @@ export function onPickerEvent(event: PickerEvent, sender: chrome.runtime.Message
   const pick = event.pick;
   // a frame of another origin knows its own address, not the page's
   if (sender.frameId && sender.tab?.url) pick.page = { url: sender.tab.url, title: sender.tab.title ?? "" };
-  void withSource(pick, sender).then((pick) => chrome.storage.session.set({ [LAST_PICK]: pick }));
+  void withSource(pick, sender).then(async (pick) => {
+    const stored = await chrome.storage.session.get(BATCH);
+    const batch = ((stored[BATCH] as Batched[] | undefined) ?? []).slice(-(BATCH_MAX - 1));
+    const number = (batch.at(-1)?.number ?? 0) + 1;
+    await chrome.storage.session.set({ [LAST_PICK]: pick, [BATCH]: [...batch, { number, comment: "", pick }] });
+  });
 }
 
 /** The pick with the source of its element, read in the page's own world. */
@@ -71,5 +85,25 @@ async function withSource(pick: Pick, sender: chrome.runtime.MessageSender): Pro
     return { ...pick, component: (result?.result as PickSource | null) ?? null };
   } catch {
     return pick;
+  }
+}
+
+/** A screenshot of the tab the person looks at. Chrome allows it after the
+ *  person invoked the extension on the tab, as with the picking shortcut,
+ *  or once they allowed the extension to capture tabs. */
+export async function captureActiveTab(): Promise<Captured> {
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (!tab?.windowId) return { ok: false, error: "There is no tab to capture.", needsPermission: false };
+  try {
+    const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
+    return { ok: true, dataUrl, tabUrl: tab.url ?? null };
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    const needsPermission = /permission is required/i.test(message);
+    return {
+      ok: false,
+      error: needsPermission ? "Pinrail needs your permission to capture the tab." : message,
+      needsPermission,
+    };
   }
 }

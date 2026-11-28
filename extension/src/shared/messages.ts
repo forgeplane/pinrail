@@ -5,7 +5,11 @@ import type { Probe } from "./app";
 import type { Pick } from "./pick";
 
 /** What the extension's pages ask of the service worker. */
-export type Request = { type: "probe" } | { type: "start-picking" } | { type: "stop-picking" };
+export type Request = { type: "probe" } | { type: "start-picking" } | { type: "stop-picking" } | { type: "capture" };
+
+/** A screenshot of the visible tab, as a PNG data URL, or why there is none. */
+export type Captured =
+  { ok: true; dataUrl: string; tabUrl: string | null } | { ok: false; error: string; needsPermission: boolean };
 
 /** Whether picking started on the active tab. */
 export type Started = { ok: true } | { ok: false; error: string };
@@ -14,7 +18,9 @@ export type Response<R extends Request> = R extends { type: "probe" }
   ? Probe
   : R extends { type: "start-picking" }
     ? Started
-    : void;
+    : R extends { type: "capture" }
+      ? Captured
+      : void;
 
 /** What the picker tells the service worker. */
 export type PickerEvent = { type: "picked"; pick: Pick } | { type: "picking-ended" };
@@ -24,6 +30,15 @@ export type PickerCommand = { type: "stop-picking" };
 
 /** The key in the extension's session storage that holds the last pick. */
 export const LAST_PICK = "lastPick";
+
+/** The key that holds the batch of picks not sent yet, numbered from 1. */
+export const BATCH = "batch";
+
+/** A pick in the batch, with its number and the person's comment. */
+export type Batched = { number: number; comment: string; pick: Pick };
+
+/** The most picks a batch holds. */
+export const BATCH_MAX = 12;
 
 /** Sends `request` to the service worker and returns its answer. */
 export function send<R extends Request>(request: R): Promise<Response<R>> {

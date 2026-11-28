@@ -5,7 +5,8 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { root } from "../helpers/state";
 
-const dist = path.join(root, "extension", "dist");
+// EXTENSION_DIST loads another build, such as one that may capture tabs
+const dist = process.env.EXTENSION_DIST ?? path.join(root, "extension", "dist");
 const pages = path.join(__dirname, "pages");
 
 /** Serves the test pages on a free port of this computer. */
