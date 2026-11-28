@@ -137,13 +137,70 @@ html body {
 }
 
 .pick-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--border);
   font-size: 12px;
   min-width: 0;
+}
+
+.pick-bar-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.picks {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.pick {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.pick-number {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+  font-size: 11px;
+  display: grid;
+  place-items: center;
+}
+
+.pick-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.pick-component {
+  font-size: 11px;
+}
+
+.pick-comment {
+  font: inherit;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.pick-remove {
+  padding: 0 6px;
 }
 
 .pick-selector {

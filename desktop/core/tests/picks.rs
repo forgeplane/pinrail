@@ -135,3 +135,20 @@ async fn picks_of_an_unknown_session_are_refused() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn a_pick_keeps_the_number_its_marker_shows() {
+    let app = app();
+    let (panel, _) = session(&app).await;
+    let mut third = pick("footer");
+    third["number"] = json!(3);
+    let (_, sent) = call(
+        &app,
+        "POST",
+        &panel,
+        Some(json!({"picks": [pick("header"), third]})),
+    )
+    .await;
+    assert_eq!(sent["picks"][0]["number"], 1);
+    assert_eq!(sent["picks"][1]["number"], 3);
+}

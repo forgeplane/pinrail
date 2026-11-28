@@ -6,7 +6,9 @@ import { api, errorMessage, type Session } from "@pinrail/client";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { SessionRef } from "../shared/originMemory";
 import { messageState, sessionName, thread, type Entry } from "./model";
+import { batchStore, useBatch } from "./batch";
 import { SessionTerminal, useLiveRun } from "./SessionTerminal";
+import { allowCapture, sendWithPicks } from "./sendPicks";
 
 type Detail = Awaited<ReturnType<typeof api.session>>;
 
@@ -34,6 +36,9 @@ export function SessionView({
   const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const batch = useBatch();
+  /** the last picks went without a screenshot, for want of the permission */
+  const [capture, setCapture] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const run = useLiveRun(session, changes);
   const terminal = canAttach ? (run?.terminal ?? null) : null;
@@ -69,9 +74,16 @@ export function SessionView({
 
   const send = () => {
     const message = text.trim();
-    if (!message || sending) return;
+    if ((!message && !batch.length) || sending) return;
     setSending(true);
-    api.sendMessage(session.agent, session.id, message, crypto.randomUUID()).then(
+    const sending_ = batch.length
+      ? sendWithPicks(session, message, batch).then(({ message, shot }) => {
+          void batchStore.clear();
+          setCapture(shot === "needs-permission");
+          return message;
+        })
+      : api.sendMessage(session.agent, session.id, message, crypto.randomUUID());
+    sending_.then(
       (sent) => {
         setSending(false);
         setText("");
@@ -148,16 +160,33 @@ export function SessionView({
           {error}
         </p>
       ) : null}
+      {capture ? (
+        <p className="notice" role="status">
+          The picks went without a screenshot: Chrome lets Pinrail capture a tab only with your permission.{" "}
+          <button
+            type="button"
+            className="button"
+            onClick={() => void allowCapture().then((allowed) => setCapture(!allowed))}
+          >
+            Allow screenshots
+          </button>
+        </p>
+      ) : null}
       <div className="composer">
         <textarea
           aria-label="Message to the agent"
-          placeholder="Message the agent"
+          placeholder={batch.length ? "Message the agent about the picks" : "Message the agent"}
           rows={3}
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={keys}
         />
-        <button type="button" className="button button-primary" disabled={!text.trim() || sending} onClick={send}>
+        <button
+          type="button"
+          className="button button-primary"
+          disabled={(!text.trim() && !batch.length) || sending}
+          onClick={send}
+        >
           Send
         </button>
       </div>

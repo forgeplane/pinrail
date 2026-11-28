@@ -6,7 +6,13 @@ import { probe, savedPort } from "../shared/app";
 import type { PickerEvent, Request } from "../shared/messages";
 import { reloadOnRebuild } from "../shared/devReload";
 import { watchBadge } from "./badge";
-import { onPickerEvent, startPicking, startPickingOnActiveTab, stopPickingOnActiveTab } from "./picking";
+import {
+  captureActiveTab,
+  onPickerEvent,
+  startPicking,
+  startPickingOnActiveTab,
+  stopPickingOnActiveTab,
+} from "./picking";
 
 chrome.runtime.onInstalled.addListener(() => {
   void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
@@ -30,6 +36,9 @@ chrome.runtime.onMessage.addListener((message: Request | PickerEvent, sender, re
       return true;
     case "start-picking":
       void startPickingOnActiveTab().then(reply);
+      return true;
+    case "capture":
+      void captureActiveTab().then(reply);
       return true;
     case "stop-picking":
       void stopPickingOnActiveTab();

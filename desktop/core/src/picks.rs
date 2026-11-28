@@ -58,8 +58,9 @@ impl Picks {
         f(all.entry((agent.to_string(), id.to_string())).or_default())
     }
 
-    /// Records a batch of picks, numbered from 1 in the batch, each with an
-    /// id of its own: the batch as recorded.
+    /// Records a batch of picks, each with an id of its own and its number
+    /// in the batch: the one it carries, as the screenshot's markers show
+    /// it, or else its place from 1. Answers the batch as recorded.
     pub fn record(&self, agent: &str, id: &str, picks: Vec<Map<String, Value>>, at: &str) -> Value {
         self.with(agent, id, |kept| {
             kept.batches += 1;
@@ -69,7 +70,9 @@ impl Picks {
                 kept.made += 1;
                 pick.insert("id".into(), json!(format!("pk_{}", kept.made)));
                 pick.insert("batch".into(), json!(batch));
-                pick.insert("number".into(), json!(n + 1));
+                if !pick.get("number").is_some_and(Value::is_u64) {
+                    pick.insert("number".into(), json!(n + 1));
+                }
                 pick.insert("at".into(), json!(at));
                 let pick = Value::Object(pick);
                 recorded.push(pick.clone());
