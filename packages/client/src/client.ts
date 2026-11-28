@@ -428,6 +428,10 @@ export const api = {
     request<{ removed: string; link: boolean; version: string }>("DELETE", `/api/v1/plugins/${seg(name)}`),
   themes: () => request<{ themes: ThemeEntry[] }>("GET", "/api/v1/themes"),
   createTheme: (id: string, from: string) => request<{ path: string }>("POST", "/api/v1/themes", { id, from }),
+  /** the browser extension whose token the page holds, with the scopes it
+   *  was granted; refused once the person removed it */
+  currentBrowserExtension: () =>
+    request<BrowserExtension>("GET", "/api/v1/browser/extension", undefined, { asPerson: true }),
   /** the paired browser extensions, newest first */
   browserExtensions: () =>
     request<{ extensions: BrowserExtension[] }>("GET", "/api/v1/browser/extensions", undefined, { asPerson: true }),

@@ -796,3 +796,44 @@ async fn the_app_hears_when_an_extension_is_removed() {
     common::call(&app, "DELETE", &path, None).await;
     assert_eq!(heard(&mut notices), []);
 }
+
+#[tokio::test]
+async fn an_extension_reads_what_its_token_was_granted_until_it_is_removed() {
+    let app = app();
+    let (token, id) = pair(&app, CHROME, &["sessions:read", "terminals:attach"]).await;
+    let path = "/api/v1/browser/extension";
+
+    let (status, extension) = send_as(&app, CHROME, Some(&token), "GET", path, None).await;
+    assert_eq!(status, StatusCode::OK, "{extension}");
+    assert_eq!(extension["id"], id.as_str());
+    assert_eq!(
+        extension["scopes"],
+        json!(["sessions:read", "terminals:attach"])
+    );
+
+    // a request without the extension's Origin, as Chrome sends its reads
+    let bearer = format!("Bearer {token}");
+    let headers = [("authorization", bearer.as_str())];
+    let (status, _) = send(&app.router, "GET", path, &headers, None).await;
+    assert_eq!(status, StatusCode::OK);
+
+    common::call(
+        &app,
+        "DELETE",
+        &format!("/api/v1/browser/extensions/{id}"),
+        None,
+    )
+    .await;
+    let (status, refused) = send(&app.router, "GET", path, &headers, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(refused["error"], "browser_token");
+    let (status, _) = send(
+        &app.router,
+        "GET",
+        path,
+        &[("authorization", "Bearer pr_nothing")],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
