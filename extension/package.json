@@ -6,6 +6,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
+    "dev": "node dev.mjs",
     "build": "tsc --noEmit && vite build && vite build --config vite.picker.config.ts",
     "test": "tsc --noEmit && vitest run"
   },

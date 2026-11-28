@@ -61,6 +61,11 @@ description = "The browser extension, built into extension/dist, which a browser
 dir = "{{config_root}}/extension"
 run = "npm run build"
 
+[tasks."dev:extension"]
+description = "The browser extension, rebuilt into extension/dist on every change; loaded unpacked, it reloads itself"
+dir = "{{config_root}}/extension"
+run = "npm run dev"
+
 [tasks."test:extension"]
 description = "The browser extension: its type check and unit tests, then the unpacked build in Chromium against a headless server"
 dir = "{{config_root}}/extension"

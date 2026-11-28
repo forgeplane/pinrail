@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+import { devBuild } from "./devBuild";
 
 /** A path in this folder. */
 const here = (file: string) => fileURLToPath(new URL(file, import.meta.url));
@@ -8,13 +9,14 @@ const here = (file: string) => fileURLToPath(new URL(file, import.meta.url));
 // The extension's pages and its service worker, built into dist/, which
 // the browser loads as an unpacked extension. The manifest is copied from
 // public/. Each entry keeps a fixed name, since the manifest names them.
-export default defineConfig({
-  plugins: [react()],
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), devBuild(here("dist"))],
   // the client the app's window uses, from its sources
   resolve: { alias: { "@pinrail/client": here("../packages/client/src/index.ts") } },
   build: {
     outDir: "dist",
-    emptyOutDir: true,
+    // a development build rebuilds in place, beside the picker's build
+    emptyOutDir: mode !== "development",
     target: "chrome118",
     modulePreload: false,
     rollupOptions: {
@@ -31,4 +33,4 @@ export default defineConfig({
     },
   },
   test: { include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"] },
-});
+}));
