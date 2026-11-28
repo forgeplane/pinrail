@@ -323,6 +323,15 @@ Don't ask in chat and don't go ahead without an answer.
 Run `pinrail plugins describe <plugin>` once while you write the rule, and
 put the payload's shape in the rule itself.
 
+## The person's browser
+
+The person may send you elements they picked on a page with the Pinrail
+browser extension, or share a browser tab with your session. Read the
+picks with `pinrail browser picks`, and the shared tab's console,
+network requests, elements and styles with `pinrail browser console`,
+`network`, `dom` and `styles`, rather than asking the person to copy
+them. See [the person's browser](references/browser.md).
+
 ## Rules
 
 - Never decide or discard a review you submitted, or answer the questions
@@ -332,3 +341,4 @@ put the payload's shape in the rule itself.
 ## More
 
 - [Building a plugin](references/building.md): Make a plugin: create it, design its decision, work on its view with the person, test it, and try it in the app.
+- [The person's browser](references/browser.md): Read the elements the person picked, and the console, network, elements and styles of a tab they shared, with `pinrail browser`.

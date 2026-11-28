@@ -170,6 +170,23 @@ Use the v2 endpoint, the v1 one is going away.
 
 The agent should act on a message before it goes on, and say what it did in its next status.
 
+## The person's browser
+
+The person may use the [Pinrail browser extension](/docs/using/browser-extension/) beside the page they are developing. A message from them may name elements they picked, by number, and end with `pinrail browser picks`, which prints each pick in full: its CSS selector, the person's comment, its component and source file in a development build, its styles and HTML, and its screenshot's path.
+
+When the person shares a tab with the session, the agent reads the page itself:
+
+```sh
+pinrail browser console --level error,warn
+pinrail browser network --failed
+pinrail browser dom "form.settings"
+pinrail browser styles "button.save" --property color,display
+pinrail browser screenshot "button.save" --out save.png
+pinrail browser reload --wait
+```
+
+A listing ends with a cursor for the next call, which then prints only what is new. Without a shared tab, the commands say to ask the person to share one. With the person's permission for actions on the tab, `pinrail browser navigate` opens an address in it and `pinrail browser eval` runs JavaScript in its page. `pinrail docs browser` prints the agent's guide to these commands.
+
 ## Work items
 
 `pinrail items` keeps track of the [work items](/docs/using/work-items/) of the repository the agent works in: tasks with sub-items and dependencies, each with a key such as `PIN-42`. Inside the repository's checkout, the number alone, `42`, names an item too.

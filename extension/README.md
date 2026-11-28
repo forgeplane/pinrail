@@ -41,8 +41,9 @@ page, start picking with the shortcut. You can change the shortcut at
 Open a session in the side panel and press **Share this tab** on the page
 you are developing. The panel names the session and what its agent can
 read: the tab's console messages, network requests, elements, styles and
-screenshots. The agent reads them with `pinrail browser`, and cannot click
-or type in the page.
+screenshots. The agent reads them with `pinrail browser`. It can open
+pages and run JavaScript in the tab only when you tick **Let the agent
+open pages and run JavaScript in this tab** on the shared tab.
 
 - **Share and reload** reloads the page, because the browser reports only
   the requests made after sharing starts. Console messages logged before
