@@ -65,6 +65,12 @@ function useStored<T>(key: string): T | undefined {
 /** A site as the panel names it: without the scheme. */
 const site = (origin: string) => origin.replace(/^https?:\/\//, "");
 
+/** The match pattern of a site's pages, on any port, which the light capture needs to read. */
+const sitePattern = (origin: string) => {
+  const { protocol, hostname } = new URL(origin);
+  return `${protocol}//${hostname}/*`;
+};
+
 /** Whether this browser can share a tab: it offers the debugger, as Chromium browsers do. */
 const canShare = (chrome.runtime.getManifest().permissions ?? []).includes("debugger");
 
@@ -106,6 +112,9 @@ export function ShareTab({ session, name }: { session: SessionRef; name: string 
   const here: SharedWith = { ...session, name };
 
   const start = async (shareWith: SharedWith, reload: boolean) => {
+    // asked first, while the click still counts: the page's console and requests are read through the site's access
+    const site = await chrome.permissions.request({ origins: [sitePattern(origin)] }).catch(() => false);
+    if (!site) return setError(`Pinrail needs access to ${origin.replace(/^https?:\/\//, "")} to read the tab.`);
     // the debugger is granted at install: Chrome does not let an extension ask for it later
     const allowed = await chrome.permissions.contains({ permissions: ["debugger"] });
     if (!allowed)
@@ -218,6 +227,19 @@ export function ShareTab({ session, name }: { session: SessionRef; name: string 
               onChange={(event) => void ask({ type: "set-actions", tabId: tab.id, actions: event.target.checked })}
             />
             Let the agent open pages and run JavaScript in this tab
+          </label>
+          <label className="share-option">
+            <input
+              type="checkbox"
+              checked={share.mode === "full"}
+              onChange={(event) => void ask({ type: "set-mode", tabId: tab.id, full: event.target.checked })}
+            />
+            <span>
+              Full capture
+              <span className="share-hint">
+                Adds the browser&apos;s own warnings and response bodies. Chrome shows its debugging bar while it is on.
+              </span>
+            </span>
           </label>
           <ActivityList entries={activities?.[tab.id] ?? []} />
         </details>

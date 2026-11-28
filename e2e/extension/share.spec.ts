@@ -7,6 +7,9 @@ import { pinrail, pinrailJson } from "../helpers/pinrail";
 import { scratch } from "../helpers/scratch";
 import { cliEnv, loadState } from "../helpers/state";
 import { expect, test } from "./fixtures";
+
+// the light capture reads the shared site through its access, granted here as the person would
+test.use({ granted: ["<all_urls>"] });
 import { pair } from "./pairing";
 
 const agent = (id: string) => ({ CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: id });
@@ -27,7 +30,7 @@ function pinrailWhileLoading(args: string[], env: NodeJS.ProcessEnv): Promise<an
 }
 
 type Site = { url: string; other: string };
-type Shared = { page: Page; panel: Page; env: NodeJS.ProcessEnv; host: string };
+type Shared = { page: Page; panel: Page; env: NodeJS.ProcessEnv; host: string; worker: Worker };
 
 /** Opens the shop page and the panel beside it, at the session of a new agent. */
 async function beside(
@@ -51,7 +54,7 @@ async function beside(
   await panel.setViewportSize({ width: 400, height: 720 });
   await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
   await panel.getByRole("button", { name: new RegExp(`Fix the ${name} checkout`) }).click();
-  return { page, panel, env, host: new URL(site.url).host };
+  return { page, panel, env, host: new URL(site.url).host, worker };
 }
 
 /** Shares the page with the open session, reloading it. */
@@ -81,12 +84,18 @@ test("an agent reads the console and the network of a tab shared with its sessio
 
   const tabs = pinrailJson(["browser", "tabs"], { env }).tabs;
   expect(tabs).toHaveLength(1);
-  expect(tabs[0]).toMatchObject({ url: page.url(), title: "Shop", state: "shared", actions: false });
+  expect(tabs[0]).toMatchObject({
+    url: page.url(),
+    title: "Shop",
+    state: "shared",
+    actions: false,
+    capture: "light",
+  });
 
-  // the page's own error, and the one the browser logs for the failed request
+  // the page's own error; the browser's own message for the failed request is full capture's
   await expect
     .poll(() => pinrailJson(["browser", "console", "--level", "error"], { env }).entries.map((e: any) => e.text))
-    .toEqual(expect.arrayContaining(["price is missing for Pencil", expect.stringContaining("404 (Not Found)")]));
+    .toEqual(["price is missing for Pencil"]);
   // logged again by the reload: the browser describes an object only as it is logged
   const logged = pinrailJson(["browser", "console", "--grep", "shop loaded"], { env }).entries.at(-1);
   expect(logged.text).toBe("shop loaded {items: 2, coupon: null}");
@@ -198,8 +207,41 @@ test("an agent reads the elements and styles of a shared tab, pictures it and re
   const errors = reloaded.errors.map((entry: any) => entry.text);
   expect(errors).toContain("price is missing for Pencil");
   expect(errors).not.toContain("an error from before the reload");
-  // the bodies of a request, while the browser holds them
+  // the bodies of a request are kept by the debugger, in full capture only
   await expect(page.locator("#result")).toHaveText("Prices: 404");
+  const light = pinrailJson(["browser", "network", "--grep", "prices.json"], { env }).requests.at(-1);
+  const refused = pinrail(["browser", "request", light.id, "--body"], { env });
+  expect(refused.code).toBe(2);
+  expect(refused.stderr).toContain("full capture");
+
+  await shared.panel.getByText(/^Options and activity/).click();
+  // the commands above had the debugger for their moment only, so Chrome shows no debugging bar
+  // the extension's own debugger session, apart from Playwright's: a command needs one
+  const tabId = await shared.worker.evaluate(
+    async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id,
+    page.url(),
+  );
+  const attached = () =>
+    shared.worker.evaluate(
+      (tabId) =>
+        chrome.debugger.sendCommand({ tabId }, "Runtime.evaluate", { expression: "1" }).then(
+          () => true,
+          () => false,
+        ),
+      tabId,
+    );
+  await expect.poll(attached).toBe(false);
+  const full = shared.panel.getByRole("checkbox", { name: /^Full capture/ });
+  await full.click();
+  await expect(full).toBeChecked();
+  await expect.poll(() => pinrailJson(["browser", "tabs"], { env }).tabs[0].capture).toBe("full");
+  expect(await attached()).toBe(true);
+  await page.reload();
+  await expect(page.locator("#result")).toHaveText("Prices: 404");
+  // what the browser itself logs, such as a failed request
+  await expect
+    .poll(() => pinrailJson(["browser", "console", "--level", "error"], { env }).entries.map((e: any) => e.text))
+    .toContainEqual(expect.stringContaining("404 (Not Found)"));
   const prices = pinrailJson(["browser", "network", "--grep", "prices.json"], { env }).requests.at(-1);
   const read = pinrailJson(["browser", "request", prices.id, "--body"], { env });
   expect(read.response_body).toEqual({ text: "", cut: false, length: 0 });

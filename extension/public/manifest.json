@@ -22,7 +22,8 @@
     "debugger",
     "scripting",
     "sidePanel",
-    "storage"
+    "storage",
+    "webRequest"
   ],
   "commands": {
     "pick": {

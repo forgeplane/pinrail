@@ -27,6 +27,8 @@ export type LinkTab = {
   title: string;
   state: "shared" | "paused";
   actions: boolean;
+  /** light reads the page without the debugger attached; full keeps it attached */
+  capture: "light" | "full";
 };
 
 /** A command of the app on a shared tab. */

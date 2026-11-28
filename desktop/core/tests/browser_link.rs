@@ -286,6 +286,7 @@ async fn a_shared_tab_is_listed_for_its_session_until_it_is_no_longer_shared() {
         assert_eq!(tabs[0]["title"], "Settings");
         assert_eq!(tabs[0]["state"], "shared");
         assert_eq!(tabs[0]["actions"], false);
+        assert_eq!(tabs[0]["capture"], "light");
         assert_eq!(tabs[0]["connected"], true);
     }
     // a tab is shared with one session
@@ -294,6 +295,17 @@ async fn a_shared_tab_is_listed_for_its_session_until_it_is_no_longer_shared() {
     let notice = notices.recv().await.unwrap();
     assert_eq!(notice.kind, "browser_tabs_changed");
     assert_eq!(notice.session.unwrap()["id"], id);
+
+    // the person turns on full capture
+    let mut full = tab(7, &id);
+    full["capture"] = json!("full");
+    say(&mut socket, json!({ "t": "tabs", "tabs": [full] })).await;
+    say(&mut socket, json!({ "t": "ping" })).await;
+    hear(&mut socket).await;
+    assert_eq!(
+        served.agent("abc", "tabs").await.1["tabs"][0]["capture"],
+        "full"
+    );
 
     // the tab moves to another site, and then to the other session
     let mut moved = tab(7, &id);

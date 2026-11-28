@@ -59,6 +59,16 @@ export function createForwarder(sendEvents: (tabId: number, events: Events) => b
       waiting.set(share.tabId, events);
       batch ??= setTimeout(flush, BATCH_FOR);
     },
+    /** Takes what the light capture caught of a shared tab, as the app keeps it. */
+    push(share: Share, captured: { console?: ConsoleEntry[]; network?: NetworkUpdate[] }) {
+      const events = waiting.get(share.tabId) ?? { console: [], network: [] };
+      events.console.push(...(captured.console ?? []));
+      events.network.push(...(captured.network ?? []));
+      events.console.splice(0, events.console.length - MAX_WAITING);
+      events.network.splice(0, events.network.length - MAX_WAITING);
+      waiting.set(share.tabId, events);
+      batch ??= setTimeout(flush, BATCH_FOR);
+    },
     /** Drops what waits of a tab whose sharing paused. */
     drop(tabId: number) {
       waiting.delete(tabId);
