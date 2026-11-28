@@ -11,6 +11,9 @@ import { Overlay, sizeOf } from "./overlay";
 import { elementPick, regionPick } from "./pick";
 import { SHADOW_JOIN, isHandWritten, selectorFor } from "./selector";
 
+/** The attribute that marks the element DevTools' Elements panel selected. */
+const INSPECTED = "data-pinrail-inspected";
+
 /** How far the pointer moves with the button down before a click becomes a region. */
 const DRAG_THRESHOLD = 5;
 
@@ -84,6 +87,7 @@ class Picker {
   constructor() {
     chrome.runtime.onMessage.addListener((command: PickerCommand) => {
       if (command.type === "stop-picking") this.stop();
+      else if (command.type === "pick-marked") this.pickMarked();
     });
   }
 
@@ -239,6 +243,15 @@ class Picker {
     }
   }
 
+  /** Picks the element that DevTools' Elements panel has selected, which
+   *  the Elements pane marked in the page, and removes the mark. */
+  pickMarked() {
+    const element = document.querySelector(`[${INSPECTED}]`);
+    if (!element) return;
+    element.removeAttribute(INSPECTED);
+    this.send({ type: "picked", pick: elementPick(element, this.page(), this.frame(document)) });
+  }
+
   private page() {
     return { url: document.location.href, title: document.title };
   }
@@ -295,7 +308,9 @@ class Picker {
   }
 }
 
-// one picker for each document, however often the script is injected
-const scope = globalThis as typeof globalThis & { pinrailPicker?: Picker };
+// one picker for each document, however often the script is injected; an
+// injection to pick DevTools' selected element starts no picking
+const scope = globalThis as typeof globalThis & { pinrailPicker?: Picker; pinrailPickerQuiet?: boolean };
 scope.pinrailPicker ??= new Picker();
-scope.pinrailPicker.start();
+if (!scope.pinrailPickerQuiet) scope.pinrailPicker.start();
+scope.pinrailPickerQuiet = false;
