@@ -12,10 +12,6 @@ import { pair } from "./pairing";
 const agent = (id: string) => ({ CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: id });
 const shots = process.env.PANEL_SHOTS;
 
-// the browser asks the person for the debugger the first time a tab is
-// shared, which nobody answers here
-test.use({ granted: ["debugger"] });
-
 /**
  * Runs the CLI without blocking the test, and parses its JSON. A page
  * loads only while Playwright can answer the browser, so a command that

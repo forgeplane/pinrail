@@ -66,10 +66,7 @@ function useStored<T>(key: string): T | undefined {
 const site = (origin: string) => origin.replace(/^https?:\/\//, "");
 
 /** Whether this browser can share a tab: it offers the debugger, as Chromium browsers do. */
-const canShare = [
-  ...(chrome.runtime.getManifest().permissions ?? []),
-  ...(chrome.runtime.getManifest().optional_permissions ?? []),
-].includes("debugger");
+const canShare = (chrome.runtime.getManifest().permissions ?? []).includes("debugger");
 
 export function ShareTab({ session, name }: { session: SessionRef; name: string }) {
   const tab = useTab();
@@ -109,12 +106,12 @@ export function ShareTab({ session, name }: { session: SessionRef; name: string 
   const here: SharedWith = { ...session, name };
 
   const start = async (shareWith: SharedWith, reload: boolean) => {
-    // the browser asks the person once, the first time a tab is shared
-    const allowed =
-      (await chrome.permissions.contains({ permissions: ["debugger"] })) ||
-      (await chrome.permissions.request({ permissions: ["debugger"] }).catch(() => false));
+    // the debugger is granted at install: Chrome does not let an extension ask for it later
+    const allowed = await chrome.permissions.contains({ permissions: ["debugger"] });
     if (!allowed)
-      return setError("Pinrail reads a shared tab through the browser's debugger. Allow it to share a tab.");
+      return setError(
+        "Chrome has not given Pinrail its debugger, which reads a shared tab. Reload the extension in chrome://extensions.",
+      );
     if (await ask({ type: "share-tab", tabId: tab.id, with: shareWith, reload })) setAsking(false);
   };
 

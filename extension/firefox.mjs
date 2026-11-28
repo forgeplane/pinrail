@@ -24,7 +24,7 @@ delete manifest.minimum_chrome_version;
 delete manifest.side_panel;
 manifest.background = { scripts: ["worker.js"], type: "module" };
 manifest.sidebar_action = { default_panel: "panel.html", default_title: "Pinrail", open_at_install: false };
-manifest.permissions = manifest.permissions.filter((p) => p !== "sidePanel");
+manifest.permissions = manifest.permissions.filter((p) => p !== "sidePanel" && p !== "debugger");
 manifest.optional_permissions = (manifest.optional_permissions ?? []).filter((p) => p !== "debugger");
 if (manifest.optional_permissions.length === 0) delete manifest.optional_permissions;
 manifest.browser_specific_settings = {
