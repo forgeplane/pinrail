@@ -3,6 +3,7 @@
 
 import { useCallback, useLayoutEffect, useRef } from "react";
 import { useSearchParams } from "react-router";
+import type { Review } from "../api/types";
 
 /**
  * The query as the last render saw it, a way to change it that also sees
@@ -48,6 +49,15 @@ export function useUrlParams() {
 /** Drops every filter: `updateParams(clearAll, { replace: true })`. */
 export function clearAll(next: URLSearchParams) {
   for (const key of [...next.keys()]) next.delete(key);
+}
+
+/** A session's page. */
+export const sessionPath = (s: { agent: string; id: string }) =>
+  `/sessions/${encodeURIComponent(s.agent)}/${encodeURIComponent(s.id)}`;
+
+/** The session of a review, when the agent that sent it said which. */
+export function sessionOf(review: Review): { agent: string; id: string } | null {
+  return review.requested_by && review.session ? { agent: review.requested_by, id: review.session } : null;
 }
 
 /** The route that opens a review: the inbox's side panel, or the review's own page. */

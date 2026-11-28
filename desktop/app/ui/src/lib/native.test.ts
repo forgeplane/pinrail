@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { followable } from "./native";
+import type { Review } from "../api/types";
+import { followable, reviewDestination } from "./native";
 
 describe("followable", () => {
   test("opens links to the outside world", () => {
@@ -25,5 +26,23 @@ describe("followable", () => {
 
   test("refuses addresses given as IPv6 literals, which a view has no need for", () => {
     expect(followable("https://[2001:db8::1]/")).toBe(false);
+  });
+});
+
+describe("reviewDestination", () => {
+  const review = (over: Partial<Review>) =>
+    ({ id: "r_1", kind: "review", requested_by: "claude-code", session: "s-1", ...over }) as Review;
+
+  test("opens a question in its session, at the question", () => {
+    expect(reviewDestination(review({ kind: "question" }), "panel")).toEqual({
+      path: "/sessions/claude-code/s-1",
+      state: { question: "r_1" },
+    });
+  });
+
+  test("opens a review, or a question of no session, where reviews open", () => {
+    expect(reviewDestination(review({}), "panel")).toEqual({ path: "/?open=r_1" });
+    expect(reviewDestination(review({}), "page")).toEqual({ path: "/reviews/r_1" });
+    expect(reviewDestination(review({ kind: "question", session: null }), "page")).toEqual({ path: "/reviews/r_1" });
   });
 });
