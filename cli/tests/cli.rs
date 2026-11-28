@@ -5727,3 +5727,66 @@ fn browser_reload_prints_the_errors_the_page_logged() {
          Next: pinrail browser console --since c_9\n"
     );
 }
+
+#[test]
+fn browser_picks_prints_the_last_batch_with_comments_components_and_screenshots() {
+    let paths = Arc::new(Mutex::new(Vec::new()));
+    let seen = paths.clone();
+    let server = MockServer::start(Box::new(move |_, path, _| {
+        seen.lock().unwrap().push(path.to_string());
+        let picks = serde_json::json!({ "dropped": 0, "picks": [
+            { "id": "pk_1", "batch": 1, "number": 1, "kind": "element",
+              "selector": "form.settings button.save", "comment": "Make it the primary style",
+              "tag": "button", "classes": ["save"], "text": "Save changes",
+              "component": { "framework": "react", "names": ["SaveButton", "SettingsForm"],
+                             "file": "/src/SaveButton.tsx", "line": 12, "column": 5 },
+              "rect": { "x": 40, "y": 300, "width": 112, "height": 31 },
+              "styles": { "display": "inline-block", "color": "rgb(0, 0, 0)" },
+              "html": "<button class=\"save\">Save changes</button>",
+              "page": { "url": "http://localhost:5173/settings", "title": "Settings" },
+              "screenshot": "/files/pick-1.png",
+              "checked": { "at": "2026-11-28T12:00:00Z", "screenshot": "/files/pick-1-again.png", "lost": false } },
+            { "id": "pk_2", "batch": 1, "number": 3, "kind": "region",
+              "rect": { "x": 820, "y": 140, "width": 310, "height": 48 },
+              "elements": [{ "selector": "input.search" }, { "selector": "div.filters" }],
+              "page": { "url": "http://localhost:5173/settings", "title": "Settings" } },
+        ] });
+        (200, picks.to_string())
+    }));
+    let (code, stdout, stderr) = browser(&server, &["picks"], &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        stdout,
+        "2 picks on Settings (http://localhost:5173/settings):\n\
+         \n\
+         1. form.settings button.save\n\
+         \x20  The person said: Make it the primary style\n\
+         \x20  <button class=\"save\"> \"Save changes\", 112×31 at (40, 300)\n\
+         \x20  Component: SaveButton in SettingsForm, /src/SaveButton.tsx:12:5\n\
+         \x20  Styles: display: inline-block; color: rgb(0, 0, 0)\n\
+         \x20  HTML: <button class=\"save\">Save changes</button>\n\
+         \x20  Screenshot as sent: /files/pick-1.png\n\
+         \x20  Checked again: /files/pick-1-again.png\n\
+         \n\
+         3. Region 310×48 at (820, 140), around input.search, div.filters\n\
+         \n\
+         The person may have changed the page since: pinrail browser dom <selector> shows it now.\n"
+    );
+    let (_, _, _) = browser(&server, &["picks", "--all"], &[]);
+    let paths = paths.lock().unwrap();
+    assert!(paths[0].ends_with("/browser/picks"), "{paths:?}");
+    assert!(paths[1].ends_with("/browser/picks?all=true"), "{paths:?}");
+}
+
+#[test]
+fn browser_picks_says_when_the_person_sent_none() {
+    let server = MockServer::start(Box::new(|_, _, _| {
+        (200, r#"{"picks":[],"dropped":0}"#.to_string())
+    }));
+    let (code, stdout, _) = browser(&server, &["picks"], &[]);
+    assert_eq!(code, 0);
+    assert_eq!(
+        stdout,
+        "The person has sent no picks to this session. They pick elements with the Pinrail browser extension.\n"
+    );
+}
