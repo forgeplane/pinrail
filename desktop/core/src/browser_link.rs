@@ -142,6 +142,9 @@ pub struct ConsoleQuery {
     pub limit: usize,
     /// The text an entry contains, whatever its case.
     pub grep: Option<String>,
+    /// Also what the browser's other extensions logged, which is left out
+    /// by default: it is not the page's.
+    pub extensions: bool,
 }
 
 /// Which network requests a read asks for.
@@ -154,6 +157,22 @@ pub struct NetworkQuery {
     pub method: Option<String>,
     pub after: Option<u64>,
     pub limit: usize,
+    /// Also the requests for the browser's extensions' own files, which are
+    /// left out by default: they are not the page's.
+    pub extensions: bool,
+}
+
+/// Whether an address is an extension's own, such as a content script.
+fn extension_url(url: Option<&str>) -> bool {
+    url.is_some_and(|url| {
+        url.starts_with("chrome-extension://") || url.starts_with("moz-extension://")
+    })
+}
+
+/// Whether a console entry came from an extension's script rather than the
+/// page's: where it was logged, or the top of its stack.
+fn from_extension(entry: &Value) -> bool {
+    extension_url(entry["url"].as_str()) || extension_url(entry["stack"][0]["url"].as_str())
 }
 
 /// The entries of one kind a tab keeps, oldest first.
@@ -675,7 +694,7 @@ impl BrowserLink {
         let mut inner = self.inner();
         let tab = inner.tab(agent, session, tab)?;
         let grep = query.grep.as_ref().map(|g| g.to_lowercase());
-        let wanted = |entry: &&Value| {
+        let asked = |entry: &&Value| {
             (query.levels.is_empty()
                 || query
                     .levels
@@ -687,8 +706,21 @@ impl BrowserLink {
                         .is_some_and(|text| text.to_lowercase().contains(grep))
                 })
         };
+        let wanted = |entry: &&Value| asked(entry) && (query.extensions || !from_extension(entry));
         let mut listing = page(&tab.console, query.after, query.limit, wanted);
         listing["cursor"] = json!(format!("c_{}", listing["cursor"]));
+        if !query.extensions {
+            let after = query.after.unwrap_or(0);
+            listing["from_extensions"] = json!(
+                tab.console
+                    .entries
+                    .iter()
+                    .filter(|e| e["seq"].as_u64().unwrap_or(0) > after
+                        && asked(e)
+                        && from_extension(e))
+                    .count()
+            );
+        }
         listing["tab"] = tab.summary();
         let (extension, number) = (tab.extension.clone(), tab.tab);
         if let Some(what) = what {
@@ -782,6 +814,7 @@ impl BrowserLink {
             }
             let address = request["url"].as_str();
             address.is_some()
+                && (query.extensions || !extension_url(address))
                 && (!query.failed || failed(request))
                 && query
                     .url
@@ -793,6 +826,17 @@ impl BrowserLink {
         };
         let mut listing = page(&tab.network, query.after, query.limit, wanted);
         listing["cursor"] = json!(format!("n_{}", listing["cursor"]));
+        if !query.extensions {
+            let after = query.after.unwrap_or(0);
+            listing["from_extensions"] = json!(
+                tab.network
+                    .entries
+                    .iter()
+                    .filter(|r| r["seq"].as_u64().unwrap_or(0) > after
+                        && extension_url(r["url"].as_str()))
+                    .count()
+            );
+        }
         listing["tab"] = tab.summary();
         let requests = listing["entries"].take();
         listing["requests"] = requests

@@ -55,6 +55,9 @@ enum BrowserCommand {
         /// Only the messages that contain this text, whatever its case
         #[arg(long, value_name = "TEXT")]
         grep: Option<String>,
+        /// Also what the browser's other extensions logged, which is left out
+        #[arg(long)]
+        extensions: bool,
         /// Wait until a message contains this text, then print it
         #[arg(long, value_name = "TEXT", conflicts_with_all = ["grep", "level"])]
         wait_for: Option<String>,
@@ -87,6 +90,9 @@ enum BrowserCommand {
         /// How many requests to print, at most 500
         #[arg(long, default_value_t = 50)]
         limit: usize,
+        /// Also the requests for the browser's extensions' own files
+        #[arg(long)]
+        extensions: bool,
     },
     /// Print one network request in full
     Request {
@@ -262,9 +268,13 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
             since,
             limit,
             grep,
+            extensions,
             ..
         } => {
             let mut query = vec![("limit", limit.to_string())];
+            if extensions {
+                query.push(("extensions", "true".to_string()));
+            }
             if !level.is_empty() {
                 query.push(("level", level.join(",")));
             }
@@ -278,8 +288,12 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
             method,
             since,
             limit,
+            extensions,
         } => {
             let mut query = vec![("limit", limit.to_string())];
+            if extensions {
+                query.push(("extensions", "true".to_string()));
+            }
             if failed {
                 query.push(("failed", "true".to_string()));
             }
@@ -590,6 +604,11 @@ fn left_out(listed: &Value, what: &str, kept: &str) -> String {
     if let Some(dropped) = listed["dropped"].as_u64().filter(|n| *n > 0) {
         notes.push_str(&format!(
             "{dropped} older {what} were dropped: Pinrail keeps the last {kept} of a tab.\n"
+        ));
+    }
+    if let Some(hidden) = listed["from_extensions"].as_u64().filter(|n| *n > 0) {
+        notes.push_str(&format!(
+            "{hidden} {what} of the browser's other extensions are left out; --extensions shows them.\n"
         ));
     }
     notes
