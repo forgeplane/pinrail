@@ -8,6 +8,7 @@ mod files;
 mod guard;
 mod items;
 mod notifications;
+mod picks;
 mod plugins;
 mod projects;
 pub(crate) mod reviews;
@@ -93,6 +94,7 @@ fn router_with(state: ApiState) -> Router {
         .merge(attachments::routes())
         .merge(browser::routes())
         .merge(session_files::routes())
+        .merge(picks::routes())
         .merge(plugins::routes())
         .merge(sse::routes())
         .merge(files::routes())

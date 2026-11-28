@@ -348,6 +348,17 @@ export const api = {
       text,
       local_id: localId,
     }),
+  /** records a batch of elements picked in the browser extension, for the
+   *  agent to read with `pinrail browser picks` */
+  recordPicks: (agent: string, id: string, picks: object[]) =>
+    request<{ batch: number; picks: { id: string; number: number }[] }>(
+      "POST",
+      `/api/v1/sessions/${seg(agent)}/${seg(id)}/browser/picks`,
+      { picks },
+    ),
+  /** merges fields into a pick, as after the person checked it again */
+  updatePick: (agent: string, id: string, pick: string, fields: object) =>
+    request<object>("PATCH", `/api/v1/sessions/${seg(agent)}/${seg(id)}/browser/picks/${seg(pick)}`, fields),
   /** types an unconfirmed message into the agent's terminal again */
   typeMessage: (agent: string, id: string, message: number) =>
     request<void>("POST", `/api/v1/sessions/${seg(agent)}/${seg(id)}/messages/${message}/type`, {}),

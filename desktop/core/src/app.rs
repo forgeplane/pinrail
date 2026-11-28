@@ -40,6 +40,7 @@ pub struct Pinrail {
     browser: crate::browser::Browser,
     attachments: Attachments,
     session_files: crate::session_files::SessionFiles,
+    picks: crate::picks::Picks,
     bundles: Bundles,
     telemetry: Arc<Telemetry>,
     runtime: crate::runtime::Runtime,
@@ -98,6 +99,11 @@ impl Pinrail {
     /// The files the person attaches to sessions' prompts.
     pub fn session_files(&self) -> &crate::session_files::SessionFiles {
         &self.session_files
+    }
+
+    /// The elements picked in the browser extension, per session.
+    pub fn picks(&self) -> &crate::picks::Picks {
+        &self.picks
     }
 
     /// Settings reads and changes share validation, persistence and notifications.
@@ -249,6 +255,7 @@ impl Pinrail {
             attachments.clone(),
             telemetry.clone(),
         );
+        let picks = crate::picks::Picks::new(db.clone());
         let session_files = crate::session_files::SessionFiles::new(
             crate::session_files::root(&config.data_dir),
             db.clone(),
@@ -280,6 +287,7 @@ impl Pinrail {
             browser,
             attachments,
             session_files,
+            picks,
             bundles,
             telemetry,
             runtime,
