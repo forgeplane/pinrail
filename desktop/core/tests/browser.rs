@@ -509,8 +509,10 @@ async fn a_paired_extension_writes_only_with_its_browser_token() {
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{token:?}");
         assert_eq!(refused["error"], "browser_token");
     }
-    let (status, _) = send_as(&app, CHROME, Some(&chrome), "POST", &path, body()).await;
-    assert_eq!(status, StatusCode::OK);
+    // with its token, it still writes only to the routes made for browsers
+    let (status, refused) = send_as(&app, CHROME, Some(&chrome), "POST", &path, body()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(refused["error"], "browser_not_allowed");
 
     // reading needs no token, as from the app's window
     let (status, _) = send_as(&app, CHROME, None, "GET", "/api/v1/sessions", None).await;
@@ -564,16 +566,33 @@ async fn a_browser_token_allows_only_the_scopes_granted() {
         assert_eq!(status, expected, "{origin}");
     }
 
-    // what only the person does stays the person's, whatever the scopes
-    for (method, path) in [
-        ("PATCH", "/api/v1/settings".to_string()),
-        ("PUT", format!("{session}/archive")),
-        ("GET", "/api/v1/browser/extensions".to_string()),
+    // what only the person does stays the person's, whatever the scopes:
+    // a write the guard refuses to every browser, a read that needs the
+    // person token
+    for (method, path, expected, error) in [
+        (
+            "PATCH",
+            "/api/v1/settings".to_string(),
+            StatusCode::FORBIDDEN,
+            "browser_not_allowed",
+        ),
+        (
+            "PUT",
+            format!("{session}/archive"),
+            StatusCode::FORBIDDEN,
+            "browser_not_allowed",
+        ),
+        (
+            "GET",
+            "/api/v1/browser/extensions".to_string(),
+            StatusCode::UNAUTHORIZED,
+            "person_token",
+        ),
     ] {
         let body = Some(json!({}));
         let (status, refused) = send_as(&app, FIREFOX, Some(&writer), method, &path, body).await;
-        assert_eq!(status, StatusCode::UNAUTHORIZED, "{method} {path}");
-        assert_eq!(refused["error"], "person_token");
+        assert_eq!(status, expected, "{method} {path}");
+        assert_eq!(refused["error"], error);
     }
 }
 
@@ -836,4 +855,93 @@ async fn an_extension_reads_what_its_token_was_granted_until_it_is_removed() {
     )
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+/// A question the agent asks, and a review of the `list` plugin.
+async fn waiting(app: &App) -> (String, String) {
+    let question = json!({
+        "kind": "question", "title": "Ship it?", "requested_by": "claude-code", "session": "s-1",
+        "payload": {"questions": [{"id": "q1", "question": "Ship it?", "answer": "yes-no"}]}
+    });
+    let review = json!({
+        "plugin": "list", "title": "MR !42", "origin": {"repo": "acme"}, "requested_by": "claude-code",
+        "payload": {"groups": [{"title": "a.rs", "items": [{"id": 1, "title": "Rename it"}]}]}
+    });
+    let (_, question) = common::call(app, "POST", "/api/v1/reviews", Some(question)).await;
+    let (status, review) = common::call(app, "POST", "/api/v1/reviews", Some(review)).await;
+    assert_eq!(status, StatusCode::CREATED, "{review}");
+    (
+        question["id"].as_str().unwrap().to_string(),
+        review["id"].as_str().unwrap().to_string(),
+    )
+}
+
+#[tokio::test]
+async fn a_paired_extension_writes_only_to_the_routes_meant_for_it() {
+    let app = app();
+    let (token, _) = pair(&app, CHROME, &["sessions:read", "sessions:message"]).await;
+    let (_, review) = waiting(&app).await;
+    let patch = Some(json!({"close_window": "quit"}));
+    let (status, refused) = send_as(
+        &app,
+        CHROME,
+        Some(&token),
+        "PATCH",
+        "/api/v1/settings",
+        patch,
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+    assert_eq!(refused["error"], "browser_not_allowed");
+    let discard = format!("/api/v1/reviews/{review}/discard");
+    let (status, _) = send_as(
+        &app,
+        CHROME,
+        Some(&token),
+        "POST",
+        &discard,
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn an_extension_answers_questions_only_when_granted_and_decides_no_review() {
+    let app = app();
+    let (question, review) = waiting(&app).await;
+    let answer = Some(json!({"data": {"answers": [{"id": "q1", "yes": true}]}}));
+    let decide = |id: &str| format!("/api/v1/reviews/{id}/decision");
+
+    let (plain, _) = pair(&app, CHROME, &["sessions:read"]).await;
+    let (status, refused) = send_as(
+        &app,
+        CHROME,
+        Some(&plain),
+        "POST",
+        &decide(&question),
+        answer.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(refused["error"], "scope");
+
+    let (token, _) = pair(&app, CHROME, &["sessions:read", "questions:answer"]).await;
+    let accept =
+        Some(json!({"data": {"decisions": [{"id": 1, "action": "accept"}], "undecided": []}}));
+    let (status, refused) =
+        send_as(&app, CHROME, Some(&token), "POST", &decide(&review), accept).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+    assert_eq!(refused["error"], "not_a_question");
+    let (status, decided) = send_as(
+        &app,
+        CHROME,
+        Some(&token),
+        "POST",
+        &decide(&question),
+        answer,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{decided}");
+    assert_eq!(decided["status"], "decided");
 }

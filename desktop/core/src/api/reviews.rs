@@ -290,9 +290,30 @@ async fn decide(
     State(state): State<Arc<Pinrail>>,
     Path(id): Path<String>,
     Query(params): Query<HashMap<String, String>>,
+    super::guard::FromBrowser(browser): super::guard::FromBrowser,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, ApiError> {
+    // a browser extension answers questions, when the person granted it,
+    // and decides no review
+    if let Some(extension) = browser {
+        let scope = crate::browser::Scope::QuestionsAnswer.name();
+        if !extension.scopes.iter().any(|s| s == scope) {
+            return Ok(super::guard::refuse(
+                StatusCode::FORBIDDEN,
+                "scope",
+                format!("this browser extension was not granted {scope}"),
+            ));
+        }
+        if state.reviews().get(&id)?.kind != crate::reviews::Kind::Question {
+            return Ok(super::guard::refuse(
+                StatusCode::FORBIDDEN,
+                "not_a_question",
+                "a browser extension answers questions; reviews are decided in the Pinrail app"
+                    .into(),
+            ));
+        }
+    }
     let body = parse_body(&body)?;
     let Some(data) = body.get("data") else {
         return Err(Error::invalid("/data", "is required").into());
