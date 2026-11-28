@@ -1,39 +1,11 @@
 import { pinrail } from "../helpers/pinrail";
 import { loadState, personToken } from "../helpers/state";
 import { expect, test } from "./fixtures";
+import { pairingWithCode } from "./pairing";
 
 const agent = (id: string) => ({ CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: id });
 const shots = process.env.PANEL_SHOTS;
 const person = { Authorization: `Bearer ${personToken}`, "Content-Type": "application/json" };
-
-/** The id of the waiting pairing that shows `code`, from the core's event
- *  stream, as the app's window learns it. */
-async function pairingWithCode(url: string, code: string): Promise<string | undefined> {
-  const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), 1500);
-  let text = "";
-  try {
-    const response = await fetch(`${url}/api/v1/events?after=0`, { signal: stop.signal });
-    const reader = response.body!.getReader();
-    const decoder = new TextDecoder();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      text += decoder.decode(value, { stream: true });
-    }
-  } catch {
-    // the stream never ends: the timer stops it
-  } finally {
-    clearTimeout(timer);
-  }
-  for (const line of text.split("\n")) {
-    if (!line.startsWith("data:")) continue;
-    const notice = JSON.parse(line.slice(5)) as { kind: string; pairing?: { id: string; code: string; state: string } };
-    if (notice.kind === "browser_pairing" && notice.pairing?.code === code && notice.pairing.state === "pending")
-      return notice.pairing.id;
-  }
-  return undefined;
-}
 
 test("the side panel pairs once approved in the app, and messages an agent", async ({
   context,

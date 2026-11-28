@@ -85,7 +85,9 @@ export function Panel() {
         </div>
       ) : null}
       {state.kind === "unpaired" ? <Connect port={state.connection.port} onPaired={paired} /> : null}
-      {state.kind === "paired" ? <Sessions onLost={lost} /> : null}
+      {state.kind === "paired" ? (
+        <Sessions onLost={lost} canAttach={state.scopes.includes("terminals:attach")} />
+      ) : null}
     </div>
   );
 }

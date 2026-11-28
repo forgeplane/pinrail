@@ -12,7 +12,12 @@
     "skipLibCheck": true,
     "noEmit": true,
     "jsx": "react-jsx",
-    "paths": { "@pinrail/client": ["../packages/client/src/index.ts"] }
+    "paths": {
+      "@pinrail/client": ["../packages/client/src/index.ts"],
+      "@pinrail/terminal": ["../packages/terminal/src/index.ts"],
+      "@pinrail/terminal/*": ["../packages/terminal/src/*"],
+      "*": ["./node_modules/@types/*", "./node_modules/*"]
+    }
   },
-  "include": ["src", "tests", "../packages/client/src"]
+  "include": ["src", "tests"]
 }

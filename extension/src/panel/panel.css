@@ -3,6 +3,9 @@
    dark scheme. */
 
 :root {
+  /* the tokens the shared terminal reads, besides the panel's own */
+  --text: var(--fg);
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
   --accent: #5b5fc7;
   --accent-fg: #ffffff;
   --accent-bg: #eef0fb;
@@ -327,4 +330,39 @@ html body {
   border: 1px solid var(--border);
   background: var(--bg);
   color: var(--fg);
+}
+
+.session-tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.switch {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.switch button {
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.switch button.is-on {
+  background: var(--panel-bg);
+  color: var(--fg);
+}
+
+.thread[hidden] {
+  display: none;
 }

@@ -16,13 +16,7 @@
   "action": {
     "default_title": "Pinrail"
   },
-  "permissions": [
-    "activeTab",
-    "alarms",
-    "scripting",
-    "sidePanel",
-    "storage"
-  ],
+  "permissions": ["activeTab", "alarms", "scripting", "sidePanel", "storage"],
   "commands": {
     "pick": {
       "suggested_key": {
@@ -31,9 +25,9 @@
       "description": "Pick an element on the page"
     }
   },
-  "host_permissions": [
-    "http://127.0.0.1/*",
-    "http://localhost/*"
-  ],
-  "incognito": "not_allowed"
+  "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
+  "incognito": "not_allowed",
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
 }
