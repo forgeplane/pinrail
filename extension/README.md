@@ -36,6 +36,19 @@ pages served from this computer (`localhost` and `127.0.0.1`). On any other
 page, start picking with the shortcut. You can change the shortcut at
 `chrome://extensions/shortcuts`.
 
+## Work on it
+
+```sh
+mise run dev:extension
+```
+
+This builds the extension into `extension/dist` for development and
+rebuilds it whenever a file changes. Load `extension/dist` once as an
+unpacked extension, as above. After each rebuild the side panel loads
+again by itself. When the service worker, the picker or the manifest
+changed, the whole extension reloads, which closes the side panel: open it
+again from the toolbar button.
+
 ## Test it
 
 ```sh
