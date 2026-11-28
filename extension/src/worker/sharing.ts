@@ -1,5 +1,6 @@
 // Sharing tabs with sessions. The worker attaches the browser's debugger
-// to a shared tab, and tells the Pinrail app of it over the browser link.
+// to a shared tab, and forwards its console and network events to the
+// Pinrail app over the browser link.
 // Sharing ends when the person stops it in the panel or in the app, closes
 // the tab, or dismisses the browser's debugging bar. A shared tab that
 // moves to another site is paused until the person confirms it.
@@ -21,6 +22,7 @@ import {
   type Shares,
 } from "../shared/share";
 import { PROTOCOL, debuggerMessage, heard, send, type Params } from "./debuggee";
+import { createForwarder } from "./forwarding";
 import { CommandError, createLink, type LinkTab } from "./link";
 
 let shares: Shares = {};
@@ -36,13 +38,15 @@ const link = createLink({
   },
   tabs: () => Object.values(shares).map(linkTab),
   run: () => Promise.reject(new CommandError("invalid", "This extension runs no commands on a tab yet.")),
-  opened: () => {},
-  flush: () => {},
+  opened: () => forwarder.flush(),
+  flush: () => forwarder.flush(),
   unshare: (tab) => void stop(tab),
   activity: (tab, command, detail) => record(tab, { command, detail }),
   refused: (tab, message) => void stop(tab, message),
   problem: (message) => void chrome.storage.session.set({ [LINK_PROBLEM]: message }),
 });
+
+const forwarder = createForwarder((tabId, events) => link.sendEvents(tabId, events));
 
 function linkTab(share: Share): LinkTab {
   return {
@@ -84,6 +88,7 @@ async function onEvent(source: chrome.debugger.Debuggee, method: string, params:
   const site = movedTo(method, params);
   if (site && site !== share.origin && share.state === "shared") {
     shares = { ...shares, [tabId]: { ...share, state: "paused", movedTo: site, url: params.frame.url } };
+    forwarder.drop(tabId);
     await save();
     link.sendTabs();
     return;
@@ -95,6 +100,7 @@ async function onEvent(source: chrome.debugger.Debuggee, method: string, params:
     await save();
     link.sendTabs();
   }
+  if (shares[tabId].state === "shared") forwarder.take(shares[tabId], method, params);
 }
 
 function onDetach(source: chrome.debugger.Debuggee) {
@@ -123,9 +129,13 @@ async function mark(tabId: number, share: Share | undefined) {
   }
 }
 
-/** Turns on what the worker hears of a tab: where its page moves to. */
+/** Turns on what the worker hears of a tab. The console replays the messages that the page still holds. */
 async function enable(tabId: number) {
-  await send(tabId)("Page.enable");
+  const to = send(tabId);
+  await to("Page.enable");
+  await to("Network.enable");
+  await to("Log.enable");
+  await to("Runtime.enable");
 }
 
 async function share(tabId: number, session: SharedWith, reload: boolean): Promise<ShareAnswer> {
@@ -159,6 +169,7 @@ async function share(tabId: number, session: SharedWith, reload: boolean): Promi
       url: tab.url ?? "",
       title: tab.title ?? "",
       state: "shared",
+      redact: before?.redact ?? true,
       frameId: before?.frameId,
       told: false,
       sharedAt: Date.now(),
@@ -192,6 +203,7 @@ async function forget(tabId: number, problem?: string) {
   const { [tabId]: _list, ...lists } = activities;
   shares = left;
   activities = lists;
+  forwarder.forget(tabId);
   await chrome.storage.session.set({ [SHARES]: shares, [ACTIVITY]: activities });
   if (problem) await chrome.storage.session.set({ [LINK_PROBLEM]: problem });
   link.sendTabs();
@@ -229,12 +241,14 @@ async function onRequest(request: ShareRequest): Promise<ShareAnswer> {
         if (site) void rememberShare(site, share.with);
         return { ...share, origin: site ?? share.origin, state: "shared" };
       });
+    case "set-redact":
+      return change(request.tabId, (share) => ({ ...share, redact: request.redact }));
     case "set-told":
       return change(request.tabId, (share) => ({ ...share, told: true }));
   }
 }
 
-const REQUESTS = ["share-tab", "stop-sharing", "share-moved-tab", "set-told"];
+const REQUESTS = ["share-tab", "stop-sharing", "share-moved-tab", "set-redact", "set-told"];
 
 /** Reads the shared tabs a stopped worker left, and takes them up again. */
 async function restore() {

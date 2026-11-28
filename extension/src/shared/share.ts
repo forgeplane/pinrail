@@ -21,6 +21,8 @@ export type Share = {
   state: "shared" | "paused";
   /** the site the tab moved to, while it is paused */
   movedTo?: string;
+  /** whether cookie and authorization headers are hidden from the agent */
+  redact: boolean;
   /** the browser's id of the tab's main frame */
   frameId?: string;
   /** whether the person answered the offer to tell the agent */
@@ -61,6 +63,7 @@ export type ShareRequest =
   | { type: "stop-sharing"; tabId: number }
   /** share the site that a paused tab moved to */
   | { type: "share-moved-tab"; tabId: number }
+  | { type: "set-redact"; tabId: number; redact: boolean }
   | { type: "set-told"; tabId: number };
 
 /** Whether the service worker did it, or why not. */

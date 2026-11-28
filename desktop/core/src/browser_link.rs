@@ -1,5 +1,6 @@
 //! The browser link: the connection a paired extension keeps open to the
-//! core while it shares tabs, and the tabs shared with each session.
+//! core while it shares tabs, the tabs shared with each session, and what
+//! the core holds of them.
 //!
 //! The extension opens the link with a ticket, since a browser cannot set
 //! `Authorization` on a WebSocket. Messages are JSON with a `t` field. Each
@@ -7,24 +8,30 @@
 //! then sends:
 //!
 //! - `tabs`, the whole list of the tabs it shares, whenever it changes;
+//! - `events`, the console and network events of one shared tab;
 //! - `reply`, its answer to a command, followed by a binary message when
 //!   `binary` is true, as for a screenshot;
 //! - `ping` every 20 seconds, which the core answers with `pong`.
 //!
 //! The core sends `command` with an `id`, `refused` for a tab it does not
-//! take, and `unshare` when the person stops sharing a tab in the app.
+//! take, `unshare` when the person stops sharing a tab in the app, and
+//! `activity` for each read an agent makes from the core's buffers, so the
+//! extension can list what the agent did.
 //!
-//! The tabs are kept in memory. They stay while the link is down, and go
-//! when their extension is removed and when the core quits.
+//! Console messages and network requests are kept per tab in memory, up to
+//! a limit, oldest dropped first. They are never written to the database
+//! or the log. A tab's buffers go when the tab is no longer shared, when
+//! its extension is removed, and when the core quits. They stay while the
+//! link is down, so an agent can read them without the browser.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
-use serde_json::{Value, json};
-use tokio::sync::{mpsc, oneshot};
+use serde_json::{Map, Value, json};
+use tokio::sync::{Notify, mpsc, oneshot};
 
 use crate::db::Db;
 use crate::error::Error;
@@ -36,8 +43,19 @@ use crate::reviews::iso;
 pub const VERSION: u64 = 1;
 /// The oldest version the core takes.
 pub const OLDEST_VERSION: u64 = 1;
+/// How many console entries a tab keeps.
+pub const MAX_CONSOLE: usize = 2_000;
+/// How many network requests a tab keeps.
+pub const MAX_NETWORK: usize = 1_000;
+/// The most bytes of one console message.
+pub const MAX_MESSAGE: usize = 8 * 1024;
+/// The most frames of a stack trace.
+pub const MAX_STACK: usize = 20;
 /// How many tabs can be shared with one session.
 pub const MAX_TABS: usize = 4;
+/// How many entries a listing gives unless asked otherwise, and at most.
+pub const DEFAULT_LIMIT: usize = 50;
+pub const MAX_LIMIT: usize = 500;
 /// The largest message the extension may send: a screenshot is 4 MB at most.
 pub const MAX_FROM_EXTENSION: usize = 8 * 1024 * 1024;
 /// How long a ticket opens the link.
@@ -114,6 +132,56 @@ pub struct Reply {
     pub binary: Option<Vec<u8>>,
 }
 
+/// Which console entries a read asks for.
+#[derive(Debug, Default)]
+pub struct ConsoleQuery {
+    /// The levels to keep: all of them when empty.
+    pub levels: Vec<String>,
+    /// The entries after this cursor's.
+    pub after: Option<u64>,
+    pub limit: usize,
+    /// The text an entry contains, whatever its case.
+    pub grep: Option<String>,
+}
+
+/// Which network requests a read asks for.
+#[derive(Debug, Default)]
+pub struct NetworkQuery {
+    /// Only the requests that failed or were answered with 400 or more.
+    pub failed: bool,
+    /// The text the request's address contains.
+    pub url: Option<String>,
+    pub method: Option<String>,
+    pub after: Option<u64>,
+    pub limit: usize,
+}
+
+/// The entries of one kind a tab keeps, oldest first.
+#[derive(Debug, Default)]
+struct Ring {
+    entries: VecDeque<Value>,
+    /// The sequence number of the entry added or changed last.
+    last: u64,
+    /// How many entries were dropped to stay within the limit.
+    dropped: u64,
+}
+
+impl Ring {
+    fn push(&mut self, mut entry: Value, limit: usize) {
+        self.last += 1;
+        entry["seq"] = json!(self.last);
+        self.entries.push_back(entry);
+        while self.entries.len() > limit {
+            self.entries.pop_front();
+            self.dropped += 1;
+        }
+    }
+
+    fn totals(&self) -> Value {
+        json!({ "entries": self.entries.len(), "dropped": self.dropped })
+    }
+}
+
 /// A tab an extension shares with a session.
 #[derive(Debug)]
 struct Tab {
@@ -130,6 +198,10 @@ struct Tab {
     /// Whether the agent may change the page.
     actions: bool,
     shared_at: DateTime<Utc>,
+    console: Ring,
+    network: Ring,
+    /// The number of the next request, as `r_<n>`.
+    next_request: u64,
 }
 
 impl Tab {
@@ -146,7 +218,14 @@ impl Tab {
             "actions": self.actions,
             "connected": connected,
             "shared_at": iso(self.shared_at),
+            "console": self.console.totals(),
+            "network": self.network.totals(),
         })
+    }
+
+    /// The tab as a listing names it above its entries.
+    fn summary(&self) -> Value {
+        json!({ "id": self.id(), "url": self.url, "title": self.title })
     }
 }
 
@@ -203,6 +282,8 @@ pub struct BrowserLink {
     db: Arc<Db>,
     bus: Bus,
     inner: Mutex<Inner>,
+    /// Wakes the reads that wait for a console message.
+    logged: Notify,
 }
 
 impl BrowserLink {
@@ -211,6 +292,7 @@ impl BrowserLink {
             db,
             bus,
             inner: Mutex::default(),
+            logged: Notify::new(),
         }
     }
 
@@ -310,6 +392,7 @@ impl BrowserLink {
                                 }
                             }
                             Some("tabs") => self.set_tabs(extension, &message["tabs"]),
+                            Some("events") => self.record(extension, &message),
                             Some("reply") => awaited = self.reply(link, message),
                             _ => {}
                         }
@@ -445,6 +528,9 @@ impl BrowserLink {
                         paused: false,
                         actions: false,
                         shared_at: Utc::now(),
+                        console: Ring::default(),
+                        network: Ring::default(),
+                        next_request: 0,
                     });
                     inner.tabs.len() - 1
                 }
@@ -470,6 +556,34 @@ impl BrowserLink {
         changed.sort();
         changed.dedup();
         self.announce(changed);
+    }
+
+    /// Adds the console and network events an extension sends for one of
+    /// its tabs.
+    fn record(&self, extension: &str, message: &Value) {
+        let Some(tab) = message["tab"].as_i64() else {
+            return;
+        };
+        let mut inner = self.inner();
+        let Some(held) = inner
+            .tabs
+            .iter_mut()
+            .find(|t| t.extension == extension && t.tab == tab)
+        else {
+            return;
+        };
+        let mut logged = false;
+        for entry in message["console"].as_array().into_iter().flatten() {
+            held.console.push(console_entry(entry), MAX_CONSOLE);
+            logged = true;
+        }
+        for update in message["network"].as_array().into_iter().flatten() {
+            record_request(held, update);
+        }
+        drop(inner);
+        if logged {
+            self.logged.notify_waiters();
+        }
     }
 
     /// Takes the extension's answer to a command. An answer whose bytes
@@ -546,6 +660,179 @@ impl BrowserLink {
         Ok(())
     }
 
+    /// The console entries of a tab that the query asks for, oldest first,
+    /// with the cursor to read on from. Without a cursor, the latest
+    /// entries. `what` says what the agent ran, for the extension's list of
+    /// what agents did.
+    pub fn console(
+        &self,
+        agent: &str,
+        session: &str,
+        tab: Option<&str>,
+        query: &ConsoleQuery,
+        what: Option<&str>,
+    ) -> Result<Value, LinkError> {
+        let mut inner = self.inner();
+        let tab = inner.tab(agent, session, tab)?;
+        let grep = query.grep.as_ref().map(|g| g.to_lowercase());
+        let wanted = |entry: &&Value| {
+            (query.levels.is_empty()
+                || query
+                    .levels
+                    .iter()
+                    .any(|level| entry["level"] == level.as_str()))
+                && grep.as_ref().is_none_or(|grep| {
+                    entry["text"]
+                        .as_str()
+                        .is_some_and(|text| text.to_lowercase().contains(grep))
+                })
+        };
+        let mut listing = page(&tab.console, query.after, query.limit, wanted);
+        listing["cursor"] = json!(format!("c_{}", listing["cursor"]));
+        listing["tab"] = tab.summary();
+        let (extension, number) = (tab.extension.clone(), tab.tab);
+        if let Some(what) = what {
+            self.tell(&inner, &extension, number, "console", what);
+        }
+        Ok(listing)
+    }
+
+    /// Waits until a console entry of the tab after the cursor contains
+    /// `text`, for `timeout` at most. Answers `matched` with the entry, or
+    /// not, and the cursor to wait on from.
+    pub async fn wait_for_console(
+        &self,
+        agent: &str,
+        session: &str,
+        tab: Option<&str>,
+        text: &str,
+        after: Option<u64>,
+        timeout: Duration,
+    ) -> Result<Value, LinkError> {
+        let deadline = tokio::time::Instant::now() + timeout;
+        let mut told = false;
+        loop {
+            // listening before the look, so a message between the two is heard
+            let logged = self.logged.notified();
+            tokio::pin!(logged);
+            logged.as_mut().enable();
+            let last = {
+                let mut inner = self.inner();
+                let held = inner.tab(agent, session, tab)?;
+                let found = held.console.entries.iter().find(|entry| {
+                    entry["seq"].as_u64() > after
+                        && entry["text"].as_str().is_some_and(|t| t.contains(text))
+                });
+                if let Some(found) = found {
+                    return Ok(json!({
+                        "matched": true,
+                        "entries": [found],
+                        "cursor": format!("c_{}", found["seq"]),
+                        "tab": held.summary(),
+                    }));
+                }
+                let (last, summary) = (held.console.last, held.summary());
+                let (extension, number) = (held.extension.clone(), held.tab);
+                if !told {
+                    let what = format!("--wait-for {text}");
+                    self.tell(&inner, &extension, number, "console", &what);
+                    told = true;
+                }
+                (last, summary)
+            };
+            if tokio::time::timeout_at(deadline, logged).await.is_err() {
+                return Ok(json!({
+                    "matched": false,
+                    "entries": [],
+                    // what was looked at needs no second look
+                    "cursor": format!("c_{}", last.0.max(after.unwrap_or(0))),
+                    "tab": last.1,
+                }));
+            }
+        }
+    }
+
+    /// The cursor after the tab's last console entry.
+    pub fn console_cursor(
+        &self,
+        agent: &str,
+        session: &str,
+        tab: Option<&str>,
+    ) -> Result<u64, LinkError> {
+        Ok(self.inner().tab(agent, session, tab)?.console.last)
+    }
+
+    /// The network requests of a tab that the query asks for, without
+    /// their headers, in the order they last changed.
+    pub fn network(
+        &self,
+        agent: &str,
+        session: &str,
+        tab: Option<&str>,
+        query: &NetworkQuery,
+        what: &str,
+    ) -> Result<Value, LinkError> {
+        let mut inner = self.inner();
+        let tab = inner.tab(agent, session, tab)?;
+        let method = query.method.as_ref().map(|m| m.to_uppercase());
+        let wanted = |request: &&Value| {
+            if request.get("marker").is_some() {
+                // a navigation is shown among the requests, not among the failures
+                return !query.failed && query.url.is_none() && method.is_none();
+            }
+            let address = request["url"].as_str();
+            address.is_some()
+                && (!query.failed || failed(request))
+                && query
+                    .url
+                    .as_ref()
+                    .is_none_or(|part| address.is_some_and(|a| a.contains(part.as_str())))
+                && method
+                    .as_ref()
+                    .is_none_or(|m| request["method"] == m.as_str())
+        };
+        let mut listing = page(&tab.network, query.after, query.limit, wanted);
+        listing["cursor"] = json!(format!("n_{}", listing["cursor"]));
+        listing["tab"] = tab.summary();
+        let requests = listing["entries"].take();
+        listing["requests"] = requests
+            .as_array()
+            .map(|all| all.iter().map(without_details).collect())
+            .unwrap_or_default();
+        listing
+            .as_object_mut()
+            .expect("an object")
+            .remove("entries");
+        let (extension, number) = (tab.extension.clone(), tab.tab);
+        self.tell(&inner, &extension, number, "network", what);
+        Ok(listing)
+    }
+
+    /// One request of a tab in full, with its headers as the extension
+    /// sent them.
+    pub fn request(
+        &self,
+        agent: &str,
+        session: &str,
+        tab: Option<&str>,
+        id: &str,
+    ) -> Result<Value, LinkError> {
+        let mut inner = self.inner();
+        let tab = inner.tab(agent, session, tab)?;
+        let found = tab
+            .network
+            .entries
+            .iter()
+            .find(|request| request["id"] == id)
+            .cloned()
+            .ok_or_else(|| Error::NotFound(format!("request {id}")))?;
+        let mut found = found;
+        found["tab"] = tab.summary();
+        let (extension, number) = (tab.extension.clone(), tab.tab);
+        self.tell(&inner, &extension, number, "request", id);
+        Ok(found)
+    }
+
     /// Sends a command to the extension that shares the tab and waits for
     /// its answer, for `timeout` at most. `params` are the command's own.
     pub async fn command(
@@ -594,6 +881,17 @@ impl BrowserLink {
                 self.inner().pending.remove(&id);
                 Err(LinkError::Timeout)
             }
+        }
+    }
+
+    /// Tells the tab's extension what an agent read from the core, for the
+    /// list the person sees.
+    fn tell(&self, inner: &Inner, extension: &str, tab: i64, command: &str, detail: &str) {
+        if let Some(link) = inner.links.get(extension) {
+            let activity = json!({
+                "t": "activity", "tab": tab, "command": command, "detail": detail,
+            });
+            let _ = link.to_extension.send(Frame::Text(activity.to_string()));
         }
     }
 
@@ -651,6 +949,179 @@ fn sessions_of(inner: &Inner, extension: &str) -> Vec<(String, String)> {
     sessions.sort();
     sessions.dedup();
     sessions
+}
+
+/// One page of a ring: the entries after the cursor that `wanted` keeps,
+/// `limit` at most from the cursor on, or the latest `limit` without a
+/// cursor. With `cursor`, the number to read on from, `more`, whether
+/// entries after the page were left out, `earlier`, how many before it
+/// were, and `dropped`, how many the ring no longer holds.
+fn page(ring: &Ring, after: Option<u64>, limit: usize, wanted: impl Fn(&&Value) -> bool) -> Value {
+    let limit = if limit == 0 {
+        DEFAULT_LIMIT
+    } else {
+        limit.min(MAX_LIMIT)
+    };
+    let mut found: Vec<&Value> = ring
+        .entries
+        .iter()
+        .filter(|entry| entry["seq"].as_u64() > after)
+        .filter(&wanted)
+        .collect();
+    // a request that changed moved behind the ones that did not
+    found.sort_by_key(|entry| entry["seq"].as_u64());
+    let (mut more, mut earlier) = (false, 0);
+    if found.len() > limit {
+        if after.is_some() {
+            found.truncate(limit);
+            more = true;
+        } else {
+            earlier = found.len() - limit;
+            found.drain(..earlier);
+        }
+    }
+    let cursor = match found.last() {
+        Some(last) if more => last["seq"].as_u64().unwrap_or(ring.last),
+        _ => ring.last,
+    };
+    // with a cursor, only what was dropped since it was given
+    let oldest = ring.last - ring.entries.len() as u64;
+    let dropped = match after {
+        Some(after) => oldest.saturating_sub(after).min(ring.dropped),
+        None => ring.dropped,
+    };
+    json!({
+        "entries": found,
+        "cursor": cursor,
+        "more": more,
+        "earlier": earlier,
+        "dropped": dropped,
+    })
+}
+
+/// Cuts `text` to `most` bytes, at a character.
+fn cut(text: &str, most: usize) -> (&str, bool) {
+    if text.len() <= most {
+        return (text, false);
+    }
+    let mut end = most;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    (&text[..end], true)
+}
+
+/// A console entry as the core keeps it: what the extension sent, within
+/// the limits.
+fn console_entry(sent: &Value) -> Value {
+    let (text, was_cut) = cut(sent["text"].as_str().unwrap_or(""), MAX_MESSAGE);
+    let mut entry = Map::new();
+    // a kind or a level the core does not know counts as the plainest
+    let kind = sent["kind"]
+        .as_str()
+        .filter(|kind| matches!(*kind, "exception" | "browser" | "navigation" | "load"))
+        .unwrap_or("console");
+    let level = sent["level"]
+        .as_str()
+        .filter(|level| matches!(*level, "error" | "warn" | "info" | "debug"))
+        .unwrap_or("log");
+    entry.insert("kind".into(), json!(kind));
+    entry.insert("level".into(), json!(level));
+    entry.insert("text".into(), json!(text));
+    if was_cut {
+        entry.insert("cut".into(), json!(true));
+    }
+    entry.insert("at".into(), sent["at"].clone());
+    if let Some(url) = sent["url"].as_str().filter(|url| !url.is_empty()) {
+        entry.insert("url".into(), json!(cut(url, MAX_URL).0));
+        for key in ["line", "column"] {
+            if let Some(number) = sent[key].as_u64() {
+                entry.insert(key.into(), json!(number));
+            }
+        }
+    }
+    if let Some(stack) = sent["stack"].as_array().filter(|stack| !stack.is_empty()) {
+        let frames: Vec<&Value> = stack.iter().take(MAX_STACK).collect();
+        entry.insert("stack".into(), json!(frames));
+    }
+    Value::Object(entry)
+}
+
+/// Whether a request failed or was answered with an error.
+fn failed(request: &Value) -> bool {
+    request.get("failed").is_some() || request["status"].as_u64().is_some_and(|s| s >= 400)
+}
+
+/// A request as a listing gives it: without its headers.
+fn without_details(request: &Value) -> Value {
+    let mut request = request.clone();
+    if let Some(fields) = request.as_object_mut() {
+        fields.remove("request_headers");
+        fields.remove("response_headers");
+    }
+    request
+}
+
+/// Adds what the extension says of a request to the one the tab holds, or
+/// starts it. A request that changed counts as new for a cursor.
+fn record_request(tab: &mut Tab, update: &Value) {
+    let Some(sent) = update.as_object() else {
+        return;
+    };
+    let Some(key) = update["key"].as_str() else {
+        // a navigation or a load, among the requests
+        if update.get("marker").is_some() {
+            tab.network.push(update.clone(), MAX_NETWORK);
+        }
+        return;
+    };
+    let at = tab
+        .network
+        .entries
+        .iter()
+        .rposition(|request| request["key"] == key);
+    let Some(at) = at else {
+        tab.next_request += 1;
+        let mut request = json!({ "id": format!("r_{}", tab.next_request), "key": key });
+        merge(&mut request, sent);
+        tab.network.push(request, MAX_NETWORK);
+        return;
+    };
+    tab.network.last += 1;
+    let request = &mut tab.network.entries[at];
+    request["seq"] = json!(tab.network.last);
+    merge(request, sent);
+}
+
+/// Merges an update into a request. `redirect` is added to the request's
+/// `redirects`, `count` adds to the named counters, and `ended` gives the
+/// request its `duration_ms` from when it started.
+fn merge(request: &mut Value, update: &Map<String, Value>) {
+    for (key, value) in update {
+        match key.as_str() {
+            "key" | "id" | "seq" => {}
+            "redirect" => {
+                let redirects = &mut request["redirects"];
+                if !redirects.is_array() {
+                    *redirects = json!([]);
+                }
+                if let Some(list) = redirects.as_array_mut() {
+                    list.push(value.clone());
+                }
+            }
+            "count" => {
+                for (name, by) in value.as_object().into_iter().flatten() {
+                    let now = request[name].as_u64().unwrap_or(0) + by.as_u64().unwrap_or(0);
+                    request[name] = json!(now);
+                }
+            }
+            "url" => request["url"] = json!(cut(value.as_str().unwrap_or(""), MAX_URL).0),
+            _ => request[key] = value.clone(),
+        }
+    }
+    if let (Some(started), Some(ended)) = (request["started"].as_f64(), request["ended"].as_f64()) {
+        request["duration_ms"] = json!(((ended - started) * 1000.0).round().max(0.0) as u64);
+    }
 }
 
 #[cfg(test)]
@@ -756,5 +1227,70 @@ mod tests {
         assert!(!link.is_connected("bx_1"));
         // the tab and what it holds stay for the agent to read
         assert_eq!(link.tabs("claude-code", &id).len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_tab_keeps_the_latest_entries_and_counts_the_dropped() {
+        let (_dir, link) = link();
+        let mut ends = open(&link, "bx_1");
+        ends.hear().await;
+        let id = session(&link);
+        ends.say(json!({ "t": "hello", "v": VERSION, "tabs": [
+            { "tab": 7, "agent": "claude-code", "session": id, "url": "http://localhost:5173/" },
+        ] }));
+        let console: Vec<Value> = (1..=MAX_CONSOLE + 5)
+            .map(|n| json!({ "level": "log", "text": format!("message {n}") }))
+            .collect();
+        let network: Vec<Value> = (1..=MAX_NETWORK + 3)
+            .map(|n| json!({ "key": n.to_string(), "url": format!("http://localhost/{n}"), "method": "GET" }))
+            .collect();
+        ends.say(json!({ "t": "events", "tab": 7, "console": console, "network": network }));
+        // answered in order, so the events are in once the pong is back
+        ends.say(json!({ "t": "ping" }));
+        assert_eq!(ends.hear().await["t"], "pong");
+
+        let query = ConsoleQuery::default();
+        let listed = link
+            .console("claude-code", &id, None, &query, None)
+            .unwrap();
+        assert_eq!(listed["dropped"], 5);
+        assert_eq!(listed["entries"].as_array().unwrap().len(), DEFAULT_LIMIT);
+        assert_eq!(listed["earlier"], MAX_CONSOLE - DEFAULT_LIMIT);
+        let last = &listed["entries"][DEFAULT_LIMIT - 1];
+        assert_eq!(last["text"], format!("message {}", MAX_CONSOLE + 5));
+        assert_eq!(listed["cursor"], format!("c_{}", MAX_CONSOLE + 5));
+        // a cursor from before the drop says what it missed
+        let query = ConsoleQuery {
+            after: Some(2),
+            ..Default::default()
+        };
+        let listed = link
+            .console("claude-code", &id, None, &query, None)
+            .unwrap();
+        assert_eq!(listed["dropped"], 3);
+        assert_eq!(listed["entries"][0]["text"], "message 6");
+        assert_eq!(listed["more"], true);
+
+        let listed = link
+            .network("claude-code", &id, None, &NetworkQuery::default(), "")
+            .unwrap();
+        assert_eq!(listed["dropped"], 3);
+        assert_eq!(
+            link.tabs("claude-code", &id)[0]["network"]["entries"],
+            MAX_NETWORK
+        );
+    }
+
+    #[test]
+    fn a_console_message_is_cut_at_the_limit_and_its_stack_at_twenty_frames() {
+        let frames: Vec<Value> = (0..30)
+            .map(|n| json!({ "function": format!("f{n}") }))
+            .collect();
+        let entry = console_entry(&json!({
+            "level": "error", "text": "é".repeat(MAX_MESSAGE), "stack": frames,
+        }));
+        assert_eq!(entry["text"].as_str().unwrap().len(), MAX_MESSAGE);
+        assert_eq!(entry["cut"], true);
+        assert_eq!(entry["stack"].as_array().unwrap().len(), MAX_STACK);
     }
 }
