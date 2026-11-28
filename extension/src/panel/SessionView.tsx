@@ -24,6 +24,7 @@ import { renderMarkdown } from "./markdown";
 import { SessionTerminal, useLiveRun } from "./SessionTerminal";
 import { allowCapture, sendWithPicks } from "./sendPicks";
 import { QuestionCard } from "./QuestionCard";
+import { ReviewBanner } from "./ReviewBanner";
 import { SentPicks } from "./SentPicks";
 import { ShareTab } from "./ShareTab";
 
@@ -253,6 +254,19 @@ export function SessionView({
           <Check size={14} />
           <span>Added {added}.</span>
         </p>
+      ) : null}
+      {detail ? (
+        <ReviewBanner
+          reviews={detail.items}
+          canAnswer={canAnswer}
+          onAnswer={(review) => {
+            setView("thread");
+            // the thread shows once the view switched
+            requestAnimationFrame(() =>
+              document.getElementById(`question-${review.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }),
+            );
+          }}
+        />
       ) : null}
       <ShareTab session={session} name={shown ? sessionName(shown) : "this session"} />
       {terminal && showing === "terminal" ? <SessionTerminal terminal={terminal} /> : null}

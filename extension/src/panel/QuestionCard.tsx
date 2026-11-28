@@ -69,6 +69,7 @@ export function QuestionCard({ review, onAnswered }: { review: Review; onAnswere
 
   return (
     <form
+      id={`question-${review.id}`}
       className="question-card"
       aria-label={`Question: ${review.title}`}
       onSubmit={(event) => {

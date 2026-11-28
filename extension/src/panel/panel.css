@@ -734,3 +734,72 @@ html body {
   border-left: 3px solid var(--border-strong);
   color: var(--dim);
 }
+
+/* the reviews and questions that wait for the person */
+.review-banner {
+  margin: 8px 12px 0;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--sev-major) 55%, transparent);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--sev-major) 12%, var(--bg));
+}
+
+.review-banner-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  color: var(--sev-major);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.review-banner-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sev-major);
+}
+
+.review-banner ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.review-banner li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.review-banner-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-banner-kind {
+  color: var(--dim);
+  font-size: var(--text-xs);
+}
+
+.review-banner-open {
+  flex: none;
+  gap: 4px;
+  text-decoration: none;
+}
+
+.review-banner .button-warning {
+  border-color: var(--sev-major);
+  background: var(--sev-major);
+  color: #fff;
+}
+
+.review-banner .button-warning:hover {
+  background: color-mix(in srgb, var(--sev-major) 88%, #000);
+}
