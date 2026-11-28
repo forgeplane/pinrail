@@ -406,3 +406,94 @@ async fn an_attach_needs_a_fresh_ticket_from_the_window() {
         .await;
     assert!(closed(4004)(read(&mut socket).await));
 }
+
+/// Pairs a browser extension from `origin` with `scopes`, and gives its
+/// browser token.
+async fn pair_extension(app: &App, origin: &str, scopes: &[&str]) -> String {
+    let secret = "a-secret-the-extension-keeps";
+    let (status, pairing) = common::call_as(
+        app,
+        "POST",
+        "/api/v1/browser/pairings",
+        Some(
+            json!({"name": "Pinrail", "browser": "Chrome", "scopes": scopes,
+                    "secret_digest": runtime::digest(secret)}),
+        ),
+        &[("origin", origin)],
+    )
+    .await;
+    assert_eq!(status, 201, "{pairing}");
+    let id = pairing["id"].as_str().unwrap();
+    let (status, _) = call(
+        app,
+        "POST",
+        &format!("/api/v1/browser/pairings/{id}/approve"),
+        Some(json!({ "scopes": scopes })),
+    )
+    .await;
+    assert_eq!(status, 201);
+    let bearer = format!("Bearer {secret}");
+    let (_, paired) = common::call_as(
+        app,
+        "GET",
+        &format!("/api/v1/browser/pairings/{id}/wait?timeout=0"),
+        None,
+        &[("origin", origin), ("authorization", &bearer)],
+    )
+    .await;
+    paired["token"].as_str().unwrap().to_string()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paired_browser_granted_terminals_attaches_from_its_own_origin() {
+    const CHROME: &str = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+    const OTHER: &str = "chrome-extension://ponmlkjihgfedcbaponmlkjihgfedcba";
+    let served = served().await;
+    let terminal = served.spawn("sleep 600").await;
+    let closed = |code: u16| move |read: Read| matches!(read, Read::Closed(Some(c)) if c == code);
+    let tickets = format!("/api/v1/terminals/{terminal}/tickets");
+    let ticket_as = |origin: &'static str, token: String| {
+        let app = &served.app;
+        let path = tickets.clone();
+        async move {
+            let bearer = format!("Bearer {token}");
+            common::call_as(
+                app,
+                "POST",
+                &path,
+                None,
+                &[("origin", origin), ("authorization", &bearer)],
+            )
+            .await
+        }
+    };
+
+    // without the grant, the browser gets no ticket
+    let reader = pair_extension(&served.app, OTHER, &["sessions:read"]).await;
+    let (status, refused) = ticket_as(OTHER, reader).await;
+    assert_eq!(status, 403, "{refused}");
+
+    let token = pair_extension(&served.app, CHROME, &["sessions:read", "terminals:attach"]).await;
+    let (status, issued) = ticket_as(CHROME, token.clone()).await;
+    assert_eq!(status, 201, "{issued}");
+    let ticket = issued["ticket"].as_str().unwrap();
+    let mut socket = served
+        .connect(&terminal, &format!("ticket={ticket}"), Some(CHROME))
+        .await;
+    assert_eq!(text(&mut socket, "hello").await["t"], "hello");
+
+    // a browser's ticket opens nothing from another origin
+    let (_, issued) = ticket_as(CHROME, token.clone()).await;
+    let ticket = issued["ticket"].as_str().unwrap();
+    let mut socket = served
+        .connect(&terminal, &format!("ticket={ticket}"), Some(OTHER))
+        .await;
+    assert!(closed(4003)(read(&mut socket).await));
+
+    // and the window's tickets open nothing from a browser
+    let ticket = served.ticket(&terminal).await;
+    let mut socket = served
+        .connect(&terminal, &format!("ticket={ticket}"), Some(CHROME))
+        .await;
+    assert!(closed(4003)(read(&mut socket).await));
+}

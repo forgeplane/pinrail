@@ -156,6 +156,8 @@ pub(crate) struct SessionsRead;
 pub(crate) struct SessionsMessage;
 /// Saving a session file.
 pub(crate) struct SessionsFiles;
+/// Watching and typing into the terminals of the agents Pinrail runs.
+pub(crate) struct TerminalsAttach;
 
 impl Grant for SessionsRead {
     const SCOPE: Scope = Scope::SessionsRead;
@@ -169,11 +171,19 @@ impl Grant for SessionsFiles {
     const SCOPE: Scope = Scope::SessionsFiles;
 }
 
+impl Grant for TerminalsAttach {
+    const SCOPE: Scope = Scope::TerminalsAttach;
+}
+
 /// A handler's proof that the request may do what the scope `G` allows: it
 /// carries the person token, or the token of a paired browser extension
-/// that the person granted the scope. The use of a browser token is
-/// recorded.
-pub(crate) struct Authorized<G>(PhantomData<fn() -> G>);
+/// that the person granted the scope, which it names. The use of a
+/// browser token is recorded.
+pub(crate) struct Authorized<G> {
+    /// The extension whose token it carries; none for the person token.
+    pub(crate) extension: Option<BrowserExtension>,
+    grant: PhantomData<fn() -> G>,
+}
 
 impl<S, G> FromRequestParts<S> for Authorized<G>
 where
@@ -186,13 +196,17 @@ where
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Response> {
         let app = Arc::<Pinrail>::from_ref(state);
         if has_person_token(&parts.headers, &app.config().person_token) {
-            return Ok(Authorized(PhantomData));
+            return Ok(Authorized {
+                extension: None,
+                grant: PhantomData,
+            });
         }
         let scope = G::SCOPE.name();
         match browser_extension(&app, &parts.headers) {
-            Some(extension) if extension.scopes.iter().any(|s| s == scope) => {
-                Ok(Authorized(PhantomData))
-            }
+            Some(extension) if extension.scopes.iter().any(|s| s == scope) => Ok(Authorized {
+                extension: Some(extension),
+                grant: PhantomData,
+            }),
             Some(_) => Err(refuse(
                 StatusCode::FORBIDDEN,
                 "scope",
