@@ -386,6 +386,7 @@ async fn console(
         after,
         limit: limit(&params),
         grep: params.get("grep").filter(|grep| !grep.is_empty()).cloned(),
+        extensions: params.get("extensions").is_some_and(|e| e == "true"),
     };
     let what = options(
         &params,
@@ -393,6 +394,7 @@ async fn console(
             ("level", "--level"),
             ("grep", "--grep"),
             ("after", "--since"),
+            ("extensions", "--extensions"),
         ],
     );
     let listed = state
@@ -419,6 +421,7 @@ async fn network(
         method: params.get("method").filter(|m| !m.is_empty()).cloned(),
         after: cursor(&params)?,
         limit: limit(&params),
+        extensions: params.get("extensions").is_some_and(|e| e == "true"),
     };
     let what = options(
         &params,
@@ -427,6 +430,7 @@ async fn network(
             ("url", "--grep"),
             ("method", "--method"),
             ("after", "--since"),
+            ("extensions", "--extensions"),
         ],
     );
     let tab = params.get("tab").map(String::as_str);

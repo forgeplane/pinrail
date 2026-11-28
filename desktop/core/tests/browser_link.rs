@@ -837,3 +837,52 @@ async fn a_command_is_refused_while_the_extension_is_not_connected() {
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["error"], "no_shared_tab");
 }
+
+#[tokio::test]
+async fn what_other_extensions_log_and_load_is_left_out_unless_asked_for() {
+    let served = served().await;
+    let (mut socket, _, _) = captured(&served).await;
+    let wallet = "chrome-extension://nkbihfbeogaeaoehlefnkodbefgpgknn/scripts/contentscript.js";
+    say(
+        &mut socket,
+        json!({ "t": "events", "tab": 7,
+            "console": [
+                { "level": "warn", "text": "MaxListenersExceededWarning", "url": wallet, "line": 1, "at": 5 },
+                { "level": "error", "text": "a wallet's trace", "at": 6,
+                  "stack": [{ "function": "ei", "url": wallet, "line": 2, "column": 3 }] },
+            ],
+            "network": [
+                { "key": "1000.9", "url": "chrome-extension://aeblfdkhhhdcdjpifhhbdiojplfjncoa/inline/injected.js",
+                  "method": "GET", "type": "script", "started": 13.0, "at": 3 },
+            ] }),
+    )
+    .await;
+    say(&mut socket, json!({ "t": "ping" })).await;
+    assert_eq!(hear(&mut socket).await["t"], "pong");
+
+    let (_, listed) = served.agent("abc", "console").await;
+    assert!(
+        !texts(&listed)
+            .iter()
+            .any(|t| t.contains("wallet") || t.contains("MaxListeners")),
+        "{listed}"
+    );
+    assert_eq!(listed["from_extensions"], 2);
+    let (_, all) = served.agent("abc", "console?extensions=true").await;
+    assert!(texts(&all).contains(&"a wallet's trace"), "{all}");
+
+    let (_, requests) = served.agent("abc", "network").await;
+    let urls: Vec<&str> = requests["requests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|r| r["url"].as_str())
+        .collect();
+    assert!(
+        !urls.iter().any(|u| u.starts_with("chrome-extension://")),
+        "{requests}"
+    );
+    assert_eq!(requests["from_extensions"], 1);
+    let (_, all) = served.agent("abc", "network?extensions=true").await;
+    assert_eq!(all["requests"].as_array().unwrap().len(), 5, "{all}");
+}

@@ -5811,3 +5811,30 @@ fn browser_eval_prints_the_value_as_json_or_what_the_page_threw() {
         "The expression threw:\nReferenceError: boom is not defined\n"
     );
 }
+
+#[test]
+fn browser_console_says_what_other_extensions_logged_and_shows_it_when_asked() {
+    let paths = Arc::new(Mutex::new(Vec::new()));
+    let seen = paths.clone();
+    let server = MockServer::start(Box::new(move |_, path, _| {
+        seen.lock().unwrap().push(path.to_string());
+        let listed = serde_json::json!({
+            "entries": [{ "seq": 1, "level": "error", "text": "save failed" }],
+            "cursor": "c_1", "from_extensions": 18,
+            "tab": { "id": "7", "url": "http://localhost:4321/", "title": "Shop" },
+        });
+        (200, listed.to_string())
+    }));
+    let (code, stdout, stderr) = browser(&server, &["console"], &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert!(
+        stdout.contains(
+            "18 messages of the browser's other extensions are left out; --extensions shows them."
+        ),
+        "{stdout}"
+    );
+    browser(&server, &["console", "--extensions"], &[]);
+    let paths = paths.lock().unwrap();
+    assert!(!paths[0].contains("extensions"), "{paths:?}");
+    assert!(paths[1].contains("extensions=true"), "{paths:?}");
+}
