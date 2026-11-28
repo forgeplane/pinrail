@@ -10,15 +10,20 @@
 //! name the session by the agent's own id. A request with `Authorization:
 //! Run <token>`, which the CLI sends from a run that Pinrail hosts, is
 //! refused with 403 `run_mismatch` for another session than the run's.
-//! They answer 409 `no_shared_tab` when no tab is shared with the session.
+//! They answer 409 `no_shared_tab` when no tab is shared with the session,
+//! 409 `browser_offline` when the extension that shares the tab is not
+//! connected, 409 `tab_paused` when the tab moved to another site, 403
+//! `actions_not_allowed` for a command that changes the page, and 504
+//! `browser_timeout` when the extension does not answer in time.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::body::Bytes;
 use axum::extract::ws::{CloseFrame, Message, WebSocketUpgrade};
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
@@ -28,14 +33,31 @@ use serde_json::{Value, json};
 use super::ApiState;
 use super::error::ApiError;
 use super::guard::{self, Paired, Person, refuse};
+use super::parse_body;
 use crate::Pinrail;
 use crate::browser_link::{
-    ConsoleQuery, Frame, LinkError, MAX_FROM_EXTENSION, NetworkQuery, close,
+    ConsoleQuery, Frame, LinkError, MAX_FROM_EXTENSION, MAX_LIMIT, NetworkQuery, close,
 };
 use crate::error::Error;
 
+/// How long the core waits for the extension's answer to a command, and to
+/// a reload that waits for the page.
+const ANSWER_WITHIN: Duration = Duration::from_secs(10);
+const RELOAD_WITHIN: Duration = Duration::from_secs(30);
 /// The longest a read waits for a console message, in seconds.
 const LONGEST_WAIT: u64 = 15;
+/// The commands an extension runs on a tab.
+const COMMANDS: [&str; 7] = [
+    "dom",
+    "styles",
+    "screenshot",
+    "body",
+    "reload",
+    "navigate",
+    "eval",
+];
+/// The header that carries a screenshot's result beside its bytes.
+const RESULT_HEADER: &str = "x-pinrail-result";
 
 pub fn routes() -> Router<ApiState> {
     Router::new()
@@ -57,6 +79,10 @@ pub fn routes() -> Router<ApiState> {
         .route(
             "/api/v1/sessions/{agent}/{id}/browser/network/{request}",
             get(request),
+        )
+        .route(
+            "/api/v1/sessions/{agent}/{id}/browser/commands",
+            post(command),
         )
 }
 
@@ -423,4 +449,87 @@ async fn request(
         .browser_link()
         .request(&agent, &session, tab, &request)?;
     Ok(Json(found).into_response())
+}
+
+/// Runs a `command` on a shared tab, through its extension, with the
+/// command's `params`: `dom`, `styles`, `screenshot`, `body`, `reload`,
+/// `navigate` or `eval`. `tab` names a tab other than the one shared last.
+/// `body` takes the id of a `request`, and answers its bodies.
+/// Answers the command's result as JSON. A screenshot is answered as
+/// `image/png`, with its result in the `X-Pinrail-Result` header. A
+/// `reload` with `wait` answers after the page loaded, with the `errors`
+/// that the new page logged and the console's `cursor`.
+async fn command(
+    State(state): State<Arc<Pinrail>>,
+    Path((agent, id)): Path<(String, String)>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, LinkError> {
+    let session = session(&state, &headers, &agent, &id)?;
+    let body = parse_body(&body)?;
+    let command = body["command"].as_str().unwrap_or("");
+    if !COMMANDS.contains(&command) {
+        return Err(Error::invalid(
+            "/command",
+            format!("must be one of {}", COMMANDS.join(", ")),
+        )
+        .into());
+    }
+    let tab = body["tab"].as_str();
+    let params = match &body["params"] {
+        Value::Null => json!({}),
+        params => params.clone(),
+    };
+    let link = state.browser_link();
+    // the extension knows a request by the browser's id for it
+    let params = if command == "body" {
+        let id = params["request"].as_str().unwrap_or("");
+        let found = link.request(&agent, &session, tab, id)?;
+        json!({ "key": found["key"], "has_body": found["has_body"] == true })
+    } else {
+        params
+    };
+    let waits = command == "reload" && params["wait"] == true;
+    let before = link.console_cursor(&agent, &session, tab)?;
+    let within = if waits { RELOAD_WITHIN } else { ANSWER_WITHIN };
+    let reply = link
+        .command(&agent, &session, tab, command, params, within)
+        .await?;
+    let mut result = reply.result;
+    if waits {
+        let query = ConsoleQuery {
+            after: Some(before),
+            limit: MAX_LIMIT,
+            ..Default::default()
+        };
+        // the extension's list has the reload, and needs no entry for this read
+        let logged = link.console(&agent, &session, tab, &query, None)?;
+        // what the old page logged last can arrive after the command
+        let entries = logged["entries"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        let navigated = entries
+            .iter()
+            .position(|entry| entry["kind"] == "navigation")
+            .unwrap_or(0);
+        let errors: Vec<&Value> = entries[navigated..]
+            .iter()
+            .filter(|entry| entry["level"] == "error")
+            .collect();
+        result["errors"] = json!(errors);
+        result["cursor"] = logged["cursor"].clone();
+    }
+    let Some(bytes) = reply.binary else {
+        return Ok(Json(result).into_response());
+    };
+    let mut response = (
+        [(header::CONTENT_TYPE, HeaderValue::from_static("image/png"))],
+        bytes,
+    )
+        .into_response();
+    if let Ok(value) = HeaderValue::from_str(&result.to_string()) {
+        response.headers_mut().insert(RESULT_HEADER, value);
+    }
+    Ok(response)
 }

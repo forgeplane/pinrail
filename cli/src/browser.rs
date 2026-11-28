@@ -1,12 +1,14 @@
 //! `pinrail browser`: what an agent reads of the browser tabs the person
-//! shared with its session, through the Pinrail extension: the console and
-//! the network, from what the app holds of a tab.
+//! shared with its session, through the Pinrail extension. The console and
+//! the network come from what the app holds of a tab; the elements, the
+//! styles, a screenshot and a reload go to the page itself.
 
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::{Args, Subcommand};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::Output;
 use crate::api::Client;
@@ -94,13 +96,73 @@ enum BrowserCommand {
         /// cookies and credentials are hidden unless the person shows them
         #[arg(long)]
         headers: bool,
+        /// Also print the request and response bodies, while the browser
+        /// still holds them
+        #[arg(long)]
+        body: bool,
+    },
+    /// Print an outline of the page's elements
+    ///
+    /// The outline starts at `body`, or at the first element the selector
+    /// matches, and goes four levels deep:
+    ///
+    ///     pinrail browser dom
+    ///     pinrail browser dom "form.settings" --depth 6
+    ///     pinrail browser dom "button.save" --html
+    ///     pinrail browser dom nav --a11y
+    #[command(verbatim_doc_comment)]
+    Dom {
+        /// A CSS selector. A selector from a pick may join shadow roots
+        /// with >>>
+        selector: Option<String>,
+        /// How many levels of elements to print
+        #[arg(long, default_value_t = 4)]
+        depth: u32,
+        /// Print the element's HTML instead of the outline
+        #[arg(long, conflicts_with = "a11y")]
+        html: bool,
+        /// Print the accessibility tree instead of the outline
+        #[arg(long)]
+        a11y: bool,
+    },
+    /// Print an element's computed styles and the CSS rules that match it
+    ///
+    /// Without --property, the computed styles are those of the properties
+    /// that the page's own rules set.
+    Styles {
+        /// A CSS selector
+        selector: String,
+        /// Only these properties, separated by commas, such as color,display
+        #[arg(long, value_delimiter = ',')]
+        property: Vec<String>,
+    },
+    /// Save a screenshot of the page, or of one element, as a PNG
+    Screenshot {
+        /// A CSS selector, for a screenshot of the first element it matches
+        selector: Option<String>,
+        /// The whole page, not only the part the window shows
+        #[arg(long, conflicts_with = "selector")]
+        full_page: bool,
+        /// The file to write
+        #[arg(long, value_name = "FILE")]
+        out: PathBuf,
+    },
+    /// Reload the shared tab
+    Reload {
+        /// Reload without the browser's cache
+        #[arg(long)]
+        hard: bool,
+        /// Wait until the page has loaded, then print the errors it logged
+        #[arg(long)]
+        wait: bool,
     },
 }
 
-/// How long a read of what the app holds may take, and a read that waits
-/// for a console message.
+/// How long a read of what the app holds may take, a read that waits for a
+/// console message, and a command that goes to the page.
 const READ_WITHIN: Duration = Duration::from_secs(15);
 const WAIT_WITHIN: Duration = Duration::from_secs(Client::POLL_SECS + 5);
+const COMMAND_WITHIN: Duration = Duration::from_secs(40);
 
 /// The agent's session, and how the commands reach its tabs.
 struct Session<'a> {
@@ -126,6 +188,15 @@ impl Session<'_> {
     ) -> Result<Value> {
         self.client
             .browser_get(&self.agent, &self.id, rest, &self.query(query), within)
+    }
+
+    fn command(&self, command: &str, params: Value) -> Result<(Value, Option<Vec<u8>>)> {
+        let mut body = json!({ "command": command, "params": params });
+        if let Some(tab) = &self.tab {
+            body["tab"] = json!(tab);
+        }
+        self.client
+            .browser_command(&self.agent, &self.id, &body, COMMAND_WITHIN)
     }
 }
 
@@ -183,15 +254,54 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
             query.extend(since.map(|since| ("after", since)));
             output.data(&session.get("network", query, READ_WITHIN)?, network);
         }
-        BrowserCommand::Request { id, headers } => {
+        BrowserCommand::Request { id, headers, body } => {
             let path = format!("network/{}", crate::api::segment(&id));
             let mut request = session.get(&path, vec![], READ_WITHIN)?;
+            if body {
+                let (bodies, _) = session.command("body", json!({ "request": id }))?;
+                request["request_body"] = bodies["request_body"].clone();
+                request["response_body"] = bodies["response_body"].clone();
+            }
             if !headers {
                 for key in ["request_headers", "response_headers"] {
                     request.as_object_mut().map(|fields| fields.remove(key));
                 }
             }
             output.data(&request, self::request);
+        }
+        BrowserCommand::Dom {
+            selector,
+            depth,
+            html,
+            a11y,
+        } => {
+            let params =
+                json!({ "selector": selector, "depth": depth, "html": html, "a11y": a11y });
+            output.data(&session.command("dom", params)?.0, dom);
+        }
+        BrowserCommand::Styles { selector, property } => {
+            let mut params = json!({ "selector": selector });
+            if !property.is_empty() {
+                params["properties"] = json!(property);
+            }
+            output.data(&session.command("styles", params)?.0, styles);
+        }
+        BrowserCommand::Screenshot {
+            selector,
+            full_page,
+            out,
+        } => {
+            let params = json!({ "selector": selector, "full_page": full_page });
+            let (mut taken, png) = session.command("screenshot", params)?;
+            let png = png.context("the app answered without the screenshot")?;
+            std::fs::write(&out, png).with_context(|| format!("writing {}", out.display()))?;
+            let path = std::path::absolute(&out).unwrap_or(out);
+            taken["path"] = json!(path.display().to_string());
+            output.data(&taken, screenshot);
+        }
+        BrowserCommand::Reload { hard, wait } => {
+            let params = json!({ "hard": hard, "wait": wait });
+            output.data(&session.command("reload", params)?.0, reload);
         }
     }
     Ok(0)
@@ -498,6 +608,36 @@ fn headers(title: &str, headers: &Value) -> String {
     out
 }
 
+/// A body in a fence longer than any run of backticks inside it.
+fn body(title: &str, body: &Value) -> String {
+    if let Some(why) = body["unavailable"].as_str() {
+        return format!("\n{title}: the browser no longer holds it ({why}).\n");
+    }
+    if body["binary"] == true {
+        let bytes = body["bytes"].as_u64().unwrap_or(0);
+        return format!("\n{title}: {} that are not text.\n", size(bytes));
+    }
+    let Some(content) = body["text"].as_str() else {
+        return String::new();
+    };
+    let mut longest = 0;
+    let mut run = 0;
+    for c in content.chars() {
+        run = if c == '`' { run + 1 } else { 0 };
+        longest = longest.max(run);
+    }
+    let fence = "`".repeat(longest.max(2) + 1);
+    let cut = if body["cut"] == true {
+        format!(
+            " (the first 256 KB of {} characters)",
+            body["length"].as_u64().unwrap_or(0)
+        )
+    } else {
+        String::new()
+    };
+    format!("\n{title}{cut}:\n\n{fence}\n{content}\n{fence}\n")
+}
+
 fn request(request: &Value) -> String {
     let mut out = format!(
         "{}  {} {}\n",
@@ -542,13 +682,198 @@ fn request(request: &Value) -> String {
     }
     out.push_str(&headers("Request headers", &request["request_headers"]));
     out.push_str(&headers("Response headers", &request["response_headers"]));
+    out.push_str(&body("Request body", &request["request_body"]));
+    out.push_str(&body("Response body", &request["response_body"]));
+    out
+}
+
+/// An element of an outline on one line: its tag with its id, classes and
+/// telling attributes, and its own text.
+fn element(node: &Value) -> String {
+    let mut line = text(&node["tag"]).to_string();
+    if let Some(id) = node["id"].as_str() {
+        line.push_str(&format!("#{id}"));
+    }
+    for class in node["classes"].as_array().into_iter().flatten() {
+        line.push_str(&format!(".{}", text(class)));
+    }
+    for (name, value) in node["attributes"].as_object().into_iter().flatten() {
+        match text(value) {
+            "" => line.push_str(&format!("[{name}]")),
+            value => line.push_str(&format!("[{name}={value}]")),
+        }
+    }
+    if let Some(own) = node["text"].as_str() {
+        line.push_str(&format!(" \"{own}\""));
+    }
+    if let Some(more) = node["more"].as_u64() {
+        let children = if more == 1 { "child" } else { "children" };
+        line.push_str(&format!(" (+{more} {children} not shown)"));
+    }
+    line
+}
+
+fn outline(node: &Value, depth: usize, line: &dyn Fn(&Value) -> String, out: &mut String) {
+    out.push_str(&format!("{}{}\n", "  ".repeat(depth), line(node)));
+    for child in node["children"].as_array().into_iter().flatten() {
+        outline(child, depth + 1, line, out);
+    }
+}
+
+/// A node of the accessibility tree on one line: its role, its name, its
+/// value and the states that are on.
+fn accessible(node: &Value) -> String {
+    let mut line = text(&node["role"]).to_string();
+    if let Some(name) = node["name"].as_str() {
+        line.push_str(&format!(" \"{name}\""));
+    }
+    if let Some(value) = node["value"].as_str() {
+        line.push_str(&format!(" = {value}"));
+    }
+    let states: Vec<&str> = node["states"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(text)
+        .collect();
+    if !states.is_empty() {
+        line.push_str(&format!(" ({})", states.join(", ")));
+    }
+    line
+}
+
+/// What a selector matched, said above what is printed of the element.
+fn matched(answer: &Value) -> String {
+    match answer["matches"].as_u64() {
+        Some(matches) if matches > 1 => format!(
+            "`{}` matches {matches} elements; this is the first.\n",
+            text(&answer["selector"])
+        ),
+        _ => String::new(),
+    }
+}
+
+fn dom(answer: &Value) -> String {
+    let mut out = matched(answer);
+    if let Some(html) = answer["html"].as_str() {
+        out.push_str(html);
+        out.push('\n');
+        if answer["cut"] == true {
+            out.push_str(&format!(
+                "The HTML is cut at 64 KB of {} characters. Ask for an element inside it.\n",
+                answer["length"].as_u64().unwrap_or(0)
+            ));
+        }
+        return out;
+    }
+    if let Some(tree) = answer.get("a11y") {
+        for root in tree["roots"].as_array().into_iter().flatten() {
+            outline(root, 0, &accessible, &mut out);
+        }
+        if tree["cut"] == true {
+            out.push_str("The tree stops at 400 nodes. Ask for an element inside it.\n");
+        }
+        return out;
+    }
+    outline(&answer["root"], 0, &element, &mut out);
+    let deeper: Vec<String> = answer["deeper"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|selector| format!("pinrail browser dom \"{}\"", text(selector)))
+        .collect();
+    if answer["cut"] == true {
+        out.push_str("The outline stops at 400 elements.\n");
+    }
+    if !deeper.is_empty() {
+        out.push_str(&format!("To go deeper: {}\n", deeper.join(", ")));
+    }
+    out
+}
+
+fn properties(properties: &Value, indent: &str) -> String {
+    properties
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(name, value)| format!("{indent}{name}: {}\n", text(value)))
+        .collect()
+}
+
+fn styles(answer: &Value) -> String {
+    let mut out = matched(answer);
+    out.push_str(&format!(
+        "Computed styles of `{}`:\n",
+        text(&answer["selector"])
+    ));
+    let computed = properties(&answer["computed"], "  ");
+    out.push_str(if computed.is_empty() {
+        "  (none of the properties asked for)\n"
+    } else {
+        &computed
+    });
+    let rules = answer["rules"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let inline = properties(&answer["inline"], "    ");
+    if rules.is_empty() && inline.is_empty() {
+        out.push_str("\nNo rule of the page sets them.\n");
+        return out;
+    }
+    out.push_str("\nMatched rules, the later ones winning:\n");
+    for rule in rules {
+        out.push_str(&format!(
+            "- `{}`  {}\n{}",
+            text(&rule["selector"]),
+            text(&rule["source"]),
+            properties(&rule["properties"], "    ")
+        ));
+    }
+    if !inline.is_empty() {
+        out.push_str(&format!("- the element's own style attribute\n{inline}"));
+    }
+    out
+}
+
+fn screenshot(taken: &Value) -> String {
+    let scaled = if taken["scaled_down"] == true {
+        ", scaled down to stay under 4 MB"
+    } else {
+        ""
+    };
+    format!(
+        "Saved the screenshot to {} ({} × {} CSS pixels{scaled}).\n",
+        text(&taken["path"]),
+        taken["width"],
+        taken["height"],
+    )
+}
+
+fn reload(answer: &Value) -> String {
+    let Some(errors) = answer["errors"].as_array() else {
+        return "Reloading the tab.\n".to_string();
+    };
+    let mut out = if answer["loaded"] == true {
+        "Reloaded the tab, and the page finished loading.\n".to_string()
+    } else {
+        "Reloaded the tab. The page has not finished loading after 25 seconds.\n".to_string()
+    };
+    if errors.is_empty() {
+        out.push_str("No errors were logged.\n");
+    } else {
+        out.push_str(&format!(
+            "{} logged:\n{}",
+            plural(errors.len(), "error was", "errors were"),
+            console_lines(errors, &json!({}))
+        ));
+    }
+    out.push_str(&format!(
+        "Next: pinrail browser console --since {}\n",
+        text(&answer["cursor"])
+    ));
     out
 }
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
 
     #[test]
@@ -591,5 +916,35 @@ mod tests {
         );
         assert!(!printed.contains("f6"), "{printed}");
         assert!(printed.contains("… 3 more frames"), "{printed}");
+    }
+
+    #[test]
+    fn a_body_is_fenced_past_the_backticks_it_holds() {
+        let printed = body(
+            "Response body",
+            &json!({ "text": "a ```code``` b", "cut": false }),
+        );
+        assert_eq!(printed, "\nResponse body:\n\n````\na ```code``` b\n````\n");
+    }
+
+    #[test]
+    fn an_outline_names_each_element_on_a_line() {
+        let answer = json!({
+            "selector": "form", "matches": 2, "cut": false, "deeper": ["ul.items"],
+            "root": { "tag": "form", "classes": ["settings"], "children": [
+                { "tag": "input", "id": "name", "attributes": { "type": "text", "disabled": "" } },
+                { "tag": "button", "classes": ["save", "primary"], "text": "Save changes" },
+                { "tag": "ul", "classes": ["items"], "more": 12 },
+            ] },
+        });
+        assert_eq!(
+            dom(&answer),
+            "`form` matches 2 elements; this is the first.\n\
+             form.settings\n\
+             \x20 input#name[type=text][disabled]\n\
+             \x20 button.save.primary \"Save changes\"\n\
+             \x20 ul.items (+12 children not shown)\n\
+             To go deeper: pinrail browser dom \"ul.items\"\n"
+        );
     }
 }
