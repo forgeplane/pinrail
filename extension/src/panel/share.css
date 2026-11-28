@@ -1,0 +1,127 @@
+/* Sharing a tab with the open session: the row under the session's name,
+   the card that says what the agent will read, and the list of what the
+   agent did. */
+
+.share {
+  display: grid;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.share p {
+  margin: 0;
+}
+
+.share.is-asking,
+.share.is-shared {
+  background: var(--panel-bg);
+}
+
+.share-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.share-what {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.share-row .button {
+  flex: none;
+}
+
+.share-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--finished);
+}
+
+.share-dot.is-paused {
+  background: var(--warn);
+}
+
+.share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.share-offer {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.share-message {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--accent-bg);
+  overflow-wrap: anywhere;
+}
+
+.activity {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+
+.activity h3 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.activity ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  width: 100%;
+}
+
+.activity li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.activity-time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.activity-command {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activity-count {
+  flex: none;
+}
+
+.activity-error {
+  flex: none;
+  color: var(--error);
+}
+
+.activity-empty {
+  margin: 0;
+}

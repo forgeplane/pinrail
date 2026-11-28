@@ -12,6 +12,7 @@ import { SessionTerminal, useLiveRun } from "./SessionTerminal";
 import { allowCapture, sendWithPicks } from "./sendPicks";
 import { QuestionCard } from "./QuestionCard";
 import { SentPicks } from "./SentPicks";
+import { ShareTab } from "./ShareTab";
 
 type Detail = Awaited<ReturnType<typeof api.session>>;
 
@@ -228,6 +229,7 @@ export function SessionView({
           Added {added}.
         </p>
       ) : null}
+      <ShareTab session={session} name={shown ? sessionName(shown) : "this session"} />
       {terminal && showing === "terminal" ? <SessionTerminal terminal={terminal} /> : null}
       <div className="thread" aria-label="Thread" hidden={showing === "terminal"}>
         {detail === null && !error ? <p className="muted">Loading the thread…</p> : null}
