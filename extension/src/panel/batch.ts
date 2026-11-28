@@ -1,8 +1,9 @@
 // The batch of picks not sent yet, which the worker fills as the person
-// picks and the panel edits: each pick's comment, removing one, clearing
-// them all once sent.
+// picks and the panel edits: removing one, clearing them all once sent.
+// Whether a message box is open, which shows the picks as pills, decides
+// whether the bar over the panel lists them.
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { BATCH, type Batched } from "../shared/messages";
 
 async function read(): Promise<Batched[]> {
@@ -32,4 +33,31 @@ export function useBatch(): Batched[] {
     return () => chrome.storage.session.onChanged.removeListener(changed);
   }, []);
   return batch;
+}
+
+/** How many message boxes are open, and who listens. */
+let boxes = 0;
+const listeners = new Set<() => void>();
+
+/** Counts an open message box while the calling component is mounted. */
+export function useMessageBox() {
+  useEffect(() => {
+    boxes += 1;
+    listeners.forEach((listen) => listen());
+    return () => {
+      boxes -= 1;
+      listeners.forEach((listen) => listen());
+    };
+  }, []);
+}
+
+/** Whether a message box is open, which shows the picks itself. */
+export function useMessageBoxOpen(): boolean {
+  return useSyncExternalStore(
+    (listen) => {
+      listeners.add(listen);
+      return () => listeners.delete(listen);
+    },
+    () => boxes > 0,
+  );
 }

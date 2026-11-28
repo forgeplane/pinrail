@@ -1,7 +1,15 @@
 // What the side panel shows of sessions: their groups by the attention they
 // ask, their names, and a session's thread as one list in time order.
 
-import type { Attention, Review, Session, SessionMessage, SessionStatus, SessionTurn } from "@pinrail/client";
+import {
+  splitPicks,
+  type Attention,
+  type Review,
+  type Session,
+  type SessionMessage,
+  type SessionStatus,
+  type SessionTurn,
+} from "@pinrail/client";
 
 export type Group = { key: string; label: string; sessions: Session[] };
 
@@ -106,6 +114,6 @@ export function splitFeedback(text: string): {
   } catch {
     // not an address: as it is
   }
-  const picks = (body.match(/^\d+\. /gm) ?? []).length;
+  const picks = splitPicks(said).filter((part) => typeof part !== "string").length;
   return { said, feedback: { summary: `Feedback on ${where} · ${picks === 1 ? "1 pick" : `${picks} picks`}`, body } };
 }

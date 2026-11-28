@@ -100,6 +100,7 @@ class Picker {
   }
 
   private stop() {
+    this.ending = false;
     if (!this.active) return;
     this.active = false;
     for (const attached of this.documents) {
@@ -155,11 +156,35 @@ class Picker {
       case "pointerup":
         if (pointer.button !== 0) return;
         this.swallow(event);
-        return this.release();
+        return this.release(pointer.shiftKey);
       default:
         if (pointer.button === 0) this.swallow(event);
+        // the click of the pick that ends picking, kept from the page
+        if (event.type === "click" && this.ending) this.end();
     }
   };
+
+  /** whether picking ends once the click of the last pick has passed */
+  private ending = false;
+
+  /**
+   * Ends picking after the click that follows the pick, so that the page
+   * does not take that click, or after a moment when no click follows, as
+   * after a drag.
+   */
+  private endAfterClick() {
+    this.ending = true;
+    setTimeout(() => {
+      if (this.ending) this.end();
+    }, 300);
+  }
+
+  /** Ends picking here, and in the tab's other frames. */
+  private end() {
+    this.ending = false;
+    this.stop();
+    this.send({ type: "picking-ended" });
+  }
 
   private swallow(event: Event) {
     event.preventDefault();
@@ -227,8 +252,11 @@ class Picker {
     }
   }
 
-  /** Picks the region that was dragged, or the highlighted element after a click. */
-  private release() {
+  /**
+   * Picks the region that was dragged, or the highlighted element after a
+   * click. Picking ends with it, unless Shift was held to pick more.
+   */
+  private release(more: boolean) {
     const drag = this.drag;
     this.drag = null;
     if (drag?.region) {
@@ -236,10 +264,12 @@ class Picker {
       const pick = regionPick(drag.document, drag.region, this.page(), this.frame(drag.document), ignore);
       this.send({ type: "picked", pick });
       this.redraw();
+      if (!more) this.endAfterClick();
     } else if (drag && this.current) {
       const pick = elementPick(this.current, this.page(), this.frame(this.current.ownerDocument));
       this.send({ type: "picked", pick });
       this.overlay.confirm();
+      if (!more) this.endAfterClick();
     }
   }
 

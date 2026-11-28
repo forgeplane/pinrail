@@ -19,56 +19,21 @@ function shortUrl(url: string): string {
   }
 }
 
-/** One line that says what a pick is. */
-function described(pick: Pick): string {
-  if (pick.kind === "region") {
-    const { x, y, width, height } = pick.rect;
-    const around = pick.elements.map((e) => e.selector).join(", ");
-    return `Region (${Math.round(x)}, ${Math.round(y)}, ${Math.round(width)}×${Math.round(height)})${around ? `, around ${around}` : ""}`;
-  }
-  return pick.selector;
-}
-
-/** The second line of an element: what it is, and its component. */
-function details(pick: Pick): string | null {
-  if (pick.kind !== "element") return null;
-  const text = pick.text ? ` "${pick.text.slice(0, 60)}${pick.text.length > 60 ? "…" : ""}"` : "";
-  const tag = `<${pick.tag}${pick.classes.length ? ` class="${pick.classes.join(" ")}"` : ""}>${text}`;
-  const c = pick.component;
-  const where = c?.file ? ` (${c.file}${c.line ? `:${c.line}` : ""})` : "";
-  const component = c && (c.names.length || c.file) ? `, ${c.names[0] ?? c.framework}${where}` : "";
-  return `${tag}${component}`;
-}
-
 /**
- * The message for a batch: the person's text, the page, each pick with its
- * comment, the screenshot's path on its own line, which the app's thread
- * shows as an image, and where the agent reads the rest.
+ * The message for a batch: the person's text with the picks in it as
+ * their tags, then the page, the screenshot's path on a line of its own,
+ * which the app's thread shows as an image, and where the agent reads the
+ * rest of each pick.
  */
 export function feedbackMessage(text: string, batch: Batched[], screenshot: string | null): string {
   const first = batch[0]?.pick;
-  const head = first
-    ? `Feedback on ${shortUrl(first.page.url)} (${first.viewport.width}×${first.viewport.height}):`
+  const page = first
+    ? `Feedback on ${shortUrl(first.page.url)} (${first.viewport.width}×${first.viewport.height}).`
     : "";
-  const tail = [screenshot, "Details and per-element screenshots: pinrail browser picks"].filter(Boolean).join("\n");
-  const parts = [text.trim(), head].filter(Boolean);
-  const items = batch.map(({ number, comment, pick }) => {
-    const lines = [`${number}. ${described(pick)}`];
-    const more = details(pick);
-    if (more) lines.push(`   ${more}`);
-    if (comment.trim()) lines.push(`   ${comment.trim()}`);
-    return lines.join("\n");
-  });
-  const compose = (shown: string[]) => [...parts, shown.join("\n"), tail].filter(Boolean).join("\n\n");
-  let message = compose(items);
-  // past the limit, the details go first; the agent reads them with the CLI
-  if (message.length > MESSAGE_MAX) {
-    message = compose(
-      batch.map(
-        ({ number, comment, pick }) => `${number}. ${described(pick)}${comment.trim() ? ` ${comment.trim()}` : ""}`,
-      ),
-    );
-  }
+  const tail = [page, screenshot, "Details and per-element screenshots: pinrail browser picks"]
+    .filter(Boolean)
+    .join("\n");
+  const message = [text.trim(), tail].filter(Boolean).join("\n\n");
   return message.length > MESSAGE_MAX ? `${message.slice(0, MESSAGE_MAX - 1)}…` : message;
 }
 
