@@ -10,16 +10,16 @@ import {
   ListPlus,
   MessagesSquare,
   Play,
-  SendHorizontal,
   Square,
   SquareTerminal,
   TriangleAlert,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { SessionRef } from "../shared/originMemory";
 import { messageState, sessionName, splitFeedback, thread, type Entry } from "./model";
 import { AddItem } from "./AddItem";
 import { batchStore, useBatch } from "./batch";
+import { Composer, type ComposerHandle } from "./Composer";
 import { renderMarkdown } from "./markdown";
 import { SessionTerminal, useLiveRun } from "./SessionTerminal";
 import { allowCapture, sendWithPicks } from "./sendPicks";
@@ -65,6 +65,8 @@ export function SessionView({
   const [reloads, setReloads] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState("");
+  const composer = useRef<ComposerHandle>(null);
+  const [notice, setNotice] = useState<{ text: string; action?: { label: string; run: () => void } } | null>(null);
   const [sending, setSending] = useState(false);
   const batch = useBatch();
   /** the last picks went without a screenshot, for want of the permission */
@@ -138,7 +140,7 @@ export function SessionView({
     sending_.then(
       (sent) => {
         setSending(false);
-        setText("");
+        composer.current?.clear();
         setDetail((d) => (d ? { ...d, messages: [...d.messages, sent] } : d));
       },
       (e: unknown) => {
@@ -146,12 +148,6 @@ export function SessionView({
         if (!onLost(e)) setError(errorMessage(e, "The message could not be sent."));
       },
     );
-  };
-  const keys = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      send();
-    }
   };
 
   const shown = detail?.session ?? summary;
@@ -304,30 +300,26 @@ export function SessionView({
           </button>
         </p>
       ) : null}
+      {notice ? (
+        <p className="notice notice-warning" role="status">
+          <TriangleAlert size={14} />
+          <span>{notice.text}</span>
+          {notice.action ? (
+            <button type="button" className="button" onClick={notice.action.run}>
+              {notice.action.label}
+            </button>
+          ) : null}
+        </p>
+      ) : null}
       <div className="composer">
-        <textarea
-          aria-label="Message to the agent"
+        <Composer
+          ref={composer}
           placeholder={batch.length ? "Message the agent about the picks" : "Message the agent"}
-          rows={1}
-          value={text}
-          onChange={(event) => {
-            setText(event.target.value);
-            // the field grows with what is typed, up to about six lines
-            const field = event.target;
-            field.style.height = "auto";
-            field.style.height = `${Math.min(field.scrollHeight, 120)}px`;
-          }}
-          onKeyDown={keys}
+          onChange={setText}
+          onSubmit={send}
+          canSend={(!!text.trim() || !!batch.length) && !sending}
+          onNotice={setNotice}
         />
-        <button
-          type="button"
-          className="button button-primary"
-          disabled={(!text.trim() && !batch.length) || sending}
-          onClick={send}
-        >
-          <SendHorizontal size={14} />
-          Send
-        </button>
       </div>
     </div>
   );

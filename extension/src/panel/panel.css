@@ -422,18 +422,126 @@ html body {
 }
 
 .composer {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  padding: 8px 12px 12px;
-  border-top: 1px solid var(--border);
+  padding: 6px 12px 12px;
 }
 
-.composer textarea {
+/* the message box, as the app draws it: the text, then the dictation and
+   send buttons at its end, or on a row under the text once it is wide */
+.compose {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+  min-height: 44px;
+  padding: 6px 7px 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--bg-raised);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.1);
+}
+
+.compose:focus-within {
+  border-color: var(--faint);
+}
+
+.compose.is-wide {
+  padding-top: 8px;
+}
+
+.compose-field {
   flex: 1;
-  resize: none;
-  min-height: 32px;
-  max-height: 120px;
+  min-width: 0;
+  max-height: 160px;
+  overflow-y: auto;
+  padding: 4px 6px;
+  font-size: var(--text-base);
+  line-height: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+
+.compose.is-wide .compose-field {
+  flex-basis: 100%;
+}
+
+/* drawn over the empty field, so that the caret stays at its start */
+.compose-field {
+  position: relative;
+}
+
+.compose-field[data-empty]::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  inset: 4px 6px auto;
+  color: var(--faint);
+  pointer-events: none;
+}
+
+/* the keys take no width of their own, so they never widen the field */
+.compose-keys {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  padding-left: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+
+.compose-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.compose.is-wide .compose-tools {
+  margin-left: auto;
+}
+
+.compose-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: none;
+  color: var(--faint);
+  cursor: pointer;
+}
+
+.compose-icon:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.compose-icon.is-listening {
+  background: color-mix(in oklab, var(--danger) 12%, transparent);
+  color: var(--danger);
+}
+
+/* the send button: an arrow in a filled circle, in the accent colour */
+.compose-send,
+.compose-send:hover:not(:disabled) {
+  margin-left: 2px;
+  border-radius: 50%;
+  background: var(--button-bg);
+  color: var(--button-text);
+}
+
+.compose-send:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--button-bg) 85%, var(--text));
+}
+
+.compose-send:disabled {
+  background: var(--bg-hover);
+  color: var(--faint);
+  cursor: default;
 }
 
 /* the picks sent from this session */

@@ -59,6 +59,19 @@ test("the side panel pairs once approved in the app, and messages an agent", asy
   // raw HTML shows as text
   await expect(panel.getByText("<b>raw</b>")).toBeVisible();
   if (shots) await panel.screenshot({ path: `${shots}/panel-markdown.png` });
+
+  // the message box grows with its text, and Enter sends it
+  const box = panel.getByRole("textbox", { name: "Message to the agent" });
+  await box.click();
+  await panel.keyboard.type("Keep the logo");
+  await panel.keyboard.press("Shift+Enter");
+  await panel.keyboard.type("and drop the border");
+  await expect(panel.locator(".compose")).toHaveClass(/is-wide/);
+  if (shots) await panel.screenshot({ path: `${shots}/panel-compose.png` });
+  await panel.keyboard.press("Enter");
+  await expect(panel.getByTestId("sent-message").last()).toContainText("Keep the logo\nand drop the border");
+  await expect(box).toHaveText("");
+  await expect(panel.locator(".compose")).not.toHaveClass(/is-wide/);
 });
 
 test("the side panel goes back to Connect when the browser is removed in the app", async ({

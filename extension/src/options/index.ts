@@ -1,4 +1,5 @@
-// The options page: the port of the Pinrail app.
+// The options page: the port of the Pinrail app, and the microphone for
+// dictation, which Chrome lets the extension ask for only in a tab.
 
 import { parsePort, savePort, savedPort } from "../shared/app";
 import { send } from "../shared/messages";
@@ -32,3 +33,30 @@ form.addEventListener("submit", (event) => {
 void savedPort().then((port) => {
   input.value = String(port);
 });
+
+const microphone = document.getElementById("allow-microphone") as HTMLButtonElement;
+const heard = document.getElementById("microphone-status")!;
+
+async function showMicrophone() {
+  const state = await navigator.permissions.query({ name: "microphone" as PermissionName }).then(
+    (p) => p.state,
+    () => "prompt",
+  );
+  microphone.hidden = state === "granted";
+  heard.textContent =
+    state === "granted"
+      ? "Pinrail may use the microphone. Dictate from the side panel."
+      : state === "denied"
+        ? "Chrome blocks the microphone for Pinrail. Allow it in the site settings of this page, from the icon in the address bar."
+        : "";
+}
+
+microphone.addEventListener("click", () => {
+  void navigator.mediaDevices
+    .getUserMedia({ audio: true })
+    .then((stream) => stream.getTracks().forEach((track) => track.stop()))
+    .catch(() => {})
+    .then(showMicrophone);
+});
+
+void showMicrophone();
