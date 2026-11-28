@@ -49,6 +49,16 @@ test("the side panel pairs once approved in the app, and messages an agent", asy
   expect(status.stdout).toContain("Make the header sticky");
   await expect(panel.getByTestId("sent-message")).toContainText("Delivered");
   if (shots) await panel.screenshot({ path: `${shots}/panel-session.png` });
+
+  // what the agent writes is Markdown, rendered as the app renders it
+  const note = 'It works:\n\n| Script | Result |\n| --- | --- |\n| `document.title` | `"Shop"` |\n\n<b>raw</b>';
+  expect(pinrail(["status", "--note", note], { env: agent(sessionId) }).code).toBe(0);
+  const table = panel.getByRole("table");
+  await expect(table.getByRole("columnheader")).toHaveText(["Script", "Result"]);
+  await expect(table.getByRole("cell").first().locator("code")).toHaveText("document.title");
+  // raw HTML shows as text
+  await expect(panel.getByText("<b>raw</b>")).toBeVisible();
+  if (shots) await panel.screenshot({ path: `${shots}/panel-markdown.png` });
 });
 
 test("the side panel goes back to Connect when the browser is removed in the app", async ({
