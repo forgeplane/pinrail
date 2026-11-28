@@ -250,7 +250,10 @@ function mostlyCovered(document: Document, area: Rect, ignore: (element: Element
       const size = box.width * box.height;
       const width = Math.min(box.right, area.x + area.width) - Math.max(box.left, area.x);
       const height = Math.min(box.bottom, area.y + area.height) - Math.max(box.top, area.y);
-      if (size > 0 && width > 0 && height > 0 && width * height > size / 2) {
+      // an element the page hides, such as a menu for small screens, is not
+      // what the person sees there; a visible one inside it still is
+      const seen = child.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) ?? true;
+      if (seen && size > 0 && width > 0 && height > 0 && width * height > size / 2) {
         found.push(child);
         continue;
       }
