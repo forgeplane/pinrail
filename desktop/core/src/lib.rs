@@ -26,6 +26,7 @@ pub mod id;
 pub mod items;
 pub mod log;
 pub mod notifications;
+pub mod picks;
 pub use pinrail_format::markdown;
 pub mod person_token;
 pub mod plugins;
