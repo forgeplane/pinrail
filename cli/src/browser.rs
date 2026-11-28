@@ -156,6 +156,22 @@ enum BrowserCommand {
         #[arg(long)]
         wait: bool,
     },
+    /// Print the elements the person picked on a page and sent you
+    ///
+    /// The person picks elements with the Pinrail browser extension and
+    /// sends them with a message, which names each pick by its number. This
+    /// prints them in full: the selector, the person's comment, the
+    /// element's component and source file when the page says, its styles
+    /// and HTML, and the paths of its screenshots. A pick needs no shared
+    /// tab. The last batch is printed, or every pick with --all.
+    #[command(verbatim_doc_comment)]
+    Picks {
+        /// Every pick the session keeps, not only the last batch
+        #[arg(long)]
+        all: bool,
+        /// Only the pick with this number
+        number: Option<u64>,
+    },
 }
 
 /// How long a read of what the app holds may take, a read that waits for a
@@ -303,8 +319,149 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
             let params = json!({ "hard": hard, "wait": wait });
             output.data(&session.command("reload", params)?.0, reload);
         }
+        BrowserCommand::Picks { all, number } => {
+            let query = if all {
+                vec![("all", "true".to_string())]
+            } else {
+                vec![]
+            };
+            // the picks are the session's, whatever tab is shared
+            let mut listed = session.client.browser_get(
+                &session.agent,
+                &session.id,
+                "picks",
+                &query,
+                READ_WITHIN,
+            )?;
+            if let (Some(number), Some(picks)) = (number, listed["picks"].as_array_mut()) {
+                picks.retain(|p| p["number"].as_u64() == Some(number));
+            }
+            output.data(&listed, picks);
+        }
     }
     Ok(0)
+}
+
+/// The picks the person sent, each in full.
+fn picks(listed: &Value) -> String {
+    let Some(picks) = listed["picks"].as_array().filter(|p| !p.is_empty()) else {
+        return "The person has sent no picks to this session. They pick elements with the \
+                Pinrail browser extension.\n"
+            .to_string();
+    };
+    let mut out = format!(
+        "{} on {}:\n",
+        plural(picks.len(), "pick", "picks"),
+        page(&picks[0]["page"])
+    );
+    if let Some(dropped) = listed["dropped"].as_u64().filter(|n| *n > 0) {
+        out.push_str(&format!(
+            "{dropped} older picks were dropped: Pinrail keeps the last 50 of a session.\n"
+        ));
+    }
+    let size = |r: &Value| {
+        format!(
+            "{}×{} at ({}, {})",
+            r["width"].as_f64().unwrap_or(0.0).round(),
+            r["height"].as_f64().unwrap_or(0.0).round(),
+            r["x"].as_f64().unwrap_or(0.0).round(),
+            r["y"].as_f64().unwrap_or(0.0).round()
+        )
+    };
+    for pick in picks {
+        out.push('\n');
+        let number = pick["number"].as_u64().unwrap_or(0);
+        if pick["kind"] == "region" {
+            let around: Vec<&str> = pick["elements"]
+                .as_array()
+                .map(|e| e.iter().map(|e| text(&e["selector"])).collect())
+                .unwrap_or_default();
+            out.push_str(&format!("{number}. Region {}", size(&pick["rect"])));
+            if !around.is_empty() {
+                out.push_str(&format!(", around {}", around.join(", ")));
+            }
+            out.push('\n');
+        } else {
+            out.push_str(&format!("{number}. {}\n", text(&pick["selector"])));
+        }
+        let line = |out: &mut String, label: &str, value: String| {
+            if !value.is_empty() {
+                out.push_str(&format!("   {label}{value}\n"));
+            }
+        };
+        line(
+            &mut out,
+            "The person said: ",
+            text(&pick["comment"]).to_string(),
+        );
+        if pick["kind"] == "element" {
+            let classes: Vec<&str> = pick["classes"]
+                .as_array()
+                .map(|c| c.iter().map(text).collect())
+                .unwrap_or_default();
+            let mut tag = format!("<{}", text(&pick["tag"]));
+            if !classes.is_empty() {
+                tag.push_str(&format!(" class=\"{}\"", classes.join(" ")));
+            }
+            tag.push('>');
+            if !text(&pick["text"]).is_empty() {
+                tag.push_str(&format!(" \"{}\"", text(&pick["text"])));
+            }
+            line(&mut out, "", format!("{tag}, {}", size(&pick["rect"])));
+            let c = &pick["component"];
+            if c.is_object() {
+                let names: Vec<&str> = c["names"]
+                    .as_array()
+                    .map(|n| n.iter().map(text).collect())
+                    .unwrap_or_default();
+                let mut what = names.join(" in ");
+                if let Some(file) = c["file"].as_str() {
+                    let mut place = file.to_string();
+                    if let Some(l) = c["line"].as_u64() {
+                        place.push_str(&format!(":{l}"));
+                        if let Some(col) = c["column"].as_u64() {
+                            place.push_str(&format!(":{col}"));
+                        }
+                    }
+                    what = if what.is_empty() {
+                        place
+                    } else {
+                        format!("{what}, {place}")
+                    };
+                }
+                line(&mut out, "Component: ", what);
+            }
+            let styles: Vec<String> = pick["styles"]
+                .as_object()
+                .map(|s| s.iter().map(|(k, v)| format!("{k}: {}", text(v))).collect())
+                .unwrap_or_default();
+            line(&mut out, "Styles: ", styles.join("; "));
+            line(&mut out, "HTML: ", text(&pick["html"]).to_string());
+        }
+        line(
+            &mut out,
+            "Screenshot as sent: ",
+            text(&pick["screenshot"]).to_string(),
+        );
+        let checked = &pick["checked"];
+        if checked["lost"] == true {
+            line(
+                &mut out,
+                "Checked again: ",
+                "the selector matches nothing on the page".to_string(),
+            );
+        } else {
+            line(
+                &mut out,
+                "Checked again: ",
+                text(&checked["screenshot"]).to_string(),
+            );
+        }
+    }
+    out.push_str(
+        "\nThe person may have changed the page since: pinrail browser dom <selector> shows it now.\n",
+    );
+    out
 }
 
 /// Waits until a console message after the cursor contains `text`, asking
