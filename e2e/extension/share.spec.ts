@@ -327,6 +327,12 @@ test("a shared tab that stays idle for minutes is still read over the same link"
       constructor(url: string | URL) {
         super(url);
         counted.links += 1;
+        const born = Date.now();
+        this.addEventListener("close", (e) => {
+          // why each link closed, for the message of a failure
+          const seen = globalThis as unknown as { closes?: unknown[] };
+          seen.closes = [...(seen.closes ?? []), { code: e.code, reason: e.reason, after: Date.now() - born }];
+        });
       }
     };
   });
@@ -340,7 +346,11 @@ test("a shared tab that stays idle for minutes is still read over the same link"
   // lets an idle service worker live, and than the app lets a link stay silent
   await page.waitForTimeout(150_000);
 
-  expect(await worker.evaluate(() => (globalThis as unknown as { links: number }).links)).toBe(1);
+  const links = await worker.evaluate(() => {
+    const seen = globalThis as unknown as { links: number; closes?: unknown[] };
+    return { links: seen.links, closes: seen.closes };
+  });
+  expect(links.links, `links closed: ${JSON.stringify(links.closes ?? [])}`).toBe(1);
   await page.evaluate(() => console.log("still here after the wait"));
   const waited = pinrailJson(["browser", "console", "--wait-for", "still here", "--since", cursor], { env });
   expect(waited.entries[0].text).toBe("still here after the wait");
