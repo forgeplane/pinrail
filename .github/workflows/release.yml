@@ -272,6 +272,9 @@ jobs:
           # a cache written under a tag is visible to that tag alone, so a
           # release restores and does not save
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # libghostty-vt as WebAssembly, which the shell's build serves, from
+      # main's cache while the pin is unchanged
+      - uses: ./.github/actions/ghostty-wasm # zizmor: ignore[self-repository]
       # the plugins with a build of their own, whose view/ the core embeds,
       # from main's cache while their sources are unchanged
       - uses: ./.github/actions/plugin-views # zizmor: ignore[self-repository]

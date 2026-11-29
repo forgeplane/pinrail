@@ -168,6 +168,9 @@ jobs:
           workspaces: |
             desktop
             cli
+      # libghostty-vt as WebAssembly, which the shell's build serves, from
+      # main's cache while the pin is unchanged
+      - uses: ./.github/actions/ghostty-wasm # zizmor: ignore[self-repository]
       # the plugins with a build of their own, whose view/ the core embeds,
       # from the cache while their sources are unchanged
       - uses: ./.github/actions/plugin-views # zizmor: ignore[self-repository]

@@ -1,0 +1,28 @@
+# The WebAssembly build of libghostty-vt that scripts/ghostty-wasm.sh keeps
+# in desktop/target/ghostty/<version>/wasm/, from the cache while the pin
+# and the script are unchanged, so that the shell's build does not make it
+# again with Zig. The file is the same on every system, so one cache serves
+# them all. Only main saves, as with the other caches; the script checks
+# the kept file against its BUILD_INFO and builds it when they differ.
+name: libghostty-vt WebAssembly
+description: Restore the WebAssembly build of libghostty-vt, and save it on main
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: wasm
+      with:
+        path: desktop/target/ghostty/*/wasm
+        enableCrossOsArchive: true
+        key: ghostty-wasm-${{ hashFiles('desktop/screen/ghostty.lock', 'scripts/ghostty-wasm.sh') }}
+    # made here when the cache had none, so that main can save it
+    - name: Build libghostty-vt as WebAssembly
+      if: steps.wasm.outputs.cache-hit != 'true'
+      shell: bash
+      run: sh scripts/ghostty-wasm.sh
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: github.ref == 'refs/heads/main' && steps.wasm.outputs.cache-hit != 'true'
+      with:
+        path: desktop/target/ghostty/*/wasm
+        enableCrossOsArchive: true
+        key: ${{ steps.wasm.outputs.cache-primary-key }}
