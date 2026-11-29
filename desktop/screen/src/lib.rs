@@ -28,8 +28,9 @@ pub trait Screen: Send {
 
     /// Changes the size in cells, and the cell size in pixels that image
     /// protocols and size reports use, which stays as it was when `None`.
-    /// A size of zero is ignored.
-    fn resize(&mut self, cols: u16, rows: u16, cell_px: Option<(u16, u16)>);
+    /// A size of zero is ignored. A size report the program asked for, with
+    /// mode 2048, is appended to `replies` for the program to read.
+    fn resize(&mut self, cols: u16, rows: u16, cell_px: Option<(u16, u16)>, replies: &mut Vec<u8>);
 
     /// Sets what the controlling viewer shows, for the colour queries a
     /// program sends.

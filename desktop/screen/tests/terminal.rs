@@ -42,3 +42,16 @@ fn a_terminal_of_no_size_is_refused() {
         .is_err()
     );
 }
+
+#[test]
+fn a_resize_reports_the_new_size_at_once_with_in_band_resize_on() {
+    use pinrail_screen::Screen;
+    let mut t = terminal(80, 24, 100);
+    let (mut replies, mut signals) = (Vec::new(), Vec::new());
+    // mode 2048: the program asks to be told each new size
+    t.feed(b"\x1b[?2048h", &mut replies, &mut signals);
+    replies.clear();
+    t.resize(100, 30, Some((8, 16)), &mut replies);
+    let text = String::from_utf8_lossy(&replies);
+    assert!(text.starts_with("\x1b[48;30;100;"), "{text:?}");
+}

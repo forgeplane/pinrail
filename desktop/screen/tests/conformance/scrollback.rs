@@ -30,10 +30,10 @@ pub fn a_wide_terminal_stops_at_the_byte_limit(new: New) {
 
 pub fn resizing_changes_the_size(new: New) {
     let mut s = screen(new, 80, 24, 100);
-    s.resize(120, 40, Some((9, 18)));
+    s.resize(120, 40, Some((9, 18)), &mut Vec::new());
     assert_eq!(s.size(), (120, 40));
     // the cell size stays when none is given, and no size is ignored
-    s.resize(100, 30, None);
-    s.resize(0, 30, None);
+    s.resize(100, 30, None, &mut Vec::new());
+    s.resize(0, 30, None, &mut Vec::new());
     assert_eq!(s.size(), (100, 30));
 }

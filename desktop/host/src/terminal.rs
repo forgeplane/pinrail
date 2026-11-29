@@ -1216,7 +1216,13 @@ impl Actor {
             state.info.cols = size.0;
             state.info.rows = size.1;
         }
-        self.screen.resize(size.0, size.1, None);
+        let mut replies = Vec::new();
+        self.screen.resize(size.0, size.1, None, &mut replies);
+        if !replies.is_empty()
+            && let Some(input) = &self.input
+        {
+            let _ = input.send(replies);
+        }
         self.size = size;
         self.context.records.update(&self.id, |record| {
             record["cols"] = json!(size.0);

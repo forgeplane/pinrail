@@ -32,7 +32,7 @@ pub fn the_terminal_names_itself_pinrail(new: New) {
 
 pub fn size_reports_give_the_terminal_s_size(new: New) {
     let mut s = screen(new, 80, 24, 100);
-    s.resize(100, 30, Some((9, 18)));
+    s.resize(100, 30, Some((9, 18)), &mut Vec::new());
     // in cells, then in pixels
     let (replies, _) = feed(&mut *s, b"\x1b[18t\x1b[14t");
     assert_eq!(

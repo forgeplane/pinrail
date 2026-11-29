@@ -523,7 +523,7 @@ impl Screen for Terminal {
         }
     }
 
-    fn resize(&mut self, cols: u16, rows: u16, cell_px: Option<(u16, u16)>) {
+    fn resize(&mut self, cols: u16, rows: u16, cell_px: Option<(u16, u16)>, replies: &mut Vec<u8>) {
         if cols == 0 || rows == 0 {
             return;
         }
@@ -534,6 +534,7 @@ impl Screen for Terminal {
         // SAFETY: the handle is valid, and the sizes are nonzero. The call
         // fails only when out of memory, which leaves the old size.
         unsafe { ffi::ghostty_terminal_resize(self.raw, cols, rows, width, height) };
+        replies.append(&mut self.sink_mut().replies);
     }
 
     fn set_facts(&mut self, facts: &DisplayFacts) {
