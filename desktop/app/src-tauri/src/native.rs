@@ -2,7 +2,7 @@
 //! reviews, a notification when one arrives, and the routes the shell is
 //! sent to from the tray, the shortcut, a deep link or a second launch.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use chrono::{DateTime, Utc};
 use pinrail_core::Pinrail;
@@ -48,12 +48,20 @@ impl Native {
     }
 
     pub fn take_pending_route(&self) -> Option<String> {
-        self.pending_route.lock().unwrap().take()
+        lock(&self.pending_route).take()
     }
 
     pub fn shortcut_state(&self) -> ShortcutState {
-        self.shortcut.lock().unwrap().clone()
+        lock(&self.shortcut).clone()
     }
+}
+
+/// Locks `mutex`, also after a thread panicked while holding it: the
+/// values behind these locks stay valid whatever a panic interrupted.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// The keys the app listens for everywhere, and the error when the system
@@ -95,7 +103,7 @@ pub fn apply_shortcut(app: &AppHandle, state: &Pinrail) {
         error,
     };
     if let Some(native) = app.try_state::<Native>() {
-        *native.shortcut.lock().unwrap() = registered.clone();
+        *lock(&native.shortcut) = registered.clone();
     }
     let _ = app.emit(SHORTCUT_EVENT, registered);
     refresh_tray(app);
@@ -194,7 +202,7 @@ pub fn show(app: &AppHandle) {
 pub fn open(app: &AppHandle, route: &str) {
     show(app);
     if let Some(native) = app.try_state::<Native>() {
-        *native.pending_route.lock().unwrap() = Some(route.to_string());
+        *lock(&native.pending_route) = Some(route.to_string());
     }
     let _ = app.emit(OPEN_EVENT, route.to_string());
 }
@@ -869,6 +877,17 @@ fn close_notification(app: &AppHandle, review_id: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_lock_poisoned_by_a_panic_still_gives_its_value() {
+        let route = Mutex::new(Some("/items".to_string()));
+        let _ = std::panic::catch_unwind(|| {
+            let _guard = route.lock().unwrap();
+            panic!("while holding the lock");
+        });
+        assert!(route.is_poisoned());
+        assert_eq!(lock(&route).take().as_deref(), Some("/items"));
+    }
 
     #[test]
     fn the_menu_opens_the_inbox_and_the_work_items_pages() {
