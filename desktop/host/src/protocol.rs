@@ -56,6 +56,7 @@ pub const METHODS: &[Method] = &[
             "settle_ms",
             "max_ms",
             "startup_quiet_ms",
+            "clear",
             "submit",
             "expect_pid",
             "idle_since",
