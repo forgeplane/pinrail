@@ -44,10 +44,34 @@ pub fn decide(on_quit: &str, live: usize, confirmed: bool, restart: bool) -> Dec
     }
 }
 
-/// Whether the person has answered the quit dialog.
+/// Whether the person has answered the quit dialog, or the agents were
+/// stopped on the way out already.
 #[derive(Default)]
 pub struct Quitting {
     confirmed: AtomicBool,
+}
+
+/// How long quitting waits for the host to take the requests to stop.
+const STOP_WITHIN: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Stops every agent, waiting at most [`STOP_WITHIN`]: a host that does
+/// not answer must not keep the app from quitting.
+async fn stop_agents(state: &pinrail_core::Pinrail) -> Result<(), String> {
+    match tokio::time::timeout(STOP_WITHIN, state.runtime().stop_all()).await {
+        Ok(result) => result.map_err(|error| error.to_string()),
+        Err(_) => {
+            eprintln!("pinrail: stopping the agents took too long");
+            Ok(())
+        }
+    }
+}
+
+/// Notes that the agents were stopped, so that the exit does not stop
+/// them again while their runs end.
+fn mark_stopped(app: &AppHandle) {
+    if let Some(quitting) = app.try_state::<Quitting>() {
+        quitting.confirmed.store(true, Ordering::SeqCst);
+    }
 }
 
 /// The setting, and the running agents as the window lists them.
@@ -73,18 +97,11 @@ fn stop_all(app: &AppHandle) {
         return;
     };
     let state = native.state.clone();
-    let stopped = tauri::async_runtime::block_on(async move {
-        tokio::time::timeout(
-            std::time::Duration::from_secs(5),
-            state.runtime().stop_all(),
-        )
-        .await
-    });
-    match stopped {
-        Ok(Ok(())) => {}
-        Ok(Err(error)) => eprintln!("pinrail: the agents could not all be stopped: {error}"),
-        Err(_) => eprintln!("pinrail: stopping the agents took too long"),
+    let stopped = tauri::async_runtime::block_on(async move { stop_agents(&state).await });
+    if let Err(error) = stopped {
+        eprintln!("pinrail: the agents could not all be stopped: {error}");
     }
+    mark_stopped(app);
 }
 
 /// Handles an exit request: lets it through, stops the agents first, or
@@ -144,16 +161,9 @@ pub async fn quit(app: AppHandle, stop: bool, remember: bool) -> Result<(), Stri
             .map_err(|error| error.to_string())?;
     }
     if stop {
-        native
-            .state
-            .runtime()
-            .stop_all()
-            .await
-            .map_err(|error| error.to_string())?;
+        stop_agents(&native.state).await?;
     }
-    app.state::<Quitting>()
-        .confirmed
-        .store(true, Ordering::SeqCst);
+    mark_stopped(&app);
     app.exit(0);
     Ok(())
 }
