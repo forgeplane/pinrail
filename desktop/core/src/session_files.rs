@@ -78,13 +78,23 @@ impl SessionFiles {
 
     /// A saved file of the session, by the name it was saved under; `None`
     /// for any other name, such as one with a folder in it.
-    pub fn file(&self, agent: &str, id: &str, name: &str) -> Option<PathBuf> {
+    /// It must be a plain file, in plain folders, of a session the core
+    /// still knows.
+    pub fn file(&self, agent: &str, id: &str, name: &str) -> Result<Option<PathBuf>, Error> {
         // a name the cleaning would change is not one a file was saved under
         if file_name(name) != name {
-            return None;
+            return Ok(None);
         }
-        let path = self.folder(agent, id)?.join(name);
-        path.is_file().then_some(path)
+        let Some(folder) = self.folder(agent, id) else {
+            return Ok(None);
+        };
+        let path = folder.join(name);
+        let agent_folder = self.root.join(agent);
+        let plain = [&agent_folder, &agent_folder.join(id), &folder]
+            .into_iter()
+            .all(|dir| is_plain(dir, fs::FileType::is_dir))
+            && is_plain(&path, fs::FileType::is_file);
+        Ok((plain && self.db.has_session(agent, id)?).then_some(path))
     }
 
     /// Deletes a session's files.
@@ -101,12 +111,14 @@ impl SessionFiles {
         let Ok(agents) = fs::read_dir(&self.root) else {
             return Ok(0);
         };
-        for agent in agents.flatten() {
+        // a link is never followed, so that nothing outside is deleted
+        let folders = |entry: &fs::DirEntry| entry.file_type().is_ok_and(|t| t.is_dir());
+        for agent in agents.flatten().filter(folders) {
             let Ok(sessions) = fs::read_dir(agent.path()) else {
                 continue;
             };
             let agent_name = agent.file_name().to_string_lossy().into_owned();
-            for session in sessions.flatten() {
+            for session in sessions.flatten().filter(folders) {
                 let id = session.file_name().to_string_lossy().into_owned();
                 if !self.db.has_session(&agent_name, &id)? {
                     let _ = fs::remove_dir_all(session.path());
@@ -118,6 +130,11 @@ impl SessionFiles {
         }
         Ok(deleted)
     }
+}
+
+/// Whether `path` is there, is not a link, and is of the kind `kind` checks.
+fn is_plain(path: &Path, kind: fn(&fs::FileType) -> bool) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| kind(&m.file_type()))
 }
 
 impl Saving {

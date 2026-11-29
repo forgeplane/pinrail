@@ -172,3 +172,53 @@ async fn get(app: &App, uri: &str) -> (StatusCode, Vec<u8>) {
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     (status, bytes.to_vec())
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn the_sweep_leaves_what_a_link_in_the_sessions_folder_points_to() {
+    let app = app();
+    let path = session(&app).await;
+    let (_, saved) = save(&app, &path, "notes.md", b"# Notes", true).await;
+    let saved = std::path::PathBuf::from(saved["path"].as_str().unwrap());
+    // <sessions>/<agent>/<session>/files/notes.md
+    let root = saved.ancestors().nth(4).unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::create_dir(outside.path().join("victim")).unwrap();
+    std::fs::write(outside.path().join("victim/keep.txt"), "keep").unwrap();
+    std::os::unix::fs::symlink(outside.path(), root.join("linked-agent")).unwrap();
+    std::os::unix::fs::symlink(outside.path(), root.join("claude-code/linked-session")).unwrap();
+
+    app.state.session_files().sweep().unwrap();
+    assert!(outside.path().join("victim/keep.txt").exists());
+    assert!(saved.exists(), "the known session keeps its files");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_link_or_the_file_of_a_session_that_is_gone_is_not_read() {
+    let app = app();
+    let path = session(&app).await;
+    let (_, saved) = save(&app, &path, "shot.png", b"PNG bytes", true).await;
+    let saved = std::path::PathBuf::from(saved["path"].as_str().unwrap());
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(outside.path().join("secret.txt"), "secret").unwrap();
+    std::os::unix::fs::symlink(
+        outside.path().join("secret.txt"),
+        saved.with_file_name("secret.txt"),
+    )
+    .unwrap();
+    let (code, _) = get(&app, &format!("{path}/files/secret.txt")).await;
+    assert_eq!(code, StatusCode::NOT_FOUND);
+
+    common::db(&app)
+        .delete_session(
+            "claude-code",
+            &common::sid(&app, "claude-code", "s-1"),
+            None,
+            chrono::Utc::now(),
+        )
+        .unwrap();
+    assert!(saved.exists());
+    let (code, _) = get(&app, &format!("{path}/files/shot.png")).await;
+    assert_eq!(code, StatusCode::NOT_FOUND);
+}

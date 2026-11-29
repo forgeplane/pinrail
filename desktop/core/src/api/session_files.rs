@@ -90,7 +90,7 @@ async fn read(
     State(state): State<Arc<Pinrail>>,
     Path((agent, id, name)): Path<(String, String, String)>,
 ) -> Result<Response, ApiError> {
-    let Some(path) = state.session_files().file(&agent, &id, &name) else {
+    let Some(path) = state.session_files().file(&agent, &id, &name)? else {
         return Ok(refuse(
             StatusCode::NOT_FOUND,
             "not_found",
