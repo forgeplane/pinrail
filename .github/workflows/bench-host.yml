@@ -79,6 +79,15 @@ jobs:
             echo "No baseline yet for this CPU model: this run only records one."
           fi
           cargo bench -q --locked -p pinrail-host --bench host -- "${args[@]}" | tee "$GITHUB_WORKSPACE/bench-host.json"
+      # the results and the report, also when the benchmark failed
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: bench-host-results
+          path: |
+            bench-host-results.json
+            bench-host.json
+          if-no-files-found: ignore
       # what is worse than the baseline, as a warning and in the summary
       - name: Report
         run: |
