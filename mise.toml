@@ -153,6 +153,9 @@ run = [
   "cargo deny --manifest-path cli/Cargo.toml --config deny.toml check advisories",
   "cd desktop/app && npm audit --omit=dev --audit-level=high",
   "cd sdk && npm audit --omit=dev --audit-level=high",
+  "cd plugins/change-map && npm audit --omit=dev --audit-level=high",
+  "cd plugins/markdown && npm audit --omit=dev --audit-level=high",
+  "cd website && npm audit --omit=dev --audit-level=high",
 ]
 
 [tasks.links]
