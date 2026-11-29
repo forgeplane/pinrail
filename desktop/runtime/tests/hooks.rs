@@ -356,6 +356,20 @@ fn a_report_is_sent_as_the_core_reads_it() {
     let cut = report.to_body();
     assert_eq!(cut["detail"]["prompt"].as_str().unwrap().len(), 4_000);
     assert_eq!(cut["detail"]["prompt_cut"], true);
+    // a long reply keeps its end, where the conclusion is
+    let mut stop = crate::input(c, "stop");
+    stop["last_assistant_message"] = serde_json::json!(format!("{}END", "x".repeat(40_000)));
+    let report = adapter(c)
+        .unwrap()
+        .parse_hook("stop", &stop, &|k| {
+            (k == "CLAUDE_CODE_SESSION_ID").then(|| CLAUDE_SESSION.to_string())
+        })
+        .unwrap();
+    let cut = report.to_body();
+    let reply = cut["detail"]["reply"].as_str().unwrap();
+    assert_eq!(reply.chars().count(), 32_000);
+    assert!(reply.ends_with("END"));
+    assert_eq!(cut["detail"]["reply_cut"], true);
     // a reply that fits is not marked
     assert!(body(c, "stop", "stop")["detail"].get("reply_cut").is_none());
 }

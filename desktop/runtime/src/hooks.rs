@@ -161,6 +161,13 @@ impl HookReport {
         let cut = |text: &Option<String>, n: usize| -> Option<String> {
             text.as_ref().map(|t| t.chars().take(n).collect())
         };
+        // a reply keeps its end, where the conclusion usually is
+        let tail = |text: &Option<String>, n: usize| -> Option<String> {
+            text.as_ref().map(|t| {
+                let skip = t.chars().count().saturating_sub(n);
+                t.chars().skip(skip).collect()
+            })
+        };
         let mut body = Map::new();
         let event = match self.event {
             HookEvent::Started { source } => {
@@ -194,7 +201,7 @@ impl HookReport {
             ("tool", cut(&d.tool, SUMMARY_CHARS)),
             ("summary", cut(&d.summary, SUMMARY_CHARS)),
             ("prompt", cut(&d.prompt, PROMPT_CHARS)),
-            ("reply", cut(&reply, REPLY_CHARS)),
+            ("reply", tail(&reply, REPLY_CHARS)),
             ("reason", d.reason.clone()),
             ("turn_id", d.turn_id.clone()),
         ]
