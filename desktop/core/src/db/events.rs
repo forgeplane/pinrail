@@ -289,7 +289,7 @@ impl Db {
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
         let reaches = match oldest {
-            Some(oldest) => oldest <= after + 1,
+            Some(oldest) => oldest <= after.saturating_add(1),
             None => newest <= after,
         };
         Ok((!reaches).then_some(newest))

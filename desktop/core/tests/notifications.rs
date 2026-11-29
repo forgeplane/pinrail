@@ -1098,3 +1098,25 @@ async fn a_session_the_sidebar_does_not_list_reports_nothing_until_it_waits_on_t
     .await;
     assert!(body["session"]["archived_at"].is_null(), "{body}");
 }
+
+#[tokio::test]
+async fn muting_a_session_that_does_not_exist_is_not_found() {
+    let app = app();
+    let (code, answer) = call(
+        &app,
+        "PUT",
+        "/api/v1/notifications/of/mute?session=claude-code/no-such-session",
+        None,
+    )
+    .await;
+    assert_eq!(code.as_u16(), 404, "{answer}");
+}
+
+#[tokio::test]
+async fn a_cursor_at_the_largest_id_does_not_overflow() {
+    let app = app();
+    let db = common::db(&app);
+    let [item, _, _] = subjects(&app).await;
+    report(&db, &item, "item_added", 5).unwrap();
+    assert_eq!(db.events_missed_since(i64::MAX).unwrap(), None);
+}

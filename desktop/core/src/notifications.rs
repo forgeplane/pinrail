@@ -161,9 +161,21 @@ impl Notifications {
                 "a review's notification waits for you: it is not muted",
             ));
         }
-        if let Some(id) = self.db.mute_subject(subject, muted, Utc::now())? {
-            let change = if muted { Change::Mute } else { Change::Unmute };
-            self.announce(json!({"id": id, "change": change.as_str()}))?;
+        match self.db.mute_subject(subject, muted, Utc::now())? {
+            Some(id) => {
+                let change = if muted { Change::Mute } else { Change::Unmute };
+                self.announce(json!({"id": id, "change": change.as_str()}))?;
+            }
+            // muting finds or adds the notification of any subject that exists
+            None if muted => {
+                let what = match subject {
+                    EventSubject::Item(id) => format!("work item {id}"),
+                    EventSubject::Session(id) => format!("session {id}"),
+                    EventSubject::Review(id) => format!("review {id}"),
+                };
+                return Err(Error::NotFound(what));
+            }
+            None => {}
         }
         Ok(())
     }

@@ -864,7 +864,8 @@ impl Db {
     /// Mutes or unmutes the notifications of a work item or a session,
     /// whether or not it has one yet: a muted subject without one gets one,
     /// done, which no later event brings back. Returns the notification's
-    /// id, or `None` when there is nothing to unmute.
+    /// id, or `None` when there is nothing to unmute or the subject does
+    /// not exist.
     pub fn mute_subject(
         &self,
         subject: &EventSubject,
@@ -883,7 +884,7 @@ impl Db {
                 &format!(
                     "INSERT INTO notifications ({column}, repo_id, reason, last_event, unread,
                        updated_at, done_at, muted)
-                     VALUES (?1, (SELECT repo_id FROM {table} WHERE id = ?1), ?2, 0, 0, ?3, ?3, 1)
+                     SELECT ?1, repo_id, ?2, 0, 0, ?3, ?3, 1 FROM {table} WHERE id = ?1 LIMIT 1
                      ON CONFLICT ({column}) WHERE {column} IS NOT NULL DO UPDATE SET
                        muted = 1, done_at = COALESCE(done_at, excluded.done_at)
                      RETURNING id"
