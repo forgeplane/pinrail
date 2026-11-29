@@ -261,11 +261,13 @@ fn unlinked_file() -> io::Result<OwnedFd> {
 
 #[cfg(unix)]
 fn tempfile_in_tmp() -> io::Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
     let path = std::env::temp_dir().join(format!("pinrail-ring-{}", crate::random_hex(8)));
     let file = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
         .create_new(true)
+        .mode(0o600)
         .open(&path)?;
     std::fs::remove_file(&path)?;
     Ok(file)
@@ -274,6 +276,15 @@ fn tempfile_in_tmp() -> io::Result<std::fs::File> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn the_fallback_ring_file_is_readable_by_its_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let file = tempfile_in_tmp().unwrap();
+        let mode = file.metadata().unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
 
     #[test]
     fn the_ring_keeps_the_last_mebibyte_in_order() {
