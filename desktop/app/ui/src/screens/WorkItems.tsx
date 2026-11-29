@@ -584,8 +584,16 @@ export function WorkItems() {
       return;
     }
     // ⌥T switches the search between the titles and the full text, in the
-    // search field too
-    if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && event.code === "KeyT" && !modalOpen()) {
+    // search field too, but not in another text field
+    if (
+      event.altKey &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.shiftKey &&
+      event.code === "KeyT" &&
+      !modalOpen() &&
+      (event.target === search.current || !typing(event.target as HTMLElement | null))
+    ) {
       event.preventDefault();
       setSearchMode(searchMode === "title" ? "text" : "title");
       return;

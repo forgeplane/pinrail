@@ -144,6 +144,23 @@ describe("the filters", () => {
       .toContainEqual([expect.objectContaining({ status: "done,cancelled", q: "one", in: "title" })]);
   });
 
+  test("⌥T in another text field leaves the search alone", async () => {
+    core.answer("items", { items: [workItem({ title: "One", number: 1 })] });
+    core.answer("queueItem", { items: [] });
+    await render(
+      <>
+        <WorkItems />
+        <textarea aria-label="Comment" />
+      </>,
+      { route: "/items" },
+    );
+    await expect.element(page.getByTestId("item-row").first()).toBeVisible();
+    await userEvent.click(page.getByLabelText("Comment"));
+    await userEvent.keyboard("{Alt>}t{/Alt}");
+    await expect.element(page.getByLabelText("Comment")).toHaveFocus();
+    expect(page.getByLabelText("Search work items").element()).not.toBe(document.activeElement);
+  });
+
   test("Clear filters also empties the search field", async () => {
     const one = workItem({ title: "One", number: 1 });
     core.answer("searchItems", { items: [one] });
