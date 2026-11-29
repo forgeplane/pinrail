@@ -7,17 +7,22 @@
 // element keeps its card there while the pointer is elsewhere, so that its
 // sessions can be opened from the card.
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { api } from "../api/client";
 import type { Element, Session } from "../api/types";
 import { categoryClass } from "../lib/elements";
 import { sessionLabel } from "../lib/sessions";
-import { useLoad } from "../lib/useLoad";
 import { ElementTile } from "./ElementTile";
 import { sessionPath } from "./Thread";
 
 const RARITIES: Element["rarity"][] = ["common", "uncommon", "rare", "legendary"];
+/** How long the pointer rests on an element before its sessions load. */
+const PAUSE_MS = 150;
+
+/** The sessions of each element asked for already, by its number. */
+type SessionsCache = Map<number, Promise<Session[]>>;
+
 const RARITY_LABEL: Record<Element["rarity"], string> = {
   common: "Common",
   uncommon: "Uncommon",
@@ -38,6 +43,9 @@ export function PeriodicTable({ changed }: { changed: number }) {
       current = false;
     };
   }, [changed]);
+  // each element's sessions, asked for once while the table is unchanged
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a new cache for each change
+  const cache: SessionsCache = useMemo(() => new Map(), [changed]);
   // the element pointed at or focused, whose card the table shows, and
   // the one clicked, whose card it shows otherwise
   const [pointed, setPointed] = useState<number | null>(null);
@@ -71,7 +79,7 @@ export function PeriodicTable({ changed }: { changed: number }) {
       <div className="ptable-grid" onMouseLeave={() => setPointed(null)}>
         <div className="ptable-inset" aria-live="polite" onMouseEnter={() => kept !== null && setPointed(null)}>
           {card ? (
-            <ElementInset element={card} />
+            <ElementInset element={card} cache={cache} />
           ) : (
             <p className="ptable-hint">Point at an element to read about it, or click it to keep its card.</p>
           )}
@@ -109,18 +117,37 @@ export function PeriodicTable({ changed }: { changed: number }) {
 /** The card of the element pointed at, in the table's empty space: for a
  *  discovered one, what it is, one sentence about it and its sessions; for
  *  another, only its number and how rare it is. */
-function ElementInset({ element }: { element: Element }) {
+function ElementInset({ element, cache }: { element: Element; cache: SessionsCache }) {
   const found = (element.sessions ?? 0) > 0;
-  const sessions =
-    useLoad(
-      () =>
-        found
-          ? api
-              .sessions({ element: String(element.number), limit: "4", include_archived: "true" })
-              .then((d) => d.sessions)
-          : Promise.resolve<Session[]>([]),
-      [element.number, found],
-    ).data ?? [];
+  const [loaded, setLoaded] = useState<{ number: number; sessions: Session[] } | null>(null);
+  useEffect(() => {
+    if (!found) return;
+    let current = true;
+    const show = (asked: Promise<Session[]>) =>
+      asked.then(
+        (sessions) => current && setLoaded({ number: element.number, sessions }),
+        () => {},
+      );
+    const asked = cache.get(element.number);
+    // the pointer passing over the table asks for nothing until it rests
+    const timer = asked
+      ? undefined
+      : window.setTimeout(() => {
+          const asking = api
+            .sessions({ element: String(element.number), limit: "4", include_archived: "true" })
+            .then((d) => d.sessions);
+          // a failed answer is asked for again next time
+          asking.catch(() => cache.delete(element.number));
+          cache.set(element.number, asking);
+          void show(asking);
+        }, PAUSE_MS);
+    if (asked) void show(asked);
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+  }, [element.number, found, cache]);
+  const sessions = loaded?.number === element.number ? loaded.sessions : [];
   if (!found)
     return (
       <div className={`ptable-card is-unfound is-${element.rarity}`}>
