@@ -93,6 +93,11 @@ function serverInfo(): Promise<Server> {
       }
     );
   })();
+  // a failed answer is asked for again next time, not kept
+  const asked = server;
+  asked.catch(() => {
+    if (server === asked) server = undefined;
+  });
   return server;
 }
 
@@ -548,6 +553,8 @@ export function subscribe(handlers: {
     // the app retries itself, sooner than the browser would
     source.onerror = () => {
       handlers.onError?.();
+      // the retry below opens the next one; silence must not open another
+      clearTimeout(silence);
       source?.close();
       if (closed) return;
       timer = window.setTimeout(() => connect(url), delay);
@@ -596,7 +603,15 @@ export function subscribe(handlers: {
       source.addEventListener(kind, (event) => notice(event as MessageEvent));
     }
   };
-  serverUrl().then(connect);
+  // the server's address, tried again later when the app cannot give it
+  const start = () =>
+    serverUrl().then(connect, () => {
+      handlers.onError?.();
+      if (closed) return;
+      timer = window.setTimeout(start, delay);
+      delay = Math.min(delay * 2, RETRY_MAX_MS);
+    });
+  void start();
   return () => {
     closed = true;
     window.clearTimeout(timer);

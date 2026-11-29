@@ -79,6 +79,25 @@ describe("subscribe", () => {
 });
 
 describe("a stream that goes silent", () => {
+  test("while the client waits to retry after an error, is not opened a second time", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("EventSource", FakeSource);
+    vi.stubGlobal("window", globalThis);
+    FakeSource.all = [];
+    const stop = subscribe({ onNotice: () => {} });
+    await vi.waitFor(() => expect(FakeSource.all).toHaveLength(1));
+    // an error just before the silence would have reopened the stream
+    await vi.advanceTimersByTimeAsync(44_900);
+    FakeSource.all[0].onerror!();
+    await vi.advanceTimersByTimeAsync(1_000);
+    // one connection is open, and every other one is closed
+    expect(FakeSource.all.filter((s) => !s.closed)).toHaveLength(1);
+
+    stop();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
   test("is opened again, from the last event seen, unless the core's heartbeat keeps coming", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("EventSource", FakeSource);
