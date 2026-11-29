@@ -96,6 +96,17 @@ fn rotate(path: &Path) {
     let _ = fs::rename(path, numbered(1));
 }
 
+/// Logs to the file at `path`, as `init` does, for a test that reads the
+/// log: the log file is the whole process's, so tests that read it take
+/// turns, each until it drops the guard.
+#[cfg(test)]
+pub(crate) fn init_for_test(path: &Path) -> std::sync::MutexGuard<'static, ()> {
+    static READING: Mutex<()> = Mutex::new(());
+    let turn = READING.lock().unwrap_or_else(|e| e.into_inner());
+    init(path);
+    turn
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

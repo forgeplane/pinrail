@@ -252,7 +252,7 @@ mod tests {
     fn a_stalled_runtime_is_logged_with_what_was_in_progress() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("core.log");
-        crate::log::init(&path);
+        let _log = crate::log::init_for_test(&path);
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
             .enable_all()

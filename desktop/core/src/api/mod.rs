@@ -383,11 +383,14 @@ mod tests {
     use axum::http::Request;
     use tower::ServiceExt;
 
+    // the guard only keeps other tests off the log file, and this test's
+    // runtime has a single thread
+    #[allow(clippy::await_holding_lock)]
     #[tokio::test]
     async fn a_slow_request_is_logged_with_its_route_and_status() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("core.log");
-        crate::log::init(&path);
+        let _log = crate::log::init_for_test(&path);
         let router = axum::Router::new()
             .route(
                 "/api/v1/slow/{id}",
