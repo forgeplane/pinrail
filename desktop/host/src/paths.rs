@@ -100,7 +100,28 @@ impl Paths {
     /// `/tmp/pinrail-<uid>`.
     pub fn new(data_dir: &Path) -> Self {
         let runtime = runtime_dir();
-        Self::with_runtime_dir(data_dir, runtime.as_deref(), crate::sys::uid())
+        Self::resolved(data_dir, runtime.as_deref(), crate::sys::uid())
+    }
+
+    /// The paths for `data_dir`: the socket folder recorded there when it
+    /// is still a private folder of `uid`, else the one `runtime` gives. A
+    /// host and its holders then meet whatever `$TMPDIR` or
+    /// `$XDG_RUNTIME_DIR` each was started with.
+    fn resolved(data_dir: &Path, runtime: Option<&Path>, uid: u32) -> Self {
+        let mut paths = Self::with_runtime_dir(data_dir, runtime, uid);
+        if let Some(recorded) = fs::read_to_string(paths.socket_dir_record())
+            .ok()
+            .map(|text| PathBuf::from(text.trim_end_matches('\n')))
+            .filter(|dir| dir.is_absolute() && fits(dir) && private_of(dir, uid))
+        {
+            paths.socket_dir = recorded;
+        }
+        paths
+    }
+
+    /// The file in the host's folder that records the socket folder.
+    fn socket_dir_record(&self) -> PathBuf {
+        self.host_dir.join("socket_dir")
     }
 
     /// The paths with the runtime directory given. Each data directory has
@@ -137,7 +158,23 @@ impl Paths {
         if self.socket_dir.parent() == Some(fallback.as_path()) {
             owned_dir(&fallback)?;
         }
-        owned_dir(&self.socket_dir)
+        owned_dir(&self.socket_dir)?;
+        self.record_socket_dir()
+    }
+
+    /// Records the socket folder for the processes started with another
+    /// runtime directory, unless it is recorded already.
+    fn record_socket_dir(&self) -> io::Result<()> {
+        let record = self.socket_dir_record();
+        let text = self.socket_dir.as_os_str().as_encoded_bytes();
+        if fs::read(&record).is_ok_and(|kept| kept == text) {
+            return Ok(());
+        }
+        let staged = self
+            .host_dir
+            .join(format!("socket_dir.{}", std::process::id()));
+        fs::write(&staged, text)?;
+        fs::rename(&staged, &record)
     }
 }
 
@@ -206,6 +243,14 @@ fn private_dir(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Whether `dir` is a folder, not a link, of `uid` that others cannot open.
+#[cfg(unix)]
+fn private_of(dir: &Path, uid: u32) -> bool {
+    fs::symlink_metadata(dir).is_ok_and(|metadata| {
+        metadata.is_dir() && metadata.uid() == uid && metadata.permissions().mode() & 0o077 == 0
+    })
+}
+
 /// Creates `dir` with mode 0700, or checks that the one there belongs to
 /// this user and is closed to others.
 #[cfg(unix)]
@@ -215,11 +260,7 @@ fn owned_dir(dir: &Path) -> io::Result<()> {
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
         Err(error) => return Err(error),
     }
-    let metadata = fs::symlink_metadata(dir)?;
-    if !metadata.is_dir()
-        || metadata.uid() != crate::sys::uid()
-        || metadata.permissions().mode() & 0o077 != 0
-    {
+    if !private_of(dir, crate::sys::uid()) {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             format!(
@@ -314,6 +355,26 @@ mod tests {
             501,
         );
         assert_ne!(other.socket_dir, paths.socket_dir);
+    }
+
+    #[test]
+    fn the_socket_folder_made_first_is_found_whatever_the_runtime_directory() {
+        let short = || tempfile::Builder::new().tempdir_in("/tmp").unwrap();
+        let (data, first_runtime, other_runtime) = (short(), short(), short());
+        let uid = crate::sys::uid();
+        let first = Paths::resolved(data.path(), Some(first_runtime.path()), uid);
+        first.create().unwrap();
+        assert!(first.socket_dir.starts_with(first_runtime.path()));
+        // a process started with another TMPDIR finds the same sockets
+        let other = Paths::resolved(data.path(), Some(other_runtime.path()), uid);
+        assert_eq!(other.socket_dir, first.socket_dir);
+        // a recorded folder that is gone, as after a restart, is not used
+        fs::remove_dir(&first.socket_dir).unwrap();
+        let other = Paths::resolved(data.path(), Some(other_runtime.path()), uid);
+        assert!(other.socket_dir.starts_with(other_runtime.path()));
+        other.create().unwrap();
+        let again = Paths::resolved(data.path(), Some(first_runtime.path()), uid);
+        assert_eq!(again.socket_dir, other.socket_dir);
     }
 
     #[test]
