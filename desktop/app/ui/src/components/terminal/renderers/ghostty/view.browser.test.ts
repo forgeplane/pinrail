@@ -287,3 +287,38 @@ test("a terminal shown again draws on its canvas, even when nothing changed", as
   view.dispose();
   host.remove();
 });
+
+test("typing or pasting scrolls a terminal back to the bottom", async () => {
+  const host = document.createElement("div");
+  host.style.cssText = "width: 400px; height: 200px; position: relative";
+  document.body.append(host);
+  const view = ghosttyRenderer.create();
+  await view.mount(host, {
+    cols: 40,
+    rows: 10,
+    scrollback: 100,
+    theme: { foreground: "#e6e6e6", background: "#101010", cursor: "#e6e6e6" },
+    font: { family: "monospace", size: 13 },
+  });
+  const lines = Array.from({ length: 50 }, (_, i) => `line ${i}\r\n`).join("");
+  await new Promise<void>((done) => view.write(new TextEncoder().encode(lines), done));
+  const core = (view as unknown as { core: GhosttyCore }).core;
+  const atBottom = () => {
+    const { total, offset, length } = core.scrollbar();
+    return offset + length === total;
+  };
+  expect(atBottom()).toBe(true);
+
+  core.scroll(-10);
+  expect(atBottom()).toBe(false);
+  (view as unknown as BenchHooks)
+    .inputElement()!
+    .dispatchEvent(new KeyboardEvent("keydown", { key: "a", code: "KeyA", bubbles: true, cancelable: true }));
+  expect(atBottom()).toBe(true);
+
+  core.scroll(-10);
+  view.paste("ls");
+  expect(atBottom()).toBe(true);
+  view.dispose();
+  host.remove();
+});

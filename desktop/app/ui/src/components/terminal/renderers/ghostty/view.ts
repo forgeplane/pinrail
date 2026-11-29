@@ -188,6 +188,14 @@ class GhosttyView implements TerminalView, BenchHooks {
   }
 
   private input(bytes: Uint8Array, kind: InputKind) {
+    // the person sees what they type or paste, as in xterm.js
+    if (kind === "key" || kind === "paste") {
+      const { total, offset, length } = this.core.scrollbar();
+      if (offset + length < total) {
+        this.core.scrollToBottom();
+        this.schedule();
+      }
+    }
     if (kind === "key") {
       // its echo is drawn without waiting for a frame, and not announced
       this.typedAt = performance.now();
