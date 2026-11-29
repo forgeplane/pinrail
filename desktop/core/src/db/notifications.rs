@@ -155,7 +155,9 @@ impl NotificationFilters {
                                 AND (w.title LIKE {like} ESCAPE '\\'
                                      OR k.prefix || '-' || w.number LIKE {like} ESCAPE '\\'))
                   OR EXISTS (SELECT 1 FROM sessions s WHERE s.id = n.session_id
-                               AND s.name LIKE {like} ESCAPE '\\'))"
+                               AND COALESCE(s.name, {title}, session_generated_name(s.agent, s.id))
+                                   LIKE {like} ESCAPE '\\'))",
+                title = super::sessions::title(),
             ));
         }
         (wheres.join(" AND "), args)

@@ -1120,3 +1120,29 @@ async fn a_cursor_at_the_largest_id_does_not_overflow() {
     report(&db, &item, "item_added", 5).unwrap();
     assert_eq!(db.events_missed_since(i64::MAX).unwrap(), None);
 }
+
+#[tokio::test]
+async fn the_inbox_search_finds_a_session_by_the_name_it_shows() {
+    let app = app();
+    shown(&app).await;
+    hook(&app, "prompt", 0, json!({})).await;
+    hook(&app, "turn_ended", 10, json!({"end": "done"})).await;
+    let session = common::sid(&app, "claude-code", "s-1");
+    let shown_name = common::db(&app)
+        .session_label("claude-code", &session)
+        .unwrap()
+        .expect("the session has a name");
+    let (code, answer) = call(
+        &app,
+        "GET",
+        &format!("/api/v1/notifications?q={}", shown_name.replace(' ', "%20")),
+        None,
+    )
+    .await;
+    assert!(code.is_success(), "{code} {answer}");
+    assert_eq!(
+        answer["notifications"].as_array().unwrap().len(),
+        1,
+        "{answer}"
+    );
+}
