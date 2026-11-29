@@ -2,7 +2,7 @@
 //! reads its runs, and stops one. A report sent with a run token speaks
 //! for the run's session only from the run's own agent process.
 
-mod common;
+use crate::common;
 
 use std::time::{Duration, Instant};
 

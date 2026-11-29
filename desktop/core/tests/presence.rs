@@ -1,7 +1,7 @@
 //! What agents' hooks report: the session's state, its turns and their
 //! texts, sessions known only from their hooks, and the order of reports.
 
-mod common;
+use crate::common;
 
 use axum::http::StatusCode;
 use common::{App, app, call, db};

@@ -5,7 +5,7 @@
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 
-mod common;
+use crate::common;
 use common::{App, app, call};
 
 fn review(repo: &str, session: &str, title: &str) -> Value {

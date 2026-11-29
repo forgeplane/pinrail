@@ -3,7 +3,7 @@
 //! On Windows it starts on a pseudo console of its own, in a job, and its
 //! exit is always a code.
 
-mod common;
+use crate::common;
 
 use std::collections::BTreeMap;
 use std::path::Path;

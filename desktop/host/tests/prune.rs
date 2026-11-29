@@ -2,7 +2,7 @@
 //! day ago, with their final screens, as it forgets its own: the host
 //! exits when idle, so a record it never held would otherwise stay.
 
-mod common;
+use crate::common;
 
 use std::fs;
 use std::time::{Duration, Instant};

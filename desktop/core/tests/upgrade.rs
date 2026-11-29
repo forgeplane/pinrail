@@ -1,7 +1,7 @@
 //! A database an earlier release left, opened by this build: every
 //! migration since runs, and what the person had is still there.
 
-mod common;
+use crate::common;
 
 use std::sync::Arc;
 

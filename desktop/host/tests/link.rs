@@ -2,7 +2,7 @@
 //! when the connection drops, starts a new host when the host is gone, and
 //! resumes the events of the same host where it left off.
 
-mod common;
+use crate::common;
 
 use std::path::PathBuf;
 use std::sync::Arc;

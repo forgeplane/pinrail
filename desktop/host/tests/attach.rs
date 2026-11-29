@@ -2,7 +2,7 @@
 //! output, within the credit it returns, takes control with its first key,
 //! and resumes after a reconnect with only what it missed.
 
-mod common;
+use crate::common;
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::mpsc;

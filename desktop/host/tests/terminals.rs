@@ -2,7 +2,7 @@
 //! with the program's queries answered and its last output kept when it
 //! exits.
 
-mod common;
+use crate::common;
 
 use std::time::{Duration, Instant};
 

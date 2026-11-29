@@ -2,7 +2,7 @@
 //! program goes quiet, inside a paste its text cannot end, then the submit
 //! keys once the output settles, with the person's keys held meanwhile.
 
-mod common;
+use crate::common;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;

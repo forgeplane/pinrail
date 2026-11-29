@@ -2,7 +2,7 @@
 //! until the program ends, every exit says why, and what the program tells
 //! its terminal becomes an event.
 
-mod common;
+use crate::common;
 
 use std::time::{Duration, Instant};
 

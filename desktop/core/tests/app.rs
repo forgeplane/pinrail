@@ -1,7 +1,5 @@
 //! Application operations without an HTTP router or a desktop runtime.
 
-mod common;
-
 use pinrail_core::db::Db;
 use pinrail_core::plugins::InstallOptions;
 use pinrail_core::reviews::Source;
@@ -259,7 +257,7 @@ fn the_data_directory_is_readable_by_its_owner_only() {
     Pinrail::open(config.clone()).unwrap();
     pinrail_core::person_token::sync(&config, true).unwrap();
     for path in [dir.clone(), dir.join("person-token")] {
-        common::owner_only(&path).unwrap();
+        crate::common::owner_only(&path).unwrap();
     }
     // and an existing one that everyone may read is closed
     let open = root.path().join("open");
@@ -270,9 +268,9 @@ fn the_data_directory_is_readable_by_its_owner_only() {
         .output()
         .unwrap();
     assert!(granted.status.success());
-    assert!(common::owner_only(&open).is_err());
+    assert!(crate::common::owner_only(&open).is_err());
     Pinrail::open(Config::new(&open, 0)).unwrap();
-    common::owner_only(&open).unwrap();
+    crate::common::owner_only(&open).unwrap();
 }
 
 #[test]

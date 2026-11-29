@@ -8,5 +8,5 @@ slow-timeout = { period = "60s", terminate-after = 5 }
 # answer in time: there they run alone.
 [[profile.default.overrides]]
 platform = 'cfg(windows)'
-filter = 'package(pinrail-host) & (binary(many) | test(=a_new_host_adopts_more_terminals_than_one_message_carries))'
+filter = 'package(pinrail-host) & (test(/^many::/) | test(=adopt::a_new_host_adopts_more_terminals_than_one_message_carries))'
 threads-required = 'num-test-threads'

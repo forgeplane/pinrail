@@ -1,7 +1,7 @@
 //! The host reports which program holds a terminal, and tells the
 //! person's input from a viewer's replies.
 
-mod common;
+use crate::common;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;

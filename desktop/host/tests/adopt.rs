@@ -2,7 +2,7 @@
 //! its PTY, and the next host takes the terminal back, with its screen
 //! rebuilt from the output ring, and goes on reading and typing.
 
-mod common;
+use crate::common;
 
 use std::time::{Duration, Instant};
 

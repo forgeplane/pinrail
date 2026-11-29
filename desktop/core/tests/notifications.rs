@@ -5,7 +5,7 @@ use chrono::Utc;
 use pinrail_core::db::{Counts, Db, EventSubject, Listed, Notify};
 use serde_json::{Value, json};
 
-mod common;
+use crate::common;
 use common::{App, app, call};
 
 const REPO: &str = "forgeplane/pinrail";

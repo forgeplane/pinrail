@@ -4,7 +4,7 @@
 //! exits, and on every connect brings the runs in line with the host's
 //! terminals.
 
-mod common;
+use crate::common;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

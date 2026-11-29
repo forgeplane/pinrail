@@ -2,7 +2,7 @@
 //! beyond the 64 it used to stop at, each a program that sleeps. The test
 //! prints what the host and the holder hold for them, for the docs.
 
-mod common;
+use crate::common;
 
 use std::process::Command;
 

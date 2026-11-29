@@ -3,7 +3,7 @@
 //! has no login shell: there it is what a new terminal would get, read
 //! afresh from the person's and the system's settings.
 
-mod common;
+use crate::common;
 
 use std::time::{Duration, Instant};
 

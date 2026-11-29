@@ -6,6 +6,8 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 publish = false
+# the files in tests/ are modules of one binary, tests/integration.rs
+autotests = false
 
 [features]
 # The docs' reference pages, rendered from the tables the core reads:
@@ -60,3 +62,7 @@ tower = { version = "0.5", features = ["util"] }
 
 [lints]
 workspace = true
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"

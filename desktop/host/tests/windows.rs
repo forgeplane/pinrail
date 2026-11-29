@@ -4,7 +4,7 @@
 //! host that is killed ends no program: the next one takes it back.
 #![cfg(windows)]
 
-mod common;
+use crate::common;
 
 use std::time::{Duration, Instant};
 

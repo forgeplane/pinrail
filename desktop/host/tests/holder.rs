@@ -5,7 +5,7 @@
 //! host that started it. On Windows it keeps the pseudo consoles, and
 //! what it hands over is each console's input and output and its job.
 
-mod common;
+use crate::common;
 
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Stdio};

@@ -2,7 +2,7 @@
 //! answered as they finish rather than in turn, channel 0 stays bounded, an
 //! idle connection hears pings, and `connect` bridges a remote core in.
 
-mod common;
+use crate::common;
 
 use std::io::Write;
 use std::process::Stdio;

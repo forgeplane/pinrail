@@ -2,7 +2,7 @@
 //! run them: the registration, the lock, the `hello`, one controller at a
 //! time, and the ways the host stops.
 
-mod common;
+use crate::common;
 
 use std::io::Write;
 use std::time::Duration;

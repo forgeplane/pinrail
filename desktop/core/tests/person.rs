@@ -1,7 +1,7 @@
 //! The person token: what only the person may do, and what a request that
 //! says it comes from the app's window must prove.
 
-mod common;
+use crate::common;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};

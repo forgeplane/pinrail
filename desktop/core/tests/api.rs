@@ -16,7 +16,7 @@ use pinrail_format::bundle::{Listing, Taken};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-mod common;
+use crate::common;
 use common::{App, app, app_with, call, db};
 
 fn fixture(name: &str) -> (u16, Value) {

@@ -2,7 +2,7 @@
 //! ticket of the person's, it gets a snapshot, then the output from the
 //! cut on, types to take control, and hears of a resize and the exit.
 
-mod common;
+use crate::common;
 
 use std::time::Duration;
 

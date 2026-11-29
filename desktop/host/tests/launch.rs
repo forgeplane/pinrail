@@ -2,7 +2,7 @@
 //! copy, outside the core's process tree, with the core's environment, and
 //! adopts the one already running rather than starting a second.
 
-mod common;
+use crate::common;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

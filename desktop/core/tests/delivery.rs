@@ -2,7 +2,7 @@
 //! idle, held while it works, confirmed when its prompt hook reports the
 //! same text, and sent through the queue when it cannot be typed.
 
-mod common;
+use crate::common;
 
 use std::time::{Duration, Instant};
 
