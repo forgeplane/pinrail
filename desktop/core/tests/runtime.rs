@@ -447,6 +447,42 @@ async fn a_session_resumed_after_a_restart_leaves_the_list() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_session_archived_after_a_restart_leaves_the_list() {
+    let setup = Setup::new();
+    setup.turn_on().await;
+    let db = setup.db();
+    let folder = setup.folder("app");
+    let now = chrono::Utc::now();
+    db.insert_run(
+        &NewRun {
+            id: "run_lost",
+            host: "local",
+            agent: "claude-code",
+            kind: "start",
+            folder: &folder.to_string_lossy(),
+            argv: &[],
+            task: None,
+            args: &[],
+            created_by: "app",
+            token_digest: "d",
+            session: Some("s-lost"),
+            agent_session: Some("c-lost"),
+            checkout: None,
+        },
+        now,
+    )
+    .unwrap();
+    db.end_run("run_lost", "restart", None, None, now).unwrap();
+    let runtime = setup.app.runtime();
+    assert_eq!(runtime.restarted().unwrap().len(), 1);
+
+    db.set_archived("claude-code", "s-lost", Some(chrono::Utc::now()))
+        .unwrap()
+        .expect("the session exists");
+    assert!(runtime.restarted().unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_run_started_after_the_terminals_were_listed_is_not_reconciled_away() {
     let setup = Setup::new();
     setup.turn_on().await;

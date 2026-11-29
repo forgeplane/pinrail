@@ -600,14 +600,15 @@ impl Db {
     }
 
     /// The runs a restart of the computer ended, latest first, whose
-    /// session no run has resumed since, and which ended after the person
-    /// last dismissed them.
+    /// session no run has resumed since and is not archived, and which ended
+    /// after the person last dismissed them.
     pub fn restarted_runs(&self, host: &str) -> rusqlite::Result<Vec<RunRow>> {
         let conn = self.read();
         let mut stmt = conn.prepare(&format!(
             "SELECT {COLUMNS} FROM runs r {CURRENT}
                JOIN hosts h ON h.id = r.host_id
              WHERE r.host_id = ?1 AND r.end_reason = 'restart'
+               AND ss.archived_at IS NULL
                AND (h.restart_seen_at IS NULL OR r.ended_at > h.restart_seen_at)
                AND NOT EXISTS (SELECT 1 FROM run_sessions later
                      JOIN runs lr ON lr.id = later.run_id
