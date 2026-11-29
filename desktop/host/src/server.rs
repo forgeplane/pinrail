@@ -853,9 +853,7 @@ impl Shared {
                 })
                 .collect()
         };
-        for answer in answers {
-            let _ = tokio::time::timeout(Duration::from_secs(5), answer).await;
-        }
+        answered_within(answers, Duration::from_secs(5)).await;
     }
 
     async fn stop_all(&self) {
@@ -1398,4 +1396,31 @@ fn error(id: Value, code: i64, data_code: &str, message: &str) -> Value {
         "id": id,
         "error": {"code": code, "message": message, "data": {"code": data_code}},
     })
+}
+
+/// Waits for each of `answers`, all under one deadline `within` from now,
+/// so that terminals that do not answer cannot add up past it.
+async fn answered_within<F: std::future::Future>(answers: Vec<F>, within: Duration) {
+    let deadline = tokio::time::Instant::now() + within;
+    for answer in answers {
+        let _ = tokio::time::timeout_at(deadline, answer).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn answers_that_never_come_are_waited_for_under_one_deadline() {
+        let started = std::time::Instant::now();
+        let stuck = (0..3).map(|_| std::future::pending::<()>()).collect();
+        answered_within(stuck, Duration::from_millis(200)).await;
+        // one deadline for all three, not 200 ms each
+        assert!(
+            started.elapsed() < Duration::from_millis(500),
+            "{:?}",
+            started.elapsed()
+        );
+    }
 }
