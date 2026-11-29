@@ -181,16 +181,36 @@ jobs:
       - name: Check libghostty-vt's WebAssembly build
         working-directory: desktop/app
         run: npx vitest run scripts
-      # the terminal renderers' contract, in the engine of the window:
-      # WebKit on macOS and Linux, Chromium on Windows, where the window is
-      # WebView2 (vitest.browser.config.ts picks it)
-      - name: Terminal renderer contract
+      # The browsers the tests run, Chromium's headless shell and, but on
+      # Windows, WebKit, kept per Playwright version: the app's, which the
+      # end-to-end packages pin too. Only main saves, as with the other
+      # caches, after the end-to-end packages installed theirs.
+      - name: Playwright version
+        id: playwright
         working-directory: desktop/app
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: browser
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/Library/Caches/ms-playwright
+            ~/AppData/Local/ms-playwright
+          key: playwright-webkit-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
+      # the UI's browser tests, with the terminal renderers' contract, in
+      # the engine of the window: WebKit on macOS and Linux, Chromium on
+      # Windows, where the window is WebView2 (vitest.browser.config.ts
+      # picks it)
+      - name: UI browser tests
+        working-directory: desktop/app
+        env:
+          CACHED: ${{ steps.browser.outputs.cache-hit }}
         run: |
           if [ "$RUNNER_OS" = Windows ]; then
-            npx playwright install --only-shell chromium
+            if [ "$CACHED" != true ]; then npx playwright install --only-shell chromium; fi
           else
-            npx playwright install --with-deps webkit
+            if [ "$CACHED" != true ]; then npx playwright install webkit; fi
+            if [ "$RUNNER_OS" = Linux ]; then npx playwright install-deps webkit; fi
           fi
           npm run test:browser
       # the actual and diff images of failed screen comparisons, and the
@@ -226,17 +246,6 @@ jobs:
           npm ci
           (cd ../sdk && npm ci)
           echo "playwright=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-      # The browsers the tests run, Chromium's headless shell and, but on
-      # Windows, WebKit, kept per Playwright version. Only main saves, as
-      # with the other caches.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: browser
-        with:
-          path: |
-            ~/.cache/ms-playwright
-            ~/Library/Caches/ms-playwright
-            ~/AppData/Local/ms-playwright
-          key: playwright-webkit-${{ runner.os }}-${{ runner.arch }}-${{ steps.e2e.outputs.playwright }}
       # The system's libraries only on Linux, where the browser needs them.
       # On Windows --with-deps installs Media Foundation, which takes three
       # or four minutes and which no test uses.
@@ -244,11 +253,15 @@ jobs:
         working-directory: e2e
         env:
           CACHED: ${{ steps.browser.outputs.cache-hit }}
+          E2E_PLAYWRIGHT: ${{ steps.e2e.outputs.playwright }}
+          APP_PLAYWRIGHT: ${{ steps.playwright.outputs.version }}
         run: |
           browsers="chromium"
           if [ "$RUNNER_OS" != Windows ]; then browsers="chromium webkit"; fi
           # shellcheck disable=SC2086 # a word for each browser
-          if [ "$CACHED" != true ]; then npx playwright install --only-shell $browsers; fi
+          if [ "$CACHED" != true ] || [ "$E2E_PLAYWRIGHT" != "$APP_PLAYWRIGHT" ]; then
+            npx playwright install --only-shell $browsers
+          fi
           # shellcheck disable=SC2086
           if [ "$RUNNER_OS" = Linux ]; then npx playwright install-deps $browsers; fi
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
