@@ -16,6 +16,8 @@ export default defineConfig({
   reporter: [["list"]],
   use: {
     headless: true,
-    trace: "retain-on-failure",
+    // recording a trace slows every test, so CI records one only when a
+    // test runs again after a failure, as the shell suite does
+    trace: process.env.CI ? "on-first-retry" : "off",
   },
 });
