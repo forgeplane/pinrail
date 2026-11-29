@@ -1700,6 +1700,21 @@ test("the side panel resizes from its left edge, no narrower than it starts, and
   await expect.poll(() => plugin.lastSettingsSet()).toMatchObject({ panel_width: 540 });
 });
 
+test("on a very wide window, the side panel grows to 2000 pixels at most", async ({ page }) => {
+  await page.setViewportSize({ width: 3200, height: 760 });
+  const plugin = await mountPlugin(page, dir, { review: dedup() });
+  const f = plugin.frame;
+  const panel = f.locator(".cm-panel");
+  await expect.poll(async () => (await panel.boundingBox())!.width).toBe(340);
+  const e = (await f.locator(".cm-panel-resize").boundingBox())!;
+  await page.mouse.move(e.x + e.width / 2, e.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(e.x + e.width / 2 - 2500, e.y + 200, { steps: 5 });
+  await page.mouse.up();
+  expect((await panel.boundingBox())!.width).toBe(2000);
+  await expect.poll(() => plugin.lastSettingsSet()).toMatchObject({ panel_width: 2000 });
+});
+
 test("a review opens the side panel at the panel_width setting", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 760 });
   const plugin = await mountPlugin(page, dir, { review: dedup(), settings: { panel_width: 500 } });

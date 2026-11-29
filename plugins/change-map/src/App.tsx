@@ -53,6 +53,8 @@ export const view = {
 
 /** The side panel's width at its narrowest, which it opens at by default. */
 const PANEL_MIN = 340;
+/** The widest the side panel goes: the manifest keeps no wider panel_width. */
+const PANEL_MAX = 2000;
 /** The room the diagram keeps beside a wide side panel. */
 const CANVAS_MIN = 360;
 
@@ -115,7 +117,7 @@ export function App({ plugin, init }: { plugin: Plugin<Payload, Decision>; init:
     event.preventDefault();
     const start = event.clientX;
     const from = panelWidth;
-    const widest = Math.max(PANEL_MIN, window.innerWidth - CANVAS_MIN);
+    const widest = Math.min(PANEL_MAX, Math.max(PANEL_MIN, window.innerWidth - CANVAS_MIN));
     const at = (x: number) => Math.round(Math.min(widest, Math.max(PANEL_MIN, from + start - x)));
     const onMove = (e: PointerEvent) => setPanelWidth(at(e.clientX));
     const onUp = (e: PointerEvent) => {
