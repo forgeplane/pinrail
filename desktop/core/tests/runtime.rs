@@ -447,6 +447,63 @@ async fn a_session_resumed_after_a_restart_leaves_the_list() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_message_waiting_for_a_run_the_reconcile_ends_goes_to_the_queue() {
+    let setup = Setup::new();
+    let db = setup.db();
+    let folder = setup.folder("app");
+    db.insert_run(
+        &NewRun {
+            id: "run_lost",
+            host: "local",
+            agent: "claude-code",
+            kind: "start",
+            folder: &folder.to_string_lossy(),
+            argv: &[],
+            task: None,
+            args: &[],
+            created_by: "app",
+            token_digest: "d",
+            session: Some("s-lost"),
+            agent_session: Some("c-lost"),
+            checkout: None,
+        },
+        chrono::Utc::now(),
+    )
+    .unwrap();
+    // its terminal is not among the host's
+    db.run_spawned("run_lost", "t_gone", None).unwrap();
+    let (message, _) = db
+        .add_message(
+            "claude-code",
+            "s-lost",
+            "Also check the logout.",
+            "person",
+            None,
+            "type",
+        )
+        .unwrap()
+        .unwrap();
+
+    setup.turn_on().await;
+    run_becomes(&db, "run_lost", |r| r.state == "ended").await;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        let route = db
+            .messages("claude-code", "s-lost")
+            .unwrap()
+            .into_iter()
+            .find(|m| m.id == message.id)
+            .unwrap()
+            .route;
+        if route.as_deref() == Some("queue") {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "still {route:?}");
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_session_archived_after_a_restart_leaves_the_list() {
     let setup = Setup::new();
     setup.turn_on().await;

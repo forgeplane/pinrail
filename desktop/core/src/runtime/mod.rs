@@ -448,7 +448,7 @@ fn just_before() -> chrono::DateTime<chrono::Utc> {
     chrono::Utc::now() - chrono::TimeDelta::seconds(1)
 }
 
-async fn reconcile_listed(app: &Pinrail, link: &pinrail_host::link::HostLink) {
+async fn reconcile_listed(app: &Arc<Pinrail>, link: &pinrail_host::link::HostLink) {
     let listing = app.runtime().before_listing();
     if let Ok(terminals) = link.call("terminal.list", json!({})).await {
         reconcile(app, link, &terminals, listing).await;
@@ -458,7 +458,7 @@ async fn reconcile_listed(app: &Pinrail, link: &pinrail_host::link::HostLink) {
 /// Reconciles the runs with `terminals`, listed after the mark `listing`,
 /// and stops the terminals of runs Pinrail no longer knows as live.
 async fn reconcile(
-    app: &Pinrail,
+    app: &Arc<Pinrail>,
     link: &pinrail_host::link::HostLink,
     terminals: &Value,
     listing: u64,
@@ -472,6 +472,8 @@ async fn reconcile(
     };
     for run in &reconciled.ended {
         report_exit(app, run);
+        // messages waiting to be typed go to the Queue, as on an exit
+        deliver_later(app, run);
     }
     for terminal in reconciled.orphans {
         let _ = link
