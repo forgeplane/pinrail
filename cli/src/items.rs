@@ -1010,14 +1010,15 @@ fn save_files(client: &Client, item: &mut Value) {
     if id.is_empty() || folder.is_empty() {
         return;
     }
-    let dir = std::env::temp_dir()
-        .join("pinrail")
-        .join("items")
-        .join(folder);
+    let dir = items_folder(&std::env::temp_dir()).map(|items| items.join(folder));
     let mut save = |file: &mut Value| {
         let name = s(&file["name"]).to_string();
         let path = format!("/api/v1/items/{}/files/{}", segment(&id), segment(&name));
-        match save_file(client, &dir, &name, s(&file["sha256"]), &path) {
+        let saved = match &dir {
+            Ok(dir) => save_file(client, dir, &name, s(&file["sha256"]), &path),
+            Err(error) => Err(anyhow::anyhow!("{error:#}")),
+        };
+        match saved {
             Ok(saved) => file["path"] = json!(saved.display().to_string()),
             Err(error) => file["error"] = json!(format!("{error:#}")),
         }
@@ -1032,6 +1033,40 @@ fn save_files(client: &Client, item: &mut Value) {
             }
         }
     }
+}
+
+/// The folder the files of work items are saved in, under `temp`: on Unix
+/// `pinrail-<uid>/items`, in a folder of this user's that others cannot
+/// open, since the temporary folder may be the shared `/tmp`.
+#[cfg(unix)]
+#[allow(unsafe_code)]
+fn items_folder(temp: &Path) -> Result<PathBuf> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+    // SAFETY: getuid has no preconditions and cannot fail.
+    let uid = unsafe { libc::getuid() };
+    let own = temp.join(format!("pinrail-{uid}"));
+    match std::fs::DirBuilder::new().mode(0o700).create(&own) {
+        Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
+            return Err(error).with_context(|| format!("creating {}", own.display()));
+        }
+        _ => {}
+    }
+    // another user could have made it first, or put a link there
+    let metadata = std::fs::symlink_metadata(&own)?;
+    if !metadata.is_dir() || metadata.uid() != uid || metadata.permissions().mode() & 0o077 != 0 {
+        anyhow::bail!(
+            "{} must be a folder of this user that others cannot open",
+            own.display()
+        );
+    }
+    Ok(own.join("items"))
+}
+
+/// The folder the files of work items are saved in, under `temp`, which
+/// is this user's own on Windows.
+#[cfg(not(unix))]
+fn items_folder(temp: &Path) -> Result<PathBuf> {
+    Ok(temp.join("pinrail").join("items"))
 }
 
 /// A file as `show` lists it: its name and size, and where it was saved.
@@ -1316,5 +1351,61 @@ mod sub_items_tests {
             "1 of 3 sub-items closed (6 of 15 at every level)"
         );
         assert_eq!(sub_items_text(&json!({"sub_items": {"total": 0}})), None);
+    }
+}
+
+#[cfg(all(test, unix))]
+mod items_folder_tests {
+    use super::items_folder;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::{Path, PathBuf};
+
+    /// A new, empty folder of the test's, removed when it is dropped.
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir()
+                .join(format!("pinrail-cli-test-{}-{name}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            Scratch(dir)
+        }
+
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn item_files_go_in_a_folder_only_this_user_can_open() {
+        let temp = Scratch::new("private");
+        let items = items_folder(temp.path()).unwrap();
+        let own = items.parent().unwrap();
+        assert!(own.starts_with(temp.path()));
+        let mode = std::fs::metadata(own).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+        // and again, once it is there
+        assert_eq!(items_folder(temp.path()).unwrap(), items);
+    }
+
+    #[test]
+    fn a_folder_others_can_open_or_a_link_is_refused() {
+        let temp = Scratch::new("refused");
+        let items = items_folder(temp.path()).unwrap();
+        let own = items.parent().unwrap().to_path_buf();
+        std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o777)).unwrap();
+        assert!(items_folder(temp.path()).is_err());
+
+        std::fs::remove_dir(&own).unwrap();
+        let elsewhere = Scratch::new("elsewhere");
+        std::os::unix::fs::symlink(elsewhere.path(), &own).unwrap();
+        assert!(items_folder(temp.path()).is_err());
     }
 }

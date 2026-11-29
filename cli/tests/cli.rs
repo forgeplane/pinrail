@@ -4780,6 +4780,16 @@ fn items_show_saves_the_items_files_and_prints_where_they_are() {
     };
 
     let out = show();
+    // a folder of this user's on Unix, where the temporary folder may be shared
+    #[cfg(unix)]
+    let dir = tmp
+        .join(format!(
+            "pinrail-{}",
+            std::os::unix::fs::MetadataExt::uid(&std::fs::metadata(&tmp).unwrap())
+        ))
+        .join("items")
+        .join("PIN-7");
+    #[cfg(not(unix))]
     let dir = tmp.join("pinrail").join("items").join("PIN-7");
     let image = dir.join("image.png");
     let run_log = dir.join("run.log");
