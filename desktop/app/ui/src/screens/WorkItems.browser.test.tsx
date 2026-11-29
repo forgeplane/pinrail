@@ -133,6 +133,17 @@ describe("the filters", () => {
     await expect.element(page.getByText("No matching work items")).toBeVisible();
   });
 
+  test("in title mode, the closed sub-items also match on the title only", async () => {
+    const one = workItem({ title: "One", number: 1 });
+    core.answer("searchItems", { items: [one] });
+    await open([one], "?q=one&closed=1");
+    await userEvent.click(page.getByLabelText("Search work items"));
+    await userEvent.keyboard("{Alt>}t{/Alt}");
+    await expect
+      .poll(() => core.calls("items"))
+      .toContainEqual([expect.objectContaining({ status: "done,cancelled", q: "one", in: "title" })]);
+  });
+
   test("Clear filters also empties the search field", async () => {
     const one = workItem({ title: "One", number: 1 });
     core.answer("searchItems", { items: [one] });

@@ -188,7 +188,11 @@ export function WorkItems() {
     }
     const [listed, closed] = await Promise.all([
       api.items({ status: statusQuery, q, in: searchMode === "title" ? "title" : undefined }),
-      addClosed ? api.items({ status: "done,cancelled", q }).then((d) => d.items) : Promise.resolve([]),
+      addClosed
+        ? api
+            .items({ status: "done,cancelled", q, in: searchMode === "title" ? "title" : undefined })
+            .then((d) => d.items)
+        : Promise.resolve([]),
     ]);
     return { items: withClosedSubItems(listed.items, closed), next: new Set(listed.next), found: null };
   }, [status, debounced, itemNotices, reloads, addClosed, ranked, searchMode, repoParam, projectParam]);
