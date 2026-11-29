@@ -355,6 +355,13 @@ fn a_holder_with_nothing_to_hold_exits() {
         std::thread::sleep(Duration::from_millis(100));
     }
     assert!(!holder.socket.exists());
+    // nor does it leave its lock file
+    let left: Vec<_> = std::fs::read_dir(folders.data.join("host/holders"))
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.file_name())
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
 }
 
 /// A host that hangs: it asks and reads no answer, with its end of the

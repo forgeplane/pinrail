@@ -96,7 +96,8 @@ pub struct Listening {
     socket: PathBuf,
     listener: Listener,
     registration: PathBuf,
-    _lock: File,
+    lock: File,
+    lock_path: PathBuf,
 }
 
 /// Starts a holder for `data_dir`: takes its lock and listens on its
@@ -109,7 +110,8 @@ pub fn listen(data_dir: &Path) -> io::Result<Listening> {
     let instance = crate::random_hex(4);
     let holders = paths.host_dir.join("holders");
     std::fs::create_dir_all(&holders)?;
-    let lock = take_lock(&holders.join(format!("{instance}.lock")))?;
+    let lock_path = holders.join(format!("{instance}.lock"));
+    let lock = take_lock(&lock_path)?;
     let socket = paths.holder_socket(&instance);
     let listener = crate::net::listen(&socket)?;
     listener.set_nonblocking(true)?;
@@ -118,7 +120,8 @@ pub fn listen(data_dir: &Path) -> io::Result<Listening> {
         socket,
         listener,
         registration: paths.registration(),
-        _lock: lock,
+        lock,
+        lock_path,
     })
 }
 
@@ -166,6 +169,10 @@ impl Listening {
             };
             if done {
                 crate::net::remove(&self.socket);
+                // closed first, as Windows removes no open file; no other
+                // holder takes this instance's name
+                drop(self.lock);
+                let _ = std::fs::remove_file(&self.lock_path);
                 return Ok(());
             }
             let (live, connected) = {
