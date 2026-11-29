@@ -100,12 +100,15 @@ pub(crate) fn untrusted(listed: &Value, plan: &Integration) -> Map<String, Value
         .collect()
 }
 
-/// Whether two spellings of a path name one file: as they are, or on
-/// Windows with either separator, in any case, and without the `\\?\` of
-/// a long path, a share's `\\?\UNC\server` as `\\server`.
+/// Whether two spellings of a path name one file: as they are, on Unix
+/// through symlinks, or on Windows with either separator, in any case, and
+/// without the `\\?\` of a long path, a share's `\\?\UNC\server` as
+/// `\\server`.
 fn same_path(a: &str, b: &str) -> bool {
     if !cfg!(windows) {
-        return a == b;
+        // through a symlink, such as a linked CODEX_HOME, too
+        let real = |p: &str| std::fs::canonicalize(p).ok();
+        return a == b || real(a).is_some_and(|a| Some(a) == real(b));
     }
     let plain = |p: &str| {
         let p = p.replace('/', "\\");
@@ -250,6 +253,28 @@ mod tests {
 
     use super::*;
     use crate::agent::Agent;
+
+    /// Codex names the hooks file by its real path, while Pinrail may
+    /// reach it through a symlinked CODEX_HOME.
+    #[cfg(unix)]
+    #[test]
+    fn the_hooks_file_is_known_through_a_symlinked_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("codex");
+        std::fs::create_dir(&real).unwrap();
+        std::fs::write(real.join("hooks.json"), "{}").unwrap();
+        std::os::unix::fs::symlink(&real, dir.path().join("linked")).unwrap();
+        let through_link = dir.path().join("linked/hooks.json");
+        let canonical = real.join("hooks.json").canonicalize().unwrap();
+        assert!(same_path(
+            &canonical.to_string_lossy(),
+            &through_link.to_string_lossy()
+        ));
+        assert!(!same_path(
+            &canonical.to_string_lossy(),
+            &dir.path().join("linked/other.json").to_string_lossy()
+        ));
+    }
 
     #[cfg(windows)]
     #[test]
