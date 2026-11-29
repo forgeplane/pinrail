@@ -134,11 +134,22 @@ impl Runtime {
 /// Starts the link to the host, and follows the setting that lets the CLI
 /// act as the person. Must be called in a runtime.
 pub fn watch(app: Arc<Pinrail>) {
+    use tokio::sync::broadcast;
     connect(&app);
     cli_control(&app);
     let mut notices = app.events().subscribe();
     tokio::spawn(async move {
-        while let Ok(notice) = notices.recv().await {
+        loop {
+            let notice = match notices.recv().await {
+                Ok(notice) => notice,
+                // a change may be among the notices missed: apply the
+                // setting as it stands
+                Err(broadcast::error::RecvError::Lagged(_)) => {
+                    cli_control(&app);
+                    continue;
+                }
+                Err(broadcast::error::RecvError::Closed) => break,
+            };
             if notice.kind != crate::events::SETTINGS_CHANGED {
                 continue;
             }

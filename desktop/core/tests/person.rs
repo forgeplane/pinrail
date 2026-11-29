@@ -226,6 +226,36 @@ async fn token_file_becomes(path: &std::path::Path, token: Option<&str>) {
 }
 
 #[tokio::test]
+async fn cli_control_still_applies_after_the_watcher_missed_notices() {
+    let app = app();
+    let config = app.state.config();
+    let path = pinrail_core::person_token::path(config);
+    pinrail_core::runtime::watch(app.state.clone());
+    // the change is lost among more notices than the watcher keeps, as
+    // nothing runs it until this test waits
+    app.state
+        .settings()
+        .change(&serde_json::json!({"runtime": {"cli_control": true}}))
+        .unwrap();
+    for _ in 0..1000 {
+        app.state
+            .events()
+            .publish(pinrail_core::events::Notice::new(
+                0,
+                "item_changed",
+                &serde_json::json!({}),
+            ));
+    }
+    token_file_becomes(&path, Some(&config.person_token)).await;
+    // and the watcher goes on
+    app.state
+        .settings()
+        .change(&serde_json::json!({"runtime": {"cli_control": false}}))
+        .unwrap();
+    token_file_becomes(&path, None).await;
+}
+
+#[tokio::test]
 async fn the_cli_gets_the_person_token_only_while_cli_control_is_on() {
     let app = app();
     let config = app.state.config();
