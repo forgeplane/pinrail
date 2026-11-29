@@ -1,6 +1,7 @@
 # The view/ of each plugin in plugins/ that has a build of its own, from the
 # cache when the plugins' sources are unchanged, else built with
-# scripts/build-plugins.sh. Only main saves, as with the other caches.
+# scripts/build-plugins.sh. Only main saves, as with the other caches. The
+# views are the same on every system, so one cache serves them all.
 name: plugin views
 description: Restore or build the views of the plugins that have a build
 runs:
@@ -23,7 +24,8 @@ runs:
       id: views
       with:
         path: ${{ steps.built.outputs.paths }}
-        key: plugin-views-${{ runner.os }}-${{ hashFiles('plugins/*/package.json', 'plugins/*/package-lock.json', 'plugins/*/src/**', 'plugins/*/vite.config.*', 'plugins/*/tsconfig.json', 'plugins/*/*.d.ts', 'scripts/build-plugins.sh') }}
+        enableCrossOsArchive: true
+        key: plugin-views-${{ hashFiles('plugins/*/package.json', 'plugins/*/package-lock.json', 'plugins/*/src/**', 'plugins/*/vite.config.*', 'plugins/*/tsconfig.json', 'plugins/*/*.d.ts', 'scripts/build-plugins.sh') }}
     - name: Build the plugins
       if: steps.views.outputs.cache-hit != 'true'
       shell: bash
@@ -32,4 +34,5 @@ runs:
       if: github.ref == 'refs/heads/main' && steps.views.outputs.cache-hit != 'true'
       with:
         path: ${{ steps.built.outputs.paths }}
+        enableCrossOsArchive: true
         key: ${{ steps.views.outputs.cache-primary-key }}
