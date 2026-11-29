@@ -224,44 +224,48 @@ test("an agent that reads a connected agent's skill says it already uses it", as
 
 test("Update agents automatically, turned on, updates the outdated agents", async ({ page }) => {
   await page.request.patch(`${core}/api/v1/settings`, { data: { agents: { auto_update: false } } });
-  await page.goto("/#/");
-  await page.getByRole("main").waitFor();
-  await page.evaluate(() => {
-    const agent = (id: string, name: string, state: string) => ({
-      id,
-      name,
-      found: true,
-      skill: `/Users/you/.${id}/skills/pinrail/SKILL.md`,
-      state,
-      also_reads: [],
+  // later tests share this core's settings, so the setting is reset even on a failure
+  try {
+    await page.goto("/#/");
+    await page.getByRole("main").waitFor();
+    await page.evaluate(() => {
+      const agent = (id: string, name: string, state: string) => ({
+        id,
+        name,
+        found: true,
+        skill: `/Users/you/.${id}/skills/pinrail/SKILL.md`,
+        state,
+        also_reads: [],
+      });
+      const agents = [agent("claude-code", "Claude Code", "outdated"), agent("codex", "Codex", "connected")];
+      const w = window as unknown as Record<string, unknown>;
+      w.__connected = [] as string[];
+      w.__TAURI_INTERNALS__ = {
+        invoke: async (command: string, args: { id?: string }) => {
+          if (command === "agents_status") return agents;
+          if (command === "connect_agent") {
+            (w.__connected as string[]).push(args.id!);
+            agents.find((a) => a.id === args.id)!.state = "connected";
+            return agents;
+          }
+          return null;
+        },
+      };
     });
-    const agents = [agent("claude-code", "Claude Code", "outdated"), agent("codex", "Codex", "connected")];
-    const w = window as unknown as Record<string, unknown>;
-    w.__connected = [] as string[];
-    w.__TAURI_INTERNALS__ = {
-      invoke: async (command: string, args: { id?: string }) => {
-        if (command === "agents_status") return agents;
-        if (command === "connect_agent") {
-          (w.__connected as string[]).push(args.id!);
-          agents.find((a) => a.id === args.id)!.state = "connected";
-          return agents;
-        }
-        return null;
-      },
-    };
-  });
-  await page.keyboard.press("ControlOrMeta+,");
-  await settingsSection(page, "Agents").click();
-  const toggle = page.getByRole("switch", { name: "Update connected agents automatically" });
-  await expect(toggle).toHaveAttribute("aria-checked", "false");
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByTestId("agent-claude-code")).toHaveClass(/\bis-connected\b/);
-  expect(await page.evaluate(() => (window as unknown as { __connected: string[] }).__connected)).toEqual([
-    "claude-code",
-  ]);
-  await expect
-    .poll(async () => (await (await page.request.get(`${core}/api/v1/settings`)).json()).agents?.auto_update)
-    .toBe(true);
-  await page.request.patch(`${core}/api/v1/settings`, { data: { agents: { auto_update: false } } });
+    await page.keyboard.press("ControlOrMeta+,");
+    await settingsSection(page, "Agents").click();
+    const toggle = page.getByRole("switch", { name: "Update connected agents automatically" });
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("agent-claude-code")).toHaveClass(/\bis-connected\b/);
+    expect(await page.evaluate(() => (window as unknown as { __connected: string[] }).__connected)).toEqual([
+      "claude-code",
+    ]);
+    await expect
+      .poll(async () => (await (await page.request.get(`${core}/api/v1/settings`)).json()).agents?.auto_update)
+      .toBe(true);
+  } finally {
+    await page.request.patch(`${core}/api/v1/settings`, { data: { agents: { auto_update: false } } });
+  }
 });
