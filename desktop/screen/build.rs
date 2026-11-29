@@ -3,8 +3,10 @@
 //!
 //! The two tarballs are downloaded once, checked against their SHA-256
 //! sums, and kept with the built library in a cache shared by every build
-//! profile, under the target folder's `ghostty/<version>`. The build itself
-//! runs offline: Zig takes its packages from the dependency tarball.
+//! profile, under the target folder's `ghostty/<version>`. They are
+//! unpacked into this build's own `OUT_DIR`, and the sources are removed
+//! once the library is built. The build itself runs offline: Zig takes its
+//! packages from the dependency tarball.
 //!
 //! - `PINRAIL_GHOSTTY_STUB=1` builds nothing and links nothing, for a type
 //!   check or clippy on a machine without Zig.
@@ -94,9 +96,16 @@ fn main() {
     let prefix = cache.join(&target);
     if !prefix.join("lib").join(library).exists() {
         let zig = zig(&lock);
-        let source = unpacked(&cache, &lock.source, &lock.version);
-        let deps = unpacked(&cache, &lock.deps, &lock.version);
+        // unpacked for this build alone, so that two builds for different
+        // targets do not share the sources, and nothing of them is left in
+        // the target folder, where CI's Rust cache would keep them
+        let work = PathBuf::from(env::var("OUT_DIR").unwrap()).join("ghostty-sources");
+        let _ = fs::remove_dir_all(&work);
+        fs::create_dir_all(&work).unwrap();
+        let source = unpacked(&cache, &work, &lock.source, &lock.version);
+        let deps = unpacked(&cache, &work, &lock.deps, &lock.version);
         build(&zig, &source, &deps, &prefix, &target, library);
+        let _ = fs::remove_dir_all(&work);
     }
     // a folder with the static archive alone: beside the shared library,
     // the macOS linker takes the shared one
@@ -131,17 +140,10 @@ fn cache_dir() -> PathBuf {
         .join("ghostty")
 }
 
-/// The folder a tarball unpacks to, downloading, checking and unpacking it
-/// first if it is not there yet.
-fn unpacked(cache: &Path, (url, sha256): &(String, String), version: &str) -> PathBuf {
+/// The folder a tarball unpacks to in `work`, downloading it into `cache`
+/// first if it is not there yet, and checking it.
+fn unpacked(cache: &Path, work: &Path, (url, sha256): &(String, String), version: &str) -> PathBuf {
     let file = url.rsplit('/').next().unwrap();
-    let folder = cache.join(file.strip_suffix(".tar.gz").unwrap());
-    // written once the folder is complete: a cache that keeps folders but
-    // drops their files, as CI's Rust cache does, leaves a folder without it
-    let unpacked = folder.join(".pinrail-unpacked");
-    if unpacked.exists() {
-        return folder;
-    }
     let tarball = match env::var_os("PINRAIL_GHOSTTY_SRC") {
         Some(dir) => PathBuf::from(dir).join(file),
         None => {
@@ -159,24 +161,12 @@ fn unpacked(cache: &Path, (url, sha256): &(String, String), version: &str) -> Pa
             tarball.display()
         );
     }
-    // unpacked beside the cache and renamed into place, so that a build
-    // that stops halfway leaves nothing a later one would take as complete
-    let partial = cache.join(format!("{file}.unpacking"));
-    let _ = fs::remove_dir_all(&partial);
-    fs::create_dir_all(&partial).unwrap();
     run(Command::new("tar")
         .arg("-xzf")
         .arg(&tarball)
         .arg("-C")
-        .arg(&partial));
-    let inner = partial.join(folder.file_name().unwrap());
-    let _ = fs::remove_dir_all(&folder);
-    if fs::rename(&inner, &folder).is_err() && !unpacked.exists() {
-        panic!("could not move {} into place", inner.display());
-    }
-    fs::write(&unpacked, "").unwrap();
-    let _ = fs::remove_dir_all(&partial);
-    folder
+        .arg(work));
+    work.join(file.strip_suffix(".tar.gz").unwrap())
 }
 
 fn download(url: &str, to: &Path) {
