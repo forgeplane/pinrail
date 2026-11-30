@@ -79,6 +79,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   const caret = useRef<Range | null>(null);
   /** the picks whose pills the field shows, by number */
   const shown = useRef(new Set<number>());
+  /** whether the field has shown its first picks, which are not new */
+  const started = useRef(false);
   const latest = useRef({ picks, onRemovePick, onChange });
   latest.current = { picks, onRemovePick, onChange };
 
@@ -113,7 +115,9 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     return () => document.removeEventListener("selectionchange", keep);
   }, []);
 
-  // a new pick goes in as a pill; a pick no longer in the batch goes out
+  // a new pick goes in as a pill; a pick no longer in the batch goes out.
+  // After a pick the field takes the focus, with the caret after the pill,
+  // so that the person writes about it without clicking the field first.
   useEffect(() => {
     const el = field.current!;
     const wanted = new Map(picks.map((b) => [b.number, b]));
@@ -121,9 +125,11 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
       if (!wanted.has(Number(pill.dataset.pill))) pill.remove();
     }
     for (const number of [...shown.current]) if (!wanted.has(number)) shown.current.delete(number);
+    let added = false;
     for (const { number, pick } of picks) {
       if (shown.current.has(number)) continue;
       shown.current.add(number);
+      added = true;
       const range = caret.current && el.contains(caret.current.startContainer) ? caret.current : document.createRange();
       if (range !== caret.current) {
         range.selectNodeContents(el);
@@ -145,11 +151,13 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
       next.setStart(after, 1);
       next.collapse(true);
       caret.current = next;
-      if (document.activeElement === el) {
-        getSelection()?.removeAllRanges();
-        getSelection()?.addRange(next.cloneRange());
-      }
     }
+    if (added && (started.current || document.activeElement === el)) {
+      el.focus();
+      getSelection()?.removeAllRanges();
+      getSelection()?.addRange(caret.current!.cloneRange());
+    }
+    started.current = true;
     const text = serialize(el, () => "").trim();
     setEmpty(!text && pillsIn().size === 0);
     setSize(text.length + pillsIn().size);

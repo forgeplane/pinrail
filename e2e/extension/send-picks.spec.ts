@@ -227,3 +227,29 @@ test("while picking, the arrow keys walk the pick even with the caret in the mes
   // once picking ends, the arrow keys are the box's again
   await expect(box).toContainText("Space");
 });
+
+test("after a pick, what the person types goes after its pill, without clicking the box", async ({
+  context,
+  worker,
+  extensionId,
+  site,
+}) => {
+  const agentSession = `type-${Date.now()}`;
+  const env = { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: agentSession };
+  expect(pinrail(["status", "--start", "Type after the pick"], { env }).code).toBe(0);
+  const panel = await pairedPanel(context, worker, extensionId, SCOPES);
+  await panel.getByRole("button", { name: /Type after the pick/ }).click();
+  const page = await context.newPage();
+  await page.goto(`${site.url}/picker.html`);
+  await page.bringToFront();
+  const box = panel.getByRole("textbox", { name: "Message to the agent" });
+
+  await panel.getByRole("button", { name: "Pick", exact: true }).click();
+  await expect(page.locator("pinrail-picker")).toBeAttached();
+  await page.locator("button.save").click();
+  await expect(box.getByLabel("Pick 1: button.save")).toBeVisible();
+  await expect(box).toBeFocused();
+  await panel.keyboard.type("is too small");
+  // the text follows the pill
+  expect(await box.evaluate((el) => el.lastChild?.textContent)).toBe(" is too small");
+});
