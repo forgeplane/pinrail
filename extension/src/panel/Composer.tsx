@@ -11,7 +11,8 @@
 //
 // After a pick the page has the keyboard, which a side panel cannot take
 // back, so the picker passes on what the person types and the field takes
-// it at the caret (see picker/typing.ts).
+// it at the caret (see picker/typing.ts). Chrome draws no caret in a panel
+// without the keyboard, so the field draws its own meanwhile.
 
 import { pickTag } from "@pinrail/client";
 import { ArrowUp, Mic } from "lucide-react";
@@ -123,6 +124,9 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   const caret = useRef<Range | null>(null);
   /** the picks whose pills the field shows, by number */
   const shown = useRef(new Set<number>());
+  /** where the field draws its caret, while it takes the keys typed in the page */
+  const [drawn, setDrawn] = useState<{ x: number; y: number; height: number } | null>(null);
+  const typingFromPage = useRef(false);
   /** whether the field has shown its first picks, which are not new */
   const started = useRef(false);
   const latest = useRef({ picks, onRemovePick, onChange, onSubmit, canSend });
@@ -165,14 +169,55 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     void chrome.windows.getCurrent().then((current) => (windowId = current.id));
     const listen = (event: TypingEvent, sender: chrome.runtime.MessageSender, reply: (open: boolean) => void) => {
       if (sender.id !== chrome.runtime.id || sender.tab === undefined || sender.tab.windowId !== windowId) return;
-      if (event.type === "typing-to") reply(true);
-      else if (event.type === "typed") typeAtCaret(event.key);
+      if (event.type === "typing-to") {
+        reply(true);
+        typingFromPage.current = true;
+        drawCaret();
+      } else if (event.type === "typed") typeAtCaret(event.key);
+      else if (event.type === "typing-ended") stopDrawing();
     };
+    // with the keyboard, the panel has Chrome's own caret
+    const stopDrawing = () => {
+      typingFromPage.current = false;
+      setDrawn(null);
+    };
+    const redraw = () => drawCaret();
     chrome.runtime.onMessage.addListener(listen);
-    return () => chrome.runtime.onMessage.removeListener(listen);
+    window.addEventListener("focus", stopDrawing);
+    window.addEventListener("resize", redraw);
+    field.current!.addEventListener("scroll", redraw);
+    return () => {
+      chrome.runtime.onMessage.removeListener(listen);
+      window.removeEventListener("focus", stopDrawing);
+      window.removeEventListener("resize", redraw);
+    };
     // typeAtCaret reads the field and the props through refs
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /** Draws the caret where the next key goes, while the page passes them on. */
+  const drawCaret = () => {
+    const el = field.current;
+    if (!typingFromPage.current || !el || document.hasFocus()) return setDrawn(null);
+    const at = caret.current && el.contains(caret.current.startContainer) ? caret.current : null;
+    const line = parseFloat(getComputedStyle(el).lineHeight) || 20;
+    const box = el.getBoundingClientRect();
+    let rect = at?.getClientRects()[0];
+    if (!rect && at) {
+      // a caret between elements has no box of its own: a moment's empty
+      // character gives it one
+      const probe = document.createTextNode("\u200b");
+      const range = at.cloneRange();
+      range.insertNode(probe);
+      rect = range.getClientRects()[0] ?? probe.parentElement?.getBoundingClientRect();
+      probe.remove();
+    }
+    const x = rect ? rect.left : box.left + parseFloat(getComputedStyle(el).paddingLeft);
+    const y = rect ? rect.top + (rect.height - line) / 2 : box.top + parseFloat(getComputedStyle(el).paddingTop);
+    // hidden while scrolled out of the field
+    if (y + line <= box.top || y >= box.bottom) return setDrawn(null);
+    setDrawn({ x, y, height: line });
+  };
 
   /** Types a key passed on from the page at the caret, or at the end. */
   const typeAtCaret = (key: Extract<TypingEvent, { type: "typed" }>["key"]) => {
@@ -195,6 +240,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     getSelection()?.removeAllRanges();
     getSelection()?.addRange(range.cloneRange());
     changed();
+    drawCaret();
   };
 
   // a new pick goes in as a pill; a pick no longer in the batch goes out.
@@ -240,6 +286,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
       getSelection()?.addRange(caret.current!.cloneRange());
     }
     started.current = true;
+    drawCaret();
     const text = serialize(el, () => "").trim();
     setEmpty(!text && pillsIn().size === 0);
     setSize(text.length + pillsIn().size);
@@ -334,6 +381,9 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           }
         }}
       />
+      {drawn ? (
+        <span className="compose-caret" aria-hidden style={{ left: drawn.x, top: drawn.y, height: drawn.height }} />
+      ) : null}
       {wide ? <span className="compose-keys">Enter to send · Shift+Enter for a new line</span> : null}
       <span className="compose-tools">
         {canDictate ? (

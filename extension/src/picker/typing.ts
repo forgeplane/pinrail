@@ -68,6 +68,8 @@ export async function typeIntoPanel(views: Window[]) {
   const end = () => {
     for (const view of views) for (const [type, listener] of listeners) view.removeEventListener(type, listener, true);
     if (stopTyping === end) stopTyping = null;
+    // the box stops drawing its caret
+    void send({ type: "typing-ended" }).catch(() => {});
   };
   for (const view of views) for (const [type, listener] of listeners) view.addEventListener(type, listener, true);
   stopTyping = end;

@@ -471,6 +471,22 @@ html body {
   position: relative;
 }
 
+/* the caret the field draws while it takes the keys typed in the page,
+   when Chrome draws none: the panel does not have the keyboard */
+.compose-caret {
+  position: fixed;
+  width: 1.5px;
+  background: var(--text);
+  pointer-events: none;
+  animation: compose-caret-blink 1.1s steps(1) infinite;
+}
+
+@keyframes compose-caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
 .compose-field[data-empty]::before {
   content: attr(data-placeholder);
   position: absolute;
