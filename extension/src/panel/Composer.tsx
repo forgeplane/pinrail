@@ -8,11 +8,15 @@
 // was picked, so that the person writes about the picks around them.
 // Deleting a pill removes its pick. What is typed or pasted stays plain
 // text, and the message is that text with each pill as its pick's tag.
+//
+// After a pick the page has the keyboard, which a side panel cannot take
+// back, so the picker passes on what the person types and the field takes
+// it at the caret (see picker/typing.ts).
 
 import { pickTag } from "@pinrail/client";
 import { ArrowUp, Mic } from "lucide-react";
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import type { Batched } from "../shared/messages";
+import type { Batched, TypingEvent } from "../shared/messages";
 import { useMessageBox } from "./batch";
 import { pickRef, pillElement } from "./pills";
 import { allowMicrophone, canDictate, listen } from "./speech";
@@ -45,6 +49,46 @@ type Props = {
 /** The pill's pick number, if the node is a pill. */
 const pillOf = (node: Node) =>
   node instanceof HTMLElement && node.dataset.pill !== undefined ? Number(node.dataset.pill) : null;
+
+/** Types `text` at the collapsed `range`, and moves the range after it. */
+function insertAt(range: Range, text: string) {
+  const at = range.startContainer;
+  if (at.nodeType === Node.TEXT_NODE) {
+    (at as Text).insertData(range.startOffset, text);
+    range.setStart(at, range.startOffset + text.length);
+  } else {
+    const node = document.createTextNode(text);
+    range.insertNode(node);
+    range.setStart(node, text.length);
+  }
+  range.collapse(true);
+}
+
+/** Deletes the character or the pill before the collapsed `range`. */
+function deleteBefore(range: Range) {
+  const at = range.startContainer;
+  if (at.nodeType === Node.TEXT_NODE && range.startOffset > 0) {
+    const text = at as Text;
+    const offset = range.startOffset;
+    // a character outside the basic plane is two code units
+    const width = /[\uDC00-\uDFFF]/.test(text.data[offset - 1]) && offset > 1 ? 2 : 1;
+    // the range is live: it moves back with the deleted character
+    text.deleteData(offset - width, width);
+    range.setStart(text, offset - width);
+    range.collapse(true);
+    return;
+  }
+  let before: Node | null = at.nodeType === Node.TEXT_NODE ? at.previousSibling : at.childNodes[range.startOffset - 1];
+  // an emptied text node before the caret is skipped
+  while (before?.nodeType === Node.TEXT_NODE && !(before as Text).data) before = before.previousSibling;
+  if (!before) return;
+  if (before.nodeType === Node.TEXT_NODE) {
+    const text = before as Text;
+    range.setStart(text, text.length);
+    range.collapse(true);
+    deleteBefore(range);
+  } else before.parentNode?.removeChild(before);
+}
 
 /** The field's content as text, with each pill written by `pill`. */
 function serialize(node: Node, pill: (number: number) => string): string {
@@ -81,8 +125,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   const shown = useRef(new Set<number>());
   /** whether the field has shown its first picks, which are not new */
   const started = useRef(false);
-  const latest = useRef({ picks, onRemovePick, onChange });
-  latest.current = { picks, onRemovePick, onChange };
+  const latest = useRef({ picks, onRemovePick, onChange, onSubmit, canSend });
+  latest.current = { picks, onRemovePick, onChange, onSubmit, canSend };
 
   const pillsIn = () =>
     new Set([...field.current!.querySelectorAll<HTMLElement>("[data-pill]")].map((pill) => Number(pill.dataset.pill)));
@@ -114,6 +158,44 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     document.addEventListener("selectionchange", keep);
     return () => document.removeEventListener("selectionchange", keep);
   }, []);
+
+  // the keys the picker passes on from the page of this window
+  useEffect(() => {
+    let windowId: number | undefined;
+    void chrome.windows.getCurrent().then((current) => (windowId = current.id));
+    const listen = (event: TypingEvent, sender: chrome.runtime.MessageSender, reply: (open: boolean) => void) => {
+      if (sender.id !== chrome.runtime.id || sender.tab === undefined || sender.tab.windowId !== windowId) return;
+      if (event.type === "typing-to") reply(true);
+      else if (event.type === "typed") typeAtCaret(event.key);
+    };
+    chrome.runtime.onMessage.addListener(listen);
+    return () => chrome.runtime.onMessage.removeListener(listen);
+    // typeAtCaret reads the field and the props through refs
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** Types a key passed on from the page at the caret, or at the end. */
+  const typeAtCaret = (key: Extract<TypingEvent, { type: "typed" }>["key"]) => {
+    const el = field.current!;
+    if ("edit" in key && key.edit === "Enter") {
+      if (latest.current.canSend) latest.current.onSubmit();
+      return;
+    }
+    let range: Range;
+    if (caret.current && el.contains(caret.current.startContainer)) range = caret.current.cloneRange();
+    else {
+      range = document.createRange();
+      range.selectNodeContents(el);
+      range.collapse(false);
+    }
+    if ("text" in key || key.edit === "Shift+Enter") insertAt(range, "text" in key ? key.text : "\n");
+    else deleteBefore(range);
+    caret.current = range;
+    el.focus();
+    getSelection()?.removeAllRanges();
+    getSelection()?.addRange(range.cloneRange());
+    changed();
+  };
 
   // a new pick goes in as a pill; a pick no longer in the batch goes out.
   // After a pick the field takes the focus, with the caret after the pill,

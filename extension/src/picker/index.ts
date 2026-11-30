@@ -10,6 +10,7 @@ import type { Frame, Rect } from "../shared/pick";
 import { Overlay, sizeOf } from "./overlay";
 import { elementPick, regionPick } from "./pick";
 import { SHADOW_JOIN, isHandWritten, selectorFor } from "./selector";
+import { endTyping, typeIntoPanel } from "./typing";
 
 /** The attribute that marks the element DevTools' Elements panel selected. */
 const INSPECTED = "data-pinrail-inspected";
@@ -95,6 +96,7 @@ class Picker {
   start() {
     // the picker of the page around a same-origin frame serves that frame
     if (this.active || frameOf(window)) return;
+    endTyping();
     this.active = true;
     this.overlay.show();
     this.attach(document);
@@ -180,11 +182,14 @@ class Picker {
     }, 300);
   }
 
-  /** Ends picking here, and in the tab's other frames. */
+  /** Ends picking here, and in the tab's other frames, after a pick: the
+   *  keys typed next go to the side panel's message box. */
   private end() {
     this.ending = false;
+    const views = [...this.documents].flatMap((attached) => attached.defaultView ?? []);
     this.stop();
     this.send({ type: "picking-ended" });
+    void typeIntoPanel(views);
   }
 
   private swallow(event: Event) {

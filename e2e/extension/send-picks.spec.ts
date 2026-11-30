@@ -228,7 +228,7 @@ test("while picking, the arrow keys walk the pick even with the caret in the mes
   await expect(box).toContainText("Space");
 });
 
-test("after a pick, what the person types goes after its pill, without clicking the box", async ({
+test("after a pick, what the person types in the page goes after its pill in the box", async ({
   context,
   worker,
   extensionId,
@@ -248,8 +248,18 @@ test("after a pick, what the person types goes after its pill, without clicking 
   await expect(page.locator("pinrail-picker")).toBeAttached();
   await page.locator("button.save").click();
   await expect(box.getByLabel("Pick 1: button.save")).toBeVisible();
+  // the click of the pick gave the page the keyboard, and the picker
+  // passes what the person types on to the box
+  await page.keyboard.type("is too smal");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("ll");
   await expect(box).toBeFocused();
-  await panel.keyboard.type("is too small");
   // the text follows the pill
-  expect(await box.evaluate((el) => el.lastChild?.textContent)).toBe(" is too small");
+  await expect.poll(() => box.evaluate((el) => el.lastChild?.textContent)).toBe(" is too small");
+  // a click in the page gives it its keys back
+  const search = page.locator("input.search");
+  await search.click();
+  await page.keyboard.type("x");
+  await expect(search).toHaveValue("x");
+  await expect.poll(() => box.evaluate((el) => el.lastChild?.textContent)).toBe(" is too small");
 });

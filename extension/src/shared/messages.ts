@@ -38,6 +38,16 @@ export type Response<R extends Request> = R extends { type: "probe" }
 /** What the picker tells the service worker. */
 export type PickerEvent = { type: "picked"; pick: Pick } | { type: "picking-ended" };
 
+/**
+ * What the picker sends the side panel's message box after a pick, while
+ * the page has the keyboard: Chrome gives it to the page with the click of
+ * the pick, and a side panel cannot take it back. `typing-to` asks whether
+ * a message box in the page's window takes the keys; `typed` is a key, as
+ * the text it types or the key that edits.
+ */
+export type TypingEvent =
+  { type: "typing-to" } | { type: "typed"; key: { text: string } | { edit: "Backspace" | "Enter" | "Shift+Enter" } };
+
 /** What the service worker tells the pickers in a tab's frames. */
 export type PickerCommand =
   { type: "stop-picking" } | { type: "pick-marked" } | { type: "walk"; to: "parent" | "child" };
