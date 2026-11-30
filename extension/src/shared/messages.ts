@@ -43,10 +43,13 @@ export type PickerEvent = { type: "picked"; pick: Pick } | { type: "picking-ende
  * the page has the keyboard: Chrome gives it to the page with the click of
  * the pick, and a side panel cannot take it back. `typing-to` asks whether
  * a message box in the page's window takes the keys; `typed` is a key, as
- * the text it types or the key that edits.
+ * the text it types or the key that edits; `typing-ended` says the page has
+ * its keys back.
  */
 export type TypingEvent =
-  { type: "typing-to" } | { type: "typed"; key: { text: string } | { edit: "Backspace" | "Enter" | "Shift+Enter" } };
+  | { type: "typing-to" }
+  | { type: "typed"; key: { text: string } | { edit: "Backspace" | "Enter" | "Shift+Enter" } }
+  | { type: "typing-ended" };
 
 /** What the service worker tells the pickers in a tab's frames. */
 export type PickerCommand =

@@ -246,13 +246,24 @@ test("after a pick, what the person types in the page goes after its pill in the
 
   await panel.getByRole("button", { name: "Pick", exact: true }).click();
   await expect(page.locator("pinrail-picker")).toBeAttached();
+  await panel.evaluate(() => (document.hasFocus = () => false));
   await page.locator("button.save").click();
   await expect(box.getByLabel("Pick 1: button.save")).toBeVisible();
   // the click of the pick gave the page the keyboard, and the picker
   // passes what the person types on to the box
+  // the side panel without the keyboard, which Playwright gives every page,
+  // draws a caret of its own, after the pill
+  const caret = panel.locator(".compose-caret");
+  await expect(caret).toBeVisible();
+  const pill = await box.getByLabel("Pick 1: button.save").boundingBox();
+  const before = (await caret.boundingBox())!.x;
+  expect(before).toBeGreaterThanOrEqual(pill!.x + pill!.width);
   await page.keyboard.type("is too smal");
   await page.keyboard.press("Backspace");
   await page.keyboard.type("ll");
+  // and moves along with the text
+  await expect.poll(async () => (await caret.boundingBox())!.x).toBeGreaterThan(before + 40);
+  if (shots) await panel.screenshot({ path: `${shots}/panel-typing-after-pick.png` });
   await expect(box).toBeFocused();
   // the text follows the pill
   await expect.poll(() => box.evaluate((el) => el.lastChild?.textContent)).toBe(" is too small");
@@ -261,5 +272,6 @@ test("after a pick, what the person types in the page goes after its pill in the
   await search.click();
   await page.keyboard.type("x");
   await expect(search).toHaveValue("x");
+  await expect(panel.locator(".compose-caret")).toHaveCount(0);
   await expect.poll(() => box.evaluate((el) => el.lastChild?.textContent)).toBe(" is too small");
 });
