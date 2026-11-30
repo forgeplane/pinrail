@@ -2,7 +2,7 @@
 //! with sessions and forwards their console and network events, and an
 //! agent reads them and runs commands on the tabs of its own session.
 
-mod common;
+use crate::common;
 
 use std::time::Duration;
 

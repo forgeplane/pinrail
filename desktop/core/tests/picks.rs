@@ -1,7 +1,7 @@
 //! The elements the person picks on a page and sends to an agent: the side
 //! panel records each batch under the session, and the agent reads them.
 
-mod common;
+use crate::common;
 
 use axum::http::StatusCode;
 use common::{App, app, call};

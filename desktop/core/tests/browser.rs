@@ -1,7 +1,7 @@
 //! Browser extensions: pairing one, what its token allows, what the API
 //! refuses an extension, and removing one.
 
-mod common;
+use crate::common;
 
 use axum::Router;
 use axum::body::Body;
