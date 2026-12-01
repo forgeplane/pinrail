@@ -4,6 +4,13 @@ This plugin is released with the Pinrail app, which carries it among its
 official plugins. Each version names the release of the app that first
 carries it.
 
+## [1.3.2] - Unreleased
+
+### Fixed
+
+- The decision that an agent reads shows a proposal without a file or
+  line, such as a reply to a thread, without the location `None:None`.
+
 ## [1.3.1] - Pinrail 0.6.0
 
 ### Fixed

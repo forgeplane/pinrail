@@ -459,6 +459,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 - A key pressed while the app is updating is no longer ignored in a
   review, a menu, a session's questions or the shortcut field in Settings.
   Esc sometimes left the review panel or a menu open.
+- A code review's decision that an agent reads shows a proposal without a
+  file, such as a reply to a thread, without the location `None:None`.
 
 ## [0.6.0]
 
