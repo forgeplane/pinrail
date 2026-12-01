@@ -217,6 +217,7 @@ pinrail items done PIN-42 --comment "Fixed in core/src/cache.rs, commit 3f2a1c."
   ```sh
   pinrail items list --ready                      # what you can start now
   pinrail items list --status open,in_progress    # by status
+  pinrail items list --tree                       # every open item, with its sub-items
   pinrail items list --parent PIN-40 --tree       # everything under an item, at every depth
   pinrail items show --brief PIN-41 PIN-42 43     # what several items ask, and nothing else
   ```

@@ -211,6 +211,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Clicking an image attached to a note or a question opens it in a pop-up.
   The arrow keys move between the images.
 - Dim the inbox's rows while the next page loads.
+- `pinrail items list --tree` without `--parent` shows every open work
+  item with its sub-items.
 
 ### Changed
 

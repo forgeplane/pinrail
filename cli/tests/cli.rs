@@ -4277,6 +4277,38 @@ fn items_list_shows_an_items_sub_items_as_a_tree() {
 }
 
 #[test]
+fn items_list_shows_every_item_as_a_tree_without_a_parent() {
+    let listed = serde_json::json!({"items": [
+        serde_json::from_str::<serde_json::Value>(&work_item("PIN-1", "Runtime",
+            serde_json::json!({"ready": false, "sub_items": {"total": 2, "closed": 1}}))).unwrap(),
+        serde_json::from_str::<serde_json::Value>(&work_item("PIN-2", "Messages",
+            serde_json::json!({"parent": "PIN-1"}))).unwrap(),
+        serde_json::from_str::<serde_json::Value>(&work_item("PIN-3", "Resume",
+            serde_json::json!({"parent": "PIN-1", "status": "done", "ready": false}))).unwrap(),
+        serde_json::from_str::<serde_json::Value>(&work_item("PIN-7", "Done long ago",
+            serde_json::json!({"status": "done", "ready": false}))).unwrap(),
+        serde_json::from_str::<serde_json::Value>(&work_item("PIN-8", "Under an item of another project",
+            serde_json::json!({"parent": "WEB-4"}))).unwrap(),
+        serde_json::from_str::<serde_json::Value>(&work_item("PIN-9", "Elsewhere", serde_json::json!({}))).unwrap(),
+    ]})
+    .to_string();
+    let (server, sent) = items_server(move |_, _| (200, listed.clone()));
+    let (code, out, err) = items_run(&server, &["items", "list", "--tree"]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(
+        out,
+        "- PIN-1 Runtime · open · 1 of 2 sub-items closed\n\
+         \x20 - PIN-2 Messages · open · ready\n\
+         - PIN-8 Under an item of another project · open · ready\n\
+         - PIN-9 Elsewhere · open · ready\n"
+    );
+    // one request, for every item of every status
+    let sent = sent.lock().unwrap();
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert!(sent[0].1.contains("fields=summary"), "{sent:?}");
+}
+
+#[test]
 fn items_edit_turns_each_flag_into_the_change() {
     let (server, sent) = items_server(|_, _| {
         let item = work_item("PIN-5", "Renamed", serde_json::json!({}));

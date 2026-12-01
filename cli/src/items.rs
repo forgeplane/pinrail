@@ -166,9 +166,10 @@ struct ListArgs {
     /// Only the person's queue, in its order: the items next offers first
     #[arg(long)]
     queued: bool,
-    /// With --parent: its sub-items at every depth, indented, keeping the
-    /// items above each one the other filters keep
-    #[arg(long, requires = "parent", conflicts_with = "queued")]
+    /// Every item with its sub-items at every depth, indented, or only the
+    /// sub-items of --parent, keeping the items above each one the other
+    /// filters keep
+    #[arg(long, conflicts_with = "queued")]
     tree: bool,
     #[command(flatten)]
     common: Common,
@@ -544,13 +545,17 @@ fn list(client: &Client, args: ListArgs, output: Output) -> Result<u8> {
     Ok(0)
 }
 
-/// `list --parent <item> --tree`: the item and its sub-items at every
-/// depth, read in one request of every item without their bodies. With no
-/// filter it keeps the items not closed; with filters, those they match;
-/// and in both cases every item above one it keeps.
+/// `list --tree`: every item with its sub-items at every depth, or with
+/// `--parent`, that item and its sub-items, read in one request of every
+/// item without their bodies. With no filter it keeps the items not
+/// closed; with filters, those they match; and in both cases every item
+/// above one it keeps. Without `--parent`, an item whose parent is not
+/// listed, such as one in another repository, is shown at the top.
 fn tree(client: &Client, args: &ListArgs, cx: &Scope, output: Output) -> Result<u8> {
-    let root_key = args.parent.as_deref().unwrap_or_default();
-    let root = client.get(&cx.path(root_key, ""), &[])?;
+    let root = match args.parent.as_deref() {
+        Some(key) => Some(client.get(&cx.path(key, ""), &[])?),
+        None => None,
+    };
     let mut query: Vec<(&str, String)> = vec![
         ("status", "open,in_progress,on_hold,done,cancelled".into()),
         ("fields", "summary".into()),
@@ -561,7 +566,7 @@ fn tree(client: &Client, args: &ListArgs, cx: &Scope, output: Output) -> Result<
     let repo = cx
         .repo
         .clone()
-        .or_else(|| root["repo"].as_str().map(str::to_string));
+        .or_else(|| root.as_ref()?["repo"].as_str().map(str::to_string));
     if let Some(repo) = &repo {
         query.push(("repo", repo.clone()));
     }
@@ -596,48 +601,79 @@ fn tree(client: &Client, args: &ListArgs, cx: &Scope, output: Output) -> Result<
             other => status == other,
         })
     };
-    let root_key = s(&root["key"]).to_string();
+    let parent = match &root {
+        Some(root) => Parent::Key(s(&root["key"]).to_string()),
+        None => Parent::Top,
+    };
     let mut lines = Vec::new();
-    tree_lines(&all, &root_key, 0, &keeps, &mut lines);
+    tree_lines(&all, &parent, 0, &keeps, &mut lines);
     let mut kept = Vec::new();
-    collect_kept(&all, &root_key, &keeps, &mut kept);
-    let markdown = format!("{}\n{}", tree_line(&root), lines.concat());
-    output.data(&json!({ "item": root, "items": kept }), |_| markdown);
+    collect_kept(&all, &parent, &keeps, &mut kept);
+    let markdown = match &root {
+        Some(root) => format!("{}\n{}", tree_line(root), lines.concat()),
+        None => lines.concat(),
+    };
+    let data = match root {
+        Some(root) => json!({ "item": root, "items": kept }),
+        None => json!({ "items": kept }),
+    };
+    output.data(&data, |_| markdown);
     Ok(0)
+}
+
+/// Where the tree starts: under an item, or at the top, with the items
+/// that have no parent among those listed.
+enum Parent {
+    Key(String),
+    Top,
+}
+
+/// The items directly under `parent`.
+fn children<'a>(all: &'a [Value], parent: &'a Parent) -> impl Iterator<Item = &'a Value> {
+    all.iter().filter(move |c| match parent {
+        Parent::Key(key) => c["parent"] == key.as_str(),
+        Parent::Top => c["parent"]
+            .as_str()
+            .is_none_or(|p| !all.iter().any(|i| i["key"] == p)),
+    })
 }
 
 /// Whether the item, or one of its sub-items at any depth, is kept.
 fn kept_below(all: &[Value], item: &Value, keeps: &dyn Fn(&Value) -> bool) -> bool {
-    keeps(item)
-        || all
-            .iter()
-            .filter(|c| c["parent"] == item["key"])
-            .any(|c| kept_below(all, c, keeps))
+    let key = Parent::Key(s(&item["key"]).to_string());
+    keeps(item) || children(all, &key).any(|c| kept_below(all, c, keeps))
 }
 
 /// The lines of `parent`'s kept sub-items, indented two spaces a level.
 fn tree_lines(
     all: &[Value],
-    parent: &str,
+    parent: &Parent,
     depth: usize,
     keeps: &dyn Fn(&Value) -> bool,
     out: &mut Vec<String>,
 ) {
-    for child in all.iter().filter(|c| c["parent"] == parent) {
+    for child in children(all, parent) {
         if !kept_below(all, child, keeps) {
             continue;
         }
         out.push(format!("{}- {}\n", "  ".repeat(depth), tree_line(child)));
-        tree_lines(all, s(&child["key"]), depth + 1, keeps, out);
+        let key = Parent::Key(s(&child["key"]).to_string());
+        tree_lines(all, &key, depth + 1, keeps, out);
     }
 }
 
 /// The items the tree shows, in its order, for --json.
-fn collect_kept(all: &[Value], parent: &str, keeps: &dyn Fn(&Value) -> bool, out: &mut Vec<Value>) {
-    for child in all.iter().filter(|c| c["parent"] == parent) {
+fn collect_kept(
+    all: &[Value],
+    parent: &Parent,
+    keeps: &dyn Fn(&Value) -> bool,
+    out: &mut Vec<Value>,
+) {
+    for child in children(all, parent) {
         if kept_below(all, child, keeps) {
             out.push(child.clone());
-            collect_kept(all, s(&child["key"]), keeps, out);
+            let key = Parent::Key(s(&child["key"]).to_string());
+            collect_kept(all, &key, keeps, out);
         }
     }
 }
