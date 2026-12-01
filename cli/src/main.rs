@@ -365,6 +365,10 @@ enum Command {
     Show {
         /// The review's id
         id: String,
+        /// Print only the review's status, the data of its decision and the
+        /// person's note, as JSON
+        #[arg(long)]
+        decision: bool,
     },
     /// List every round of a review, oldest first, without payloads
     Rounds {
@@ -1193,8 +1197,18 @@ fn run(cli: Cli) -> Result<u8> {
         Command::Stop(args) => runs::stop(&runs::as_person(client)?, args, output),
         Command::Host(args) => runs::host(&runs::as_person(client)?, args, pretty),
         Command::Wait(args) => wait(&client, &args.id, &args.opts, false, output),
-        Command::Show { id } => {
-            output.review(&client, &client.get_review(&id)?)?;
+        Command::Show { id, decision } => {
+            let review = client.get_review(&id)?;
+            if decision {
+                let shown = json!({
+                    "status": review["status"],
+                    "data": review["decision"]["data"],
+                    "note": review["agent_note"],
+                });
+                println!("{}", serde_json::to_string_pretty(&shown)?);
+                return Ok(0);
+            }
+            output.review(&client, &review)?;
             Ok(0)
         }
         Command::Attachments(AttachmentsCommand::List { id }) => {

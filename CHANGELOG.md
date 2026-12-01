@@ -217,6 +217,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   cancels one with a comment that says why. `pinrail items create` adds an
   item, as `items add` does, and `pinrail plugins show` describes a plugin,
   as `plugins describe` does.
+- `pinrail show <id> --decision` prints only a review's status, the data
+  of its decision and the person's note, as JSON.
 
 ### Changed
 

@@ -620,6 +620,30 @@ fn withdrawing_a_review_that_has_ended_prints_how_it_ended() {
 }
 
 #[test]
+fn show_decision_prints_only_the_decision_and_the_note() {
+    let server = MockServer::start(Box::new(|method, path, _| match (method, path) {
+        ("GET", "/api/v1/reviews/r_1") => (
+            200,
+            r#"{"id":"r_1","status":"decided","payload":{"frames":[]},"agent_note":"Ship it",
+                "decision":{"decided_by":"pnezis","data":{"verdict":"approve","frames":[]}}}"#
+                .into(),
+        ),
+        other => panic!("unexpected {other:?}"),
+    }));
+    let (code, stdout, stderr) = run(&server, &["show", "r_1", "--decision"]);
+    assert_eq!(code, 0, "{stderr}");
+    let printed: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(
+        printed,
+        serde_json::json!({
+            "status": "decided",
+            "data": {"verdict": "approve", "frames": []},
+            "note": "Ship it",
+        })
+    );
+}
+
+#[test]
 fn a_refused_payload_reads_as_markdown_and_points_at_the_plugins_shape() {
     let server = MockServer::start(Box::new(|_, _, _| {
         (422, r#"{"error":"invalid","message":"validation failed","violations":[{"path":"/payload/groups","message":"value is not of type array"}]}"#.into())
