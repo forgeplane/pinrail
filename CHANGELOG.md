@@ -475,6 +475,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 - `pinrail withdraw` prints how a review ended when the person decided it
   in the meantime, and exits with 0. It used to be refused because the
   review was no longer pending.
+- A payload refused for a property that its plugin does not take names the
+  properties the plugin takes there, and the closest one when the name looks
+  like a typo.
 
 ## [0.6.0]
 

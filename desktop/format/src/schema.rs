@@ -19,6 +19,10 @@ const SCHEME: &str = "pinrail-plugin://";
 
 pub struct Schema {
     validator: Validator,
+    /// The compiled schema, and where its `$ref`s are read from, to name
+    /// the properties an object takes when it has one too many
+    root: Value,
+    sources: Option<Retriever>,
 }
 
 impl std::fmt::Debug for Schema {
@@ -56,11 +60,16 @@ impl Schema {
             prefix,
             dir: dir.to_path_buf(),
         };
+        let root = Value::Object(root);
         jsonschema::options()
             .with_draft(Draft::Draft202012)
-            .with_retriever(retriever)
-            .build(&Value::Object(root))
-            .map(|validator| Schema { validator })
+            .with_retriever(retriever.clone())
+            .build(&root)
+            .map(|validator| Schema {
+                validator,
+                root,
+                sources: Some(retriever),
+            })
             .map_err(|error| format!("{key}: {error}"))
     }
 
@@ -70,7 +79,11 @@ impl Schema {
         jsonschema::options()
             .with_draft(Draft::Draft202012)
             .build(schema)
-            .map(|validator| Schema { validator })
+            .map(|validator| Schema {
+                validator,
+                root: schema.clone(),
+                sources: None,
+            })
             .map_err(|error| error.to_string())
     }
 
@@ -81,11 +94,21 @@ impl Schema {
             let path = error.instance_path().to_string();
             match error.kind() {
                 ValidationErrorKind::AdditionalProperties { unexpected } => {
+                    let allowed = self.allowed_properties(&error).unwrap_or_default();
                     for property in unexpected {
-                        violations.push(Violation::new(
-                            path.clone(),
-                            format!("additional properties are not allowed but found property '{property}'"),
-                        ));
+                        let mut message = format!(
+                            "additional properties are not allowed but found property '{property}'"
+                        );
+                        if let Some(near) = closest(property, &allowed) {
+                            message.push_str(&format!(". Did you mean '{near}'? It"));
+                        } else if !allowed.is_empty() {
+                            message.push_str(". It");
+                        }
+                        if !allowed.is_empty() {
+                            message
+                                .push_str(&format!(" takes {}", join_or(allowed.iter().cloned())));
+                        }
+                        violations.push(Violation::new(path.clone(), message));
                         violations.push(Violation::new(
                             format!("{path}/{property}"),
                             "unexpected property",
@@ -159,6 +182,79 @@ fn characters(text: &Value) -> String {
     }
 }
 
+impl Schema {
+    /// The properties of the object schema whose `additionalProperties`
+    /// refused `error`, in the order the schema lists them.
+    fn allowed_properties(&self, error: &jsonschema::ValidationError) -> Option<Vec<String>> {
+        let location = error.absolute_keyword_location()?.as_str();
+        let (base, fragment) = location.split_once('#')?;
+        let read;
+        let document = if self.root["$id"].as_str().is_none_or(|id| id == base) {
+            &self.root
+        } else {
+            let sources = self.sources.as_ref()?;
+            read = sources.read(base).ok()?;
+            &read
+        };
+        let pointer = percent_decode(fragment);
+        let object = pointer.strip_suffix("/additionalProperties")?;
+        let properties = document.pointer(object)?["properties"].as_object()?;
+        Some(properties.keys().cloned().collect())
+    }
+}
+
+/// An allowed name one or two edits from `name`, such as `title` for
+/// `titel`, when there is one.
+fn closest<'a>(name: &str, allowed: &'a [String]) -> Option<&'a str> {
+    allowed
+        .iter()
+        .map(|a| (edits(&name.to_lowercase(), &a.to_lowercase()), a))
+        .filter(|(n, a)| *n <= 2 && *n < a.chars().count())
+        .min_by_key(|(n, _)| *n)
+        .map(|(_, a)| a.as_str())
+}
+
+/// The Levenshtein distance between two names.
+fn edits(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.chars().enumerate() {
+        let mut previous = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let current = row[j + 1];
+            row[j + 1] = if ca == *cb {
+                previous
+            } else {
+                1 + previous.min(row[j]).min(current)
+            };
+            previous = current;
+        }
+    }
+    row[b.len()]
+}
+
+/// A URI fragment with its `%XX` escapes decoded, such as `%24defs`.
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && let Some(byte) = text
+                .get(i + 1..i + 3)
+                .and_then(|h| u8::from_str_radix(h, 16).ok())
+        {
+            out.push(byte);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 fn join_or(items: impl Iterator<Item = String>) -> String {
     let items: Vec<String> = items.collect();
     match items.len() {
@@ -168,6 +264,7 @@ fn join_or(items: impl Iterator<Item = String>) -> String {
     }
 }
 
+#[derive(Clone)]
 struct Retriever {
     prefix: String,
     dir: PathBuf,
@@ -178,7 +275,13 @@ impl Retrieve for Retriever {
         &self,
         uri: &Uri<String>,
     ) -> Result<Value, Box<dyn std::error::Error + Send + Sync>> {
-        let text = uri.as_str();
+        self.read(uri.as_str())
+    }
+}
+
+impl Retriever {
+    /// The schema file a URI under the plugin's prefix names.
+    fn read(&self, text: &str) -> Result<Value, Box<dyn std::error::Error + Send + Sync>> {
         let Some(relative) = text.strip_prefix(&self.prefix) else {
             return Err(format!(
                 "cannot resolve {text}: only files in the plugin directory can be referenced"
@@ -253,7 +356,8 @@ mod tests {
             vec![
                 Violation::new(
                     "",
-                    "additional properties are not allowed but found property 'extra'"
+                    "additional properties are not allowed but found property 'extra'. \
+                     It takes summary, severities or groups"
                 ),
                 Violation::new("/extra", "unexpected property"),
             ]
@@ -261,9 +365,28 @@ mod tests {
         assert_eq!(
             s.validate(&json!({ "groups": [{ "title": "g", "items": [{ "id": "x", "title": "t", "bogus": true }] }] })),
             vec![
-                Violation::new("/groups/0/items/0", "additional properties are not allowed but found property 'bogus'"),
+                Violation::new("/groups/0/items/0", "additional properties are not allowed but found property 'bogus'. It takes id, severity, title, body or meta"),
                 Violation::new("/groups/0/items/0/bogus", "unexpected property"),
                 Violation::new("/groups/0/items/0/id", "value is not of type integer"),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_unknown_property_close_to_an_allowed_one_names_it() {
+        let s = payload_schema();
+        assert_eq!(
+            s.validate(
+                &json!({ "groups": [{ "title": "g", "items": [{ "id": 1, "titel": "t" }] }] })
+            ),
+            vec![
+                Violation::new(
+                    "/groups/0/items/0",
+                    "additional properties are not allowed but found property 'titel'. \
+                     Did you mean 'title'? It takes id, severity, title, body or meta"
+                ),
+                Violation::new("/groups/0/items/0", "property 'title' is required"),
+                Violation::new("/groups/0/items/0/titel", "unexpected property"),
             ]
         );
     }
