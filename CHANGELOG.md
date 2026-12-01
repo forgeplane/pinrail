@@ -482,6 +482,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   often guess wrong, such as `--note` for `--comment` on a work item or
   `--context-file` for `--context @FILE`. A context that starts with `-`
   gets a tip on how to pass it.
+- A code review handed over with no verdicts and no comments says so in
+  the decision that an agent reads. It used to show only the review's head.
 
 ## [0.6.0]
 

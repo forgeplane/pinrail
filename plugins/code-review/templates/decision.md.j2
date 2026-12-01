@@ -24,3 +24,6 @@
 {%- if data.undecided %}
 Undecided: {% for id in data.undecided %}#{{ id }}{% if not loop.last %}, {% endif %}{% endfor %}
 {% endif -%}
+{%- if not proposals and not data.comments and not data.undecided %}
+The review was handed over with no verdicts and no comments.
+{% endif -%}
