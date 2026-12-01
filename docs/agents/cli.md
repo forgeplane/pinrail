@@ -309,6 +309,7 @@ pinrail stop run_01J…
 |---|---|
 | `pinrail start <agent>` | Starts an agent in a folder, the current one unless `--folder` names another, and prints its run and its session. `--task` gives its first prompt, `--attach` attaches this terminal once it has started, and arguments after `--` go to the agent. The agent keeps running when the command ends, and when the app quits. |
 | `pinrail runs` | Lists the agents Pinrail started, latest first. `--live` keeps those that still run. |
+| `pinrail sessions` | Lists the agents' sessions that Pinrail knows about, latest first, with their state and what each last reported. `--agent`, `--repo`, `--search` and `--state` narrow the list. |
 | `pinrail output <run>` | Prints the last lines the agent's terminal showed: 20, or as many as `--lines` says, up to 500. With `--wait-for <text>`, it waits until the output contains the text. It exits with `4` when `--timeout` runs out, 60 seconds unless you set it, and with `1` when the agent has exited without showing the text. |
 | `pinrail attach <run or session>` | Draws the agent's screen in this terminal. You watch until you press a key, which takes control: your keys then go to the agent, and its terminal takes this one's size. <kbd>Ctrl+&#92;</kbd> and then <kbd>d</kbd> detaches, and the agent keeps running. |
 | `pinrail stop <run>` | Stops the agent, after giving it 2 seconds to exit. `--force` stops it at once. |

@@ -20,6 +20,7 @@ mod out;
 mod runs;
 mod scaffold;
 mod server;
+mod sessions;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -340,6 +341,9 @@ enum Command {
     Attach(attach::AttachArgs),
     /// List the agents Pinrail started, latest first
     Runs(runs::RunsArgs),
+    /// List the agents' sessions that Pinrail knows about, latest first,
+    /// with their state and what each last reported
+    Sessions(sessions::SessionsArgs),
     /// Print the last lines an agent's terminal showed
     ///
     ///     pinrail output run_01J…
@@ -1193,6 +1197,7 @@ fn run(cli: Cli) -> Result<u8> {
             Ok(0)
         }
         Command::Runs(args) => runs::runs(&runs::as_person(client)?, args, output),
+        Command::Sessions(args) => sessions::sessions(&client, args, output),
         Command::Output(args) => runs::output(&runs::as_person(client)?, args, output),
         Command::Stop(args) => runs::stop(&runs::as_person(client)?, args, output),
         Command::Host(args) => runs::host(&runs::as_person(client)?, args, pretty),

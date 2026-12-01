@@ -219,6 +219,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   as `plugins describe` does.
 - `pinrail show <id> --decision` prints only a review's status, the data
   of its decision and the person's note, as JSON.
+- `pinrail sessions` lists the agents' sessions that Pinrail knows about,
+  with their state, where they work and what each last reported.
 
 ### Changed
 

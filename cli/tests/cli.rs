@@ -644,6 +644,45 @@ fn show_decision_prints_only_the_decision_and_the_note() {
 }
 
 #[test]
+fn sessions_lists_each_session_with_its_state_and_last_status() {
+    let server = MockServer::start(Box::new(|method, path, _| match (method, path) {
+        ("GET", "/api/v1/sessions?limit=20&agent=codex&attention=needs_you%2Cidle") => (
+            200,
+            r#"{"total": 3, "sessions": [
+                {"id": "ses_1", "agent": "codex", "name": null, "generated_name": "Amber Iron",
+                 "attention": "needs_you", "repo": "forgeplane/pinrail", "folder": "/code/pinrail",
+                 "waiting": {"questions": 1, "reviews": 1},
+                 "status": {"text": "Running the tests"}},
+                {"id": "ses_2", "agent": "codex", "name": "Docs", "generated_name": "Calm Neon",
+                 "attention": "idle", "repo": null, "folder": "/tmp/docs",
+                 "waiting": {"questions": 0, "reviews": 0}, "status": null}
+            ]}"#
+            .into(),
+        ),
+        other => panic!("unexpected {other:?}"),
+    }));
+    let (code, stdout, stderr) = run(
+        &server,
+        &[
+            "sessions",
+            "--agent",
+            "codex",
+            "--state",
+            "needs_you,idle",
+            "--markdown",
+        ],
+    );
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        stdout,
+        "- Amber Iron (ses_1) · codex · needs you · forgeplane/pinrail · 2 waiting on the person\n\
+         \x20 Running the tests\n\
+         - Docs (ses_2) · codex · idle · /tmp/docs\n\
+         \n2 of 3 sessions; --limit lists more.\n"
+    );
+}
+
+#[test]
 fn a_refused_payload_reads_as_markdown_and_points_at_the_plugins_shape() {
     let server = MockServer::start(Box::new(|_, _, _| {
         (422, r#"{"error":"invalid","message":"validation failed","violations":[{"path":"/payload/groups","message":"value is not of type array"}]}"#.into())
