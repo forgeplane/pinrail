@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { diffRows } from "./diffView";
-import { onItemPrefixes, renderLinks, renderMarkdown, renderNote, setItemPrefixes } from "./markdown";
+import { onItemPrefixes, renderAs, renderLinks, renderMarkdown, renderNote, setItemPrefixes } from "./markdown";
 
 describe("renderMarkdown", () => {
   test("highlights a block of code in the language it names", () => {
@@ -38,6 +38,16 @@ describe("renderNote", () => {
     const html = renderNote("![bad](attachment:a%E0.png) [log](attachment:%FF.log)", url);
     expect(html).toContain('data-attachment="a%E0.png"');
     expect(html).toContain('<a href="#" data-attachment="%FF.log">log</a>');
+  });
+
+  test("renders a note that names no files once, and one that does with its files' addresses each time", () => {
+    const plain = "Fixed the **login** redirect.\n\n```ts\nconst a = 1;\n```";
+    expect(renderAs("note", plain, 0)).toBe(renderNote(plain, () => null));
+    // the same text renders to the same HTML, from the cache
+    expect(renderAs("note", plain, 0)).toBe(renderAs("note", plain, 0));
+    const withFile = "![p95](attachment:latency.png)";
+    expect(renderAs("note", withFile, 0, () => "http://a/latency.png")).toContain('src="http://a/latency.png"');
+    expect(renderAs("note", withFile, 0, () => "http://b/latency.png")).toContain('src="http://b/latency.png"');
   });
 });
 

@@ -182,11 +182,14 @@ export type MarkdownMode = "markdown" | "note" | "inline" | "links";
  *  prefixes the rendering is for, from useItemPrefixes: a memo of the HTML
  *  depends on it, and renders again when it changes. */
 // the HTML of the texts rendered last, by mode, prefixes and text: a
-// session opened again shows its contexts and diffs without rendering and
-// highlighting them again. A note's HTML depends on its files' addresses,
-// so it is rendered each time.
-const RENDERED_KEPT = 300;
+// session opened again shows its contexts, diffs and the agent's replies
+// without rendering and highlighting them again. A note that names its
+// files has HTML that depends on their addresses, so it is rendered each
+// time. The texts kept are bounded by their length, so that a long
+// session's replies all fit, which a count would leave out.
+const RENDERED_KEPT_CHARS = 4_000_000;
 const rendered = new Map<string, string>();
+let renderedChars = 0;
 
 export function renderAs(
   mode: MarkdownMode,
@@ -194,7 +197,7 @@ export function renderAs(
   prefixes: number,
   fileUrl: (name: string) => string | null = () => null,
 ): string {
-  if (mode === "note") return renderNote(text, fileUrl);
+  if (mode === "note" && text.includes(ATTACHMENT)) return renderNote(text, fileUrl);
   const key = `${mode}\u0000${prefixes}\u0000${text}`;
   const kept = rendered.get(key);
   if (kept !== undefined) {
@@ -205,12 +208,20 @@ export function renderAs(
   }
   const html = renderFresh(mode, text);
   rendered.set(key, html);
-  if (rendered.size > RENDERED_KEPT) rendered.delete(rendered.keys().next().value!);
+  renderedChars += key.length + html.length;
+  while (renderedChars > RENDERED_KEPT_CHARS) {
+    const [oldest, oldestHtml] = rendered.entries().next().value!;
+    rendered.delete(oldest);
+    renderedChars -= oldest.length + oldestHtml.length;
+  }
   return html;
 }
 
-function renderFresh(mode: Exclude<MarkdownMode, "note">, text: string): string {
+function renderFresh(mode: MarkdownMode, text: string): string {
   switch (mode) {
+    case "note":
+      // a note that names none of its files
+      return renderNote(text, () => null);
     case "inline":
       return renderInline(text);
     case "links":
