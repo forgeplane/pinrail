@@ -1641,6 +1641,26 @@ fn not_installed(err: anyhow::Error) -> anyhow::Error {
     }
 }
 
+/// A question refused for a context too long, with how to send the rest.
+fn context_hint(err: anyhow::Error) -> anyhow::Error {
+    let mut api = match err.downcast::<ApiError>() {
+        Ok(api) => api,
+        Err(err) => return err,
+    };
+    // the CLI sends a context as text, so only its length can be refused
+    let too_long = api.body["violations"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|v| v["path"].as_str().is_some_and(|p| p.ends_with("/context")));
+    if too_long {
+        api.hint = Some(
+            "Shorten the context, or write the rest to a file and add it with --attach.".into(),
+        );
+    }
+    api.into()
+}
+
 /// A payload the plugin refused, with where to read the shape it takes.
 fn schema_hint(err: anyhow::Error, body: &Value) -> anyhow::Error {
     let Some(plugin) = body["plugin"].as_str() else {
@@ -1882,7 +1902,7 @@ fn ask(client: &Client, args: ask::AskArgs, output: Output) -> Result<u8> {
     }
     origin::drop_unknown(&mut body);
     origin::fill_from_git(&mut body);
-    let review = client.submit(&body)?;
+    let review = client.submit(&body).map_err(context_hint)?;
     let id = review["id"]
         .as_str()
         .context("server returned a review without an id")?

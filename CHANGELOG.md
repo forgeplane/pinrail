@@ -469,6 +469,9 @@ The `pinrail` command ships inside the app and carries the app's version.
   file, such as a reply to a thread, without the location `None:None`.
 - `pinrail plugins skill` says when a plugin has no skill, and points to
   `pinrail plugins describe`. It used to say that the skill was not found.
+- A text refused for its length is no longer repeated in the refusal, which
+  gives its length and the limit instead. A question whose context is too
+  long suggests adding the rest as a file with `--attach`.
 
 ## [0.6.0]
 

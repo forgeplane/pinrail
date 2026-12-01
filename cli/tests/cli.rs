@@ -3037,6 +3037,31 @@ fn asked(ending: String) -> (MockServer, Arc<Mutex<Vec<serde_json::Value>>>) {
 }
 
 #[test]
+fn a_question_with_a_context_too_long_points_at_attaching_a_file() {
+    let server = MockServer::start(Box::new(|_, _, _| {
+        (422, r#"{"error":"invalid","message":"validation failed","violations":[{"path":"/payload/questions/0/context","message":"the text has 25000 characters, and the most it takes is 20000"}]}"#.into())
+    }));
+    let (code, _, stderr) = run(
+        &server,
+        &[
+            "ask",
+            "Commit it?",
+            "--yes-no",
+            "--context",
+            "long",
+            "--no-start",
+            "--markdown",
+        ],
+    );
+    assert_eq!(code, 2);
+    assert_eq!(
+        stderr,
+        "pinrail: refused:\n  /payload/questions/0/context: the text has 25000 characters, and the most it takes is 20000\n\
+         Shorten the context, or write the rest to a file and add it with --attach.\n"
+    );
+}
+
+#[test]
 fn ask_sends_each_question_with_the_options_that_follow_it() {
     let (server, sent) = asked(questions(
         "decided",

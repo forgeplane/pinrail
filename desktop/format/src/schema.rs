@@ -126,12 +126,36 @@ impl Schema {
                         format!("value must be one of the enum values: {listed}"),
                     ));
                 }
+                ValidationErrorKind::MaxLength { limit } => violations.push(Violation::new(
+                    path,
+                    format!(
+                        "the text has {}, and the most it takes is {limit}",
+                        characters(error.instance())
+                    ),
+                )),
+                ValidationErrorKind::MinLength { limit } => violations.push(Violation::new(
+                    path,
+                    format!(
+                        "the text has {}, and the least it takes is {limit}",
+                        characters(error.instance())
+                    ),
+                )),
                 _ => violations.push(Violation::new(path, error.to_string())),
             }
         }
         violations.sort();
         violations.dedup();
         violations
+    }
+}
+
+/// How long a text is, as the schema counts it, without the text itself,
+/// which can be thousands of characters long.
+fn characters(text: &Value) -> String {
+    match text.as_str().map(|t| t.chars().count()) {
+        Some(1) => "1 character".to_string(),
+        Some(n) => format!("{n} characters"),
+        None => "a value that is not text".to_string(),
     }
 }
 
@@ -255,6 +279,31 @@ mod tests {
                 Violation::new(
                     "/decisions/0/action",
                     "value must be one of the enum values: \"accept\" or \"reject\""
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn length_violations_give_the_length_and_the_limit_without_the_text() {
+        let schema = json!({
+            "type": "object",
+            "properties": {
+                "context": { "type": "string", "maxLength": 10 },
+                "id": { "type": "string", "minLength": 2 }
+            }
+        });
+        let s = Schema::standalone(&schema).unwrap();
+        assert_eq!(
+            s.validate(&json!({ "context": "ééééé ééééé ééééé", "id": "x" })),
+            vec![
+                Violation::new(
+                    "/context",
+                    "the text has 17 characters, and the most it takes is 10"
+                ),
+                Violation::new(
+                    "/id",
+                    "the text has 1 character, and the least it takes is 2"
                 ),
             ]
         );
