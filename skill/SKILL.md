@@ -49,6 +49,12 @@ pinrail ask "Deploy to staging or production?" \
   `--yes-no`, `--recommend` for the answer you would choose, and
   `--context` for Markdown that explains it. Without choices, the person
   answers in words.
+- `--context @FILE` reads the context from a file, which suits a long
+  one, and `--context -` reads it from stdin. Pass a context that starts
+  with `-`, such as a list, as `--context="- first point"`, or it is read
+  as an option.
+- While you hold several work items, name the one a question is about
+  with `--item <key>`, or pass `--no-item`. See [Work items](#work-items).
 - A question is one line, and can use inline Markdown: put commands,
   paths and endpoints in backticks.
 - Put code, logs and diffs in `--context` inside a fenced block that names
@@ -144,6 +150,8 @@ The options of `submit`:
 - `--dry-run`: run every check without creating a review. It exits with 0
   if the review would be accepted, and with 2 if not.
 - `--revises <id>`: the new version of a review, shown beside the last one.
+- `--item <key>`: the work item the review is about, needed while you hold
+  several. `--no-item` sends it for none of them.
 
 stdout carries the result. stderr carries errors, warnings, and a line
 that starts with `pinrail: review <id> submitted` as soon as the review
@@ -161,7 +169,9 @@ exists, so you have the id while `--wait` blocks.
 - `3`: the review was withdrawn, or it expired before anyone decided.
   Stop, and say that nobody decided.
 - `4`: the review is still waiting, and `--timeout` ran out. Run
-  `pinrail wait <id> --timeout <seconds>` until it ends.
+  `pinrail wait <id> --timeout <seconds>` until it ends. If your shell can
+  run a command in the background and tell you when it ends, run the wait
+  there instead of repeating it with short timeouts.
 - `5`: the person discarded the review. Stop the work it was about, report
   their reason, and do not ask again.
 
@@ -181,7 +191,14 @@ pinrail submit <plugin> --title "<title>" --data payload.json --attach render.pn
 ```
 
 `--attach PATH` sends a file under its own name, and `--attach PATH=NAME`
-under the name the payload uses.
+under the name the payload uses. Give each file its own `--attach`. To
+build the list in a script, use a bash array, because a quoted string
+with several `--attach` options is read as one argument:
+
+```sh
+files=(--attach before.png --attach after.png)
+pinrail submit <plugin> --title "<title>" --data payload.json "${files[@]}" --wait
+```
 
 ## Several reviews
 
@@ -194,7 +211,10 @@ If the plugin takes several items in one review, send them together. Otherwise s
 such as a question the person answered in chat. If the person decided it
 in the meantime, the command prints the decision instead: read it before
 you go on. `pinrail list` prints what is waiting on the person in this
-project.
+project. `pinrail list --search "<words>"` finds a review by the words
+in its title or payload, and `--plugin <name>` keeps the reviews of one
+plugin. Add `--all` to include the reviews that have ended and those of
+other projects.
 
 ## Work items
 
@@ -206,9 +226,12 @@ must be done before it is ready.
 
 ```sh
 pinrail items next --claim          # take the next ready item
+pinrail items claim PIN-42          # or take a given item
 pinrail items show PIN-42           # read it before you work on it
 pinrail items comment PIN-42 "Found the cause: the cache is per process."
 pinrail items done PIN-42 --comment "Fixed in core/src/cache.rs, commit 3f2a1c."
+pinrail items add "Load themes at start" --body "Read the theme files when the app starts."
+pinrail items cancel PIN-43 --comment "A duplicate of PIN-42."
 ```
 
 - **Read before you work.** Run `pinrail items show <key>` before you

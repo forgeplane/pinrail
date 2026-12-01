@@ -221,6 +221,10 @@ The `pinrail` command ships inside the app and carries the app's version.
   of its decision and the person's note, as JSON.
 - `pinrail sessions` lists the agents' sessions that Pinrail knows about,
   with their state, where they work and what each last reported.
+- The Pinrail skill shows the commands for claiming, adding and cancelling
+  work items, how to read a context from a file, pass several files and
+  find a review, and when to name a work item with `--item`. Update the
+  Pinrail skill in Settings › Agents for the new advice.
 
 ### Changed
 
