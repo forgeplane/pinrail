@@ -1,6 +1,6 @@
 // Find in page over real layout, in WebKit: which text counts, how a match
 // may cross inline elements, and how the current match moves.
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { FIND_LIMIT, finder, type Found } from "./findText";
 
 let root: HTMLElement;
@@ -90,5 +90,25 @@ describe("finder", () => {
     root.append(more.cloneNode(true));
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(changes).toHaveLength(1);
+  });
+
+  test("the next match reads the text again only when it changed", () => {
+    const { find } = setup("<p>one a</p><p>two a</p>");
+    const walks = vi.spyOn(document, "createTreeWalker");
+    find.find("a");
+    expect(walks).toHaveBeenCalledTimes(1);
+    // nothing changed: the next match is one of those found
+    expect(find.find("a")).toEqual({ count: 2, current: 2 });
+    expect(walks).toHaveBeenCalledTimes(1);
+    // a match added just now is counted at once
+    const more = document.createElement("p");
+    more.textContent = "three a";
+    root.append(more);
+    expect(find.find("a")).toEqual({ count: 3, current: 3 });
+    // and one an attribute hides is dropped
+    more.hidden = true;
+    expect(find.find("a").count).toBe(2);
+    walks.mockRestore();
+    find.stop();
   });
 });

@@ -31,6 +31,9 @@ export function finder(root: HTMLElement, onChange: (found: Found) => void): Fin
   let current = -1;
   let observer: MutationObserver | null = null;
   let timer = 0;
+  // whether the content changed since the matches were found, which a
+  // search for the same text again must find them anew for
+  let changed = true;
   // registered once and changed in place: WebKit repaints a highlight whose
   // ranges change, but not one replaced in the registry
   const all = supported() ? new Highlight() : null;
@@ -138,16 +141,19 @@ export function finder(root: HTMLElement, onChange: (found: Found) => void): Fin
   function watch() {
     if (observer) return;
     observer = new MutationObserver(() => {
+      changed = true;
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
         if (!query) return;
         matches = search();
+        changed = false;
         current = matches.length ? Math.min(Math.max(current, 0), matches.length - 1) : -1;
         paint();
         onChange(result());
       }, 150);
     });
-    observer.observe(root, { childList: true, subtree: true, characterData: true });
+    // a class or an attribute may show or hide text, as a folded reply does
+    observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true });
   }
 
   function unwatch() {
@@ -159,6 +165,7 @@ export function finder(root: HTMLElement, onChange: (found: Found) => void): Fin
   return {
     find(text, backwards = false) {
       if (!text) {
+        changed = true;
         query = "";
         matches = [];
         current = -1;
@@ -168,7 +175,12 @@ export function finder(root: HTMLElement, onChange: (found: Found) => void): Fin
       }
       const again = text === query && matches.length > 0;
       query = text;
-      matches = search();
+      // the next match of the same search, while nothing changed, is one
+      // of those already found
+      // a change made just now has not reached the observer yet
+      if (observer?.takeRecords().length) changed = true;
+      if (!again || changed || !observer) matches = search();
+      changed = false;
       if (!matches.length) current = -1;
       else if (again) current = (Math.max(current, 0) + (backwards ? matches.length - 1 : 1)) % matches.length;
       else current = nearest(backwards);

@@ -25,6 +25,7 @@ import { WaitMark } from "../WaitMark";
 import { ThreadLine } from "./messages";
 import { attachedParts } from "../../lib/attachedPaths";
 import { AttachedBadges } from "./AttachedText";
+import { watchSize } from "../../lib/watchSize";
 
 /** How long something lasted, in the largest unit that fits. */
 export function lasted(ms: number): string {
@@ -68,9 +69,7 @@ function Folded({ cut, children }: { cut: boolean; children: ReactNode }) {
     if (!el || open) return;
     const measure = () => setOverflows(el.scrollHeight > el.clientHeight + 1);
     measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
+    return watchSize(el, measure);
   }, [open]);
   const long = cut || overflows;
   return (

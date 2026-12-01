@@ -187,6 +187,43 @@ describe("scrolling", () => {
   });
 });
 
+test("scrolled near the top of a long thread, older entries are drawn above and what shows stays in place", async () => {
+  await import("../theme.css");
+  const notes = Array.from({ length: 300 }, (_, i) =>
+    step(i + 1, `Note ${i + 1}\n\n${"Some words. ".repeat(20)}`, "note"),
+  );
+  core.answer("session", () => ({
+    session: session({ id: "s-1", title: "Long work" }),
+    items: [],
+    statuses: notes,
+    messages: [],
+  }));
+  core.answer("items", { items: [] });
+  await render(
+    <div style={{ height: 500, display: "flex", flexDirection: "column" }}>
+      <Thread session={{ agent: "claude-code", id: "s-1" }} />
+    </div>,
+    { route: "/sessions/claude-code/s-1" },
+  );
+  await expect.element(page.getByTestId("thread").getByText("Note 300")).toBeInTheDocument();
+  const timeline = document.querySelector<HTMLElement>(".thread-items")!;
+  const drawn = () => timeline.children.length;
+  await expect.poll(drawn).toBeGreaterThan(0);
+  const before = drawn();
+  // the entry at the top of the view, and where it is
+  const top = () => timeline.getBoundingClientRect().top + 10;
+  timeline.scrollTop = 600;
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  const seen = [...timeline.children].find((el) => {
+    const box = el.getBoundingClientRect();
+    return box.top <= top() && box.bottom > top();
+  })!;
+  const at = seen.getBoundingClientRect().top;
+  await expect.poll(drawn).toBeGreaterThan(before);
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  expect(Math.abs(seen.getBoundingClientRect().top - at)).toBeLessThan(2);
+});
+
 describe("the session's details", () => {
   const details = () => page.getByTestId("thread").getByRole("definition");
 

@@ -8,14 +8,14 @@ import { ChevronDown, ChevronRight, GitCommitHorizontal, Plus, Search, Zap, type
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { api, EVERY_ITEM_STATUS } from "../api/client";
-import type { Plugin, Review, Session, Stage, WorkItem } from "../api/types";
+import type { Review, Session, Stage, WorkItem } from "../api/types";
 import { age, settledAt } from "../lib/format";
 import { reviewPath } from "../lib/url";
 import { sessionLabel, stageBeside } from "../lib/sessions";
 import { AgentIcon } from "./AgentIcon";
 import { itemPath } from "./ItemChip";
 import { ItemStatusIcon } from "./ItemStatusIcon";
-import { aboutSessions, useLive, useNoticeCount } from "../state/live";
+import { aboutSessions, useLive, useNoticeCount, usePlugins } from "../state/live";
 import { useSettings } from "../state/settings";
 import { countFeature } from "../lib/usage";
 import { OutcomeBadge } from "./Badges";
@@ -35,6 +35,9 @@ export type PaletteAction = {
   icon?: LucideIcon;
   run: () => void;
 };
+
+/** How many work items the Work items filter lists before anything is typed. */
+const ITEMS_LISTED = 100;
 
 export type Filter = "all" | "inbox" | "history" | "items" | "sessions" | "stages" | "plugins" | "actions";
 const FILTERS: { key: Filter; label: string }[] = [
@@ -112,6 +115,8 @@ export function CommandPalette({
   useEffect(() => countFeature("command_palette"), []);
   // the highlighted entry, the first again after each change of the search
   const [active, setActive] = useState(0);
+  // whether the last move of the highlight was made with the keys
+  const byKeys = useRef(false);
   const search = (text: string) => {
     setQuery(text);
     setActive(0);
@@ -122,7 +127,9 @@ export function CommandPalette({
     placed.current = false;
   };
   const [history, setHistory] = useState<Review[]>([]);
-  const [plugins, setPlugins] = useState<Plugin[]>([]);
+  // the plugins the app already keeps
+  const { plugins: pluginMap } = usePlugins();
+  const plugins = useMemo(() => [...pluginMap.values()], [pluginMap]);
   const [stages, setStages] = useState<Stage[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [workItems, setWorkItems] = useState<WorkItem[]>([]);
@@ -147,18 +154,21 @@ export function CommandPalette({
   const all = filter === "all";
 
   useEffect(() => {
-    api
-      .plugins()
-      .then(({ plugins }) => setPlugins(plugins))
-      .catch(() => setPlugins([]));
-    // every work item, found by its key or its title as the person types
+    const focus = window.setTimeout(() => input.current?.focus(), 0);
+    return () => window.clearTimeout(focus);
+  }, []);
+  // every work item, found by its key or its title as the person types:
+  // read the first time they are asked for, not on every opening
+  const wantsItems = filter === "items" || (filter === "all" && !!q);
+  const itemsAsked = useRef(false);
+  useEffect(() => {
+    if (!wantsItems || itemsAsked.current) return;
+    itemsAsked.current = true;
     api
       .items({ status: EVERY_ITEM_STATUS })
       .then(({ items }) => setWorkItems(items))
       .catch(() => setWorkItems([]));
-    const focus = window.setTimeout(() => input.current?.focus(), 0);
-    return () => window.clearTimeout(focus);
-  }, []);
+  }, [wantsItems]);
 
   // decided reviews come from the server, a moment after typing stops
   useEffect(() => {
@@ -315,7 +325,7 @@ export function CommandPalette({
             a.repo.localeCompare(b.repo) ||
             a.number - b.number,
         );
-      for (const i of all ? found.slice(0, 5) : found) {
+      for (const i of found.slice(0, all ? 5 : q ? found.length : ITEMS_LISTED)) {
         out.push({
           key: `item:${i.id}`,
           group: "items",
@@ -478,10 +488,17 @@ export function CommandPalette({
       setFilter("sessions");
       setActive(0);
       placed.current = false;
-    } else setActive((i) => (itemsRef.current.length ? (i + 1) % itemsRef.current.length : 0));
+    } else {
+      byKeys.current = true;
+      setActive((i) => (itemsRef.current.length ? (i + 1) % itemsRef.current.length : 0));
+    }
   }, [next, filterRef, itemsRef]);
 
+  // a move with the keys brings the highlighted entry into view; the
+  // pointer highlights what is already in view
   useEffect(() => {
+    if (!byKeys.current) return;
+    byKeys.current = false;
     list.current?.querySelectorAll<HTMLElement>("[data-item]")[active]?.scrollIntoView({ block: "nearest" });
   }, [active]);
 
@@ -509,10 +526,12 @@ export function CommandPalette({
         break;
       case "ArrowDown":
         event.preventDefault();
+        byKeys.current = true;
         setActive((i) => Math.min(i + 1, Math.max(0, items.length - 1)));
         break;
       case "ArrowUp":
         event.preventDefault();
+        byKeys.current = true;
         setActive((i) => Math.max(i - 1, 0));
         break;
       case "Enter":
@@ -530,6 +549,8 @@ export function CommandPalette({
     }
   };
 
+  // the work items left out of the list until something is typed
+  const itemsBeyond = filter === "items" && !q ? workItems.length - ITEMS_LISTED : 0;
   let index = -1;
   let lastHeading: string | null = null;
 
@@ -604,6 +625,11 @@ export function CommandPalette({
               </div>
             );
           })}
+          {itemsBeyond > 0 ? (
+            <p className="palette-empty">
+              {`Showing ${ITEMS_LISTED} of ${workItems.length} work items. Type to find the others.`}
+            </p>
+          ) : null}
         </div>
         <div className="palette-foot">
           <span>
