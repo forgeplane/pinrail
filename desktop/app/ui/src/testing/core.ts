@@ -15,6 +15,7 @@
 
 import { vi, type Mock } from "vitest";
 import type * as Client from "../api/client";
+import type { ThreadParts } from "../api/client";
 import type { Notice } from "../api/types";
 
 type Api = typeof Client.api;
@@ -25,10 +26,36 @@ const answers = new Map<string, Answer>();
 const mocks = new Map<string, Mock>();
 const streams = new Set<{ onNotice: (notice: Notice) => void; onOpen?: () => void; onError?: () => void }>();
 
+/** Part of a session's thread, read from the whole thread a test answers,
+ *  as the core reads it. */
+async function threadParts(agent: string, id: string, ask: ThreadParts) {
+  const answer = answers.get("session");
+  const whole = structuredClone(await (typeof answer === "function" ? answer(agent, id) : answer)) as Record<
+    string,
+    unknown[]
+  > & { session: unknown };
+  const part: Record<string, unknown> = { session: whole.session };
+  const ofItem = (e: unknown) => !ask.item || ask.item.includes((e as { item: { key: string } }).item.key);
+  for (const name of ask.parts) {
+    let list = whole[name] ?? [];
+    if (name === "turns" && ask.from_turn !== undefined) {
+      const from = list.findIndex((t) => (t as { turn: number }).turn >= ask.from_turn!);
+      list = from < 0 ? [] : list.slice(from);
+    }
+    if (name === "comments" || name === "item_events") list = list.filter(ofItem);
+    if (name === "items" && ask.review) list = list.filter((r) => ask.review!.includes((r as { id: string }).id));
+    part[name] = list;
+  }
+  return part;
+}
+
 const mockOf = (name: string): Mock => {
   let mock = mocks.get(name);
   if (!mock) {
     mock = vi.fn(async (...args: unknown[]) => {
+      // a test that answers the whole thread answers its parts too
+      if (name === "sessionParts" && !answers.has(name) && answers.has("session"))
+        return threadParts(...(args as [string, string, ThreadParts]));
       if (!answers.has(name)) return new Promise(() => {});
       const answer = answers.get(name);
       return typeof answer === "function" ? answer(...args) : structuredClone(answer);

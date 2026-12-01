@@ -135,12 +135,13 @@ test("a name given while the thread loads again stays when that load answers wit
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(core.calls("session").length).toBe(opened);
 
-  // the thread loads again, and the core reads the session before the rename
+  // the thread reads its session again, and the core reads it before the
+  // rename
   let answer!: (thread: unknown) => void;
-  core.answer("session", () => new Promise((resolve) => (answer = resolve)));
+  core.answer("sessionParts", () => new Promise((resolve) => (answer = resolve)));
   const about = { agent: "claude-code", id: "ses_01ABC" };
   core.notice({ event_id: 8, kind: "session_seen", review_id: null, review: null, session: about } as never);
-  await expect.poll(() => core.calls("session").length).toBe(opened + 1);
+  await expect.poll(() => core.calls("sessionParts").length).toBe(1);
 
   core.notice({
     event_id: 9,
@@ -153,7 +154,7 @@ test("a name given while the thread loads again stays when that load answers wit
 
   // the load's answer arrives after the notice, on a later stage and unnamed
   const unnamed = session({ id: "ses_01ABC", agent_session: "3f2a9c1e-5b7d", title: "Fix the logout" });
-  answer({ session: unnamed, items: [], statuses: [], messages: [] });
+  answer({ session: unnamed });
   await expect.element(page.getByTestId("thread").getByTitle("Fix the logout")).toBeInTheDocument();
   await expect.element(heading).toHaveTextContent("Deploy work");
 });

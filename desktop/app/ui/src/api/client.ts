@@ -149,6 +149,14 @@ const seg = encodeURIComponent;
 
 export type InstallRequest = { source: string; link?: boolean } | { id: string };
 
+/** The lists of a session's thread to read, and what narrows them. */
+export type ThreadParts = {
+  parts: ("statuses" | "messages" | "turns" | "comments" | "item_events" | "items")[];
+  from_turn?: number;
+  item?: string[];
+  review?: string[];
+};
+
 const query = (params: Record<string, string | undefined>) => {
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v) q.set(k, v);
@@ -345,6 +353,23 @@ export const api = {
       item_events?: SessionItemEvent[];
       turns?: SessionTurn[];
     }>("GET", `/api/v1/sessions/${seg(agent)}/${seg(id)}`),
+  /** a session with some of its thread's lists: those `parts` names, the turns from `from_turn` on, the
+   *  comments and item events of the items `item` names, and the reviews `review` names */
+  sessionParts: (agent: string, id: string, ask: ThreadParts) => {
+    const q = new URLSearchParams({ parts: ask.parts.join(",") });
+    if (ask.from_turn !== undefined) q.set("from_turn", String(ask.from_turn));
+    if (ask.item) q.set("item", ask.item.join(","));
+    if (ask.review) q.set("review", ask.review.join(","));
+    return request<{
+      session: Session;
+      items?: Review[];
+      statuses?: SessionStatus[];
+      messages?: SessionMessage[];
+      comments?: SessionComment[];
+      item_events?: SessionItemEvent[];
+      turns?: SessionTurn[];
+    }>("GET", `/api/v1/sessions/${seg(agent)}/${seg(id)}?${q}`);
+  },
   /** sends the agent a message: typed into its terminal when Pinrail runs
    *  it, or with its next status; a `local_id` makes a resend the same
    *  message */

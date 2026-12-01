@@ -838,57 +838,125 @@ async fn stages(
 /// messages to the agent. A link from before Pinrail's ids names the
 /// session by the agent's own id, which finds it when no session has that
 /// id; the answer's `session.id` then differs from the path's.
+///
+/// `parts` asks for some of the lists alone, separated by commas, among
+/// `statuses`, `messages`, `turns`, `comments`, `item_events` and `items`;
+/// the session always comes with them. `from_turn` returns the turns from
+/// the first numbered at least that on, `item` the comments and item events
+/// of these items, by key, and `review` the reviews of these ids.
 async fn session(
     State(state): State<Arc<Pinrail>>,
     Path((agent, id)): Path<(String, String)>,
+    Query(params): Query<HashMap<String, String>>,
 ) -> Result<Json<Value>, ApiError> {
-    let (session, items) = match state.reviews().session(&agent, &id) {
+    let list = |key: &str| {
+        params.get(key).map(|v| {
+            v.split(',')
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        })
+    };
+    let parts = list("parts");
+    if let Some(unknown) = parts
+        .iter()
+        .flatten()
+        .find(|p| !THREAD_PARTS.contains(&p.as_str()))
+    {
+        return Err(Error::invalid("parts", format!("has no list {unknown}")).into());
+    }
+    let wants = |part: &str| parts.as_ref().is_none_or(|p| p.iter().any(|w| w == part));
+    let from_turn = match params.get("from_turn") {
+        None => None,
+        Some(n) => Some(
+            n.parse::<i64>()
+                .map_err(|_| Error::invalid("from_turn", "must be a turn number"))?,
+        ),
+    };
+    let items_of = list("item");
+    let reviews = list("review");
+
+    let session = match state.reviews().session_row(&agent, &id) {
         Err(Error::NotFound(message)) => match state.reviews().find_session(&agent, &id)? {
-            Some(found) => state.reviews().session(&agent, &found)?,
+            Some(found) => state.reviews().session_row(&agent, &found)?,
             None => return Err(Error::NotFound(message).into()),
         },
         found => found?,
     };
     let id = session.id.clone();
-    let statuses = state.reviews().statuses(&agent, &id)?;
-    let messages = state.reviews().messages(&agent, &id)?;
-    let turns = state.reviews().turns(&agent, &id)?;
+    let of_items = |key: &str| {
+        items_of
+            .as_ref()
+            .is_none_or(|keys| keys.iter().any(|k| k == key))
+    };
+    let mut thread = json!({ "session": session_json(&session) });
+    if wants("statuses") {
+        let statuses = state.reviews().statuses(&agent, &id)?;
+        thread["statuses"] = statuses.iter().map(|s| s.to_json()).collect();
+    }
+    if wants("messages") {
+        let messages = state.reviews().messages(&agent, &id)?;
+        thread["messages"] = messages.iter().map(MessageRow::to_json).collect();
+    }
+    if wants("turns") {
+        let turns = state.reviews().turns(&agent, &id)?;
+        // the turns from the first numbered at least `from_turn` on, in the
+        // thread's order
+        let from = from_turn
+            .and_then(|n| turns.iter().position(|t| t.turn >= n))
+            .unwrap_or(if from_turn.is_some() { turns.len() } else { 0 });
+        thread["turns"] = turns[from..].iter().map(turn_json).collect();
+    }
     // what the session's agent said about work items, which the thread
     // shows among its statuses
-    let comments = state
-        .items()
-        .session_comments(&agent, &id)?
-        .into_iter()
-        .map(|(comment, item)| {
-            let mut json = comment.to_json();
-            json["item"] = item.to_json();
-            json
-        })
-        .collect::<Vec<_>>();
+    if wants("comments") {
+        thread["comments"] = state
+            .items()
+            .session_comments(&agent, &id)?
+            .into_iter()
+            .filter(|(_, item)| of_items(&item.key))
+            .map(|(comment, item)| {
+                let mut json = comment.to_json();
+                json["item"] = item.to_json();
+                json
+            })
+            .collect();
+    }
     // what it did to work items, which the thread shows as short lines
-    let item_events = state
-        .items()
-        .session_item_events(&agent, &id)?
-        .into_iter()
-        .map(|(event, item)| {
-            let mut json = event.to_json();
-            json["item"] = item.to_json();
-            json
-        })
-        .collect::<Vec<_>>();
-    Ok(Json(json!({
-        "session": session_json(&session),
-        "statuses": statuses.iter().map(|s| s.to_json()).collect::<Vec<_>>(),
-        "comments": comments,
-        "item_events": item_events,
-        "messages": messages.iter().map(MessageRow::to_json).collect::<Vec<_>>(),
-        "turns": turns.iter().map(turn_json).collect::<Vec<_>>(),
-        "items": items
+    if wants("item_events") {
+        thread["item_events"] = state
+            .items()
+            .session_item_events(&agent, &id)?
+            .into_iter()
+            .filter(|(_, item)| of_items(&item.key))
+            .map(|(event, item)| {
+                let mut json = event.to_json();
+                json["item"] = item.to_json();
+                json
+            })
+            .collect();
+    }
+    if wants("items") {
+        let items = state
+            .reviews()
+            .session_items(&agent, &id, reviews.as_deref())?;
+        thread["items"] = items
             .iter()
             .map(|r| r.to_json(r.kind == Kind::Question))
-            .collect::<Vec<_>>(),
-    })))
+            .collect();
+    }
+    Ok(Json(thread))
 }
+
+/// The lists of a session's thread that `parts` can ask for.
+const THREAD_PARTS: &[&str] = &[
+    "statuses",
+    "messages",
+    "turns",
+    "comments",
+    "item_events",
+    "items",
+];
 
 /// What the agent says it is doing in the session, which the path names by
 /// the agent's own id, with `pinrail status`:

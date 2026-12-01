@@ -452,10 +452,27 @@ impl Reviews {
     /// A session and what was sent from it, oldest first: its questions
     /// with their payloads, which the thread shows, and its reviews without.
     pub fn session(&self, agent: &str, id: &str) -> Result<(SessionRow, Vec<Review>), Error> {
+        let session = self.session_row(agent, id)?;
+        let items = self.session_items(agent, id, None)?;
+        Ok((session, items))
+    }
+
+    /// A session, without what was sent from it.
+    pub fn session_row(&self, agent: &str, id: &str) -> Result<SessionRow, Error> {
+        self.db
+            .session(agent, id, Utc::now())?
+            .ok_or_else(|| Error::NotFound(format!("session {id} of {agent}")))
+    }
+
+    /// What was sent from a session, oldest first: its questions with their
+    /// payloads and its reviews without; with `only`, those of these ids.
+    pub fn session_items(
+        &self,
+        agent: &str,
+        id: &str,
+        only: Option<&[String]>,
+    ) -> Result<Vec<Review>, Error> {
         let now = Utc::now();
-        let Some(session) = self.db.session(agent, id, now)? else {
-            return Err(Error::NotFound(format!("session {id} of {agent}")));
-        };
         let filters = Filters {
             agent: Some(agent.to_string()),
             session: Some(id.to_string()),
@@ -463,16 +480,15 @@ impl Reviews {
             oldest_first: true,
             ..Filters::default()
         };
-        let items = self
-            .db
+        self.db
             .list(&filters, now)?
             .into_iter()
+            .filter(|review| only.is_none_or(|ids| ids.contains(&review.id)))
             .map(|review| match review.kind {
                 Kind::Question => self.get(&review.id),
                 Kind::Review => Ok(review),
             })
-            .collect::<Result<_, _>>()?;
-        Ok((session, items))
+            .collect()
     }
 
     /// Records what the session's hooks report at `now`, creating the

@@ -2992,3 +2992,120 @@ async fn only_the_person_changes_the_queue() {
     assert_eq!(code, StatusCode::FORBIDDEN);
     assert_eq!(queued(&app).await, ["PIN-1"]);
 }
+
+#[tokio::test]
+async fn a_session_thread_is_read_in_parts() {
+    let app = app();
+    let (pin1, pin2) = (add(&app, "First").await, add(&app, "Second").await);
+    for key in [&pin1, &pin2, &pin2] {
+        let (code, answer) = agent(
+            &app,
+            "POST",
+            &format!("/api/v1/items/{key}/comments"),
+            "s-1",
+            json!({"body": format!("On {key}")}),
+        )
+        .await;
+        assert_eq!(code, StatusCode::CREATED, "{answer}");
+    }
+    let mut reviews = Vec::new();
+    for title in ["Use SQLite?", "Ship it?"] {
+        let question = json!({
+            "kind": "question",
+            "title": title,
+            "requested_by": "claude-code",
+            "session": "s-1",
+            "payload": {"questions": [{"id": "q1", "question": title, "answer": "yes-no"}]}
+        });
+        let (code, sent) = call(&app, "POST", "/api/v1/reviews", Some(question)).await;
+        assert_eq!(code, StatusCode::CREATED, "{sent}");
+        reviews.push(sent["id"].as_str().unwrap().to_string());
+    }
+    let path = "/api/v1/sessions/claude-code/s-1";
+    call(
+        &app,
+        "POST",
+        &format!("{path}/status"),
+        Some(json!({"text": "Working"})),
+    )
+    .await;
+    for (s, prompt) in [(1, "One"), (2, "Two"), (3, "Three")] {
+        let at = format!("2026-01-05T10:00:0{s}Z");
+        let report = json!({"event": "prompt", "at": at, "detail": {"prompt": prompt}});
+        call(&app, "POST", &format!("{path}/reports"), Some(report)).await;
+    }
+
+    let thread = format!(
+        "/api/v1/sessions/claude-code/{}",
+        common::sid(&app, "claude-code", "s-1")
+    );
+    let read = |query: &'static str| {
+        let (app, thread) = (&app, &thread);
+        async move {
+            let (code, part) = call(app, "GET", &format!("{thread}?{query}"), None).await;
+            assert_eq!(code, StatusCode::OK, "{part}");
+            part
+        }
+    };
+    let (_, whole) = call(&app, "GET", &thread, None).await;
+    let keys = |v: &Value| {
+        let mut keys: Vec<String> = v.as_object().unwrap().keys().cloned().collect();
+        keys.sort();
+        keys
+    };
+    let numbers = |v: &Value| -> Vec<i64> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["turn"].as_i64().unwrap())
+            .collect()
+    };
+    let item_keys = |v: &Value| -> Vec<String> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["item"]["key"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(numbers(&whole["turns"]), [1, 2, 3]);
+
+    // a list alone, as the whole thread has it, with the session
+    let statuses = read("parts=statuses").await;
+    assert_eq!(keys(&statuses), ["session", "statuses"]);
+    assert_eq!(statuses["statuses"], whole["statuses"]);
+    assert_eq!(statuses["session"], whole["session"]);
+
+    // the turns from one on
+    let turns = read("parts=turns&from_turn=2").await;
+    assert_eq!(keys(&turns), ["session", "turns"]);
+    assert_eq!(numbers(&turns["turns"]), [2, 3]);
+    assert_eq!(turns["turns"][1], whole["turns"][2]);
+    assert_eq!(
+        numbers(&read("parts=turns&from_turn=9").await["turns"]),
+        Vec::<i64>::new()
+    );
+
+    // one item's comments and events
+    let query = format!("parts=comments,item_events&item={pin2}");
+    let (_, of_item) = call(&app, "GET", &format!("{thread}?{query}"), None).await;
+    assert_eq!(keys(&of_item), ["comments", "item_events", "session"]);
+    assert_eq!(
+        item_keys(&of_item["comments"]),
+        [pin2.clone(), pin2.clone()]
+    );
+    assert_eq!(
+        item_keys(&of_item["item_events"]),
+        std::slice::from_ref(&pin2)
+    );
+    assert_eq!(of_item["comments"][0], whole["comments"][1]);
+
+    // one review, as the thread has it
+    let query = format!("parts=items&review={}", reviews[1]);
+    let (_, one) = call(&app, "GET", &format!("{thread}?{query}"), None).await;
+    assert_eq!(one["items"], json!([whole["items"][1].clone()]));
+
+    // the session alone, and a list it does not have
+    assert_eq!(keys(&read("parts=").await), ["session"]);
+    let (code, refused) = call(&app, "GET", &format!("{thread}?parts=turns,files"), None).await;
+    assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+}

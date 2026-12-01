@@ -19,8 +19,23 @@ import type {
 import { noticeItem, useConnected, useNotice } from "../../state/live";
 import { useLoad } from "../../lib/useLoad";
 import { useLatest } from "../../lib/useLatest";
-import { reuse } from "../../lib/reuse";
+import { reuse, sameValue } from "../../lib/reuse";
 import { knownSession } from "../../lib/knownSessions";
+import {
+  applyMessages,
+  ask,
+  change,
+  commentOrder,
+  eventOrder,
+  merge,
+  mergeOfItems,
+  mergeReviews,
+  mergeTurns,
+  SESSION,
+  WHOLE,
+  type Parts,
+  type Wanted,
+} from "./threadParts";
 
 /** What a live notice changes in a session's thread: `thread` when the
  *  thread is to load again, `item` when one of its work items changed.
@@ -127,27 +142,78 @@ export function useSessionThread(
   }, []);
 
   // one load at a time: notices that come while one runs are answered by
-  // one more load after it, however many they are. A name the session was
-  // given while a load runs is `renamed`: the core may have read the
-  // session before the rename, so the load's answer takes that name
+  // one more load after it, however many they are, which reads all they
+  // ask for. A name the session was given while a load runs is `renamed`:
+  // the core may have read the session before the rename, so the load's
+  // answer takes that name
   const loading = useRef<{
     key: string;
     running: boolean;
-    again: boolean;
     renamed?: { name: string | null };
   } | null>(null);
+  const queued = useRef<Wanted | null>(null);
   // whether the whole thread has loaded once, after which a question no
   // longer loads ahead of it
   const loadedOnce = useRef(false);
-  const load = useCallback(async (): Promise<void> => {
-    const key = named ? `${named.agent}/${named.id}` : (focus?.id ?? "");
-    const current = loading.current;
-    if (current?.running && current.key === key) {
-      current.again = true;
-      return;
+  const load = useCallback(
+    async (wanted: Wanted = WHOLE): Promise<void> => {
+      queued.current = merge(queued.current, wanted);
+      const key = named ? `${named.agent}/${named.id}` : (focus?.id ?? "");
+      const current = loading.current;
+      if (current?.running && current.key === key) return;
+      const mine: NonNullable<typeof loading.current> = { key, running: true };
+      loading.current = mine;
+      try {
+        while (queued.current && loading.current === mine && open.current) {
+          const next = queued.current;
+          queued.current = null;
+          // a part of the thread reads on what loaded whole
+          await (next.whole || !loadedOnce.current ? loadWhole(mine) : loadParts(next, mine));
+        }
+      } finally {
+        mine.running = false;
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the names, not the objects
+    [named?.agent, named?.id, focus?.id],
+  );
+
+  /** Whether a load's answer is for the thread shown now. */
+  const shown = (agent: string, id: string) => open.current && shownKey.current === `${agent}/${id}`;
+
+  /** Shows the session as a load read it, under a name given meanwhile. */
+  const takeSession = (read: Session, mine: { renamed?: { name: string | null } }) => {
+    const loaded = mine.renamed ? { ...read, name: mine.renamed.name } : read;
+    // the same session, unchanged, draws nothing again
+    setSession((prev) => (prev && sameValue(prev, loaded) ? prev : loaded));
+    onSession?.(loaded);
+  };
+
+  /** Loads part of the thread and puts it in place of what it had. */
+  const loadParts = async (wanted: Parts, mine: { renamed?: { name: string | null } }) => {
+    if (!named) return;
+    try {
+      const read = await api.sessionParts(named.agent, named.id, ask(wanted));
+      if (!shown(named.agent, named.id)) return;
+      takeSession(read.session, mine);
+      const { statuses, messages, turns, comments, item_events, items } = read;
+      if (statuses) setStatuses((prev) => reuse(prev, statuses, (s) => s.id));
+      if (messages) setMessages((prev) => reuse(prev, messages, (m) => m.id));
+      if (turns) setTurns((prev) => reuse(prev, mergeTurns(prev, turns, wanted.turnsFrom), (t) => t.turn));
+      if (comments && wanted.items)
+        setComments((prev) => reuse(prev, mergeOfItems(prev, comments, wanted.items!, commentOrder), (c) => c.id));
+      if (item_events && wanted.items)
+        setItemEvents((prev) => reuse(prev, mergeOfItems(prev, item_events, wanted.items!, eventOrder), (e) => e.id));
+      if (items && wanted.reviews)
+        setItems((prev) => reuse(prev, mergeReviews(prev, items, wanted.reviews!), (r) => r.id));
+      setError(null);
+    } catch (e) {
+      setError(errorMessage(e, "The server did not answer."));
     }
-    const mine: NonNullable<typeof loading.current> = { key, running: true, again: false };
-    loading.current = mine;
+  };
+
+  /** Loads the whole thread. */
+  const loadWhole = async (mine: { renamed?: { name: string | null } }) => {
     try {
       if (named) {
         const whole = api.session(named.agent, named.id);
@@ -163,10 +229,8 @@ export function useSessionThread(
         loadedOnce.current = true;
         // the thread was closed, or shows another session, meanwhile, as
         // when an old address took Pinrail's id for the session
-        if (!open.current || shownKey.current !== `${named.agent}/${named.id}`) return;
-        const loaded = mine.renamed ? { ...thread.session, name: mine.renamed.name } : thread.session;
-        setSession(loaded);
-        onSession?.(loaded);
+        if (!shown(named.agent, named.id)) return;
+        takeSession(thread.session, mine);
         // what did not change stays the same objects, which the thread's
         // entries do not draw again
         setItems((prev) => reuse(prev, thread.items, (r) => r.id));
@@ -182,14 +246,13 @@ export function useSessionThread(
       setError(null);
     } catch (e) {
       setError(errorMessage(e, "The server did not answer."));
-    } finally {
-      mine.running = false;
-      if (mine.again && loading.current === mine && open.current) await load();
     }
-  }, [named?.agent, named?.id, focus?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- the names, not the objects
+  };
   useEffect(() => {
     load();
   }, [load]);
+  /** Loads the whole thread again. */
+  const reload = useCallback(() => load(), [load]);
   // and again when the event stream opens: what changed before it opened,
   // such as while the thread loaded at startup, reaches no notice
   const connected = useConnected();
@@ -221,7 +284,29 @@ export function useSessionThread(
     }
     const { thread, item } = aboutThread(notice, named, ids.current, keys.current);
     if (item) setItemsChanged((n) => n + 1);
-    if (thread) load();
+    if (!thread) return;
+    // what the notice carries shows at once. A load that runs meanwhile
+    // may have read the thread before the change, so the part it changed
+    // is read again after it
+    const running = !!loading.current?.running;
+    const { presence, status, messages: carried, load: wanted } = change(notice, item);
+    if (presence) {
+      setSession((s) => (s ? { ...s, presence, attention: presence.attention } : s));
+      if (running) load(SESSION);
+    }
+    if (status) {
+      setStatuses((prev) => (prev.some((s) => s.id === status.id) ? prev : [...prev, status]));
+      // the newest status, and the stage it starts, which the header shows
+      setSession((s) =>
+        s ? { ...s, status, last_at: status.at, title: status.kind === "start" ? status.text : s.title } : s,
+      );
+      if (running) load({ ...SESSION, statuses: true });
+    }
+    if (carried) {
+      setMessages((prev) => applyMessages(prev, notice));
+      if (running) load({ ...SESSION, messages: true });
+    }
+    if (wanted) load(wanted);
   });
 
   /** Shows the session under a new name at once: the person's, or with
@@ -240,7 +325,7 @@ export function useSessionThread(
     itemEvents,
     turns,
     error,
-    load,
+    load: reload,
     sessionItems,
     /** whether the thread is there, which its scroll waits for */
     loaded,
