@@ -4370,6 +4370,63 @@ fn items_edit_turns_each_flag_into_the_change() {
 }
 
 #[test]
+fn items_claim_and_cancel_change_the_claim_and_the_status() {
+    let (server, sent) = items_server(|_, _| {
+        let item = work_item("PIN-5", "Loader", serde_json::json!({}));
+        (200, format!(r#"{{"item": {item}, "now_ready": []}}"#))
+    });
+    let (code, out, err) = items_run(&server, &["items", "claim", "PIN-5"]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(out, "Claimed PIN-5 Loader.\n");
+    let (code, _, err) = items_run(&server, &["items", "claim", "PIN-5", "--take"]);
+    assert_eq!(code, 0, "{err}");
+    let (code, out, err) = items_run(
+        &server,
+        &[
+            "items",
+            "cancel",
+            "PIN-5",
+            "--comment",
+            "A duplicate of PIN-4",
+        ],
+    );
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(out, "Cancelled PIN-5 Loader.\n");
+    let sent = sent.lock().unwrap();
+    let bodies: Vec<_> = sent
+        .iter()
+        .map(|(m, p, b)| (m.as_str(), p.as_str(), b))
+        .collect();
+    let signed = |mut body: serde_json::Value| {
+        body["by"] = "claude-code".into();
+        body["session"] = "c-1".into();
+        body
+    };
+    assert_eq!(
+        bodies,
+        [
+            (
+                "PATCH",
+                "/api/v1/items/PIN-5",
+                &signed(serde_json::json!({"claim": "claim"}))
+            ),
+            (
+                "PATCH",
+                "/api/v1/items/PIN-5",
+                &signed(serde_json::json!({"claim": "take"}))
+            ),
+            (
+                "PATCH",
+                "/api/v1/items/PIN-5",
+                &signed(
+                    serde_json::json!({"status": "cancelled", "comment": "A duplicate of PIN-4"})
+                )
+            ),
+        ]
+    );
+}
+
+#[test]
 fn items_comment_sends_the_text_given_or_read_from_a_file() {
     let (server, sent) = items_server(|_, _| (201, r#"{"id": "c_1", "body": "x"}"#.into()));
     let (code, out, err) = items_run(&server, &["items", "comment", "PIN-5", "Prefer a watcher."]);

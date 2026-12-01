@@ -242,7 +242,7 @@ pinrail items done PIN-42 --comment "Fixed in core/src/cache.rs, commit 3f2a1c."
   first. `pinrail items add --help` shows the file's format.
 - **Take the next item** with `pinrail items next --claim` when the
   person asks you to work through the items. Claim a given item with
-  `pinrail items edit <key> --claim`. While you hold one item, the
+  `pinrail items claim <key>`. While you hold one item, the
   reviews and questions you send belong to it. While you hold several,
   name the ones each is about with `--item`, such as `--item PIN-35
   --item PIN-36`, or pass `--no-item` when it is about none of them, such
@@ -269,6 +269,8 @@ pinrail items done PIN-42 --comment "Fixed in core/src/cache.rs, commit 3f2a1c."
   a review or question of the item waits, or while a sub-item is open,
   and says what is still open. If you stop before the end, give the item
   back with `pinrail items edit <key> --release`.
+- **Cancel an item** that is no longer needed, such as a duplicate, with
+  `pinrail items cancel <key> --comment "…"`. The comment says why.
 - **Leave the order to the person.** Do not reorder or reprioritise work
   you were not asked to. When one item must wait for another, add the
   dependency with `--depends-on`.

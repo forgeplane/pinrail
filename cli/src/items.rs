@@ -41,7 +41,7 @@ enum ItemsCommand {
     ///       {"ref": "load", "parent": "themes", "title": "Load themes",
     ///        "depends_on": ["format", "PIN-38"]}
     ///     ]}
-    #[command(verbatim_doc_comment)]
+    #[command(verbatim_doc_comment, alias = "create")]
     Add(AddArgs),
     /// List the work items that are open, in progress or on hold
     List(ListArgs),
@@ -81,6 +81,10 @@ enum ItemsCommand {
     /// Change a work item: its title, description, status, claim, parent,
     /// dependencies, link, repository or files
     Edit(EditArgs),
+    /// Claim a work item for this session, as edit --claim does
+    Claim(ClaimArgs),
+    /// Cancel a work item, with a comment that says why
+    Cancel(CancelArgs),
     /// Comment on a work item
     Comment(CommentArgs),
     /// Mark a work item done, with a comment that says what was done
@@ -273,6 +277,28 @@ struct EditArgs {
 }
 
 #[derive(Args, Debug)]
+struct ClaimArgs {
+    /// The item: its key, such as PIN-42, or its number in the checkout
+    item: String,
+    /// Take it from the session that holds it
+    #[arg(long)]
+    take: bool,
+    #[command(flatten)]
+    common: Common,
+}
+
+#[derive(Args, Debug)]
+struct CancelArgs {
+    /// The item: its key, such as PIN-42, or its number in the checkout
+    item: String,
+    /// Why it is cancelled, such as a duplicate of another item
+    #[arg(long)]
+    comment: String,
+    #[command(flatten)]
+    common: Common,
+}
+
+#[derive(Args, Debug)]
 struct CommentArgs {
     /// The item: its key, such as PIN-42, or its number in the checkout
     item: String,
@@ -377,6 +403,8 @@ pub fn run(client: &Client, args: ItemsArgs, output: Output) -> Result<u8> {
             Ok(0)
         }
         ItemsCommand::Edit(args) => edit(client, args, output),
+        ItemsCommand::Claim(args) => claim(client, args, output),
+        ItemsCommand::Cancel(args) => cancel(client, args, output),
         ItemsCommand::Comment(args) => comment(client, args, output),
         ItemsCommand::Done(args) => done(client, args, output),
     }
@@ -971,6 +999,22 @@ fn breakdown_md(added: &Value, repo: &str) -> String {
         out.push('\n');
     }
     out
+}
+
+fn claim(client: &Client, args: ClaimArgs, output: Output) -> Result<u8> {
+    let cx = Scope::of(&args.common);
+    let body = json!({ "claim": if args.take { "take" } else { "claim" } });
+    let edited = client.patch(&cx.path(&args.item, ""), &cx.sign(body))?;
+    output.data(&edited, |v| edited_md("Claimed", v));
+    Ok(0)
+}
+
+fn cancel(client: &Client, args: CancelArgs, output: Output) -> Result<u8> {
+    let cx = Scope::of(&args.common);
+    let body = json!({ "status": "cancelled", "comment": args.comment });
+    let edited = client.patch(&cx.path(&args.item, ""), &cx.sign(body))?;
+    output.data(&edited, |v| edited_md("Cancelled", v));
+    Ok(0)
 }
 
 fn edited_md(verb: &str, edited: &Value) -> String {

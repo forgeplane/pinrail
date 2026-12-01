@@ -697,6 +697,7 @@ enum PluginsCommand {
     /// the files the plugin accepts. With --json, it also includes the
     /// decision schema. `pinrail plugins` lists the plugins and says when to
     /// use each one.
+    #[command(alias = "show")]
     Describe {
         /// The plugin's name
         name: String,

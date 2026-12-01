@@ -213,6 +213,10 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Dim the inbox's rows while the next page loads.
 - `pinrail items list --tree` without `--parent` shows every open work
   item with its sub-items.
+- `pinrail items claim` claims a work item, and `pinrail items cancel`
+  cancels one with a comment that says why. `pinrail items create` adds an
+  item, as `items add` does, and `pinrail plugins show` describes a plugin,
+  as `plugins describe` does.
 
 ### Changed
 
