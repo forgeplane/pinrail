@@ -3109,3 +3109,30 @@ async fn a_session_thread_is_read_in_parts() {
     let (code, refused) = call(&app, "GET", &format!("{thread}?parts=turns,files"), None).await;
     assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
 }
+
+#[tokio::test]
+async fn the_item_counts_match_the_default_list() {
+    let app = app();
+    for title in ["One", "Two", "Three", "Four", "Five"] {
+        add(&app, title).await;
+    }
+    edit(&app, "PIN-1", "s-1", json!({"claim": "claim"})).await;
+    edit(&app, "PIN-2", "s-1", json!({"claim": "claim"})).await;
+    let (code, held) = hold(&app, "PIN-3", "on_hold").await;
+    assert_eq!(code, StatusCode::OK, "{held}");
+    done(&app, "PIN-4", "s-1", "Shipped").await;
+
+    let (code, counts) = call(&app, "GET", "/api/v1/items/counts", None).await;
+    assert_eq!(code, StatusCode::OK, "{counts}");
+    let (_, listed) = call(&app, "GET", "/api/v1/items", None).await;
+    let items = listed["items"].as_array().unwrap();
+    let in_progress = items
+        .iter()
+        .filter(|i| i["status"] == "in_progress")
+        .count();
+    assert_eq!(
+        counts,
+        json!({"open": items.len(), "in_progress": in_progress})
+    );
+    assert_eq!(counts, json!({"open": 4, "in_progress": 2}));
+}

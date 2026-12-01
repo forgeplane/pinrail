@@ -206,6 +206,12 @@ impl Items {
         Ok(self.db.items(filters)?)
     }
 
+    /// How many items are open, in progress or on hold, and how many of
+    /// them are in progress.
+    pub fn counts(&self) -> Result<(i64, i64), Error> {
+        Ok(self.db.item_counts()?)
+    }
+
     /// The items a search finds, best first.
     pub fn search(&self, search: &crate::db::ItemSearch) -> Result<Vec<crate::db::Found>, Error> {
         Ok(self.db.search_items(search)?)

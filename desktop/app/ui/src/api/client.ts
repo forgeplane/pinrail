@@ -207,6 +207,8 @@ export const api = {
       "GET",
       `/api/v1/sessions${query(params)}`,
     ),
+  /** how many work items are open, in progress or on hold, and how many of them are in progress */
+  itemCounts: () => request<{ open: number; in_progress: number }>("GET", "/api/v1/items/counts"),
   /** the work items the filters keep, without their descriptions: by
    *  default those open or in progress */
   items: (

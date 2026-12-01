@@ -159,16 +159,9 @@ export function LiveProvider({ children }: { children: ReactNode }) {
 
   // how many work items are open, and how many of them in progress,
   // beside their entry in the sidebar
-  const itemCounts = useLoad(
-    () =>
-      api.items().then((d) => ({
-        open: d.items.length,
-        inProgress: d.items.filter((i) => i.status === "in_progress").length,
-      })),
-    [itemsVersion, connected],
-  ).data;
+  const itemCounts = useLoad(() => api.itemCounts(), [itemsVersion, connected]).data;
   const openItems = itemCounts?.open ?? 0;
-  const itemsInProgress = itemCounts?.inProgress ?? 0;
+  const itemsInProgress = itemCounts?.in_progress ?? 0;
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- loads from the core

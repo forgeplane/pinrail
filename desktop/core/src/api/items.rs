@@ -30,6 +30,7 @@ pub fn routes() -> Router<ApiState> {
         .route("/api/v1/items", get(list).post(add))
         .route("/api/v1/items/next", post(next))
         .route("/api/v1/items/search", get(search))
+        .route("/api/v1/items/counts", get(counts))
         .route("/api/v1/items/{item}", get(show).patch(edit).delete(delete))
         .route("/api/v1/items/{item}/done", post(done))
         .route("/api/v1/items/{item}/comments", post(comment))
@@ -162,6 +163,14 @@ async fn list(
 }
 
 /// The states `status` names, comma-separated.
+/// How many items the list shows by default, open, in progress or on
+/// hold, as `open`, and how many of them are in progress, as
+/// `in_progress`.
+async fn counts(State(state): State<Arc<Pinrail>>) -> Result<Json<Value>, ApiError> {
+    let (open, in_progress) = state.items().counts()?;
+    Ok(Json(json!({ "open": open, "in_progress": in_progress })))
+}
+
 fn states(statuses: Option<&String>) -> Result<Vec<ItemState>, Error> {
     statuses
         .map(|s| s.split(',').map(str::trim).filter(|s| !s.is_empty()))

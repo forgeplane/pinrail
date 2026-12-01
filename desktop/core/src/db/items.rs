@@ -880,6 +880,20 @@ impl Db {
     }
 
     /// The items the filters keep, by repository and number.
+    /// How many items the item list shows by default, open, in progress
+    /// or on hold, and how many of them are in progress.
+    pub fn item_counts(&self) -> rusqlite::Result<(i64, i64)> {
+        let listed = states_sql(&[State::Open, State::InProgress, State::OnHold]);
+        self.read().query_row(
+            &format!(
+                "SELECT COUNT(*), COALESCE(SUM(i.status = 'in_progress'), 0)
+                 FROM work_items i WHERE {listed}"
+            ),
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+    }
+
     pub fn items(&self, filters: &ItemFilters) -> rusqlite::Result<Vec<WorkItem>> {
         let mut args: Vec<String> = Vec::new();
         let mut wheres: Vec<String> = Vec::new();
