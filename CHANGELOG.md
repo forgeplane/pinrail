@@ -463,6 +463,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   Esc sometimes left the review panel or a menu open.
 - A code review's decision that an agent reads shows a proposal without a
   file, such as a reply to a thread, without the location `None:None`.
+- `pinrail plugins skill` says when a plugin has no skill, and points to
+  `pinrail plugins describe`. It used to say that the skill was not found.
 
 ## [0.6.0]
 

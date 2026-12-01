@@ -187,7 +187,13 @@ impl PluginService {
         }
         let plugin = self.registry.fetch(name)?;
         let Some(skill) = &plugin.skill else {
-            return Err(Error::NotFound(format!("a skill of plugin {name}")));
+            return Err(Error::invalid(
+                "/plugin",
+                format!(
+                    "the {name} plugin has no skill: `pinrail plugins describe {name}` prints what \
+                     it takes"
+                ),
+            ));
         };
         if !plugin.install.as_ref().is_some_and(|i| i.skill_allowed) {
             return Err(Error::invalid(

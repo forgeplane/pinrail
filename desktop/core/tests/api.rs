@@ -2822,6 +2822,20 @@ async fn view_url(app: &App, review: &Value) -> String {
 }
 
 #[tokio::test]
+async fn asking_for_the_skill_of_a_plugin_without_one_says_it_has_none() {
+    let app = app();
+    let scratch = tempfile::tempdir().unwrap();
+    let hello = plugin_copy(scratch.path(), "hello", "1.0.0");
+    install(&app, &hello, json!({})).await;
+    let (status, refused) = call(&app, "GET", "/api/v1/plugins/hello/skill", None).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+    assert_eq!(
+        refused["violations"][0]["message"],
+        "the hello plugin has no skill: `pinrail plugins describe hello` prints what it takes"
+    );
+}
+
+#[tokio::test]
 async fn a_plugins_skill_reaches_the_agents_once_allowed_and_from_its_source_only() {
     let app = app();
     let scratch = tempfile::tempdir().unwrap();
