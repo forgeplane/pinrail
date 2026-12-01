@@ -104,8 +104,6 @@ test("starting Claude Code opens its session in the terminal view at the size it
   await page.getByRole("option", { name: /\/work\/api/ }).click();
 
   await message(page).fill("Fix the login redirect");
-  await page.getByRole("button", { name: "Arguments" }).click();
-  await page.getByLabel("Extra arguments").fill('--model opus --name "login fix"');
   await page.keyboard.press("ControlOrMeta+Enter");
 
   await expect(page).toHaveURL(new RegExp(`/sessions/claude-code/${session}`));
@@ -115,7 +113,6 @@ test("starting Claude Code opens its session in the terminal view at the size it
     agent: "claude-code",
     folder: "/work/api",
     task: "Fix the login redirect",
-    args: ["--model", "opus", "--name", "login fix"],
   });
   // the size the run starts at is the one its terminal fits
   await expect.poll(() => attached.length).toBeGreaterThan(0);
@@ -173,9 +170,8 @@ test("the page shows a tip, the next one on request", async ({ page }) => {
   await expect(tip).not.toHaveText(first!);
 });
 
-test("a typed folder is used as it is, and a flag that turns permission checks off is refused", async ({ page }) => {
-  // a folder there is on each system, as the core refuses the flag as it
-  // starts a run
+test("a typed folder is used as it is", async ({ page }) => {
+  // a folder there is on each system
   const typed = process.platform === "win32" ? "C:\\Windows" : "/tmp";
   await page.route(/\/api\/v1\/agents\/startable/, (route) => route.fulfill({ json: { agents: AGENTS } }));
   await page.goto("/#/sessions/new");
@@ -183,15 +179,6 @@ test("a typed folder is used as it is, and a flag that turns permission checks o
   await page.getByRole("combobox", { name: "Folder" }).fill(typed);
   await page.keyboard.press("Enter");
   await expect(folderPicker(page)).toHaveAccessibleName(`Folder: ${typed}`);
-  await page.getByRole("button", { name: "Arguments" }).click();
-  await page.getByLabel("Extra arguments").fill("--dangerously-skip-permissions");
-  await page.getByRole("button", { name: "Start" }).click();
-  await expect(page.getByRole("alert")).toHaveText(
-    "Pinrail does not start agents with permission checks turned off (--dangerously-skip-permissions).",
-  );
-  // the error takes the tip's place
-  await expect(page.getByTestId("new-session-tip")).toHaveCount(0);
-  await expect(page).toHaveURL(/#\/sessions\/new$/);
 });
 
 /** A run of `session` that exited with code 1 a second after it started. */
@@ -259,7 +246,6 @@ test("a session whose agent exited as it started shows why, and starts it again"
   await expect(folderPicker(page)).toHaveAccessibleName("Folder: /work/api");
   await expect(message(page)).toHaveValue("Fix the login redirect");
   await expect(agentPicker(page)).toHaveAccessibleName("Agent: Claude Code");
-  await expect(page.getByLabel("Extra arguments")).toHaveValue("--model opus");
 });
 
 /** A run of `session` that ended after a while, as `over` says. */

@@ -64,7 +64,6 @@ export function FailedStart({ run }: { run: Run }) {
       folder: run.folder,
       agent: run.agent,
       task: launch?.task ?? undefined,
-      args: launch?.args,
     };
     window.dispatchEvent(new CustomEvent("pinrail:start-agent", { detail: initial }));
   };

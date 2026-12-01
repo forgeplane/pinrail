@@ -9211,38 +9211,11 @@ a.item-ref {
   color: var(--text);
   font: var(--text-base) / 1.5 var(--font);
 }
-.new-session-args {
-  margin: 0 12px;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg);
-  color: var(--text);
-  font: var(--text-sm) var(--mono);
-}
 .new-session-box-foot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   padding: 8px 10px 10px 12px;
-}
-.new-session-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: none;
-  color: var(--dim);
-  font: var(--text-sm) var(--font);
-  cursor: pointer;
-}
-.new-session-chip:hover,
-.new-session-chip.is-on {
-  color: var(--text);
-  border-color: var(--border-strong);
 }
 /* one quiet tip under the box, its category first, with buttons for the
    others */

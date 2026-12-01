@@ -4,20 +4,11 @@
 // An agent that names its session only once it starts, such as Codex, is
 // waited for until it does.
 
-import {
-  ArrowUp,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  FolderOpen,
-  Lightbulb,
-  SlidersHorizontal,
-} from "lucide-react";
+import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, FolderOpen, Lightbulb } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { ApiError, inTauri } from "../api/client";
 import { defaultAgent, runtime, type RecentFolder, type StartableAgent } from "../api/runtime";
-import { splitArgs } from "../lib/args";
 import { useSettings } from "../state/settings";
 import { composing, hasMod, modalOpen } from "../lib/keys";
 import { TIPS, tipParts } from "../lib/tips";
@@ -33,7 +24,7 @@ import { sessionPath } from "./Thread";
 export const NEW_SESSION_PATH = "/sessions/new";
 
 /** What the page opens with, such as a run to start again after an edit. */
-export type NewSessionInitial = { folder?: string; agent?: string; task?: string; args?: string[] };
+export type NewSessionInitial = { folder?: string; agent?: string; task?: string };
 
 // the last answers, shown at once the next time the page opens
 let knownAgents: StartableAgent[] = [];
@@ -54,9 +45,6 @@ export function refusal(error: unknown, agent: StartableAgent | undefined): stri
       return error.violations[0]?.message ?? error.message;
   }
 }
-
-/** The arguments as they are written in the field. */
-const writeArgs = (args: string[]) => args.map((a) => (/[\s"'\\]/.test(a) || !a ? JSON.stringify(a) : a)).join(" ");
 
 /** Fits a message box to its text, up to its maximum height, past which
  *  it scrolls. */
@@ -81,8 +69,6 @@ export function NewSession() {
   const [folder, setFolder] = useState(() => initial.folder ?? knownFolders.find((f) => f.exists)?.folder ?? "");
   const [agent, setAgent] = useState<string | null>(() => initial.agent ?? defaultAgent(knownAgents)?.id ?? null);
   const [task, setTask] = useState(initial.task ?? "");
-  const [args, setArgs] = useState(initial.args ? writeArgs(initial.args) : "");
-  const [showArgs, setShowArgs] = useState(!!initial.args?.length);
   // the arguments the person gave each agent for every start
   const { settings } = useSettings();
   const [error, setError] = useState<string | null>(null);
@@ -177,7 +163,6 @@ export function NewSession() {
         agent: chosen.id,
         folder: folder.trim(),
         task: task.trim() || undefined,
-        args: splitArgs(args),
         local_id: localId.current,
       });
       // the next press of Start is a new start
@@ -279,27 +264,7 @@ export function NewSession() {
             }}
           />
           {picker}
-          {showArgs ? (
-            <input
-              className="new-session-args"
-              aria-label="Extra arguments"
-              spellCheck={false}
-              autoComplete="off"
-              placeholder="Extra arguments, such as --model opus"
-              value={args}
-              onChange={(e) => setArgs(e.target.value)}
-            />
-          ) : null}
           <div className="new-session-box-foot">
-            <button
-              type="button"
-              className={`new-session-chip ${showArgs ? "is-on" : ""}`}
-              aria-pressed={showArgs}
-              onClick={() => setShowArgs((on) => !on)}
-            >
-              <SlidersHorizontal size={13} aria-hidden="true" />
-              Arguments
-            </button>
             <button
               type="button"
               className="new-session-start"
