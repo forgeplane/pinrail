@@ -30,6 +30,7 @@ import {
   arrange,
   filtersSet,
   steadyOrder,
+  waitingOf,
 } from "../lib/sidebarSessions";
 import { NO_PROJECT } from "../lib/url";
 import { usePending, useProjects } from "../state/live";
@@ -294,8 +295,11 @@ export const SidebarSessions = memo(function SidebarSessions({ shown }: { shown:
 
   // each list keeps its sessions, and announces a rare discovery
   const seen = useSessionsSeen();
+  // a session's waiting count and attention change when one of its reviews
+  // starts or stops waiting, not when one is viewed or changed
+  const waitingKey = useMemo(() => waitingOf(pending), [pending]);
   const sessions =
-    useSessionList(FETCHED, choices.archived, pending, (read) => {
+    useSessionList(FETCHED, choices.archived, waitingKey, (read) => {
       // the clock moves on with each list, which ages its sessions
       setNow(Date.now());
       seen(read);

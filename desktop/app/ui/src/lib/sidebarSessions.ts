@@ -329,3 +329,11 @@ export function arrange(sessions: Session[], pending: Review[], choices: Choices
   if (fixed) all.sort((a, b) => fixed.findIndex((g) => g.key === a.key) - fixed.findIndex((g) => g.key === b.key));
   return all;
 }
+
+/** Which reviews wait in which sessions, as one string. */
+export const waitingOf = (pending: Review[]) =>
+  pending
+    .filter((r) => r.requested_by && r.session)
+    .map((r) => `${r.requested_by}/${r.session}/${r.id}`)
+    .sort()
+    .join("\n");
