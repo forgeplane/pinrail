@@ -19,7 +19,7 @@ import { Fragment, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router";
 import { command } from "../lib/commands";
 import { MOD } from "../lib/keys";
-import { useLive } from "../state/live";
+import { useConnected, useCounts, usePending } from "../state/live";
 import { NEW_SESSION_PATH } from "./NewSession";
 import type { SettingsSection } from "./settings/SettingsDialog";
 import { SidebarSessions } from "./SidebarSessions";
@@ -83,8 +83,6 @@ export function Sidebar({
   width,
   toggle,
   shown,
-  openItems,
-  itemsInProgress,
   onSearch,
   onSettings,
   onFeedback,
@@ -94,9 +92,6 @@ export function Sidebar({
   toggle: ReactNode;
   /** the review shown, which the sidebar marks */
   shown: string | null;
-  /** how many work items are open or in progress */
-  openItems: number;
-  itemsInProgress: number;
   onSearch: () => void;
   onSettings: (section: SettingsSection) => void;
   onFeedback: () => void;
@@ -104,7 +99,9 @@ export function Sidebar({
   // drawn again on each change of the address, so that each page's link
   // carries the query that page was last left with
   const { pathname } = useLocation();
-  const live = useLive();
+  const { pendingCount } = usePending();
+  const { openItems, itemsInProgress, unreadUpdates } = useCounts();
+  const connected = useConnected();
   return (
     <aside className="app-sidebar" aria-label="Workspace">
       <div
@@ -134,7 +131,7 @@ export function Sidebar({
                     <Icon size={15} strokeWidth={1.75} />
                     {label}
                   </span>
-                  {key === "inbox" ? <InboxCounts waiting={live.pendingCount} unread={live.unreadUpdates} /> : null}
+                  {key === "inbox" ? <InboxCounts waiting={pendingCount} unread={unreadUpdates} /> : null}
                   {key === "items" && openItems ? (
                     <Tooltip
                       label={`${openItems} open or in progress${itemsInProgress ? `, ${itemsInProgress} of them in progress` : ""}`}
@@ -188,8 +185,8 @@ export function Sidebar({
           Send feedback
         </button>
         <div className="sidebar-bottom">
-          <span className={`connection-dot ${live.connected ? "is-on" : ""}`} />
-          <span>{live.connected ? "Connected" : "Reconnecting…"}</span>
+          <span className={`connection-dot ${connected ? "is-on" : ""}`} />
+          <span>{connected ? "Connected" : "Reconnecting…"}</span>
           <Tooltip label="Settings" keys={[MOD, ","]} side="top">
             <button
               type="button"

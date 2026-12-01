@@ -10,6 +10,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type Context,
   type ReactNode,
   useEffectEvent,
 } from "react";
@@ -18,6 +19,7 @@ import type { Notice, NoticeItem, Plugin, ProjectRef, ProjectsListing, Review } 
 import { setItemPrefixes } from "../lib/markdown";
 import { ENDINGS, applyNotice } from "./pending";
 import { useLoad } from "../lib/useLoad";
+import { useLatest } from "../lib/useLatest";
 
 /** The most pending reviews the app loads; the server has the rest. */
 const PENDING_LOADED = 500;
@@ -56,8 +58,22 @@ type Live = {
 };
 
 type Plugins = Pick<Live, "plugins" | "pluginIcon">;
+/** The pending reviews, and what is drawn from them. */
+type Pending = Pick<Live, "pending" | "pendingCount" | "pendingUnloaded" | "projects" | "unassigned">;
+/** The counts the sidebar shows. */
+type Counts = Pick<Live, "openItems" | "itemsInProgress" | "unreadUpdates">;
+/** The person's projects. */
+type Projects = Pick<Live, "projectsVersion" | "namedProjects" | "projectsListing">;
 
-const LiveContext = createContext<Live | null>(null);
+// each part alone, so that a component redraws only for the part it reads:
+// a count that changes does not redraw what shows the pending reviews
+const PendingContext = createContext<Pending | null>(null);
+const CountsContext = createContext<Counts | null>(null);
+const ProjectsContext = createContext<Projects | null>(null);
+const HistoryContext = createContext(0);
+// the pending reviews as they are now, for a key or a command that acts on
+// them without drawing them
+const PendingNowContext = createContext<{ readonly current: Review[] } | null>(null);
 // the plugins alone, which change far less often than the rest: a badge
 // that only shows an icon does not redraw on every event
 const PluginsContext = createContext<Plugins | null>(null);
@@ -238,57 +254,80 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   }, [pending.length, unloaded]);
 
   const pluginIcon = useCallback((name: string) => plugins.get(name)?.icon ?? null, [plugins]);
-  const value = useMemo<Live>(
-    () => ({
-      connected,
-      pending,
-      pendingCount: pending.length + unloaded,
-      pendingUnloaded: unloaded,
-      projects,
-      unassigned,
-      historyVersion,
-      projectsVersion,
-      namedProjects,
-      projectsListing,
-      openItems,
-      itemsInProgress,
-      unreadUpdates,
-      plugins,
-      pluginIcon,
-    }),
-    [
-      connected,
-      pending,
-      unloaded,
-      projects,
-      unassigned,
-      historyVersion,
-      projectsVersion,
-      namedProjects,
-      projectsListing,
-      openItems,
-      itemsInProgress,
-      unreadUpdates,
-      plugins,
-      pluginIcon,
-    ],
+  const pendingValue = useMemo<Pending>(
+    () => ({ pending, pendingCount: pending.length + unloaded, pendingUnloaded: unloaded, projects, unassigned }),
+    [pending, unloaded, projects, unassigned],
+  );
+  const countsValue = useMemo<Counts>(
+    () => ({ openItems, itemsInProgress, unreadUpdates }),
+    [openItems, itemsInProgress, unreadUpdates],
+  );
+  const projectsValue = useMemo<Projects>(
+    () => ({ projectsVersion, namedProjects, projectsListing }),
+    [projectsVersion, namedProjects, projectsListing],
   );
   const pluginsValue = useMemo<Plugins>(() => ({ plugins, pluginIcon }), [plugins, pluginIcon]);
+  const pendingNow = useLatest(pending);
   return (
     <NoticesContext.Provider value={listen}>
       <ConnectedContext.Provider value={connected}>
-        <LiveContext.Provider value={value}>
-          <PluginsContext.Provider value={pluginsValue}>{children}</PluginsContext.Provider>
-        </LiveContext.Provider>
+        <PendingNowContext.Provider value={pendingNow}>
+          <PendingContext.Provider value={pendingValue}>
+            <CountsContext.Provider value={countsValue}>
+              <ProjectsContext.Provider value={projectsValue}>
+                <HistoryContext.Provider value={historyVersion}>
+                  <PluginsContext.Provider value={pluginsValue}>{children}</PluginsContext.Provider>
+                </HistoryContext.Provider>
+              </ProjectsContext.Provider>
+            </CountsContext.Provider>
+          </PendingContext.Provider>
+        </PendingNowContext.Provider>
       </ConnectedContext.Provider>
     </NoticesContext.Provider>
   );
 }
 
+function usePart<T>(context: Context<T | null>, name: string): T {
+  const value = useContext(context);
+  if (!value) throw new Error(`${name} outside LiveProvider`);
+  return value;
+}
+
+/** Everything the server keeps current: a screen that reads it redraws
+ *  for any change, so a component that is always shown reads only the
+ *  part it needs. */
 export function useLive(): Live {
-  const live = useContext(LiveContext);
-  if (!live) throw new Error("useLive outside LiveProvider");
-  return live;
+  return {
+    connected: useConnected(),
+    historyVersion: useContext(HistoryContext),
+    ...usePending(),
+    ...useCounts(),
+    ...useProjects(),
+    ...usePlugins(),
+  };
+}
+
+/** The pending reviews, and what is drawn from them. */
+export function usePending(): Pending {
+  return usePart(PendingContext, "usePending");
+}
+
+/** How many work items are open and in progress, and how many
+ *  notifications are unread. */
+export function useCounts(): Counts {
+  return usePart(CountsContext, "useCounts");
+}
+
+/** The person's projects. */
+export function useProjects(): Projects {
+  return usePart(ProjectsContext, "useProjects");
+}
+
+/** The pending reviews as they are now, in `current`, for a key or a
+ *  command that reads them when it runs, without redrawing when they
+ *  change. */
+export function usePendingNow(): { readonly current: Review[] } {
+  return usePart(PendingNowContext, "usePendingNow");
 }
 
 /** The installed plugins alone, for what needs nothing else from the server. */

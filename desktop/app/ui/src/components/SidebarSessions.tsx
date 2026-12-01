@@ -32,7 +32,7 @@ import {
   steadyOrder,
 } from "../lib/sidebarSessions";
 import { NO_PROJECT } from "../lib/url";
-import { useLive } from "../state/live";
+import { usePending, useProjects } from "../state/live";
 import { useSettings } from "../state/settings";
 import { AgentIcon } from "./AgentIcon";
 import { ReviewIcon } from "./ReviewIcon";
@@ -279,8 +279,11 @@ function sameRow(a: RowProps, b: RowProps): boolean {
 /** No sessions, the same array each time, while none have loaded. */
 const NO_SESSIONS: Session[] = [];
 
-export function SidebarSessions({ shown }: { shown: string | null }) {
-  const live = useLive();
+/** The sessions in the sidebar, drawn again only when what they show
+ *  changes, not when a count beside another link does. */
+export const SidebarSessions = memo(function SidebarSessions({ shown }: { shown: string | null }) {
+  const { pending } = usePending();
+  const { namedProjects } = useProjects();
   const { settings, update } = useSettings();
   const choices = settings.sidebar.sessions;
   const [now, setNow] = useState(() => Date.now());
@@ -292,7 +295,7 @@ export function SidebarSessions({ shown }: { shown: string | null }) {
   // each list keeps its sessions, and announces a rare discovery
   const seen = useSessionsSeen();
   const sessions =
-    useSessionList(FETCHED, choices.archived, live.pending, (read) => {
+    useSessionList(FETCHED, choices.archived, pending, (read) => {
       // the clock moves on with each list, which ages its sessions
       setNow(Date.now());
       seen(read);
@@ -304,7 +307,7 @@ export function SidebarSessions({ shown }: { shown: string | null }) {
   }, []);
 
   const [hovering, setHovering] = useState(false);
-  const arranged = useMemo(() => arrange(sessions, live.pending, choices, now), [sessions, live.pending, choices, now]);
+  const arranged = useMemo(() => arrange(sessions, pending, choices, now), [sessions, pending, choices, now]);
   const groups = useSteadyGroups(arranged, hovering && choices.ordering === "status");
   const agents = useMemo(() => [...new Set(sessions.map((s) => s.agent))].sort(), [sessions]);
   // the projects first, with their avatars, then the repositories, then
@@ -313,7 +316,7 @@ export function SidebarSessions({ shown }: { shown: string | null }) {
     const projects = new Map<string, ScopeChoice>();
     for (const s of sessions) {
       if (!s.project) continue;
-      const project = live.namedProjects.find((p) => p.id === s.project!.id) ?? s.project;
+      const project = namedProjects.find((p) => p.id === s.project!.id) ?? s.project;
       projects.set(`project:${s.project.id}`, {
         value: `project:${s.project.id}`,
         label: s.project.name,
@@ -332,7 +335,7 @@ export function SidebarSessions({ shown }: { shown: string | null }) {
         icon: <FolderGit2 size={14} />,
       })),
     ];
-  }, [sessions, live.namedProjects]);
+  }, [sessions, namedProjects]);
 
   const change = (patch: Partial<Choices & { collapsed: string[] }>) => update({ sidebar: { sessions: patch } });
   const keyOf = (group: Group) => `${choices.grouping}:${group.key}`;
@@ -477,4 +480,4 @@ export function SidebarSessions({ shown }: { shown: string | null }) {
       ) : null}
     </section>
   );
-}
+});

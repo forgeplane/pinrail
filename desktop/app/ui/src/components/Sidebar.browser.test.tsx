@@ -18,16 +18,7 @@ afterEach(() => {
 function Shown() {
   const width = useSidebarWidth();
   return (
-    <Sidebar
-      width={width}
-      toggle={null}
-      shown={null}
-      openItems={0}
-      itemsInProgress={0}
-      onSearch={() => {}}
-      onSettings={() => {}}
-      onFeedback={() => {}}
-    />
+    <Sidebar width={width} toggle={null} shown={null} onSearch={() => {}} onSettings={() => {}} onFeedback={() => {}} />
   );
 }
 
@@ -85,5 +76,27 @@ describe("the sidebar's sessions", () => {
     core.answer("sessions", { sessions: [session({ id: "ses_1", title: "Fix the login" })], total: 1 });
     core.notice({ event_id: 5, kind: "run_started", run: { id: "run_1" } } as unknown as Notice);
     await expect.element(page.getByTestId("sidebar-session").filter({ hasText: "Fix the login" })).toBeVisible();
+  });
+});
+
+describe("the work items' counts", () => {
+  test("show how many are open and in progress, and are read again when an item changes", async () => {
+    const counts = { open: 4, in_progress: 1 };
+    core.answer("itemCounts", () => ({ ...counts }));
+    await render(<Shown />, { route: "/sessions" });
+    await expect.element(page.getByTestId("items-count")).toHaveTextContent("4");
+    await expect.element(page.getByTestId("items-in-progress")).toHaveTextContent("1");
+
+    counts.open = 5;
+    counts.in_progress = 2;
+    core.notice({
+      event_id: 7,
+      kind: "item_changed",
+      item: { id: "w_1", key: "PIN-1", agent: null, session: null },
+    } as unknown as Notice);
+    await expect.element(page.getByTestId("items-count")).toHaveTextContent("5");
+    await expect.element(page.getByTestId("items-in-progress")).toHaveTextContent("2");
+    // the counts come from the core, not from the list of every item
+    expect(core.calls("items")).toHaveLength(0);
   });
 });

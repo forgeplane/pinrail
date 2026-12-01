@@ -26,7 +26,7 @@ import {
 } from "lucide-react";
 import { pageLink } from "../lib/pageMemory";
 import { useScrollMemory } from "../lib/useScrollMemory";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { sendFeedback } from "../api/client";
 import { overlayTitleBar } from "../lib/native";
@@ -44,7 +44,7 @@ import { useWhatsNew } from "./useWhatsNew";
 import { useAppCommands, type CommandRun } from "./useAppCommands";
 import { command, type CommandId } from "../lib/commands";
 import { reviewPath, reviewShown } from "../lib/url";
-import { useLive } from "../state/live";
+import { usePendingNow, useProjects } from "../state/live";
 import { useToast } from "../state/toasts";
 import { useSettings } from "../state/settings";
 import { useTopBarContent } from "../state/topbar";
@@ -79,7 +79,8 @@ const pageTitle = (path: string) =>
               : "Review";
 
 export function Layout({ children }: { children: ReactNode }) {
-  const live = useLive();
+  const pendingNow = usePendingNow();
+  const { namedProjects } = useProjects();
   const location = useLocation();
   // the element the pages scroll in
   const main = useRef<HTMLElement>(null);
@@ -160,11 +161,6 @@ export function Layout({ children }: { children: ReactNode }) {
   // kept in a ref so the key handler below sees the current list.
   // the review shown, on its own page or in the inbox's side panel
   const shown = reviewShown(location.pathname, location.search);
-  const waiting = useMemo(
-    () => [...live.pending].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)),
-    [live.pending],
-  );
-  const waitingRef = useLatest(waiting);
   const shownRef = useLatest(reviewShown(location.pathname, location.search));
   const openInRef = useLatest(prefs.inbox.open_in);
 
@@ -206,7 +202,9 @@ export function Layout({ children }: { children: ReactNode }) {
    *  panel. Nothing happens, and the keys keep their use, when none waits,
    *  in a text field, where they move the caret, or with a dialog open. */
   const walkWaiting = (by: 1 | -1) => {
-    const list = waitingRef.current;
+    const list = [...pendingNow.current].sort(
+      (a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id),
+    );
     if (!list.length || isTyping(document.activeElement) || modalOpen()) return false;
     const at = list.findIndex((r) => r.id === shownRef.current);
     const next = at < 0 ? (by > 0 ? 0 : list.length - 1) : (at + by + list.length) % list.length;
@@ -257,7 +255,8 @@ export function Layout({ children }: { children: ReactNode }) {
       label: "Open the oldest pending review",
       icon: Inbox,
       run: () => {
-        const oldest = live.pending[live.pending.length - 1];
+        const pending = pendingNow.current;
+        const oldest = pending[pending.length - 1];
         navigate(oldest ? reviewPath(oldest.id, prefs.inbox.open_in) : "/");
       },
     },
@@ -273,7 +272,7 @@ export function Layout({ children }: { children: ReactNode }) {
       run: () => navigate("/projects", { state: { newProject: true } }),
     },
     // each project, to see what waits in it
-    ...live.namedProjects.map<PaletteAction>((project) => ({
+    ...namedProjects.map<PaletteAction>((project) => ({
       id: `project-${project.id}`,
       label: `Show ${project.name} in the inbox`,
       icon: LayoutGrid,
@@ -353,8 +352,6 @@ export function Layout({ children }: { children: ReactNode }) {
           width={sidebarWidth}
           toggle={sidebarButton}
           shown={shown}
-          openItems={live.openItems}
-          itemsInProgress={live.itemsInProgress}
           onSearch={() => openPalette("all")}
           onSettings={setSettings}
           onFeedback={() => setFeedback(true)}
