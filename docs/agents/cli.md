@@ -367,7 +367,7 @@ JSON is for a script or a tool that processes the result rather than reads it: t
 | `pinrail attachments list <id>` | The files a review carries. |
 | `pinrail attachments get <id> <name>` | Save a file a review carries. `-o` says where; it never overwrites without `--force`. |
 | `pinrail decide <id>` | Record a decision from a script. The app is the usual way. |
-| `pinrail withdraw <id>` | Take a pending review back. Its waiter exits 3. |
+| `pinrail withdraw <id>` | Take a pending review back. Its waiter exits 3. A review that has already ended is printed as it ended. |
 | `pinrail discard <id>` | Discard a pending review. Its waiter exits 5. |
 | `pinrail export <dir>` | Write every review as JSON files under a directory. |
 | `pinrail serve` | Start the app's server if it is not running, and print its URL. |

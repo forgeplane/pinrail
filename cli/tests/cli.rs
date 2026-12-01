@@ -584,6 +584,42 @@ fn unknown_origin_keys_are_dropped_with_a_warning() {
 }
 
 #[test]
+fn withdrawing_a_review_that_has_ended_prints_how_it_ended() {
+    let server = MockServer::start(Box::new(|method, path, _| {
+        match (method, path) {
+        ("POST", "/api/v1/reviews/r_1/withdraw") => (
+            409,
+            r#"{"error":"not_pending","message":"review r_1 is no longer pending","violations":[]}"#.into(),
+        ),
+        ("GET", "/api/v1/reviews/r_1") => (
+            200,
+            r#"{"id":"r_1","status":"decided","decision":{"data":{"answers":[{"id":"q1","yes":true}]}}}"#.into(),
+        ),
+        ("GET", p) if p.starts_with("/api/v1/reviews/r_1?format=markdown") => {
+            (200, "r_1 · decided · Commit it?\n\n1. Commit it?\nyes\n".into())
+        }
+        other => panic!("unexpected {other:?}"),
+    }
+    }));
+    let (code, stdout, stderr) = run(
+        &server,
+        &[
+            "withdraw",
+            "r_1",
+            "--reason",
+            "Approved in chat",
+            "--markdown",
+        ],
+    );
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        stderr,
+        "pinrail: review r_1 was already decided, so it is not withdrawn\n"
+    );
+    assert_eq!(stdout, "r_1 · decided · Commit it?\n\n1. Commit it?\nyes\n");
+}
+
+#[test]
 fn a_refused_payload_reads_as_markdown_and_points_at_the_plugins_shape() {
     let server = MockServer::start(Box::new(|_, _, _| {
         (422, r#"{"error":"invalid","message":"validation failed","violations":[{"path":"/payload/groups","message":"value is not of type array"}]}"#.into())

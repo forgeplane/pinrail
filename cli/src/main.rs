@@ -393,6 +393,10 @@ enum Command {
     /// session, and shows this with the decision.
     Decide(DecideArgs),
     /// Withdraw a pending review. A command that is waiting on it exits with 3
+    ///
+    /// A review that has already ended, such as one the person decided in
+    /// the meantime, is not withdrawn: the command prints how it ended and
+    /// exits with 0.
     Withdraw {
         /// The review's id
         id: String,
@@ -1288,10 +1292,26 @@ fn run(cli: Cli) -> Result<u8> {
             Ok(0)
         }
         Command::Withdraw { id, reason } => {
-            output.review(
-                &client,
-                &client.withdraw(&id, reason, agent::detect(), agent::session())?,
-            )?;
+            let review = match client.withdraw(&id, reason, agent::detect(), agent::session()) {
+                Ok(review) => review,
+                // decided or ended meanwhile, such as by the person in the
+                // app: there is nothing to withdraw, and the agent needs to
+                // know how it ended
+                Err(err)
+                    if err
+                        .downcast_ref::<ApiError>()
+                        .is_some_and(|a| a.body["error"] == "not_pending") =>
+                {
+                    let review = client.get_review(&id)?;
+                    eprintln!(
+                        "pinrail: review {id} was already {}, so it is not withdrawn",
+                        review["status"].as_str().unwrap_or("ended")
+                    );
+                    review
+                }
+                Err(err) => return Err(err),
+            };
+            output.review(&client, &review)?;
             Ok(0)
         }
         Command::Discard { id, reason, by } => {

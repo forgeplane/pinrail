@@ -472,6 +472,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 - A text refused for its length is no longer repeated in the refusal, which
   gives its length and the limit instead. A question whose context is too
   long suggests adding the rest as a file with `--attach`.
+- `pinrail withdraw` prints how a review ended when the person decided it
+  in the meantime, and exits with 0. It used to be refused because the
+  review was no longer pending.
 
 ## [0.6.0]
 

@@ -189,8 +189,10 @@ If the plugin takes several items in one review, send them together. Otherwise s
 `pinrail wait <id>` on each. Every wait exits with its own code.
 
 `pinrail show <id>` prints where a review stands. `pinrail withdraw <id>
---reason "<why>"` withdraws one you no longer need. `pinrail list` prints
-what is waiting on the person in this project.
+--reason "<why>"` withdraws one you no longer need, such as a question the
+person answered in chat. If the person decided it in the meantime, the
+command prints the decision instead: read it before you go on. `pinrail
+list` prints what is waiting on the person in this project.
 
 ## Work items
 
