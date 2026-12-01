@@ -889,6 +889,66 @@ fn end_on_closed_pipe() {
     }));
 }
 
+/// An unknown argument that agents often pass for another, with a tip for
+/// the right one in place of clap's own, which suggests a similar name or
+/// passing the argument as a value.
+fn guessed_option(err: clap::Error, args: &[String]) -> clap::Error {
+    use clap::error::{ContextKind, ContextValue, ErrorKind};
+    if err.kind() != ErrorKind::UnknownArgument {
+        return err;
+    }
+    let Some(ContextValue::String(invalid)) = err.get(ContextKind::InvalidArg) else {
+        return err;
+    };
+    let words: Vec<&str> = args
+        .iter()
+        .map(String::as_str)
+        .filter(|a| !a.starts_with('-'))
+        .take(2)
+        .collect();
+    // clap names a short-looking argument by its start, such as `- `
+    let at = args.iter().position(|a| a.starts_with(invalid.as_str()));
+    let after = |i: usize| at.and_then(|at| args.get(at + i)).map(String::as_str);
+    let before = at
+        .and_then(|at| at.checked_sub(1))
+        .and_then(|i| args.get(i))
+        .map(String::as_str);
+    let tip = match (words.as_slice(), invalid.as_str()) {
+        (["items", ..], "--note") => "say what was done with --comment".to_string(),
+        (["ask", ..], "--context-file") => format!(
+            "read the context from a file with --context @{}",
+            after(1).unwrap_or("FILE")
+        ),
+        (["items", "add"], "--title") => format!(
+            "the title is the first argument, as in pinrail items add \"{}\"",
+            after(1).unwrap_or("Title")
+        ),
+        (["status", ..], "--item" | "--no-item") => format!(
+            "status takes no item: claim the item with pinrail items claim {}",
+            after(1).filter(|_| invalid == "--item").unwrap_or("KEY")
+        ),
+        (["ask", ..], _) if before == Some("--context") => format!(
+            "pass a context that starts with - as --context=\"{}\", or from a file with \
+             --context @FILE",
+            after(0).unwrap_or_default()
+        ),
+        _ => return err,
+    };
+    let mut fresh = clap::Error::new(ErrorKind::UnknownArgument).with_cmd(&command());
+    fresh.insert(
+        ContextKind::InvalidArg,
+        ContextValue::String(invalid.clone()),
+    );
+    fresh.insert(
+        ContextKind::Suggested,
+        ContextValue::StyledStrs(vec![tip.into()]),
+    );
+    if let Some(usage) = err.get(ContextKind::Usage) {
+        fresh.insert(ContextKind::Usage, usage.clone());
+    }
+    fresh
+}
+
 fn main() -> ExitCode {
     end_on_closed_pipe();
     // the docs' CLI reference, from this definition; only in a docs build
@@ -916,6 +976,8 @@ fn main() -> ExitCode {
         // help and version are answers; anything else is bad arguments,
         // exit 1 as the exit codes say, not clap's 2, which means refused
         Err(err) => {
+            let args: Vec<String> = std::env::args().skip(1).collect();
+            let err = guessed_option(err, &args);
             let _ = err.print();
             return ExitCode::from(if err.use_stderr() { EXIT_ERROR } else { 0 });
         }

@@ -478,6 +478,10 @@ The `pinrail` command ships inside the app and carries the app's version.
 - A payload refused for a property that its plugin does not take names the
   properties the plugin takes there, and the closest one when the name looks
   like a typo.
+- `pinrail` points to the right option when an agent passes one that agents
+  often guess wrong, such as `--note` for `--comment` on a work item or
+  `--context-file` for `--context @FILE`. A context that starts with `-`
+  gets a tip on how to pass it.
 
 ## [0.6.0]
 

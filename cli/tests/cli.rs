@@ -3211,6 +3211,40 @@ fn ask_refuses_a_question_that_is_not_an_object() {
 }
 
 #[test]
+fn an_option_agents_guess_wrong_points_at_the_right_one() {
+    let server = MockServer::start(Box::new(|_, _, _| panic!("nothing is sent")));
+    for (args, tip) in [
+        (
+            vec!["items", "done", "PIN-1", "--note", "Fixed"],
+            "tip: say what was done with --comment",
+        ),
+        (
+            vec!["ask", "Why?", "--context-file", "why.md"],
+            "tip: read the context from a file with --context @why.md",
+        ),
+        (
+            vec!["items", "add", "--title", "Load themes"],
+            "tip: the title is the first argument, as in pinrail items add \"Load themes\"",
+        ),
+        (
+            vec!["ask", "Why?", "--context", "- first point"],
+            "tip: pass a context that starts with - as --context=\"- first point\", or from a file with --context @FILE",
+        ),
+        (
+            vec!["status", "--start", "Fixing it", "--item", "PIN-1"],
+            "tip: status takes no item: claim the item with pinrail items claim PIN-1",
+        ),
+    ] {
+        let (code, _, stderr) = run(&server, &args);
+        assert_eq!(code, 1, "{args:?}: {stderr}");
+        assert!(stderr.contains(tip), "{args:?}: {stderr}");
+        // clap's own advice, which points the wrong way, is left out
+        assert!(!stderr.contains("as a value"), "{args:?}: {stderr}");
+        assert!(!stderr.contains("a similar argument"), "{args:?}: {stderr}");
+    }
+}
+
+#[test]
 fn ask_refuses_an_option_given_twice_for_one_question() {
     let server = MockServer::start(Box::new(|_, _, _| panic!("nothing is sent")));
     for (args, problem) in [
