@@ -463,6 +463,35 @@ describe("a message typed into the agent's terminal", () => {
     );
     expect(prompts(queued)).toEqual(["Use the v2 endpoint."]);
   });
+
+  test("is its turn's prompt when delivered within five seconds of the turn's start, either way", () => {
+    const delivered = (at: string) =>
+      prompts(
+        timeline(
+          [],
+          [],
+          [typed("Use the v2 endpoint.", at)],
+          [],
+          [],
+          [turn("Use the v2 endpoint.", "2026-11-15T10:00:10.000Z")],
+        ),
+      );
+    for (const at of ["2026-11-15T10:00:05.000Z", "2026-11-15T10:00:15.000Z"]) expect(delivered(at)).toEqual([]);
+    for (const at of ["2026-11-15T10:00:04.999Z", "2026-11-15T10:00:15.001Z"])
+      expect(delivered(at)).toEqual(["Use the v2 endpoint."]);
+  });
+
+  test("among many, is matched to the turn it started", () => {
+    // a long session: a message a minute, each typed as a turn's prompt,
+    // and one turn the person typed in the terminal
+    const minute = (n: number) => new Date(Date.parse("2026-11-15T10:00:00.000Z") + n * 60_000).toISOString();
+    const messages = Array.from({ length: 50 }, (_, n) => ({ ...typed(`Ask ${n}`, minute(n)), id: n + 1 }));
+    const turns = Array.from({ length: 51 }, (_, n) => ({
+      ...turn(n === 50 ? "By hand" : `Ask ${n}`, minute(n)),
+      turn: n + 1,
+    }));
+    expect(prompts(timeline([], [], messages, [], [], turns))).toEqual(["By hand"]);
+  });
 });
 
 describe("an agent's turn", () => {

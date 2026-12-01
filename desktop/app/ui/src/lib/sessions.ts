@@ -147,24 +147,58 @@ export const waitsOnAgent = (message: SessionMessage) => {
  *  as its prompt can be: the same report sets both. */
 const TYPED_PROMPT_WITHIN_MS = 5_000;
 
+/** A message's or a prompt's text as the two are compared: its lines
+ *  ending in \n, without the paths of its files and the `[Image #N]` an
+ *  agent shows in their place, as the core does when it confirms one. */
+const comparable = (s: string) => withoutAttachments(s.replace(/\r\n?/g, "\n")).trim();
+
+type Typed = { at: number; message: SessionMessage; text?: string };
+
+/** The messages typed into the terminal and delivered, by the time they
+ *  were, for `withoutTypedPrompt` to look at only those near a turn's
+ *  start. A time that does not parse is near every turn, as it was when
+ *  each turn compared every message. */
+function typedMessages(messages: SessionMessage[]): { byTime: Typed[]; unparsed: Typed[] } {
+  const byTime: Typed[] = [];
+  const unparsed: Typed[] = [];
+  for (const message of messages) {
+    if (message.route !== "type" || !message.delivered_at) continue;
+    const at = Date.parse(message.delivered_at);
+    (Number.isNaN(at) ? unparsed : byTime).push({ at, message });
+  }
+  byTime.sort((a, b) => a.at - b.at);
+  return { byTime, unparsed };
+}
+
 /** The turn without its prompt when the prompt is a message the person
  *  sent from Pinrail, typed into the terminal and delivered as the turn
- *  began: the thread shows it once, as the message. The paths of the
- *  message's files and the `[Image #N]` an agent shows in their place are
- *  left out of both, as the core does when it confirms the message. */
-function withoutTypedPrompt(turn: SessionTurn, messages: SessionMessage[]): SessionTurn {
+ *  began: the thread shows it once, as the message. */
+function withoutTypedPrompt(turn: SessionTurn, typed: ReturnType<typeof typedMessages>): SessionTurn {
   if (turn.prompt === null) return turn;
-  const normal = (s: string) => withoutAttachments(s.replace(/\r\n?/g, "\n")).trim();
-  const prompt = normal(turn.prompt);
+  const prompt = comparable(turn.prompt);
   const started = Date.parse(turn.started_at);
-  const typed = messages.some((m) => {
-    if (m.route !== "type" || !m.delivered_at) return false;
-    if (Math.abs(Date.parse(m.delivered_at) - started) > TYPED_PROMPT_WITHIN_MS) return false;
-    const text = normal(m.text);
+  const matches = (candidate: Typed) => {
+    candidate.text ??= comparable(candidate.message.text);
     // a message of files alone, which its prompt is too
-    return text ? prompt.startsWith(text) : !prompt && !!m.text.trim();
-  });
-  return typed ? { ...turn, prompt: null, prompt_cut: false } : turn;
+    return candidate.text ? prompt.startsWith(candidate.text) : !prompt && !!candidate.message.text.trim();
+  };
+  const { byTime, unparsed } = typed;
+  let near: Typed[];
+  if (Number.isNaN(started)) near = byTime;
+  else {
+    // the first delivered no earlier than the window's start
+    let low = 0;
+    let high = byTime.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (byTime[mid].at < started - TYPED_PROMPT_WITHIN_MS) low = mid + 1;
+      else high = mid;
+    }
+    near = [];
+    for (let i = low; i < byTime.length && byTime[i].at <= started + TYPED_PROMPT_WITHIN_MS; i++) near.push(byTime[i]);
+  }
+  const found = near.some(matches) || unparsed.some(matches);
+  return found ? { ...turn, prompt: null, prompt_cut: false } : turn;
 }
 
 export function timeline(
@@ -220,10 +254,20 @@ export function timeline(
   for (const message of messages)
     if (!waitsOnAgent(message))
       all.push({ at: Date.parse(message.delivered_at ?? message.sent_at), happened: { kind: "message", message } });
+  const typed = typedMessages(messages);
+  // the turns by when they started, for a turn the next prompt closed
+  const startedAt = new Map<number, SessionTurn[]>();
+  for (const turn of turns) {
+    const at = Date.parse(turn.started_at);
+    if (Number.isNaN(at)) continue;
+    const same = startedAt.get(at);
+    if (same) same.push(turn);
+    else startedAt.set(at, [turn]);
+  }
   for (const turn of turns) {
     // its prompt where it started, unless the person's message shows it
     // already, and its reply where it ended, after what it did meanwhile
-    const shown = withoutTypedPrompt(turn, messages);
+    const shown = withoutTypedPrompt(turn, typed);
     if (shown.prompt !== null)
       all.push({ at: Date.parse(shown.started_at), happened: { kind: "turn", turn: shown, part: "prompt" } });
     // a turn the next prompt closed, as a message sent while the agent
@@ -232,7 +276,7 @@ export function timeline(
     const closedByPrompt =
       shown.end_kind === "interrupted" &&
       shown.reply === null &&
-      turns.some((t) => t !== turn && Date.parse(t.started_at) === Date.parse(turn.ended_at!));
+      (startedAt.get(Date.parse(turn.ended_at!)) ?? []).some((t) => t !== turn);
     // a turn that went on after it finished: each earlier reply where it came
     const earlier = (shown.replies ?? []).slice(0, -1);
     earlier.forEach((reply, i) =>
