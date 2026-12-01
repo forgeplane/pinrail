@@ -14,9 +14,8 @@ import {
   MoreHorizontal,
   SlidersHorizontal,
 } from "lucide-react";
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, NavLink } from "react-router";
-import { api } from "../api/client";
 import type { Review, Session } from "../api/types";
 import { age, stamp } from "../lib/format";
 import { fromSession, sessionLabel } from "../lib/sessions";
@@ -33,7 +32,7 @@ import {
   steadyOrder,
 } from "../lib/sidebarSessions";
 import { NO_PROJECT } from "../lib/url";
-import { useLive, useNoticeCount } from "../state/live";
+import { useLive } from "../state/live";
 import { useSettings } from "../state/settings";
 import { AgentIcon } from "./AgentIcon";
 import { ReviewIcon } from "./ReviewIcon";
@@ -42,7 +41,8 @@ import { SidebarSessionsMenu, type ScopeChoice } from "./SidebarSessionsMenu";
 import { ProjectAvatar } from "./ProjectAvatar";
 import { sessionPath } from "./Thread";
 import { Tooltip } from "./Tooltip";
-import { useLoad } from "../lib/useLoad";
+import { useSessionList } from "../lib/useSessionList";
+import { sameItems } from "../lib/reuse";
 import { useSessionsSeen } from "../lib/useSessionsSeen";
 
 /** How often the working marks are checked against the time. */
@@ -97,6 +97,185 @@ function useSteadyGroups(groups: Group[], hovering: boolean): Group[] {
   return hovering ? holding(groups, held) : groups;
 }
 
+/**
+ * A review on its own page, with the inbox as the way back. A question
+ * from a session opens on its session's page, where it is answered: the
+ * session's row then goes to the same page and keeps the thread drawn.
+ */
+const linkOf = (review: Review) =>
+  review.kind === "question" && review.requested_by && review.session
+    ? sessionPath({ agent: review.requested_by, id: review.session })
+    : `/reviews/${review.id}`;
+// a review under its session names the session in its breadcrumb
+const reviewLink = (review: Review, shown: string | null, session?: Session) => (
+  <Link
+    key={review.id}
+    to={linkOf(review)}
+    state={session && review.kind !== "question" ? fromSession(session) : undefined}
+    className={`sidebar-review sidebar-child ${review.kind === "question" ? "is-question" : ""} ${shown === review.id ? "active" : ""}`}
+    aria-current={shown === review.id ? "page" : undefined}
+    data-testid="waiting-review"
+  >
+    <ReviewIcon review={review} size={13} strokeWidth={1.75} />
+    <span className="sidebar-review-title truncate">{review.title}</span>
+  </Link>
+);
+
+type RowProps = {
+  row: Row;
+  /** whether its group mixes repositories, which then names each row's */
+  mixed: boolean;
+  grouped: boolean;
+  choices: Choices;
+  now: number;
+  shown: string | null;
+  onMenu: (menu: { session: Session; anchor: HTMLElement }) => void;
+};
+
+/** A session's row, drawn again only when what it shows changes: its
+ *  session, its state, what waits in it, or the age it shows. */
+const SessionRow = memo(function SessionRow({ row, mixed, grouped, choices, now, shown, onMenu }: RowProps) {
+  const s = row.session;
+  // the chosen details, each a part of the line; the repository and the
+  // branch with their icons, and the repository only when the groups do
+  // not name it
+  const details: { key: string; part: ReactNode }[] = choices.show_details
+    ? DETAILS.filter((d) => choices.details.includes(d)).flatMap((d) => {
+        const part =
+          d === "activity" ? (
+            `${age(s.last_at, now)} ago`
+          ) : d === "status" ? (
+            s.status?.kind === "step" ? (
+              <span className="sidebar-session-text-part">{s.status.text}</span>
+            ) : null
+          ) : d === "repo" ? (
+            choices.grouping !== "repository" &&
+            !mixed &&
+            s.repo && (
+              <span className="sidebar-session-repo">
+                <FolderGit2 size={10} aria-hidden />
+                <span className="sidebar-session-repo-name">{s.repo}</span>
+              </span>
+            )
+          ) : d === "branch" ? (
+            s.ref && (
+              <span className="sidebar-session-branch">
+                <GitBranch size={10} aria-hidden />
+                <span className="sidebar-session-branch-name">{s.ref}</span>
+              </span>
+            )
+          ) : (
+            s.agent
+          );
+        return part ? [{ key: d, part }] : [];
+      })
+    : [];
+  // the tooltip: the full title, the state with what it is doing or waits
+  // for, and the agent, the branch and what waits on the person
+  const wait = s.presence?.state === "needs_input" ? s.presence.wait : null;
+  const doing = wait
+    ? wait.kind === "permission"
+      ? [`${wait.tool ?? "A"} permission`, wait.summary]
+      : [wait.kind === "auth" ? "Sign-in" : "A question", wait.summary]
+    : [s.status?.text && s.status.text !== s.title ? s.status.text : null, null];
+  const asks = s.waiting.reviews + s.waiting.questions;
+  const tip = (
+    <span className="sidebar-session-tip">
+      <span className="sidebar-session-tip-title">{sessionLabel(s)}</span>
+      <span className="sidebar-session-tip-state">
+        <span className={`sidebar-session-tip-dot is-${row.state}`} aria-hidden />
+        <span className={`sidebar-session-tip-name is-${row.state}`}>{STATE_LABEL[row.state]}</span>
+        {` · ${age(s.status?.at ?? s.last_at, now)} ago`}
+        {doing[0] ? ` · ${doing[0]}` : null}
+        {doing[1] ? (
+          <>
+            : <code>{doing[1]}</code>
+          </>
+        ) : null}
+      </span>
+      <span className="sidebar-session-tip-meta">
+        {[s.agent, s.ref, asks ? `${asks} waiting on you` : null].filter(Boolean).join(" · ")}
+      </span>
+    </span>
+  );
+  return (
+    <div key={`${s.agent}/${s.id}`} className={`sidebar-session-item ${grouped ? "" : "is-flat"}`}>
+      <Tooltip label={tip} side="top">
+        <NavLink
+          to={sessionPath(s)}
+          className={`sidebar-session is-${row.state} ${grouped ? "" : "is-flat"}`}
+          data-testid="sidebar-session"
+          data-state={row.state}
+          onContextMenu={(event) => {
+            // a right-click opens the session's menu, at its button
+            const button = event.currentTarget.parentElement?.querySelector<HTMLElement>(".sidebar-session-menu");
+            if (!button) return;
+            event.preventDefault();
+            onMenu({ session: s, anchor: button });
+          }}
+        >
+          <span className={`agent-mark is-${row.state}`} aria-label={STATE_LABEL[row.state]}>
+            <AgentIcon requestedBy={s.agent} size={14} />
+          </span>
+          <span className="sidebar-session-text">
+            <span className="sidebar-review-title truncate">{sessionLabel(s)}</span>
+            {details.length > 0 ? (
+              <span className="sidebar-session-details" title={stamp(s.last_at)}>
+                {details.map(({ key, part }, i) => (
+                  <Fragment key={key}>
+                    {i > 0 ? <span aria-hidden>·</span> : null}
+                    {part}
+                  </Fragment>
+                ))}
+              </span>
+            ) : null}
+          </span>
+          {mixed && s.repo ? (
+            <span className="sidebar-session-repo-label truncate" title={s.repo}>
+              {s.repo.split("/").pop()}
+            </span>
+          ) : null}
+          {row.waiting > 0 ? (
+            <span className="sidebar-badge" data-testid="sidebar-session-waiting">
+              {row.waiting}
+            </span>
+          ) : null}
+        </NavLink>
+      </Tooltip>
+      <button
+        type="button"
+        className="bar-button sidebar-session-menu"
+        aria-label={`${sessionLabel(s)} actions`}
+        aria-haspopup="menu"
+        data-testid="sidebar-session-menu"
+        onClick={(event) => onMenu({ session: s, anchor: event.currentTarget })}
+      >
+        <MoreHorizontal size={14} />
+      </button>
+      {choices.show_reviews ? row.reviews.map((r) => reviewLink(r, shown, s)) : null}
+    </div>
+  );
+}, sameRow);
+
+/** Whether a row would show the same: the same session and state, the same
+ *  reviews waiting, and the same ages at the new time. */
+function sameRow(a: RowProps, b: RowProps): boolean {
+  const s = b.row.session;
+  return (
+    a.row.session === s &&
+    a.row.state === b.row.state &&
+    a.row.waiting === b.row.waiting &&
+    sameItems(a.row.reviews, b.row.reviews) &&
+    a.mixed === b.mixed &&
+    a.grouped === b.grouped &&
+    a.choices === b.choices &&
+    a.shown === b.shown &&
+    a.onMenu === b.onMenu &&
+    age(s.last_at, a.now) === age(s.last_at, b.now) &&
+    age(s.status?.at ?? s.last_at, a.now) === age(s.status?.at ?? s.last_at, b.now)
+  );
+}
+
 /** No sessions, the same array each time, while none have loaded. */
 const NO_SESSIONS: Session[] = [];
 
@@ -110,35 +289,14 @@ export function SidebarSessions({ shown }: { shown: string | null }) {
   // a session's own menu, by the button on its row
   const [sessionMenu, setSessionMenu] = useState<{ session: Session; anchor: HTMLElement } | null>(null);
 
-  // a run started from Pinrail adds its session before the agent reports,
-  // a status may change a session's stage or mark it done, the person may
-  // rename it, archiving one moves it in or out, and deleting one takes it out
-  const reported = useNoticeCount((n) =>
-    [
-      "run_started",
-      "session_status",
-      "session_presence",
-      "session_seen",
-      "session_archived",
-      "session_unarchived",
-      "session_renamed",
-      "session_deleted",
-      "repository_deleted",
-    ].includes(n.kind),
-  );
   // each list keeps its sessions, and announces a rare discovery
   const seen = useSessionsSeen();
   const sessions =
-    useLoad(
-      () =>
-        api.sessions({ limit: String(FETCHED), include_archived: choices.archived ? "true" : undefined }).then((d) => {
-          // the clock moves on with each list, which ages its sessions
-          setNow(Date.now());
-          seen(d.sessions);
-          return d.sessions;
-        }),
-      [live.pending, reported, choices.archived],
-    ).data ?? NO_SESSIONS;
+    useSessionList(FETCHED, choices.archived, live.pending, (read) => {
+      // the clock moves on with each list, which ages its sessions
+      setNow(Date.now());
+      seen(read);
+    }) ?? NO_SESSIONS;
   // a session stops working once its last status is old enough
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), TICK_MS);
@@ -187,153 +345,6 @@ export function SidebarSessions({ shown }: { shown: string | null }) {
     });
   };
   const grouped = choices.grouping !== "none";
-
-  /**
-   * A review on its own page, with the inbox as the way back. A question
-   * from a session opens on its session's page, where it is answered: the
-   * session's row then goes to the same page and keeps the thread drawn.
-   */
-  const linkOf = (review: Review) =>
-    review.kind === "question" && review.requested_by && review.session
-      ? sessionPath({ agent: review.requested_by, id: review.session })
-      : `/reviews/${review.id}`;
-  // a review under its session names the session in its breadcrumb
-  const reviewLink = (review: Review, session?: Session) => (
-    <Link
-      key={review.id}
-      to={linkOf(review)}
-      state={session && review.kind !== "question" ? fromSession(session) : undefined}
-      className={`sidebar-review sidebar-child ${review.kind === "question" ? "is-question" : ""} ${shown === review.id ? "active" : ""}`}
-      aria-current={shown === review.id ? "page" : undefined}
-      data-testid="waiting-review"
-    >
-      <ReviewIcon review={review} size={13} strokeWidth={1.75} />
-      <span className="sidebar-review-title truncate">{review.title}</span>
-    </Link>
-  );
-
-  const sessionRow = (row: Row, group: Group) => {
-    const s = row.session;
-    // the chosen details, each a part of the line; the repository and the
-    // branch with their icons, and the repository only when the groups do
-    // not name it
-    const details: { key: string; part: ReactNode }[] = choices.show_details
-      ? DETAILS.filter((d) => choices.details.includes(d)).flatMap((d) => {
-          const part =
-            d === "activity" ? (
-              `${age(s.last_at, now)} ago`
-            ) : d === "status" ? (
-              s.status?.kind === "step" ? (
-                <span className="sidebar-session-text-part">{s.status.text}</span>
-              ) : null
-            ) : d === "repo" ? (
-              choices.grouping !== "repository" &&
-              !group.mixed &&
-              s.repo && (
-                <span className="sidebar-session-repo">
-                  <FolderGit2 size={10} aria-hidden />
-                  <span className="sidebar-session-repo-name">{s.repo}</span>
-                </span>
-              )
-            ) : d === "branch" ? (
-              s.ref && (
-                <span className="sidebar-session-branch">
-                  <GitBranch size={10} aria-hidden />
-                  <span className="sidebar-session-branch-name">{s.ref}</span>
-                </span>
-              )
-            ) : (
-              s.agent
-            );
-          return part ? [{ key: d, part }] : [];
-        })
-      : [];
-    // the tooltip: the full title, the state with what it is doing or waits
-    // for, and the agent, the branch and what waits on the person
-    const wait = s.presence?.state === "needs_input" ? s.presence.wait : null;
-    const doing = wait
-      ? wait.kind === "permission"
-        ? [`${wait.tool ?? "A"} permission`, wait.summary]
-        : [wait.kind === "auth" ? "Sign-in" : "A question", wait.summary]
-      : [s.status?.text && s.status.text !== s.title ? s.status.text : null, null];
-    const asks = s.waiting.reviews + s.waiting.questions;
-    const tip = (
-      <span className="sidebar-session-tip">
-        <span className="sidebar-session-tip-title">{sessionLabel(s)}</span>
-        <span className="sidebar-session-tip-state">
-          <span className={`sidebar-session-tip-dot is-${row.state}`} aria-hidden />
-          <span className={`sidebar-session-tip-name is-${row.state}`}>{STATE_LABEL[row.state]}</span>
-          {` · ${age(s.status?.at ?? s.last_at, now)} ago`}
-          {doing[0] ? ` · ${doing[0]}` : null}
-          {doing[1] ? (
-            <>
-              : <code>{doing[1]}</code>
-            </>
-          ) : null}
-        </span>
-        <span className="sidebar-session-tip-meta">
-          {[s.agent, s.ref, asks ? `${asks} waiting on you` : null].filter(Boolean).join(" · ")}
-        </span>
-      </span>
-    );
-    return (
-      <div key={`${s.agent}/${s.id}`} className={`sidebar-session-item ${grouped ? "" : "is-flat"}`}>
-        <Tooltip label={tip} side="top">
-          <NavLink
-            to={sessionPath(s)}
-            className={`sidebar-session is-${row.state} ${grouped ? "" : "is-flat"}`}
-            data-testid="sidebar-session"
-            data-state={row.state}
-            onContextMenu={(event) => {
-              // a right-click opens the session's menu, at its button
-              const button = event.currentTarget.parentElement?.querySelector<HTMLElement>(".sidebar-session-menu");
-              if (!button) return;
-              event.preventDefault();
-              setSessionMenu({ session: s, anchor: button });
-            }}
-          >
-            <span className={`agent-mark is-${row.state}`} aria-label={STATE_LABEL[row.state]}>
-              <AgentIcon requestedBy={s.agent} size={14} />
-            </span>
-            <span className="sidebar-session-text">
-              <span className="sidebar-review-title truncate">{sessionLabel(s)}</span>
-              {details.length > 0 ? (
-                <span className="sidebar-session-details" title={stamp(s.last_at)}>
-                  {details.map(({ key, part }, i) => (
-                    <Fragment key={key}>
-                      {i > 0 ? <span aria-hidden>·</span> : null}
-                      {part}
-                    </Fragment>
-                  ))}
-                </span>
-              ) : null}
-            </span>
-            {group.mixed && s.repo ? (
-              <span className="sidebar-session-repo-label truncate" title={s.repo}>
-                {s.repo.split("/").pop()}
-              </span>
-            ) : null}
-            {row.waiting > 0 ? (
-              <span className="sidebar-badge" data-testid="sidebar-session-waiting">
-                {row.waiting}
-              </span>
-            ) : null}
-          </NavLink>
-        </Tooltip>
-        <button
-          type="button"
-          className="bar-button sidebar-session-menu"
-          aria-label={`${sessionLabel(s)} actions`}
-          aria-haspopup="menu"
-          data-testid="sidebar-session-menu"
-          onClick={(event) => setSessionMenu({ session: s, anchor: event.currentTarget })}
-        >
-          <MoreHorizontal size={14} />
-        </button>
-        {choices.show_reviews ? row.reviews.map((r) => reviewLink(r, s)) : null}
-      </div>
-    );
-  };
 
   const groupHead = (group: Group) => {
     const open = !collapsed.has(keyOf(group));
@@ -426,8 +437,19 @@ export function SidebarSessions({ shown }: { shown: string | null }) {
             {grouped ? groupHead(group) : null}
             {open ? (
               <>
-                {group.loose.map((r) => reviewLink(r))}
-                {group.rows.map((row) => sessionRow(row, group))}
+                {group.loose.map((r) => reviewLink(r, shown))}
+                {group.rows.map((row) => (
+                  <SessionRow
+                    key={`${row.session.agent}/${row.session.id}`}
+                    row={row}
+                    mixed={group.mixed}
+                    grouped={grouped}
+                    choices={choices}
+                    now={now}
+                    shown={shown}
+                    onMenu={setSessionMenu}
+                  />
+                ))}
               </>
             ) : null}
           </div>
