@@ -6,7 +6,16 @@
 // chunk a frame, and a jump to an entry further up all of them at once.
 
 import { flushSync } from "react-dom";
-import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import {
+  startTransition,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 
 /** How many of the newest entries are drawn first. */
 const FIRST = 60;
@@ -46,7 +55,8 @@ export function useNewestFirst<T>(
   const [drawn, setDrawn] = useState<{ thread: string | null; count: number }>({ thread, count: start });
   const count = Math.max(drawn.thread === thread ? drawn.count : start, least);
   const whole = all || count >= entries.length;
-  const shown = whole ? entries : entries.slice(-count);
+  // the same array while nothing changes, which the memoized entries need
+  const shown = useMemo(() => (whole ? entries : entries.slice(-count)), [whole, entries, count]);
 
   // whether the entries are being drawn for a jump, which scrolls on its
   // own: the view is not kept in place, or kept at the end

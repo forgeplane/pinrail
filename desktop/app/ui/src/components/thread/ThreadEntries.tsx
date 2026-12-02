@@ -90,21 +90,9 @@ export const ThreadEntries = memo(function ThreadEntries({
         if (entry.kind === "note")
           return <NoteMessage key={entryKey(entry)} status={entry.status} agent={agent} session={named?.id ?? null} />;
         if (entry.kind === "revised")
-          return (
-            <RevisedLine
-              key={entryKey(entry)}
-              entry={entry}
-              onOpen={panelMode ? () => showReview(entry.card.id) : undefined}
-            />
-          );
+          return <RevisedLine key={entryKey(entry)} entry={entry} onOpen={panelMode ? showReview : undefined} />;
         if (entry.kind === "withdrawn")
-          return (
-            <WithdrawnLine
-              key={entryKey(entry)}
-              entry={entry}
-              onOpen={panelMode ? () => showReview(entry.card.id) : undefined}
-            />
-          );
+          return <WithdrawnLine key={entryKey(entry)} entry={entry} onOpen={panelMode ? showReview : undefined} />;
         const item = entry.review;
         return item.kind === "question" ? (
           <QuestionSet

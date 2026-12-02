@@ -279,7 +279,9 @@ function Notifications({ tab }: { tab: Exclude<InboxTab, "history"> }) {
     next.set("open", panelToken(n));
     if (opensOnTerminal(n)) next.set("view", "terminal");
     else next.delete("view");
-    return { pathname: "/", search: `?${next}` };
+    // a string, which the memoized row sees as the same from one render
+    // to the next
+    return `/?${next}`;
   };
   /** A plain click on a row in the panel mode opens its subject in the
    *  side panel, replacing the history entry when the panel is open. */

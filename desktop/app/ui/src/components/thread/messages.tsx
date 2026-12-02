@@ -415,7 +415,7 @@ export const ReviewCard = memo(function ReviewCard({ review, round, to, state, o
 const FLASH_MS = 1600;
 
 /** Scrolls to a review's card and highlights it. */
-function showCard(id: string, onOpen?: () => void) {
+function showCard(id: string, onOpen?: (id: string) => void) {
   const el = document.getElementById(`review-${id}`);
   if (!el) return;
   el.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -424,7 +424,7 @@ function showCard(id: string, onOpen?: () => void) {
   void el.offsetWidth; // restart the highlight when clicked again
   el.dataset.flashed = "true";
   window.setTimeout(() => delete el.dataset.flashed, FLASH_MS);
-  onOpen?.();
+  onOpen?.(id);
 }
 
 /** Where the agent sent a later round of a review shown further up: a quiet
@@ -435,7 +435,8 @@ export const RevisedLine = memo(function RevisedLine({
   onOpen,
 }: {
   entry: Extract<Entry, { kind: "revised" }>;
-  onOpen?: () => void;
+  /** opens the review, by its id, in the panel beside the thread */
+  onOpen?: (id: string) => void;
 }) {
   const { review, round, card } = entry;
   const waiting = card.status === "pending" && review === card;
@@ -465,7 +466,8 @@ export const WithdrawnLine = memo(function WithdrawnLine({
   onOpen,
 }: {
   entry: Extract<Entry, { kind: "withdrawn" }>;
-  onOpen?: () => void;
+  /** opens the review, by its id, in the panel beside the thread */
+  onOpen?: (id: string) => void;
 }) {
   const { review, card } = entry;
   const at = review.withdrawn_at!;

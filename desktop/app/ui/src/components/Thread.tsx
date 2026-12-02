@@ -496,10 +496,10 @@ export function Thread({
     () => (named ? { agent: named.agent, id: named.id } : null),
     [named?.agent, named?.id], // eslint-disable-line react-hooks/exhaustive-deps -- the names, not the object
   );
-  const from = useMemo(
-    () => (namedRef ? fromSession({ ...namedRef, title: session ? sessionLabel(session) : null }) : undefined),
-    [namedRef, session],
-  );
+  // from the session's name alone: a new presence or status is a new
+  // session object, which would draw every entry again
+  const label = session ? sessionLabel(session) : null;
+  const from = useMemo(() => (namedRef ? fromSession({ ...namedRef, title: label }) : undefined), [namedRef, label]);
   // each review once, by its newest round
   const newest = useMemo(() => newestRounds(items), [items]);
   const waiting = newest.filter((r) => r.status === "pending");
