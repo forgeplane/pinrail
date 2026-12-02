@@ -306,6 +306,7 @@ export function QuickAddBox({
               aria-expanded={!!menu}
               onClick={(event) => {
                 const button = event.currentTarget;
+                if (!menu) agent.lookAgain();
                 setMenu((open) => (open ? null : button));
               }}
             >

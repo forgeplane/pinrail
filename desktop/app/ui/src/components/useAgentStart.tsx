@@ -5,7 +5,7 @@
 // changes the agent and the folder.
 
 import { Folder, FolderOpen } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { inTauri } from "../api/client";
 import { defaultAgent, runtime, type RecentFolder, type StartableAgent } from "../api/runtime";
 import { itemTask, type TaskItem } from "../lib/itemTask";
@@ -30,20 +30,28 @@ export function useAgentStart(repo: string, enabled = true) {
   const [agent, setAgent] = useState<string | null>(null);
   const [picked, setPicked] = useState<{ repo: string; folder: string } | null>(null);
 
+  // whether the component still shows, for an answer that comes after
+  const shown = useRef(true);
+  const show = useCallback((found: StartableAgent[]) => {
+    if (!shown.current) return;
+    setAgents(found);
+    setAgent((chosen) => chosen ?? defaultAgent(found)?.id ?? null);
+  }, []);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
+
+  // the agents as the core last found them, which it checks again on its
+  // own now and then: a button drawn for each item walked through does not
+  // make it check every agent's program
   useEffect(() => {
     if (!enabled) return;
     let current = true;
-    const show = (found: StartableAgent[]) => {
-      if (!current) return;
-      setAgents(found);
-      setAgent((chosen) => chosen ?? defaultAgent(found)?.id ?? null);
-    };
-    // the kept list at once, then one looked for afresh
     runtime.startable().then(
-      (found) => {
-        show(found);
-        runtime.startable(true).then(show, () => {});
-      },
+      (found) => current && show(found),
       () => {},
     );
     runtime.recentFolders().then(
@@ -53,7 +61,13 @@ export function useAgentStart(repo: string, enabled = true) {
     return () => {
       current = false;
     };
-  }, [enabled]);
+  }, [enabled, show]);
+
+  /** Looks for the agents again, for a menu that lists them as it opens:
+   *  it shows the ones last found, then any installed since. */
+  const lookAgain = useCallback(() => {
+    if (enabled) runtime.startable(true).then(show, () => {});
+  }, [enabled, show]);
 
   const installed = agents.filter((a) => a.installed);
   const chosen = enabled ? installed.find((a) => a.id === agent) : undefined;
@@ -133,5 +147,5 @@ export function useAgentStart(repo: string, enabled = true) {
       ]
     : [];
 
-  return { chosen, where, entries, folderToUse, start };
+  return { chosen, where, entries, folderToUse, start, lookAgain };
 }

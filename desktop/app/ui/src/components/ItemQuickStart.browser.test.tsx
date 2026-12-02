@@ -12,6 +12,8 @@ import { ItemQuickStart } from "./ItemQuickStart";
 const app = vi.hoisted(() => ({
   started: [] as Record<string, unknown>[],
   refused: null as string | null,
+  // whether each read of the startable agents made the core check them now
+  checks: [] as boolean[],
 }));
 vi.mock("../api/client", async (real) => (await import("../testing/core")).fakeClient(await real()));
 vi.mock("../api/runtime", async (real) => {
@@ -28,7 +30,12 @@ vi.mock("../api/runtime", async (real) => {
     ...actual,
     runtime: {
       ...actual.runtime,
-      startable: async () => [agent("claude-code", "Claude Code", true), agent("codex", "Codex", false)],
+      // a check made now finds an agent installed since the last one
+      startable: async (fresh = false) => {
+        app.checks.push(fresh);
+        const kept = [agent("claude-code", "Claude Code", true), agent("codex", "Codex", false)];
+        return fresh ? [...kept, agent("gemini", "Gemini CLI", false)] : kept;
+      },
       recentFolders: async () => [
         { folder: "/work/api", repo: "acme/api", branch: "main", exists: true, used_at: "" },
         { folder: "/work/app", repo: "acme/app", branch: "main", exists: true, used_at: "" },
@@ -51,6 +58,7 @@ afterEach(() => {
   core.reset();
   app.started = [];
   app.refused = null;
+  app.checks = [];
 });
 
 /** The toasts, which the app's layout draws. */
@@ -106,4 +114,15 @@ test("says why the new session could not claim the item", async () => {
   await expect
     .element(page.getByTestId("toasts"))
     .toHaveTextContent("Claude Code started, but it could not claim ACME-7: ACME-7 is on hold");
+});
+
+test("shows the agents as last found, and looks for new ones only when its menu opens", async () => {
+  await render(<ItemQuickStart item={item} />);
+  await expect.element(page.getByRole("button", { name: "Start Claude Code" })).toBeVisible();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  // drawn, as for each item walked through on Work items: no check now
+  expect(app.checks).toEqual([false]);
+  await userEvent.click(page.getByRole("button", { name: "Choose the agent and the folder" }));
+  await expect.element(page.getByRole("menuitem", { name: /Gemini CLI/ })).toBeVisible();
+  expect(app.checks).toEqual([false, true]);
 });

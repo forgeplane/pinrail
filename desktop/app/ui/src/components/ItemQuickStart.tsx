@@ -15,7 +15,7 @@ import { Tooltip } from "./Tooltip";
 import { useAgentStart } from "./useAgentStart";
 
 export function ItemQuickStart({ item }: { item: ItemDetail }) {
-  const { chosen, where, entries, folderToUse, start: startOn } = useAgentStart(item.repo);
+  const { chosen, where, entries, folderToUse, start: startOn, lookAgain } = useAgentStart(item.repo);
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const [starting, setStarting] = useState(false);
   const more = useRef<HTMLButtonElement>(null);
@@ -59,6 +59,7 @@ export function ItemQuickStart({ item }: { item: ItemDetail }) {
         aria-expanded={!!menu}
         onClick={(event) => {
           const button = event.currentTarget;
+          if (!menu) lookAgain();
           setMenu((open) => (open ? null : button));
         }}
       >
