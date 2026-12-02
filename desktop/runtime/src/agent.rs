@@ -60,13 +60,22 @@ pub trait Agent: Send + Sync {
         Ok(0)
     }
 
-    /// Where the agent's `pinrail` skill goes under `home`; `None` for an
+    /// The agent's configuration folder under `home`, or where a variable
+    /// in `env` moved it, as the agent's own hooks follow it; `None` for an
     /// agent that takes no skill.
-    fn skill_path(&self, home: &Path) -> Option<std::path::PathBuf> {
-        Some(crate::connection::skill_path(
-            home,
-            self.spec().folders.as_ref()?,
-        ))
+    fn config_folder(&self, home: &Path, _env: Env) -> Option<std::path::PathBuf> {
+        Some(home.join(self.spec().folders.as_ref()?.config))
+    }
+
+    /// Where the agent's `pinrail` skill goes: its skills folder, in its
+    /// configuration folder; `None` for an agent that takes no skill.
+    fn skill_path(&self, home: &Path, env: Env) -> Option<std::path::PathBuf> {
+        let folders = self.spec().folders.as_ref()?;
+        let skills = match Path::new(folders.skills).strip_prefix(folders.config) {
+            Ok(within) => self.config_folder(home, env)?.join(within),
+            Err(_) => home.join(folders.skills),
+        };
+        Some(skills.join("pinrail").join("SKILL.md"))
     }
 
     /// Earlier places where Pinrail wrote the skill for this agent, before
@@ -76,20 +85,17 @@ pub trait Agent: Send + Sync {
         Vec::new()
     }
 
-    /// Whether the agent is installed under `home`: its configuration
-    /// folder is there.
-    fn found(&self, home: &Path) -> bool {
-        self.spec()
-            .folders
-            .as_ref()
-            .is_some_and(|folders| home.join(folders.config).is_dir())
+    /// Whether the agent is installed: its configuration folder is there.
+    fn found(&self, home: &Path, env: Env) -> bool {
+        self.config_folder(home, env)
+            .is_some_and(|folder| folder.is_dir())
     }
 
     /// What is in the agent's place for the skill with `sha`. A connected
     /// skill counts as outdated while a file that goes with it is missing
     /// or another version's, so that updating it writes the file.
     fn skill_state(&self, home: &Path, env: Env, sha: &str) -> SkillState {
-        let Some(path) = self.skill_path(home) else {
+        let Some(path) = self.skill_path(home, env) else {
             return SkillState::Absent;
         };
         match crate::connection::state_of(&path, sha) {
@@ -128,11 +134,14 @@ pub trait Agent: Send + Sync {
     ) -> Result<(), String> {
         let label = self.spec().label;
         let path = self
-            .skill_path(home)
+            .skill_path(home, env)
             .ok_or_else(|| format!("Pinrail has no skill for {label}"))?;
-        if !self.found(home) {
-            let config = self.spec().folders.as_ref().map_or("", |f| f.config);
-            return Err(format!("{label} is not installed: ~/{config} is not there"));
+        if !self.found(home, env) {
+            let config = self.config_folder(home, env).unwrap_or_default();
+            return Err(format!(
+                "{label} is not installed: {} is not there",
+                config.display()
+            ));
         }
         for old in self.legacy_skill_paths(home) {
             if fs_text(&old).is_some_and(|text| crate::connection::managed(&text)) {
@@ -172,7 +181,7 @@ pub trait Agent: Send + Sync {
     /// person's own stays, and so does a file of theirs at the path of one
     /// of Pinrail's, or a hooks file Pinrail cannot read.
     fn disconnect(&self, home: &Path, env: Env) -> Result<(), String> {
-        if let Some(path) = self.skill_path(home)
+        if let Some(path) = self.skill_path(home, env)
             && fs_text(&path).is_none_or(|text| crate::connection::managed(&text))
         {
             crate::connection::remove_skill(&path)?;

@@ -28,6 +28,15 @@ impl Agent for Pi {
         spec("pi")
     }
 
+    fn config_folder(&self, home: &Path, env: Env) -> Option<std::path::PathBuf> {
+        Some(
+            env("PI_CODING_AGENT_DIR")
+                .filter(|h| !h.trim().is_empty())
+                .map(Into::into)
+                .unwrap_or_else(|| home.join(".pi").join("agent")),
+        )
+    }
+
     fn parse_hook(&self, event: &str, input: &Value, _env: Env) -> Option<HookReport> {
         let session = text(input, "session_id")?;
         let mut detail = Detail {
@@ -95,10 +104,7 @@ impl Agent for Pi {
     /// `~/.pi/agent/extensions/` (or `$PI_CODING_AGENT_DIR/extensions/`),
     /// which Pi loads at start beside the person's extensions.
     fn integration(&self, home: &Path, env: Env) -> Option<Integration> {
-        let folder = env("PI_CODING_AGENT_DIR")
-            .filter(|h| !h.trim().is_empty())
-            .map(Into::into)
-            .unwrap_or_else(|| home.join(".pi").join("agent"));
+        let folder = self.config_folder(home, env)?;
         Some(Integration {
             kind: Kind::Extension,
             file: folder.join("extensions").join("pinrail.ts"),

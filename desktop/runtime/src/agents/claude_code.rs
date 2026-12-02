@@ -49,6 +49,10 @@ impl Agent for ClaudeCode {
         spec("claude-code")
     }
 
+    fn config_folder(&self, home: &Path, env: Env) -> Option<std::path::PathBuf> {
+        Some(config_folder(home, env))
+    }
+
     fn parse_hook(&self, event: &str, input: &Value, env: Env) -> Option<HookReport> {
         // a subagent's hook does not speak for the session; `agent_type`
         // alone is a main session started with --agent

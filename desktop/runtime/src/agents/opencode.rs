@@ -27,6 +27,14 @@ impl Agent for OpenCode {
         spec("opencode")
     }
 
+    fn config_folder(&self, home: &Path, env: Env) -> Option<std::path::PathBuf> {
+        let config = env("XDG_CONFIG_HOME")
+            .filter(|h| !h.trim().is_empty())
+            .map(Into::into)
+            .unwrap_or_else(|| home.join(".config"));
+        Some(config.join("opencode"))
+    }
+
     fn parse_hook(&self, event: &str, input: &Value, _env: Env) -> Option<HookReport> {
         let session = text(input, "session_id")?;
         let mut detail = Detail {
@@ -87,13 +95,10 @@ impl Agent for OpenCode {
     /// `$XDG_CONFIG_HOME`), and its entry in the `plugins` list of that
     /// folder's `cli.json`, beside the person's.
     fn integration(&self, home: &Path, env: Env) -> Option<Integration> {
-        let config = env("XDG_CONFIG_HOME")
-            .filter(|h| !h.trim().is_empty())
-            .map(Into::into)
-            .unwrap_or_else(|| home.join(".config"));
+        let folder = self.config_folder(home, env)?;
         Some(Integration {
             kind: Kind::Plugin,
-            file: config.join("opencode").join("cli.json"),
+            file: folder.join("cli.json"),
             layout: Layout::Listed {
                 key: "plugins",
                 entry: "./pinrail-opencode",

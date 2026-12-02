@@ -22,6 +22,15 @@ impl Agent for Grok {
         spec("grok")
     }
 
+    fn config_folder(&self, home: &Path, env: Env) -> Option<std::path::PathBuf> {
+        Some(
+            env("GROK_HOME")
+                .filter(|h| !h.trim().is_empty())
+                .map(Into::into)
+                .unwrap_or_else(|| home.join(".grok")),
+        )
+    }
+
     fn parse_hook(&self, event: &str, input: &Value, env: Env) -> Option<HookReport> {
         // a subagent's hook does not speak for the session
         if input.get("subagentType").is_some() {
@@ -119,10 +128,7 @@ impl Agent for Grok {
     /// folder the person has not trusted.
     fn integration(&self, home: &Path, env: Env) -> Option<Integration> {
         let entry = |event, hook| HookEntry::new("grok", event, None, hook);
-        let folder = env("GROK_HOME")
-            .filter(|h| !h.trim().is_empty())
-            .map(Into::into)
-            .unwrap_or_else(|| home.join(".grok"));
+        let folder = self.config_folder(home, env)?;
         Some(Integration {
             kind: Kind::Hooks,
             file: folder.join("hooks").join("pinrail.json"),

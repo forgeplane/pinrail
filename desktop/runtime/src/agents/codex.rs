@@ -39,6 +39,10 @@ impl Agent for Codex {
         spec("codex")
     }
 
+    fn config_folder(&self, home: &Path, env: Env) -> Option<std::path::PathBuf> {
+        Some(codex_home(home, env))
+    }
+
     fn parse_hook(&self, event: &str, input: &Value, _env: Env) -> Option<HookReport> {
         // a subagent's hook carries the root session's id, and does not
         // speak for it

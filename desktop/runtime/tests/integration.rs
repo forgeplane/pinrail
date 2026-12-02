@@ -48,6 +48,43 @@ fn claude_code_s_hooks_go_in_its_settings_file() {
 }
 
 #[test]
+fn an_agent_s_skill_goes_where_its_variable_moved_its_configuration() {
+    let home = tempfile::tempdir().unwrap();
+    let moved = tempfile::tempdir().unwrap();
+    for (id, var, folder, skills) in [
+        (
+            "claude-code",
+            "CLAUDE_CONFIG_DIR",
+            "claude",
+            "claude/skills",
+        ),
+        ("codex", "CODEX_HOME", "codex", "codex/skills"),
+        (
+            "opencode",
+            "XDG_CONFIG_HOME",
+            "config/opencode",
+            "config/opencode/skills",
+        ),
+        ("grok", "GROK_HOME", "grok", "grok/skills"),
+        ("copilot", "COPILOT_HOME", "copilot", "copilot/skills"),
+        ("pi", "PI_CODING_AGENT_DIR", "pi", "pi/skills"),
+    ] {
+        let agent = adapter(id).unwrap();
+        let root = moved.path().join(folder.split('/').next().unwrap());
+        let value = root.display().to_string();
+        let env = |k: &str| (k == var).then(|| value.clone());
+        // only the moved folder is there
+        std::fs::create_dir_all(moved.path().join(folder)).unwrap();
+        assert!(agent.found(home.path(), &env), "{id}");
+        assert_eq!(
+            agent.skill_path(home.path(), &env),
+            Some(moved.path().join(skills).join("pinrail/SKILL.md")),
+            "{id}"
+        );
+    }
+}
+
+#[test]
 fn claude_code_runs_its_tool_and_permission_hooks_in_the_background() {
     let plan = plan();
     let mut settings = json!({});

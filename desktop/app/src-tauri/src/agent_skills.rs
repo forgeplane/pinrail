@@ -20,9 +20,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use pinrail_runtime::Agent;
-use pinrail_runtime::connection::{
-    PLUGINS, SkillFiles, SkillState, front_matter_value, skill_path,
-};
+use pinrail_runtime::connection::{PLUGINS, SkillFiles, SkillState, front_matter_value};
 use pinrail_runtime::skills::skill_text;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -281,8 +279,11 @@ pub fn status_with(
             AgentStatus {
                 id: spec.id,
                 name: spec.label,
-                found: agent.found(home),
-                skill: skill_path(home, folders).display().to_string(),
+                found: agent.found(home, &env),
+                skill: agent
+                    .skill_path(home, &env)
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default(),
                 state: overall(agent, home, skill),
                 skill_state: agent.skill_state(home, &env, &skill.sha).into(),
                 also_reads: folders
@@ -397,11 +398,11 @@ pub fn update_outdated(home: &Path, skill: &Skill) -> Vec<&'static str> {
 /// the person, or for the update at start when they asked for one.
 pub fn refresh_plugins(home: &Path, skill: &Skill) -> Vec<&'static str> {
     agents()
-        .filter(|agent| agent.found(home))
+        .filter(|agent| agent.found(home, &env))
         .filter(|agent| {
             agent.skill_state(home, &env, &skill.sha) == SkillState::Outdated
                 && agent
-                    .skill_path(home)
+                    .skill_path(home, &env)
                     .and_then(|path| fs::read_to_string(path).ok())
                     .is_some_and(|text| front_matter_value(&text, "base") == Some(BASE))
         })

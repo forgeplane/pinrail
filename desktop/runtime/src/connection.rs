@@ -10,9 +10,7 @@
 //! everything written, which tells a current skill from an outdated one.
 
 use std::fs;
-use std::path::{Path, PathBuf};
-
-use crate::registry::Folders;
+use std::path::Path;
 
 /// The line of the front matter that marks the skill as the app's.
 pub const MARK: &str = "managed-by: Pinrail";
@@ -47,11 +45,6 @@ pub enum SkillState {
 /// Makes the command that runs a command line in the person's login shell,
 /// which finds the agent's program as a terminal would.
 pub type Shell<'a> = &'a dyn Fn(&str) -> std::process::Command;
-
-/// Where an agent with `folders` keeps the skill's SKILL.md under `home`.
-pub fn skill_path(home: &Path, folders: &Folders) -> PathBuf {
-    home.join(folders.skills).join("pinrail").join("SKILL.md")
-}
 
 /// The state of the skill at `path`, against the skill with `sha`.
 pub fn state_of(path: &Path, sha: &str) -> SkillState {
@@ -220,7 +213,7 @@ pub(crate) mod testing {
     /// of Pinrail's own that goes with it.
     pub fn assert_skill_present(agent: &dyn Agent, home: &Path) {
         let id = agent.spec().id;
-        let path = agent.skill_path(home).unwrap();
+        let path = agent.skill_path(home, &env).unwrap();
         for (rel, bytes) in skill(SHA) {
             let file = path.with_file_name(&rel);
             assert_eq!(
@@ -250,7 +243,7 @@ pub(crate) mod testing {
     /// with it; its skills folder stays.
     pub fn assert_skill_absent(agent: &dyn Agent, home: &Path) {
         let id = agent.spec().id;
-        let path = agent.skill_path(home).unwrap();
+        let path = agent.skill_path(home, &env).unwrap();
         let folder = path.parent().unwrap();
         assert!(!folder.exists(), "{id}: {}", folder.display());
         assert!(
@@ -355,9 +348,9 @@ pub(crate) mod testing {
         let id = agent.spec().id;
         let home = home_with(&[case.config]);
         let home = home.path();
-        assert!(agent.found(home), "{id}");
+        assert!(agent.found(home, &env), "{id}");
         assert_eq!(
-            agent.skill_path(home),
+            agent.skill_path(home, &env),
             Some(home.join(case.skills).join("pinrail/SKILL.md")),
             "{id}"
         );

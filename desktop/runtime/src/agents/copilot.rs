@@ -32,6 +32,15 @@ impl Agent for Copilot {
         spec("copilot")
     }
 
+    fn config_folder(&self, home: &Path, env: Env) -> Option<std::path::PathBuf> {
+        Some(
+            env("COPILOT_HOME")
+                .filter(|h| !h.trim().is_empty())
+                .map(Into::into)
+                .unwrap_or_else(|| home.join(".copilot")),
+        )
+    }
+
     fn parse_hook(&self, event: &str, input: &Value, _env: Env) -> Option<HookReport> {
         // a subagent's hook does not speak for the session; Copilot's hooks
         // carry no session id in the environment to check them against
@@ -119,10 +128,7 @@ impl Agent for Copilot {
     /// event names: its tool events do not fire under Claude Code's.
     fn integration(&self, home: &Path, env: Env) -> Option<Integration> {
         let entry = |event, hook| HookEntry::new("copilot", event, None, hook);
-        let folder = env("COPILOT_HOME")
-            .filter(|h| !h.trim().is_empty())
-            .map(Into::into)
-            .unwrap_or_else(|| home.join(".copilot"));
+        let folder = self.config_folder(home, env)?;
         Some(Integration {
             kind: Kind::Hooks,
             file: folder.join("hooks").join("pinrail.json"),

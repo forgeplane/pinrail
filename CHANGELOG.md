@@ -336,6 +336,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Fixed
 
+- Install the Pinrail skill in the folder an agent's configuration
+  variable points to, such as `CLAUDE_CONFIG_DIR` or `CODEX_HOME`, where
+  its hooks already go.
 - Let you delete a message that the agent did not confirm, and send it to
   the agent's next status with Retry once the agent has exited.
 - Show each symbol in a terminal, such as ⚠, in its own colour, instead
