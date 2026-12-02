@@ -75,6 +75,18 @@ description = "Desktop app: build the UI and the app binary"
 dir = "{{config_root}}/desktop"
 run = ["npm --prefix app run build", "cargo build -p pinrail-desktop"]
 
+[tasks."build:release"]
+description = "Desktop app: a fresh release bundle for this Mac, as the release workflow builds it, unsigned and without update bundles, in desktop/target/release/bundle"
+dir = "{{config_root}}/desktop/app"
+# the CLI and the terminal host go in the bundle; the update bundles need
+# the signing key only CI has. It uses the installed dependencies, which
+# `mise run setup` updates, so that a running dev app keeps its own
+run = [
+  "npm run cli:build",
+  "npm run host:build",
+  "npx tauri build --config src-tauri/tauri.release.conf.json --config '{\"bundle\":{\"createUpdaterArtifacts\":false}}'",
+]
+
 [tasks."bench:host"]
 description = "Terminal host: check the performance budgets; --baseline <file> also compares with a baseline"
 dir = "{{config_root}}/desktop"
