@@ -242,8 +242,8 @@ test("the JSON of each command is the app's", async () => {
 });
 
 /** The commands of a page's first `sh` block of work items, each as its arguments,
- *  with `PIN-42` standing for `key`. */
-function examples(page: string, key: string): string[][] {
+ *  with `PIN-42` standing for `key` and `PIN-43` for `other`. */
+function examples(page: string, key: string, other: string): string[][] {
   const text = fs.readFileSync(path.join(__dirname, "..", "..", page), "utf8");
   const block =
     [...text.matchAll(/```sh\n([\s\S]*?)```/g)].map((m) => m[1]).find((b) => b.includes("pinrail items ")) ?? "";
@@ -252,7 +252,9 @@ function examples(page: string, key: string): string[][] {
     .map((line) => line.replace(/\s+#.*$/, "").trim())
     .filter((line) => line.startsWith("pinrail items "))
     .map((line) =>
-      [...line.slice("pinrail ".length).matchAll(/"([^"]*)"|(\S+)/g)].map((m) => (m[1] ?? m[2]).replace("PIN-42", key)),
+      [...line.slice("pinrail ".length).matchAll(/"([^"]*)"|(\S+)/g)].map((m) =>
+        (m[1] ?? m[2]).replace("PIN-42", key).replace("PIN-43", other),
+      ),
     );
 }
 
@@ -261,7 +263,9 @@ for (const page of ["docs/using/work-items.md", "skill/SKILL.md"]) {
     const { dir } = checkout();
     const env = session(`examples-${page.length}`);
     const added = pinrailJson(["items", "add", "Fix the cache"], { cwd: dir, env });
-    const commands = examples(page, added.key);
+    // a second item, which an example may cancel as a duplicate
+    const other = pinrailJson(["items", "add", "Fix the cache again"], { cwd: dir, env });
+    const commands = examples(page, added.key, other.key);
     expect(commands.map((c) => c[1])).toEqual(expect.arrayContaining(["next", "show", "done"]));
     for (const args of commands) ok(pinrail(args, { cwd: dir, env }));
     const item = pinrailJson(["items", "show", added.key], { cwd: dir });
