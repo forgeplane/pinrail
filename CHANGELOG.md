@@ -336,6 +336,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Fixed
 
+- Scroll to an earlier stage of a long session when you click it in the
+  session's details, also when the thread is at its end.
 - Show a long message sent to Claude Code once in the session's thread,
   without Claude Code's `<pasted_content>` tags.
 - Keep an agent running when Pinrail reconnects to its terminal host just
