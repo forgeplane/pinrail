@@ -264,7 +264,7 @@ test.describe("an agent Pinrail runs", () => {
     ]);
   });
 
-  test("an unconfirmed message can be retried or copied", async ({ page, context }) => {
+  test("an unconfirmed message can be retried, copied or deleted", async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     const session = fresh();
     await report(page.request, session, "Reading the callers");
@@ -278,7 +278,8 @@ test.describe("an agent Pinrail runs", () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Use the v2 endpoint.");
     await message.getByRole("button", { name: "Retry" }).click();
     await expect.poll(() => typed.map((t) => t.id)).toEqual(["100"]);
-    await expect(message.getByRole("button", { name: "Delete the message" })).toHaveCount(0);
+    // the agent may not have received it, so it can be taken back
+    await expect(message.getByRole("button", { name: "Delete the message" })).toHaveCount(1);
   });
 
   test("a message that waited a minute for the agent to start can be typed now", async ({ page }) => {

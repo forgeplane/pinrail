@@ -72,3 +72,12 @@ test("a second click on a sent message's Delete deletes it once", async () => {
   await expect.poll(() => onDeleted.mock.calls.length).toBe(1);
   expect(core.calls("deleteMessage")).toEqual([["claude-code", "s-1", 7]]);
 });
+
+test("an unconfirmed message can be deleted", async () => {
+  core.answer("deleteMessage", undefined);
+  const onChanged = vi.fn();
+  await render(<MessageQueue messages={[message({ state: "unconfirmed" })]} session={session} onChanged={onChanged} />);
+  await page.getByRole("button", { name: "Delete the message" }).click();
+  await expect.poll(() => onChanged.mock.calls.length).toBe(1);
+  expect(core.calls("deleteMessage")).toEqual([["claude-code", "s-1", 7]]);
+});

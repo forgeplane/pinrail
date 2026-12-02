@@ -56,6 +56,7 @@ Write to the agent in the message box under the session's thread, and send with 
 - **Link a work item** by typing `#` and part of its key or title.
 - **Waiting messages** show at the top of the box, a line each, with a few words that say when each one goes to the agent. Click the × on a line to delete the message before the agent receives it.
 - **Type now** shows on a message that has waited a minute for the agent to start. It types the message at once.
+- **Retry** and **Copy** show on a message that Pinrail typed but the agent did not confirm. Retry types it again, or sends it to the agent's next status if Pinrail no longer runs the session. You can also delete such a message with its ×.
 
 A message that you typed stays in the box when you open another page or session and come back.
 

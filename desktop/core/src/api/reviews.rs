@@ -1203,7 +1203,8 @@ pub(super) fn deliver_later(state: &Arc<Pinrail>, agent: &str, id: &str) {
 }
 
 /// Types a message that shows as unconfirmed into the agent's terminal
-/// again, as the person asks. Answers 202; the message's state follows as
+/// again, as the person asks, or sends it to the Queue once Pinrail no
+/// longer runs the session. Answers 202; the message's state follows as
 /// events.
 async fn type_message(
     _person: super::guard::Person,
@@ -1216,12 +1217,6 @@ async fn type_message(
         .ok_or_else(|| Error::NotFound(format!("message {message} of session {id}")))?;
     if !matches!(found.state.as_str(), "queued" | "unconfirmed") {
         return Err(Error::Conflict("This message is not waiting to be typed.".to_string()).into());
-    }
-    if state.runtime().message_route(&agent, &id) != "type" {
-        return Err(Error::Conflict(
-            "Pinrail no longer runs this session, so it cannot type into it.".to_string(),
-        )
-        .into());
     }
     let app = state.clone();
     tokio::spawn(async move {

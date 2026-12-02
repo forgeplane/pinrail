@@ -201,11 +201,26 @@ impl super::Runtime {
     }
 
     /// Types a message the person retries: one that is unconfirmed, or
-    /// still waits.
+    /// still waits. Once Pinrail no longer runs the session, the message
+    /// goes to the Queue, for the agent's next status.
     pub async fn type_now(&self, agent: &str, session: &str, message: i64) -> Result<(), RunError> {
-        let run = self
-            .typing_run(agent, session)?
-            .ok_or(RunError::NotTyped("exited"))?;
+        let Some(run) = self.typing_run(agent, session)? else {
+            let queued = self.move_message(
+                agent,
+                session,
+                message,
+                &["queued", "unconfirmed"],
+                MessageChange {
+                    state: "queued",
+                    route: Some("queue"),
+                    ..MessageChange::default()
+                },
+            )?;
+            return match queued {
+                Some(_) => Ok(()),
+                None => Err(RunError::NotTyped("exited")),
+            };
+        };
         self.type_one(agent, session, message, &run, &["queued", "unconfirmed"])
             .await
     }

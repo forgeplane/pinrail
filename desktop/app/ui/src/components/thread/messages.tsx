@@ -500,8 +500,9 @@ export const MessageBubble = memo(function MessageBubble({
 }) {
   const toast = useToast();
   const state = message.state ?? (message.delivered_at ? "delivered" : "queued");
-  // only a message nothing has handed to the agent can be taken back
-  const deletable = state === "queued";
+  // a message nothing has handed to the agent, or one the agent may not
+  // have received, can be taken back
+  const deletable = state === "queued" || state === "unconfirmed";
   const { isBusy, run } = useBusy();
   const remove = () =>
     run("delete", async () => {
@@ -597,9 +598,9 @@ function QueuedText({ text }: { text: string }) {
 
 /** The messages the agent has not received yet, oldest first, a line each
  *  at the top of the message box: what it says, its state in its tooltip,
- *  and Delete while it is queued, Type now once it has waited a minute for
- *  the agent to start, or Retry and Copy when it was typed with no
- *  confirmation. The thread shows a message once the agent receives it. */
+ *  and Delete while it is queued or unconfirmed, Type now once it has
+ *  waited a minute for the agent to start, or Retry and Copy when it was
+ *  typed with no confirmation. The thread shows a message once the agent receives it. */
 export function MessageQueue(props: QueueProps) {
   // with no message, nothing ticks
   return props.messages.length ? <Queue {...props} /> : null;
@@ -703,8 +704,15 @@ function Queue({ messages, session, onChanged }: QueueProps) {
                 <SendHorizontal size={12} aria-hidden /> Type now
               </button>
             ) : null}
-            {state === "queued" ? (
-              <Tooltip label="Delete it: the agent has not received it yet" side="top">
+            {state === "queued" || state === "unconfirmed" ? (
+              <Tooltip
+                label={
+                  state === "queued"
+                    ? "Delete it: the agent has not received it yet"
+                    : "Delete it: Pinrail could not confirm that the agent received it"
+                }
+                side="top"
+              >
                 <button
                   type="button"
                   className="message-queue-delete"

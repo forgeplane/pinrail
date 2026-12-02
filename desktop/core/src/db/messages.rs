@@ -256,7 +256,8 @@ impl Db {
             .query_row(
                 &format!(
                     "DELETE FROM session_messages
-                     WHERE agent = ?1 AND session = ?2 AND id = ?3 AND state = 'queued'
+                     WHERE agent = ?1 AND session = ?2 AND id = ?3
+                       AND state IN ('queued', 'unconfirmed')
                      RETURNING {COLUMNS}"
                 ),
                 params![agent, id, message],

@@ -336,6 +336,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Fixed
 
+- Let you delete a message that the agent did not confirm, and send it to
+  the agent's next status with Retry once the agent has exited.
 - Show each symbol in a terminal, such as ⚠, in its own colour, instead
   of the colour it was first drawn in.
 - Make `pinrail output --wait-for` succeed when the run shows the text

@@ -311,6 +311,86 @@ async fn an_unconfirmed_message_is_retried_only_by_the_person() {
     message_becomes(&app, &session, &sent["id"], |m| m["state"] == "typing").await;
 }
 
+/// A message typed into a run that no prompt confirmed, left unconfirmed
+/// once the run ended: the session, the message and the core.
+async fn unconfirmed_after_its_run_ended() -> (App, String, Value) {
+    let app = linked().await;
+    let (session, _) = hosted(&app, "app").await;
+    report(&app, &session, "started", json!({})).await;
+    let sent = send(&app, &session, "Use the v2 endpoint.").await;
+    message_becomes(&app, &session, &sent["id"], |m| m["state"] == "typing").await;
+    let db = rusqlite::Connection::open(app.state.config().db_path()).unwrap();
+    db.execute(
+        "UPDATE session_messages SET typed_at = ?1",
+        [(chrono::Utc::now() - chrono::Duration::seconds(11))
+            .format("%Y-%m-%dT%H:%M:%S%.6fZ")
+            .to_string()],
+    )
+    .unwrap();
+    app.state.runtime().sweep_messages().unwrap();
+    message_becomes(&app, &session, &sent["id"], |m| m["state"] == "unconfirmed").await;
+    app.state
+        .runtime()
+        .stop_session("claude-code", &session)
+        .await
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while app.state.runtime().message_route("claude-code", &session) != "queue" {
+        assert!(Instant::now() < deadline, "the run did not end");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    (app, session, sent)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn retrying_an_unconfirmed_message_after_its_run_ended_sends_it_to_the_queue() {
+    let (app, session, sent) = unconfirmed_after_its_run_ended().await;
+    let (status, answer) = call(
+        &app,
+        "POST",
+        &format!(
+            "/api/v1/sessions/claude-code/{session}/messages/{}/type",
+            sent["id"]
+        ),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{answer}");
+    let queued = message_becomes(&app, &session, &sent["id"], |m| m["route"] == "queue").await;
+    assert_eq!(queued["state"], "queued");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unconfirmed_message_can_be_deleted_after_its_run_ended() {
+    let (app, session, sent) = unconfirmed_after_its_run_ended().await;
+    let (status, answer) = call(
+        &app,
+        "DELETE",
+        &format!(
+            "/api/v1/sessions/claude-code/{session}/messages/{}",
+            sent["id"]
+        ),
+        None,
+    )
+    .await;
+    assert!(status.is_success(), "{status} {answer}");
+    let (_, thread) = call(
+        &app,
+        "GET",
+        &format!("/api/v1/sessions/claude-code/{session}"),
+        None,
+    )
+    .await;
+    assert!(
+        !thread["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["id"] == sent["id"]),
+        "{thread}"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_message_held_for_half_an_hour_goes_to_the_queue() {
     let app = linked().await;
