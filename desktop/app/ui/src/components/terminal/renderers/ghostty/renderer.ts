@@ -631,8 +631,9 @@ export class CanvasRenderer {
    *  other fallback glyphs are slow to draw in WebKit. */
   private glyph(cell: GhosttyCell, span: number): HTMLCanvasElement {
     const { width: w, height: h, baseline } = this.metrics;
-    // an emoji's own colours are drawn whatever the fill colour
-    const key = `${cell.text}|${fontOf(cell, this.font)}|${span}`;
+    // an emoji keeps its own colours, but a symbol shown as text, such as
+    // ⚠ with VS15, is drawn in the fill colour
+    const key = `${cell.text}|${fontOf(cell, this.font)}|${span}|${css(cell.foreground)}`;
     const kept = this.glyphs.get(key);
     if (kept) return kept;
     if (this.glyphs.size >= CACHE_LIMIT) this.glyphs.clear();

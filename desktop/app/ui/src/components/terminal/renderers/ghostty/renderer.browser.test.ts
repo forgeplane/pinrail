@@ -95,6 +95,24 @@ test("a wide emoji covers both its cells, drawn whole", async () => {
   dispose();
 });
 
+test("a symbol shown as text is drawn in each cell's own colour", async () => {
+  // ⚠ with VS15, its text presentation, in red, then in green
+  const t = await draw("\x1b[38;2;255;0;0m\u26a0\ufe0e \x1b[38;2;0;255;0m\u26a0\ufe0e\x1b[0m");
+  const tint = (col: number) => {
+    const shown = t.pixels(col, 0).all.filter(lit);
+    return {
+      red: shown.filter(({ rgb: [r, g] }) => r > g + 60).length,
+      green: shown.filter(({ rgb: [r, g] }) => g > r + 60).length,
+    };
+  };
+  const [first, second] = [tint(0), tint(2)];
+  t.dispose();
+  expect(first.red).toBeGreaterThan(0);
+  expect(first.green).toBe(0);
+  expect(second.green).toBeGreaterThan(0);
+  expect(second.red).toBe(0);
+});
+
 test("a curly underline is drawn in its own colour", async () => {
   const { snapshot, pixels, dispose } = await draw("\x1b[4:3m\x1b[58:2::0:255:0mu\x1b[0m");
   const cell = snapshot.rowData[0].cells[0];

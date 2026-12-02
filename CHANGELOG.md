@@ -336,6 +336,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Fixed
 
+- Show each symbol in a terminal, such as ⚠, in its own colour, instead
+  of the colour it was first drawn in.
 - Make `pinrail output --wait-for` succeed when the run shows the text
   just before it ends.
 - Send a message's Delete, Type now or Retry, and a session's Delete or
