@@ -8,6 +8,7 @@ import { core } from "../testing/core";
 import { itemDetail } from "../testing/items";
 import { cleanup, render } from "../testing/render";
 import { ItemPanel } from "./ItemPanel";
+import { pageRepo } from "../lib/pageRepo";
 
 const app = vi.hoisted(() => ({ tauri: false, invoked: [] as [string, unknown][] }));
 vi.mock("../api/client", async (real) => ({
@@ -61,6 +62,8 @@ test("shows the item as the list has it while its details load, then the details
   await expect.element(panel().getByRole("heading", { name: "Fix the login" })).toBeVisible();
   await expect.element(panel()).toMatchTextContent(/ACME-7.*In progress/);
   await expect.element(panel()).not.toMatchTextContent("The redirect loops.");
+  // and the quick add starts on its repository already
+  expect(pageRepo()).toBe(item.repo);
   // then the rest, once the details arrive
   answer();
   await expect.element(panel()).toMatchTextContent("The redirect loops.");
