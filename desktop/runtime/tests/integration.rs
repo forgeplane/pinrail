@@ -48,6 +48,29 @@ fn claude_code_s_hooks_go_in_its_settings_file() {
 }
 
 #[test]
+fn claude_code_runs_its_tool_and_permission_hooks_in_the_background() {
+    let plan = plan();
+    let mut settings = json!({});
+    install(&mut settings, &plan);
+    let handler = |event: &str| settings["hooks"][event][0]["hooks"][0].clone();
+    // fired on every tool call, and only reporting: Claude Code goes on
+    for event in ["PostToolUse", "PostToolUseFailure", "PermissionRequest"] {
+        assert_eq!(handler(event)["async"], true, "{event}");
+    }
+    // a turn's start and end, and a notification, are waited for
+    for event in ["UserPromptSubmit", "Stop", "Notification", "SessionEnd"] {
+        assert_eq!(handler(event).get("async"), None, "{event}");
+    }
+    // as a version that waited for every hook wrote them: updated
+    let mut waited = settings.clone();
+    waited["hooks"]["PostToolUse"][0]["hooks"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("async");
+    assert_eq!(state(Some(&waited), &plan), HookState::Outdated);
+}
+
+#[test]
 fn installing_keeps_the_person_s_settings_and_removing_restores_them() {
     let plan = plan();
     let original = own_hooks();

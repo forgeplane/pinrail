@@ -132,6 +132,9 @@ impl Agent for ClaudeCode {
     /// says what the session does: its start, each prompt, a permission it
     /// asks or that is refused, a notification that it waits on the person,
     /// each tool call that ends, and the end of each turn and of the session.
+    /// The permission and tool hooks run in the background (`"async"`), as
+    /// they fire on every tool call; the rest run as Claude Code waits, so
+    /// that a turn's start and end are reported in their order.
     fn integration(&self, home: &Path, env: Env) -> Option<Integration> {
         let entry = |event, matcher, hook| HookEntry::new("claude-code", event, matcher, hook);
         Some(Integration {
@@ -141,15 +144,17 @@ impl Agent for ClaudeCode {
             entries: vec![
                 entry("SessionStart", None, "session-start"),
                 entry("UserPromptSubmit", None, "prompt"),
-                entry("PermissionRequest", Some("*"), "permission"),
+                // these only report, so Claude Code runs them without
+                // waiting: a tool call is not held up by Pinrail
+                entry("PermissionRequest", Some("*"), "permission").in_background(),
                 entry("PermissionDenied", Some("*"), "permission-denied"),
                 entry(
                     "Notification",
                     Some("permission_prompt|elicitation_dialog|agent_needs_input"),
                     "notification",
                 ),
-                entry("PostToolUse", Some("*"), "tool-done"),
-                entry("PostToolUseFailure", Some("*"), "tool-done"),
+                entry("PostToolUse", Some("*"), "tool-done").in_background(),
+                entry("PostToolUseFailure", Some("*"), "tool-done").in_background(),
                 entry("Stop", None, "stop"),
                 entry("StopFailure", None, "stop-failure"),
                 entry("SessionEnd", None, "session-end"),
