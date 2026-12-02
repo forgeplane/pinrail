@@ -1064,9 +1064,12 @@ impl Db {
                         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
                     )?
                     .collect::<rusqlite::Result<_>>()?;
+                // from the item's sub-items, then each one's events: CROSS
+                // JOIN keeps that order, where SQLite would otherwise walk
+                // every item_changed event of every item
                 let mut stmt = conn.prepare(
                     "SELECT e.id, g.prefix || '-' || w.number, w.title
-                       FROM events e JOIN work_items w ON w.id = e.item_id
+                       FROM work_items w CROSS JOIN events e ON e.item_id = w.id
                        JOIN repos g ON g.id = w.repo_id
                       WHERE w.parent = ?1 AND e.kind = ?2 AND e.id > ?3
                         AND json_extract(e.attrs, '$.change') = 'created'
