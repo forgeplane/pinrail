@@ -147,6 +147,18 @@ describe("the inbox", () => {
     await expect.element(page.getByRole("tab", { name: /Waiting on you/ })).toMatchTextContent("2");
   });
 
+  test("the update open in the side panel is marked as the current row", async () => {
+    await open([update(1, "Load themes"), update(2, "Fix the login")], "/?open=item:PIN-1");
+    await expect.element(row("Load themes")).toHaveClass(/is-open/);
+    await expect.element(row("Load themes")).toHaveAttribute("aria-current", "true");
+    await expect.element(row("Fix the login")).not.toHaveClass(/is-open/);
+    // another one opened takes the mark
+    await userEvent.click(row("Fix the login"));
+    await expect.element(row("Fix the login")).toHaveClass(/is-open/);
+    await expect.element(row("Load themes")).not.toHaveClass(/is-open/);
+    await expect.element(row("Load themes")).not.toHaveAttribute("aria-current");
+  });
+
   test("each row has its subject's icon, with what happened as a badge", async () => {
     const done = update(4, "Ship it", { reason: "item_closed" });
     (done.subject as { item: { status: string } }).item.status = "done";

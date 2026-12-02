@@ -413,6 +413,7 @@ function Notifications({ tab }: { tab: Exclude<InboxTab, "history"> }) {
         notification={n}
         here={here}
         focused={here === focused}
+        open={panelMode && opened === panelToken(n)}
         href={rowHref(n)}
         actions={notificationActions}
       />

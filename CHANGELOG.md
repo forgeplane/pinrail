@@ -336,6 +336,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Fixed
 
+- Highlight the update open in the side panel in the inbox, as an open
+  review already is.
 - End a drag of the divider between a session's summary and its terminal
   when the system cancels it, instead of leaving the window resizing.
 - Keep a long session's thread steady as you scroll up and older entries

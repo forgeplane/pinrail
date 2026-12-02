@@ -123,6 +123,7 @@ export const NotificationRow = memo(function NotificationRow({
   notification: n,
   here,
   focused,
+  open,
   href,
   actions,
 }: {
@@ -130,6 +131,8 @@ export const NotificationRow = memo(function NotificationRow({
   /** its place in the order J and K walk */
   here: number;
   focused: boolean;
+  /** whether its subject shows in the side panel */
+  open: boolean;
   href: To;
   actions: NotificationActions;
 }) {
@@ -155,7 +158,8 @@ export const NotificationRow = memo(function NotificationRow({
     <Link
       to={href}
       onClick={(event) => actions.open(event, n)}
-      className={`review-row update-row ${n.read ? "is-read" : "is-unread"} ${n.waiting ? "is-waiting" : ""} ${focused ? "is-focused" : ""}`}
+      className={`review-row update-row ${n.read ? "is-read" : "is-unread"} ${n.waiting ? "is-waiting" : ""} ${focused ? "is-focused" : ""} ${open ? "is-open" : ""}`}
+      aria-current={open ? "true" : undefined}
       onMouseEnter={() => actions.hover(here)}
       data-testid="update-row"
       data-row={here}
