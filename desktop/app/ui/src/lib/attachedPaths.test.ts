@@ -27,3 +27,8 @@ test("a text splits into its words, its attached files and its image placeholder
     ["codex", "ses_2", "notes.md", false],
   ]);
 });
+
+test("an SVG file is shown as a file, since the core serves it as one", () => {
+  expect(isImage("diagram.svg")).toBe(false);
+  expect(isImage("shot.PNG")).toBe(true);
+});

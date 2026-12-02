@@ -33,8 +33,10 @@ function fileOf(path: string): AttachedFile | null {
   return match ? { path, agent: match[1], session: match[2], name: match[3] } : null;
 }
 
-/** Whether a file's name says it is a picture a page can show. */
-export const isImage = (name: string) => /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name);
+/** Whether a file's name says it is a picture a page can show. An SVG is
+ *  shown as a file: the core serves a session's files without their type,
+ *  and a browser shows an SVG only when it has its type. */
+export const isImage = (name: string) => /\.(png|jpe?g|gif|webp|bmp)$/i.test(name);
 
 /** A text split into what the person wrote, the files attached to it, and
  *  how many images the agent shows as `[Image #N]`. */
