@@ -336,6 +336,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Fixed
 
+- Make `pinrail output --wait-for` succeed when the run shows the text
+  just before it ends.
 - Send a message's Delete, Type now or Retry, and a session's Delete or
   Stop, once when the button is clicked twice, instead of showing an
   error.

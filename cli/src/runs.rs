@@ -217,7 +217,13 @@ pub fn output(client: &Client, args: OutputArgs, output: Output) -> Result<u8> {
         }
         let ended = !client.get(&format!("/api/v1/runs/{run}"), &[])?["ended_at"].is_null();
         if ended {
-            print(&shown);
+            // the run may have shown the text after the read above: its
+            // last output says
+            let last = read()?;
+            print(&last);
+            if last.contains(wanted.as_str()) {
+                return Ok(0);
+            }
             anyhow::bail!("run {} ended without showing {wanted:?}", args.run);
         }
         if std::time::Instant::now() >= until {

@@ -5556,6 +5556,44 @@ fn output_waits_until_the_run_shows_a_text() {
 }
 
 #[test]
+fn output_finds_a_text_shown_just_before_the_run_ended() {
+    // the first read misses the text, and the run has ended by the time
+    // it is checked: its last output shows the text
+    let mut reads = 0;
+    let server = MockServer::start(Box::new(move |method, path, _| match (method, path) {
+        ("GET", "/api/v1/runs/run_1/output?lines=20") => {
+            reads += 1;
+            let text = if reads < 2 {
+                "building"
+            } else {
+                "building\ndone"
+            };
+            (200, serde_json::json!({ "text": text }).to_string())
+        }
+        ("GET", "/api/v1/runs/run_1") => (
+            200,
+            r#"{"id":"run_1","ended_at":"2026-11-23T10:00:00Z"}"#.into(),
+        ),
+        _ => (404, "{}".into()),
+    }));
+    let data = data_dir_with_token("tok");
+    let out = pinrail()
+        .env_remove("PINRAIL_JSON")
+        .args(["output", "run_1", "--wait-for", "done"])
+        .env("PINRAIL_URL", &server.url)
+        .env("PINRAIL_DATA_DIR", &data.0)
+        .output()
+        .unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "building\ndone\n");
+}
+
+#[test]
 fn a_grok_hook_reports_its_session_s_prompt() {
     let input: serde_json::Value = serde_json::from_str(&hook_input("grok", "prompt")).unwrap();
     let session = input["sessionId"].as_str().unwrap();
