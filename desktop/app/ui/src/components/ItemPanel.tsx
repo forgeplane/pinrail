@@ -183,7 +183,30 @@ export function ItemPanel({
         <p className="dim">This work item is no longer here.</p>
       </div>
     );
-  if (!item) return <div className="item-panel" data-testid="item-panel" />;
+  if (!item) {
+    // the item as its row in the list has it, while its details load, so
+    // that walking the list shows each item at once
+    const row = items.find((i) => i.key === itemKey);
+    if (!row) return <div className="item-panel" data-testid="item-panel" aria-busy="true" />;
+    return (
+      <div className="item-panel" data-testid="item-panel" aria-label={`${row.key} ${row.title}`} aria-busy="true">
+        <div className="item-panel-top">
+          <span className="item-panel-key mono">{row.key}</span>
+          <span className="grow" />
+          <PanelButton label="Close" onClick={onClose} icon={<X size={15} />} />
+        </div>
+        <h2 className="item-panel-title">{row.title}</h2>
+        <div className="item-pills" role="group" aria-label="Properties">
+          <span className="item-pill pill">
+            <ItemStatusIcon status={row.status} decorative /> {STATUS_LABEL[row.status]}
+          </span>
+          <span className="item-pill pill">
+            <FolderGit2 size={13} aria-hidden /> {row.repo}
+          </span>
+        </div>
+      </div>
+    );
+  }
 
   const others = items.filter((i) => i.key !== item.key);
   // every file name the item uses, in its description and its comments: a

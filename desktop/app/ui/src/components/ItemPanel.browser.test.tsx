@@ -49,6 +49,24 @@ async function open(item: ItemDetail) {
 
 const panel = () => page.getByTestId("item-panel");
 
+test("shows the item as the list has it while its details load, then the details", async () => {
+  const item = itemDetail({ title: "Fix the login", number: 7, status: "in_progress", body: "The redirect loops." });
+  // the details answer when the test lets them
+  let answer!: () => void;
+  core.answer("item", () => new Promise((resolve) => (answer = () => resolve(item))));
+  const props = { onOpen: vi.fn(), onClose: vi.fn(), onChanged: vi.fn() };
+  await render(<ItemPanel itemKey={item.key} items={[item]} repos={[item.repo]} {...props} />, { route: "/items" });
+  // at once, from the list: the key, the title, the status and the repository
+  await expect.element(panel()).toHaveAttribute("aria-busy", "true");
+  await expect.element(panel().getByRole("heading", { name: "Fix the login" })).toBeVisible();
+  await expect.element(panel()).toMatchTextContent(/ACME-7.*In progress/);
+  await expect.element(panel()).not.toMatchTextContent("The redirect loops.");
+  // then the rest, once the details arrive
+  answer();
+  await expect.element(panel()).toMatchTextContent("The redirect loops.");
+  await expect.element(panel()).not.toHaveAttribute("aria-busy");
+});
+
 describe("the item panel", () => {
   test("T edits the title in place, and Enter saves it", async () => {
     const { onChanged } = await open(itemDetail({ title: "Fix the login", number: 7 }));
