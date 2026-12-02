@@ -415,7 +415,7 @@ export function Thread({
   // the timeline: scrolled to what was opened, with room for the chat box
   // over it, and whether it shows its newest message
   const timeline = useRef<HTMLDivElement>(null);
-  const { atEnd, pinned, holdAt } = useThreadScroll(timeline, footer, {
+  const { atEnd, pinned, holdAt, release } = useThreadScroll(timeline, footer, {
     focus,
     items,
     // the thread is there, not only the session a list gave
@@ -549,10 +549,11 @@ export function Thread({
   /** Scrolls to an entry's element, drawing every entry first if it is not. */
   const jump = useCallback(
     (id: string, block: ScrollLogicalPosition) => {
+      release();
       if (!document.getElementById(id)) drawAll();
       document.getElementById(id)?.scrollIntoView({ block, behavior: "smooth" });
     },
-    [drawAll],
+    [drawAll, release],
   );
   // a jump asked for from the Terminal view shows the summary first, and
   // scrolls once it is shown

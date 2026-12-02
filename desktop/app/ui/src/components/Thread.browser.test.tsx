@@ -224,6 +224,42 @@ test("scrolled near the top of a long thread, older entries are drawn above and 
   expect(Math.abs(seen.getBoundingClientRect().top - at)).toBeLessThan(2);
 });
 
+test("a stage not drawn yet, clicked at the thread's end, is scrolled to", async () => {
+  await import("../theme.css");
+  // a hundred entries, of which the first stage is among the older ones
+  // drawn only when asked for; a session of its own, which no test before
+  // opened
+  const statuses = Array.from({ length: 100 }, (_, i) =>
+    i % 25 === 0
+      ? step(i + 1, `Stage ${i + 1}`, "start")
+      : step(i + 1, `Note ${i + 1}\n\n${"Some words. ".repeat(20)}`, "note"),
+  );
+  core.answer("session", () => ({
+    session: session({ id: "s-stages", title: "Long work" }),
+    items: [],
+    statuses,
+    messages: [],
+  }));
+  core.answer("items", { items: [] });
+  await render(
+    <div style={{ height: 600, display: "flex", flexDirection: "column" }}>
+      <Thread session={{ agent: "claude-code", id: "s-stages" }} />
+    </div>,
+    { route: "/sessions/claude-code/s-stages" },
+  );
+  await expect.element(page.getByTestId("thread").getByText("Note 100")).toBeInTheDocument();
+  expect(document.getElementById("status-1")).toBeNull();
+  await userEvent.click(page.getByTestId("stage").first());
+  const timeline = document.querySelector<HTMLElement>(".thread-items")!;
+  await expect
+    .poll(() => {
+      const target = document.getElementById("status-1")?.getBoundingClientRect();
+      const view = timeline.getBoundingClientRect();
+      return !!target && target.bottom > view.top && target.top < view.bottom;
+    })
+    .toBe(true);
+});
+
 describe("the session's details", () => {
   const details = () => page.getByTestId("thread").getByRole("definition");
 

@@ -48,9 +48,17 @@ export function useNewestFirst<T>(
   const whole = all || count >= entries.length;
   const shown = whole ? entries : entries.slice(-count);
 
+  // whether the entries are being drawn for a jump, which scrolls on its
+  // own: the view is not kept in place, or kept at the end
+  const jumping = useRef(false);
   /** Draws every entry now, before a jump to one of them. */
   const drawAll = useCallback(() => {
-    flushSync(() => setDrawn({ thread, count: Infinity }));
+    jumping.current = true;
+    try {
+      flushSync(() => setDrawn({ thread, count: Infinity }));
+    } finally {
+      jumping.current = false;
+    }
   }, [thread]);
 
   // the rest, a chunk a frame, each drawn when the page is free
@@ -76,7 +84,7 @@ export function useNewestFirst<T>(
     wasShown.current = shown.length;
     if (!el) return;
     const { anchor, offset } = kept.current;
-    if (added) {
+    if (added && !jumping.current) {
       if (pinned.current) el.scrollTop = el.scrollHeight;
       else if (anchor?.isConnected) el.scrollTop += offsetOf(el, anchor) - offset;
     }

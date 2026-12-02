@@ -224,7 +224,15 @@ export function useThreadScroll(
     };
   }, [timelineRef]);
 
-  return { atEnd, pinned, holdAt };
+  /** Lets the thread go from its end, or from what it opened at, before a
+   *  jump elsewhere in it: otherwise the entries the jump draws would
+   *  bring it back there, and stop the jump's scroll. */
+  const release = useCallback(() => {
+    pinned.current = false;
+    opened.current = null;
+  }, []);
+
+  return { atEnd, pinned, holdAt, release };
 }
 
 /** How far below the top of `timeline` the top of `target` is. */
