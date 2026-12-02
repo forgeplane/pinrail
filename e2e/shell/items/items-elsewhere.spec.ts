@@ -390,9 +390,10 @@ test("a session's thread loads again only for changes to its own items", async (
   // notices it catches up on: the count starts after
   await expect(page.getByText("Connected", { exact: true })).toBeVisible();
   await settled(page, (url) => url.pathname === `/api/v1/sessions/claude-code/${id}`);
+  // a read of the thread, whole or in part
   let loads = 0;
   page.on("request", (r) => {
-    if (r.url().endsWith(`/api/v1/sessions/claude-code/${id}`)) loads += 1;
+    if (new URL(r.url()).pathname === `/api/v1/sessions/claude-code/${id}`) loads += 1;
   });
 
   // another session's items, changed
