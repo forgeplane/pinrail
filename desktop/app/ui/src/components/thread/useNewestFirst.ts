@@ -78,35 +78,36 @@ export function useNewestFirst<T>(
     return () => cancelAnimationFrame(frame);
   }, [grow, whole, thread, count]);
 
-  // the oldest entry drawn and how far down the timeline's content it was,
-  // which scrolling does not change: read once each time entries are
-  // added, not on every scroll
-  const kept = useRef<{ anchor: Element | null; offset: number }>({ anchor: null, offset: 0 });
-  const offsetOf = (el: HTMLElement, anchor: Element) =>
-    anchor.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+  // the oldest entry drawn and where it was on screen
+  const kept = useRef<{ anchor: Element | null; top: number }>({ anchor: null, top: 0 });
 
-  // once older entries are drawn above, before they are painted: the view
-  // moves down by as much as the oldest entry did, or stays at the end
+  // once older entries are drawn above, before they are painted, and
+  // before the oldest entry is read again below
   const wasShown = useRef(shown.length);
   useLayoutEffect(() => {
     const el = timelineRef.current;
     const added = shown.length > wasShown.current;
     wasShown.current = shown.length;
-    if (!el) return;
-    const { anchor, offset } = kept.current;
-    if (added && !jumping.current) {
-      if (pinned.current) el.scrollTop = el.scrollHeight;
-      else if (anchor?.isConnected) el.scrollTop += offsetOf(el, anchor) - offset;
-    }
-    const first = el.firstElementChild;
-    kept.current = { anchor: first, offset: first ? offsetOf(el, first) : 0 };
+    if (!el || !added || jumping.current) return;
+    const { anchor, top } = kept.current;
+    if (pinned.current) el.scrollTop = el.scrollHeight;
+    else if (anchor?.isConnected)
+      el.scrollTop += anchor.getBoundingClientRect().top - el.getBoundingClientRect().top - top;
   }, [timelineRef, shown.length, pinned]);
 
-  // more drawn as the person nears the top
+  // the oldest entry drawn and where it is on screen, kept up to date as
+  // the person scrolls; and more drawn as they near the top. Where it is on
+  // screen, not in the content: a scroll that opens the thread at an entry
+  // in the same commit as older entries are drawn is kept, not undone
   useLayoutEffect(() => {
     const el = timelineRef.current;
     if (!el || whole) return;
     const onScroll = () => {
+      const anchor = el.firstElementChild;
+      kept.current = {
+        anchor,
+        top: anchor ? anchor.getBoundingClientRect().top - el.getBoundingClientRect().top : 0,
+      };
       if (el.clientHeight > 0 && el.scrollTop < el.clientHeight * NEAR_TOP)
         startTransition(() => setDrawn({ thread, count: count + CHUNK }));
     };
