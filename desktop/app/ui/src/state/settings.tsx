@@ -12,7 +12,7 @@ import { DEFAULT_GLOBAL_SHORTCUT } from "../lib/shortcuts";
 import { type Choices, DEFAULT_CHOICES } from "../lib/sidebarSessions";
 import { cacheAppearance, setThemeOverlays, setThemePreference, type ThemePreference } from "../lib/theme";
 import { chosenTheme } from "../lib/themes";
-import { useNotice, useConnected } from "./live";
+import { useNotice, useReads } from "./live";
 import { useLatest } from "../lib/useLatest";
 
 export type TextSize = "small" | "default" | "large";
@@ -396,7 +396,7 @@ export function patchBody(patch: Patch): Record<string, unknown> {
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const native = inTauri();
-  const connected = useConnected();
+  const reads = useReads();
   const [settings, setSettings] = useState<Settings>(() => ({
     appearance: {
       theme: "system",
@@ -507,10 +507,6 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     [apply, settingsRef],
   );
 
-  useEffect(() => {
-    load();
-  }, [load]);
-
   // the latest request for the themes: an answer to an earlier one that
   // arrives after it is dropped
   const themesAsked = useRef(0);
@@ -526,15 +522,13 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  useEffect(() => {
-    loadThemes();
-  }, [loadThemes]);
   useNotice((notice) => {
     if (notice.kind === "themes_changed") loadThemes();
   });
+  // read once the event stream opens, and each time it opens again
   useEffect(() => {
-    if (connected) loadThemes();
-  }, [connected, loadThemes]);
+    if (reads) loadThemes();
+  }, [reads, loadThemes]);
 
   const { dark_theme: darkTheme, light_theme: lightTheme } = settings.appearance;
   useEffect(() => {
@@ -551,8 +545,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     if (notice.kind === "settings_changed") load();
   });
   useEffect(() => {
-    if (connected) load();
-  }, [connected, load]);
+    if (reads) load();
+  }, [reads, load]);
 
   // what the app knows: launch at login
   useEffect(() => {

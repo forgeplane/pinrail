@@ -60,10 +60,10 @@ test("a review created while the pending list is loading stays in the inbox", as
     },
   );
   await page.goto("/#/");
-  // Wait until the event stream is connected and its request for the
-  // pending list is being held.
+  // Wait until the event stream is connected and the pending list, which
+  // the app reads once it is, is being held.
   await expect(page.getByText("Connected", { exact: true })).toBeVisible();
-  await expect.poll(() => held.length).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => held.length).toBeGreaterThanOrEqual(1);
 
   await createReview(page.request, { title: "Live: arrives mid-fetch" });
   const row = page.getByTestId("review-row").filter({ hasText: "Live: arrives mid-fetch" });

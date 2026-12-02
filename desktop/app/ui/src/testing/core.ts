@@ -25,6 +25,8 @@ type Answer = unknown | ((...args: unknown[]) => unknown);
 const answers = new Map<string, Answer>();
 const mocks = new Map<string, Mock>();
 const streams = new Set<{ onNotice: (notice: Notice) => void; onOpen?: () => void; onError?: () => void }>();
+// whether a stream opens as soon as it is asked for, or waits for reopen()
+let opensAtOnce = true;
 
 /** Part of a session's thread, read from the whole thread a test answers,
  *  as the core reads it. */
@@ -90,8 +92,14 @@ export const core = {
   reopen() {
     for (const stream of streams) stream.onOpen?.();
   },
+  /** Keeps the next event streams closed until `reopen()`, as a stream
+   *  that is slow to open. */
+  holdStreams() {
+    opensAtOnce = false;
+  },
   /** Forgets the answers and calls, between tests. */
   reset() {
+    opensAtOnce = true;
     answers.clear();
     for (const mock of mocks.values()) mock.mockClear();
   },
@@ -106,7 +114,7 @@ export function fakeClient(real: typeof Client): typeof Client {
     inTauri: () => false,
     subscribe(handlers) {
       streams.add(handlers);
-      queueMicrotask(() => handlers.onOpen?.());
+      if (opensAtOnce) queueMicrotask(() => handlers.onOpen?.());
       return () => streams.delete(handlers);
     },
   };

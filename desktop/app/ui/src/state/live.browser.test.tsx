@@ -75,4 +75,29 @@ describe("the live state", () => {
     core.notice({ event_id: 90, kind: "resync" } as unknown as Notice);
     await expect.element(page.getByText(/^Connected: (First, Second|Second, First)$/)).toBeVisible();
   });
+
+  test("reads what it shows once when the stream opens, and again when it opens after a break", async () => {
+    await open([review("r_1", "Ship it?")]);
+    await expect.element(page.getByText("Connected: Ship it?")).toBeVisible();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    for (const read of ["listReviews", "plugins", "notificationCounts", "projects", "itemCounts"] as const)
+      expect(core.calls(read), read).toHaveLength(1);
+    core.drop();
+    core.reopen();
+    await expect.poll(() => core.calls("listReviews")).toHaveLength(2);
+    await expect.poll(() => core.calls("plugins")).toHaveLength(2);
+  });
+
+  test("reads what it shows without a stream that does not open in time, and again once it opens", async () => {
+    core.holdStreams();
+    await open([review("r_1", "Ship it?")]);
+    // nothing read while the stream may still open
+    expect(core.calls("listReviews")).toHaveLength(0);
+    await expect.element(page.getByText("Disconnected: Ship it?")).toBeVisible();
+    expect(core.calls("listReviews")).toHaveLength(1);
+    // what changed before it opened is read once it does
+    core.reopen();
+    await expect.element(page.getByText("Connected: Ship it?")).toBeVisible();
+    await expect.poll(() => core.calls("listReviews")).toHaveLength(2);
+  });
 });

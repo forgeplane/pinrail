@@ -21,6 +21,10 @@ import { ENDINGS, applyNotice } from "./pending";
 import { useLoad } from "../lib/useLoad";
 import { useLatest } from "../lib/useLatest";
 
+/** How long the window waits for its event stream before it reads what it
+ *  shows anyway. */
+const STREAM_WAIT_MS = 1500;
+
 /** The most pending reviews the app loads; the server has the rest. */
 const PENDING_LOADED = 500;
 
@@ -79,6 +83,9 @@ const PendingNowContext = createContext<{ readonly current: Review[] } | null>(n
 const PluginsContext = createContext<Plugins | null>(null);
 // whether the server is connected, alone: a send button needs nothing else
 const ConnectedContext = createContext(false);
+// how many times what the window shows has been read, for what reads its
+// own from the core at the same moments
+const ReadsContext = createContext(0);
 // the events, delivered to listeners: a screen renders only for the events
 // it acts on, not for every status an agent reports
 type Listen = (listener: (notice: Notice) => void) => () => void;
@@ -86,6 +93,12 @@ const NoticesContext = createContext<Listen | null>(null);
 
 export function LiveProvider({ children }: { children: ReactNode }) {
   const [connected, setConnected] = useState(false);
+  // how many times what the window shows is to be read: once the event
+  // stream opens, and again each time it opens after that, since a notice
+  // sent while it was closed never arrives. Read when the stream opens, it
+  // misses nothing, and it is read once at startup, not before and after.
+  // A stream that does not open in time is not waited for.
+  const [reads, setReads] = useState(0);
   const [pending, setPending] = useState<Review[]>([]);
   const [unloaded, setUnloaded] = useState(0);
   const [historyVersion, setHistoryVersion] = useState(0);
@@ -150,6 +163,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   // the projects, read once for every screen, again whenever one changes;
   // their repositories' key prefixes are what links item keys in Markdown
   useEffect(() => {
+    if (!reads) return;
     let cancelled = false;
     api
       .projects()
@@ -166,7 +180,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [projectsVersion, prefixesVersion, connected]);
+  }, [projectsVersion, prefixesVersion, reads]);
   const namedProjects = useMemo<ProjectRef[]>(
     () =>
       (projectsListing?.projects ?? []).map(({ id, name, color, emoji, image }) => ({ id, name, color, emoji, image })),
@@ -175,21 +189,25 @@ export function LiveProvider({ children }: { children: ReactNode }) {
 
   // how many work items are open, and how many of them in progress,
   // beside their entry in the sidebar
-  const itemCounts = useLoad(() => api.itemCounts(), [itemsVersion, connected]).data;
+  const itemCounts = useLoad(() => (reads ? api.itemCounts() : Promise.resolve(null)), [itemsVersion, reads]).data;
   const openItems = itemCounts?.open ?? 0;
   const itemsInProgress = itemCounts?.in_progress ?? 0;
 
   useEffect(() => {
+    if (!reads) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- loads from the core
     refresh();
     loadPlugins();
     loadCounts();
-    return subscribe({
+  }, [reads, refresh, loadPlugins, loadCounts]);
+
+  useEffect(() => {
+    const waited = window.setTimeout(() => setReads((n) => n || 1), STREAM_WAIT_MS);
+    const unsubscribe = subscribe({
       onOpen: () => {
+        window.clearTimeout(waited);
         setConnected(true);
-        refresh();
-        loadPlugins();
-        loadCounts();
+        setReads((n) => n + 1);
       },
       onError: () => setConnected(false),
       onNotice: (notice) => {
@@ -239,6 +257,10 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         if (notice.kind === "plugins_reloaded" || notice.kind === "plugin_changed") loadPlugins();
       },
     });
+    return () => {
+      window.clearTimeout(waited);
+      unsubscribe();
+    };
   }, [refresh, loadPlugins, loadCounts]);
 
   const projects = useMemo(
@@ -271,17 +293,19 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   return (
     <NoticesContext.Provider value={listen}>
       <ConnectedContext.Provider value={connected}>
-        <PendingNowContext.Provider value={pendingNow}>
-          <PendingContext.Provider value={pendingValue}>
-            <CountsContext.Provider value={countsValue}>
-              <ProjectsContext.Provider value={projectsValue}>
-                <HistoryContext.Provider value={historyVersion}>
-                  <PluginsContext.Provider value={pluginsValue}>{children}</PluginsContext.Provider>
-                </HistoryContext.Provider>
-              </ProjectsContext.Provider>
-            </CountsContext.Provider>
-          </PendingContext.Provider>
-        </PendingNowContext.Provider>
+        <ReadsContext.Provider value={reads}>
+          <PendingNowContext.Provider value={pendingNow}>
+            <PendingContext.Provider value={pendingValue}>
+              <CountsContext.Provider value={countsValue}>
+                <ProjectsContext.Provider value={projectsValue}>
+                  <HistoryContext.Provider value={historyVersion}>
+                    <PluginsContext.Provider value={pluginsValue}>{children}</PluginsContext.Provider>
+                  </HistoryContext.Provider>
+                </ProjectsContext.Provider>
+              </CountsContext.Provider>
+            </PendingContext.Provider>
+          </PendingNowContext.Provider>
+        </ReadsContext.Provider>
       </ConnectedContext.Provider>
     </NoticesContext.Provider>
   );
@@ -335,6 +359,15 @@ export function usePlugins(): Plugins {
   const plugins = useContext(PluginsContext);
   if (!plugins) throw new Error("usePlugins outside LiveProvider");
   return plugins;
+}
+
+/** How many times what the window shows has been read from the core: 0
+ *  until the event stream first opens, or the window stops waiting for it,
+ *  then one more each time the stream opens again. Data that a screen
+ *  keeps for as long as the window is open is read when this changes and
+ *  is not 0. */
+export function useReads(): number {
+  return useContext(ReadsContext);
 }
 
 /** Whether the server is connected, for what needs nothing else. */
