@@ -31,24 +31,38 @@ export function useSplit() {
 
   const onPointerDown = (event: PointerEvent<HTMLElement>) => {
     event.preventDefault();
+    // a drag still under way, as when its pointer went missing, ends first
+    ending.current?.();
     const box = event.currentTarget.parentElement?.getBoundingClientRect();
-    if (!box) return;
+    // a split with no height has nothing to share
+    if (!box || box.height <= 0) return;
     const at = (e: globalThis.PointerEvent) => clamp((e.clientY - box.top) / box.height);
+    let last = share;
     // stop the terminal's canvas and a view's frame from taking the pointer
     document.body.classList.add("is-resizing", "is-resizing-rows");
-    const onMove = (e: globalThis.PointerEvent) => setShare(at(e));
+    const onMove = (e: globalThis.PointerEvent) => {
+      last = at(e);
+      setShare(last);
+    };
     const end = () => {
       document.body.classList.remove("is-resizing", "is-resizing-rows");
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
       ending.current = null;
     };
     const onUp = (e: globalThis.PointerEvent) => {
       end();
       keep(at(e));
     };
+    // the system took the pointer: the split stays where it was dragged
+    const onCancel = () => {
+      end();
+      keep(last);
+    };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
     ending.current = end;
   };
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {

@@ -336,6 +336,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Fixed
 
+- End a drag of the divider between a session's summary and its terminal
+  when the system cancels it, instead of leaving the window resizing.
 - Keep a long session's thread steady as you scroll up and older entries
   appear above.
 - Scroll to an earlier stage of a long session when you click it in the
