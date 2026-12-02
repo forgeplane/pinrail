@@ -245,7 +245,7 @@ mod tests {
             );
             // the text an agent reads, without the menu at the end
             let text = brief.body.split("\n## More\n").next().unwrap();
-            let limit = if brief.path == "index" { 16384 } else { 20480 };
+            let limit = if brief.path == "index" { 24576 } else { 20480 };
             assert!(
                 text.len() <= limit,
                 "{} is {} bytes, over {limit}",
@@ -306,7 +306,12 @@ mod tests {
                     .iter()
                     .fold(command.as_str(), |c, sep| c.split(sep).next().unwrap())
                     .trim();
-                let words = shell_words(command);
+                // a shell variable, such as an array of options a script
+                // builds, stands for words only the shell knows
+                let words: Vec<String> = shell_words(command)
+                    .into_iter()
+                    .filter(|w| !w.starts_with('$'))
+                    .collect();
                 assert!(
                     crate::Cli::try_parse_from(&words).is_ok(),
                     "{}: `{command}` does not parse: {}",

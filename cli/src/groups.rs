@@ -18,7 +18,7 @@ pub struct Group {
 pub const GROUPS: &[Group] = &[
     Group {
         title: "Sessions and questions",
-        commands: &["ask", "hook", "status"],
+        commands: &["ask", "hook", "sessions", "status"],
     },
     Group {
         title: "Reviews",
