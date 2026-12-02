@@ -4435,6 +4435,48 @@ fn items_list_shows_an_items_sub_items_as_a_tree() {
 }
 
 #[test]
+fn items_list_tree_keeps_the_items_above_a_search_match() {
+    let item = |key: &str, title: &str, extra: serde_json::Value| {
+        serde_json::from_str::<serde_json::Value>(&work_item(key, title, extra)).unwrap()
+    };
+    let all = serde_json::json!({"items": [
+        item("PIN-1", "Runtime", serde_json::json!({"ready": false})),
+        item("PIN-2", "Messages", serde_json::json!({"parent": "PIN-1", "ready": false})),
+        item("PIN-5", "Queue the retries", serde_json::json!({"parent": "PIN-2"})),
+        item("PIN-6", "Polish", serde_json::json!({"parent": "PIN-1"})),
+    ]})
+    .to_string();
+    // the core matches the words: only the grandchild has them
+    let matched = serde_json::json!({"items": [
+        item("PIN-5", "Queue the retries", serde_json::json!({"parent": "PIN-2"})),
+    ]})
+    .to_string();
+    let root = work_item("PIN-1", "Runtime", serde_json::json!({"ready": false}));
+    let (server, _) = items_server(move |_, path| {
+        if path.starts_with("/api/v1/items/PIN-1") {
+            (200, root.clone())
+        } else if path.contains("q=") {
+            (200, matched.clone())
+        } else {
+            (200, all.clone())
+        }
+    });
+    let (code, out, err) = items_run(
+        &server,
+        &[
+            "items", "list", "--parent", "PIN-1", "--tree", "--search", "retries",
+        ],
+    );
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(
+        out,
+        "PIN-1 Runtime · open\n\
+         - PIN-2 Messages · open\n\
+         \x20 - PIN-5 Queue the retries · open · ready\n"
+    );
+}
+
+#[test]
 fn items_list_shows_every_item_as_a_tree_without_a_parent() {
     let listed = serde_json::json!({"items": [
         serde_json::from_str::<serde_json::Value>(&work_item("PIN-1", "Runtime",

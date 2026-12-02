@@ -575,7 +575,8 @@ fn list(client: &Client, args: ListArgs, output: Output) -> Result<u8> {
 
 /// `list --tree`: every item with its sub-items at every depth, or with
 /// `--parent`, that item and its sub-items, read in one request of every
-/// item without their bodies. With no filter it keeps the items not
+/// item without their bodies, and with `--search`, a second request for
+/// the items the words match. With no filter it keeps the items not
 /// closed; with filters, those they match; and in both cases every item
 /// above one it keeps. Without `--parent`, an item whose parent is not
 /// listed, such as one in another repository, is shown at the top.
@@ -588,9 +589,6 @@ fn tree(client: &Client, args: &ListArgs, cx: &Scope, output: Output) -> Result<
         ("status", "open,in_progress,on_hold,done,cancelled".into()),
         ("fields", "summary".into()),
     ];
-    if let Some(words) = &args.search {
-        query.push(("q", words.clone()));
-    }
     let repo = cx
         .repo
         .clone()
@@ -600,6 +598,23 @@ fn tree(client: &Client, args: &ListArgs, cx: &Scope, output: Output) -> Result<
     }
     let listed = client.get("/api/v1/items", &query)?;
     let all = listed["items"].as_array().cloned().unwrap_or_default();
+    // the core matches the words, in titles and descriptions the tree does
+    // not read; the tree keeps what it matched and the items above it
+    let matched: Option<std::collections::HashSet<String>> = match &args.search {
+        Some(words) => {
+            query.push(("q", words.clone()));
+            let found = client.get("/api/v1/items", &query)?;
+            Some(
+                found["items"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|item| s(&item["key"]).to_string())
+                    .collect(),
+            )
+        }
+        None => None,
+    };
     let mut states: Vec<String> = args
         .status
         .as_deref()
@@ -616,6 +631,11 @@ fn tree(client: &Client, args: &ListArgs, cx: &Scope, output: Output) -> Result<
         states.push("blocked".into());
     }
     let keeps = |item: &Value| -> bool {
+        if let Some(matched) = &matched
+            && !matched.contains(s(&item["key"]))
+        {
+            return false;
+        }
         let status = item["status"].as_str().unwrap_or_default();
         if states.is_empty() {
             return status != "done" && status != "cancelled";

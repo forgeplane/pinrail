@@ -336,6 +336,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Fixed
 
+- Keep the parents of matching items in
+  `pinrail items list --tree --search`.
 - Show an SVG file attached to a message as a file in the thread,
   instead of a broken thumbnail.
 - Install the Pinrail skill in the folder an agent's configuration
