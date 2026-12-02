@@ -67,11 +67,15 @@ impl Skill {
                         .iter()
                         .map(|rel| {
                             let path = dir.join(rel);
-                            // the files of a skill are below its folder
-                            (!rel.split('/').any(|part| part == ".." || part.is_empty()))
-                                .then(|| fs::read(&path).ok())
-                                .flatten()
-                                .map(|bytes| (format!("{PLUGINS}/{}/{rel}", plugin.name), bytes))
+                            // the files of a skill are below its folder, with
+                            // either separator and no drive, as Windows reads
+                            // them
+                            (!rel
+                                .split(['/', '\\'])
+                                .any(|part| part == ".." || part.is_empty() || part.contains(':')))
+                            .then(|| fs::read(&path).ok())
+                            .flatten()
+                            .map(|bytes| (format!("{PLUGINS}/{}/{rel}", plugin.name), bytes))
                         })
                         .collect()
                 });
@@ -660,6 +664,28 @@ mod tests {
                 .iter()
                 .all(|(rel, _)| !rel.starts_with("plugins/"))
         );
+    }
+
+    #[test]
+    fn a_plugin_skill_path_that_leaves_its_folder_on_windows_is_left_out() {
+        // on Windows these names leave the skill's folder; here each is a
+        // file in it, which the skill would carry if the check missed it
+        for name in ["..\\outside.md", "C:\\outside.md"] {
+            let root = tempfile::tempdir().unwrap();
+            let mut listed = plugins(root.path());
+            let folder = root.path().join("change-map/skill");
+            fs::write(folder.join(name), "outside\n").unwrap();
+            listed[1].skill = Some((folder, vec!["SKILL.md".into(), name.into()]));
+            let skill = Skill::with(&listed);
+            assert!(!skill.text().contains("`change-map`"), "{name}");
+            assert!(
+                skill
+                    .files
+                    .iter()
+                    .all(|(rel, _)| !rel.starts_with("plugins/")),
+                "{name}"
+            );
+        }
     }
 
     #[test]

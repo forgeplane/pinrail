@@ -336,6 +336,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Fixed
 
+- On Windows, leave out a plugin's skill when one of its files is named
+  outside the skill's folder, with a backslash or a drive.
 - Keep the parents of matching items in
   `pinrail items list --tree --search`.
 - Show an SVG file attached to a message as a file in the thread,
