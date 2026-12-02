@@ -12,9 +12,8 @@ test("the entries drawn are the same array from one render to the next while the
   const drawn: number[][] = [];
   function Probe() {
     const timeline = useRef<HTMLDivElement>(null);
-    const pinned = useRef(true);
     const [, setRenders] = useState(0);
-    const { shown } = useNewestFirst(entries, timeline, { all: false, thread: "a/1", pinned });
+    const { shown } = useNewestFirst(entries, timeline, { all: false, thread: "a/1" });
     drawn.push(shown);
     // a timeline with no height, which draws no older entries
     return (

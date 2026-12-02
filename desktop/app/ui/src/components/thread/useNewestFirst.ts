@@ -7,6 +7,7 @@
 
 import { flushSync } from "react-dom";
 import {
+  Component,
   startTransition,
   useCallback,
   useEffect,
@@ -33,7 +34,6 @@ export function useNewestFirst<T>(
     all,
     grow = false,
     thread,
-    pinned,
     least = 0,
   }: {
     /** whether to draw every entry at once, to scroll to one of them */
@@ -43,8 +43,6 @@ export function useNewestFirst<T>(
     grow?: boolean;
     /** the thread shown, which starts again with its newest entries */
     thread: string | null;
-    /** whether the thread stays at its end, as `useThreadScroll` keeps it */
-    pinned: RefObject<boolean>;
     /** how many of the newest entries to draw at least, from the start */
     least?: number;
   },
@@ -78,36 +76,11 @@ export function useNewestFirst<T>(
     return () => cancelAnimationFrame(frame);
   }, [grow, whole, thread, count]);
 
-  // the oldest entry drawn and where it was on screen
-  const kept = useRef<{ anchor: Element | null; top: number }>({ anchor: null, top: 0 });
-
-  // once older entries are drawn above, before they are painted, and
-  // before the oldest entry is read again below
-  const wasShown = useRef(shown.length);
-  useLayoutEffect(() => {
-    const el = timelineRef.current;
-    const added = shown.length > wasShown.current;
-    wasShown.current = shown.length;
-    if (!el || !added || jumping.current) return;
-    const { anchor, top } = kept.current;
-    if (pinned.current) el.scrollTop = el.scrollHeight;
-    else if (anchor?.isConnected)
-      el.scrollTop += anchor.getBoundingClientRect().top - el.getBoundingClientRect().top - top;
-  }, [timelineRef, shown.length, pinned]);
-
-  // the oldest entry drawn and where it is on screen, kept up to date as
-  // the person scrolls; and more drawn as they near the top. Where it is on
-  // screen, not in the content: a scroll that opens the thread at an entry
-  // in the same commit as older entries are drawn is kept, not undone
+  // more drawn as the person nears the top
   useLayoutEffect(() => {
     const el = timelineRef.current;
     if (!el || whole) return;
     const onScroll = () => {
-      const anchor = el.firstElementChild;
-      kept.current = {
-        anchor,
-        top: anchor ? anchor.getBoundingClientRect().top - el.getBoundingClientRect().top : 0,
-      };
       if (el.clientHeight > 0 && el.scrollTop < el.clientHeight * NEAR_TOP)
         startTransition(() => setDrawn({ thread, count: count + CHUNK }));
     };
@@ -120,5 +93,124 @@ export function useNewestFirst<T>(
     };
   }, [timelineRef, whole, thread, count]);
 
-  return { shown, whole, drawAll };
+  // `jumping` goes to the KeepInPlace drawn beside the timeline
+  return { shown, whole, drawAll, jumping };
+}
+
+type KeepProps = {
+  timelineRef: RefObject<HTMLDivElement | null>;
+  /** how many entries are drawn */
+  drawn: number;
+  pinned: RefObject<boolean>;
+  /** whether the entries are drawn for a jump, which scrolls on its own */
+  jumping: RefObject<boolean>;
+};
+
+/**
+ * Keeps what the timeline shows in place as older entries are drawn above
+ * it, or keeps it at its end. Where the oldest entry drawn is on screen is
+ * read right before the commit that draws more, and the timeline scrolls by
+ * as much as that entry moved right after; read then, it is right whatever
+ * scrolled since the last scroll event. The entries drawn above go on
+ * changing size as they lay out, a folded reply measured or an image
+ * loaded, so that entry is then held at its place in the content, which
+ * scrolling does not change, until the person clicks or types in the
+ * timeline, scrolls up past it into the entries drawn, the timeline's
+ * width changes, or more are drawn.
+ * A class, because only getSnapshotBeforeUpdate reads the page before React
+ * changes it.
+ */
+export class KeepInPlace extends Component<KeepProps> {
+  /** the entry held, how far down the content it is, and the timeline's
+   *  width then */
+  private held: { anchor: Element; offset: number; width: number } | null = null;
+  private sizes: ResizeObserver | null = null;
+  private timeline: HTMLElement | null = null;
+
+  componentDidMount() {
+    this.watch();
+  }
+
+  componentWillUnmount() {
+    this.unwatch();
+  }
+
+  /** Listens to the timeline shown now, which may be a new one. */
+  private watch() {
+    const el = this.props.timelineRef.current;
+    if (el === this.timeline) return;
+    this.unwatch();
+    this.timeline = el;
+    if (!el) return;
+    this.sizes = new ResizeObserver(this.keep);
+    el.addEventListener("pointerdown", this.release, true);
+    el.addEventListener("keydown", this.release, true);
+  }
+
+  private unwatch() {
+    this.release();
+    this.sizes = null;
+    this.timeline?.removeEventListener("pointerdown", this.release, true);
+    this.timeline?.removeEventListener("keydown", this.release, true);
+    this.timeline = null;
+  }
+
+  getSnapshotBeforeUpdate(prev: KeepProps): { anchor: Element; top: number } | null {
+    const el = this.props.timelineRef.current;
+    if (!el || this.props.drawn <= prev.drawn || this.props.jumping.current || this.props.pinned.current) return null;
+    const anchor = el.firstElementChild;
+    return anchor ? { anchor, top: this.topOf(el, anchor) } : null;
+  }
+
+  componentDidUpdate(prev: KeepProps, _state: unknown, kept: { anchor: Element; top: number } | null) {
+    this.watch();
+    const el = this.props.timelineRef.current;
+    if (!el || this.props.drawn <= prev.drawn || this.props.jumping.current) return;
+    this.release();
+    if (this.props.pinned.current) {
+      el.scrollTop = el.scrollHeight;
+      return;
+    }
+    if (!kept?.anchor.isConnected) return;
+    el.scrollTop += this.topOf(el, kept.anchor) - kept.top;
+    // hold it while the entries drawn above it lay out
+    this.held = { anchor: kept.anchor, offset: this.offsetOf(el, kept.anchor), width: el.clientWidth };
+    for (let kid = el.firstElementChild; kid && kid !== kept.anchor; kid = kid.nextElementSibling)
+      this.sizes?.observe(kid);
+  }
+
+  private topOf(el: Element, anchor: Element) {
+    return anchor.getBoundingClientRect().top - el.getBoundingClientRect().top;
+  }
+
+  /** How far down the timeline's content `anchor` is. */
+  private offsetOf(el: Element, anchor: Element) {
+    return this.topOf(el, anchor) + el.scrollTop;
+  }
+
+  /** Something above the entry changed size: the view moves by as much,
+   *  so that the entry stays where it shows. */
+  private keep = () => {
+    const el = this.timeline;
+    const held = this.held;
+    if (!el || !held?.anchor.isConnected) return this.release();
+    // the width changed, which useThreadScroll answers, or the person is
+    // reading the entries drawn above, which then stay where they are
+    if (el.clientWidth !== held.width || this.topOf(el, held.anchor) > el.clientHeight) return this.release();
+    const offset = this.offsetOf(el, held.anchor);
+    const moved = offset - held.offset;
+    if (Math.abs(moved) < 0.5) return;
+    el.scrollTop += moved;
+    held.offset = offset;
+  };
+
+  /** Stops holding the entry. */
+  private release = () => {
+    this.held = null;
+    this.sizes?.disconnect();
+  };
+
+  render() {
+    return null;
+  }
 }

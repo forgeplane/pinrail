@@ -4276,6 +4276,9 @@ body.is-resizing iframe {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* the thread keeps its place itself as older entries are drawn above
+     (useNewestFirst): a browser's own scroll anchoring would move it again */
+  overflow-anchor: none;
   padding: 20px 32px 0;
 }
 .thread-items > * {

@@ -64,7 +64,7 @@ import { IdleComposer, MessageComposer } from "./thread/composers";
 import { sentTexts } from "./thread/messageHistory";
 import { ThreadDetails } from "./thread/ThreadDetails";
 import { useSessionThread } from "./thread/useSessionThread";
-import { useNewestFirst } from "./thread/useNewestFirst";
+import { KeepInPlace, useNewestFirst } from "./thread/useNewestFirst";
 import { placeOf, useThreadScroll } from "./thread/useThreadScroll";
 import { store, stored } from "./thread/storage";
 import { useWindowKey } from "../lib/useWindowKey";
@@ -524,7 +524,7 @@ export function Thread({
     if (stage) return entries.findIndex((entry) => entry.kind === "started" && entry.status.id === stage);
     return place ? entries.findIndex((entry) => entryKey(entry) === place.key) : -1;
   }, [entries, focus, stage, place]);
-  const { shown, whole, drawAll } = useNewestFirst(entries, timeline, {
+  const { shown, whole, drawAll, jumping } = useNewestFirst(entries, timeline, {
     // the entry it opens at, the question or stage asked for or the one it
     // was left at, and older ones above it, so that it opens away from the
     // top, where older ones would be drawn at once; every entry when that
@@ -533,7 +533,6 @@ export function Thread({
     all: (!!focus || !!stage) && openedAt < 0,
     grow: finding,
     thread: named ? `${named.agent}/${named.id}` : null,
-    pinned,
   });
   useLayoutEffect(() => {
     drawnRef.current = { shown, leading: loaded && session && whole ? 1 : 0 };
@@ -908,6 +907,8 @@ export function Thread({
                   openFromLink={openFromLink}
                 />
               </div>
+              {/* keeps the timeline in place as older entries are drawn above */}
+              <KeepInPlace timelineRef={timeline} drawn={shown.length} pinned={pinned} jumping={jumping} />
               <div className="thread-footer" ref={setFooter}>
                 {/* what the agent is doing now, on a line of its own whose
                   height is kept, so that nothing moves as it changes */}
