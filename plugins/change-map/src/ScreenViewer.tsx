@@ -793,11 +793,23 @@ function Stage({
         if (!frameId) frameId = requestAnimationFrame(shift);
       } else setDrawing(between(at, toImage(v0, m.clientX, m.clientY)));
     };
-    const onUp = (u: PointerEvent) => {
+    const end = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
       document.body.classList.remove("cm-panning");
       setDrawing(null);
+    };
+    // the system took the pointer: a pan stays where it went, and no area
+    // is marked
+    const onCancel = () => {
+      end();
+      if (!pan) return;
+      if (frameId) cancelAnimationFrame(frameId);
+      if (moved) setView({ s: v0.s, x: v0.x + dx, y: v0.y + dy, fit: false });
+    };
+    const onUp = (u: PointerEvent) => {
+      end();
       if (pan) {
         if (frameId) cancelAnimationFrame(frameId);
         if (moved) setView({ s: v0.s, x: v0.x + dx, y: v0.y + dy, fit: false });
@@ -817,6 +829,7 @@ function Stage({
     if (pan) document.body.classList.add("cm-panning");
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
   };
 
   const place = (r: Region): React.CSSProperties =>
@@ -903,9 +916,11 @@ function Wipe({ before, after, title }: { before?: string; after?: string; title
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
   };
   return (
     <div className="cm-wipe" ref={frame} onPointerDown={start} data-testid="wipe">

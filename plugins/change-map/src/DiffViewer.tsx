@@ -90,7 +90,9 @@ export const savedHeight = () => {
 };
 
 /** Resizes a drawer by its top edge, as a share of the map's height, and
- *  keeps the height on this machine. */
+ *  keeps the height on this machine. While it moves, the height goes to the
+ *  drawer alone, not through state, which would draw its diff again on
+ *  every move of the pointer; the drawer's owner learns it at the end. */
 export function resizeDrawer(
   event: React.PointerEvent<HTMLElement>,
   drawer: HTMLElement | null,
@@ -98,22 +100,35 @@ export function resizeDrawer(
 ) {
   event.preventDefault();
   const stage = drawer?.parentElement?.getBoundingClientRect();
-  if (!stage) return;
+  if (!drawer || !stage || stage.height <= 0) return;
   const share = (y: number) => Math.min(0.95, Math.max(0.2, (stage.bottom - y) / stage.height));
-  const onMove = (e: PointerEvent) => setHeight(share(e.clientY));
-  const onUp = (e: PointerEvent) => {
+  let last: number | null = null;
+  const onMove = (e: PointerEvent) => {
+    last = share(e.clientY);
+    drawer.style.height = `${last * 100}%`;
+  };
+  const end = () => {
     window.removeEventListener("pointermove", onMove);
     window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", end);
     document.body.classList.remove("cm-resizing");
+    if (last === null) return;
+    setHeight(last);
     try {
-      localStorage.setItem(HEIGHT_KEY, String(share(e.clientY)));
+      localStorage.setItem(HEIGHT_KEY, String(last));
     } catch {
       // without storage, the height lasts until the view reloads
     }
   };
+  const onUp = (e: PointerEvent) => {
+    last = share(e.clientY);
+    end();
+  };
   document.body.classList.add("cm-resizing");
   window.addEventListener("pointermove", onMove);
   window.addEventListener("pointerup", onUp);
+  // the system took the pointer: the drawer stays as tall as it was dragged
+  window.addEventListener("pointercancel", end);
 }
 
 /** A row's side and line: a removed line is numbered on the old side, the others on the new. */
@@ -235,16 +250,22 @@ export function DiffViewer({
       to = Number(n);
       setDrag({ side, from: line, to });
     };
-    const onUp = () => {
+    const end = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", end);
       document.body.classList.remove("cm-picking");
       setDrag(null);
+    };
+    const onUp = () => {
+      end();
       comment(side, line, to);
     };
     document.body.classList.add("cm-picking");
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    // the system took the pointer: no lines are picked
+    window.addEventListener("pointercancel", end);
   };
   const [text, setText] = useState("");
   const root = useRef<HTMLDivElement>(null);

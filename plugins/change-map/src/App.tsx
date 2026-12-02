@@ -110,27 +110,40 @@ export function App({ plugin, init }: { plugin: Plugin<Payload, Decision>; init:
   const [panelWidth, setPanelWidth] = useState(() => widthOf(init.settings));
   // the panel's footer, where the comment field goes
   const [footer, setFooter] = useState<HTMLDivElement | null>(null);
+  const panel = useRef<HTMLElement>(null);
   /** Resizes the side panel by dragging its left edge, and keeps the width
    *  as a setting when the person lets go. The diagram keeps at least
-   *  CANVAS_MIN pixels. */
+   *  CANVAS_MIN pixels. While it moves, the width goes to the panel alone,
+   *  not through the app's state, which would draw the whole view again on
+   *  every move of the pointer. */
   const resizePanel = (event: React.PointerEvent<HTMLElement>) => {
     event.preventDefault();
     const start = event.clientX;
     const from = panelWidth;
     const widest = Math.min(PANEL_MAX, Math.max(PANEL_MIN, window.innerWidth - CANVAS_MIN));
     const at = (x: number) => Math.round(Math.min(widest, Math.max(PANEL_MIN, from + start - x)));
-    const onMove = (e: PointerEvent) => setPanelWidth(at(e.clientX));
-    const onUp = (e: PointerEvent) => {
+    let width = from;
+    const onMove = (e: PointerEvent) => {
+      width = at(e.clientX);
+      if (panel.current) panel.current.style.width = `${width}px`;
+    };
+    const end = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", end);
       document.body.classList.remove("cm-resizing-panel");
-      const width = at(e.clientX);
       setPanelWidth(width);
       plugin.setSetting("panel_width", width).catch(() => undefined);
+    };
+    const onUp = (e: PointerEvent) => {
+      width = at(e.clientX);
+      end();
     };
     document.body.classList.add("cm-resizing-panel");
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    // the system took the pointer: the panel stays as wide as it was dragged
+    window.addEventListener("pointercancel", end);
   };
   // how screenshots compare, as the person chose last
   const modeOf = (settings?: Settings): ScreenMode =>
@@ -646,7 +659,7 @@ export function App({ plugin, init }: { plugin: Plugin<Payload, Decision>; init:
           aria-label="Resize the side panel"
           title="Drag to resize"
         />
-        <aside className="cm-panel" aria-label="Details" style={{ width: panelWidth }}>
+        <aside className="cm-panel" aria-label="Details" style={{ width: panelWidth }} ref={panel}>
           <div className="cm-panel-body">
             <Panel
               payload={payload}

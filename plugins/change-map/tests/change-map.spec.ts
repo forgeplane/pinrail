@@ -1700,6 +1700,47 @@ test("the side panel resizes from its left edge, no narrower than it starts, and
   await expect.poll(() => plugin.lastSettingsSet()).toMatchObject({ panel_width: 540 });
 });
 
+test("a resize the system cancels ends where it was dragged to, and moves nothing after", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 760 });
+  const plugin = await mountPlugin(page, dir, { review: dedup(), settings: { show_diff: true } });
+  const f = plugin.frame;
+  const cancel = () => f.locator("body").evaluate(() => window.dispatchEvent(new PointerEvent("pointercancel")));
+  const resizing = () => f.locator("body").evaluate((b) => b.className);
+
+  // the side panel
+  const panel = f.locator(".cm-panel");
+  await expect.poll(async () => (await panel.boundingBox())!.width).toBe(340);
+  const edge = (await f.locator(".cm-panel-resize").boundingBox())!;
+  await page.mouse.move(edge.x + edge.width / 2, edge.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(edge.x + edge.width / 2 - 200, edge.y + 200, { steps: 5 });
+  await cancel();
+  expect((await panel.boundingBox())!.width).toBe(540);
+  expect(await resizing()).not.toContain("cm-resizing");
+  await expect.poll(() => plugin.lastSettingsSet()).toMatchObject({ panel_width: 540 });
+  // the drag is over: moving the pointer changes nothing
+  await page.mouse.move(edge.x + edge.width / 2 - 400, edge.y + 200, { steps: 5 });
+  await page.mouse.up();
+  expect((await panel.boundingBox())!.width).toBe(540);
+
+  // the diff drawer
+  await f.locator('[data-node="ticket-form"]').click();
+  const drawer = f.getByTestId("diff");
+  await expect(drawer).toBeVisible();
+  const top = (await f.locator(".cm-diff-resize").first().boundingBox())!;
+  const before = (await drawer.boundingBox())!.height;
+  await page.mouse.move(top.x + 100, top.y + top.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(top.x + 100, top.y - 100, { steps: 5 });
+  await cancel();
+  const dragged = (await drawer.boundingBox())!.height;
+  expect(dragged).toBeGreaterThan(before + 50);
+  expect(await resizing()).not.toContain("cm-resizing");
+  await page.mouse.move(top.x + 100, top.y - 250, { steps: 5 });
+  await page.mouse.up();
+  expect((await drawer.boundingBox())!.height).toBe(dragged);
+});
+
 test("on a very wide window, the side panel grows to 2000 pixels at most", async ({ page }) => {
   await page.setViewportSize({ width: 3200, height: 760 });
   const plugin = await mountPlugin(page, dir, { review: dedup() });

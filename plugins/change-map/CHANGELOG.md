@@ -14,6 +14,14 @@ carries it.
 - Shift+N and Shift+P open the next and previous file of the change, in
   the order of the **Files** list.
 
+### Fixed
+
+- Dragging the edge of the side panel or the top of the diff drawer is
+  smoother with a large diff open.
+- A drag that the system cancels, such as resizing, picking lines or
+  marking an area, now ends where it was, and the pointer no longer
+  resizes after it.
+
 ## [1.1.2] - Pinrail 0.6.0
 
 ### Fixed
