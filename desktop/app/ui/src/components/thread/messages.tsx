@@ -34,6 +34,7 @@ import type {
 import { copyText } from "../../lib/clipboard";
 import { sameItems } from "../../lib/reuse";
 import { age, stamp } from "../../lib/format";
+import { useBusy } from "../../lib/useBusy";
 import { useNow } from "../../lib/useNow";
 import { type Entry, type FromSession, type Round } from "../../lib/sessions";
 import { useToast } from "../../state/toasts";
@@ -501,21 +502,24 @@ export const MessageBubble = memo(function MessageBubble({
   const state = message.state ?? (message.delivered_at ? "delivered" : "queued");
   // only a message nothing has handed to the agent can be taken back
   const deletable = state === "queued";
-  const remove = async () => {
-    try {
-      await api.deleteMessage(session.agent, session.id, message.id);
-    } catch (e) {
-      toast(errorMessage(e, "The message was not deleted."));
-    }
-    onDeleted();
-  };
-  const retry = async () => {
-    try {
-      await api.typeMessage(session.agent, session.id, message.id);
-    } catch (e) {
-      toast(errorMessage(e, "The message was not typed."));
-    }
-  };
+  const { isBusy, run } = useBusy();
+  const remove = () =>
+    run("delete", async () => {
+      try {
+        await api.deleteMessage(session.agent, session.id, message.id);
+      } catch (e) {
+        toast(errorMessage(e, "The message was not deleted."));
+      }
+      onDeleted();
+    });
+  const retry = () =>
+    run("type", async () => {
+      try {
+        await api.typeMessage(session.agent, session.id, message.id);
+      } catch (e) {
+        toast(errorMessage(e, "The message was not typed."));
+      }
+    });
   const copy = async () => {
     try {
       await copyText(message.text);
@@ -536,7 +540,13 @@ export const MessageBubble = memo(function MessageBubble({
       <div className="thread-message-row">
         {deletable ? (
           <Tooltip label="Delete the message" side="top">
-            <button type="button" className="thread-message-delete" aria-label="Delete the message" onClick={remove}>
+            <button
+              type="button"
+              className="thread-message-delete"
+              aria-label="Delete the message"
+              disabled={isBusy("delete")}
+              onClick={() => void remove()}
+            >
               <Trash2 size={14} />
             </button>
           </Tooltip>
@@ -555,7 +565,7 @@ export const MessageBubble = memo(function MessageBubble({
       </span>
       {state === "unconfirmed" ? (
         <span className="thread-message-actions">
-          <button type="button" onClick={() => void retry()}>
+          <button type="button" disabled={isBusy("type")} onClick={() => void retry()}>
             <RefreshCw size={12} aria-hidden /> Retry
           </button>
           <button type="button" onClick={() => void copy()}>
@@ -590,33 +600,38 @@ function QueuedText({ text }: { text: string }) {
  *  and Delete while it is queued, Type now once it has waited a minute for
  *  the agent to start, or Retry and Copy when it was typed with no
  *  confirmation. The thread shows a message once the agent receives it. */
-export function MessageQueue({
-  messages,
-  session,
-  onChanged,
-}: {
+export function MessageQueue(props: QueueProps) {
+  // with no message, nothing ticks
+  return props.messages.length ? <Queue {...props} /> : null;
+}
+
+interface QueueProps {
   messages: SessionMessage[];
   session: { agent: string; id: string };
   onChanged: () => void;
-}) {
+}
+
+function Queue({ messages, session, onChanged }: QueueProps) {
   const toast = useToast();
   const now = useNow(5_000);
-  if (!messages.length) return null;
-  const remove = async (message: SessionMessage) => {
-    try {
-      await api.deleteMessage(session.agent, session.id, message.id);
-    } catch (e) {
-      toast(errorMessage(e, "The message was not deleted."));
-    }
-    onChanged();
-  };
-  const retry = async (message: SessionMessage) => {
-    try {
-      await api.typeMessage(session.agent, session.id, message.id);
-    } catch (e) {
-      toast(errorMessage(e, "The message was not typed."));
-    }
-  };
+  const { isBusy, run } = useBusy();
+  const remove = (message: SessionMessage) =>
+    run(`delete:${message.id}`, async () => {
+      try {
+        await api.deleteMessage(session.agent, session.id, message.id);
+      } catch (e) {
+        toast(errorMessage(e, "The message was not deleted."));
+      }
+      onChanged();
+    });
+  const retry = (message: SessionMessage) =>
+    run(`type:${message.id}`, async () => {
+      try {
+        await api.typeMessage(session.agent, session.id, message.id);
+      } catch (e) {
+        toast(errorMessage(e, "The message was not typed."));
+      }
+    });
   const copy = async (message: SessionMessage) => {
     try {
       await copyText(message.text);
@@ -663,7 +678,12 @@ export function MessageQueue({
             </span>
             {state === "unconfirmed" ? (
               <>
-                <button type="button" className="message-queue-action" onClick={() => void retry(message)}>
+                <button
+                  type="button"
+                  className="message-queue-action"
+                  disabled={isBusy(`type:${message.id}`)}
+                  onClick={() => void retry(message)}
+                >
                   <RefreshCw size={12} aria-hidden /> Retry
                 </button>
                 <button type="button" className="message-queue-action" onClick={() => void copy(message)}>
@@ -674,7 +694,12 @@ export function MessageQueue({
             {state === "queued" &&
             message.held === "starting" &&
             now - new Date(message.sent_at).getTime() >= START_WAIT_MS ? (
-              <button type="button" className="message-queue-action" onClick={() => void retry(message)}>
+              <button
+                type="button"
+                className="message-queue-action"
+                disabled={isBusy(`type:${message.id}`)}
+                onClick={() => void retry(message)}
+              >
                 <SendHorizontal size={12} aria-hidden /> Type now
               </button>
             ) : null}
@@ -684,6 +709,7 @@ export function MessageQueue({
                   type="button"
                   className="message-queue-delete"
                   aria-label="Delete the message"
+                  disabled={isBusy(`delete:${message.id}`)}
                   onClick={() => void remove(message)}
                 >
                   <X size={12} />

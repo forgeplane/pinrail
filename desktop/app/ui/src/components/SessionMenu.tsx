@@ -13,6 +13,7 @@ import { agentOf } from "./AgentIcon";
 import { copyText } from "../lib/clipboard";
 import { canResume, resumeProblem } from "../lib/resume";
 import { sessionLabel } from "../lib/sessions";
+import { useBusy } from "../lib/useBusy";
 import { useToast } from "../state/toasts";
 import { useToggleArchive } from "./ArchiveButton";
 import { Dialog } from "./Dialog";
@@ -61,15 +62,18 @@ export function SessionMenu({
 
   // Stop asks first while the agent works on a turn
   const [asking, setAsking] = useState<Run | null>(null);
-  const stop = async (run: Run) => {
-    try {
-      await runtime.stop(run.id);
-    } catch (e) {
-      toast(`Could not stop ${name}: ${errorMessage(e)}`, "danger");
-    }
-    setAsking(null);
-    onClose();
-  };
+  // Stop and Delete answer once, however often they are clicked
+  const { isBusy, run: once } = useBusy();
+  const stop = (run: Run) =>
+    once("stop", async () => {
+      try {
+        await runtime.stop(run.id);
+      } catch (e) {
+        toast(`Could not stop ${name}: ${errorMessage(e)}`, "danger");
+      }
+      setAsking(null);
+      onClose();
+    });
   const resume = async () => {
     onClose();
     try {
@@ -83,16 +87,17 @@ export function SessionMenu({
   // Delete asks first, and leaves the session's page if it shows
   const [deleting, setDeleting] = useState(false);
   const label = sessionLabel(session);
-  const remove = async () => {
-    try {
-      await api.deleteSession(session.agent, session.id);
-      toast(`Deleted ${label}`);
-      if (pathname === sessionPath(named)) navigate("/sessions");
-    } catch (e) {
-      toast(`Could not delete ${label}: ${errorMessage(e)}`, "danger");
-    }
-    onClose();
-  };
+  const remove = () =>
+    once("delete", async () => {
+      try {
+        await api.deleteSession(session.agent, session.id);
+        toast(`Deleted ${label}`);
+        if (pathname === sessionPath(named)) navigate("/sessions");
+      } catch (e) {
+        toast(`Could not delete ${label}: ${errorMessage(e)}`, "danger");
+      }
+      onClose();
+    });
 
   // read once its finished turn was seen, unread while it waits to be
   const p = session.presence;
@@ -169,7 +174,12 @@ export function SessionMenu({
           <button ref={keep} type="button" className="chrome-button" onClick={onClose}>
             Keep it
           </button>
-          <button type="button" className="chrome-button button-danger" onClick={() => void remove()}>
+          <button
+            type="button"
+            className="chrome-button button-danger"
+            disabled={isBusy("delete")}
+            onClick={() => void remove()}
+          >
             Delete
           </button>
         </div>
@@ -187,7 +197,12 @@ export function SessionMenu({
         <button ref={keep} type="button" className="chrome-button" onClick={onClose}>
           Keep it running
         </button>
-        <button type="button" className="chrome-button button-danger" onClick={() => void stop(asking)}>
+        <button
+          type="button"
+          className="chrome-button button-danger"
+          disabled={isBusy("stop")}
+          onClick={() => void stop(asking)}
+        >
           Stop
         </button>
       </div>

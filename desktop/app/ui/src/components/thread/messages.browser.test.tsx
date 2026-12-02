@@ -1,0 +1,74 @@
+// A session's messages at component level, against the fake core: the
+// buttons of a waiting message act once, however quickly they are clicked.
+import { afterEach, expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
+import type { SessionMessage } from "../../api/types";
+import { core } from "../../testing/core";
+import { cleanup, render } from "../../testing/render";
+import { MessageBubble, MessageQueue } from "./messages";
+
+vi.mock("../../api/client", async (real) => (await import("../../testing/core")).fakeClient(await real()));
+
+afterEach(() => {
+  cleanup();
+  core.reset();
+});
+
+const session = { agent: "claude-code", id: "s-1" };
+const message = (extra: Partial<SessionMessage> = {}): SessionMessage => ({
+  id: 7,
+  text: "Run the tests",
+  sent_by: "person",
+  sent_at: new Date(Date.now() - 120_000).toISOString(),
+  delivered_at: null,
+  state: "queued",
+  ...extra,
+});
+
+/** Answers `method` only when the returned function is called. */
+function holdBack(method: "deleteMessage" | "typeMessage") {
+  let answer = () => {};
+  core.answer(method, () => new Promise<void>((resolve) => (answer = resolve)));
+  return () => answer();
+}
+
+/** Clicks the button twice before anything can render in between. */
+function clickTwice(button: ReturnType<typeof page.getByRole>) {
+  const el = button.element() as HTMLButtonElement;
+  el.click();
+  el.click();
+}
+
+test("a second click on a waiting message's Delete deletes it once", async () => {
+  const answer = holdBack("deleteMessage");
+  const onChanged = vi.fn();
+  await render(<MessageQueue messages={[message()]} session={session} onChanged={onChanged} />);
+  const del = page.getByRole("button", { name: "Delete the message" });
+  clickTwice(del);
+  await expect.element(del).toBeDisabled();
+  answer();
+  await expect.poll(() => onChanged.mock.calls.length).toBe(1);
+  expect(core.calls("deleteMessage")).toEqual([["claude-code", "s-1", 7]]);
+});
+
+test("a second click on Type now types the message once", async () => {
+  const answer = holdBack("typeMessage");
+  await render(<MessageQueue messages={[message({ held: "starting" })]} session={session} onChanged={() => {}} />);
+  const type = page.getByRole("button", { name: "Type now" });
+  clickTwice(type);
+  await expect.element(type).toBeDisabled();
+  answer();
+  await expect.element(type).toBeEnabled();
+  expect(core.calls("typeMessage")).toEqual([["claude-code", "s-1", 7]]);
+});
+
+test("a second click on a sent message's Delete deletes it once", async () => {
+  const answer = holdBack("deleteMessage");
+  const onDeleted = vi.fn();
+  await render(<MessageBubble message={message()} session={session} onDeleted={onDeleted} />);
+  const del = page.getByRole("button", { name: "Delete the message" });
+  clickTwice(del);
+  answer();
+  await expect.poll(() => onDeleted.mock.calls.length).toBe(1);
+  expect(core.calls("deleteMessage")).toEqual([["claude-code", "s-1", 7]]);
+});

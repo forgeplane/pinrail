@@ -336,6 +336,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Fixed
 
+- Send a message's Delete, Type now or Retry, and a session's Delete or
+  Stop, once when the button is clicked twice, instead of showing an
+  error.
 - Highlight the update open in the side panel in the inbox, as an open
   review already is.
 - End a drag of the divider between a session's summary and its terminal

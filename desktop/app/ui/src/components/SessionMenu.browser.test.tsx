@@ -111,6 +111,21 @@ describe("deleting a session", () => {
     await expect.element(page.getByTestId("toasts")).toHaveTextContent("Deleted Fix the login");
   });
 
+  test("a second click on Delete while the first is answered deletes once", async () => {
+    const { dialog } = await open();
+    let answer = () => {};
+    core.answer("deleteSession", () => new Promise<void>((resolve) => (answer = resolve)));
+    const button = dialog.getByRole("button", { name: "Delete", exact: true });
+    const el = button.element() as HTMLButtonElement;
+    el.click();
+    el.click();
+    await expect.element(button).toBeDisabled();
+    answer();
+    await expect.element(page.getByTestId("toasts")).toHaveTextContent("Deleted Fix the login");
+    expect(core.calls("deleteSession")).toEqual([["claude-code", "s-1"]]);
+    expect(page.getByTestId("toasts").element().textContent).not.toContain("Could not");
+  });
+
   test("from the session's own page, leaves it for the Sessions page", async () => {
     const { dialog } = await open("/sessions/claude-code/s-1");
     await userEvent.click(dialog.getByRole("button", { name: "Delete", exact: true }));
