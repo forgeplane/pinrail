@@ -286,6 +286,16 @@ jobs:
             ~/Library/Caches/ms-playwright
             ~/AppData/Local/ms-playwright
           key: ${{ steps.browser.outputs.cache-primary-key }}
+      # Each test's browser context opens new connections to the cores, and
+      # Windows keeps each closed one for two to four minutes, so the shell
+      # suite can use up Windows' 16,384 ephemeral ports. The step prints the
+      # range and the blocks reserved from it, for the log, then widens it.
+      - name: Ephemeral ports
+        if: runner.os == 'Windows'
+        run: |
+          netsh int ipv4 show dynamicport tcp
+          netsh int ipv4 show excludedportrange protocol=tcp
+          netsh int ipv4 set dynamicport tcp start=10000 num=55535
       - name: CLI end to end
         working-directory: e2e
         run: npx playwright test
