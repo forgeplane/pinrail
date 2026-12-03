@@ -336,6 +336,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Fixed
 
+- Stop a long session's thread from jumping back to its end when you
+  start scrolling up while older entries are still being drawn.
 - Update the `.deb` and `.rpm` packages from Pinrail itself: *Restart*
   installs the new version after your system asks for your password,
   instead of sending you to the releases page.

@@ -120,6 +120,13 @@ type KeepProps = {
  * A class, because only getSnapshotBeforeUpdate reads the page before React
  * changes it.
  */
+/** What KeepInPlace notes before older entries are drawn: that the view
+ *  follows the end, or the entry at the top and where it shows. */
+type Kept = { follows: true } | { follows: false; anchor: Element; top: number };
+
+/** Whether the view is at the end of the timeline, as the thread judges it. */
+const atEnd = (el: Element) => el.scrollHeight - el.clientHeight - el.scrollTop < 40;
+
 export class KeepInPlace extends Component<KeepProps> {
   /** the entry held, how far down the content it is, and the timeline's
    *  width then */
@@ -155,19 +162,23 @@ export class KeepInPlace extends Component<KeepProps> {
     this.timeline = null;
   }
 
-  getSnapshotBeforeUpdate(prev: KeepProps): { anchor: Element; top: number } | null {
+  getSnapshotBeforeUpdate(prev: KeepProps): Kept | null {
     const el = this.props.timelineRef.current;
-    if (!el || this.props.drawn <= prev.drawn || this.props.jumping.current || this.props.pinned.current) return null;
+    if (!el || this.props.drawn <= prev.drawn || this.props.jumping.current) return null;
+    // following the end only while the view is there: one the person just
+    // scrolled up from it still counts as following until its scroll event
+    // arrives, which can come after these entries are drawn
+    if (this.props.pinned.current && atEnd(el)) return { follows: true };
     const anchor = el.firstElementChild;
-    return anchor ? { anchor, top: this.topOf(el, anchor) } : null;
+    return anchor ? { follows: false, anchor, top: this.topOf(el, anchor) } : null;
   }
 
-  componentDidUpdate(prev: KeepProps, _state: unknown, kept: { anchor: Element; top: number } | null) {
+  componentDidUpdate(prev: KeepProps, _state: unknown, kept: Kept | null) {
     this.watch();
     const el = this.props.timelineRef.current;
     if (!el || this.props.drawn <= prev.drawn || this.props.jumping.current) return;
     this.release();
-    if (this.props.pinned.current) {
+    if (kept?.follows) {
       el.scrollTop = el.scrollHeight;
       return;
     }
