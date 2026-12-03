@@ -261,16 +261,38 @@ fn what_the_program_tells_its_terminal_becomes_events() {
              printf '\\033]7501;state=blocked:kind=question:id=r1\\033\\\\'; sleep 0.2"
         ),
     );
-    let spawned = event(&mut client, "spawned", &id);
-    assert_eq!(spawned["pid"], pid);
+    // the program's own events, in their order, until it exits: what it
+    // prints can be reported before `spawned`, as the terminal reads its
+    // output from the moment it starts
+    let mut seen: Vec<(String, Value)> = Vec::new();
+    let deadline = Instant::now() + common::within(10);
+    while seen.last().is_none_or(|(method, _)| method != "exited") {
+        assert!(
+            Instant::now() < deadline,
+            "the program did not exit: {seen:?}"
+        );
+        if let Some(message) = client.notification(Duration::from_millis(200))
+            && message["params"]["terminal"] == id.as_str()
+        {
+            let method = message["method"].as_str().unwrap_or_default().to_string();
+            seen.push((method, message["params"].clone()));
+        }
+    }
+    let of = |method: &str| -> Vec<&Value> {
+        seen.iter()
+            .filter(|(m, _)| m == method)
+            .map(|(_, params)| params)
+            .collect()
+    };
+    assert_eq!(of("spawned")[0]["pid"], pid);
     // the spinner's frames are one title
-    assert_eq!(event(&mut client, "title", &id)["text"], "⠋ Fixing");
-    assert_eq!(event(&mut client, "title", &id)["text"], "Done");
-    event(&mut client, "bell", &id);
-    let notify = event(&mut client, "notify", &id);
+    let titles: Vec<&Value> = of("title").iter().map(|t| &t["text"]).collect();
+    assert_eq!(titles, [&json!("⠋ Fixing"), &json!("Done")]);
+    assert_eq!(of("bell").len(), 1);
+    let notify = of("notify")[0];
     assert_eq!(notify["title"], "Codex");
     assert_eq!(notify["body"].as_str().unwrap().chars().count(), 240);
-    let status = event(&mut client, "program_status", &id);
+    let status = of("program_status")[0];
     assert_eq!(
         (
             status["state"].clone(),
@@ -279,8 +301,25 @@ fn what_the_program_tells_its_terminal_becomes_events() {
         ),
         (json!("blocked"), json!("question"), json!("r1"))
     );
-    let exited = event(&mut client, "exited", &id);
-    // seq increases
+    // what the program told its terminal comes in its order, and exited
+    // last, with seq increasing
+    let order: Vec<&str> = seen
+        .iter()
+        .map(|(m, _)| m.as_str())
+        .filter(|m| ["title", "bell", "notify", "program_status", "exited"].contains(m))
+        .collect();
+    assert_eq!(
+        order,
+        [
+            "title",
+            "title",
+            "bell",
+            "notify",
+            "program_status",
+            "exited"
+        ]
+    );
+    let exited = of("exited")[0];
     assert!(exited["seq"].as_u64() > status["seq"].as_u64());
 }
 
