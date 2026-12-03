@@ -234,9 +234,10 @@ jobs:
           name: browser-test-attachments-${{ matrix.os }}
           path: desktop/app/.vitest/attachments
           if-no-files-found: ignore
-      # the benches and examples, which the tests do not build
+      # the benches and examples alone, which the tests do not build;
+      # --benches would check every library and binary too
       - name: clippy
-        run: cargo clippy --manifest-path desktop/Cargo.toml --benches --examples --workspace --locked
+        run: cargo clippy --manifest-path desktop/Cargo.toml --workspace --bench '*' --example '*' --locked
       - uses: taiki-e/install-action@76c2e6406e52637deed7160d77bded76bd83e06e # v2.87.14
         with:
           tool: cargo-nextest@0.9.152
