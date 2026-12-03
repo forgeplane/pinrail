@@ -1,6 +1,6 @@
 // About › Updates: where updating stands, with the one thing to do about it
-// (look now, restart into the downloaded version, or get a version the
-// package manager installs), and whether the app looks by itself.
+// (look now, restart into the downloaded version, or download a version
+// the app cannot install), and whether the app looks by itself.
 
 import { useState } from "react";
 import { openExternal } from "../../lib/native";

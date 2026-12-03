@@ -1120,8 +1120,9 @@ pub fn run() {
                 pinrail_core::person_token::remove(native.state.config());
             }
             // A downloaded update is installed on the way out, so quitting
-            // updates as well as restarting does.
-            if let Err(error) = updater::install(app) {
+            // updates as well as restarting does, but for a package that
+            // asks for a password.
+            if let Err(error) = updater::install_on_quit(app) {
                 eprintln!("pinrail: the update could not be installed: {error}");
             }
         }

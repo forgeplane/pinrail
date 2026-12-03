@@ -336,6 +336,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Fixed
 
+- Update the `.deb` and `.rpm` packages from Pinrail itself: *Restart*
+  installs the new version after your system asks for your password,
+  instead of sending you to the releases page.
 - On Windows, leave out a plugin's skill when one of its files is named
   outside the skill's folder, with a backslash or a drive.
 - Keep the parents of matching items in

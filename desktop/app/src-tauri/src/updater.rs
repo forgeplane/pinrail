@@ -5,9 +5,12 @@
 //! restart never happens on its own: an agent waiting on a review retries
 //! until the server is back, but the person chooses when.
 //!
-//! A `.deb` or `.rpm` install belongs to the package manager, so there the
-//! app only says a version is out and where to get it. A development build
-//! never looks.
+//! A `.deb` or `.rpm` install updates itself too, with the system's
+//! password prompt, which only a restart the person asks for brings up:
+//! quitting leaves it for the next time. A build that does not know how it
+//! was installed, or a package on a machine with no program to ask for the
+//! password, only says a version is out and where to get it. A
+//! development build never looks.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -157,7 +160,7 @@ async fn look(app: &AppHandle, updates: &Updates) -> Result<Status, String> {
             checked_at: Utc::now(),
         });
     };
-    if !installs_itself() {
+    if Installs::here() == Installs::ByHand {
         return Ok(Status::Available {
             version: update.version.clone(),
             url: RELEASES.into(),
@@ -201,24 +204,79 @@ async fn look(app: &AppHandle, updates: &Updates) -> Result<Status, String> {
     Ok(Status::Ready { version, notes })
 }
 
-/// Whether this copy can replace itself: everything but a Linux package,
-/// which the package manager owns.
-fn installs_itself() -> bool {
-    if !cfg!(target_os = "linux") {
-        return true;
+/// How this copy installs an update.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Installs {
+    /// it replaces itself: the macOS and Windows apps and the AppImage
+    Itself,
+    /// a `.deb` or `.rpm`, through the package tool, with the system's
+    /// password prompt
+    WithPassword,
+    /// a Linux build that does not know its package, or a package on a
+    /// machine with nothing to ask for the password: the person downloads
+    /// the new version
+    ByHand,
+}
+
+/// The programs the updater asks for the password with, in its order;
+/// without one, it runs `sudo` with no terminal to ask in.
+const PROMPTS: [&str; 3] = ["pkexec", "zenity", "kdialog"];
+
+/// Whether one of `PROMPTS` is a program on `path`.
+fn prompt_on(path: &std::ffi::OsStr) -> bool {
+    std::env::split_paths(path).any(|dir| {
+        PROMPTS.iter().any(|name| {
+            let file = dir.join(name);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                file.metadata()
+                    .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+            }
+            #[cfg(not(unix))]
+            file.is_file()
+        })
+    })
+}
+
+impl Installs {
+    fn here() -> Self {
+        Self::of(
+            cfg!(target_os = "linux"),
+            tauri::utils::platform::bundle_type(),
+            std::env::var_os("PATH").is_some_and(|path| prompt_on(&path)),
+        )
     }
-    matches!(
-        tauri::utils::platform::bundle_type(),
-        Some(tauri::utils::config::BundleType::AppImage)
-    )
+
+    fn of(linux: bool, bundle: Option<tauri::utils::config::BundleType>, prompt: bool) -> Self {
+        use tauri::utils::config::BundleType;
+        if !linux {
+            return Self::Itself;
+        }
+        match bundle {
+            Some(BundleType::AppImage) => Self::Itself,
+            Some(BundleType::Deb | BundleType::Rpm) if prompt => Self::WithPassword,
+            _ => Self::ByHand,
+        }
+    }
 }
 
 /// Installs the downloaded update, if there is one; true when it did. The
 /// new version runs from the next start.
-pub fn install(app: &AppHandle) -> Result<bool, String> {
+fn install(app: &AppHandle) -> Result<bool, String> {
     install_ready(&app.state::<Updates>().ready, |(update, bytes)| {
         update.install(bytes).map_err(|e| e.to_string())
     })
+}
+
+/// Installs the downloaded update as the app quits, unless installing it
+/// asks for a password: a prompt the person did not ask for is not shown
+/// on the way out, and the update is downloaded again at the next start.
+pub fn install_on_quit(app: &AppHandle) -> Result<bool, String> {
+    if Installs::here() == Installs::WithPassword {
+        return Ok(false);
+    }
+    install(app)
 }
 
 /// Installs what `ready` holds with `install`, and lets it go only once
@@ -285,5 +343,51 @@ mod tests {
         assert_eq!(*ready.lock().unwrap(), None);
         // nothing left to install
         assert_eq!(install_ready(&ready, |_| Ok(())), Ok(false));
+    }
+
+    #[test]
+    fn a_linux_package_updates_itself_and_asks_for_a_password_only_on_restart() {
+        use tauri::utils::config::BundleType;
+        let how = |linux, bundle| Installs::of(linux, bundle, true);
+        // the AppImage replaces itself, also when the app quits
+        assert_eq!(how(true, Some(BundleType::AppImage)), Installs::Itself);
+        // a package installs with the system's password prompt, which only
+        // a restart the person asked for brings up
+        assert_eq!(how(true, Some(BundleType::Deb)), Installs::WithPassword);
+        assert_eq!(how(true, Some(BundleType::Rpm)), Installs::WithPassword);
+        // a build that does not know its package sends the person to the
+        // releases page
+        assert_eq!(how(true, None), Installs::ByHand);
+        assert_eq!(how(false, Some(BundleType::Nsis)), Installs::Itself);
+        assert_eq!(how(false, Some(BundleType::App)), Installs::Itself);
+    }
+
+    #[test]
+    fn a_linux_package_with_no_password_prompt_is_installed_by_hand() {
+        use tauri::utils::config::BundleType;
+        // without pkexec, zenity or kdialog, nothing can ask for the
+        // password, and sudo has no terminal to ask in
+        let how = |bundle| Installs::of(true, Some(bundle), false);
+        assert_eq!(how(BundleType::Deb), Installs::ByHand);
+        assert_eq!(how(BundleType::Rpm), Installs::ByHand);
+        // the AppImage needs no password
+        assert_eq!(how(BundleType::AppImage), Installs::Itself);
+    }
+
+    #[test]
+    fn a_password_prompt_is_found_on_the_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = std::env::join_paths([dir.path()]).unwrap();
+        assert!(!prompt_on(&path));
+        let zenity = dir.path().join("zenity");
+        std::fs::write(&zenity, "#!/bin/sh\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            // a file that cannot run does not count
+            assert!(!prompt_on(&path));
+            std::fs::set_permissions(&zenity, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        assert!(prompt_on(&path));
     }
 }

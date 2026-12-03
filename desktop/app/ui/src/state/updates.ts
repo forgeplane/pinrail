@@ -13,7 +13,8 @@ export type UpdateStatus =
   | { state: "downloading"; version: string; percent: number | null }
   /** downloaded and checked; installed at the next restart */
   | { state: "ready"; version: string; notes: string | null }
-  /** out, but for the package manager to install */
+  /** out, for the person to download: a Linux build that does not know
+   *  its package */
   | { state: "available"; version: string; url: string }
   | { state: "failed"; message: string; checked_at: string };
 

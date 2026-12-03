@@ -1,5 +1,5 @@
 // The sidebar's word that a new version is here: downloaded and one restart
-// away, or out for the package manager to install. Nothing otherwise.
+// away, or out for the person to download. Nothing otherwise.
 
 import { CircleArrowUp } from "lucide-react";
 import { useState } from "react";
