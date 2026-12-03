@@ -220,7 +220,9 @@ test("the preview hosts a view as the protocol says, and decides nothing", async
   const created = await page.request.post(`${core}/api/v1/reviews`, {
     data: {
       plugin: "conformance",
-      title: "Preview",
+      // a retry's own title: the same submission while the first attempt's
+      // review is pending would answer that review instead
+      title: `Preview ${test.info().retry}`,
       payload: { note: { $attachment: "note.txt" } },
       attachments: { "note.txt": { sha256, size: bytes.length, media_type: "text/plain" } },
     },
