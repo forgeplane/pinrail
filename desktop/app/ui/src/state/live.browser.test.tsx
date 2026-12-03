@@ -36,7 +36,9 @@ function Probe() {
 }
 
 async function open(pending: Review[]) {
-  core.answer("listReviews", () => ({ reviews: pending, total: pending.length }));
+  // a copy, as the core sends: a review the test adds later shows only
+  // through a load that reads it
+  core.answer("listReviews", () => ({ reviews: [...pending], total: pending.length }));
   core.answer("plugins", { plugins: [] });
   await render(<Probe />);
   return pending;
