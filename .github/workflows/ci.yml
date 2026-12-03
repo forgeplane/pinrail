@@ -168,6 +168,12 @@ jobs:
           workspaces: |
             desktop
             cli
+      # Clippy as the compiler of the workspaces' own crates, so that the
+      # build for the tests lints them too, rather than a second build for
+      # clippy alone. It is set after the cache's step, whose key would
+      # otherwise include it and no longer match the release's.
+      - name: Lint while building
+        run: echo "RUSTC_WORKSPACE_WRAPPER=clippy-driver" >> "$GITHUB_ENV"
       # libghostty-vt as WebAssembly, which the shell's build serves, from
       # main's cache while the pin is unchanged
       - uses: ./.github/actions/ghostty-wasm # zizmor: ignore[self-repository]
@@ -228,16 +234,16 @@ jobs:
           name: browser-test-attachments-${{ matrix.os }}
           path: desktop/app/.vitest/attachments
           if-no-files-found: ignore
+      # the benches and examples, which the tests do not build
       - name: clippy
-        run: |
-          cargo clippy --manifest-path cli/Cargo.toml --all-targets --locked
-          cargo clippy --manifest-path desktop/Cargo.toml --workspace --all-targets --locked
+        run: cargo clippy --manifest-path desktop/Cargo.toml --benches --examples --workspace --locked
       - uses: taiki-e/install-action@76c2e6406e52637deed7160d77bded76bd83e06e # v2.87.14
         with:
           tool: cargo-nextest@0.9.152
       # every test binary of both workspaces, so that one run shows every
-      # failure; the step fails at the end if any did. nextest runs the
-      # desktop's test binaries in parallel, which have no doc tests
+      # failure; the step fails at the end if any did. The build reports
+      # clippy's findings as errors. nextest runs the desktop's test
+      # binaries in parallel, which have no doc tests
       - name: Rust tests
         run: |
           failed=0
