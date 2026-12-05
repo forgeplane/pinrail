@@ -336,6 +336,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Fixed
 
+- Keep the message, agent and folder on the New session page when you
+  leave it and come back, until the session starts.
 - Stop a long session's thread from jumping back to its end when you
   start scrolling up while older entries are still being drawn.
 - Update the `.deb` and `.rpm` packages from Pinrail itself: *Restart*

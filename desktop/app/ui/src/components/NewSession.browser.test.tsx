@@ -53,6 +53,7 @@ afterEach(() => {
   app.invoked = [];
   app.started = [];
   app.fresh = null;
+  sessionStorage.clear();
 });
 
 function Where() {
@@ -199,4 +200,33 @@ test("the agent picker says which arguments the agent starts with", async () => 
   await expect
     .element(page.getByRole("tooltip"))
     .toHaveTextContent("Starts with --model grok-5 --yolo, from Settings › Agents");
+});
+
+test("the message, agent and folder are kept after leaving the page, until the session starts", async () => {
+  app.agents = [agent("grok", "Grok CLI", true, true), agent("antigravity", "Antigravity CLI", false, true)];
+  await render(<NewSession />, { route: "/new" });
+  await expect.element(startButton()).toBeEnabled();
+  await userEvent.click(page.getByRole("textbox", { name: "First message" }));
+  await userEvent.keyboard("Fix the login");
+  await userEvent.click(page.getByRole("button", { name: "Agent: Grok CLI" }));
+  await userEvent.click(page.getByRole("menuitem", { name: /Antigravity CLI/ }));
+  await userEvent.click(page.getByRole("button", { name: "Folder: /work/api" }));
+  await userEvent.keyboard("/work/web{Enter}");
+
+  // another page, then back
+  cleanup();
+  await render(<NewSession />, { route: "/new" });
+  await expect.element(page.getByRole("textbox", { name: "First message" })).toHaveValue("Fix the login");
+  await expect.element(page.getByRole("button", { name: "Agent: Antigravity CLI" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Folder: /work/web" })).toBeVisible();
+
+  await userEvent.click(startButton());
+  await expect
+    .poll(() => app.started)
+    .toEqual([expect.objectContaining({ agent: "antigravity", folder: "/work/web", task: "Fix the login" })]);
+  cleanup();
+  await render(<NewSession />, { route: "/new" });
+  await expect.element(page.getByRole("button", { name: "Agent: Grok CLI" })).toBeVisible();
+  await expect.element(page.getByRole("textbox", { name: "First message" })).toHaveValue("");
+  await expect.element(page.getByRole("button", { name: "Folder: /work/api" })).toBeVisible();
 });

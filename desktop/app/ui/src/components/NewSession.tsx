@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { ApiError, inTauri } from "../api/client";
 import { defaultAgent, runtime, type RecentFolder, type StartableAgent } from "../api/runtime";
+import { readStored, writeStored } from "../lib/storage";
 import { useSettings } from "../state/settings";
 import { composing, hasMod, modalOpen } from "../lib/keys";
 import { TIPS, tipParts } from "../lib/tips";
@@ -25,6 +26,23 @@ export const NEW_SESSION_PATH = "/sessions/new";
 
 /** What the page opens with, such as a run to start again after an edit. */
 export type NewSessionInitial = { folder?: string; agent?: string; task?: string };
+
+/** What the person typed and chose on the page, kept while the window is
+ *  open until the session starts. */
+type Draft = { task?: string; agent?: string; folder?: string };
+const DRAFT_KEY = "pinrail:draft:new-session";
+
+function readDraft(): Draft {
+  try {
+    return JSON.parse(readStored(DRAFT_KEY, { session: true }) ?? "{}") as Draft;
+  } catch {
+    return {};
+  }
+}
+
+function keepDraft(change: Draft) {
+  writeStored(DRAFT_KEY, JSON.stringify({ ...readDraft(), ...change }), { session: true });
+}
 
 // the last answers, shown at once the next time the page opens
 let knownAgents: StartableAgent[] = [];
@@ -66,9 +84,20 @@ export function NewSession() {
   const initial = ((useLocation().state as { start?: NewSessionInitial } | null)?.start ?? {}) as NewSessionInitial;
   const [agents, setAgents] = useState(knownAgents);
   const [folders, setFolders] = useState(knownFolders);
-  const [folder, setFolder] = useState(() => initial.folder ?? knownFolders.find((f) => f.exists)?.folder ?? "");
-  const [agent, setAgent] = useState<string | null>(() => initial.agent ?? defaultAgent(knownAgents)?.id ?? null);
-  const [task, setTask] = useState(initial.task ?? "");
+  // what was typed and chosen here stays, through a visit to another page,
+  // until the session starts
+  const [draft] = useState(readDraft);
+  const [folder, setFolder] = useState(
+    () => initial.folder ?? draft.folder ?? knownFolders.find((f) => f.exists)?.folder ?? "",
+  );
+  const [agent, setAgent] = useState<string | null>(
+    () => initial.agent ?? draft.agent ?? defaultAgent(knownAgents)?.id ?? null,
+  );
+  const [task, setTypedTask] = useState(initial.task ?? draft.task ?? "");
+  const setTask = (next: string) => {
+    setTypedTask(next);
+    keepDraft({ task: next });
+  };
   // the arguments the person gave each agent for every start
   const { settings } = useSettings();
   const [error, setError] = useState<string | null>(null);
@@ -167,6 +196,7 @@ export function NewSession() {
       });
       // the next press of Start is a new start
       localId.current = crypto.randomUUID();
+      writeStored(DRAFT_KEY, null, { session: true });
       navigate(sessionPath(session), { replace: true, state: { newRun: true } });
     } catch (e) {
       setStarting(null);
@@ -193,6 +223,7 @@ export function NewSession() {
     disabled: a.installed ? undefined : "Not installed",
     onPick: () => {
       setAgent(a.id);
+      keepDraft({ agent: a.id });
       message.current?.focus();
     },
   }));
@@ -236,6 +267,7 @@ export function NewSession() {
             onOpen={setFolderOpen}
             onChoose={(picked) => {
               setFolder(picked);
+              keepDraft({ folder: picked });
               setFolderOpen(false);
               message.current?.focus();
             }}
