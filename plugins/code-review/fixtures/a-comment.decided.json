@@ -1,0 +1,50 @@
+{
+  "title": "Dedup tickets on save — a comment",
+  "payload": {
+    "change": {
+      "ref": "!42",
+      "title": "Dedup tickets on save",
+      "url": "https://example.com/changes/42",
+      "description": "Keeps the **first** write per id.\n\nCloses #12.",
+      "source": "fix/tickets-dedup",
+      "target": "main"
+    },
+    "overview": {
+      "summary": "Dedups tickets before the bulk insert and backfills the new bucket column.",
+      "concerns": "Ordering of the dedup, and whether the backfill runs on read or on write."
+    },
+    "files": [
+      {
+        "path": "lib/acme/tickets.ex",
+        "status": "modified",
+        "summary": "do_save/2 drops repeated ids before the bulk insert.",
+        "rank": 1,
+        "diff": "@@ -145,9 +145,11 @@ defmodule Acme.Tickets do\n   def do_save(items) do\n     items\n-    |> Enum.uniq_by(& &1.id)\n-    |> Enum.reverse()\n+    |> Enum.reverse()\n+    |> Enum.uniq_by(& &1.id)\n+    |> Enum.reverse()\n     |> Repo.insert_all()\n   end\n \n   defp normalise(item), do: item"
+      },
+      {
+        "path": "priv/repo/migrations/20260911_add_bucket.exs",
+        "status": "added",
+        "summary": "Adds the bucket column and backfills it in batches.",
+        "rank": 2,
+        "diff": "@@ -1,6 +1,8 @@\n defmodule Acme.Repo.Migrations.AddBucket do\n   use Ecto.Migration\n \n   def change do\n-    alter table(:tickets), do: add(:bucket, :string)\n+    alter table(:tickets), do: add(:bucket, :string, default: \"main\")\n+    execute(\"UPDATE tickets SET bucket = COALESCE(bucket, 'main')\", \"\")\n   end\n end"
+      }
+    ],
+    "proposals": []
+  },
+  "decision": {
+    "decided_by": "alice",
+    "decided_at": "2026-09-12T09:00:00Z",
+    "data": {
+      "decisions": [],
+      "comments": [
+        {
+          "file": "lib/acme/tickets.ex",
+          "line": 148,
+          "side": "new",
+          "body": "Keep the order the caller gave."
+        }
+      ],
+      "undecided": []
+    }
+  }
+}

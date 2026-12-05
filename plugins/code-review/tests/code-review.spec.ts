@@ -768,3 +768,18 @@ test("a note or a comment still open at the hand-over goes with the decision", a
     undecided: [],
   });
 });
+
+test("a review with no comments at all is handed over with Approve", async ({ page }) => {
+  const plugin = await mountPlugin(page, dir, {
+    review: fixture(path.join(dir, "fixtures", "no-verdicts.decided.json")),
+  });
+  const f = plugin.frame;
+  await expect.poll(() => plugin.lastStatus()).toBe("Approve");
+
+  // a comment of the person's own is handed over for the agent to assess
+  await f.locator('[data-filesec="lib/acme/tickets.ex"] .diff-row').filter({ hasText: "Repo.insert_all" }).hover();
+  await f.getByLabel("comment on lib/acme/tickets.ex:150", { exact: true }).click();
+  await f.getByLabel("your comment").fill("is insert_all chunked anywhere?");
+  await f.locator('[data-act="save-composer"]').click();
+  await expect.poll(() => plugin.lastStatus()).toBe("Hand over");
+});

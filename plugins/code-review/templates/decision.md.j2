@@ -1,8 +1,14 @@
-{#- The decision as an agent reads it back: each proposal by file and line
-    with the reviewer's verdict and note, then the comments. The head
-    (title, origin, who decided, the reviewer's note) is printed by the app
-    before this. -#}
+{#- The decision as an agent reads it back: Approved when the review has
+    no comments at all, neither proposed nor the reviewer's own, each
+    proposal by file and line with the reviewer's verdict and note, then
+    the comments. The head (title,
+    origin, who decided, the reviewer's note) is printed by the app before
+    this. -#}
 {%- set proposals = items | selectattr("action") | list -%}
+{%- set change = review.payload.change -%}
+{%- if not data.comments and not review.payload.proposals %}
+**Approved**: {{ change.title if change and change.title else review.title }}
+{% endif -%}
 {%- if proposals %}
 ## Proposals
 {% for item in proposals %}
@@ -23,7 +29,4 @@
 {% endif -%}
 {%- if data.undecided %}
 Undecided: {% for id in data.undecided %}#{{ id }}{% if not loop.last %}, {% endif %}{% endfor %}
-{% endif -%}
-{%- if not proposals and not data.comments and not data.undecided %}
-The review was handed over with no verdicts and no comments.
 {% endif -%}

@@ -10,9 +10,10 @@ carries it.
 
 - The decision that an agent reads shows a proposal without a file or
   line, such as a reply to a thread, without the location `None:None`.
-- The decision that an agent reads says when the review was handed over
-  with no verdicts and no comments. It used to show only the review's
-  title and who decided it.
+- A review with no comments at all, neither proposed nor the reviewer's
+  own, is handed over with **Approve**, and the decision that an agent
+  reads starts with **Approved**. It used to show only the review's title
+  and who decided it.
 
 ## [1.3.1] - Pinrail 0.6.0
 

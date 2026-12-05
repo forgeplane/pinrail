@@ -59,6 +59,9 @@ comments on the host.
 - On accept, `note` is a revision instruction the agent applies before
   posting; on reject, the reason, which becomes a lesson.
 - `comments` are the reviewer's own line comments, for the agent to assess.
+  A review with no comments at all, neither proposed nor the reviewer's
+  own, approves the change, and the decision the agent reads starts with
+  **Approved**.
 - `undecided` lists every proposal without a verdict; the requester must not
   post them. Submitting with undecided proposals asks for confirmation.
 

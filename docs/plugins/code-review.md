@@ -37,6 +37,7 @@ pinrail plugins install code-review
 - **Reply threads**, with the whole conversation so far.
 - **Your own comments**, from any line of the diff.
 - **A confirmation before hand-over** when proposals are left undecided. They are not posted, and the agent is told they were left undecided.
+- **Approve** in place of **Hand over** when the review has no comments at all, neither proposed nor your own. The agent then reads the review as approved.
 
 The layout choices are saved as [plugin settings](/docs/building/settings-and-keys/), so they hold for your next review. Press <kbd>?</kbd> for the keys.
 

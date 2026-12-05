@@ -3009,7 +3009,10 @@
         }
         const undecided = D.proposals.filter((p) => !decided(p.id)).length;
         const armed = S.confirmSubmitArm && undecided > 0;
-        plugin.handOverLabel(armed ? `Hand over with ${undecided} undecided` : "Hand over");
+        // a review with no comments at all, proposed or the person's own,
+        // approves the change, as the decision the agent reads says
+        const approves = !D.proposals.length && !S.manualComments.length;
+        plugin.handOverLabel(armed ? `Hand over with ${undecided} undecided` : approves ? "Approve" : "Hand over");
         if (S.errors && S.errors.length) {
           confirm.confirmation({
             tone: "danger",
