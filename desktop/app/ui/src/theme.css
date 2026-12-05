@@ -19,6 +19,8 @@
   --button-text: #ffffff;
   --ok: #7cc79e;
   --danger: #e48c98;
+  /* the red of the app's mark, for what a working agent is doing */
+  --mark-red: #e5694f;
   --sev-blocker: #e48c98;
   --sev-major: #d4ac6a;
   --sev-minor: #c7bf85;
@@ -105,6 +107,7 @@
   --button-text: #ffffff;
   --ok: #28795c;
   --danger: #bc4655;
+  --mark-red: #c0472d;
   --sev-blocker: #bc4655;
   --sev-major: #99651b;
   --sev-minor: #80721b;
@@ -9526,11 +9529,20 @@ a.item-ref {
 .thread-turn-working {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   color: var(--dim);
   font-size: var(--text-sm);
 }
+/* the mark starts at the message box's left edge, raised so that its
+   legs end on the text's baseline */
+.thread-turn-working > .thread-line-icon {
+  width: auto;
+}
+.thread-turn-working .wait-mark {
+  transform: translateY(-1px);
+}
 .thread-turn-doing {
+  color: var(--mark-red);
   animation: doing-in 0.4s ease-out;
 }
 @keyframes doing-in {
