@@ -336,6 +336,7 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Fixed
 
+- Remove the empty space under the summary in the split view.
 - Keep the message, agent and folder on the New session page when you
   leave it and come back, until the session starts.
 - Stop a long session's thread from jumping back to its end when you

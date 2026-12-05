@@ -245,6 +245,17 @@ test("the split view shows the summary above the terminal, with a divider that k
   await expect(divider).toHaveCount(0);
 });
 
+test("the summary in the split view keeps no room under its last entry for a chat box", async ({ page }) => {
+  const { session } = await sessionWithRun(page);
+  await page.goto(`/#/sessions/claude-code/${await sessionId(page.request, "claude-code", session)}?view=split`);
+  await expect(page.locator(".thread-items").getByText("Started: Fix the login redirect")).toBeVisible();
+
+  // the room the timeline keeps under its last entry: at most the agent's
+  // state line, with no chat box under it
+  const room = await page.locator(".thread-items").evaluate((el) => parseFloat(getComputedStyle(el, "::after").height));
+  expect(room).toBeLessThan(50);
+});
+
 for (const system of ["macOS", "Linux"] as const) {
   test(`keys in a terminal go to the program, except those the app keeps, on ${system}`, async ({ page }) => {
     const platform = system === "macOS" ? "MacIntel" : "Linux x86_64";

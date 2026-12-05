@@ -664,6 +664,14 @@ export function Thread({
   const repo = session?.repo ?? focus?.origin.repo ?? null;
   usePageRepo(repo);
   const ref = session?.ref ?? focus?.origin.ref ?? null;
+  const stateLine = waitingFor ? (
+    <WaitingLine name={agentName} wait={waitingFor} onOpen={() => chooseView("terminal")} />
+  ) : wait ? (
+    // an agent in a terminal of its own, which its hooks report
+    <WaitingLine name={agentName} wait={wait} />
+  ) : agentWorking ? (
+    <WorkingLine name={agentName} />
+  ) : null;
 
   return (
     <ItemOpener.Provider value={panelMode ? showItem : null}>
@@ -909,19 +917,11 @@ export function Thread({
               </div>
               {/* keeps the timeline in place as older entries are drawn above */}
               <KeepInPlace timelineRef={timeline} drawn={shown.length} pinned={pinned} jumping={jumping} />
-              <div className="thread-footer" ref={setFooter}>
+              <div className={`thread-footer ${split ? "is-bare" : ""}`} ref={setFooter}>
                 {/* what the agent is doing now, on a line of its own whose
-                  height is kept, so that nothing moves as it changes */}
-                <div className="thread-state">
-                  {waitingFor ? (
-                    <WaitingLine name={agentName} wait={waitingFor} onOpen={() => chooseView("terminal")} />
-                  ) : wait ? (
-                    // an agent in a terminal of its own, which its hooks report
-                    <WaitingLine name={agentName} wait={wait} />
-                  ) : agentWorking ? (
-                    <WorkingLine name={agentName} />
-                  ) : null}
-                </div>
+                  height is kept, so that nothing moves as it changes; in the
+                  split, with no chat box under it, only while there is one */}
+                {split && !stateLine ? null : <div className="thread-state">{stateLine}</div>}
                 {atEnd ? null : (
                   <button
                     type="button"

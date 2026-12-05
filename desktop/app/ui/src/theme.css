@@ -4108,6 +4108,20 @@ body.is-resizing iframe {
 .thread.in-panel .thread-footer {
   padding: 28px 0 4px 0;
 }
+/* with no chat box, as in the split view, the footer holds at most the
+   agent's state, on a plain background, and the timeline runs down to it */
+.thread-footer.is-bare {
+  padding-top: 0;
+  padding-bottom: 0;
+  background: var(--bg);
+}
+.thread-footer.is-bare > .thread-state {
+  margin-bottom: 4px;
+}
+.thread-footer.is-bare > .thread-to-end {
+  top: auto;
+  bottom: calc(100% + 12px);
+}
 .thread-composer {
   display: flex;
   flex-direction: column;
