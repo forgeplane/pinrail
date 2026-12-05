@@ -38,6 +38,12 @@ vi.mock("../api/runtime", async (real) => {
     },
   };
 });
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  open: async (options: unknown) => {
+    app.invoked.push(["dialog.open", options]);
+    return "/work/picked";
+  },
+}));
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: async (command: string, args: unknown) => {
     app.invoked.push([command, args]);
@@ -229,4 +235,13 @@ test("the message, agent and folder are kept after leaving the page, until the s
   await expect.element(page.getByRole("button", { name: "Agent: Grok CLI" })).toBeVisible();
   await expect.element(page.getByRole("textbox", { name: "First message" })).toHaveValue("");
   await expect.element(page.getByRole("button", { name: "Folder: /work/api" })).toBeVisible();
+});
+
+test("Choose a folder… in the folder list opens the system's folder dialog and uses its folder", async () => {
+  app.agents = [agent("grok", "Grok CLI", true, true)];
+  await render(<NewSession />, { route: "/new" });
+  await userEvent.click(page.getByRole("button", { name: "Folder: /work/api" }));
+  await userEvent.click(page.getByRole("button", { name: "Choose a folder…" }));
+  await expect.element(page.getByRole("button", { name: "Folder: /work/picked" })).toBeVisible();
+  expect(app.invoked.filter(([command]) => command === "dialog.open")).toHaveLength(1);
 });

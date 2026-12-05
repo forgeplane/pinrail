@@ -529,7 +529,14 @@ function FolderPicker({
             })}
           </ul>
           {inTauri() ? (
-            <button type="button" className="new-session-choose" onClick={() => void chooseFolder()}>
+            <button
+              type="button"
+              className="new-session-choose"
+              // WebKit does not focus a clicked button, so the list would
+              // close on its blur before the click reached the button
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => void chooseFolder()}
+            >
               <FolderOpen size={14} aria-hidden="true" /> Choose a folder…
             </button>
           ) : null}

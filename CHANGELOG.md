@@ -338,6 +338,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Fixed
 
+- Fix **Choose a folder…** in the New session page's folder list, which
+  did not open the folder dialog.
 - Remove the empty space under the summary in the split view.
 - Keep the message, agent and folder on the New session page when you
   leave it and come back, until the session starts.
