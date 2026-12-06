@@ -32,15 +32,28 @@ test("the sessions of an element load once the pointer rests on it, and once onl
   await render(<PeriodicTable changed={0} />);
   const cell = (n: number) => page.getByRole("button", { name: `Element${n}, 1 session` });
   await expect.element(cell(1)).toBeVisible();
-  // passing over the elements asks for nothing
-  for (const n of [1, 2, 3, 4]) await userEvent.hover(cell(n));
-  await userEvent.hover(cell(5));
-  await expect.poll(() => core.calls("sessions")).toHaveLength(1);
-  expect(core.calls("sessions")[0]).toEqual([expect.objectContaining({ element: "5" })]);
-  // and an element pointed at again is not asked for again
-  await userEvent.hover(cell(1));
-  await expect.poll(() => core.calls("sessions")).toHaveLength(2);
-  await userEvent.hover(cell(5));
-  await new Promise((r) => setTimeout(r, 300));
-  expect(core.calls("sessions")).toHaveLength(2);
+  // the test sets the time, so a slow hover does not count as resting
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const point = async (n: number, rest: number) => {
+      await userEvent.hover(cell(n));
+      await drawn();
+      vi.advanceTimersByTime(rest);
+    };
+    // passing over the elements asks for nothing
+    for (const n of [1, 2, 3, 4]) await point(n, 100);
+    await point(5, 150);
+    expect(core.calls("sessions")).toHaveLength(1);
+    expect(core.calls("sessions")[0]).toEqual([expect.objectContaining({ element: "5" })]);
+    // and an element pointed at again is not asked for again
+    await point(1, 150);
+    expect(core.calls("sessions")).toHaveLength(2);
+    await point(5, 300);
+    expect(core.calls("sessions")).toHaveLength(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });
+
+/** Once React has drawn what the last event changed. */
+const drawn = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
