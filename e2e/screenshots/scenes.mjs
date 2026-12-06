@@ -415,6 +415,145 @@ async function withRunningAgent(page, app, fn) {
   }
 }
 
+/**
+ * Runs `fn` with a session in acme/api whose agent started three others, as
+ * `pinrail start` does, then deletes them all. The parent's agent sent the
+ * first a message once it had finished, and stopped the third, a review,
+ * once it had reported; the second still runs its tests. The
+ * three are Pinrail's runs of the stand-in, as `withRunningAgent`'s is.
+ * `fn` gets the parent's route and the first's session.
+ */
+async function withDelegation(page, app, fn) {
+  await page.clock.setFixedTime(Date.now() + 9 * 60_000);
+  const made = [];
+  const parent = { agent: "claude-code", session: "5d2e8b17-9c34-4f60-a1b8-e7c03d6f9a42" };
+  const route = (agent, id) => `/api/v1/sessions/${agent}/${id}`;
+  const origin = (repo, ref) => ({ repo, ref, folder: `/Users/maya/code/${repo.split("/")[1]}` });
+  const pause = () => new Promise((r) => setTimeout(r, 600));
+  try {
+    for (const end = Date.now() + 60_000; (await app.api("GET", "/api/v1/runtime")).state !== "ready";) {
+      if (Date.now() > end) throw new Error("the terminal host did not start");
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    fs.mkdirSync(RUN_FOLDER, { recursive: true });
+
+    // the parent: the person's request, and the agent at work on it
+    const own = route(parent.agent, parent.session);
+    const at = origin("acme/api", "export-limits");
+    const status = (text, kind) => app.api("POST", `${own}/status`, { text, origin: at, ...(kind ? { kind } : {}) });
+    await app.api("POST", `${own}/reports`, { event: "started", origin: at });
+    await app.api("POST", `${own}/reports`, {
+      event: "prompt",
+      origin: at,
+      detail: {
+        prompt:
+          "The export limits are live. Start an agent for the web app and one for the helpdesk to show the new limit message, and have another agent review the rate limiter before I look at it.",
+      },
+    });
+    await status("Roll out the export limits to the clients", "start");
+    const thread = await app.api("GET", own).catch(() => null);
+    if (thread?.session) made.push(thread.session);
+    await status("Starting the client updates and the review");
+    await pause();
+
+    // the three it starts, each with its task, in a repository of its own
+    const start = async (name, stage, repo, ref, task) => {
+      const started = await app.api("POST", "/api/v1/runs", {
+        host: "local",
+        agent: "claude-code",
+        folder: RUN_FOLDER,
+        cols: 100,
+        rows: 30,
+        task,
+        parent,
+      });
+      made.push(started.session);
+      await app.api("PATCH", route("claude-code", started.session.id), { name });
+      const child = route("claude-code", started.session.agent_session);
+      const where = origin(repo, ref);
+      await app.api("POST", `${child}/reports`, { event: "prompt", origin: where, detail: { prompt: task } });
+      await app.api("POST", `${child}/status`, { kind: "start", text: stage, origin: where });
+      await pause();
+      return { run: started.run, session: started.session, child, where };
+    };
+    const end = "When you are done, end with pinrail status --done and a note that says what you changed.";
+    const web = await start(
+      "Web: show the export limit message",
+      "Show the limit message on the export page",
+      "acme/web",
+      "export-limit-message",
+      `When an export answers 429, show "You have reached the export limit. Try again in N seconds." with the seconds from Retry-After. ${end}`,
+    );
+    const helpdesk = await start(
+      "Helpdesk: show the export limit message",
+      "Show the limit message in the export dialog",
+      "acme/helpdesk",
+      "export-limit-message",
+      `Show the export limit message in the helpdesk's export dialog when an export answers 429. ${end}`,
+    );
+    const review = await start(
+      "Review the rate limiter",
+      "Check how the limiter counts exports",
+      "acme/api",
+      "export-limits",
+      `Review the rate limiter in src/middleware/rate-limit.ts on the branch export-limits. Do not change any files. ${end}`,
+    );
+
+    // the web app's agent finishes, and the parent asks for more
+    await app.api("POST", `${web.child}/status`, { text: "Showing the message on a 429", origin: web.where });
+    await app.api("POST", `${web.child}/reports`, {
+      event: "turn_ended",
+      end: "done",
+      origin: web.where,
+      detail: { reply: "The export page shows the limit message with the seconds from Retry-After." },
+    });
+    await pause();
+    const followUp = "Also disable the Export button until the limit resets.";
+    await app.api("POST", `${route("claude-code", web.session.id)}/messages`, { text: followUp, from: parent });
+    await pause();
+    await app.api("POST", `${web.child}/reports`, { event: "prompt", origin: web.where, detail: { prompt: followUp } });
+    await app.api("POST", `${web.child}/status`, { text: "Disabling the Export button", origin: web.where });
+    await app.api("POST", `${web.child}/status`, {
+      kind: "done",
+      text: "Show the limit message on the export page",
+      origin: web.where,
+    });
+    await app.api("POST", `${web.child}/reports`, {
+      event: "turn_ended",
+      end: "done",
+      origin: web.where,
+      detail: { reply: "The Export button stays disabled until the limit resets, with the seconds left on it." },
+    });
+
+    // the helpdesk's agent still runs its tests
+    await app.api("POST", `${helpdesk.child}/status`, {
+      text: "Running the export dialog tests",
+      origin: helpdesk.where,
+    });
+
+    // the review reports, and the parent stops it
+    await app.api("POST", `${review.child}/status`, {
+      kind: "note",
+      text: "The limiter counts a key's exports per process, so two API servers each allow 100 a minute. Keep the buckets in Redis.",
+      origin: review.where,
+    });
+    await pause();
+    await app.api("POST", `/api/v1/runs/${review.run.id}/stop`, { by: parent });
+    await pause();
+    await status(
+      "The web app and the helpdesk show the new message. The review found that each API server counts a key's exports on its own; I moved the buckets to Redis.",
+      "note",
+    );
+    await status("Waiting for the helpdesk tests");
+    await fn(own, web.session);
+  } finally {
+    for (const s of made.reverse()) {
+      await app.api("DELETE", route(s.agent, s.id)).catch(() => {});
+    }
+    await page.clock.setFixedTime(NOW);
+  }
+}
+
 /** The repository of the inbox scene's own notifications: one that no
  *  fixture uses, so that the inbox filtered to it shows them alone, and
  *  that the scene deletes with everything in it. */
@@ -643,6 +782,61 @@ export const scenes = [
       await page.locator("body").click({ position: { x: 5, y: 5 } });
       await settle(page, 500);
       await shot("ask-thread");
+    },
+  },
+  {
+    // an agent that started three others: its page with them under it in
+    // the sidebar, its list of them, the thread of one, and the sidebar
+    // with nesting off
+    name: "delegation",
+    async run({ page, app, shot }) {
+      await withDelegation(page, app, async (own, web) => {
+        const parentPath = own.replace("/api/v1", "");
+        await page.goto(`${app.ui}/#${parentPath}`);
+        await page.getByTestId("thread-delegated").last().waitFor();
+        await page.getByTestId("thread-started-sessions").waitFor();
+        await settle(page, 600);
+        await shot("delegation");
+
+        await page.getByTestId("thread-started-sessions").click();
+        await page.getByRole("menu", { name: "Started sessions" }).waitFor();
+        await settle(page, 400);
+        await shot("delegation-started");
+        await page.keyboard.press("Escape");
+
+        // its details hidden, which show the stand-in's folder
+        await page.goto(`${app.ui}/#/sessions/${web.agent}/${web.id}`);
+        await page.getByTestId("thread").waitFor();
+        const details = page.getByRole("complementary", { name: "Session details" });
+        if (await details.isVisible()) {
+          await page.keyboard.press("Meta+Shift+B");
+          await details.waitFor({ state: "hidden" });
+        }
+        await settle(page, 800);
+        await shot("delegation-child");
+        await page.keyboard.press("Meta+Shift+B");
+        await details.waitFor();
+
+        // nesting off in the sessions menu
+        await page.goto(`${app.ui}/#${parentPath}`);
+        await page.getByTestId("thread").waitFor();
+        const options = page.getByRole("button", { name: "Sessions options" });
+        const nest = page.getByRole("menuitemcheckbox", { name: "Nest started sessions" });
+        await options.click();
+        await nest.click();
+        await page.getByTestId("sidebar-session-started").first().waitFor();
+        if (await nest.isVisible()) await page.keyboard.press("Escape");
+        // the button keeps the focus, and shows its tooltip, until it loses it
+        await page.evaluate(() => document.activeElement?.blur());
+        await page.mouse.move(1200, 850);
+        await settle(page, 400);
+        await shot("delegation-flat");
+        // the app keeps the choice, which the scenes after this one do not want
+        await options.click();
+        await nest.click();
+        if (await nest.isVisible()) await page.keyboard.press("Escape");
+        await settle(page, 300);
+      });
     },
   },
   {
