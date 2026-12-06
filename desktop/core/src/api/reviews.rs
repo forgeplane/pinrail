@@ -866,7 +866,11 @@ async fn session(
     {
         return Err(Error::invalid("parts", format!("has no list {unknown}")).into());
     }
-    let wants = |part: &str| parts.as_ref().is_none_or(|p| p.iter().any(|w| w == part));
+    let asked = |part: &str| parts.as_ref().is_none_or(|p| p.iter().any(|w| w == part));
+    // the outline is only there when asked for by name, and counts the
+    // entries of every list
+    let outline = parts.iter().flatten().any(|p| p == "outline");
+    let wants = |part: &str| outline || asked(part);
     let from_turn = match params.get("from_turn") {
         None => None,
         Some(n) => Some(
@@ -945,6 +949,31 @@ async fn session(
             .iter()
             .map(|r| r.to_json(r.kind == Kind::Question))
             .collect();
+    }
+    // the stages come from every status, whatever the lists asked for
+    let statuses = match thread.get("statuses").and_then(Value::as_array) {
+        Some(statuses) => statuses.clone(),
+        None => state
+            .reviews()
+            .statuses(&agent, &id)?
+            .iter()
+            .map(|s| s.to_json())
+            .collect(),
+    };
+    let stages = crate::stages::of(&statuses);
+    crate::stages::number(&mut thread, &stages);
+    if let Some(text) = params.get("stage") {
+        let chosen = crate::stages::choose(text, &stages)
+            .map_err(|message| Error::invalid("stage", message))?;
+        crate::stages::keep(&mut thread, &chosen);
+    }
+    if outline {
+        thread["outline"] = crate::stages::outline(&thread, &stages);
+        for part in THREAD_PARTS.iter().filter(|p| !asked(p)) {
+            if let Some(lists) = thread.as_object_mut() {
+                lists.remove(*part);
+            }
+        }
     }
     Ok(Json(thread))
 }
@@ -1025,6 +1054,7 @@ const THREAD_PARTS: &[&str] = &[
     "comments",
     "item_events",
     "items",
+    "outline",
 ];
 
 /// What the agent says it is doing in the session, which the path names by

@@ -30,6 +30,7 @@ mod session_files;
 mod sessions;
 mod settings;
 mod sse;
+mod stages;
 mod stars;
 mod telemetry;
 mod themes;
