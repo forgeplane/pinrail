@@ -38,7 +38,7 @@ export type Run = {
   parent?: { agent: string; id: string; name?: string | null } | null;
   /** the session of the agent that stopped it with `pinrail stop`; null
    *  when the person stopped it or it ended by itself */
-  stopped_by?: { agent: string; id: string } | null;
+  stopped_by?: { agent: string; id: string; name?: string | null } | null;
   /** what the person started it with; only a single run has them */
   task?: string | null;
   args?: string[];

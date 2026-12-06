@@ -2324,6 +2324,10 @@ async fn a_session_lists_the_runs_it_started_the_messages_it_sent_and_who_stoppe
         );
     }
 
+    // the child's own runs name the session that stopped it
+    let (_, own) = call(&app, "GET", &format!("/api/v1/runs?session={child}"), None).await;
+    assert_eq!(own["runs"][0]["stopped_by"]["name"], "Delegate the fix");
+
     // the child started nothing and sent nothing
     let (_, none) = call(
         &app,

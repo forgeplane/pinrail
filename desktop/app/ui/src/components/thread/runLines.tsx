@@ -385,7 +385,7 @@ export function runLineText(run: Run, ended: boolean): string {
   if (!ended) return run.kind === "resume" ? "Resumed in Pinrail" : "Started in Pinrail";
   switch (run.end_reason) {
     case "stopped":
-      return "Stopped by you";
+      return run.stopped_by ? `Stopped by ${run.stopped_by.name ?? "another session"}` : "Stopped by you";
     case "host_lost":
       return "Stopped when Pinrail lost its terminal host";
     case "restart":

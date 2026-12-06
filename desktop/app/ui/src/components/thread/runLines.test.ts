@@ -27,6 +27,11 @@ describe("the run lines", () => {
     expect(runLineText(run({ kind: "resume" }), false)).toBe("Resumed in Pinrail");
     expect(runLineText(run({ exit_code: 1 }), true)).toBe("Exited with code 1");
     expect(runLineText(run({ end_reason: "stopped" }), true)).toBe("Stopped by you");
+    // stopped by the agent of another session, with pinrail stop
+    const by = { agent: "claude-code", id: "p", name: "Roll out the export API" };
+    expect(runLineText(run({ end_reason: "stopped", stopped_by: by }), true)).toBe(
+      "Stopped by Roll out the export API",
+    );
     expect(runLineText(run({ end_reason: "restart" }), true)).toBe("Stopped when the computer restarted");
   });
   test("mark a run that went wrong in a warning colour", () => {

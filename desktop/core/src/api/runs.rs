@@ -415,9 +415,13 @@ async fn list(
     let mut listed = Vec::with_capacity(runs.len());
     for run in &runs {
         let mut json = run.to_json();
-        // the session that started the run, with the name it is shown by
+        // the sessions that started and stopped the run, with the names
+        // they are shown by
         if let Some((agent, id)) = &run.parent {
             json["parent"]["name"] = json!(state.reviews().session_label(agent, id)?);
+        }
+        if let Some((agent, id)) = &run.stopped_by {
+            json["stopped_by"]["name"] = json!(state.reviews().session_label(agent, id)?);
         }
         listed.push(json);
     }
