@@ -41,6 +41,9 @@ pub struct RunRow {
     pub session: Option<(String, String)>,
     /// The agent's own id for that session, once the agent reported it.
     pub agent_session: Option<String>,
+    /// The session of the agent that started the run, as `(agent, id)`,
+    /// by Pinrail's id; `None` for a run the person started.
+    pub parent: Option<(String, String)>,
 }
 
 impl RunRow {
@@ -66,6 +69,7 @@ impl RunRow {
             "exit_code": self.exit_code,
             "exit_signal": self.exit_signal,
             "session": self.session_json(),
+            "parent": self.parent.as_ref().map(|(agent, id)| json!({"agent": agent, "id": id})),
         })
     }
 
@@ -130,6 +134,9 @@ pub struct NewRun<'a> {
     /// The git checkout the folder is in, which gives the session its
     /// repository and branch.
     pub checkout: Option<&'a pinrail_runtime::checkout::Checkout>,
+    /// The session of the agent that started the run, as `(agent, id)`, by
+    /// Pinrail's id.
+    pub parent: Option<(&'a str, &'a str)>,
 }
 
 /// What a report sent with a run's token is for.
@@ -154,6 +161,9 @@ pub struct RunFilters {
     pub live: Option<bool>,
     /// Only the runs that have been in this session, as `(agent, id)`.
     pub session: Option<(String, String)>,
+    /// Only the runs this session started, as `(agent, id)`, by Pinrail's
+    /// id.
+    pub parent: Option<(String, String)>,
     pub host: Option<String>,
 }
 
@@ -170,11 +180,12 @@ pub struct Bound {
 
 const COLUMNS: &str = "r.id, r.host_id, r.agent, r.kind, r.terminal_id, r.pid, r.proc_started,
      r.folder, r.state, r.end_reason, r.exit_code, r.exit_signal, r.created_by, r.started_at,
-     r.ended_at, s.agent, s.session, ss.agent_session";
+     r.ended_at, s.agent, s.session, ss.agent_session, rp.agent, rp.session";
 
 /// The run's current session: the binding not yet ended.
 const CURRENT: &str = "LEFT JOIN run_sessions s ON s.run_id = r.id AND s.unbound_at IS NULL
-     LEFT JOIN sessions ss ON ss.agent = s.agent AND ss.id = s.session";
+     LEFT JOIN sessions ss ON ss.agent = s.agent AND ss.id = s.session
+     LEFT JOIN run_parents rp ON rp.run_id = r.id";
 
 fn from_row(r: &Row) -> rusqlite::Result<RunRow> {
     let pid: Option<i64> = r.get(5)?;
@@ -198,6 +209,7 @@ fn from_row(r: &Row) -> rusqlite::Result<RunRow> {
         ended_at: r.get(14)?,
         session: agent.zip(session),
         agent_session: r.get(17)?,
+        parent: r.get::<_, Option<String>>(18)?.zip(r.get(19)?),
     })
 }
 
@@ -305,6 +317,12 @@ impl Db {
                 at
             ],
         )?;
+        if let Some((agent, session)) = run.parent {
+            tx.execute(
+                "INSERT INTO run_parents (run_id, agent, session) VALUES (?1, ?2, ?3)",
+                params![run.id, agent, session],
+            )?;
+        }
         tx.execute(
             "INSERT INTO run_launches (run_id, argv, task, args) VALUES (?1, ?2, ?3, ?4)",
             params![
@@ -638,10 +656,19 @@ impl Db {
                AND (?3 IS NULL OR EXISTS (SELECT 1 FROM run_sessions b
                      WHERE b.run_id = r.id AND b.session = ?3 AND (?2 = '' OR b.agent = ?2)))
                AND (?4 IS NULL OR r.host_id = ?4)
+               AND (?5 IS NULL OR (rp.agent = ?5 AND rp.session = ?6))
              ORDER BY r.started_at DESC, r.id DESC"
         ))?;
+        let (parent_agent, parent) = filters.parent.clone().unzip();
         stmt.query_map(
-            params![filters.live, agent, session, filters.host],
+            params![
+                filters.live,
+                agent,
+                session,
+                filters.host,
+                parent_agent,
+                parent
+            ],
             from_row,
         )?
         .collect()

@@ -26,6 +26,9 @@ export type Run = {
   exit_code: number | null;
   exit_signal: string | null;
   session: RunSession | null;
+  /** the session of the agent that started it with `pinrail start`, with
+   *  the name it is shown by; null when the person started it */
+  parent?: { agent: string; id: string; name?: string | null } | null;
   /** what the person started it with; only a single run has them */
   task?: string | null;
   args?: string[];

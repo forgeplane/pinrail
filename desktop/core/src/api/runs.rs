@@ -103,6 +103,10 @@ async fn start(
             Err(error) => return ApiError::from(error).into_response(),
         }
     }
+    match state.reviews().acting_session(&body, "parent") {
+        Ok(parent) => request.parent = parent,
+        Err(error) => return ApiError::from(error).into_response(),
+    }
     let local_id = body.get("local_id").and_then(Value::as_str);
     match state.runtime().start_once(local_id, &request).await {
         Ok(run) => {
@@ -154,10 +158,14 @@ fn type_first_task(state: &Arc<Pinrail>, request: &crate::runtime::Start, run: &
         return;
     };
     let local_id = format!("first-task-{}", run.id);
-    match state
-        .reviews()
-        .send_message(agent, session, task, Some(&local_id), "type")
-    {
+    match state.reviews().send_message(
+        agent,
+        session,
+        task,
+        request.parent.as_ref(),
+        Some(&local_id),
+        "type",
+    ) {
         Ok(_) => super::reviews::deliver_later(state, agent, session),
         Err(error) => tracing::warn!("sending the first task failed: {error:?}"),
     }
@@ -321,6 +329,7 @@ fn parse_start(body: &Value) -> Result<Start, RunError> {
         cols: size(body, "cols", 120)?,
         rows: size(body, "rows", 40)?,
         created_by: "app".to_string(),
+        parent: None,
         files: staged_files(body.get("files"))?,
     })
 }
@@ -364,7 +373,9 @@ fn started(run: &RunRow) -> Value {
 
 /// The runs, latest first: `state` is `live` or `ended`, `session` is
 /// Pinrail's id of a session, or `<agent>/<id>`, and names the runs that
-/// have been in it, and `host` names a host.
+/// have been in it, `parent` names the session that started them, by
+/// Pinrail's id or as `<agent>/<id>` with the agent's own id, and `host`
+/// names a host.
 async fn list(
     State(state): State<Arc<Pinrail>>,
     Query(query): Query<std::collections::HashMap<String, String>>,
@@ -385,15 +396,31 @@ async fn list(
                 // Pinrail's id names one session whatever its agent
                 .unwrap_or_else(|| (String::new(), session.clone()))
         });
+    let parent = match query.get("parent").filter(|p| !p.is_empty()) {
+        None => None,
+        // a session Pinrail does not know started no run
+        Some(parent) => match state.reviews().known_session(parent)? {
+            Some(found) => Some(found),
+            None => return Ok(Json(json!({"runs": []}))),
+        },
+    };
     let filters = RunFilters {
         live,
         session,
+        parent,
         host: query.get("host").filter(|h| !h.is_empty()).cloned(),
     };
     let runs = state.runtime().runs(&filters)?;
-    Ok(Json(
-        json!({"runs": runs.iter().map(RunRow::to_json).collect::<Vec<_>>()}),
-    ))
+    let mut listed = Vec::with_capacity(runs.len());
+    for run in &runs {
+        let mut json = run.to_json();
+        // the session that started the run, with the name it is shown by
+        if let Some((agent, id)) = &run.parent {
+            json["parent"]["name"] = json!(state.reviews().session_label(agent, id)?);
+        }
+        listed.push(json);
+    }
+    Ok(Json(json!({ "runs": listed })))
 }
 
 /// The agents Pinrail can start, with whether each is installed and its

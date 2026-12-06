@@ -291,7 +291,13 @@ pub fn send(client: &Client, args: SendArgs, output: Output) -> Result<u8> {
             segment(&agent),
             segment(&id)
         ),
-        Some(&serde_json::json!({ "text": text })),
+        Some(&{
+            let mut body = serde_json::json!({ "text": text });
+            if let Some(from) = acting_session() {
+                body["from"] = from;
+            }
+            body
+        }),
     )?;
     let message = sent["id"].as_i64();
     if !args.wait {
@@ -636,4 +642,13 @@ fn stages_md(thread: &Value, only: Option<&[String]>) -> String {
         }
     }
     md
+}
+
+/// The session of the agent the CLI runs under, as `{agent, session}` with
+/// the agent's own id: what a run it starts or a message it sends comes
+/// from.
+pub(crate) fn acting_session() -> Option<Value> {
+    let agent = pinrail_runtime::detect::detect()?;
+    let session = pinrail_runtime::detect::session()?;
+    Some(serde_json::json!({"agent": agent, "session": session}))
 }

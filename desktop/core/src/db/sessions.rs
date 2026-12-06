@@ -392,6 +392,24 @@ impl Db {
         find(&self.read(), agent, agent_session)
     }
 
+    /// A session as `(agent, id)`, by Pinrail's id, named by Pinrail's id,
+    /// or with its agent by the agent's own id.
+    pub fn known_session(
+        &self,
+        agent: Option<&str>,
+        session: &str,
+    ) -> rusqlite::Result<Option<(String, String)>> {
+        self.read()
+            .query_row(
+                "SELECT agent, id FROM sessions
+                 WHERE (?1 IS NULL OR agent = ?1)
+                   AND (id = ?2 OR (?1 IS NOT NULL AND agent_session = ?2))",
+                params![agent, session],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+    }
+
     /// The session an agent names by its own id, among those of any agent,
     /// for a request that does not name its agent: the most recently
     /// active one.

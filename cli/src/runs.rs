@@ -55,6 +55,10 @@ pub struct RunsArgs {
     /// Only the runs whose agent is still running
     #[arg(long)]
     live: bool,
+    /// Only the runs this agent's session started, for an agent that
+    /// started other agents with pinrail start
+    #[arg(long)]
+    mine: bool,
 }
 
 #[derive(Args, Debug)]
@@ -163,6 +167,10 @@ pub fn start(client: &Client, args: StartArgs, output: Output) -> Result<u8> {
     if let Some(task) = args.task {
         body["task"] = json!(task);
     }
+    // an agent that starts another is its parent
+    if let Some(parent) = crate::sessions::acting_session() {
+        body["parent"] = parent;
+    }
     let started = client.post("/api/v1/runs", Some(&body))?;
     let session = (
         text(&started["session"]["agent"]).to_string(),
@@ -223,11 +231,23 @@ pub fn agents(client: &Client, args: AgentsArgs, output: Output) -> Result<u8> {
 }
 
 pub fn runs(client: &Client, args: RunsArgs, output: Output) -> Result<u8> {
-    let query = if args.live {
-        vec![("state", "live".to_string())]
-    } else {
-        vec![]
-    };
+    let mut query = Vec::new();
+    if args.live {
+        query.push(("state", "live".to_string()));
+    }
+    if args.mine {
+        let Some(mine) = crate::sessions::acting_session() else {
+            anyhow::bail!(
+                "pinrail runs --mine lists the runs an agent's session started, and no \
+                 agent session was found: run it from an agent that sets its session id, \
+                 such as CLAUDE_CODE_SESSION_ID"
+            );
+        };
+        query.push((
+            "parent",
+            format!("{}/{}", text(&mine["agent"]), text(&mine["session"])),
+        ));
+    }
     let runs = client.get("/api/v1/runs", &query)?;
     output.data(&runs, runs_md);
     Ok(0)

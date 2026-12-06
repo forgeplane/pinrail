@@ -1549,3 +1549,57 @@ async fn the_sessions_of_an_element_are_listed_by_its_number() {
     let (code, _) = call(&app, "GET", "/api/v1/sessions?element=hydrogen", None).await;
     assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY);
 }
+
+#[tokio::test]
+async fn a_message_sent_from_another_session_names_it() {
+    let app = app();
+    status(&app, "claude-code", "child", json!({"text": "Fixing"})).await;
+    status(&app, "codex", "parent", json!({"text": "Delegating"})).await;
+    let child = common::sid(&app, "claude-code", "child");
+    let parent = common::sid(&app, "codex", "parent");
+    let path = format!("/api/v1/sessions/claude-code/{child}/messages");
+
+    let (code, sent) = call(
+        &app,
+        "POST",
+        &path,
+        Some(json!({"text": "Add a test", "from": {"agent": "codex", "session": "parent"}})),
+    )
+    .await;
+    assert_eq!(code, StatusCode::CREATED, "{sent}");
+    assert_eq!(sent["from"], json!({"agent": "codex", "id": parent}));
+    let (_, mine) = message(&app, "child", "From me").await;
+    assert_eq!(mine["from"], Value::Null);
+
+    let (_, thread) = call(
+        &app,
+        "GET",
+        &format!("/api/v1/sessions/claude-code/{child}"),
+        None,
+    )
+    .await;
+    let from: Vec<&Value> = thread["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| &m["from"])
+        .collect();
+    let generated = pinrail_core::elements::name_of("codex", &parent).1;
+    assert_eq!(
+        from,
+        [
+            &json!({"agent": "codex", "id": parent, "name": generated}),
+            &Value::Null
+        ]
+    );
+
+    // a session Pinrail does not know sends nothing
+    let (code, refused) = call(
+        &app,
+        "POST",
+        &path,
+        Some(json!({"text": "Hi", "from": {"agent": "codex", "session": "nobody"}})),
+    )
+    .await;
+    assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+}

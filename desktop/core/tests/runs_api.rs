@@ -1322,6 +1322,7 @@ async fn the_agents_a_restart_stopped_are_listed_until_dismissed() {
             session: Some(&session),
             agent_session: None,
             checkout: None,
+            parent: None,
         },
         now,
     )
@@ -1826,6 +1827,7 @@ async fn resuming_a_session_lost_with_its_host_stops_the_agent_left_running() {
             session: Some(&session),
             agent_session: None,
             checkout: None,
+            parent: None,
         },
         now,
     )
@@ -1922,6 +1924,7 @@ async fn resuming_a_session_lost_with_its_host_stops_an_agent_its_launcher_start
             session: Some(&session),
             agent_session: None,
             checkout: None,
+            parent: None,
         },
         now,
     )
@@ -2099,4 +2102,88 @@ async fn a_start_with_a_file_that_was_not_staged_starts_nothing() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{answer}");
     let (_, runs) = call(&app, "GET", "/api/v1/runs", None).await;
     assert_eq!(runs["runs"].as_array().unwrap().len(), 0, "{runs}");
+}
+
+/// The parent session, as an agent's hook reports it: by the agent's own id.
+async fn parent_session(app: &App) -> String {
+    let (code, _) = call(
+        app,
+        "POST",
+        "/api/v1/sessions/claude-code/parent-1/reports",
+        Some(json!({"event": "prompt", "prompt": "Delegate the fix",
+                    "at": chrono::Utc::now().to_rfc3339()})),
+    )
+    .await;
+    assert_eq!(code, StatusCode::NO_CONTENT);
+    let id = common::sid(app, "claude-code", "parent-1");
+    let (code, _) = call(
+        app,
+        "PATCH",
+        &format!("/api/v1/sessions/claude-code/{id}"),
+        Some(json!({"name": "Delegate the fix"})),
+    )
+    .await;
+    assert_eq!(code, StatusCode::NO_CONTENT);
+    common::sid(app, "claude-code", "parent-1")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_started_from_a_session_records_it_as_its_parent() {
+    let app = linked().await;
+    let parent = parent_session(&app).await;
+    let folder = folder(&app, "app");
+    let (status, started) = call(
+        &app,
+        "POST",
+        "/api/v1/runs",
+        Some(json!({"agent": "claude-code", "folder": folder,
+                    "parent": {"agent": "claude-code", "session": "parent-1"}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{started}");
+    assert_eq!(
+        started["run"]["parent"],
+        json!({"agent": "claude-code", "id": parent})
+    );
+    let child = started["run"]["id"].as_str().unwrap().to_string();
+
+    // another run, started by the person
+    let (_, other) = call(
+        &app,
+        "POST",
+        "/api/v1/runs",
+        Some(json!({"agent": "claude-code", "folder": folder})),
+    )
+    .await;
+    assert_eq!(other["run"]["parent"], Value::Null);
+
+    // the parent's runs, by the agent's id or by Pinrail's
+    for named in ["claude-code/parent-1".to_string(), parent.clone()] {
+        let (status, runs) = call(&app, "GET", &format!("/api/v1/runs?parent={named}"), None).await;
+        assert_eq!(status, StatusCode::OK, "{runs}");
+        let ids: Vec<&str> = runs["runs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, [child.as_str()], "{named}");
+        // listed with the name the parent is shown by
+        assert_eq!(runs["runs"][0]["parent"]["name"], "Delegate the fix");
+    }
+    let (_, none) = call(&app, "GET", "/api/v1/runs?parent=claude-code/nobody", None).await;
+    assert_eq!(none["runs"], json!([]));
+
+    // a parent Pinrail does not know is refused, and starts nothing
+    let (status, refused) = call(
+        &app,
+        "POST",
+        "/api/v1/runs",
+        Some(json!({"agent": "claude-code", "folder": folder,
+                    "parent": {"agent": "claude-code", "session": "nobody"}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+    let (_, all) = call(&app, "GET", "/api/v1/runs", None).await;
+    assert_eq!(all["runs"].as_array().unwrap().len(), 2);
 }

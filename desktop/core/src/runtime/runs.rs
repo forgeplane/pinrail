@@ -43,6 +43,9 @@ pub struct Start {
     pub rows: u16,
     /// `app` or `cli`.
     pub created_by: String,
+    /// The session of the agent that started it, as `(agent, id)`, by
+    /// Pinrail's id.
+    pub parent: Option<(String, String)>,
     /// The files the person attached to the first task before the start,
     /// which the start moves into the session's folder.
     pub files: Option<StagedFiles>,
@@ -309,6 +312,7 @@ impl super::Runtime {
                     session: Some(&session),
                     agent_session: plan.session.as_deref(),
                     checkout: checkout.as_ref(),
+                    parent: start.parent.as_ref().map(|(a, s)| (a.as_str(), s.as_str())),
                 },
                 Utc::now(),
             )?;
@@ -537,6 +541,7 @@ impl super::Runtime {
                     session: Some(&resume.session),
                     agent_session: Some(&agent_session),
                     checkout: checkout.as_ref(),
+                    parent: None,
                 },
                 now,
             )?;

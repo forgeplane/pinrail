@@ -902,6 +902,15 @@ async fn session(
     if wants("messages") {
         let messages = state.reviews().messages(&agent, &id)?;
         thread["messages"] = messages.iter().map(MessageRow::to_json).collect();
+        // a message another agent's session sent is shown with that
+        // session's name
+        for message in thread["messages"].as_array_mut().into_iter().flatten() {
+            let from = &message["from"];
+            if let (Some(agent), Some(id)) = (from["agent"].as_str(), from["id"].as_str()) {
+                let label = state.reviews().session_label(agent, id)?;
+                message["from"]["name"] = json!(label);
+            }
+        }
     }
     if wants("turns") {
         let turns = state.reviews().turns(&agent, &id)?;
@@ -1275,8 +1284,9 @@ fn parse_report(body: &Value) -> Result<Report, Error> {
 
 /// Sends the agent of the session a message, `text`: typed into its
 /// terminal once it is idle while Pinrail runs it, and otherwise waiting
-/// until the agent next reports a status. Answers 201 with the message and
-/// its `route`.
+/// until the agent next reports a status. `from` names the session of the
+/// agent that sends it with `pinrail send`, as `{agent, session}`. Answers
+/// 201 with the message and its `route`.
 async fn send_message(
     _person: super::guard::Person,
     State(state): State<Arc<Pinrail>>,
@@ -1285,10 +1295,12 @@ async fn send_message(
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
     let text = body.get("text").and_then(Value::as_str).unwrap_or("");
     let local_id = body.get("local_id").and_then(Value::as_str);
+    let from = state.reviews().acting_session(&body, "from")?;
     let route = state.runtime().message_route(&agent, &id);
-    let message = state
-        .reviews()
-        .send_message(&agent, &id, text, local_id, route)?;
+    let message =
+        state
+            .reviews()
+            .send_message(&agent, &id, text, from.as_ref(), local_id, route)?;
     deliver_later(&state, &agent, &id);
     Ok((StatusCode::CREATED, Json(message.to_json())))
 }

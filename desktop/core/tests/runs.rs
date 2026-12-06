@@ -21,6 +21,7 @@ fn new_run<'a>(id: &'a str, session: Option<&'a str>, digest: &'a str) -> NewRun
         session,
         agent_session: None,
         checkout: None,
+        parent: None,
     }
 }
 

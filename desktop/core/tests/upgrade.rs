@@ -176,6 +176,7 @@ fn a_database_from_0_6_0_takes_runs_for_its_sessions() {
                 session: Some(&session),
                 agent_session: None,
                 checkout: None,
+                parent: None,
             },
             chrono::Utc::now(),
         )

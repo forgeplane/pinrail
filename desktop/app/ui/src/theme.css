@@ -4311,6 +4311,18 @@ body.is-resizing iframe {
 .thread-message-delete:hover {
   color: var(--danger);
 }
+.thread-message-from {
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+.thread-message-from a {
+  color: var(--dim);
+}
+.thread-turn-prompt.is-from-agent {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
 .thread-message-state {
   display: inline-flex;
   align-items: flex-start;

@@ -65,6 +65,9 @@ export const ThreadEntries = memo(function ThreadEntries({
   // a session Pinrail started joins its first run to its start, in one line
   const first = entries[0];
   const joined = startedAt && first?.kind === "run" && !first.ended && first.run.kind !== "resume" ? first : null;
+  // the first task of a session an agent started came from that agent
+  const parent = joined?.run.parent ?? null;
+  const firstPrompt = parent ? entries.find((e) => e.kind === "turn" && e.part === "prompt") : undefined;
   return (
     <>
       {joined ? (
@@ -83,7 +86,15 @@ export const ThreadEntries = memo(function ThreadEntries({
         if (entry.kind === "itemEvents") return <ItemEventLine key={entryKey(entry)} events={entry.events} />;
         if (entry.kind === "comment") return <CommentMessage key={entryKey(entry)} comment={entry.comment} />;
         if (entry.kind === "turn")
-          return <TurnEntry key={entryKey(entry)} turn={entry.turn} part={entry.part} agent={agent} />;
+          return (
+            <TurnEntry
+              key={entryKey(entry)}
+              turn={entry.turn}
+              part={entry.part}
+              agent={agent}
+              from={entry === firstPrompt ? parent : undefined}
+            />
+          );
         if (entry.kind === "turnReply")
           return <TurnReplyEntry key={entryKey(entry)} turn={entry.turn} reply={entry.reply} agent={agent} />;
         if (entry.kind === "run") return <RunLine key={entryKey(entry)} run={entry.run} ended={entry.ended} />;

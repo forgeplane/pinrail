@@ -316,6 +316,7 @@ pinrail start codex --folder ~/code/app --name "Login fix" --wait \
 pinrail session outline run_01J…                 # its stages, a line each
 pinrail session show run_01J… --stage last --only replies,notes
 pinrail send run_01J… "Now add a test for it." --wait
+pinrail runs --mine                              # the agents you started
 pinrail stop run_01J…
 ```
 

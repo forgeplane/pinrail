@@ -109,6 +109,7 @@ fn start(agent: &str, folder: &Path) -> Start {
         cols: 80,
         rows: 24,
         created_by: "app".to_string(),
+        parent: None,
         files: None,
     }
 }
@@ -285,6 +286,7 @@ async fn on_connect_the_runs_are_reconciled_with_the_hosts_terminals() {
         session: (id == "run_gone").then_some("s-gone"),
         agent_session: None,
         checkout: None,
+        parent: None,
     };
     // a running run whose terminal the host no longer has
     db.insert_run(&new_run("run_gone"), now).unwrap();
@@ -367,6 +369,7 @@ async fn after_a_restart_the_lost_runs_end_as_restart_and_their_sessions_are_lis
         session: Some(session),
         agent_session: None,
         checkout: None,
+        parent: None,
     };
     db.insert_run(&new_run("run_a", "s-a"), now).unwrap();
     db.run_spawned("run_a", "t_a", None).unwrap();
@@ -423,6 +426,7 @@ async fn a_session_resumed_after_a_restart_leaves_the_list() {
             session: Some("s-lost"),
             agent_session: Some("c-lost"),
             checkout: None,
+            parent: None,
         },
         now,
     )
@@ -467,6 +471,7 @@ async fn a_message_waiting_for_a_run_the_reconcile_ends_goes_to_the_queue() {
             session: Some("s-lost"),
             agent_session: Some("c-lost"),
             checkout: None,
+            parent: None,
         },
         chrono::Utc::now(),
     )
@@ -479,6 +484,7 @@ async fn a_message_waiting_for_a_run_the_reconcile_ends_goes_to_the_queue() {
             "s-lost",
             "Also check the logout.",
             "person",
+            None,
             None,
             "type",
         )
@@ -526,6 +532,7 @@ async fn a_session_archived_after_a_restart_leaves_the_list() {
             session: Some("s-lost"),
             agent_session: Some("c-lost"),
             checkout: None,
+            parent: None,
         },
         now,
     )

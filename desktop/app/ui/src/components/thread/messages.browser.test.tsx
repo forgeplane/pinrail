@@ -81,3 +81,28 @@ test("an unconfirmed message can be deleted", async () => {
   await expect.poll(() => onChanged.mock.calls.length).toBe(1);
   expect(core.calls("deleteMessage")).toEqual([["claude-code", "s-1", 7]]);
 });
+
+test("a message another agent's session sent names that session and links to it", async () => {
+  await render(
+    <MessageBubble
+      message={message({
+        state: "delivered",
+        delivered_at: new Date().toISOString(),
+        from: { agent: "codex", id: "ses_2", name: "Fix the login" },
+      })}
+      session={session}
+      onDeleted={() => {}}
+    />,
+  );
+  const link = page.getByRole("link", { name: "Fix the login" });
+  await expect.element(link).toHaveAttribute("href", "/sessions/codex/ses_2");
+  expect(page.getByTestId("message").element().textContent).toContain("From Fix the login");
+  // the agent's icon beside it, where the person's messages have none
+  await expect.element(page.getByRole("img", { name: "Codex" })).toBeVisible();
+});
+
+test("a message from the person names no session", async () => {
+  await render(<MessageBubble message={message()} session={session} onDeleted={() => {}} />);
+  await expect.element(page.getByText("Run the tests")).toBeVisible();
+  expect(document.querySelector(".thread-message-from, .thread-message-avatar")).toBeNull();
+});

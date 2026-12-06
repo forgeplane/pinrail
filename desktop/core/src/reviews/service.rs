@@ -379,6 +379,44 @@ impl Reviews {
         Ok(self.db.find_session(agent, agent_session)?)
     }
 
+    /// A session as `(agent, id)`, by Pinrail's id, named by Pinrail's id,
+    /// or as `<agent>/<id>` with the agent's own id.
+    pub fn known_session(&self, named: &str) -> Result<Option<(String, String)>, Error> {
+        Ok(match named.split_once('/') {
+            Some((agent, id)) => self.db.known_session(Some(agent), id)?,
+            None => self.db.known_session(None, named)?,
+        })
+    }
+
+    /// The session another agent's session acts from, as `{agent,
+    /// session}` names it in `field`: by Pinrail's id or the agent's own.
+    /// `None` when the body names none; refused when Pinrail does not know
+    /// it.
+    pub fn acting_session(
+        &self,
+        body: &Value,
+        field: &str,
+    ) -> Result<Option<(String, String)>, Error> {
+        let named = match body.get(field) {
+            None | Some(Value::Null) => return Ok(None),
+            Some(named) => named,
+        };
+        let (Some(agent), Some(session)) = (named["agent"].as_str(), named["session"].as_str())
+        else {
+            return Err(Error::invalid(
+                format!("/{field}"),
+                "must name an agent and its session",
+            ));
+        };
+        match self.db.known_session(Some(agent), session)? {
+            Some(found) => Ok(Some(found)),
+            None => Err(Error::invalid(
+                format!("/{field}"),
+                format!("names a session of {agent} that Pinrail does not know"),
+            )),
+        }
+    }
+
     /// Runs every check a submission gets and stores nothing: the plugin
     /// that would render the review, none for questions, or the violations
     /// `submit` would give. Attachments are checked as described, not for
@@ -768,6 +806,7 @@ impl Reviews {
         agent: &str,
         session: &str,
         text: &str,
+        from: Option<&(String, String)>,
         local_id: Option<&str>,
         route: &str,
     ) -> Result<MessageRow, Error> {
@@ -788,7 +827,7 @@ impl Reviews {
         }
         let Some((message, event_id)) = self
             .db
-            .add_message(agent, session, text, &self.user, local_id, route)?
+            .add_message(agent, session, text, &self.user, from, local_id, route)?
         else {
             return Err(Error::NotFound(format!("session {session} of {agent}")));
         };
@@ -912,6 +951,12 @@ impl Reviews {
     /// How many sessions each element names, archived ones included.
     pub fn element_counts(&self) -> Result<std::collections::HashMap<u32, usize>, Error> {
         Ok(self.db.element_counts()?)
+    }
+
+    /// What names the session where it is shown: the person's name for it,
+    /// its stage, or Pinrail's name for it.
+    pub fn session_label(&self, agent: &str, id: &str) -> Result<Option<String>, Error> {
+        Ok(self.db.session_label(agent, id)?)
     }
 
     /// The session's name, if there is such a session.

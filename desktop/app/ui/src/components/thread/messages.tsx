@@ -49,6 +49,7 @@ import { Tooltip } from "../Tooltip";
 import { MarkdownHtml } from "../MarkdownHtml";
 import { attachedParts } from "../../lib/attachedPaths";
 import { AttachedText } from "./AttachedText";
+import { sessionPath } from "../Thread";
 
 /** How a status reads on its own: a step as it is, the start of a stage, which
  *  the title names, as Started, and the end as Finished with what it says. */
@@ -489,6 +490,26 @@ export const WithdrawnLine = memo(function WithdrawnLine({
 
 /** A message the person sent the agent, on the right, with whether the
  *  agent has received it; one still queued can be deleted. */
+/** The session of the agent that sent a message or a first task, above it,
+ *  linked to that session. */
+export function FromSession({ from }: { from: { agent: string; id: string; name?: string | null } }) {
+  return (
+    <span className="thread-message-from">
+      From <Link to={sessionPath(from)}>{from.name ?? "another session"}</Link>
+    </span>
+  );
+}
+
+/** The icon of the agent that sent a message, beside it, where the
+ *  person's messages have none. */
+export function FromAvatar({ agent }: { agent: string }) {
+  return (
+    <span className="msg-avatar thread-message-avatar">
+      <AgentIcon requestedBy={agent} size={14} />
+    </span>
+  );
+}
+
 export const MessageBubble = memo(function MessageBubble({
   message,
   session,
@@ -538,6 +559,7 @@ export const MessageBubble = memo(function MessageBubble({
       id={`message-${message.id}`}
       data-testid="message"
     >
+      {message.from ? <FromSession from={message.from} /> : null}
       <div className="thread-message-row">
         {deletable ? (
           <Tooltip label="Delete the message" side="top">
@@ -555,6 +577,7 @@ export const MessageBubble = memo(function MessageBubble({
         <div className="thread-message-bubble" title={`Sent ${stamp(message.sent_at)}`}>
           <AttachedText text={message.text} />
         </div>
+        {message.from ? <FromAvatar agent={message.from.agent} /> : null}
       </div>
       <span
         className={`thread-message-state ${warn ? "is-warning" : ""}`}

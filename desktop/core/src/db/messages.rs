@@ -33,6 +33,9 @@ pub struct MessageRow {
     /// why a message to be typed waits: `starting`, `working`,
     /// `needs_input`, `used_since_idle` or `not_foreground`
     pub held: Option<String>,
+    /// The session of the agent that sent it, as `(agent, id)`, by
+    /// Pinrail's id; `None` for a message from the person.
+    pub from: Option<(String, String)>,
 }
 
 /// How long a status's claim on a message lasts without the CLI's
@@ -50,6 +53,7 @@ impl MessageRow {
             "state": self.state,
             "route": self.route,
             "held": self.held,
+            "from": self.from.as_ref().map(|(agent, id)| json!({"agent": agent, "id": id})),
         })
     }
 }
@@ -78,14 +82,15 @@ pub struct MessageChange<'a> {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Deleted {
     /// deleted, with the event that announces it
-    Yes(i64, MessageRow),
+    Yes(i64, Box<MessageRow>),
     /// the agent had received it already
     Delivered,
     /// no such message in the session
     Missing,
 }
 
-const COLUMNS: &str = "id, text, sent_by, sent_at, delivered_at, state, route, held";
+const COLUMNS: &str =
+    "id, text, sent_by, sent_at, delivered_at, state, route, held, from_agent, from_session";
 
 fn row_to_message(row: &rusqlite::Row<'_>) -> rusqlite::Result<MessageRow> {
     let time = |s: String| parse_datetime(&s).unwrap_or_default();
@@ -98,6 +103,7 @@ fn row_to_message(row: &rusqlite::Row<'_>) -> rusqlite::Result<MessageRow> {
         state: row.get(5)?,
         route: row.get(6)?,
         held: row.get(7)?,
+        from: row.get::<_, Option<String>>(8)?.zip(row.get(9)?),
     })
 }
 
@@ -136,12 +142,14 @@ impl Db {
     /// event that announces it; `None` for a session that does not exist.
     /// A message sent again with the `local_id` of one already queued is
     /// that message, without an event.
+    #[allow(clippy::too_many_arguments)]
     pub fn add_message(
         &self,
         agent: &str,
         id: &str,
         text: &str,
         sent_by: &str,
+        from: Option<&(String, String)>,
         local_id: Option<&str>,
         route: &str,
     ) -> rusqlite::Result<Option<(MessageRow, Option<i64>)>> {
@@ -172,8 +180,9 @@ impl Db {
             return Ok(None);
         }
         tx.execute(
-            "INSERT INTO session_messages (agent, session, text, sent_by, sent_at, local_id, route)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            "INSERT INTO session_messages
+               (agent, session, text, sent_by, sent_at, local_id, route, from_agent, from_session)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 agent,
                 id,
@@ -181,7 +190,9 @@ impl Db {
                 sent_by,
                 crate::reviews::iso(now),
                 local_id,
-                route
+                route,
+                from.map(|f| &f.0),
+                from.map(|f| &f.1)
             ],
         )?;
         let message = MessageRow {
@@ -193,6 +204,7 @@ impl Db {
             state: "queued".to_string(),
             route: Some(route.to_string()),
             held: None,
+            from: from.cloned(),
         };
         let event_id = session_event(
             &tx,
@@ -286,7 +298,7 @@ impl Db {
             &message_notice(agent, id, &deleted),
         )?;
         tx.commit()?;
-        Ok(Deleted::Yes(event_id, deleted))
+        Ok(Deleted::Yes(event_id, Box::new(deleted)))
     }
 
     /// The session's messages that wait, oldest first, to be typed into its

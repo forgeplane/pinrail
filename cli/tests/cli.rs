@@ -5830,6 +5830,73 @@ fn send_sends_a_message_as_the_person_and_waits_for_the_reply_to_it() {
 }
 
 #[test]
+fn an_agent_starts_sends_and_lists_runs_from_its_own_session() {
+    let server = MockServer::start(Box::new(|method, path, body| {
+        let parent = serde_json::json!({"agent": "claude-code", "session": "c-1"});
+        match (method, path) {
+            ("POST", "/api/v1/runs") => {
+                let body: serde_json::Value = serde_json::from_str(body).unwrap();
+                assert_eq!(body["parent"], parent);
+                (
+                    201,
+                    r#"{"run":{"id":"run_1","agent":"codex","state":"running","folder":"/w"},
+                        "session":{"agent":"codex","id":"ses_2"}}"#
+                        .into(),
+                )
+            }
+            ("POST", "/api/v1/sessions/codex/ses_2/messages") => {
+                let body: serde_json::Value = serde_json::from_str(body).unwrap();
+                assert_eq!(body["from"], parent);
+                (201, r#"{"id": 3, "text": "Add a test"}"#.into())
+            }
+            ("GET", "/api/v1/runs?parent=claude-code%2Fc-1") => (
+                200,
+                r#"{"runs":[{"id":"run_1","agent":"codex","state":"running","folder":"/w",
+                    "started_at":"2026-12-06T18:00:00Z",
+                    "session":{"agent":"codex","id":"ses_2"}}]}"#
+                    .into(),
+            ),
+            other => panic!("unexpected {other:?}"),
+        }
+    }));
+    let data = data_dir_with_token("tok");
+    let run = |args: &[&str]| {
+        let out = pinrail()
+            .args(args)
+            .env("PINRAIL_JSON", "0")
+            .env("PINRAIL_URL", &server.url)
+            .env("PINRAIL_DATA_DIR", &data.0)
+            .env("CLAUDECODE", "1")
+            .env("CLAUDE_CODE_SESSION_ID", "c-1")
+            .output()
+            .unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap()
+    };
+    run(&["start", "codex", "--folder", "/", "--task", "Fix it"]);
+    run(&["send", "codex/ses_2", "Add a test"]);
+    let mine = run(&["runs", "--mine"]);
+    assert!(mine.contains("run_1"), "{mine}");
+}
+
+#[test]
+fn runs_mine_needs_an_agent_session() {
+    let out = pinrail()
+        .args(["runs", "--mine"])
+        .env("PINRAIL_URL", "http://127.0.0.1:9")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("--mine"), "{stderr}");
+}
+
+#[test]
 fn start_runs_an_agent_as_the_person_and_says_how_to_attach() {
     let server = MockServer::start(Box::new(|method, path, body| match (method, path) {
         ("POST", "/api/v1/runs") => {

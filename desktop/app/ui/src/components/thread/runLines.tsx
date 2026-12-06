@@ -22,7 +22,9 @@ import { stamp } from "../../lib/format";
 import { AgentIcon, agentOf } from "../AgentIcon";
 import { MarkdownHtml } from "../MarkdownHtml";
 import { WaitMark } from "../WaitMark";
-import { ThreadLine } from "./messages";
+import { FromAvatar, FromSession, ThreadLine } from "./messages";
+import { Link } from "react-router";
+import { sessionPath } from "../Thread";
 import { attachedParts } from "../../lib/attachedPaths";
 import { AttachedBadges } from "./AttachedText";
 import { RefText } from "../RefPill";
@@ -248,11 +250,15 @@ export const TurnEntry = memo(function TurnEntry({
   turn,
   part,
   agent,
+  from,
 }: {
   turn: SessionTurn;
   /** the prompt, where the turn started, or its reply or how it ended */
   part: "prompt" | "end";
   agent: string | null;
+  /** the session of the agent that gave the prompt, for the first task of
+   *  a session an agent started */
+  from?: Run["parent"];
 }) {
   const name = agentOf(agent)?.label ?? agent ?? "The agent";
   const took = turn.ended_at ? lasted(Date.parse(turn.ended_at) - Date.parse(turn.started_at)) : null;
@@ -265,11 +271,17 @@ export const TurnEntry = memo(function TurnEntry({
     <div className="thread-turn" data-testid="turn">
       {part === "prompt" && turn.prompt !== null ? (
         // what the person asked, on the right, as their messages are
-        <div className="thread-turn-prompt" aria-label="You asked" title={stamp(turn.started_at)}>
+        <div
+          className={`thread-turn-prompt ${from ? "is-from-agent" : ""}`}
+          aria-label={from ? "Asked by another agent" : "You asked"}
+          title={stamp(turn.started_at)}
+        >
+          {from ? <FromSession from={from} /> : null}
           <div className="thread-message-row">
             <div className="thread-message-bubble">
               <Excerpt text={turn.prompt} cut={turn.prompt_cut} />
             </div>
+            {from ? <FromAvatar agent={from.agent} /> : null}
           </div>
         </div>
       ) : null}
@@ -416,7 +428,15 @@ export const RunLine = memo(function RunLine({
       when={session ? stamp(session) : undefined}
       data-testid="run-line"
     >
-      {session ? "Session started in Pinrail" : runLineText(run, ended)}
+      {session && run.parent ? (
+        <>
+          Session started from <Link to={sessionPath(run.parent)}>{run.parent.name ?? "another session"}</Link>
+        </>
+      ) : session ? (
+        "Session started in Pinrail"
+      ) : (
+        runLineText(run, ended)
+      )}
     </ThreadLine>
   );
 });

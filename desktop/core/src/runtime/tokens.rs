@@ -173,6 +173,7 @@ mod tests {
             kind: "start".into(),
             terminal: Some("t_1".into()),
             process: process.map(|(pid, started)| (pid, started.to_string())),
+            parent: None,
             folder: "/".into(),
             state: "running".into(),
             end_reason: None,

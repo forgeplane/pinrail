@@ -301,6 +301,7 @@ The `pinrail` command also starts and follows agents in Pinrail's [terminal host
 pinrail agents
 pinrail start claude-code --task "Fix the login redirect"
 pinrail runs --live
+pinrail runs --mine
 pinrail session wait run_01J… --timeout 1800
 pinrail session show run_01J…
 pinrail session outline run_01J…
@@ -315,7 +316,7 @@ pinrail stop run_01J…
 |---|---|
 | `pinrail agents` | Lists the agents connected to Pinrail in Settings › Agents that it can start: the name that `start` takes, the agent's name, and its version or whether it is installed. `--refresh` looks for the agents' programs again, as after you install one. |
 | `pinrail start <agent>` | Starts an agent in a folder, the current one unless `--folder` names another, and prints its run and its session. `--task` gives its first prompt, and `--name` gives the session a name, as renaming it in the app does. `--wait` waits until the agent has worked on its first prompt, as `session wait` does, and takes the same `--until` and `--timeout`. `--attach` attaches this terminal once the agent has started, and arguments after `--` go to the agent. The agent keeps running when the command ends, and when the app quits. |
-| `pinrail runs` | Lists the agents Pinrail started, latest first. `--live` keeps those that still run. |
+| `pinrail runs` | Lists the agents Pinrail started, latest first. `--live` keeps those that still run, and `--mine` keeps those your session started. |
 | `pinrail sessions` | Lists the agents' sessions that Pinrail knows about, latest first, with their state and what each last reported. `--agent`, `--repo`, `--search` and `--state` narrow the list. |
 | `pinrail session show <target>` | Prints a session: its agent, state and place, its current stage and last status, the questions and reviews waiting on you, and the notes of its latest stage. The target is a run, such as `run_01J…`, a session, such as `ses_01J…`, or an agent and its session, such as `codex/ses_01J…`. |
 | `pinrail session wait <target>` | Waits until the session is finished or idle, needs you, or has stopped, then prints it as `session show` does. `--until` names other states, separated by commas, among `needs_you`, `finished`, `working`, `idle`, `stopped` and `unknown`. A session already in one of them is printed at once. The command exits with `4` when `--timeout` runs out. |

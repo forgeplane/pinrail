@@ -26,6 +26,11 @@ The `pinrail` command ships inside the app and carries the app's version.
 - `pinrail session outline` lists a session's stages with what each
   holds, and `pinrail session show --stage` prints the thread of the
   stages you choose.
+- An agent that starts another with `pinrail start` is recorded as its
+  parent. The new session's thread names the parent session at its start,
+  and above the first task and each message the parent sends, with the
+  parent agent's icon. `pinrail runs --mine` lists the runs your session
+  started.
 - The Pinrail skill tells agents how to start other agents, wait for
   them and read what they did. Update the skill in Settings › Agents.
 - Attach files to the first message on the New session page. Paste or
