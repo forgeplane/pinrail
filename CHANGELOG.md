@@ -17,6 +17,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   start, with their versions.
 - `pinrail session show` prints a session's state, its current stage and
   last status, what waits on you, and the notes of its latest stage.
+- `pinrail session wait` waits until a session is finished, needs you or
+  has stopped, then prints it.
 - Attach files to the first message on the New session page. Paste or
   drop them into the message, or pick them with the paperclip button.
 - Type `@` in a message to an agent to name a review. The list shows each

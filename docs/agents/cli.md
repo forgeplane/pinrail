@@ -301,6 +301,7 @@ The `pinrail` command also starts and follows agents in Pinrail's [terminal host
 pinrail agents
 pinrail start claude-code --task "Fix the login redirect"
 pinrail runs --live
+pinrail session wait run_01J… --timeout 1800
 pinrail session show run_01J…
 pinrail output run_01J… --wait-for "test result" --timeout 300
 pinrail attach run_01J…
@@ -314,13 +315,14 @@ pinrail stop run_01J…
 | `pinrail runs` | Lists the agents Pinrail started, latest first. `--live` keeps those that still run. |
 | `pinrail sessions` | Lists the agents' sessions that Pinrail knows about, latest first, with their state and what each last reported. `--agent`, `--repo`, `--search` and `--state` narrow the list. |
 | `pinrail session show <target>` | Prints a session: its agent, state and place, its current stage and last status, the questions and reviews waiting on you, and the notes of its latest stage. The target is a run, such as `run_01J…`, a session, such as `ses_01J…`, or an agent and its session, such as `codex/ses_01J…`. |
+| `pinrail session wait <target>` | Waits until the session is finished, needs you or has stopped, then prints it as `session show` does. `--until` names other states, separated by commas, among `needs_you`, `finished`, `working`, `idle`, `stopped` and `unknown`. A session already in one of them is printed at once. The command exits with `4` when `--timeout` runs out. |
 | `pinrail output <run>` | Prints the last lines the agent's terminal showed: 20, or as many as `--lines` says, up to 500. With `--wait-for <text>`, it waits until the output contains the text. It exits with `4` when `--timeout` runs out, 60 seconds unless you set it, and with `1` when the agent has exited without showing the text. |
 | `pinrail attach <run or session>` | Draws the agent's screen in this terminal. You watch until you press a key, which takes control: your keys then go to the agent, and its terminal takes this one's size. <kbd>Ctrl+&#92;</kbd> and then <kbd>d</kbd> detaches, and the agent keeps running. |
 | `pinrail stop <run>` | Stops the agent, after giving it 2 seconds to exit. `--force` stops it at once. |
 | `pinrail host status` | Prints the terminal host's state and its terminals as JSON, for diagnosis. |
 
 :::caution[These commands act as you]
-Starting, stopping and reading an agent are things only you do in the app, so every command here except `agents`, `sessions` and `session show` needs the app's token. They work only while the setting [`runtime.cli_control`](/docs/reference/settings/) is on, and their error says so when it is off. With the setting on, any program that you run, including an agent, can act as you. See [Who can act as you](/docs/concepts/trust/#who-can-act-as-you).
+Starting, stopping and reading an agent are things only you do in the app, so every command here except `agents`, `sessions`, `session show` and `session wait` needs the app's token. They work only while the setting [`runtime.cli_control`](/docs/reference/settings/) is on, and their error says so when it is off. With the setting on, any program that you run, including an agent, can act as you. See [Who can act as you](/docs/concepts/trust/#who-can-act-as-you).
 :::
 
 ## Exit codes
@@ -331,7 +333,7 @@ Starting, stopping and reading an agent are things only you do in the app, so ev
 | `1` | Error: bad arguments, the app could not be reached, a file could not be read or written, or the app failed on its side. `wait` and `submit --wait` keep waiting through an error inside the app until it answers again. |
 | `2` | The app refused the request, for example a payload the plugin's schema rejects, or a folder that `plugins check` would not install. Why is on stderr. It lists each refused field with its reason, or, with `--json`, gives the app's JSON answer. |
 | `3` | The review was withdrawn by the agent, or expired, before anyone decided. |
-| `4` | `--timeout` ran out. The review is still pending, or the agent's terminal has not shown the text that `output --wait-for` waits for. |
+| `4` | `--timeout` ran out. The review is still pending, the session is in none of the states that `session wait` waits for, or the agent's terminal has not shown the text that `output --wait-for` waits for. |
 | `5` | The person discarded the review: stop the work it was gating, and do not ask again. |
 
 :::caution[Exit code 5 means stop]

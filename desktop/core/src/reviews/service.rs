@@ -464,6 +464,43 @@ impl Reviews {
             .ok_or_else(|| Error::NotFound(format!("session {id} of {agent}")))
     }
 
+    /// Waits up to `timeout` for the session to be in one of the states of
+    /// attention in `until`, and answers it then, or `None` when the time
+    /// runs out. The session is read again on every notice, since its
+    /// attention follows its reports, reviews, statuses and runs, and every
+    /// few seconds, since it also follows the time.
+    pub async fn wait_session(
+        &self,
+        agent: &str,
+        id: &str,
+        until: &[crate::presence::Attention],
+        timeout: Duration,
+    ) -> Result<Option<SessionRow>, Error> {
+        const RECHECK: Duration = Duration::from_secs(5);
+        let mut rx = self.bus.subscribe();
+        let deadline = tokio::time::Instant::now() + timeout;
+        loop {
+            let session = self.session_row(agent, id)?;
+            let reached = crate::presence::Attention::parse(&session.attention)
+                .is_some_and(|attention| until.contains(&attention));
+            if reached {
+                return Ok(Some(session));
+            }
+            let now = tokio::time::Instant::now();
+            if now >= deadline {
+                return Ok(None);
+            }
+            tokio::select! {
+                notice = rx.recv() => {
+                    if let Err(tokio::sync::broadcast::error::RecvError::Closed) = notice {
+                        return Ok(None);
+                    }
+                }
+                _ = tokio::time::sleep_until(deadline.min(now + RECHECK)) => {}
+            }
+        }
+    }
+
     /// What was sent from a session, oldest first: its questions with their
     /// payloads and its reviews without; with `only`, those of these ids.
     pub fn session_items(

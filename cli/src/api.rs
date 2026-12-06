@@ -279,6 +279,31 @@ impl Client {
         }
     }
 
+    /// A long poll of `path`, which the server holds for up to
+    /// `timeout_secs` (at most `POLL_SECS`): `Some` with the body when it
+    /// answers 200, `None` on 204. Each poll uses a fresh connection, as
+    /// `wait` does.
+    pub fn long_poll(
+        &self,
+        path: &str,
+        query: &[(&str, String)],
+        timeout_secs: u64,
+    ) -> Result<Option<Value>> {
+        let timeout_secs = timeout_secs.min(Self::POLL_SECS);
+        let agent = Self::agent(Duration::from_secs(timeout_secs + 5));
+        let mut req = agent
+            .get(format!("{}{path}", self.base))
+            .query("timeout", timeout_secs.to_string());
+        for (k, v) in query {
+            req = req.query(*k, v);
+        }
+        let mut resp = req.call().map_err(|e| self.failed(e))?;
+        match resp.status().as_u16() {
+            204 => Ok(None),
+            status => Ok(Some(Self::body(status, &mut resp)?)),
+        }
+    }
+
     /// Decides a review. `by` is the agent the CLI runs under and
     /// `session` its session, which the app records with the decision.
     pub fn decide(

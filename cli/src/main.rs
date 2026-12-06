@@ -62,7 +62,7 @@ pub const EXITS: &[(u8, &str)] = &[
     ),
     (
         EXIT_TIMEOUT,
-        "`--timeout` ran out. The review is still pending, or the run has not shown the text that `output --wait-for` waits for.",
+        "`--timeout` ran out. The review is still pending, the session is in none of the states that `session wait` waits for, or the run has not shown the text that `output --wait-for` waits for.",
     ),
     (
         EXIT_DISCARDED,

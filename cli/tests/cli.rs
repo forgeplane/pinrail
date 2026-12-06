@@ -809,6 +809,69 @@ fn session_show_finds_a_session_by_its_id_or_its_agent_and_id() {
 }
 
 #[test]
+fn session_wait_polls_until_the_session_is_in_a_state_then_shows_it() {
+    let polls = Arc::new(Mutex::new(0));
+    let seen = polls.clone();
+    let server = MockServer::start(Box::new(move |method, path, _| {
+        match (method, path) {
+            ("GET", p) if p.starts_with("/api/v1/sessions/codex/ses_1/wait?") => {
+                assert!(p.contains("until=finished%2Cneeds_you%2Cstopped"), "{p}");
+                let mut n = seen.lock().unwrap();
+                *n += 1;
+                // the first poll times out on the server's side
+                if *n == 1 {
+                    (204, String::new())
+                } else {
+                    (
+                        200,
+                        r#"{"id": "ses_1", "agent": "codex", "attention": "finished"}"#.into(),
+                    )
+                }
+            }
+            ("GET", "/api/v1/sessions/codex/ses_1?parts=statuses%2Citems") => (200, THREAD.into()),
+            other => panic!("unexpected {other:?}"),
+        }
+    }));
+    let (code, stdout, stderr) = run(&server, &["session", "wait", "codex/ses_1", "--markdown"]);
+    assert_eq!(code, 0, "{stderr}");
+    assert!(
+        stdout.starts_with("Amber Iron (ses_1)\ncodex · finished"),
+        "{stdout}"
+    );
+    assert_eq!(*polls.lock().unwrap(), 2);
+}
+
+#[test]
+fn session_wait_exits_4_when_the_timeout_runs_out() {
+    let server = MockServer::start(Box::new(|method, path, _| match (method, path) {
+        ("GET", p)
+            if p.starts_with("/api/v1/sessions/codex/ses_1/wait?")
+                && p.contains("until=needs_you") =>
+        {
+            (204, String::new())
+        }
+        other => panic!("unexpected {other:?}"),
+    }));
+    let (code, _, stderr) = run(
+        &server,
+        &[
+            "session",
+            "wait",
+            "codex/ses_1",
+            "--until",
+            "needs_you",
+            "--timeout",
+            "1",
+        ],
+    );
+    assert_eq!(code, 4);
+    assert!(
+        stderr.contains("pinrail session wait codex/ses_1 --until needs_you --timeout 1"),
+        "{stderr}"
+    );
+}
+
+#[test]
 fn a_refused_payload_reads_as_markdown_and_points_at_the_plugins_shape() {
     let server = MockServer::start(Box::new(|_, _, _| {
         (422, r#"{"error":"invalid","message":"validation failed","violations":[{"path":"/payload/groups","message":"value is not of type array"}]}"#.into())

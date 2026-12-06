@@ -49,6 +49,7 @@ pub fn routes() -> Router<ApiState> {
             "/api/v1/sessions/{agent}/{id}",
             get(session).patch(rename).delete(delete_session),
         )
+        .route("/api/v1/sessions/{agent}/{id}/wait", get(wait_session))
         .route("/api/v1/sessions/{agent}/{id}/status", post(status))
         .route("/api/v1/sessions/{agent}/{id}/reports", post(report))
         .route(
@@ -946,6 +947,57 @@ async fn session(
             .collect();
     }
     Ok(Json(thread))
+}
+
+/// Waits until the session is in one of the states of attention that
+/// `until` lists, separated by commas, then answers the session as the
+/// thread does; or answers 204 once `timeout` seconds (300 by default, at
+/// most 600) have passed. A session already in one answers at once.
+async fn wait_session(
+    State(state): State<Arc<Pinrail>>,
+    Path((agent, id)): Path<(String, String)>,
+    Query(params): Query<HashMap<String, String>>,
+) -> Result<Response, ApiError> {
+    use crate::presence::Attention;
+    let until = params
+        .get("until")
+        .map(String::as_str)
+        .unwrap_or_default()
+        .split(',')
+        .filter(|s| !s.is_empty())
+        .map(|s| {
+            Attention::parse(s).ok_or_else(|| {
+                Error::invalid(
+                    "until",
+                    format!("has no state {s}: use needs_you, finished, working, idle, stopped or unknown"),
+                )
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    if until.is_empty() {
+        return Err(Error::invalid("until", "is required").into());
+    }
+    let timeout = params
+        .get("timeout")
+        .and_then(|t| t.parse::<u64>().ok())
+        .unwrap_or(DEFAULT_WAIT)
+        .min(MAX_WAIT);
+    // a session named by its agent's own id, as the thread allows
+    let id = match state.reviews().session_row(&agent, &id) {
+        Err(Error::NotFound(message)) => match state.reviews().find_session(&agent, &id)? {
+            Some(found) => found,
+            None => return Err(Error::NotFound(message).into()),
+        },
+        found => found?.id,
+    };
+    match state
+        .reviews()
+        .wait_session(&agent, &id, &until, Duration::from_secs(timeout))
+        .await?
+    {
+        Some(session) => Ok(Json(session_json(&session)).into_response()),
+        None => Ok(StatusCode::NO_CONTENT.into_response()),
+    }
 }
 
 /// The lists of a session's thread that `parts` can ask for.

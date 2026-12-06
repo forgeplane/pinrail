@@ -1934,3 +1934,51 @@ async fn a_turn_that_goes_on_after_its_reply_keeps_both_replies() {
     );
     assert!(turns[0].replies[0].at < turns[0].replies[1].at);
 }
+
+#[tokio::test]
+async fn waiting_on_a_session_answers_once_it_reaches_a_state_asked_for() {
+    let app = app();
+    report(&app, "s-1", "prompt", 1, json!({})).await;
+    call(
+        &app,
+        "POST",
+        "/api/v1/sessions/claude-code/s-1/status",
+        Some(json!({"text": "Working"})),
+    )
+    .await;
+    let id = common::sid(&app, "claude-code", "s-1");
+    let wait = |until: &str, timeout: u64| {
+        format!("/api/v1/sessions/claude-code/{id}/wait?until={until}&timeout={timeout}")
+    };
+
+    // the turn ends while the call waits
+    let until_done = wait("finished,needs_you", 10);
+    let ((code, session), _) = tokio::join!(call(&app, "GET", &until_done, None), async {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        report(&app, "s-1", "turn_ended", 2, json!({"end": "done"})).await;
+    });
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(session["attention"], "finished");
+    assert_eq!(session["id"], id.as_str());
+
+    // a session already in the state answers at once
+    let started = std::time::Instant::now();
+    let (code, _) = call(&app, "GET", &wait("finished", 10), None).await;
+    assert_eq!(code, StatusCode::OK);
+    assert!(started.elapsed() < std::time::Duration::from_secs(2));
+
+    // one that does not reach it answers 204 when the time runs out
+    let (code, _) = call(&app, "GET", &wait("needs_you", 1), None).await;
+    assert_eq!(code, StatusCode::NO_CONTENT);
+
+    let (code, _) = call(&app, "GET", &wait("sleepy", 1), None).await;
+    assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY);
+    let (code, _) = call(
+        &app,
+        "GET",
+        "/api/v1/sessions/claude-code/nope/wait?until=finished&timeout=1",
+        None,
+    )
+    .await;
+    assert_eq!(code, StatusCode::NOT_FOUND);
+}

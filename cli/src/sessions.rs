@@ -2,6 +2,8 @@
 //! whether Pinrail started them or not, latest first; and `pinrail session`,
 //! one of them.
 
+use std::time::{Duration, Instant};
+
 use anyhow::{Result, bail};
 use clap::{Args, Subcommand};
 use serde_json::Value;
@@ -117,6 +119,31 @@ enum SessionCommand {
     /// questions and reviews waiting on the person, and the notes of its
     /// latest stage
     Show(ShowArgs),
+    /// Wait until a session is in one of the given states, then print it as
+    /// show does
+    ///
+    ///     pinrail session wait run_01J…
+    ///     pinrail session wait ses_01J… --until finished --timeout 600
+    ///
+    /// A session already in one of the states is printed at once. The
+    /// command exits with 4 when --timeout runs out.
+    #[command(verbatim_doc_comment)]
+    Wait(WaitArgs),
+}
+
+#[derive(Args, Debug)]
+pub struct WaitArgs {
+    /// The session: a run, such as run_01J…, a session, such as ses_01J…,
+    /// or an agent and its session, such as codex/ses_01J…
+    target: String,
+    /// The states to wait for, separated by commas, among needs_you,
+    /// finished, working, idle, stopped and unknown
+    #[arg(long, default_value = "finished,needs_you,stopped")]
+    until: String,
+    /// Stop waiting after this many seconds and exit with 4. 0 waits
+    /// indefinitely. PINRAIL_TIMEOUT sets this for every wait
+    #[arg(long)]
+    timeout: Option<u64>,
 }
 
 #[derive(Args, Debug)]
@@ -130,12 +157,51 @@ pub fn session(client: &Client, args: SessionArgs, output: Output) -> Result<u8>
     match args.command {
         SessionCommand::Show(args) => {
             let (agent, id) = resolve(client, &args.target)?;
-            let thread = client.get(
-                &format!("/api/v1/sessions/{}/{}", segment(&agent), segment(&id)),
-                &[("parts", "statuses,items".to_string())],
-            )?;
-            output.data(&thread, show_md);
-            Ok(0)
+            show(client, &agent, &id, output)
+        }
+        SessionCommand::Wait(args) => wait(client, args, output),
+    }
+}
+
+/// Prints the session as `session show` does.
+fn show(client: &Client, agent: &str, id: &str, output: Output) -> Result<u8> {
+    let thread = client.get(
+        &format!("/api/v1/sessions/{}/{}", segment(agent), segment(id)),
+        &[("parts", "statuses,items".to_string())],
+    )?;
+    output.data(&thread, show_md);
+    Ok(0)
+}
+
+/// Polls the session's wait route until it answers, then shows the
+/// session; exits with 4 once the timeout runs out.
+fn wait(client: &Client, args: WaitArgs, output: Output) -> Result<u8> {
+    let (agent, id) = resolve(client, &args.target)?;
+    let timeout = crate::wait_limit(args.timeout)?;
+    let deadline = (timeout > 0).then(|| Instant::now() + Duration::from_secs(timeout));
+    let path = format!("/api/v1/sessions/{}/{}/wait", segment(&agent), segment(&id));
+    loop {
+        let poll = match deadline {
+            Some(deadline) => {
+                let left = deadline.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    eprintln!(
+                        "pinrail: timed out after {timeout}s. Session {id} is not in any of these \
+                         states: {}. To keep waiting, run: pinrail session wait {} --until {} \
+                         --timeout {timeout}",
+                        args.until, args.target, args.until
+                    );
+                    return Ok(crate::EXIT_TIMEOUT);
+                }
+                left.as_secs().clamp(1, Client::POLL_SECS)
+            }
+            None => Client::POLL_SECS,
+        };
+        if client
+            .long_poll(&path, &[("until", args.until.clone())], poll)?
+            .is_some()
+        {
+            return show(client, &agent, &id, output);
         }
     }
 }
