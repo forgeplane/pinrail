@@ -55,3 +55,18 @@ test("a message shows the work items and reviews it names as pills, and a review
   await expect.poll(() => message.element().textContent).toContain("not r_01M95CRT8XDFWZSDR00000004H.");
   expect(message.element().querySelectorAll("a.ref-pill")).toHaveLength(2);
 });
+
+test("a pill looks its work item up again when the item changes", async () => {
+  setItemPrefixes(["ACME"]);
+  core.answer("item", { key: "ACME-77", title: "Old title", status: "in_progress", repo: "acme/app" });
+  await render(
+    <div data-testid="message">
+      <AttachedText text="See ACME-77 now" />
+    </div>,
+  );
+  const message = page.getByTestId("message");
+  await expect.element(message.getByRole("link", { name: "ACME-77 Old title" })).toBeVisible();
+  core.answer("item", { key: "ACME-77", title: "New title", status: "done", repo: "acme/app" });
+  core.notice({ kind: "item_changed", item: { id: "wi_77", key: "ACME-77", agent: null, session: null } } as never);
+  await expect.element(message.getByRole("link", { name: "ACME-77 New title" })).toBeVisible();
+});

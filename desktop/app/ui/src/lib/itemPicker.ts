@@ -22,10 +22,12 @@ export function pickerQuery(text: string, cursor: number, trigger = "#"): { at: 
   return { at: cursor - match[1].length - 1, query: match[1] };
 }
 
-/** The items that match `query`, those of `repo` first, each group by how
- *  well they match, and the newest first among equals. */
+/** The items that match `query`: the one whose key or number is typed
+ *  whole first, then those still to do before the done and cancelled ones,
+ *  those of `repo` first, each group by how well they match, and the newest
+ *  first among equals. */
 export function offers(items: WorkItem[], query: string, repo: string | null): Offer[] {
-  const found: (Offer & { score: number })[] = [];
+  const found: (Offer & { score: number; whole: boolean })[] = [];
   for (const item of items) {
     const key = fuzzyMatch(query, item.key);
     const title = fuzzyMatch(query, item.title);
@@ -38,10 +40,21 @@ export function offers(items: WorkItem[], query: string, repo: string | null): O
       keyHits: key && (!title || key.score + 30 >= title.score) ? key.indices : [],
       titleHits: title && (!key || title.score > key.score + 30) ? title.indices : [],
       score,
+      whole: !!exact,
     });
   }
   const mine = (o: Offer) => (o.item.repo === repo ? 0 : 1);
-  found.sort((a, b) => mine(a) - mine(b) || b.score - a.score || b.item.updated_at.localeCompare(a.item.updated_at));
+  // a key typed whole comes first, then the items still to do
+  const exact = (o: { whole: boolean }) => (o.whole ? 0 : 1);
+  const closed = (o: Offer) => (o.item.status === "done" || o.item.status === "cancelled" ? 1 : 0);
+  found.sort(
+    (a, b) =>
+      exact(a) - exact(b) ||
+      closed(a) - closed(b) ||
+      mine(a) - mine(b) ||
+      b.score - a.score ||
+      b.item.updated_at.localeCompare(a.item.updated_at),
+  );
   return found.slice(0, OFFERED).map(({ item, keyHits, titleHits }) => ({ item, keyHits, titleHits }));
 }
 

@@ -234,6 +234,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Changed
 
+- The `#` list of work items also offers done and cancelled items, after
+  the ones still to do, and shows each item's current status.
 - Show what a working agent is doing in red, beside a mark aligned with
   the message box, with more words.
 - Move **New session** under **Inbox** in the sidebar, and **Work items**

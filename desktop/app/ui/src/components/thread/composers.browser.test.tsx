@@ -400,3 +400,64 @@ test("deleting what parts a pill from a word leaves a space between them", async
   await expect.poll(() => textOf(box().element())).toBe("ACME-5 d");
   await expect.element(box().getByText("Parted")).toBeVisible();
 });
+
+test("# reads the work items again each time it opens, and offers done ones after the open ones", async () => {
+  await open();
+  core.answer("items", {
+    items: [
+      {
+        key: "ACME-1",
+        number: 1,
+        title: "Login form",
+        status: "open",
+        repo: "acme/app",
+        updated_at: "2026-11-01T00:00:00Z",
+      },
+    ],
+  });
+  await box().click();
+  await userEvent.keyboard("#log");
+  const list = page.getByRole("listbox", { name: "Work items" });
+  await expect
+    .poll(() =>
+      list
+        .getByRole("option")
+        .elements()
+        .map((o) => o.textContent),
+    )
+    .toEqual([expect.stringContaining("Login form")]);
+  await userEvent.keyboard("{Escape} ");
+
+  // meanwhile the item was done, and an older one matches too
+  core.answer("items", {
+    items: [
+      {
+        key: "ACME-1",
+        number: 1,
+        title: "Login form",
+        status: "done",
+        repo: "acme/app",
+        updated_at: "2026-11-01T00:00:00Z",
+      },
+      {
+        key: "ACME-2",
+        number: 2,
+        title: "Login page",
+        status: "open",
+        repo: "acme/app",
+        updated_at: "2026-10-01T00:00:00Z",
+      },
+    ],
+  });
+  await userEvent.keyboard("#log");
+  await expect
+    .poll(() =>
+      list
+        .getByRole("option")
+        .elements()
+        .map((o) => o.textContent),
+    )
+    .toEqual([expect.stringContaining("ACME-2"), expect.stringContaining("ACME-1")]);
+  const asked = core.calls("items").map(([params]) => (params as { status?: string }).status);
+  expect(asked.at(-1)).toContain("done");
+});

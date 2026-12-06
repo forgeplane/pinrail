@@ -66,6 +66,14 @@ describe("offers", () => {
     expect(offers(items, "api-7", "acme/api")[0].keyHits).toEqual([0, 1, 2, 3, 4]);
   });
 
+  test("lists the done and cancelled items after those still to do", () => {
+    const done = { ...item("API-41", "Login by email"), status: "done" } as WorkItem;
+    const open = { ...item("API-40", "Login with a passkey"), status: "open" } as WorkItem;
+    expect(offers([done, open], "login", "acme/api").map((o) => o.item.key)).toEqual(["API-40", "API-41"]);
+    // unless its key is typed whole
+    expect(offers([done, open], "api-41", "acme/api")[0].item.key).toBe("API-41");
+  });
+
   test("lists every item, newest first, before anything is typed", () => {
     const newer = item("API-50", "Newer", "acme/api", "2026-11-09T00:00:00Z");
     expect(offers([...items, newer], "", "acme/api")[0].item.key).toBe("API-50");

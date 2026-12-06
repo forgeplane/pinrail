@@ -14,6 +14,7 @@ import { ItemStatusIcon, STATUS_LABEL } from "./ItemStatusIcon";
 import { ReviewIcon } from "./ReviewIcon";
 import { useOpenReview } from "./ReviewOpener";
 import { Tooltip } from "./Tooltip";
+import { noticeItem, useNotice } from "../state/live";
 
 type ItemInfo = Pick<WorkItem, "key" | "title" | "status" | "repo">;
 type ReviewInfo = Pick<Review, "id" | "kind" | "plugin" | "title" | "requested_by" | "status" | "created_at">;
@@ -57,10 +58,18 @@ function lookUp(ref: Ref) {
     });
 }
 
+/** Forgets what is known of `token`, so that its pills look it up again. */
+function forget(token: string) {
+  if (!known.has(token) && !asked.has(token)) return;
+  known.delete(token);
+  asked.delete(token);
+  announce();
+}
+
 /** What is known of the item or the review `ref` names; undefined while
- *  it is looked up. */
+ *  it is looked up. A change to the item or the review looks it up again. */
 export function useRefInfo(ref: Ref): Info | undefined {
-  useSyncExternalStore(
+  const seen = useSyncExternalStore(
     (listen) => {
       listeners.add(listen);
       return () => listeners.delete(listen);
@@ -68,7 +77,11 @@ export function useRefInfo(ref: Ref): Info | undefined {
     () => version,
   );
   const { kind, token } = ref;
-  useEffect(() => lookUp({ kind, token }), [kind, token]);
+  useNotice((notice) => {
+    const changed = kind === "item" ? noticeItem(notice)?.key : notice.review_id;
+    if (changed === token || notice.kind === "resync") forget(token);
+  });
+  useEffect(() => lookUp({ kind, token }), [kind, token, seen]);
   return known.get(token);
 }
 

@@ -151,7 +151,11 @@ export function useTextPicker<T>({
     const onLook = () => handlers.current.look();
     // after React has taken the new text: a render before then would put
     // the old text back in the field
-    const onInput = () => requestAnimationFrame(onLook);
+    let frame = 0;
+    const onInput = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(onLook);
+    };
     const onKeyDown = (event: KeyboardEvent) => handlers.current.onKey(event);
     const close = () => setOpen(null);
     el.addEventListener("keydown", onKeyDown);
@@ -160,6 +164,7 @@ export function useTextPicker<T>({
     el.addEventListener("keyup", onLook);
     el.addEventListener("blur", close);
     return () => {
+      cancelAnimationFrame(frame);
       el.removeEventListener("keydown", onKeyDown);
       el.removeEventListener("input", onInput);
       el.removeEventListener("click", onLook);

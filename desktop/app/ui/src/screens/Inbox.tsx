@@ -16,7 +16,7 @@ import { History } from "./History";
 import { InboxHead, tabOf, type InboxTab } from "./InboxHead";
 import { ReviewView } from "./ReviewScreen";
 import { InboxRow, type InboxRowActions } from "../components/InboxRow";
-import { ItemPanel } from "../components/ItemPanel";
+import { SessionItemPanel } from "../components/SessionItemPanel";
 import {
   NotificationRow,
   notificationPath,
@@ -426,9 +426,6 @@ function Notifications({ tab }: { tab: Exclude<InboxTab, "history"> }) {
     if (!listing) return [];
     return [...listing.projects.flatMap((p) => p.repos.map((r) => r.repo)), ...listing.loose.map((r) => r.repo)];
   }, [live.projectsListing]);
-  // the work items the item panel's pickers offer, read when one is open
-  const items =
-    useLoad(() => (openItem ? api.items().then((d) => d.items) : Promise.resolve([])), [!!openItem]).data ?? [];
   const clearFilters = () => {
     setQ("");
     updateParams(
@@ -555,14 +552,12 @@ function Notifications({ tab }: { tab: Exclude<InboxTab, "history"> }) {
         </SidePanel>
       ) : openItem ? (
         <SidePanel split={split} label="Work item">
-          <ItemPanel
+          <SessionItemPanel
             key={openItem}
             itemKey={openItem}
-            items={items}
             repos={repos}
             onOpen={(key) => openInPanel(`item:${key}`)}
             onClose={closePanel}
-            onChanged={() => {}}
             onOpenPage={() => navigate(`/items?open=${encodeURIComponent(openItem)}`)}
           />
         </SidePanel>

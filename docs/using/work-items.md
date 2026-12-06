@@ -73,7 +73,7 @@ An item opens in a panel beside the list. The panel shows:
 
 To attach an image or a file to the description or to a comment, paste it, drop it on the field, or use the paperclip. Pinrail uploads it and links it where the cursor is, and shows an image in place. The files of the description are listed under it: point at one and click its × to remove it, with its link.
 
-To link another work item in a description or a comment, type `#` and part of its key or title, then choose it from the list with the arrow keys and <kbd>Enter</kbd> or <kbd>Tab</kbd>. Pinrail puts the item's key in its place, which links to the item.
+To link another work item in a description or a comment, type `#` and part of its key or title, then choose it from the list with the arrow keys and <kbd>Enter</kbd> or <kbd>Tab</kbd>. The list shows the items still to do first, then the done and cancelled ones. Pinrail puts the item's key in its place, which links to the item.
 
 Add a comment in the field at the end of the panel, and post it with ⌘Enter or the arrow. Enter starts a new line, and in the macOS app you can dictate the comment with the microphone. When a session holds the item, your comment reaches the agent the next time it runs `pinrail status`, like a message.
 
