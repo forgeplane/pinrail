@@ -254,9 +254,14 @@ pub fn runs(client: &Client, args: RunsArgs, output: Output) -> Result<u8> {
 }
 
 pub fn stop(client: &Client, args: StopArgs, output: Output) -> Result<u8> {
+    let mut body = json!({"force": args.force});
+    // the session whose agent stops it, which its parent's thread shows
+    if let Some(by) = crate::sessions::acting_session() {
+        body["by"] = by;
+    }
     client.post(
         &format!("/api/v1/runs/{}/stop", segment(&args.run)),
-        Some(&json!({"force": args.force})),
+        Some(&body),
     )?;
     let stopping = json!({"run": args.run, "stopping": true});
     output.data(&stopping, |v| {

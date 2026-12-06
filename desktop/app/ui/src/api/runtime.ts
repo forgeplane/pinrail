@@ -2,12 +2,19 @@
 // started, and tickets to attach to their terminals.
 
 import { request, serverUrl } from "./client";
+import type { SessionMessage } from "./types";
 
 const seg = encodeURIComponent;
 
 /** The session a run is in: by Pinrail's id, with the agent's own id,
  *  which is null until an agent that chooses it reports it. */
-export type RunSession = { agent: string; id: string; agent_session: string | null };
+export type RunSession = {
+  agent: string;
+  id: string;
+  agent_session: string | null;
+  /** the name it is shown by, where a list gives it */
+  name?: string;
+};
 
 /** A run, as the core describes it. */
 export type Run = {
@@ -29,10 +36,21 @@ export type Run = {
   /** the session of the agent that started it with `pinrail start`, with
    *  the name it is shown by; null when the person started it */
   parent?: { agent: string; id: string; name?: string | null } | null;
+  /** the session of the agent that stopped it with `pinrail stop`; null
+   *  when the person stopped it or it ended by itself */
+  stopped_by?: { agent: string; id: string } | null;
   /** what the person started it with; only a single run has them */
   task?: string | null;
   args?: string[];
 };
+
+/** A message a session's agent sent another session, with the session it
+ *  went to. */
+export type SentMessage = { to: { agent: string; id: string; name: string }; message: SessionMessage };
+
+/** What a session's agent did with other sessions: the runs it started,
+ *  latest first, and the messages it sent, oldest first. */
+export type Delegated = { runs: Run[]; sent: SentMessage[] };
 
 /** An agent Pinrail can start, as the host finds it. */
 export type StartableAgent = {
@@ -134,6 +152,8 @@ export const runtime = {
   restarted: async () =>
     (await request<{ runs: (Run & { title: string | null })[] }>("GET", "/api/v1/runtime/restarted")).runs,
   dismissRestart: () => request<void>("DELETE", "/api/v1/runtime/restarted"),
+  delegated: (agent: string, id: string) =>
+    request<Delegated>("GET", `/api/v1/sessions/${seg(agent)}/${seg(id)}/delegated`),
   stop: (id: string, force = false) => request<void>("POST", `/api/v1/runs/${seg(id)}/stop`, { force }),
   /** A ticket that opens one attach to `terminal` within 30 seconds. */
   ticket: async (terminal: string) =>

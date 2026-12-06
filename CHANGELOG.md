@@ -38,6 +38,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 - A session's header names the session that started it, with a link to
   it. The header of a session that started others lists them, with their
   states.
+- The thread of a session whose agent started other sessions shows a line
+  for each session it started, each message it sent one, and each it
+  stopped, with a link to that session.
 - The Pinrail skill tells agents how to start other agents, wait for
   them and read what they did. Update the skill in Settings › Agents.
 - Attach files to the first message on the New session page. Paste or

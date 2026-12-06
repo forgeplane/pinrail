@@ -30,7 +30,7 @@ pub use bundles::BundleRecord;
 pub use events::{Event, EventActor, EventSubject, NewEvent, recording};
 pub use item_work::{Claim, Comment, Edited, Entry, ItemChange, ItemReview, ItemSession, Place};
 pub use items::{ItemFilters, ItemTag, Refused, Related, State, WorkItem};
-pub use messages::{Deleted, MessageChange, MessageRow, message_notice};
+pub use messages::{Deleted, MessageChange, MessageRow, SentMessage, message_notice};
 pub use notifications::{
     Counts, Listed, New, Notification, NotificationFilters, Notify, SUBJECT_KINDS,
 };

@@ -44,6 +44,9 @@ pub struct RunRow {
     /// The session of the agent that started the run, as `(agent, id)`,
     /// by Pinrail's id; `None` for a run the person started.
     pub parent: Option<(String, String)>,
+    /// The session of the agent that stopped the run, as `(agent, id)`;
+    /// `None` for a run the person stopped or one that ended by itself.
+    pub stopped_by: Option<(String, String)>,
 }
 
 impl RunRow {
@@ -70,6 +73,7 @@ impl RunRow {
             "exit_signal": self.exit_signal,
             "session": self.session_json(),
             "parent": self.parent.as_ref().map(|(agent, id)| json!({"agent": agent, "id": id})),
+            "stopped_by": self.stopped_by.as_ref().map(|(agent, id)| json!({"agent": agent, "id": id})),
         })
     }
 
@@ -180,12 +184,13 @@ pub struct Bound {
 
 const COLUMNS: &str = "r.id, r.host_id, r.agent, r.kind, r.terminal_id, r.pid, r.proc_started,
      r.folder, r.state, r.end_reason, r.exit_code, r.exit_signal, r.created_by, r.started_at,
-     r.ended_at, s.agent, s.session, ss.agent_session, rp.agent, rp.session";
+     r.ended_at, s.agent, s.session, ss.agent_session, rp.agent, rp.session, st.agent, st.session";
 
 /// The run's current session: the binding not yet ended.
 const CURRENT: &str = "LEFT JOIN run_sessions s ON s.run_id = r.id AND s.unbound_at IS NULL
      LEFT JOIN sessions ss ON ss.agent = s.agent AND ss.id = s.session
-     LEFT JOIN run_parents rp ON rp.run_id = r.id";
+     LEFT JOIN run_parents rp ON rp.run_id = r.id
+     LEFT JOIN run_stops st ON st.run_id = r.id";
 
 fn from_row(r: &Row) -> rusqlite::Result<RunRow> {
     let pid: Option<i64> = r.get(5)?;
@@ -210,6 +215,7 @@ fn from_row(r: &Row) -> rusqlite::Result<RunRow> {
         session: agent.zip(session),
         agent_session: r.get(17)?,
         parent: r.get::<_, Option<String>>(18)?.zip(r.get(19)?),
+        stopped_by: r.get::<_, Option<String>>(20)?.zip(r.get(21)?),
     })
 }
 
@@ -570,6 +576,15 @@ impl Db {
             .map(|launch| {
                 launch.map(|(task, args)| (task, serde_json::from_str(&args).unwrap_or_default()))
             })
+    }
+
+    /// Records that the agent of `(agent, session)` stopped the run.
+    pub fn record_stop(&self, run: &str, agent: &str, session: &str) -> rusqlite::Result<()> {
+        self.conn().execute(
+            "INSERT OR IGNORE INTO run_stops (run_id, agent, session) VALUES (?1, ?2, ?3)",
+            params![run, agent, session],
+        )?;
+        Ok(())
     }
 
     pub fn run(&self, id: &str) -> rusqlite::Result<Option<RunRow>> {

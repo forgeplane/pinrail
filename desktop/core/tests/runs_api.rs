@@ -2237,3 +2237,100 @@ async fn a_run_started_from_a_session_records_it_as_its_parent() {
     let (_, all) = call(&app, "GET", "/api/v1/runs", None).await;
     assert_eq!(all["runs"].as_array().unwrap().len(), 2);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_lists_the_runs_it_started_the_messages_it_sent_and_who_stopped_them() {
+    let app = linked().await;
+    let parent = parent_session(&app).await;
+    let folder = folder(&app, "app");
+    let me = json!({"agent": "claude-code", "session": "parent-1"});
+    let (status, started) = call(
+        &app,
+        "POST",
+        "/api/v1/runs",
+        Some(
+            json!({"agent": "claude-code", "folder": folder, "task": "Fix the login",
+                    "parent": me}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{started}");
+    let run = started["run"]["id"].as_str().unwrap().to_string();
+    let child = started["session"]["id"].as_str().unwrap().to_string();
+    let (code, _) = call(
+        &app,
+        "PATCH",
+        &format!("/api/v1/sessions/claude-code/{child}"),
+        Some(json!({"name": "Fix the login"})),
+    )
+    .await;
+    assert_eq!(code, StatusCode::NO_CONTENT);
+
+    // a message from the parent's agent, and one from the person
+    let (status, sent) = call(
+        &app,
+        "POST",
+        &format!("/api/v1/sessions/claude-code/{child}/messages"),
+        Some(json!({"text": "Now say goodbye", "from": me})),
+    )
+    .await;
+    assert!(status.is_success(), "{sent}");
+    call(
+        &app,
+        "POST",
+        &format!("/api/v1/sessions/claude-code/{child}/messages"),
+        Some(json!({"text": "From the person"})),
+    )
+    .await;
+
+    // the parent's agent stops it
+    let (status, _) = call(
+        &app,
+        "POST",
+        &format!("/api/v1/runs/{run}/stop"),
+        Some(json!({"by": me})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+
+    for named in ["parent-1".to_string(), parent.clone()] {
+        let (status, done) = call(
+            &app,
+            "GET",
+            &format!("/api/v1/sessions/claude-code/{named}/delegated"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{done}");
+        let runs = done["runs"].as_array().unwrap();
+        assert_eq!(runs.len(), 1, "{done}");
+        assert_eq!(runs[0]["id"], run.as_str());
+        assert_eq!(runs[0]["session"]["name"], "Fix the login");
+        assert_eq!(runs[0]["task"], "Fix the login");
+        assert_eq!(
+            runs[0]["stopped_by"],
+            json!({"agent": "claude-code", "id": parent})
+        );
+        let texts: Vec<&str> = done["sent"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["message"]["text"].as_str().unwrap())
+            .collect();
+        assert_eq!(texts, ["Now say goodbye"]);
+        assert_eq!(
+            done["sent"][0]["to"],
+            json!({"agent": "claude-code", "id": child, "name": "Fix the login"})
+        );
+    }
+
+    // the child started nothing and sent nothing
+    let (_, none) = call(
+        &app,
+        "GET",
+        &format!("/api/v1/sessions/claude-code/{child}/delegated"),
+        None,
+    )
+    .await;
+    assert_eq!(none, json!({"runs": [], "sent": []}));
+}

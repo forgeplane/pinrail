@@ -4,10 +4,12 @@ import {
   CircleCheck,
   CircleSlash,
   CircleX,
+  CornerDownRight,
   KeyRound,
   MessageCircleQuestion,
   Play,
   Power,
+  Send,
   ShieldAlert,
   Square,
   TriangleAlert,
@@ -18,6 +20,7 @@ import {
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Run } from "../../api/runtime";
 import type { Session, SessionTurn } from "../../api/types";
+import type { Delegation } from "../../lib/sessions";
 import { stamp } from "../../lib/format";
 import { AgentIcon, agentOf } from "../AgentIcon";
 import { MarkdownHtml } from "../MarkdownHtml";
@@ -344,6 +347,36 @@ export const TurnReplyEntry = memo(function TurnReplyEntry({
         </div>
       </div>
     </div>
+  );
+});
+
+const DELEGATED_ICONS = { started: CornerDownRight, sent: Send, stopped: Square } as const;
+const DELEGATED_TEXT = { started: "Started", sent: "Sent", stopped: "Stopped" } as const;
+
+/** A session the agent started or stopped, or a message it sent one: what
+ *  it did, the session, which opens its thread, and the first task or the
+ *  message on one line. */
+export const DelegatedLine = memo(function DelegatedLine({ delegation }: { delegation: Delegation }) {
+  const { action, session, text } = delegation;
+  const Icon = DELEGATED_ICONS[action];
+  return (
+    <ThreadLine
+      icon={<Icon size={13} aria-hidden />}
+      at={delegation.at}
+      className={`thread-delegated is-${action}`}
+      data-testid="thread-delegated"
+    >
+      {DELEGATED_TEXT[action]}
+      <Link to={sessionPath(session)} className="thread-line-session">
+        <AgentIcon requestedBy={session.agent} size={13} />
+        {session.name ?? "a session"}
+      </Link>
+      {text ? (
+        <span className="thread-line-excerpt" title={text}>
+          {text.replace(/\s+/g, " ")}
+        </span>
+      ) : null}
+    </ThreadLine>
   );
 });
 

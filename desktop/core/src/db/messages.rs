@@ -63,6 +63,10 @@ pub fn message_notice(agent: &str, id: &str, message: &MessageRow) -> Value {
     json!({ "agent": agent, "id": id, "message": message.to_json() })
 }
 
+/// A message a session's agent sent, with the session it went to as
+/// `(agent, id)`.
+pub type SentMessage = ((String, String), MessageRow);
+
 /// A message named by its session: `(agent, session, message)`.
 pub type MessageKey = (String, String, i64);
 
@@ -440,6 +444,21 @@ impl Db {
     }
 
     /// The session's messages, oldest first.
+    /// The messages the agent of `(agent, id)` sent other sessions, oldest
+    /// first, each with the session it went to.
+    pub fn sent_messages(&self, agent: &str, id: &str) -> rusqlite::Result<Vec<SentMessage>> {
+        let conn = self.read();
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {COLUMNS}, agent, session FROM session_messages
+             WHERE from_agent = ?1 AND from_session = ?2 ORDER BY id"
+        ))?;
+        let to = COLUMNS.split(',').count();
+        stmt.query_map(params![agent, id], |r| {
+            Ok(((r.get(to)?, r.get(to + 1)?), row_to_message(r)?))
+        })?
+        .collect()
+    }
+
     pub fn messages(&self, agent: &str, id: &str) -> rusqlite::Result<Vec<MessageRow>> {
         let conn = self.read();
         let mut stmt = conn.prepare(&format!(

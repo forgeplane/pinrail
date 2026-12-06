@@ -717,6 +717,22 @@ impl super::Runtime {
 
     /// Stops a run's agent: it has 2 seconds to exit, or none with
     /// `force`. The run ends when the host reports that the agent exited.
+    /// Stops the run as [`Self::stop`] does, recording that the agent of
+    /// `by` stopped it.
+    pub async fn stop_by(
+        &self,
+        run: &str,
+        force: bool,
+        by: Option<&(String, String)>,
+    ) -> Result<(), RunError> {
+        if let Some((agent, session)) = by
+            && self.db.run(run)?.is_some_and(|row| row.is_live())
+        {
+            self.db.record_stop(run, agent, session)?;
+        }
+        self.stop(run, force).await
+    }
+
     pub async fn stop(&self, run: &str, force: bool) -> Result<(), RunError> {
         let row = self
             .db

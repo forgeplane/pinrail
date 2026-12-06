@@ -11,6 +11,21 @@ import { Thread } from "./Thread";
 import "../theme.css";
 
 vi.mock("../api/client", async (real) => (await import("../testing/core")).fakeClient(await real()));
+// what a session's agent did with other sessions, as the test sets it
+const delegated = vi.hoisted(() => ({ answer: { runs: [], sent: [] } as unknown, reads: 0 }));
+vi.mock("../api/runtime", async (real) => {
+  const actual = await real<typeof import("../api/runtime")>();
+  return {
+    ...actual,
+    runtime: {
+      ...actual.runtime,
+      delegated: async () => {
+        delegated.reads++;
+        return structuredClone(delegated.answer);
+      },
+    },
+  };
+});
 
 // wide enough for the details beside the thread; a test of a narrow page
 // sets its own
@@ -21,6 +36,8 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup();
   core.reset();
+  delegated.answer = { runs: [], sent: [] };
+  delegated.reads = 0;
 });
 
 const step = (id: number, text: string, kind: SessionStatus["kind"] = "step"): SessionStatus => ({
@@ -441,4 +458,64 @@ test("a started session names the session that started it, and that session list
     .toContain("Needs you");
   await menu.getByRole("menuitem", { name: /Fix the cache/ }).click();
   await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+});
+
+test("the thread shows the sessions its agent started, messaged and stopped, and reads them again on its messages", async () => {
+  const me = { agent: "claude-code", id: "s-1" };
+  const child = { agent: "codex", id: "c-1", agent_session: null, name: "Fix the login" };
+  delegated.answer = {
+    runs: [
+      {
+        id: "run-1",
+        host: "h",
+        agent: "codex",
+        state: "ended",
+        terminal: null,
+        folder: "/work",
+        started_at: "2026-11-19T09:01:00Z",
+        ended_at: "2026-11-19T09:05:00Z",
+        end_reason: "stopped",
+        exit_code: null,
+        exit_signal: null,
+        session: child,
+        parent: me,
+        stopped_by: me,
+        task: "Reply with hello\nand stop.",
+      },
+    ],
+    sent: [
+      {
+        to: { agent: "codex", id: "c-1", name: "Fix the login" },
+        message: { id: 3, text: "Now say goodbye", sent_at: "2026-11-19T09:03:00Z" },
+      },
+    ],
+  };
+  await open([step(2, "Reading what the sessions did")]);
+  const lines = page.getByTestId("thread-delegated");
+  await expect
+    .poll(() => lines.elements().map((e) => e.className.match(/is-(\w+)/)?.[1]))
+    .toEqual(["started", "sent", "stopped"]);
+  const first = lines.elements()[0];
+  expect(first.querySelector("a")?.getAttribute("href")).toBe("/sessions/codex/c-1");
+  // the first task on one line
+  expect(first.querySelector(".thread-line-excerpt")?.textContent).toBe("Reply with hello and stop.");
+
+  // a message another session sent reads nothing; one this session sent does
+  const reads = delegated.reads;
+  const sent = (from: object) =>
+    ({
+      event_id: 1,
+      kind: "session_message_sent",
+      at: null,
+      actor: null,
+      subject: null,
+      review_id: null,
+      review: null,
+      session: { agent: "codex", id: "c-1", message: { id: 4, from } },
+    }) as unknown as Notice;
+  core.notice(sent({ agent: "claude-code", id: "other" }));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(delegated.reads).toBe(reads);
+  core.notice(sent(me));
+  await expect.poll(() => delegated.reads).toBe(reads + 1);
 });

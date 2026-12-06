@@ -23,6 +23,7 @@ use crate::runtime::{LOCAL, Resume, RunError, StagedFiles, Start};
 pub fn routes() -> Router<ApiState> {
     Router::new()
         .route("/api/v1/runs", post(start).get(list))
+        .route("/api/v1/sessions/{agent}/{id}/delegated", get(delegated))
         .route("/api/v1/agents/startable", get(startable))
         .route("/api/v1/folders/recent", get(recent_folders))
         .route("/api/v1/runs/{run}", get(show))
@@ -423,6 +424,47 @@ async fn list(
     Ok(Json(json!({ "runs": listed })))
 }
 
+/// What the session's agent did with other sessions: `runs`, those it
+/// started, latest first, each with its session's name and first `task`,
+/// and `sent`, the
+/// messages it sent, oldest first, each with the session it went to.
+async fn delegated(
+    State(state): State<Arc<Pinrail>>,
+    Path((agent, id)): Path<(String, String)>,
+) -> Result<Json<Value>, ApiError> {
+    let reviews = state.reviews();
+    let Some((agent, id)) = reviews.known_session(&format!("{agent}/{id}"))? else {
+        return Err(Error::NotFound(format!("session {id} of {agent}")).into());
+    };
+    let filters = RunFilters {
+        parent: Some((agent.clone(), id.clone())),
+        ..RunFilters::default()
+    };
+    let mut runs = Vec::new();
+    for run in state.runtime().runs(&filters)? {
+        let mut json = run.to_json();
+        if let Some((agent, id)) = &run.session {
+            json["session"]["name"] = json!(reviews.session_label(agent, id)?);
+        }
+        // the first task it was given
+        json["task"] = json!(
+            state
+                .runtime()
+                .run_launch(&run.id)?
+                .and_then(|(task, _)| task)
+        );
+        runs.push(json);
+    }
+    let mut sent = Vec::new();
+    for ((to_agent, to_id), message) in reviews.sent_messages(&agent, &id)? {
+        sent.push(json!({
+            "to": {"agent": to_agent, "id": to_id, "name": reviews.session_label(&to_agent, &to_id)?},
+            "message": message.to_json(),
+        }));
+    }
+    Ok(Json(json!({ "runs": runs, "sent": sent })))
+}
+
 /// The agents Pinrail can start, with whether each is installed and its
 /// version, for the Start an agent dialog.
 /// The answer is the last the host gave, which it is asked again in the
@@ -513,7 +555,7 @@ async fn screen(
 }
 
 /// Stops a run's agent, which has 2 seconds to exit, or none with
-/// `force`. Answers 202: the run ends when the agent has exited.
+/// `force`. `by` names the session whose agent stops it. Answers 202: the run ends when the agent has exited.
 async fn stop(
     State(state): State<Arc<Pinrail>>,
     _person: Person,
@@ -525,7 +567,12 @@ async fn stop(
         Err(error) => return ApiError(error).into_response(),
     };
     let force = body.get("force").and_then(Value::as_bool).unwrap_or(false);
-    match state.runtime().stop(&id, force).await {
+    // the session whose agent stops it, as `pinrail stop` names it
+    let by = match state.reviews().acting_session(&body, "by") {
+        Ok(by) => by,
+        Err(error) => return ApiError(error).into_response(),
+    };
+    match state.runtime().stop_by(&id, force, by.as_ref()).await {
         Ok(()) => StatusCode::ACCEPTED.into_response(),
         Err(error) => run_error(error),
     }

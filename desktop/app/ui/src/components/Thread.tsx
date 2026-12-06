@@ -65,6 +65,7 @@ import { ReviewOpener } from "./ReviewOpener";
 import { SessionMenu } from "./SessionMenu";
 import { AgentIcon, agentOf } from "./AgentIcon";
 import { PopoverMenu } from "./PopoverMenu";
+import { useDelegated } from "./thread/useDelegated";
 import { useToggleArchive } from "./ArchiveButton";
 import { PresenceChip } from "./PresenceChip";
 import { useMarkSeen } from "./thread/useMarkSeen";
@@ -266,6 +267,8 @@ export function Thread({
     loaded: runsLoaded,
   } = useSessionRun(onPage ? named : null, true);
   const terminal = live?.terminal ?? null;
+  // the sessions its agent started, messaged and stopped
+  const delegated = useDelegated(named);
   // until its runs have loaded, whether it runs in Pinrail is not known: the
   // terminal's place shows that it loads, and nothing offers to open or
   // resume it
@@ -523,8 +526,8 @@ export function Thread({
   const waitingMessages = useMemo(() => messages.filter(waitsOnAgent), [messages]);
   const sent = useMemo(() => sentTexts(messages, turns), [messages, turns]);
   const entries = useMemo(
-    () => entriesOf(items, statuses, messages, comments, itemEvents, turns, runs),
-    [items, statuses, messages, comments, itemEvents, turns, runs],
+    () => entriesOf(items, statuses, messages, comments, itemEvents, turns, runs, delegated),
+    [items, statuses, messages, comments, itemEvents, turns, runs, delegated],
   );
   // a long thread draws its newest entries, and the rest as the person
   // scrolls up or, a chunk a frame, while find searches them, unless it

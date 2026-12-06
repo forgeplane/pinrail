@@ -7,7 +7,8 @@ import type {
   SessionStatus,
   SessionTurn,
 } from "../api/types";
-import { newestRounds, stageReviews, stages, timeline } from "./sessions";
+import type { Run } from "../api/runtime";
+import { delegations, newestRounds, stageReviews, stages, timeline } from "./sessions";
 
 const review = (id: string, at: string, revises: string | null = null) =>
   ({ id, created_at: at, kind: "review", revises }) as Review;
@@ -597,5 +598,72 @@ describe("a turn that ended without a reply", () => {
       ],
     );
     expect(ends(entries)).toEqual([1]);
+  });
+});
+
+describe("delegations", () => {
+  const parent = { agent: "claude-code", id: "p" };
+  const run = (id: string, fields: Partial<Run>): Run =>
+    ({
+      id,
+      host: "h",
+      agent: "codex",
+      state: "ended",
+      terminal: null,
+      folder: "/work",
+      started_at: "2026-12-06T10:00:00Z",
+      ended_at: "2026-12-06T10:20:00Z",
+      end_reason: "stopped",
+      exit_code: null,
+      exit_signal: null,
+      session: { agent: "codex", id: `s-${id}`, agent_session: null, name: `Session ${id}` },
+      parent,
+      task: "Fix the login",
+      ...fields,
+    }) as Run;
+
+  test("each session started, each message sent, and only the stops of the agent that started it", () => {
+    const lines = delegations({
+      runs: [
+        run("1", { stopped_by: parent }),
+        // stopped by the person, or by another session's agent
+        run("2", { stopped_by: null }),
+        run("3", { stopped_by: { agent: "codex", id: "other" } }),
+        // not in a session yet
+        run("4", { session: null }),
+      ],
+      sent: [
+        {
+          to: { agent: "codex", id: "s-1", name: "Session 1" },
+          message: { id: 7, text: "Now say goodbye", sent_at: "2026-12-06T10:10:00Z" } as never,
+        },
+      ],
+    });
+    expect(lines.map((l) => [l.action, l.session.id, l.text])).toEqual([
+      ["started", "s-1", "Fix the login"],
+      ["stopped", "s-1", null],
+      ["started", "s-2", "Fix the login"],
+      ["started", "s-3", "Fix the login"],
+      ["sent", "s-1", "Now say goodbye"],
+    ]);
+    expect(lines.find((l) => l.action === "stopped")?.at).toBe("2026-12-06T10:20:00Z");
+  });
+
+  test("they sit in the thread at their times", () => {
+    const lines = delegations({
+      runs: [run("1", { stopped_by: parent })],
+      sent: [
+        {
+          to: { agent: "codex", id: "s-1", name: "Session 1" },
+          message: { id: 7, text: "Now say goodbye", sent_at: "2026-12-06T10:10:00Z" } as never,
+        },
+      ],
+    });
+    const entries = timeline([], [], [], [], [], [], [], lines);
+    expect(entries.map((e) => (e.kind === "delegated" ? e.delegation.action : e.kind))).toEqual([
+      "started",
+      "sent",
+      "stopped",
+    ]);
   });
 });

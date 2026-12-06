@@ -10598,3 +10598,35 @@ body.is-resizing-rows {
     left: 0;
   }
 }
+
+/* a session the agent started or stopped, or a message it sent one, on one
+   line: the first task or the message gives way first */
+.thread-delegated .thread-line-text {
+  display: flex;
+  align-items: baseline;
+  white-space: nowrap;
+}
+.thread-delegated .thread-line-text > * {
+  flex: none;
+}
+.thread-line-session {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: center;
+  margin-left: 5px;
+  color: var(--text);
+  font-weight: 500;
+  text-decoration: none;
+}
+.thread-line-session:hover {
+  text-decoration: underline;
+}
+.thread-delegated .thread-line-text > .thread-line-excerpt {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--faint);
+}

@@ -174,6 +174,7 @@ mod tests {
             terminal: Some("t_1".into()),
             process: process.map(|(pid, started)| (pid, started.to_string())),
             parent: None,
+            stopped_by: None,
             folder: "/".into(),
             state: "running".into(),
             end_reason: None,

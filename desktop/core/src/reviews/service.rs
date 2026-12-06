@@ -876,6 +876,16 @@ impl Reviews {
         }
     }
 
+    /// The messages the session's agent sent other sessions, oldest first,
+    /// each with the session it went to.
+    pub fn sent_messages(
+        &self,
+        agent: &str,
+        session: &str,
+    ) -> Result<Vec<crate::db::SentMessage>, Error> {
+        Ok(self.db.sent_messages(agent, session)?)
+    }
+
     /// The session's messages to the agent, oldest first.
     pub fn messages(&self, agent: &str, session: &str) -> Result<Vec<MessageRow>, Error> {
         Ok(self.db.messages(agent, session)?)

@@ -12,7 +12,7 @@ import type {
   SessionMessage,
   SessionStatus,
 } from "../api/types";
-import type { Run } from "../api/runtime";
+import type { Delegated, Run } from "../api/runtime";
 
 /** The router state of a review opened from a session: its breadcrumb
  *  names the session, and its decision leads back to the session. */
@@ -72,7 +72,42 @@ export type Entry =
    *  but the latest, which shows where the turn ended */
   | { kind: "turnReply"; turn: SessionTurn; reply: number }
   /** a run Pinrail started, where it started or where it ended */
-  | { kind: "run"; run: Run; ended: boolean };
+  | { kind: "run"; run: Run; ended: boolean }
+  /** a session the agent started or stopped, or a message it sent one */
+  | { kind: "delegated"; delegation: Delegation };
+
+/** What the session's agent did with another session, as a line in its
+ *  thread: `text` is the first task or the message. */
+export type Delegation = {
+  key: string;
+  action: "started" | "sent" | "stopped";
+  at: string;
+  session: { agent: string; id: string; name?: string };
+  text: string | null;
+};
+
+/** The lines of what the session's agent did with other sessions: each
+ *  session it started, each message it sent, and each it stopped. */
+export function delegations(delegated: Delegated): Delegation[] {
+  const lines: Delegation[] = [];
+  for (const run of delegated.runs) {
+    if (!run.session) continue;
+    lines.push({
+      key: `start-${run.id}`,
+      action: "started",
+      at: run.started_at,
+      session: run.session,
+      text: run.task ?? null,
+    });
+    // stopped by the agent that started it, which a run it started lists
+    const stopper = run.stopped_by;
+    if (run.ended_at && stopper && stopper.agent === run.parent?.agent && stopper.id === run.parent?.id)
+      lines.push({ key: `stop-${run.id}`, action: "stopped", at: run.ended_at, session: run.session, text: null });
+  }
+  for (const { to, message } of delegated.sent)
+    lines.push({ key: `sent-${message.id}`, action: "sent", at: message.sent_at, session: to, text: message.text });
+  return lines;
+}
 
 /** An entry's key among the thread's entries, the same as long as the
  *  entry is there: by the record it shows, or the first of those it groups. */
@@ -96,6 +131,8 @@ export function entryKey(entry: Entry): string {
       return `t-${entry.turn.turn}-reply-${entry.reply}`;
     case "run":
       return `r-${entry.run.id}-${entry.ended}`;
+    case "delegated":
+      return `d-${entry.delegation.key}`;
     case "revised":
       return `v-${entry.review.id}`;
     case "withdrawn":
@@ -209,6 +246,7 @@ export function timeline(
   itemEvents: SessionItemEvent[] = [],
   turns: SessionTurn[] = [],
   runs: Run[] = [],
+  delegated: Delegation[] = [],
 ): Entry[] {
   const rounds = roundsOf(items);
   type Happened =
@@ -220,7 +258,8 @@ export function timeline(
     | { kind: "message"; message: SessionMessage }
     | { kind: "turn"; turn: SessionTurn; part: "prompt" | "end" }
     | { kind: "turnReply"; turn: SessionTurn; reply: number }
-    | { kind: "run"; run: Run; ended: boolean };
+    | { kind: "run"; run: Run; ended: boolean }
+    | { kind: "delegated"; delegation: Delegation };
   // a run starts before the turns and the reports it brings, and ends
   // after them
   const RANK = {
@@ -231,6 +270,7 @@ export function timeline(
     itemEvent: 3,
     comment: 4,
     message: 5,
+    delegated: 5,
     turnReply: 6,
     turn: 6,
   } as const;
@@ -292,6 +332,8 @@ export function timeline(
     all.push({ at: Date.parse(run.started_at), happened: { kind: "run", run, ended: false } });
     if (run.ended_at) all.push({ at: Date.parse(run.ended_at) + 0.5, happened: { kind: "run", run, ended: true } });
   }
+  for (const delegation of delegated)
+    all.push({ at: Date.parse(delegation.at), happened: { kind: "delegated", delegation } });
   // a stable sort keeps each list's own order within one time
   all.sort((a, b) => a.at - b.at || RANK[a.happened.kind] - RANK[b.happened.kind]);
 
@@ -320,6 +362,7 @@ export function timeline(
     else if (happened.kind === "turnReply")
       entries.push({ kind: "turnReply", turn: happened.turn, reply: happened.reply });
     else if (happened.kind === "run") entries.push({ kind: "run", run: happened.run, ended: happened.ended });
+    else if (happened.kind === "delegated") entries.push({ kind: "delegated", delegation: happened.delegation });
     else if (happened.kind === "itemEvent") {
       // the same change to several items in a row is one line
       const last = entries[entries.length - 1];
