@@ -18,7 +18,8 @@ pub const SUGGESTED: usize = 8;
 /// still exists. After the ones Pinrail has seen come the ones the agents
 /// under `history`, the person's home folder, worked in without it, which
 /// are still there; each of those names its agent. Temporary folders
-/// outside the home folder are left out.
+/// outside the home folder and the worktrees agents make for themselves
+/// are left out.
 pub fn recent(db: &Db, history: Option<&Path>) -> rusqlite::Result<Vec<Value>> {
     let mut folders: Vec<Value> = db
         .recent_folders(RECENT)?
@@ -29,6 +30,8 @@ pub fn recent(db: &Db, history: Option<&Path>) -> rusqlite::Result<Vec<Value>> {
             let path = Path::new(folder);
             !(crate::agent_history::is_scratch(path)
                 && history.is_some_and(|home| !crate::agent_history::under(path, home)))
+                // nor is a worktree an agent made for itself
+                && !crate::agent_history::is_agent_worktree(path)
         })
         .map(|(folder, repo, used_at)| {
             let path = Path::new(&folder);

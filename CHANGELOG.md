@@ -351,6 +351,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Fixed
 
+- Hide the worktrees that Claude Code and Codex create on their own from
+  the New session page's folder list.
 - Fix **Choose a folder…** in the New session page's folder list, which
   did not open the folder dialog.
 - Remove the empty space under the summary in the split view.

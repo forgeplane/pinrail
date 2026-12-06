@@ -31,13 +31,14 @@ pub struct Used {
 
 /// The folders the agents under `home` worked in lately that are still
 /// there, the most recent first, at most `limit` of them. A folder two
-/// agents worked in is its most recent user's. Scratch folders, the home
-/// folder itself and the root are left out: they are no project's.
+/// agents worked in is its most recent user's. Scratch folders, the
+/// worktrees agents make for themselves, the home folder itself and the
+/// root are left out: they are no project's.
 pub fn recent_folders(home: &Path, limit: usize) -> Vec<Used> {
     // a home folder that is itself in a temporary folder, as a test's is,
     // has its projects there
     recent_where(home, limit, &|folder| {
-        !is_scratch(folder) || under(folder, home)
+        (!is_scratch(folder) || under(folder, home)) && !is_agent_worktree(folder)
     })
 }
 
@@ -158,6 +159,16 @@ pub(crate) fn is_scratch(folder: &Path) -> bool {
         // Windows' own, beside the person's
         || std::env::var_os("SystemRoot")
             .is_some_and(|root| under(folder, &std::path::Path::new(&root).join("Temp")))
+}
+
+/// Whether `folder` is in a worktree an agent made for itself, as Claude
+/// Code does under a project's `.claude/worktrees` for a subagent and
+/// Codex under `~/.codex/worktrees`.
+pub(crate) fn is_agent_worktree(folder: &Path) -> bool {
+    let parts: Vec<_> = folder.components().map(|part| part.as_os_str()).collect();
+    parts.windows(2).any(|pair| {
+        matches!(pair[0].to_str(), Some(".claude" | ".codex")) && pair[1] == "worktrees"
+    })
 }
 
 /// The entries of `dir` that `wanted` keeps, each with when it last

@@ -750,6 +750,58 @@ async fn recent_folders_leave_out_a_temporary_folder_pinrail_saw() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn recent_folders_leave_out_the_worktrees_agents_make_for_themselves() {
+    let home = tempfile::tempdir().unwrap();
+    let folder = |path: &str| {
+        let folder = home.path().join(path);
+        std::fs::create_dir_all(&folder).unwrap();
+        folder.to_string_lossy().into_owned()
+    };
+    let project = folder("code/api");
+    let claude_worktree = folder("code/api/.claude/worktrees/agent-a1b2c3");
+    let codex_worktree = folder(".codex/worktrees/8f2e/api");
+    // a worktree the person made is a project of theirs
+    let own_worktree = folder("code/api-feature");
+    // Claude Code's history names a worktree a subagent worked in
+    let sessions = home.path().join(".claude/projects/subagent");
+    std::fs::create_dir_all(&sessions).unwrap();
+    std::fs::write(
+        sessions.join("one.jsonl"),
+        format!("{}\n", json!({"type": "user", "cwd": codex_worktree})),
+    )
+    .unwrap();
+    let history = home.path().to_path_buf();
+    let app = common::app_with(|config| config.agent_history = Some(history));
+
+    for (session, folder) in [
+        ("s-api", &project),
+        ("s-feature", &own_worktree),
+        ("s-subagent", &claude_worktree),
+    ] {
+        let body = json!({"kind": "step", "text": "working", "origin": {"folder": folder}});
+        let (status, answer) = call(
+            &app,
+            "POST",
+            &format!("/api/v1/sessions/claude-code/{session}/status"),
+            Some(body),
+        )
+        .await;
+        assert!(status.is_success(), "{answer}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    let (status, body) = call(&app, "GET", "/api/v1/folders/recent", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let folders: Vec<&str> = body["folders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|f| f["folder"].as_str())
+        .collect();
+    assert_eq!(folders, [own_worktree.as_str(), project.as_str()], "{body}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_agents_list_is_kept_and_checked_again_only_when_due() {
     let hosts = tempfile::tempdir().unwrap();
     let registration = common::host(hosts.path());
