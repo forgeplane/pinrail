@@ -2046,3 +2046,68 @@ async fn waiting_on_a_message_answers_only_once_the_agent_has_it() {
     assert_eq!(session["attention"], "finished");
     assert_eq!(session["presence"]["turn"], 2);
 }
+
+#[tokio::test]
+async fn waiting_after_a_turn_skips_the_idle_session_before_that_turn() {
+    let app = app();
+    report(&app, "s-1", "started", 1, json!({"source": "startup"})).await;
+    call(
+        &app,
+        "POST",
+        "/api/v1/sessions/claude-code/s-1/status",
+        Some(json!({"text": "Starting"})),
+    )
+    .await;
+    let id = common::sid(&app, "claude-code", "s-1");
+    let wait = |until: &str, timeout: u64| {
+        format!(
+            "/api/v1/sessions/claude-code/{id}/wait?until={until}&after_turn=0&timeout={timeout}"
+        )
+    };
+
+    // idle at the start, before its first prompt
+    let (_, session) = call(
+        &app,
+        "GET",
+        &format!("/api/v1/sessions/claude-code/{id}"),
+        None,
+    )
+    .await;
+    assert_eq!(session["session"]["attention"], "idle");
+    let (code, _) = call(&app, "GET", &wait("idle,finished", 1), None).await;
+    assert_eq!(code, StatusCode::NO_CONTENT);
+
+    let until_done = wait("idle,finished,needs_you", 10);
+    let ((code, session), _) = tokio::join!(call(&app, "GET", &until_done, None), async {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        report(&app, "s-1", "prompt", 2, json!({})).await;
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        report(&app, "s-1", "turn_ended", 3, json!({"end": "done"})).await;
+    });
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(session["attention"], "finished");
+    assert_eq!(session["presence"]["turn"], 1);
+
+    // needing the person counts before any turn, as a trust prompt does
+    report(&app, "s-2", "started", 1, json!({"source": "startup"})).await;
+    report(&app, "s-2", "needs_input", 2, json!({"wait": "permission"})).await;
+    call(
+        &app,
+        "POST",
+        "/api/v1/sessions/claude-code/s-2/status",
+        Some(json!({"text": "Starting"})),
+    )
+    .await;
+    let other = common::sid(&app, "claude-code", "s-2");
+    let (code, session) = call(
+        &app,
+        "GET",
+        &format!(
+            "/api/v1/sessions/claude-code/{other}/wait?until=idle,needs_you&after_turn=0&timeout=2"
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(session["attention"], "needs_you");
+}

@@ -954,7 +954,8 @@ async fn session(
 /// thread does; or answers 204 once `timeout` seconds (300 by default, at
 /// most 600) have passed. A session already in one answers at once,
 /// unless `message` names a message of the session that the agent has not
-/// received yet.
+/// received and reported since, or `after_turn` names a turn after which
+/// none has started yet; see [`crate::reviews::SessionWait`].
 async fn wait_session(
     State(state): State<Arc<Pinrail>>,
     Path((agent, id)): Path<(String, String)>,
@@ -984,12 +985,19 @@ async fn wait_session(
         .and_then(|t| t.parse::<u64>().ok())
         .unwrap_or(DEFAULT_WAIT)
         .min(MAX_WAIT);
-    let message = match params.get("message") {
-        None => None,
-        Some(m) => Some(
-            m.parse::<i64>()
-                .map_err(|_| Error::invalid("message", "must be a message's id"))?,
-        ),
+    let number = |key: &str, what: &str| {
+        params
+            .get(key)
+            .map(|v| {
+                v.parse::<i64>()
+                    .map_err(|_| Error::invalid(key, format!("must be {what}")))
+            })
+            .transpose()
+    };
+    let wait = crate::reviews::SessionWait {
+        until,
+        message: number("message", "a message's id")?,
+        after_turn: number("after_turn", "a turn's number")?,
     };
     // a session named by its agent's own id, as the thread allows
     let id = match state.reviews().session_row(&agent, &id) {
@@ -1001,7 +1009,7 @@ async fn wait_session(
     };
     match state
         .reviews()
-        .wait_session(&agent, &id, &until, message, Duration::from_secs(timeout))
+        .wait_session(&agent, &id, &wait, Duration::from_secs(timeout))
         .await?
     {
         Some(session) => Ok(Json(session_json(&session)).into_response()),

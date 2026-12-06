@@ -5725,7 +5725,79 @@ fn start_runs_an_agent_as_the_person_and_says_how_to_attach() {
     );
     assert!(stdout.contains("Session: ses_01JQ"), "{stdout}");
     assert!(stdout.contains("pinrail attach run_1"), "{stdout}");
+    assert!(stdout.contains("pinrail session wait run_1"), "{stdout}");
+    assert!(stdout.contains("pinrail send run_1"), "{stdout}");
     assert_eq!(server.authorizations(), ["Bearer tok"]);
+}
+
+#[test]
+fn start_names_the_session_and_waits_for_its_first_turn() {
+    let server = MockServer::start(Box::new(|method, path, body| match (method, path) {
+        ("POST", "/api/v1/runs") => (
+            201,
+            r#"{"run":{"id":"run_1","agent":"codex","state":"running","folder":"/w"},
+                "session":{"agent":"codex","id":"ses_1","agent_session":null}}"#
+                .into(),
+        ),
+        ("PATCH", "/api/v1/sessions/codex/ses_1") => {
+            let body: serde_json::Value = serde_json::from_str(body).unwrap();
+            assert_eq!(body["name"], "Login fix");
+            (204, String::new())
+        }
+        ("GET", p) if p.starts_with("/api/v1/sessions/codex/ses_1/wait?") => {
+            assert!(p.contains("after_turn=0"), "{p}");
+            (
+                200,
+                r#"{"id": "ses_1", "agent": "codex", "attention": "finished"}"#.into(),
+            )
+        }
+        ("GET", "/api/v1/sessions/codex/ses_1?parts=statuses%2Citems") => (200, THREAD.into()),
+        other => panic!("unexpected {other:?}"),
+    }));
+    let data = data_dir_with_token("tok");
+    let start = |json: bool| {
+        pinrail()
+            .args([
+                "start",
+                "codex",
+                "--task",
+                "Fix the login",
+                "--name",
+                "Login fix",
+                "--wait",
+            ])
+            .env("PINRAIL_JSON", if json { "1" } else { "0" })
+            .env("PINRAIL_URL", &server.url)
+            .env("PINRAIL_DATA_DIR", &data.0)
+            .current_dir(std::env::temp_dir())
+            .output()
+            .unwrap()
+    };
+    let out = start(false);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        stdout.starts_with("Started codex in /w: run_1\n"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("\nAmber Iron (ses_1)\ncodex · finished"),
+        "{stdout}"
+    );
+
+    // the JSON keeps the run beside the session it waited for
+    let out = start(true);
+    let printed: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(printed["run"]["id"], "run_1");
+    assert_eq!(printed["thread"]["session"]["attention"], "finished");
+    // the start, the rename and the read act as the person, twice; the
+    // long polls need no token
+    assert_eq!(server.authorizations(), ["Bearer tok"; 6]);
 }
 
 #[test]

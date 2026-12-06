@@ -464,20 +464,16 @@ impl Reviews {
             .ok_or_else(|| Error::NotFound(format!("session {id} of {agent}")))
     }
 
-    /// Waits up to `timeout` for the session to be in one of the states of
-    /// attention in `until`, and answers it then, or `None` when the time
-    /// runs out. With a `message`, the agent must have received that
-    /// message and reported since, so that a state from before it does not
-    /// count. The
-    /// session is read again on every notice, since its attention follows
-    /// its reports, reviews, statuses and runs, and every few seconds,
-    /// since it also follows the time.
+    /// Waits up to `timeout` for the session to reach what `wait` asks for,
+    /// and answers it then, or `None` when the time runs out. The session
+    /// is read again on every notice, since its attention follows its
+    /// reports, reviews, statuses and runs, and every few seconds, since it
+    /// also follows the time.
     pub async fn wait_session(
         &self,
         agent: &str,
         id: &str,
-        until: &[crate::presence::Attention],
-        message: Option<i64>,
+        wait: &SessionWait,
         timeout: Duration,
     ) -> Result<Option<SessionRow>, Error> {
         const RECHECK: Duration = Duration::from_secs(5);
@@ -485,29 +481,13 @@ impl Reviews {
         let deadline = tokio::time::Instant::now() + timeout;
         loop {
             let session = self.session_row(agent, id)?;
-            let after_message = match message {
-                None => true,
-                Some(message) => {
-                    let found = self.message(agent, id, message)?.ok_or_else(|| {
-                        Error::NotFound(format!("message {message} of session {id}"))
-                    })?;
-                    // an agent with no prompt hook never confirms a typed one
-                    let received = match found.state.as_str() {
-                        "typed" => Some(found.sent_at),
-                        _ => found.delivered_at,
-                    };
-                    // the terminal's work can deliver a typed message just
-                    // before the hook reports the turn it starts, so only a
-                    // report since then shows the state that follows it
-                    received.is_some_and(|at| {
-                        session.presence.as_ref().is_some_and(|p| p.updated_at > at)
-                    })
-                }
+            let message = match wait.message {
+                None => None,
+                Some(message) => Some(self.message(agent, id, message)?.ok_or_else(|| {
+                    Error::NotFound(format!("message {message} of session {id}"))
+                })?),
             };
-            let reached = after_message
-                && crate::presence::Attention::parse(&session.attention)
-                    .is_some_and(|attention| until.contains(&attention));
-            if reached {
+            if wait.reached(&session, message.as_ref()) {
                 return Ok(Some(session));
             }
             let now = tokio::time::Instant::now();
@@ -1709,4 +1689,51 @@ fn discarded_from(mut review: Review, notice: &Notice) -> Review {
     review.discarded_by = field("discarded_by");
     review.discarded_reason = field("discarded_reason");
     review
+}
+
+/// What a wait on a session waits for: one of the states of attention in
+/// `until`. With a `message`, the agent must have received that message
+/// and reported since, so that a state from before it does not count.
+/// With `after_turn`, idle and finished count only once a turn numbered
+/// above it has started, so that a session that starts idle does not count
+/// before its first prompt; needing the person and stopping count at once.
+#[derive(Debug, Clone, Default)]
+pub struct SessionWait {
+    pub until: Vec<crate::presence::Attention>,
+    pub message: Option<i64>,
+    pub after_turn: Option<i64>,
+}
+
+impl SessionWait {
+    fn reached(&self, session: &SessionRow, message: Option<&MessageRow>) -> bool {
+        use crate::presence::Attention;
+        let Some(attention) = Attention::parse(&session.attention) else {
+            return false;
+        };
+        if !self.until.contains(&attention) {
+            return false;
+        }
+        let presence = session.presence.as_ref();
+        if let Some(message) = message {
+            // an agent with no prompt hook never confirms a typed one
+            let received = match message.state.as_str() {
+                "typed" => Some(message.sent_at),
+                _ => message.delivered_at,
+            };
+            // the terminal's work can deliver a typed message just before
+            // the hook reports the turn it starts, so only a report since
+            // then shows the state that follows it
+            let reported_since =
+                received.is_some_and(|at| presence.is_some_and(|p| p.updated_at > at));
+            if !reported_since {
+                return false;
+            }
+        }
+        match (self.after_turn, attention) {
+            (Some(turn), Attention::Idle | Attention::Finished) => {
+                presence.is_some_and(|p| p.turn > turn)
+            }
+            _ => true,
+        }
+    }
 }

@@ -531,8 +531,7 @@ impl Client {
 
     pub(crate) fn patch(&self, path: &str, body: &Value) -> Result<Value> {
         let mut resp = self
-            .agent
-            .patch(format!("{}{path}", self.base))
+            .person_header(self.agent.patch(format!("{}{path}", self.base)))
             .header(CLIENT_HEADER, "cli")
             .send_json(body)
             .map_err(|e| self.failed(e))?;

@@ -142,7 +142,7 @@ pub struct WaitArgs {
 
 /// What a wait on a session waits for, and for how long.
 #[derive(Args, Debug)]
-pub struct Until {
+pub(crate) struct Until {
     /// The states to wait for, separated by commas, among needs_you,
     /// finished, working, idle, stopped and unknown
     #[arg(long, default_value = "finished,idle,needs_you,stopped")]
@@ -179,32 +179,30 @@ pub fn session(client: &Client, args: SessionArgs, output: Output) -> Result<u8>
     match args.command {
         SessionCommand::Show(args) => {
             let (agent, id) = resolve(client, &args.target)?;
-            show(client, &agent, &id, output)
+            output.data(&thread(client, &agent, &id)?, show_md);
+            Ok(0)
         }
         SessionCommand::Wait(args) => wait(client, args, output),
     }
 }
 
-/// Prints the session as `session show` does.
-fn show(client: &Client, agent: &str, id: &str, output: Output) -> Result<u8> {
-    let thread = client.get(
+/// The session's thread, with what `session show` prints of it.
+fn thread(client: &Client, agent: &str, id: &str) -> Result<Value> {
+    client.get(
         &format!("/api/v1/sessions/{}/{}", segment(agent), segment(id)),
         &[("parts", "statuses,items".to_string())],
-    )?;
-    output.data(&thread, show_md);
-    Ok(0)
+    )
 }
 
 fn wait(client: &Client, args: WaitArgs, output: Output) -> Result<u8> {
     let (agent, id) = resolve(client, &args.target)?;
-    wait_for(
-        client,
-        (&agent, &id),
-        &args.target,
-        &args.until,
-        None,
-        output,
-    )
+    match wait_for(client, (&agent, &id), &args.target, &args.until, &[])? {
+        Some(thread) => {
+            output.data(&thread, show_md);
+            Ok(0)
+        }
+        None => Ok(crate::EXIT_TIMEOUT),
+    }
 }
 
 /// Sends the session a message, as the person with the client `as_person`
@@ -237,14 +235,18 @@ pub fn send(client: &Client, args: SendArgs, output: Output) -> Result<u8> {
     if output.markdown {
         println!("{}", sent_line(message, &id));
     }
-    wait_for(
-        client,
-        (&agent, &id),
-        &args.target,
-        &args.until,
-        message,
-        output,
-    )
+    let extra: Vec<_> = message
+        .map(|m| ("message", m.to_string()))
+        .into_iter()
+        .collect();
+    match wait_for(client, (&agent, &id), &args.target, &args.until, &extra)? {
+        Some(thread) => {
+            let both = serde_json::json!({ "message": sent, "thread": thread });
+            output.data(&both, |both| show_md(&both["thread"]));
+            Ok(0)
+        }
+        None => Ok(crate::EXIT_TIMEOUT),
+    }
 }
 
 fn sent_line(message: Option<i64>, session: &str) -> String {
@@ -254,24 +256,21 @@ fn sent_line(message: Option<i64>, session: &str) -> String {
     }
 }
 
-/// Polls the session's wait route until it answers, then shows the
-/// session; exits with 4 once the timeout runs out. With a `message`, the
-/// agent must have received it first.
-fn wait_for(
+/// Polls the session's wait route until it answers, with `extra` added to
+/// what it waits for, and answers the session's thread as `session show`
+/// prints it; `None` once the timeout runs out, which it reports on stderr.
+pub(crate) fn wait_for(
     client: &Client,
     (agent, id): (&str, &str),
     target: &str,
     until: &Until,
-    message: Option<i64>,
-    output: Output,
-) -> Result<u8> {
+    extra: &[(&str, String)],
+) -> Result<Option<Value>> {
     let timeout = crate::wait_limit(until.timeout)?;
     let deadline = (timeout > 0).then(|| Instant::now() + Duration::from_secs(timeout));
     let path = format!("/api/v1/sessions/{}/{}/wait", segment(agent), segment(id));
     let mut query = vec![("until", until.until.clone())];
-    if let Some(message) = message {
-        query.push(("message", message.to_string()));
-    }
+    query.extend(extra.iter().map(|(k, v)| (*k, v.clone())));
     loop {
         let poll = match deadline {
             Some(deadline) => {
@@ -283,14 +282,14 @@ fn wait_for(
                          --timeout {timeout}",
                         until.until, target, until.until
                     );
-                    return Ok(crate::EXIT_TIMEOUT);
+                    return Ok(None);
                 }
                 left.as_secs().clamp(1, Client::POLL_SECS)
             }
             None => Client::POLL_SECS,
         };
         if client.long_poll(&path, &query, poll)?.is_some() {
-            return show(client, agent, id, output);
+            return thread(client, agent, id).map(Some);
         }
     }
 }
@@ -336,7 +335,7 @@ pub fn resolve(client: &Client, target: &str) -> Result<(String, String)> {
 
 /// A session: its name, agent, state and place; its stage and last status;
 /// what waits on the person; and the notes of its latest stage in full.
-fn show_md(thread: &Value) -> String {
+pub(crate) fn show_md(thread: &Value) -> String {
     let session = &thread["session"];
     let mut md = format!(
         "{} ({})\n{}\n",

@@ -23,9 +23,19 @@ pub struct StartArgs {
     /// The first task, typed in as the agent's first prompt
     #[arg(long)]
     task: Option<String>,
-    /// Attach this terminal to the agent once it has started
+    /// The session's name in the app, as renaming it there gives it
     #[arg(long)]
+    name: Option<String>,
+    /// Attach this terminal to the agent once it has started
+    #[arg(long, conflicts_with = "wait")]
     attach: bool,
+    /// Wait until the agent has worked on its first prompt and is then in
+    /// one of the --until states, and print the session as session show
+    /// does
+    #[arg(long)]
+    wait: bool,
+    #[command(flatten)]
+    until: crate::sessions::Until,
     /// Extra arguments for the agent, after `--`. Arguments that turn its
     /// permission checks off are refused.
     #[arg(last = true)]
@@ -154,6 +164,39 @@ pub fn start(client: &Client, args: StartArgs, output: Output) -> Result<u8> {
         body["task"] = json!(task);
     }
     let started = client.post("/api/v1/runs", Some(&body))?;
+    let session = (
+        text(&started["session"]["agent"]).to_string(),
+        text(&started["session"]["id"]).to_string(),
+    );
+    if let Some(name) = &args.name {
+        client.patch(
+            &format!(
+                "/api/v1/sessions/{}/{}",
+                segment(&session.0),
+                segment(&session.1)
+            ),
+            &json!({ "name": name }),
+        )?;
+    }
+    if args.wait {
+        if output.markdown {
+            println!("{}", started_md(&started));
+        }
+        // a session can be idle before its first prompt
+        let after = [("after_turn", "0".to_string())];
+        let run = text(&started["run"]["id"]);
+        let waited =
+            crate::sessions::wait_for(client, (&session.0, &session.1), run, &args.until, &after)?;
+        return match waited {
+            Some(thread) => {
+                let mut both = started.clone();
+                both["thread"] = thread;
+                output.data(&both, |both| crate::sessions::show_md(&both["thread"]));
+                Ok(0)
+            }
+            None => Ok(crate::EXIT_TIMEOUT),
+        };
+    }
     if args.attach {
         let run = started["run"]["id"]
             .as_str()
@@ -309,9 +352,11 @@ fn started_md(started: &Value) -> String {
     if let Value::Object(session) = &started["session"] {
         md.push_str(&format!("Session: {}\n", text(&session["id"])));
     }
+    let run = text(&run["id"]);
     md.push_str(&format!(
-        "Attach to it with: pinrail attach {}\n",
-        text(&run["id"])
+        "Wait for it with: pinrail session wait {run}\n\
+         Send it a message with: pinrail send {run} \"<message>\"\n\
+         Attach to it with: pinrail attach {run}\n"
     ));
     md
 }
