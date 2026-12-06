@@ -926,6 +926,12 @@ h1 {
   padding: 6px 8px;
   color: var(--dim);
 }
+/* the agent that sent a review the @ picker offers */
+.review-picker-agent {
+  display: inline-flex;
+  flex: none;
+  color: var(--dim);
+}
 .menu-sub {
   position: relative;
 }
@@ -8791,10 +8797,11 @@ body:has(.menu-popup) .review-row:hover:not(.is-focused) .review-row-end .bar-bu
   align-items: center;
   gap: 5px;
 }
-/* a work item's key in Markdown, linking to it */
-/* a work item's key stays whole, also in a table's narrow column, which
-   would otherwise break it at the hyphen */
-a.item-ref {
+/* a work item's key or a review's id in Markdown, linking to it; it stays
+   whole, also in a table's narrow column, which would otherwise break it
+   at the hyphen */
+a.item-ref,
+a.review-ref {
   white-space: nowrap;
   padding: 0 4px;
   border-radius: var(--radius-sm);

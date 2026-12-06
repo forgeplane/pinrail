@@ -63,6 +63,17 @@ describe("renderLinks", () => {
   });
 });
 
+describe("review ids", () => {
+  test("a review's id links to the review, and stays as written in code", () => {
+    setItemPrefixes([]);
+    const html = renderMarkdown("Read r_01M95JC1DSDFWZSDR00000004T, not `r_01M95CRT8XDFWZSDR00000004H`.");
+    expect(html).toContain(
+      '<a href="#/reviews/r_01M95JC1DSDFWZSDR00000004T" class="review-ref" data-review="r_01M95JC1DSDFWZSDR00000004T">',
+    );
+    expect(html).not.toContain('data-review="r_01M95CRT8XDFWZSDR00000004H"');
+  });
+});
+
 describe("work item keys", () => {
   test("a key whose prefix is a repository's links to the item", () => {
     setItemPrefixes(["PIN", "PP"]);

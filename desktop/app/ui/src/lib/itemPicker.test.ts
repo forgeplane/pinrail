@@ -25,6 +25,12 @@ describe("pickerQuery", () => {
     expect(pickerQuery("line\n#PIN-4", 11)).toEqual({ at: 5, query: "PIN-4" });
   });
 
+  test("finds the query after another trigger, such as @", () => {
+    expect(pickerQuery("see @spec", 9, "@")).toEqual({ at: 4, query: "spec" });
+    expect(pickerQuery("me@example", 10, "@")).toBeNull();
+    expect(pickerQuery("see #log", 8, "@")).toBeNull();
+  });
+
   test("finds none inside a word, after a space, or in a heading", () => {
     expect(pickerQuery("issue#4", 7)).toBeNull();
     expect(pickerQuery("#log in", 7)).toBeNull();

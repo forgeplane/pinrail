@@ -1,6 +1,6 @@
 // Markdown, or plain text with its links, rendered once for its text and the
-// known key prefixes. A link to a work item opens the item in the app, any
-// other link opens in the browser, and a link to an attached file goes to
+// known key prefixes. A link to a work item or a review opens it in the
+// app, any other link opens in the browser, and a link to an attached file goes to
 // `onAttachment`.
 
 import { useCallback, useMemo, type HTMLAttributes, type Ref } from "react";
@@ -8,17 +8,20 @@ import { stepDiff } from "../lib/diffView";
 import { renderAs, useItemPrefixes, type MarkdownMode } from "../lib/markdown";
 import { openAgentLink } from "../lib/native";
 import { useOpenItem } from "./ItemChip";
+import { useOpenReview } from "./ReviewOpener";
 
-/** Follows a link in what an agent wrote: a work item's key opens the item
- *  in the app, and any other link opens in the browser. */
+/** Follows a link in what an agent wrote: a work item's key or a review's
+ *  id opens it in the app, and any other link opens in the browser. */
 export function useFollowLink() {
   const openItem = useOpenItem();
+  const openReview = useOpenReview();
   return useCallback(
     (link: HTMLAnchorElement) => {
       if (link.dataset.item) openItem(link.dataset.item);
+      else if (link.dataset.review) openReview(link.dataset.review);
       else openAgentLink(link.href);
     },
-    [openItem],
+    [openItem, openReview],
   );
 }
 

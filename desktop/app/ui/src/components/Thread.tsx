@@ -50,6 +50,7 @@ import {
 } from "../lib/sessions";
 import { useSettings } from "../state/settings";
 import { ItemOpener, itemPath, useItemLinkClick } from "./ItemChip";
+import { ReviewOpener } from "./ReviewOpener";
 import { SessionMenu } from "./SessionMenu";
 import { AgentIcon, agentOf } from "./AgentIcon";
 import { useToggleArchive } from "./ArchiveButton";
@@ -675,344 +676,346 @@ export function Thread({
 
   return (
     <ItemOpener.Provider value={panelMode ? showItem : null}>
-      <div className={`thread ${inPanel ? "in-panel" : ""}`} data-testid="thread">
-        <header className="thread-head">
-          {/* the element it is named after, with its agent on its corner,
+      <ReviewOpener.Provider value={panelMode ? showReview : null}>
+        <div className={`thread ${inPanel ? "in-panel" : ""}`} data-testid="thread">
+          <header className="thread-head">
+            {/* the element it is named after, with its agent on its corner,
             or else the agent */}
-          {element ? (
-            <ElementTile element={element} size="lg" card badge={<AgentIcon requestedBy={agent} size={10} />} />
-          ) : (
-            <span className="thread-avatar">
-              <AgentIcon requestedBy={agent} size={18} />
-            </span>
-          )}
-          <div className="thread-title">
-            {/* the stage the agent works on names the session, with the agent
+            {element ? (
+              <ElementTile element={element} size="lg" card badge={<AgentIcon requestedBy={agent} size={10} />} />
+            ) : (
+              <span className="thread-avatar">
+                <AgentIcon requestedBy={agent} size={18} />
+              </span>
+            )}
+            <div className="thread-title">
+              {/* the stage the agent works on names the session, with the agent
               and where it works under it; without one, those are the title */}
-            <div className="thread-title-row">
-              <h1
-                className={
-                  session && (session.name || session.title || session.generated_name) ? "thread-stage" : undefined
-                }
-                title={session && !renaming ? sessionLabel(session) : undefined}
-              >
-                {session && named && !focus ? (
-                  <SessionName
-                    session={session}
-                    editing={renaming}
-                    onEdit={setRenaming}
-                    onRename={rename}
-                    onFailed={load}
-                  />
-                ) : session && (session.name || session.title || session.generated_name) ? (
-                  sessionLabel(session)
-                ) : (
-                  <Where agent={agent} repo={repo} reference={ref} />
-                )}
-              </h1>
-              {session ? <PresenceChip session={session} /> : null}
-              {session?.archived_at ? <span className="archived-chip">Archived</span> : null}
-              {/* what can be done with the session, beside its name */}
-              {session && !focus ? (
-                <SessionMenuButton session={session} markUnread={markUnread} onRename={() => setRenaming(true)} />
-              ) : null}
-            </div>
-            {/* one quiet line, kept when it is short, so that the header
-              keeps its height and the terminal under it its size: where it
-              works, since when, and the items it holds */}
-            <div className="thread-meta">
-              {/* the stage it is on, when a name the person gave heads it */}
-              {session && stageBeside(session) ? (
-                <span className="thread-meta-stage" title={stageBeside(session) ?? undefined}>
-                  {stageBeside(session)}
-                </span>
-              ) : null}
-              {session?.name || session?.title || session?.generated_name ? (
-                <span className="thread-meta-where">
-                  <Where agent={agent} repo={repo} reference={ref} />
-                </span>
-              ) : null}
-              {session ? (
-                <span className="thread-meta-started" title={stamp(session.first_at)}>
-                  started {age(session.first_at)} ago
-                </span>
-              ) : null}
-              {held.length ? <HeldItems items={held} /> : null}
-              {named && focus ? (
-                // from a question, the session's own page
-                <Link
-                  to={sessionPath(named)}
-                  className="thread-session"
-                  title={session ? `Open ${sessionLabel(session)}` : "Open the session"}
+              <div className="thread-title-row">
+                <h1
+                  className={
+                    session && (session.name || session.title || session.generated_name) ? "thread-stage" : undefined
+                  }
+                  title={session && !renaming ? sessionLabel(session) : undefined}
                 >
-                  open the session
-                </Link>
-              ) : null}
-            </div>
-          </div>
-          <span className="thread-head-end">
-            {live ? (
-              <StopButton
-                run={live}
-                working={working}
-                keys={[MOD, SHIFT, "X"]}
-                asking={askingStop}
-                onAsking={setAskingStop}
-              />
-            ) : null}
-            {resumable && named && !endedShown ? (
-              <ResumeButton agent={named.agent} resuming={resuming} onResume={() => void resume()} />
-            ) : null}
-            {openable && named ? (
-              <OpenInPinrail
-                agent={named.agent}
-                unsure={unsure}
-                opening={resuming}
-                asking={askingOpen}
-                onAsking={setAskingOpen}
-                onOpen={() => void resume(true)}
-              />
-            ) : null}
-            {hasTerminalView ? <ViewSwitch view={view} onView={chooseView} /> : null}
-            {inPanel && named ? (
-              <Tooltip label="Open as a page" side="bottom">
-                <button
-                  type="button"
-                  className="bar-button"
-                  onClick={() => navigate(sessionPath(named))}
-                  aria-label="Open as a page"
-                >
-                  <Expand size={15} />
-                </button>
-              </Tooltip>
-            ) : null}
-            {/* its notifications, muted or not, before the details' button */}
-            {session && !focus ? (
-              <MuteToggle subject={{ session: { agent: session.agent, id: session.id } }} className="bar-button" />
-            ) : null}
-            {hasDetails ? (
-              <Tooltip
-                label={detailsShown ? "Hide the details" : "Show the details"}
-                keys={[MOD, SHIFT, "B"]}
-                side="bottom"
-              >
-                <button
-                  type="button"
-                  className="bar-button"
-                  aria-label={detailsShown ? "Hide the session's details" : "Show the session's details"}
-                  aria-pressed={detailsShown}
-                  onClick={toggleDetails}
-                >
-                  {detailsShown ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
-                </button>
-              </Tooltip>
-            ) : null}
-            {inPanel && onClose ? (
-              <Tooltip label="Close" keys={["Esc"]} side="bottom">
-                <button type="button" className="bar-button" onClick={onClose} aria-label="Close the panel">
-                  <X size={15} />
-                </button>
-              </Tooltip>
-            ) : null}
-          </span>
-        </header>
-        {error ? <p className="notice notice-danger">{error}</p> : null}
-        {resumeError ? (
-          <ResumeProblem
-            message={resumeError}
-            busy={resuming}
-            onChooseFolder={shownFailure?.folderGone && inTauri() ? () => void resumeElsewhere() : undefined}
-          />
-        ) : null}
-        <div
-          className="thread-body"
-          ref={body}
-          style={{ "--details-width": `${detailsWidth}px` } as React.CSSProperties}
-        >
-          <div
-            className={`thread-views ${split ? "is-split" : ""}`}
-            style={split ? { gridTemplateRows: splitRows.rows } : undefined}
-            {...(split ? { id: "session-view", role: "tabpanel", "aria-labelledby": "view-tab-split" } : {})}
-          >
-            {showTerminal || split ? (
-              <div
-                className="thread-terminal"
-                {...(split ? {} : { id: "session-view", role: "tabpanel", "aria-labelledby": "view-tab-terminal" })}
-              >
-                {runsLoading ? (
-                  <div
-                    className="thread-terminal-loading"
-                    data-testid="terminal-loading"
-                    role="status"
-                    aria-label="Loading"
-                  >
-                    <WaitMark />
-                  </div>
-                ) : terminal ? (
-                  <TerminalPane terminal={terminal} autoFocus />
-                ) : failed ? (
-                  <FailedStart run={failed} />
-                ) : movedOn ? (
-                  <MovedRun agent={named!.agent} to={movedOn} />
-                ) : ended && outside !== "open" ? (
-                  <EndedRun run={ended} onResume={resumable ? () => void resume() : undefined} resuming={resuming} />
-                ) : outside ? (
-                  <OutsideRun
-                    agent={named!.agent}
-                    outside={outside}
-                    session={session}
-                    unsure={unsure}
-                    resuming={resuming}
-                    onResume={() => (outside === "open" ? setAskingOpen(true) : void resume())}
-                  />
+                  {session && named && !focus ? (
+                    <SessionName
+                      session={session}
+                      editing={renaming}
+                      onEdit={setRenaming}
+                      onRename={rename}
+                      onFailed={load}
+                    />
+                  ) : session && (session.name || session.title || session.generated_name) ? (
+                    sessionLabel(session)
+                  ) : (
+                    <Where agent={agent} repo={repo} reference={ref} />
+                  )}
+                </h1>
+                {session ? <PresenceChip session={session} /> : null}
+                {session?.archived_at ? <span className="archived-chip">Archived</span> : null}
+                {/* what can be done with the session, beside its name */}
+                {session && !focus ? (
+                  <SessionMenuButton session={session} markUnread={markUnread} onRename={() => setRenaming(true)} />
                 ) : null}
               </div>
-            ) : null}
-            <div
-              className="thread-main"
-              // behind the terminal it stays as it is, which costs nothing
-              // to show again; a live terminal keeps the keyboard, Tab
-              // included, and anything else in its place leaves the summary
-              // out of the keyboard's way
-              aria-hidden={showTerminal || undefined}
-              inert={showTerminal && !terminal}
-              {...(hasTerminalView && !showTerminal && !split
-                ? { id: "session-view", role: "tabpanel", "aria-labelledby": "view-tab-summary" }
-                : {})}
-            >
-              {movedOn && !split ? (
-                <p className="notice thread-moved" role="status" data-testid="run-moved">
-                  The agent went on in a new session, as it does after /clear.{" "}
-                  <Link to={sessionPath(movedOn)}>Open the new session</Link>
-                </p>
-              ) : null}
-              {finding ? (
-                <FindBar
-                  label="Find in the thread"
-                  query={findQuery}
-                  onQuery={setFindQuery}
-                  found={found}
-                  onFind={find}
-                  onClose={closeFind}
-                  focus={findFocus}
-                />
-              ) : null}
-              <div className={`thread-items ${finding ? "is-finding" : ""}`} ref={timeline}>
-                <ThreadEntries
-                  entries={shown}
-                  startedAt={session && whole ? session.first_at : null}
-                  named={namedRef}
-                  agent={agent}
-                  active={active}
-                  footer={footer}
-                  openReview={openReview}
-                  panelMode={panelMode}
-                  reviewTo={reviewTo}
-                  from={from}
-                  load={load}
-                  onPick={setPicked}
-                  showReview={showReview}
-                  openFromLink={openFromLink}
-                />
-              </div>
-              {/* keeps the timeline in place as older entries are drawn above */}
-              <KeepInPlace timelineRef={timeline} drawn={shown.length} pinned={pinned} jumping={jumping} />
-              <div className={`thread-footer ${split ? "is-bare" : ""}`} ref={setFooter}>
-                {/* what the agent is doing now, on a line of its own whose
-                  height is kept, so that nothing moves as it changes; in the
-                  split, with no chat box under it, only while there is one */}
-                {split && !stateLine ? null : <div className="thread-state">{stateLine}</div>}
-                {atEnd ? null : (
-                  <button
-                    type="button"
-                    className="thread-to-end"
-                    aria-label="Scroll to the newest message"
-                    onClick={() => {
-                      const el = timeline.current;
-                      el?.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-                    }}
+              {/* one quiet line, kept when it is short, so that the header
+              keeps its height and the terminal under it its size: where it
+              works, since when, and the items it holds */}
+              <div className="thread-meta">
+                {/* the stage it is on, when a name the person gave heads it */}
+                {session && stageBeside(session) ? (
+                  <span className="thread-meta-stage" title={stageBeside(session) ?? undefined}>
+                    {stageBeside(session)}
+                  </span>
+                ) : null}
+                {session?.name || session?.title || session?.generated_name ? (
+                  <span className="thread-meta-where">
+                    <Where agent={agent} repo={repo} reference={ref} />
+                  </span>
+                ) : null}
+                {session ? (
+                  <span className="thread-meta-started" title={stamp(session.first_at)}>
+                    started {age(session.first_at)} ago
+                  </span>
+                ) : null}
+                {held.length ? <HeldItems items={held} /> : null}
+                {named && focus ? (
+                  // from a question, the session's own page
+                  <Link
+                    to={sessionPath(named)}
+                    className="thread-session"
+                    title={session ? `Open ${sessionLabel(session)}` : "Open the session"}
                   >
-                    <ArrowDown size={15} />
-                  </button>
-                )}
-                {/* in the split, the terminal is where the person types */}
-                {active || split ? null : composeTo ? (
-                  <MessageComposer
-                    session={composeTo}
-                    repo={session?.repo ?? null}
-                    typed={!!live && !!session?.types}
-                    waiting={waitingMessages}
-                    sent={sent}
-                    onSent={load}
-                  />
-                ) : (
-                  <IdleComposer />
-                )}
+                    open the session
+                  </Link>
+                ) : null}
               </div>
             </div>
-            {split ? (
-              <div className="thread-split-divider" {...splitRows.divider}>
-                <span aria-hidden="true" />
-              </div>
-            ) : null}
-          </div>
-          {openReview && reviewPanel ? (
-            <SidePanel split={body}>
-              {reviewPanel({
-                id: openReview,
-                linkTo: reviewTo,
-                onEnded: () => showReview(null, { replace: true }),
-                onClose: () => showReview(null),
-              })}
-            </SidePanel>
+            <span className="thread-head-end">
+              {live ? (
+                <StopButton
+                  run={live}
+                  working={working}
+                  keys={[MOD, SHIFT, "X"]}
+                  asking={askingStop}
+                  onAsking={setAskingStop}
+                />
+              ) : null}
+              {resumable && named && !endedShown ? (
+                <ResumeButton agent={named.agent} resuming={resuming} onResume={() => void resume()} />
+              ) : null}
+              {openable && named ? (
+                <OpenInPinrail
+                  agent={named.agent}
+                  unsure={unsure}
+                  opening={resuming}
+                  asking={askingOpen}
+                  onAsking={setAskingOpen}
+                  onOpen={() => void resume(true)}
+                />
+              ) : null}
+              {hasTerminalView ? <ViewSwitch view={view} onView={chooseView} /> : null}
+              {inPanel && named ? (
+                <Tooltip label="Open as a page" side="bottom">
+                  <button
+                    type="button"
+                    className="bar-button"
+                    onClick={() => navigate(sessionPath(named))}
+                    aria-label="Open as a page"
+                  >
+                    <Expand size={15} />
+                  </button>
+                </Tooltip>
+              ) : null}
+              {/* its notifications, muted or not, before the details' button */}
+              {session && !focus ? (
+                <MuteToggle subject={{ session: { agent: session.agent, id: session.id } }} className="bar-button" />
+              ) : null}
+              {hasDetails ? (
+                <Tooltip
+                  label={detailsShown ? "Hide the details" : "Show the details"}
+                  keys={[MOD, SHIFT, "B"]}
+                  side="bottom"
+                >
+                  <button
+                    type="button"
+                    className="bar-button"
+                    aria-label={detailsShown ? "Hide the session's details" : "Show the session's details"}
+                    aria-pressed={detailsShown}
+                    onClick={toggleDetails}
+                  >
+                    {detailsShown ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
+                  </button>
+                </Tooltip>
+              ) : null}
+              {inPanel && onClose ? (
+                <Tooltip label="Close" keys={["Esc"]} side="bottom">
+                  <button type="button" className="bar-button" onClick={onClose} aria-label="Close the panel">
+                    <X size={15} />
+                  </button>
+                </Tooltip>
+              ) : null}
+            </span>
+          </header>
+          {error ? <p className="notice notice-danger">{error}</p> : null}
+          {resumeError ? (
+            <ResumeProblem
+              message={resumeError}
+              busy={resuming}
+              onChooseFolder={shownFailure?.folderGone && inTauri() ? () => void resumeElsewhere() : undefined}
+            />
           ) : null}
-          {openItem && !openReview ? (
-            <SidePanel split={body} label="Work item">
-              <SessionItemPanel
-                key={openItem}
-                itemKey={openItem}
-                onOpen={showItem}
-                onClose={() => showItem(null)}
-                // the review shows in the item's place, which closing it shows again
-                onOpenReview={(id) => updateParams((next) => next.set("review", id))}
-              />
-            </SidePanel>
-          ) : null}
-          {!hasDetails || !detailsShown || narrow || openReview || openItem ? null : (
+          <div
+            className="thread-body"
+            ref={body}
+            style={{ "--details-width": `${detailsWidth}px` } as React.CSSProperties}
+          >
             <div
-              className="panel-resizer thread-aside-resizer"
-              {...detailsEdge}
-              aria-label="Resize the session's details"
-              onKeyDown={(event) => resizeDetailsBy(event)}
-            />
-          )}
-          {!hasDetails || !detailsShown || openReview || openItem ? null : (
-            <ThreadDetails
-              over={narrow}
-              session={session}
-              waiting={waiting}
-              newest={newest}
-              messages={messages}
-              sessionItems={sessionItems}
-              started={started}
-              stage={stage}
-              entries={entries}
-              onWaiting={(r) => {
-                if (r.kind !== "question" && panelMode) showReview(r.id);
-                else if (r.kind !== "question") navigate(`/reviews/${r.id}`, { state: from });
-                else jumpInSummary(`set-${r.id}`, "start");
-              }}
-              onJump={(id) => jumpInSummary(id, "center")}
-              reviewLink={(r) => ({
-                to: reviewTo(r.id),
-                state: panelMode ? undefined : from,
-                onClick: (e) => openFromLink(e, r.id),
-              })}
-              onItemLink={onItemLink}
-            />
-          )}
+              className={`thread-views ${split ? "is-split" : ""}`}
+              style={split ? { gridTemplateRows: splitRows.rows } : undefined}
+              {...(split ? { id: "session-view", role: "tabpanel", "aria-labelledby": "view-tab-split" } : {})}
+            >
+              {showTerminal || split ? (
+                <div
+                  className="thread-terminal"
+                  {...(split ? {} : { id: "session-view", role: "tabpanel", "aria-labelledby": "view-tab-terminal" })}
+                >
+                  {runsLoading ? (
+                    <div
+                      className="thread-terminal-loading"
+                      data-testid="terminal-loading"
+                      role="status"
+                      aria-label="Loading"
+                    >
+                      <WaitMark />
+                    </div>
+                  ) : terminal ? (
+                    <TerminalPane terminal={terminal} autoFocus />
+                  ) : failed ? (
+                    <FailedStart run={failed} />
+                  ) : movedOn ? (
+                    <MovedRun agent={named!.agent} to={movedOn} />
+                  ) : ended && outside !== "open" ? (
+                    <EndedRun run={ended} onResume={resumable ? () => void resume() : undefined} resuming={resuming} />
+                  ) : outside ? (
+                    <OutsideRun
+                      agent={named!.agent}
+                      outside={outside}
+                      session={session}
+                      unsure={unsure}
+                      resuming={resuming}
+                      onResume={() => (outside === "open" ? setAskingOpen(true) : void resume())}
+                    />
+                  ) : null}
+                </div>
+              ) : null}
+              <div
+                className="thread-main"
+                // behind the terminal it stays as it is, which costs nothing
+                // to show again; a live terminal keeps the keyboard, Tab
+                // included, and anything else in its place leaves the summary
+                // out of the keyboard's way
+                aria-hidden={showTerminal || undefined}
+                inert={showTerminal && !terminal}
+                {...(hasTerminalView && !showTerminal && !split
+                  ? { id: "session-view", role: "tabpanel", "aria-labelledby": "view-tab-summary" }
+                  : {})}
+              >
+                {movedOn && !split ? (
+                  <p className="notice thread-moved" role="status" data-testid="run-moved">
+                    The agent went on in a new session, as it does after /clear.{" "}
+                    <Link to={sessionPath(movedOn)}>Open the new session</Link>
+                  </p>
+                ) : null}
+                {finding ? (
+                  <FindBar
+                    label="Find in the thread"
+                    query={findQuery}
+                    onQuery={setFindQuery}
+                    found={found}
+                    onFind={find}
+                    onClose={closeFind}
+                    focus={findFocus}
+                  />
+                ) : null}
+                <div className={`thread-items ${finding ? "is-finding" : ""}`} ref={timeline}>
+                  <ThreadEntries
+                    entries={shown}
+                    startedAt={session && whole ? session.first_at : null}
+                    named={namedRef}
+                    agent={agent}
+                    active={active}
+                    footer={footer}
+                    openReview={openReview}
+                    panelMode={panelMode}
+                    reviewTo={reviewTo}
+                    from={from}
+                    load={load}
+                    onPick={setPicked}
+                    showReview={showReview}
+                    openFromLink={openFromLink}
+                  />
+                </div>
+                {/* keeps the timeline in place as older entries are drawn above */}
+                <KeepInPlace timelineRef={timeline} drawn={shown.length} pinned={pinned} jumping={jumping} />
+                <div className={`thread-footer ${split ? "is-bare" : ""}`} ref={setFooter}>
+                  {/* what the agent is doing now, on a line of its own whose
+                  height is kept, so that nothing moves as it changes; in the
+                  split, with no chat box under it, only while there is one */}
+                  {split && !stateLine ? null : <div className="thread-state">{stateLine}</div>}
+                  {atEnd ? null : (
+                    <button
+                      type="button"
+                      className="thread-to-end"
+                      aria-label="Scroll to the newest message"
+                      onClick={() => {
+                        const el = timeline.current;
+                        el?.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+                      }}
+                    >
+                      <ArrowDown size={15} />
+                    </button>
+                  )}
+                  {/* in the split, the terminal is where the person types */}
+                  {active || split ? null : composeTo ? (
+                    <MessageComposer
+                      session={composeTo}
+                      repo={session?.repo ?? null}
+                      typed={!!live && !!session?.types}
+                      waiting={waitingMessages}
+                      sent={sent}
+                      onSent={load}
+                    />
+                  ) : (
+                    <IdleComposer />
+                  )}
+                </div>
+              </div>
+              {split ? (
+                <div className="thread-split-divider" {...splitRows.divider}>
+                  <span aria-hidden="true" />
+                </div>
+              ) : null}
+            </div>
+            {openReview && reviewPanel ? (
+              <SidePanel split={body}>
+                {reviewPanel({
+                  id: openReview,
+                  linkTo: reviewTo,
+                  onEnded: () => showReview(null, { replace: true }),
+                  onClose: () => showReview(null),
+                })}
+              </SidePanel>
+            ) : null}
+            {openItem && !openReview ? (
+              <SidePanel split={body} label="Work item">
+                <SessionItemPanel
+                  key={openItem}
+                  itemKey={openItem}
+                  onOpen={showItem}
+                  onClose={() => showItem(null)}
+                  // the review shows in the item's place, which closing it shows again
+                  onOpenReview={(id) => updateParams((next) => next.set("review", id))}
+                />
+              </SidePanel>
+            ) : null}
+            {!hasDetails || !detailsShown || narrow || openReview || openItem ? null : (
+              <div
+                className="panel-resizer thread-aside-resizer"
+                {...detailsEdge}
+                aria-label="Resize the session's details"
+                onKeyDown={(event) => resizeDetailsBy(event)}
+              />
+            )}
+            {!hasDetails || !detailsShown || openReview || openItem ? null : (
+              <ThreadDetails
+                over={narrow}
+                session={session}
+                waiting={waiting}
+                newest={newest}
+                messages={messages}
+                sessionItems={sessionItems}
+                started={started}
+                stage={stage}
+                entries={entries}
+                onWaiting={(r) => {
+                  if (r.kind !== "question" && panelMode) showReview(r.id);
+                  else if (r.kind !== "question") navigate(`/reviews/${r.id}`, { state: from });
+                  else jumpInSummary(`set-${r.id}`, "start");
+                }}
+                onJump={(id) => jumpInSummary(id, "center")}
+                reviewLink={(r) => ({
+                  to: reviewTo(r.id),
+                  state: panelMode ? undefined : from,
+                  onClick: (e) => openFromLink(e, r.id),
+                })}
+                onItemLink={onItemLink}
+              />
+            )}
+          </div>
         </div>
-      </div>
+      </ReviewOpener.Provider>
     </ItemOpener.Provider>
   );
 }

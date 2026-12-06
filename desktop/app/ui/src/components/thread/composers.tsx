@@ -8,6 +8,8 @@ import { useConnected } from "../../state/live";
 import { useToast } from "../../state/toasts";
 import { ComposeField } from "../ComposeField";
 import { useItemPicker } from "../ItemPicker";
+import { useReviewPicker } from "../ReviewPicker";
+import { withReviewHint } from "../../lib/reviewPicker";
 import type { SessionMessage } from "../../api/types";
 import { MessageQueue } from "./messages";
 import { AttachButton } from "../AttachButton";
@@ -21,7 +23,7 @@ const draftKey = (session: { agent: string; id: string }) => `pinrail:draft:mess
 /** The box under the thread while no question waits: a message to the
  *  agent, typed into its terminal as a prompt when Pinrail runs it
  *  (`typed`), and otherwise received with its next status. `#` lists the
- *  work items, those of `repo` first. The messages that still wait on the
+ *  work items, those of `repo` first, and `@` the reviews. The messages that still wait on the
  *  agent show at the top of the box, and Up and Down recall the messages
  *  sent before. */
 export function MessageComposer({
@@ -55,6 +57,7 @@ export function MessageComposer({
   };
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useItemPicker({ box, value: text, onChange: setText, repo });
+  const reviewPicker = useReviewPicker({ box, value: text, onChange: setText, repo });
   const history = useMessageHistory({ key, sent, text, setText });
   const [busy, setBusy] = useState(false);
   const attached = useMessageFiles(session, (message) => toast(message));
@@ -63,7 +66,12 @@ export function MessageComposer({
     if (empty || busy || attached.saving) return;
     setBusy(true);
     try {
-      await api.sendMessage(session.agent, session.id, withPaths(text, attached.files), crypto.randomUUID());
+      await api.sendMessage(
+        session.agent,
+        session.id,
+        withPaths(withReviewHint(text), attached.files),
+        crypto.randomUUID(),
+      );
       // the box may show another session by now: only the sent one is cleared
       writeStored(key, null, { session: true });
       setDraft((d) => (d.key === key ? { key, text: "" } : d));
@@ -107,6 +115,7 @@ export function MessageComposer({
         }}
       />
       {picker}
+      {reviewPicker}
       <p className="thread-composer-hint faint">
         {typed
           ? "Sends to the agent's terminal as your prompt. Paste or drop files to attach them."

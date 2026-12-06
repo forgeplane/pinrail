@@ -13,7 +13,7 @@ Click **New session** in the sidebar, or press <kbd>⌘N</kbd>.
 
 - **Agent:** the agents on your computer that Pinrail can start. The page opens with the one you used most in the last 30 days. [Supported agents](/docs/agents/supported/) lists them.
 - **Folder:** where the agent works. Choose one of the folders your agents worked in, filter the list, or type a path.
-- **First message:** the task, which becomes the agent's first prompt. Type `#` to name a work item. Leave it empty to start the agent without a task.
+- **First message:** the task, which becomes the agent's first prompt. Type `#` to name a work item, or `@` to name a review. Leave it empty to start the agent without a task.
 - **Arguments:** extra arguments for the agent, such as `--model opus`.
 
 Press the arrow to start. The agent's session opens at once, in its terminal unless you changed **Open an agent you start in** in [Settings › Terminal](/docs/using/settings/#terminal).
@@ -54,6 +54,7 @@ Write to the agent in the message box under the session's thread, and send with 
 
 - **Attach files** by pasting them, dropping them on the box, or with the paperclip. The agent receives each file's path after your text.
 - **Link a work item** by typing `#` and part of its key or title.
+- **Name a review** by typing `@` and part of its title, its plugin or its agent. The list shows Markdown reviews, such as plans and specs, first, then the reviews of the session's project, and the newest first. Each row shows the agent that sent the review. Pinrail puts the review's ID in the message and adds a line that tells the agent to read it with `pinrail show <id>`.
 - **Waiting messages** show at the top of the box, a line each, with a few words that say when each one goes to the agent. Click the × on a line to delete the message before the agent receives it.
 - **Type now** shows on a message that has waited a minute for the agent to start. It types the message at once.
 - **Retry** and **Copy** show on a message that Pinrail typed but the agent did not confirm. Retry types it again, or sends it to the agent's next status if Pinrail no longer runs the session. You can also delete such a message with its ×.

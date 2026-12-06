@@ -1,5 +1,6 @@
 // The work items a person can name while writing a comment or a
 // description: typed `#` opens them, and the text after it narrows them.
+// The query and the insertion also serve the review picker, which `@` opens.
 
 import type { WorkItem } from "../api/types";
 import { fuzzyMatch } from "./fuzzy";
@@ -10,11 +11,13 @@ export type Offer = { item: WorkItem; keyHits: number[]; titleHits: number[] };
 /** The most items the picker lists. */
 export const OFFERED = 50;
 
-/** The query being typed after a `#` that starts a word, before the
- *  cursor, with where its `#` is; null when the cursor is not in one. */
-export function pickerQuery(text: string, cursor: number): { at: number; query: string } | null {
+/** The query being typed after a `trigger`, such as `#`, that starts a
+ *  word, before the cursor, with where its trigger is; null when the cursor
+ *  is not in one. */
+export function pickerQuery(text: string, cursor: number, trigger = "#"): { at: number; query: string } | null {
   const before = text.slice(0, cursor);
-  const match = before.match(/(?:^|\s)#([^\s#]*)$/);
+  const t = trigger.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = before.match(new RegExp(`(?:^|\\s)${t}([^\\s${t}]*)$`));
   if (!match) return null;
   return { at: cursor - match[1].length - 1, query: match[1] };
 }
@@ -42,7 +45,7 @@ export function offers(items: WorkItem[], query: string, repo: string | null): O
   return found.slice(0, OFFERED).map(({ item, keyHits, titleHits }) => ({ item, keyHits, titleHits }));
 }
 
-/** The text with the `#query` at `at` replaced by `key`, and where the
+/** The text with the trigger and query at `at` replaced by `key`, and where the
  *  cursor goes after it. */
 export function insertKey(text: string, at: number, cursor: number, key: string): { text: string; cursor: number } {
   const after = text.slice(cursor);

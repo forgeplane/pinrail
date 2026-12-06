@@ -13,6 +13,7 @@ const ALL: (Tip & { macOnly?: boolean })[] = [
     text: "Leave the message empty to start the agent with nothing to do, then talk to it in its terminal.",
   },
   { category: "Starting a session", text: "Type # in the message to point the agent at a work item." },
+  { category: "Starting a session", text: "Type @ in the message to point the agent at an earlier review." },
   { category: "Starting a session", text: "{MOD+N} opens this page from anywhere in Pinrail." },
   { category: "Starting a session", text: "Arguments passes flags to the agent, such as --model." },
   {

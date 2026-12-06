@@ -167,3 +167,52 @@ test("a sent message ends the recall", async () => {
   await userEvent.keyboard("{ArrowDown}");
   await expect.element(box()).toHaveValue("");
 });
+
+test("@ lists the reviews, and a chosen one goes in the message with how to read it", async () => {
+  core.answer("listReviews", {
+    reviews: [
+      {
+        id: "r_01M95JC1DSDFWZSDR00000004T",
+        kind: "review",
+        plugin: "markdown",
+        title: "Session export spec",
+        origin: { repo: null },
+        requested_by: "codex",
+        created_at: "2026-11-01T00:00:00Z",
+      },
+      {
+        id: "r_01M95CRT8XDFWZSDR00000004H",
+        kind: "review",
+        plugin: "code-review",
+        title: "Login change",
+        origin: { repo: null },
+        requested_by: "claude-code",
+        created_at: "2026-11-05T00:00:00Z",
+      },
+    ],
+    total: 2,
+    has_more: false,
+    next_cursor: null,
+  });
+  await open();
+  await box().click();
+  await userEvent.keyboard("Follow @exp");
+  const list = page.getByRole("listbox", { name: "Reviews" });
+  await expect
+    .poll(() =>
+      list
+        .getByRole("option")
+        .elements()
+        .map((o) => o.textContent),
+    )
+    .toEqual([expect.stringContaining("Session export spec")]);
+  expect(list.getByRole("img", { name: "Codex" }).element()).toBeTruthy();
+
+  await userEvent.keyboard("{Enter}");
+  await expect.element(box()).toHaveValue("Follow r_01M95JC1DSDFWZSDR00000004T ");
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => core.calls("sendMessage").length).toBe(1);
+  expect(core.calls("sendMessage")[0][2]).toBe(
+    "Follow r_01M95JC1DSDFWZSDR00000004T\n\nTo read a review named here, run `pinrail show <id>`.",
+  );
+});

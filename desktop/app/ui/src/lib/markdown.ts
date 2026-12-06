@@ -14,12 +14,13 @@ const LINK = /^(https?:|mailto:)/i;
 md.validateLink = (url) => LINK.test(url.trim());
 
 // A work item's key, such as PIN-42, in plain text becomes a link to the
-// item when its prefix is a repository's; in code and in links it stays
-// as written.
+// item when its prefix is a repository's, and a review's id, such as
+// r_01M95JC1DSDFWZSDR00000004T, a link to the review; in code and in links
+// they stay as written.
 let prefixes = new Set<string>();
 let prefixVersion = 0;
 const prefixListeners = new Set<() => void>();
-const KEY = /\b([A-Z]{2,5})-([1-9][0-9]{0,8})\b/g;
+const KEY = /\b([A-Z]{2,5})-([1-9][0-9]{0,8})\b|\br_[0-9A-Z]{26}\b/g;
 
 /** The repositories' key prefixes the app knows, for the links to items. */
 export function setItemPrefixes(next: string[]) {
@@ -52,7 +53,6 @@ diffFences(md);
 type Rules = (typeof md)["core"]["ruler"];
 function linkKeys(rules: Rules) {
   rules.push("item_keys", (state) => {
-    if (!prefixes.size) return;
     for (const block of state.tokens) {
       if (block.type !== "inline" || !block.children) continue;
       const out: typeof block.children = [];
@@ -66,7 +66,8 @@ function linkKeys(rules: Rules) {
         }
         let at = 0;
         for (const match of token.content.matchAll(KEY)) {
-          if (!prefixes.has(match[1])) continue;
+          const review = !match[1];
+          if (!review && !prefixes.has(match[1])) continue;
           const start = match.index ?? 0;
           if (start > at) {
             const before = new state.Token("text", "", 0);
@@ -74,9 +75,15 @@ function linkKeys(rules: Rules) {
             out.push(before);
           }
           const open = new state.Token("link_open", "a", 1);
-          open.attrSet("href", `#/items?open=${match[0]}`);
-          open.attrSet("class", "item-ref");
-          open.attrSet("data-item", match[0]);
+          if (review) {
+            open.attrSet("href", `#/reviews/${match[0]}`);
+            open.attrSet("class", "review-ref");
+            open.attrSet("data-review", match[0]);
+          } else {
+            open.attrSet("href", `#/items?open=${match[0]}`);
+            open.attrSet("class", "item-ref");
+            open.attrSet("data-item", match[0]);
+          }
           const text = new state.Token("text", "", 0);
           text.content = match[0];
           out.push(open, text, new state.Token("link_close", "a", -1));

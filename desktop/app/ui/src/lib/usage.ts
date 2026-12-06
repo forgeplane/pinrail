@@ -10,6 +10,7 @@ export type Feature =
   | "find_in_thread"
   | "list_filter"
   | "item_picker"
+  | "review_picker"
   | "quick_add"
   | "page_inbox"
   | "page_sessions"

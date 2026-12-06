@@ -17,6 +17,8 @@ import { useWindowKey } from "../lib/useWindowKey";
 import { AgentIcon } from "./AgentIcon";
 import { Tooltip } from "./Tooltip";
 import { useItemPicker } from "./ItemPicker";
+import { useReviewPicker } from "./ReviewPicker";
+import { withReviewHint } from "../lib/reviewPicker";
 import { PopoverMenu, type MenuEntry } from "./PopoverMenu";
 import { startRun } from "./session/startRun";
 import { sessionPath } from "./Thread";
@@ -156,6 +158,8 @@ export function NewSession() {
   const folderGone = !!known && !known.exists;
   // # lists the work items, the folder's repository's first
   const picker = useItemPicker({ box: message, value: task, onChange: setTask, repo: known?.repo ?? null });
+  // @ lists the reviews
+  const reviewPicker = useReviewPicker({ box: message, value: task, onChange: setTask, repo: known?.repo ?? null });
   // an agent that chooses its own session's id tells Pinrail only through
   // its hooks: without them, its session would never show
   const needsReports = !!chosen?.installed && chosen.names_session === false && chosen.reports === false;
@@ -191,7 +195,7 @@ export function NewSession() {
       const session = await startRun({
         agent: chosen.id,
         folder: folder.trim(),
-        task: task.trim() || undefined,
+        task: task.trim() ? withReviewHint(task.trim()) : undefined,
         local_id: localId.current,
       });
       // the next press of Start is a new start
@@ -296,6 +300,7 @@ export function NewSession() {
             }}
           />
           {picker}
+          {reviewPicker}
           <div className="new-session-box-foot">
             <button
               type="button"
