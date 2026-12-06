@@ -302,6 +302,39 @@ pinrail items cancel PIN-43 --comment "A duplicate of PIN-42."
   you were not asked to. When one item must wait for another, add the
   dependency with `--depends-on`.
 
+## Starting other agents
+
+When the person asks you to hand work to other agents, start them through
+Pinrail, wait for them, and read what they did. These commands act as the
+person, so they need the setting `/runtime/cli_control` on. If it is off,
+the error says so: ask the person to turn it on, and do not work around it.
+
+```sh
+pinrail agents                                   # the agents you can start
+pinrail start codex --folder ~/code/app --name "Login fix" --wait \
+  --task "Fix the login redirect. End with pinrail status --done and a note on what you changed."
+pinrail session outline run_01J…                 # its stages, a line each
+pinrail session show run_01J… --stage last --only replies,notes
+pinrail send run_01J… "Now add a test for it." --wait
+pinrail stop run_01J…
+```
+
+- **Say how to finish.** End each task you give with the request above, so
+  that the agent's last status and its note carry the result.
+- **Wait instead of polling.** `start --wait`, `send --wait` and
+  `pinrail session wait <run>` return once the agent has finished, gone
+  idle, needs the person or has stopped. Do not read its terminal with
+  `pinrail output` in a loop. If your shell can run a command in the
+  background and tell you when it ends, run a long wait there.
+- **Read the outline first.** `pinrail session show <run>` prints where the
+  agent stands and the notes of its latest stage. `pinrail session outline`
+  lists its stages; read only the ones you need with `--stage` and `--only`.
+- **Leave the person's part to them.** When a wait prints `needs you`, the
+  agent asked the person something or waits for a permission. Tell the
+  person, then wait again. Do not answer for them.
+- **Stop the agents you started** once their work is done, unless the person
+  wants to keep them.
+
 ## Choosing a plugin
 
 ```sh
