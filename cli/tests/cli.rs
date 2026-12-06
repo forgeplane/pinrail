@@ -721,6 +721,93 @@ fn agents_lists_the_connected_agents_pinrail_can_start() {
     );
 }
 
+/// A session's thread as the app answers for `session show`: two stages,
+/// the second done, with notes in each, and one question still waiting.
+const THREAD: &str = r#"{
+    "session": {"id": "ses_1", "agent": "codex", "name": null, "generated_name": "Amber Iron",
+                "title": "Fix the session cache", "attention": "finished",
+                "repo": "forgeplane/pinrail", "folder": "/code/pinrail"},
+    "statuses": [
+        {"id": 1, "kind": "start", "text": "Find the cause", "at": "2026-12-06T18:03:00Z"},
+        {"id": 2, "kind": "note", "text": "An old note.", "at": "2026-12-06T18:10:00Z"},
+        {"id": 3, "kind": "start", "text": "Fix the session cache", "at": "2026-12-06T18:15:00Z"},
+        {"id": 4, "kind": "note", "text": "Changed `cache.rs`.\n\nTests pass.", "at": "2026-12-06T18:39:00Z"},
+        {"id": 5, "kind": "done", "text": "Committed 3f2a1c", "at": "2026-12-06T18:40:00Z"}
+    ],
+    "items": [
+        {"id": "r_1", "kind": "review", "plugin": "code-review", "status": "approved",
+         "title": "Fix the cache", "created_at": "2026-12-06T18:30:00Z"},
+        {"id": "r_2", "kind": "question", "status": "pending",
+         "title": "Keep the old cache?", "created_at": "2026-12-06T18:35:00Z"}
+    ]
+}"#;
+
+#[test]
+fn session_show_prints_the_state_the_stage_what_waits_and_the_stage_s_notes() {
+    let server = MockServer::start(Box::new(|method, path, _| match (method, path) {
+        ("GET", "/api/v1/runs/run_1") => (
+            200,
+            r#"{"id": "run_1", "session": {"agent": "codex", "id": "ses_1"}}"#.into(),
+        ),
+        ("GET", "/api/v1/sessions/codex/ses_1?parts=statuses%2Citems") => (200, THREAD.into()),
+        other => panic!("unexpected {other:?}"),
+    }));
+    let out = pinrail()
+        .args(["session", "show", "run_1"])
+        .env("PINRAIL_JSON", "0")
+        .env("PINRAIL_URL", &server.url)
+        .env("TZ", "UTC")
+        .output()
+        .unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "Amber Iron (ses_1)\n\
+         codex · finished · forgeplane/pinrail\n\
+         Stage: Fix the session cache, done\n\
+         Last status: Committed 3f2a1c (2026-12-06 18:40)\n\
+         \n\
+         Waiting on the person:\n\
+         - r_2 · pending · questions · Keep the old cache? · 2026-12-06 18:35\n\
+         \n\
+         Notes in this stage:\n\
+         \n\
+         2026-12-06 18:39\n\
+         Changed `cache.rs`.\n\
+         \n\
+         Tests pass.\n"
+    );
+}
+
+#[test]
+fn session_show_finds_a_session_by_its_id_or_its_agent_and_id() {
+    let server = MockServer::start(Box::new(|method, path, _| match (method, path) {
+        ("GET", "/api/v1/sessions?q=ses_1&limit=5") => (
+            200,
+            r#"{"total": 2, "sessions": [{"agent": "codex", "id": "ses_10"},
+                                         {"agent": "codex", "id": "ses_1"}]}"#
+                .into(),
+        ),
+        ("GET", "/api/v1/sessions?q=ses_9&limit=5") => {
+            (200, r#"{"total": 0, "sessions": []}"#.into())
+        }
+        ("GET", "/api/v1/sessions/codex/ses_1?parts=statuses%2Citems") => (200, THREAD.into()),
+        other => panic!("unexpected {other:?}"),
+    }));
+    for target in ["ses_1", "codex/ses_1"] {
+        let (code, _, stderr) = run(&server, &["session", "show", target, "--markdown"]);
+        assert_eq!(code, 0, "{stderr}");
+    }
+    let (code, _, stderr) = run(&server, &["session", "show", "ses_9", "--markdown"]);
+    assert_eq!(code, 1);
+    assert!(stderr.contains("no session ses_9"), "{stderr}");
+}
+
 #[test]
 fn a_refused_payload_reads_as_markdown_and_points_at_the_plugins_shape() {
     let server = MockServer::start(Box::new(|_, _, _| {

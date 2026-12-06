@@ -301,6 +301,7 @@ The `pinrail` command also starts and follows agents in Pinrail's [terminal host
 pinrail agents
 pinrail start claude-code --task "Fix the login redirect"
 pinrail runs --live
+pinrail session show run_01J…
 pinrail output run_01J… --wait-for "test result" --timeout 300
 pinrail attach run_01J…
 pinrail stop run_01J…
@@ -312,13 +313,14 @@ pinrail stop run_01J…
 | `pinrail start <agent>` | Starts an agent in a folder, the current one unless `--folder` names another, and prints its run and its session. `--task` gives its first prompt, `--attach` attaches this terminal once it has started, and arguments after `--` go to the agent. The agent keeps running when the command ends, and when the app quits. |
 | `pinrail runs` | Lists the agents Pinrail started, latest first. `--live` keeps those that still run. |
 | `pinrail sessions` | Lists the agents' sessions that Pinrail knows about, latest first, with their state and what each last reported. `--agent`, `--repo`, `--search` and `--state` narrow the list. |
+| `pinrail session show <target>` | Prints a session: its agent, state and place, its current stage and last status, the questions and reviews waiting on you, and the notes of its latest stage. The target is a run, such as `run_01J…`, a session, such as `ses_01J…`, or an agent and its session, such as `codex/ses_01J…`. |
 | `pinrail output <run>` | Prints the last lines the agent's terminal showed: 20, or as many as `--lines` says, up to 500. With `--wait-for <text>`, it waits until the output contains the text. It exits with `4` when `--timeout` runs out, 60 seconds unless you set it, and with `1` when the agent has exited without showing the text. |
 | `pinrail attach <run or session>` | Draws the agent's screen in this terminal. You watch until you press a key, which takes control: your keys then go to the agent, and its terminal takes this one's size. <kbd>Ctrl+&#92;</kbd> and then <kbd>d</kbd> detaches, and the agent keeps running. |
 | `pinrail stop <run>` | Stops the agent, after giving it 2 seconds to exit. `--force` stops it at once. |
 | `pinrail host status` | Prints the terminal host's state and its terminals as JSON, for diagnosis. |
 
 :::caution[These commands act as you]
-Starting, stopping and reading an agent are things only you do in the app, so every command here except `agents` and `sessions` needs the app's token. They work only while the setting [`runtime.cli_control`](/docs/reference/settings/) is on, and their error says so when it is off. With the setting on, any program that you run, including an agent, can act as you. See [Who can act as you](/docs/concepts/trust/#who-can-act-as-you).
+Starting, stopping and reading an agent are things only you do in the app, so every command here except `agents`, `sessions` and `session show` needs the app's token. They work only while the setting [`runtime.cli_control`](/docs/reference/settings/) is on, and their error says so when it is off. With the setting on, any program that you run, including an agent, can act as you. See [Who can act as you](/docs/concepts/trust/#who-can-act-as-you).
 :::
 
 ## Exit codes

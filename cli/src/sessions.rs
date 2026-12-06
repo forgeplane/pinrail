@@ -1,12 +1,13 @@
 //! `pinrail sessions`: the agents' sessions that Pinrail knows about,
-//! whether Pinrail started them or not, latest first.
+//! whether Pinrail started them or not, latest first; and `pinrail session`,
+//! one of them.
 
-use anyhow::Result;
-use clap::Args;
+use anyhow::{Result, bail};
+use clap::{Args, Subcommand};
 use serde_json::Value;
 
 use crate::Output;
-use crate::api::Client;
+use crate::api::{Client, segment};
 
 #[derive(Args, Debug)]
 pub struct SessionsArgs {
@@ -65,24 +66,12 @@ fn sessions_md(listed: &Value) -> String {
 /// A session: its name, agent, state, where it works, what it said last,
 /// and what waits on the person.
 fn session_line(session: &Value) -> String {
-    let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
-    let name = session["name"]
-        .as_str()
-        .or(session["generated_name"].as_str())
-        .unwrap_or("Unnamed");
-    let mut parts = vec![
-        format!("{name} ({})", text(&session["id"])),
-        text(&session["agent"]),
-        text(&session["attention"]).replace('_', " "),
-    ];
-    let place = match (session["repo"].as_str(), session["folder"].as_str()) {
-        (Some(repo), _) => repo.to_string(),
-        (None, Some(folder)) => folder.to_string(),
-        (None, None) => String::new(),
-    };
-    if !place.is_empty() {
-        parts.push(place);
-    }
+    let mut parts = vec![format!(
+        "{} ({})",
+        name(session),
+        session["id"].as_str().unwrap_or_default()
+    )];
+    parts.extend(standing(session));
     let waiting = session["waiting"]["questions"].as_u64().unwrap_or(0)
         + session["waiting"]["reviews"].as_u64().unwrap_or(0);
     if waiting > 0 {
@@ -93,4 +82,159 @@ fn session_line(session: &Value) -> String {
         line.push_str(&format!("  {status}\n"));
     }
     line
+}
+
+/// The name the person gave the session, else the one Pinrail made up.
+fn name(session: &Value) -> &str {
+    session["name"]
+        .as_str()
+        .or(session["generated_name"].as_str())
+        .unwrap_or("Unnamed")
+}
+
+/// The session's agent, its state, and its repository or else its folder.
+fn standing(session: &Value) -> Vec<String> {
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
+    let mut parts = vec![
+        text(&session["agent"]),
+        text(&session["attention"]).replace('_', " "),
+    ];
+    if let Some(place) = session["repo"].as_str().or(session["folder"].as_str()) {
+        parts.push(place.to_string());
+    }
+    parts
+}
+
+#[derive(Args, Debug)]
+pub struct SessionArgs {
+    #[command(subcommand)]
+    command: SessionCommand,
+}
+
+#[derive(Subcommand, Debug)]
+enum SessionCommand {
+    /// Print a session: its state, its current stage and last status, the
+    /// questions and reviews waiting on the person, and the notes of its
+    /// latest stage
+    Show(ShowArgs),
+}
+
+#[derive(Args, Debug)]
+pub struct ShowArgs {
+    /// The session: a run, such as run_01J…, a session, such as ses_01J…,
+    /// or an agent and its session, such as codex/ses_01J…
+    target: String,
+}
+
+pub fn session(client: &Client, args: SessionArgs, output: Output) -> Result<u8> {
+    match args.command {
+        SessionCommand::Show(args) => {
+            let (agent, id) = resolve(client, &args.target)?;
+            let thread = client.get(
+                &format!("/api/v1/sessions/{}/{}", segment(&agent), segment(&id)),
+                &[("parts", "statuses,items".to_string())],
+            )?;
+            output.data(&thread, show_md);
+            Ok(0)
+        }
+    }
+}
+
+/// The agent and Pinrail's id of the session that `target` names: a run's
+/// current session, a session by its id, or `agent/id`.
+pub fn resolve(client: &Client, target: &str) -> Result<(String, String)> {
+    if let Some((agent, id)) = target.split_once('/') {
+        return Ok((agent.to_string(), id.to_string()));
+    }
+    let pair = |session: &Value| {
+        Some((
+            session["agent"].as_str()?.to_string(),
+            session["id"].as_str()?.to_string(),
+        ))
+    };
+    if target.starts_with("run_") {
+        let run = client.get(&format!("/api/v1/runs/{}", segment(target)), &[])?;
+        return match pair(&run["session"]) {
+            Some(found) => Ok(found),
+            None => bail!("run {target} has no session yet"),
+        };
+    }
+    if target.starts_with("ses_") {
+        // the search matches parts of ids too, so keep the exact one
+        let found = client.get(
+            "/api/v1/sessions",
+            &[("q", target.to_string()), ("limit", "5".to_string())],
+        )?;
+        let exact = found["sessions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|s| s["id"] == target)
+            .and_then(pair);
+        return match exact {
+            Some(found) => Ok(found),
+            None => bail!("no session {target}"),
+        };
+    }
+    bail!("name a run, such as run_01J…, a session, such as ses_01J…, or agent/id")
+}
+
+/// A session: its name, agent, state and place; its stage and last status;
+/// what waits on the person; and the notes of its latest stage in full.
+fn show_md(thread: &Value) -> String {
+    let session = &thread["session"];
+    let mut md = format!(
+        "{} ({})\n{}\n",
+        name(session),
+        session["id"].as_str().unwrap_or_default(),
+        standing(session).join(" · ")
+    );
+    let statuses = thread["statuses"].as_array().cloned().unwrap_or_default();
+    let started = statuses.iter().rposition(|s| s["kind"] == "start");
+    let last = statuses.iter().rev().find(|s| s["kind"] != "note");
+    match started {
+        Some(at) => {
+            let done = last.is_some_and(|s| s["kind"] == "done");
+            md.push_str(&format!(
+                "Stage: {}, {}\n",
+                statuses[at]["text"].as_str().unwrap_or_default(),
+                if done { "done" } else { "open" }
+            ));
+        }
+        None => md.push_str("No stage started.\n"),
+    }
+    // a stage just started says no more than its name
+    if let Some(last) = last.filter(|s| s["kind"] != "start") {
+        md.push_str(&format!(
+            "Last status: {} ({})\n",
+            last["text"].as_str().unwrap_or_default(),
+            crate::md::when(&last["at"])
+        ));
+    }
+    let waiting: Vec<Value> = thread["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|item| item["status"] == "pending")
+        .cloned()
+        .collect();
+    if !waiting.is_empty() {
+        md.push_str("\nWaiting on the person:\n");
+        md.push_str(&crate::md::reviews(&Value::Array(waiting)));
+    }
+    let notes: Vec<&Value> = statuses[started.unwrap_or(0)..]
+        .iter()
+        .filter(|s| s["kind"] == "note")
+        .collect();
+    if !notes.is_empty() {
+        md.push_str("\nNotes in this stage:\n");
+        for note in notes {
+            md.push_str(&format!(
+                "\n{}\n{}\n",
+                crate::md::when(&note["at"]),
+                note["text"].as_str().unwrap_or_default().trim_end()
+            ));
+        }
+    }
+    md
 }

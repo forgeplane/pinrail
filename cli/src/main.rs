@@ -355,6 +355,12 @@ enum Command {
     /// List the agents' sessions that Pinrail knows about, latest first,
     /// with their state and what each last reported
     Sessions(sessions::SessionsArgs),
+    /// Read one session, by a run it is in, its id, or its agent and id
+    ///
+    ///     pinrail session show run_01J…
+    ///     pinrail session show ses_01J…
+    #[command(verbatim_doc_comment)]
+    Session(sessions::SessionArgs),
     /// Print the last lines an agent's terminal showed
     ///
     ///     pinrail output run_01J…
@@ -1210,6 +1216,7 @@ fn run(cli: Cli) -> Result<u8> {
         Command::Agents(args) => runs::agents(&client, args, output),
         Command::Runs(args) => runs::runs(&runs::as_person(client)?, args, output),
         Command::Sessions(args) => sessions::sessions(&client, args, output),
+        Command::Session(args) => sessions::session(&client, args, output),
         Command::Output(args) => runs::output(&runs::as_person(client)?, args, output),
         Command::Stop(args) => runs::stop(&runs::as_person(client)?, args, output),
         Command::Host(args) => runs::host(&runs::as_person(client)?, args, pretty),

@@ -11,7 +11,7 @@ fn text(v: &Value) -> &str {
 
 /// An ISO time as a clock on this machine reads it, `2026-09-16 09:14`, as
 /// a review's own markdown prints it; as it came when it does not parse.
-fn when(v: &Value) -> String {
+pub(crate) fn when(v: &Value) -> String {
     let iso = text(v);
     chrono::DateTime::parse_from_rfc3339(iso)
         .map(|t| {
