@@ -2171,6 +2171,39 @@ async fn a_run_started_from_a_session_records_it_as_its_parent() {
         // listed with the name the parent is shown by
         assert_eq!(runs["runs"][0]["parent"]["name"], "Delegate the fix");
     }
+    // the child session names its parent, in the list and on its own
+    let child_session = started["session"]["id"].as_str().unwrap();
+    let (_, sessions) = call(&app, "GET", "/api/v1/sessions?limit=50", None).await;
+    let listed = sessions["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == child_session)
+        .unwrap();
+    assert_eq!(
+        listed["parent"],
+        json!({"agent": "claude-code", "id": parent})
+    );
+    let (_, thread) = call(
+        &app,
+        "GET",
+        &format!("/api/v1/sessions/claude-code/{child_session}"),
+        None,
+    )
+    .await;
+    assert_eq!(
+        thread["session"]["parent"],
+        json!({"agent": "claude-code", "id": parent})
+    );
+    let (_, own) = call(
+        &app,
+        "GET",
+        &format!("/api/v1/sessions/claude-code/{parent}"),
+        None,
+    )
+    .await;
+    assert_eq!(own["session"]["parent"], Value::Null);
+
     let (_, none) = call(&app, "GET", "/api/v1/runs?parent=claude-code/nobody", None).await;
     assert_eq!(none["runs"], json!([]));
 

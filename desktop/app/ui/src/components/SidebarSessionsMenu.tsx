@@ -136,6 +136,7 @@ export function SidebarSessionsMenu({
         ),
       )}
       {toggle("Show waiting reviews", choices.show_reviews, () => onChange({ show_reviews: !choices.show_reviews }))}
+      {toggle("Nest started sessions", choices.nest, () => onChange({ nest: !choices.nest }))}
       <hr className="menu-separator" />
       <div className="menu-heading" onMouseEnter={() => hover(null)}>
         Filters

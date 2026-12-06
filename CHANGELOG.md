@@ -31,6 +31,10 @@ The `pinrail` command ships inside the app and carries the app's version.
   and above the first task and each message the parent sends, with the
   parent agent's icon. `pinrail runs --mine` lists the runs your session
   started.
+- The sidebar lists the sessions an agent started under that agent's
+  session, and the parent's row can hide them. Turn off **Nest started
+  sessions** in the sessions menu to list them as rows of their own, with
+  a badge that names the session that started them.
 - The Pinrail skill tells agents how to start other agents, wait for
   them and read what they did. Update the skill in Settings › Agents.
 - Attach files to the first message on the New session page. Paste or

@@ -650,6 +650,73 @@ h1 {
 .sidebar-session.is-flat {
   padding-left: 10px;
 }
+/* a session an agent started, under that agent's session, with a guide
+   line below the icon of the row it is nested under */
+.sidebar-session-item.is-child > .sidebar-session {
+  padding-left: calc(28px + var(--depth) * 18px);
+}
+/* with no groups, rows make room on the left for the toggles of the
+   sessions that started others */
+.sidebar-group.has-tree .sidebar-session.is-flat {
+  padding-left: 28px;
+}
+.sidebar-session-item.is-child::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(35px + (var(--depth) - 1) * 18px);
+  width: 1px;
+  background: var(--border);
+  pointer-events: none;
+}
+/* the count of the sessions it started stays clear of the row's menu */
+.sidebar-session-item.has-children > .sidebar-session {
+  padding-right: 30px;
+}
+.sidebar-session-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.sidebar-session-started {
+  flex: none;
+  display: inline-flex;
+  color: var(--faint);
+}
+.sidebar-children-count {
+  margin-left: auto;
+  flex: none;
+  color: var(--faint);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.sidebar-children-count.is-needs_you {
+  color: var(--sev-major);
+}
+/* hides or shows the sessions it started, in the gutter before its icon,
+   where the groups have theirs */
+.sidebar-children-toggle {
+  position: absolute;
+  top: 6px;
+  left: calc(9px + var(--depth, 0) * 18px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--faint);
+  cursor: pointer;
+}
+.sidebar-children-toggle:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
 .sidebar-session:hover {
   background: var(--bg-hover);
   color: var(--text);

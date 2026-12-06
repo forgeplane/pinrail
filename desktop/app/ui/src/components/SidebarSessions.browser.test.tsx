@@ -54,3 +54,38 @@ test("a session's waiting count follows its reviews, and a review viewed does no
   core.notice(notice("decided", "decided"));
   await expect.element(page.getByTestId("sidebar-session-waiting")).not.toBeInTheDocument();
 });
+
+test("sessions an agent started sit under it, fold away, and carry a badge with nesting off", async () => {
+  const started = { parent: { agent: "claude-code", id: "p" } };
+  const sessions = [
+    session({ id: "p", title: "Delegate the fixes", last_at: "2026-11-19T09:05:00Z" }),
+    session({ id: "c1", title: "Fix the login", last_at: "2026-11-19T09:04:00Z", ...started }),
+    session({ id: "c2", title: "Fix the cache", last_at: "2026-11-19T09:03:00Z", ...started }),
+  ];
+  core.answer("sessions", { sessions, total: sessions.length });
+  core.answer("listReviews", { reviews: [], total: 0 });
+  await render(<SidebarSessions shown={null} />, { route: "/" });
+  const rows = page.getByTestId("sidebar-session");
+  await expect
+    .poll(() => rows.elements().map((e) => e.querySelector(".sidebar-review-title")?.textContent))
+    .toEqual(["Delegate the fixes", "Fix the login", "Fix the cache"]);
+  const items = () => [...document.querySelectorAll(".sidebar-session-item")];
+  expect(items().map((e) => e.classList.contains("is-child"))).toEqual([false, true, true]);
+  expect(page.getByTestId("sidebar-session-started").elements()).toHaveLength(0);
+
+  // the parent hides them, and shows them again
+  const toggle = page.getByRole("button", { name: "Hide the 2 sessions Delegate the fixes started" });
+  await expect.element(toggle).toBeVisible();
+  await expect.element(page.getByTestId("sidebar-children-count")).toHaveTextContent("2");
+  await toggle.click();
+  await expect.poll(() => rows.elements().length).toBe(1);
+  await page.getByRole("button", { name: "Show the 2 sessions Delegate the fixes started" }).click();
+  await expect.poll(() => rows.elements().length).toBe(3);
+
+  // with nesting off, each is a row of its own, with a badge naming its parent
+  await page.getByRole("button", { name: "Sessions options" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Nest started sessions" }).click();
+  await expect.poll(() => page.getByTestId("sidebar-session-started").elements().length).toBe(2);
+  expect(items().some((e) => e.classList.contains("is-child"))).toBe(false);
+  await expect.element(page.getByRole("img", { name: "Started from Delegate the fixes" }).first()).toBeInTheDocument();
+});

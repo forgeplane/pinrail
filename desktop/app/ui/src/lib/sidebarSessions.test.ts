@@ -242,6 +242,43 @@ describe("arrange", () => {
   });
 });
 
+describe("arrange with started sessions", () => {
+  const from = (id: string) => ({ parent: { agent: "claude-code", id } });
+  // p started c1 and c2; c2 started g; the parent works in acme/api, and
+  // c1 in another repository, which waits on the person
+  const sessions = [
+    session("p", { last: 10 }),
+    session("c1", { repo: "acme/web", last: 5, waiting: 1 }, from("p")),
+    session("c2", { last: 30 }, from("p")),
+    session("g", { last: 20 }, from("c2")),
+    session("o", { last: 1 }),
+    session("lost", { last: 40 }, from("gone")),
+  ];
+  const rows = (groups: ReturnType<typeof arrange>) =>
+    groups.map((g) => [g.label, g.rows.map((r) => `${"  ".repeat(r.depth)}${r.session.id}`)]);
+
+  test("puts each started session under the one that started it, in that one's group", () => {
+    const groups = arrange(sessions, [], choose({ grouping: "repository", ordering: "updated" }), NOW);
+    expect(rows(groups)).toEqual([["acme/api", ["o", "p", "  c1", "  c2", "    g", "lost"]]]);
+    const p = groups[0].rows[1];
+    expect(p.children).toBe(2);
+    expect(groups[0].rows[2].childOf).toBe("claude-code/p");
+    // what waits in a child counts in the parent's group
+    expect(groups[0].waiting).toBe(1);
+  });
+
+  test("keeps every session in its own place with nesting off", () => {
+    const groups = arrange(sessions, [], choose({ grouping: "none", ordering: "updated", nest: false }), NOW);
+    expect(rows(groups)).toEqual([["Sessions", ["o", "c1", "p", "g", "c2", "lost"]]]);
+    expect(groups[0].rows.every((r) => r.depth === 0 && r.childOf === null && r.children === 0)).toBe(true);
+  });
+
+  test("lists a child on its own when its parent is filtered out", () => {
+    const groups = arrange(sessions, [], choose({ grouping: "none", ordering: "updated", repos: ["acme/web"] }), NOW);
+    expect(rows(groups)).toEqual([["Sessions", ["c1"]]]);
+  });
+});
+
 test("filtersSet counts each filter once", () => {
   expect(filtersSet(DEFAULT_CHOICES)).toBe(0);
   expect(filtersSet(choose({ agents: ["a", "b"], archived: true }))).toBe(2);

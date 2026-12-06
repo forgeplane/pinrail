@@ -8,13 +8,14 @@ import { CountBadge } from "./CountBadge";
 import {
   ChevronDown,
   ChevronRight,
+  CornerDownRight,
   FilterX,
   FolderGit2,
   GitBranch,
   MoreHorizontal,
   SlidersHorizontal,
 } from "lucide-react";
-import { Fragment, memo, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, NavLink } from "react-router";
 import type { Review, Session } from "../api/types";
 import { age, stamp } from "../lib/format";
@@ -45,6 +46,7 @@ import { Tooltip } from "./Tooltip";
 import { useSessionList } from "../lib/useSessionList";
 import { sameItems } from "../lib/reuse";
 import { useSessionsSeen } from "../lib/useSessionsSeen";
+import { useLatest } from "../lib/useLatest";
 
 /** How often the working marks are checked against the time. */
 const TICK_MS = 30_000;
@@ -131,11 +133,30 @@ type RowProps = {
   now: number;
   shown: string | null;
   onMenu: (menu: { session: Session; anchor: HTMLElement }) => void;
+  /** whether the sessions it started are hidden, for a row that has some */
+  folded: boolean;
+  /** whether a session hidden under it needs the person */
+  hiddenNeedsYou: boolean;
+  onFold: (row: Row) => void;
+  /** the name of the session that started it, for a row not nested under it */
+  startedFrom: string | null;
 };
 
 /** A session's row, drawn again only when what it shows changes: its
  *  session, its state, what waits in it, or the age it shows. */
-const SessionRow = memo(function SessionRow({ row, mixed, grouped, choices, now, shown, onMenu }: RowProps) {
+const SessionRow = memo(function SessionRow({
+  row,
+  mixed,
+  grouped,
+  choices,
+  now,
+  shown,
+  onMenu,
+  folded,
+  hiddenNeedsYou,
+  onFold,
+  startedFrom,
+}: RowProps) {
   const s = row.session;
   // the chosen details, each a part of the line; the repository and the
   // branch with their icons, and the repository only when the groups do
@@ -200,7 +221,13 @@ const SessionRow = memo(function SessionRow({ row, mixed, grouped, choices, now,
     </span>
   );
   return (
-    <div key={`${s.agent}/${s.id}`} className={`sidebar-session-item ${grouped ? "" : "is-flat"}`}>
+    <div
+      key={`${s.agent}/${s.id}`}
+      className={`sidebar-session-item ${grouped ? "" : "is-flat"} ${row.depth ? "is-child" : ""} ${
+        row.children ? "has-children" : ""
+      }`}
+      style={row.depth ? ({ "--depth": row.depth } as React.CSSProperties) : undefined}
+    >
       <Tooltip label={tip} side="top">
         <NavLink
           to={sessionPath(s)}
@@ -219,7 +246,20 @@ const SessionRow = memo(function SessionRow({ row, mixed, grouped, choices, now,
             <AgentIcon requestedBy={s.agent} size={14} />
           </span>
           <span className="sidebar-session-text">
-            <span className="sidebar-review-title truncate">{sessionLabel(s)}</span>
+            <span className="sidebar-session-name">
+              <span className="sidebar-review-title truncate">{sessionLabel(s)}</span>
+              {startedFrom !== null ? (
+                <span
+                  className="sidebar-session-started"
+                  role="img"
+                  aria-label={`Started from ${startedFrom}`}
+                  title={`Started from ${startedFrom}`}
+                  data-testid="sidebar-session-started"
+                >
+                  <CornerDownRight size={12} aria-hidden />
+                </span>
+              ) : null}
+            </span>
             {details.length > 0 ? (
               <span className="sidebar-session-details" title={stamp(s.last_at)}>
                 {details.map(({ key, part }, i) => (
@@ -236,6 +276,15 @@ const SessionRow = memo(function SessionRow({ row, mixed, grouped, choices, now,
               {s.repo.split("/").pop()}
             </span>
           ) : null}
+          {row.children ? (
+            <span
+              className={`sidebar-children-count ${hiddenNeedsYou ? "is-needs_you" : ""}`}
+              title={`Started ${row.children === 1 ? "1 session" : `${row.children} sessions`}`}
+              data-testid="sidebar-children-count"
+            >
+              {row.children}
+            </span>
+          ) : null}
           {row.waiting > 0 ? (
             <span className="sidebar-badge" data-testid="sidebar-session-waiting">
               {row.waiting}
@@ -243,6 +292,18 @@ const SessionRow = memo(function SessionRow({ row, mixed, grouped, choices, now,
           ) : null}
         </NavLink>
       </Tooltip>
+      {row.children ? (
+        <button
+          type="button"
+          className="sidebar-children-toggle"
+          aria-expanded={!folded}
+          aria-label={`${folded ? "Show" : "Hide"} the ${row.children === 1 ? "session" : `${row.children} sessions`} ${sessionLabel(s)} started`}
+          data-testid="sidebar-children-toggle"
+          onClick={() => onFold(row)}
+        >
+          {folded ? <ChevronRight size={13} aria-hidden /> : <ChevronDown size={13} aria-hidden />}
+        </button>
+      ) : null}
       <button
         type="button"
         className="bar-button sidebar-session-menu"
@@ -272,6 +333,12 @@ function sameRow(a: RowProps, b: RowProps): boolean {
     a.choices === b.choices &&
     a.shown === b.shown &&
     a.onMenu === b.onMenu &&
+    a.row.depth === b.row.depth &&
+    a.row.children === b.row.children &&
+    a.folded === b.folded &&
+    a.hiddenNeedsYou === b.hiddenNeedsYou &&
+    a.onFold === b.onFold &&
+    a.startedFrom === b.startedFrom &&
     age(s.last_at, a.now) === age(s.last_at, b.now) &&
     age(s.status?.at ?? s.last_at, a.now) === age(s.status?.at ?? s.last_at, b.now)
   );
@@ -352,6 +419,50 @@ export const SidebarSessions = memo(function SidebarSessions({ shown }: { shown:
     });
   };
   const grouped = choices.grouping !== "none";
+  // the sessions an agent started, hidden under it
+  const foldKey = (row: Row) => `children:${row.session.agent}/${row.session.id}`;
+  const latestCollapsed = useLatest(choices.collapsed);
+  const onFold = useCallback(
+    (row: Row) => {
+      const key = foldKey(row);
+      const now = latestCollapsed.current;
+      update({
+        sidebar: { sessions: { collapsed: now.includes(key) ? now.filter((k) => k !== key) : [...now, key] } },
+      });
+    },
+    [update, latestCollapsed],
+  );
+  // the names of the sessions, for the badge of a session not nested under
+  // the one that started it
+  const labels = useMemo(() => new Map(sessions.map((s) => [`${s.agent}/${s.id}`, sessionLabel(s)])), [sessions]);
+  const startedFrom = (row: Row) => {
+    const parent = row.session.parent;
+    if (!parent || row.childOf) return null;
+    return labels.get(`${parent.agent}/${parent.id}`) ?? "another session";
+  };
+  /** The rows shown: none under a session whose started sessions are
+   *  hidden; and for each hidden one, whether it needs the person. */
+  const visible = (rows: Row[]) => {
+    const shownRows: { row: Row; folded: boolean; hiddenNeedsYou: boolean }[] = [];
+    let hiddenBelow: number | null = null;
+    let foldedEntry: { hiddenNeedsYou: boolean } | null = null;
+    for (const row of rows) {
+      if (hiddenBelow !== null && row.depth > hiddenBelow) {
+        if (foldedEntry && row.state === "needs_you") foldedEntry.hiddenNeedsYou = true;
+        continue;
+      }
+      hiddenBelow = null;
+      foldedEntry = null;
+      const folded = row.children > 0 && collapsed.has(foldKey(row));
+      const entry = { row, folded, hiddenNeedsYou: false };
+      shownRows.push(entry);
+      if (folded) {
+        hiddenBelow = row.depth;
+        foldedEntry = entry;
+      }
+    }
+    return shownRows;
+  };
 
   const groupHead = (group: Group) => {
     const open = !collapsed.has(keyOf(group));
@@ -440,12 +551,15 @@ export const SidebarSessions = memo(function SidebarSessions({ shown }: { shown:
       {groups.map((group) => {
         const open = !grouped || !collapsed.has(keyOf(group));
         return (
-          <div key={group.key || "none"} className="sidebar-group">
+          <div
+            key={group.key || "none"}
+            className={`sidebar-group ${choices.nest && group.rows.some((r) => r.children) ? "has-tree" : ""}`}
+          >
             {grouped ? groupHead(group) : null}
             {open ? (
               <>
                 {group.loose.map((r) => reviewLink(r, shown))}
-                {group.rows.map((row) => (
+                {visible(group.rows).map(({ row, folded, hiddenNeedsYou }) => (
                   <SessionRow
                     key={`${row.session.agent}/${row.session.id}`}
                     row={row}
@@ -455,6 +569,10 @@ export const SidebarSessions = memo(function SidebarSessions({ shown }: { shown:
                     now={now}
                     shown={shown}
                     onMenu={setSessionMenu}
+                    folded={folded}
+                    hiddenNeedsYou={hiddenNeedsYou}
+                    onFold={onFold}
+                    startedFrom={startedFrom(row)}
                   />
                 ))}
               </>

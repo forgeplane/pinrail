@@ -50,6 +50,9 @@ pub struct SessionRow {
     /// the attention it asks of the person: needs_you, finished, working,
     /// idle, stopped or unknown
     pub attention: String,
+    /// the session of the agent that started its first run, as `(agent,
+    /// id)`, when an agent started it
+    pub parent: Option<(String, String)>,
 }
 
 /// What a status says: a step of the agent's work, the start of a task,
@@ -995,7 +998,11 @@ fn select() -> String {
     p.pid AS p_pid, p.event_at AS p_event_at, p.state_since AS p_state_since,
     p.turn AS p_turn, p.turn_started AS p_turn_started, p.finished_at AS p_finished_at,
     p.seen_at AS p_seen_at, p.updated_at AS p_updated_at,
-    s.name AS name, s.agent_session AS agent_session
+    s.name AS name, s.agent_session AS agent_session,
+    (SELECT rp.agent FROM run_sessions b JOIN run_parents rp ON rp.run_id = b.run_id
+      WHERE b.agent = s.agent AND b.session = s.id ORDER BY b.bound_at LIMIT 1) AS parent_agent,
+    (SELECT rp.session FROM run_sessions b JOIN run_parents rp ON rp.run_id = b.run_id
+      WHERE b.agent = s.agent AND b.session = s.id ORDER BY b.bound_at LIMIT 1) AS parent_session
   FROM sessions s
   LEFT JOIN c ON c.agent = s.agent AND c.id = s.id
   LEFT JOIN session_presence p ON p.agent = s.agent AND p.session = s.id",
@@ -1061,6 +1068,9 @@ fn row_to_session(row: &rusqlite::Row<'_>) -> rusqlite::Result<SessionRow> {
             .and_then(|s| parse_datetime(&s)),
         project: super::ProjectRef::from_column(row.get(17)?),
         attention: row.get("attention")?,
+        parent: row
+            .get::<_, Option<String>>("parent_agent")?
+            .zip(row.get("parent_session")?),
         presence: match row.get::<_, Option<String>>("p_state")? {
             None => None,
             Some(state) => {

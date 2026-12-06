@@ -648,6 +648,7 @@ pub(crate) fn session_json(session: &SessionRow) -> Value {
         "total": { "questions": session.questions, "reviews": session.reviews },
         "waiting": { "questions": session.waiting_questions, "reviews": session.waiting_reviews },
         "attention": session.attention,
+        "parent": session.parent.as_ref().map(|(agent, id)| json!({"agent": agent, "id": id})),
         "resume": resume_abilities(session),
         // whether Pinrail can type a message into its agent's terminal
         "types": pinrail_runtime::adapter(&session.agent).is_some_and(|a| a.submit().is_some()),

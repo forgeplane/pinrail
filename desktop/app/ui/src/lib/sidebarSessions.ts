@@ -36,6 +36,8 @@ export type Choices = {
   show_details: boolean;
   details: Detail[];
   show_reviews: boolean;
+  /** list the sessions an agent started under that agent's session */
+  nest: boolean;
   /** agents to list; none lists every agent */
   agents: string[];
   /** repositories to list, with "-" for none, and projects as
@@ -53,6 +55,7 @@ export const DEFAULT_CHOICES: Choices = {
   show_details: false,
   details: ["activity", "status"],
   show_reviews: true,
+  nest: true,
   agents: [],
   repos: [],
   states: [],
@@ -158,6 +161,12 @@ export type Row = {
   /** what waits in it, from the live list */
   reviews: Review[];
   waiting: number;
+  /** how deep it is nested under the sessions that started it */
+  depth: number;
+  /** how many sessions it started that are nested under it */
+  children: number;
+  /** the key of the session it is nested under */
+  childOf: string | null;
 };
 
 export type Group = {
@@ -239,6 +248,9 @@ export function arrange(sessions: Session[], pending: Review[], choices: Choices
       state: stateOf(session),
       reviews: bySession.get(sessionKey(session.agent, session.id)) ?? [],
       waiting: waitingCount(session),
+      depth: 0,
+      children: 0,
+      childOf: null as string | null,
     }))
     .filter((row) => !states.length || states.includes(listedAs(row.state)));
 
@@ -314,8 +326,8 @@ export function arrange(sessions: Session[], pending: Review[], choices: Choices
   // projects and repositories come in the order of their first session,
   // which the ordering put first; status and updated groups in their fixed
   // order
-  for (const row of rows) {
-    const group = groupFor(...keyOf(row), row.session.repo, row.session.project);
+  for (const [row, top] of nested(rows, choices.nest)) {
+    const group = groupFor(...keyOf(top), top.session.repo, top.session.project);
     group.rows.push(row);
     group.waiting += row.waiting;
   }
@@ -328,6 +340,41 @@ export function arrange(sessions: Session[], pending: Review[], choices: Choices
   const all = [...groups.values()];
   if (fixed) all.sort((a, b) => fixed.findIndex((g) => g.key === a.key) - fixed.findIndex((g) => g.key === b.key));
   return all;
+}
+
+/**
+ * The rows in the order listed, each with the row whose group it goes in:
+ * with `nest`, a session an agent started follows that agent's session, at
+ * any depth, and goes in its group; a session whose parent is not listed
+ * stays where it is.
+ */
+function nested(rows: Row[], nest: boolean): [Row, Row][] {
+  if (!nest) return rows.map((row) => [row, row]);
+  const byKey = new Map(rows.map((row) => [sessionKey(row.session.agent, row.session.id), row]));
+  const parentOf = (row: Row) => {
+    const parent = row.session.parent;
+    const key = parent ? sessionKey(parent.agent, parent.id) : null;
+    return key && key !== sessionKey(row.session.agent, row.session.id) && byKey.has(key) ? key : null;
+  };
+  const children = new Map<string, Row[]>();
+  for (const row of rows) {
+    const parent = parentOf(row);
+    if (parent) children.set(parent, [...(children.get(parent) ?? []), row]);
+  }
+  const out: [Row, Row][] = [];
+  const placed = new Set<string>();
+  const place = (row: Row, top: Row, depth: number, childOf: string | null) => {
+    const key = sessionKey(row.session.agent, row.session.id);
+    if (placed.has(key)) return;
+    placed.add(key);
+    const under = children.get(key) ?? [];
+    out.push([{ ...row, depth, childOf, children: under.length }, top]);
+    for (const child of under) place(child, top, depth + 1, key);
+  };
+  for (const row of rows) if (!parentOf(row)) place(row, row, 0, null);
+  // sessions that started each other in a loop, which no top row reaches
+  for (const row of rows) place(row, row, 0, null);
+  return out;
 }
 
 /** Which reviews wait in which sessions, as one string. */
