@@ -1,0 +1,63 @@
+---
+// A plugin's details: its view, what it is for, and how to install it. The
+// plugin's own page shows them, and so does the dialog the gallery opens
+// when a card is clicked.
+import PluginShot from "./PluginShot.astro";
+import Install from "./Install.astro";
+import type { Plugin } from "./plugins";
+
+interface Props {
+  plugin: Plugin;
+  /** in a dialog: headings one level down, and the picture does not zoom */
+  dialog?: boolean;
+}
+const { plugin, dialog = false } = Astro.props;
+const Title = dialog ? "h2" : "h1";
+const Section = dialog ? "h3" : "h2";
+---
+
+<div class="plugin-detail">
+  <PluginShot
+    plugin={plugin}
+    sizes="(max-width: 1240px) 92vw, 1140px"
+    zoom={!dialog}
+    loading={dialog ? "lazy" : "eager"}
+  />
+
+  <div class="plugin-detail-body">
+    <div class="plugin-detail-main">
+      <header class="plugin-page-head">
+        <Title id={dialog ? `plugin-dialog-${plugin.name}-title` : undefined}>{plugin.title}</Title>
+        <p class="plugin-meta">
+          <code>{plugin.name}</code>
+          <span>{plugin.version}</span>
+          <span>{plugin.official ? "Comes with the app" : "Sample"}</span>
+          {plugin.recommended ? <span class="plugin-badge">Recommended</span> : null}
+          {plugin.takes_files ? <span>Takes files</span> : null}
+        </p>
+        <p class="plugin-description">{plugin.description}</p>
+      </header>
+
+      <section class="plugin-section">
+        <Section>When an agent uses it</Section>
+        <p>{plugin.use_when}</p>
+      </section>
+
+      <section class="plugin-section">
+        <Section>What the agent sends and gets back</Section>
+        <p>
+          {plugin.official ? "Its docs page" : "Its README"} describes the payload an agent sends and the decision it gets
+          back, with an example of each. With the plugin installed, an agent prints them with
+          <code>pinrail plugins describe {plugin.name}</code>.
+        </p>
+        <p>
+          <a class="ghost big" href={plugin.docs}>{plugin.official ? "Read its docs →" : "Read its README ↗"}</a>
+        </p>
+      </section>
+    </div>
+
+    <aside class="plugin-detail-install" aria-label="Install it">
+      <Install plugin={plugin} />
+    </aside>
+  </div>
+</div>

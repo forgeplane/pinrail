@@ -1,8 +1,12 @@
 ---
-// The plugin gallery: the plugins that come with the app, then the samples,
-// each card leading to the plugin's page.
+// The plugin gallery: the plugins that come with the app, then the samples.
+// A card opens the plugin's details in a dialog over the gallery, and the
+// address changes to the plugin's page, so the link can be shared and the
+// Back button closes the dialog. Without the script, the card links to that
+// page.
 import SitePage from "../../components/SitePage.astro";
 import PluginShot from "../../components/plugins/PluginShot.astro";
+import PluginDetail from "../../components/plugins/PluginDetail.astro";
 import { plugins, type Plugin } from "../../components/plugins/plugins";
 import "../../styles/plugins.css";
 
@@ -45,7 +49,7 @@ const groups: { id: string; title: string; text: string; items: Plugin[] }[] = [
         <ul class="plugins-grid">
           {g.items.map((p) => (
             <li>
-              <a class="plugin-card" href={`/plugins/${p.name}/`}>
+              <a class="plugin-card" href={`/plugins/${p.name}/`} data-plugin={p.name}>
                 <PluginShot plugin={p} sizes="(max-width: 1000px) 92vw, 560px" />
                 <span class="plugin-card-text">
                   <span class="plugin-card-head">
@@ -74,4 +78,82 @@ const groups: { id: string; title: string; text: string; items: Plugin[] }[] = [
       <a class="ghost big" href="/docs/building/writing/">Write a plugin →</a>
     </div>
   </section>
+
+  {
+    plugins.map((p) => (
+      <dialog
+        class="plugin-dialog"
+        data-plugin={p.name}
+        data-title={`${p.title} · Pinrail plugins`}
+        aria-labelledby={`plugin-dialog-${p.name}-title`}
+      >
+        <div class="plugin-dialog-sheet">
+          <div class="plugin-dialog-bar">
+            <span class="plugin-dialog-path">
+              <a href="/plugins/" data-close>plugins</a> / {p.name}
+            </span>
+            <span class="plugin-dialog-actions">
+              <a class="plugin-dialog-link" href={`/plugins/${p.name}/`} aria-label={`Open the ${p.title} page`}>
+                Open page
+              </a>
+              <button type="button" class="plugin-dialog-close" data-close aria-label="Close">
+                Esc
+              </button>
+            </span>
+          </div>
+          <PluginDetail plugin={p} dialog />
+        </div>
+      </dialog>
+    ))
+  }
 </SitePage>
+
+<script>
+  const dialogs = new Map(
+    [...document.querySelectorAll<HTMLDialogElement>(".plugin-dialog")].map((d) => [d.dataset.plugin!, d]),
+  );
+  const galleryTitle = document.title;
+
+  function show(name: string): boolean {
+    const dialog = dialogs.get(name);
+    if (!dialog) return false;
+    for (const other of dialogs.values()) if (other !== dialog && other.open) other.close();
+    if (!dialog.open) dialog.showModal();
+    dialog.querySelector(".plugin-dialog-sheet")!.scrollTop = 0;
+    document.title = dialog.dataset.title!;
+    return true;
+  }
+
+  for (const card of document.querySelectorAll<HTMLAnchorElement>(".plugin-card[data-plugin]")) {
+    card.addEventListener("click", (e) => {
+      // a modified click opens the page in a new tab or window as usual
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const name = card.dataset.plugin!;
+      if (!show(name)) return;
+      e.preventDefault();
+      history.pushState({ plugin: name }, "", card.href);
+    });
+  }
+
+  for (const [name, dialog] of dialogs) {
+    dialog.addEventListener("click", (e) => {
+      const target = e.target as HTMLElement;
+      // a click on the backdrop lands on the dialog itself
+      if (target === dialog || target.closest("[data-close]")) {
+        e.preventDefault();
+        dialog.close();
+      }
+    });
+    dialog.addEventListener("close", () => {
+      document.title = galleryTitle;
+      // closed with Escape or a click: step back to the gallery's address
+      if (history.state?.plugin === name) history.back();
+    });
+  }
+
+  addEventListener("popstate", () => {
+    const name = history.state?.plugin;
+    if (name) show(name);
+    else for (const dialog of dialogs.values()) if (dialog.open) dialog.close();
+  });
+</script>

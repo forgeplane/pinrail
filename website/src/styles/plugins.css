@@ -150,11 +150,13 @@
 
 /* a plugin's page */
 .plugin-page {
-  max-width: 1100px;
+  max-width: 1180px;
   margin: 0 auto;
   padding: 48px 28px 96px;
 }
 .plugin-back {
+  display: inline-block;
+  margin-bottom: 22px;
   font: 500 13px var(--mono);
   color: var(--ink-2);
   text-decoration: none;
@@ -162,13 +164,38 @@
 .plugin-back:hover {
   color: var(--pen);
 }
-.plugin-page-head {
-  max-width: 760px;
-  margin: 22px 0 32px;
+
+/* a plugin's details, on its page and in the gallery's dialog: the view
+   across the top, then what it is for beside how to install it */
+.plugin-detail > .plugin-shot,
+.plugin-detail > .zoom {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--rule-strong);
+  border-radius: 12px;
 }
-.plugin-page-head h1 {
+.plugin-detail > .plugin-shot img,
+.plugin-detail > .zoom img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.plugin-detail-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 40px;
+  margin-top: 36px;
+}
+.plugin-detail-install {
+  position: sticky;
+  top: 24px;
+}
+.plugin-detail .plugin-page-head h1,
+.plugin-detail .plugin-page-head h2 {
   margin: 0 0 12px;
-  font-size: clamp(40px, 5.4vw, 64px);
+  font-size: clamp(36px, 4.6vw, 56px);
   line-height: 1;
 }
 .plugin-meta {
@@ -190,31 +217,139 @@
   line-height: 1.55;
   color: var(--ink-2);
 }
-.plugin-page > .plugin-shot,
-.plugin-page > .zoom {
-  display: block;
-  width: 100%;
-  overflow: hidden;
-  border: 1px solid var(--rule-strong);
-  border-radius: 12px;
-}
-/* the whole view, at the page's width */
-.plugin-page > .zoom img {
-  width: 100%;
-  height: auto;
-}
 .plugin-section {
-  max-width: 760px;
-  margin-top: 48px;
+  margin-top: 36px;
 }
-.plugin-section h2 {
+/* above the site's own .classic h2 */
+.plugin-detail .plugin-section h2,
+.plugin-detail .plugin-section h3 {
   margin: 0 0 12px;
-  font-size: 24px;
+  font-size: 22px;
 }
 .plugin-section p {
   color: var(--ink-2);
   font-size: 17px;
   line-height: 1.6;
+}
+@media (max-width: 860px) {
+  .plugin-detail-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .plugin-detail-install {
+    position: static;
+    margin-top: 28px;
+  }
+}
+
+/* the gallery's dialog */
+.plugin-dialog {
+  width: min(1180px, calc(100vw - 48px));
+  max-width: none;
+  height: calc(100dvh - 48px);
+  max-height: none;
+  padding: 0;
+  border: 1px solid var(--rule-strong);
+  border-radius: 16px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 40px 120px -30px rgb(0 0 0 / 0.6);
+  overflow: hidden;
+}
+.plugin-dialog::backdrop {
+  background: color-mix(in oklab, #14120f 72%, transparent);
+  backdrop-filter: blur(4px);
+}
+.plugin-dialog[open] {
+  animation: plugin-dialog-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes plugin-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plugin-dialog[open] {
+    animation: none;
+  }
+}
+html:has(.plugin-dialog[open]) {
+  overflow: hidden;
+}
+.plugin-dialog-sheet {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 32px 48px;
+}
+.plugin-dialog-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 -32px 20px;
+  padding: 14px 32px;
+  border-bottom: 1px solid var(--rule);
+  background: color-mix(in oklab, var(--paper) 92%, transparent);
+  backdrop-filter: blur(8px);
+}
+.plugin-dialog-path {
+  overflow: hidden;
+  font: 14px var(--mono);
+  color: var(--faint);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.plugin-dialog-path a {
+  color: inherit;
+  text-decoration: none;
+}
+.plugin-dialog-path a:hover {
+  color: var(--pen);
+}
+.plugin-dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.plugin-dialog-link,
+.plugin-dialog-close {
+  padding: 6px 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+  background: var(--sheet);
+  color: var(--ink-2);
+  font: 500 13px var(--mono);
+  text-decoration: none;
+  cursor: pointer;
+}
+.plugin-dialog-link:hover,
+.plugin-dialog-close:hover {
+  border-color: var(--ink-2);
+  color: var(--ink);
+}
+@media (max-width: 720px) {
+  .plugin-dialog {
+    width: 100vw;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+  .plugin-dialog-sheet {
+    padding: 0 16px 40px;
+  }
+  .plugin-dialog-bar {
+    margin: 0 -16px 16px;
+    padding: 12px 16px;
+  }
+  .plugin-dialog-link {
+    display: none;
+  }
 }
 
 .plugin-install {
