@@ -156,7 +156,7 @@ async fn a_new_theme_is_a_complete_copy() {
     assert_eq!(copy["scheme"], "dark");
     assert_eq!(copy["colors"]["accent"], "#88c0d0");
     assert_eq!(copy["colors"]["bg"], "#18191b", "from the built-in theme");
-    assert_eq!(copy["colors"].as_object().unwrap().len(), 38);
+    assert_eq!(copy["colors"].as_object().unwrap().len(), 39);
     assert_eq!(theme(&app, "my-nord").await["error"], Value::Null);
 }
 

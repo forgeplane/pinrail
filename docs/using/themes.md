@@ -81,6 +81,7 @@ An agent can write a theme file too. To check one, read `GET /api/v1/themes`, wh
 | `caution` | Minor findings |
 | `success` | Success |
 | `neutral` | Neutral tones and nit findings |
+| `working` | The text that says what a working agent is doing |
 | `tooltip-bg`, `tooltip-text` | Tooltips |
 | `tooltip-key-bg`, `tooltip-key-text` | Shortcut keys in tooltips |
 | `tooltip-danger-bg`, `tooltip-danger-text` | Tooltips for destructive actions |

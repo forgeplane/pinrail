@@ -242,7 +242,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   several words separated by spaces, and a number such as `133ign` goes
   on from the item's key into its title.
 - Show what a working agent is doing in red, beside a mark aligned with
-  the message box, with more words.
+  the message box, with more words. A theme sets the red with the
+  `working` colour key.
 - Move **New session** under **Inbox** in the sidebar, and **Work items**
   above **Sessions**. ⌘2 now opens Work items and ⌘3 opens Sessions.
 - On the Work items page, the arrow that shows or hides an item's

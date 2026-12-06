@@ -68,6 +68,7 @@ const KEYS: &[(&str, &[&str], &[&str])] = &[
     ("caution", &["--sev-minor"], &[]),
     ("success", &["--ok"], &["--pinrail-success"]),
     ("neutral", &["--sev-nit"], &["--pinrail-neutral"]),
+    ("working", &["--mark-red"], &[]),
     ("tooltip-bg", &["--tip-bg"], &[]),
     ("tooltip-text", &["--tip-text"], &[]),
     ("tooltip-key-bg", &["--tip-key-bg"], &[]),

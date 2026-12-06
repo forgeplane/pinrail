@@ -21,6 +21,7 @@
     "caution": "#f1fa8c",
     "success": "#50fa7b",
     "neutral": "#8be9fd",
+    "working": "#ff5555",
     "tooltip-bg": "#343746",
     "tooltip-text": "#f8f8f2",
     "tooltip-key-bg": "#44475a",
