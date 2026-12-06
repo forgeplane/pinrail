@@ -42,7 +42,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   for each session it started, each message it sent one, and each it
   stopped, with a link to that session.
 - The Pinrail skill tells agents how to start other agents, wait for
-  them and read what they did. Update the skill in Settings › Agents.
+  them and read what they did, and `pinrail docs delegating` prints a
+  step-by-step guide. Update the skill in Settings › Agents.
 - Attach files to the first message on the New session page. Paste or
   drop them into the message, or pick them with the paperclip button.
 - Type `@` in a message to an agent to name a review. The list shows each

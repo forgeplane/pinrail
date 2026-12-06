@@ -1,0 +1,123 @@
+# Delegating to other agents
+
+When the person asks you to hand work to other agents, you can start them
+through Pinrail, give them their tasks, wait for them, read what they did,
+and stop them. Each agent you start runs in a session of its own, which
+the person sees in the app under your session.
+
+These commands act as the person, so they need the setting
+`/runtime/cli_control` on. If it is off, the error says so: ask the person
+to turn it on, and do not work around it.
+
+## 1. Choose an agent
+
+```sh
+pinrail agents
+```
+
+The command lists the agents Pinrail can start, with their versions. Use
+the agent the person named. When they named none, choose one from the list
+and say which in your next status.
+
+## 2. Write the task
+
+The task is the first prompt the agent receives. Write it so that the
+agent can do the work without asking you anything:
+
+- Say what to do, in which folder, and what not to touch.
+- Say what counts as done, such as "the tests pass".
+- Ask the agent to end with `pinrail status --done` and a note that says
+  what it changed and what it found. Its last status and that note are
+  what you read when it has finished.
+
+For example:
+
+```text
+Fix the login redirect in src/auth. Do not change the public API. Run
+the auth tests. When they pass, end with pinrail status --done "Fixed the
+login redirect" and a note that lists the files you changed and why.
+```
+
+## 3. Start the agent
+
+```sh
+pinrail start codex --folder ~/code/app --name "Login fix" --task "<the task>" --wait
+```
+
+- `--folder` is where the agent works. `--name` names its session in the
+  app.
+- `--wait` waits until the agent has worked on its task and is finished,
+  idle, needs the person or has stopped, then prints its session as
+  `pinrail session show` does.
+- The command prints the run's id, such as `run_01J…`. Keep it: every
+  other command names the agent by it.
+
+To run several agents at once, start each without `--wait`, then wait for
+each in turn:
+
+```sh
+pinrail start codex --folder ~/code/api --name "API: update the client" --task "<the task>"
+pinrail start claude-code --folder ~/code/web --name "Web: update the client" --task "<the task>"
+pinrail session wait run_01J…
+pinrail session wait run_01J…
+```
+
+## 4. Wait for it
+
+```sh
+pinrail session wait run_01J… --timeout 900
+```
+
+- The command returns once the agent is finished, idle, needs the person
+  or has stopped, and prints its session. With `--timeout`, it exits with
+  4 when the time runs out: run it again to keep waiting.
+- Wait instead of polling. Do not read the agent's terminal with
+  `pinrail output` in a loop. If your shell can run a command in the
+  background and tell you when it ends, run a long wait there.
+- When the session prints `needs you`, the agent asked the person a
+  question or waits for a permission. Tell the person, then wait again. Do
+  not answer for them.
+
+## 5. Read what it did
+
+```sh
+pinrail session show run_01J…
+pinrail session outline run_01J…
+pinrail session show run_01J… --stage last --only replies,notes
+```
+
+- `pinrail session show` prints where the agent stands, what waits on the
+  person, and the notes of its latest stage. This is often enough.
+- `pinrail session outline` lists the agent's stages, one a line. Read
+  only the stages you need with `--stage`, and only the kinds of entries
+  you need with `--only`.
+- Check the result yourself before you report it: read the files the
+  agent changed, or run the tests it ran.
+
+## 6. Ask for more
+
+```sh
+pinrail send run_01J… "Now add a test for the redirect." --wait
+```
+
+The agent receives the message as its next prompt. With `--wait`, the
+command waits until the agent has acted on it, as `start --wait` does.
+
+## 7. Stop the agents you started
+
+```sh
+pinrail runs --mine
+pinrail stop run_01J…
+```
+
+`pinrail runs --mine` lists the runs your session started, with whether
+each still runs. Stop each agent once its work is done, unless the person
+wants to keep it.
+
+## What the person sees
+
+The person sees all of this in the app. Each session you start appears
+under yours in the sidebar, and its thread says that your session started
+it. Your thread shows a line for each session you start, each message you
+send one, and each you stop. The person can open any of these sessions,
+read its thread, and answer its questions there.

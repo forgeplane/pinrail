@@ -336,6 +336,9 @@ pinrail stop run_01J…
 - **Stop the agents you started** once their work is done, unless the person
   wants to keep them.
 
+[Delegating to other agents](references/delegating.md) covers each step,
+with how to write a task and how to run several agents at once.
+
 ## Choosing a plugin
 
 ```sh
@@ -396,3 +399,4 @@ put the payload's shape in the rule itself.
 ## More
 
 - [Building a plugin](references/building.md): Make a plugin: create it, design its decision, work on its view with the person, test it, and try it in the app.
+- [Delegating to other agents](references/delegating.md): Start other agents with a task, wait for them, read what they did, send them more, and stop them.

@@ -470,9 +470,16 @@ mod tests {
     }
 
     #[test]
-    fn the_skill_carries_its_building_guide_with_the_sdk_version_in_place() {
+    fn the_skill_carries_its_references_with_the_sdk_version_in_place() {
         let paths: Vec<_> = FILES.iter().map(|(p, _)| *p).collect();
-        assert_eq!(paths, ["SKILL.md", "references/building.md"]);
+        assert_eq!(
+            paths,
+            [
+                "SKILL.md",
+                "references/building.md",
+                "references/delegating.md"
+            ]
+        );
         // the build fills in every placeholder, the SDK's version among them
         for (path, text) in FILES {
             assert!(!text.contains("{{"), "{path}: a placeholder left");
