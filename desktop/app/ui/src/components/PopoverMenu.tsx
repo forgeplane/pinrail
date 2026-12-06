@@ -46,17 +46,22 @@ export function PopoverMenu({
   align?: "left" | "right";
 }) {
   const menu = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; maxHeight?: number } | null>(null);
 
   useLayoutEffect(() => {
     const box = viewportRect(anchor);
     const width = menu.current?.offsetWidth ?? 210;
     const height = menu.current?.offsetHeight ?? 0;
-    const left = align === "right" ? box.right - width : box.left;
-    // under the button, or above it when the window ends first
+    const left = Math.max(4, Math.min(align === "right" ? box.right - width : box.left, window.innerWidth - width - 4));
+    // under the button, or above it when the window ends first; a menu
+    // that fits neither way goes where there is more room, and scrolls
     const below = box.bottom + 4;
-    const top = below + height > window.innerHeight - 4 ? Math.max(4, box.top - height - 4) : below;
-    setPos({ top, left: Math.max(4, Math.min(left, window.innerWidth - width - 4)) });
+    const roomBelow = window.innerHeight - 4 - below;
+    const roomAbove = box.top - 8;
+    if (height <= roomBelow) setPos({ top: below, left });
+    else if (height <= roomAbove) setPos({ top: box.top - height - 4, left });
+    else if (roomBelow >= roomAbove) setPos({ top: below, left, maxHeight: roomBelow });
+    else setPos({ top: 4, left, maxHeight: roomAbove });
   }, [anchor, align]);
 
   // the button says its menu is open, which keeps it and its row shown, and
@@ -104,7 +109,11 @@ export function PopoverMenu({
       className="menu-popup"
       role="menu"
       aria-label={label}
-      style={pos ? { top: pos.top, left: pos.left } : { visibility: "hidden" }}
+      style={
+        pos
+          ? { top: pos.top, left: pos.left, maxHeight: pos.maxHeight, overflowY: pos.maxHeight ? "auto" : undefined }
+          : { visibility: "hidden" }
+      }
     >
       {entries.map((entry, i) => {
         if (entry.kind === "separator") return <hr key={i} className="menu-separator" />;

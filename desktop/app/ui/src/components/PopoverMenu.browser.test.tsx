@@ -4,6 +4,7 @@ import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "../testing/render";
 import { PopoverMenu } from "./PopoverMenu";
+import "../theme.css";
 
 afterEach(cleanup);
 
@@ -46,4 +47,34 @@ test("Esc closes the menu when the page draws again during the key press", async
   await expect.element(menu()).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(menu()).not.toBeInTheDocument();
+});
+
+test("a menu taller than the window stays inside it and scrolls", async () => {
+  await page.viewport(800, 400);
+  function Long() {
+    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+    return (
+      <div style={{ paddingTop: 100 }}>
+        <button type="button" onClick={(event) => setAnchor(event.currentTarget)}>
+          Actions
+        </button>
+        {anchor ? (
+          <PopoverMenu
+            anchor={anchor}
+            label="Actions"
+            entries={Array.from({ length: 40 }, (_, i) => ({ label: `Entry ${i}`, onPick: () => {} }))}
+            onClose={() => setAnchor(null)}
+          />
+        ) : null}
+      </div>
+    );
+  }
+  await render(<Long />, { bare: true });
+  await userEvent.click(page.getByRole("button", { name: "Actions" }));
+  await expect.element(menu()).toBeVisible();
+  const shown = menu().element() as HTMLElement;
+  const box = shown.getBoundingClientRect();
+  expect(box.top).toBeGreaterThanOrEqual(0);
+  expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
+  expect(shown.scrollHeight).toBeGreaterThan(shown.clientHeight);
 });
