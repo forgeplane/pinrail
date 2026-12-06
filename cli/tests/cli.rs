@@ -815,7 +815,10 @@ fn session_wait_polls_until_the_session_is_in_a_state_then_shows_it() {
     let server = MockServer::start(Box::new(move |method, path, _| {
         match (method, path) {
             ("GET", p) if p.starts_with("/api/v1/sessions/codex/ses_1/wait?") => {
-                assert!(p.contains("until=finished%2Cidle%2Cneeds_you%2Cstopped"), "{p}");
+                assert!(
+                    p.contains("until=finished%2Cidle%2Cneeds_you%2Cstopped"),
+                    "{p}"
+                );
                 let mut n = seen.lock().unwrap();
                 *n += 1;
                 // the first poll times out on the server's side
@@ -5585,6 +5588,7 @@ fn the_commands_that_act_as_the_person_need_cli_control() {
         &["stop", "run_1"],
         &["output", "run_1"],
         &["host", "status"],
+        &["send", "codex/ses_1", "Add the tests"],
     ] {
         let out = pinrail()
             .args(args)
@@ -5599,6 +5603,81 @@ fn the_commands_that_act_as_the_person_need_cli_control() {
         );
     }
     assert!(server.requests().is_empty());
+}
+
+#[test]
+fn send_sends_a_message_as_the_person_and_waits_for_the_reply_to_it() {
+    let server = MockServer::start(Box::new(|method, path, body| match (method, path) {
+        ("POST", "/api/v1/sessions/codex/ses_1/messages") => {
+            let body: serde_json::Value = serde_json::from_str(body).unwrap();
+            assert_eq!(body["text"], "Add the tests\n\nThen run them.");
+            (201, r#"{"id": 7, "state": "queued"}"#.into())
+        }
+        ("GET", p) if p.starts_with("/api/v1/sessions/codex/ses_1/wait?") => {
+            assert!(p.contains("message=7"), "{p}");
+            (
+                200,
+                r#"{"id": "ses_1", "agent": "codex", "attention": "finished"}"#.into(),
+            )
+        }
+        ("GET", "/api/v1/sessions/codex/ses_1?parts=statuses%2Citems") => (200, THREAD.into()),
+        other => panic!("unexpected {other:?}"),
+    }));
+    let data = data_dir_with_token("tok");
+    let send = |args: &[&str], stdin: Option<&str>| {
+        let mut cmd = pinrail();
+        cmd.args(args)
+            .env("PINRAIL_JSON", "0")
+            .env("PINRAIL_URL", &server.url)
+            .env("PINRAIL_DATA_DIR", &data.0);
+        if stdin.is_some() {
+            cmd.stdin(Stdio::piped());
+        }
+        cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut child = cmd.spawn().unwrap();
+        if let Some(text) = stdin {
+            use std::io::Write;
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(text.as_bytes())
+                .unwrap();
+        }
+        child.wait_with_output().unwrap()
+    };
+
+    let sent = send(
+        &["send", "codex/ses_1", "Add the tests\n\nThen run them."],
+        None,
+    );
+    assert_eq!(
+        sent.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&sent.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&sent.stdout),
+        "Sent message 7 to ses_1.\n"
+    );
+
+    let waited = send(
+        &["send", "codex/ses_1", "-", "--wait"],
+        Some("Add the tests\n\nThen run them.\n"),
+    );
+    assert_eq!(
+        waited.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&waited.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&waited.stdout);
+    assert!(
+        stdout.starts_with("Sent message 7 to ses_1.\n\nAmber Iron (ses_1)\n"),
+        "{stdout}"
+    );
+    assert_eq!(server.authorizations()[..2], ["Bearer tok", "Bearer tok"]);
 }
 
 #[test]

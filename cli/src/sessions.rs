@@ -136,6 +136,13 @@ pub struct WaitArgs {
     /// The session: a run, such as run_01J…, a session, such as ses_01J…,
     /// or an agent and its session, such as codex/ses_01J…
     target: String,
+    #[command(flatten)]
+    until: Until,
+}
+
+/// What a wait on a session waits for, and for how long.
+#[derive(Args, Debug)]
+pub struct Until {
     /// The states to wait for, separated by commas, among needs_you,
     /// finished, working, idle, stopped and unknown
     #[arg(long, default_value = "finished,idle,needs_you,stopped")]
@@ -144,6 +151,21 @@ pub struct WaitArgs {
     /// indefinitely. PINRAIL_TIMEOUT sets this for every wait
     #[arg(long)]
     timeout: Option<u64>,
+}
+
+#[derive(Args, Debug)]
+pub struct SendArgs {
+    /// The session: a run, such as run_01J…, a session, such as ses_01J…,
+    /// or an agent and its session, such as codex/ses_01J…
+    target: String,
+    /// The message, or - to read it from stdin
+    text: String,
+    /// Wait until the agent has received the message and is then in one
+    /// of the --until states, and print the session as session show does
+    #[arg(long)]
+    wait: bool,
+    #[command(flatten)]
+    until: Until,
 }
 
 #[derive(Args, Debug)]
@@ -173,13 +195,83 @@ fn show(client: &Client, agent: &str, id: &str, output: Output) -> Result<u8> {
     Ok(0)
 }
 
-/// Polls the session's wait route until it answers, then shows the
-/// session; exits with 4 once the timeout runs out.
 fn wait(client: &Client, args: WaitArgs, output: Output) -> Result<u8> {
     let (agent, id) = resolve(client, &args.target)?;
-    let timeout = crate::wait_limit(args.timeout)?;
+    wait_for(
+        client,
+        (&agent, &id),
+        &args.target,
+        &args.until,
+        None,
+        output,
+    )
+}
+
+/// Sends the session a message, as the person with the client `as_person`
+/// gives, and with `--wait` waits for what the agent does with it.
+pub fn send(client: &Client, args: SendArgs, output: Output) -> Result<u8> {
+    let text = if args.text == "-" {
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut std::io::stdin(), &mut text)?;
+        text.trim_end().to_string()
+    } else {
+        args.text
+    };
+    if text.trim().is_empty() {
+        bail!("the message is empty");
+    }
+    let (agent, id) = resolve(client, &args.target)?;
+    let sent = client.post(
+        &format!(
+            "/api/v1/sessions/{}/{}/messages",
+            segment(&agent),
+            segment(&id)
+        ),
+        Some(&serde_json::json!({ "text": text })),
+    )?;
+    let message = sent["id"].as_i64();
+    if !args.wait {
+        output.data(&sent, |_| sent_line(message, &id));
+        return Ok(0);
+    }
+    if output.markdown {
+        println!("{}", sent_line(message, &id));
+    }
+    wait_for(
+        client,
+        (&agent, &id),
+        &args.target,
+        &args.until,
+        message,
+        output,
+    )
+}
+
+fn sent_line(message: Option<i64>, session: &str) -> String {
+    match message {
+        Some(message) => format!("Sent message {message} to {session}.\n"),
+        None => format!("Sent the message to {session}.\n"),
+    }
+}
+
+/// Polls the session's wait route until it answers, then shows the
+/// session; exits with 4 once the timeout runs out. With a `message`, the
+/// agent must have received it first.
+fn wait_for(
+    client: &Client,
+    (agent, id): (&str, &str),
+    target: &str,
+    until: &Until,
+    message: Option<i64>,
+    output: Output,
+) -> Result<u8> {
+    let timeout = crate::wait_limit(until.timeout)?;
     let deadline = (timeout > 0).then(|| Instant::now() + Duration::from_secs(timeout));
-    let path = format!("/api/v1/sessions/{}/{}/wait", segment(&agent), segment(&id));
+    let path = format!("/api/v1/sessions/{}/{}/wait", segment(agent), segment(id));
+    let mut query = vec![("until", until.until.clone())];
+    if let Some(message) = message {
+        query.push(("message", message.to_string()));
+    }
     loop {
         let poll = match deadline {
             Some(deadline) => {
@@ -189,7 +281,7 @@ fn wait(client: &Client, args: WaitArgs, output: Output) -> Result<u8> {
                         "pinrail: timed out after {timeout}s. Session {id} is not in any of these \
                          states: {}. To keep waiting, run: pinrail session wait {} --until {} \
                          --timeout {timeout}",
-                        args.until, args.target, args.until
+                        until.until, target, until.until
                     );
                     return Ok(crate::EXIT_TIMEOUT);
                 }
@@ -197,11 +289,8 @@ fn wait(client: &Client, args: WaitArgs, output: Output) -> Result<u8> {
             }
             None => Client::POLL_SECS,
         };
-        if client
-            .long_poll(&path, &[("until", args.until.clone())], poll)?
-            .is_some()
-        {
-            return show(client, &agent, &id, output);
+        if client.long_poll(&path, &query, poll)?.is_some() {
+            return show(client, agent, id, output);
         }
     }
 }

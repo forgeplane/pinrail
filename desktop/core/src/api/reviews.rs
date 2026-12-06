@@ -952,7 +952,9 @@ async fn session(
 /// Waits until the session is in one of the states of attention that
 /// `until` lists, separated by commas, then answers the session as the
 /// thread does; or answers 204 once `timeout` seconds (300 by default, at
-/// most 600) have passed. A session already in one answers at once.
+/// most 600) have passed. A session already in one answers at once,
+/// unless `message` names a message of the session that the agent has not
+/// received yet.
 async fn wait_session(
     State(state): State<Arc<Pinrail>>,
     Path((agent, id)): Path<(String, String)>,
@@ -982,6 +984,13 @@ async fn wait_session(
         .and_then(|t| t.parse::<u64>().ok())
         .unwrap_or(DEFAULT_WAIT)
         .min(MAX_WAIT);
+    let message = match params.get("message") {
+        None => None,
+        Some(m) => Some(
+            m.parse::<i64>()
+                .map_err(|_| Error::invalid("message", "must be a message's id"))?,
+        ),
+    };
     // a session named by its agent's own id, as the thread allows
     let id = match state.reviews().session_row(&agent, &id) {
         Err(Error::NotFound(message)) => match state.reviews().find_session(&agent, &id)? {
@@ -992,7 +1001,7 @@ async fn wait_session(
     };
     match state
         .reviews()
-        .wait_session(&agent, &id, &until, Duration::from_secs(timeout))
+        .wait_session(&agent, &id, &until, message, Duration::from_secs(timeout))
         .await?
     {
         Some(session) => Ok(Json(session_json(&session)).into_response()),

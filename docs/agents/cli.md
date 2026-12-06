@@ -303,6 +303,7 @@ pinrail start claude-code --task "Fix the login redirect"
 pinrail runs --live
 pinrail session wait run_01J… --timeout 1800
 pinrail session show run_01J…
+pinrail send run_01J… "Now add the tests" --wait
 pinrail output run_01J… --wait-for "test result" --timeout 300
 pinrail attach run_01J…
 pinrail stop run_01J…
@@ -316,6 +317,7 @@ pinrail stop run_01J…
 | `pinrail sessions` | Lists the agents' sessions that Pinrail knows about, latest first, with their state and what each last reported. `--agent`, `--repo`, `--search` and `--state` narrow the list. |
 | `pinrail session show <target>` | Prints a session: its agent, state and place, its current stage and last status, the questions and reviews waiting on you, and the notes of its latest stage. The target is a run, such as `run_01J…`, a session, such as `ses_01J…`, or an agent and its session, such as `codex/ses_01J…`. |
 | `pinrail session wait <target>` | Waits until the session is finished or idle, needs you, or has stopped, then prints it as `session show` does. `--until` names other states, separated by commas, among `needs_you`, `finished`, `working`, `idle`, `stopped` and `unknown`. A session already in one of them is printed at once. The command exits with `4` when `--timeout` runs out. |
+| `pinrail send <target> <text>` | Sends the session a message, as you do from its thread. The message is typed into the agent's terminal once the agent is idle, or handed to it with its next `pinrail status`. `-` reads the message from stdin. With `--wait`, the command waits as `session wait` does, once the agent has received the message, and takes the same `--until` and `--timeout`. |
 | `pinrail output <run>` | Prints the last lines the agent's terminal showed: 20, or as many as `--lines` says, up to 500. With `--wait-for <text>`, it waits until the output contains the text. It exits with `4` when `--timeout` runs out, 60 seconds unless you set it, and with `1` when the agent has exited without showing the text. |
 | `pinrail attach <run or session>` | Draws the agent's screen in this terminal. You watch until you press a key, which takes control: your keys then go to the agent, and its terminal takes this one's size. <kbd>Ctrl+&#92;</kbd> and then <kbd>d</kbd> detaches, and the agent keeps running. |
 | `pinrail stop <run>` | Stops the agent, after giving it 2 seconds to exit. `--force` stops it at once. |

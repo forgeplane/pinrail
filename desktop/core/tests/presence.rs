@@ -1982,3 +1982,67 @@ async fn waiting_on_a_session_answers_once_it_reaches_a_state_asked_for() {
     .await;
     assert_eq!(code, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn waiting_on_a_message_answers_only_once_the_agent_has_it() {
+    let app = app();
+    report(&app, "s-1", "prompt", 1, json!({})).await;
+    report(&app, "s-1", "turn_ended", 2, json!({"end": "done"})).await;
+    let status = |text: &'static str| {
+        call(
+            &app,
+            "POST",
+            "/api/v1/sessions/claude-code/s-1/status",
+            Some(json!({"text": text})),
+        )
+    };
+    status("Done").await;
+    let id = common::sid(&app, "claude-code", "s-1");
+    let (code, message) = call(
+        &app,
+        "POST",
+        &format!("/api/v1/sessions/claude-code/{id}/messages"),
+        Some(json!({"text": "Now add the tests"})),
+    )
+    .await;
+    assert_eq!(code, StatusCode::CREATED);
+    let wait = |timeout: u64| {
+        format!(
+            "/api/v1/sessions/claude-code/{id}/wait?until=finished,idle&message={}&timeout={timeout}",
+            message["id"]
+        )
+    };
+
+    // finished, but from before the message
+    let (code, _) = call(&app, "GET", &wait(1), None).await;
+    assert_eq!(code, StatusCode::NO_CONTENT);
+
+    // the agent takes the message, which counts as delivered before the
+    // report of the turn it starts, and finishes that turn
+    let until_done = wait(10);
+    let ((code, session), _) = tokio::join!(call(&app, "GET", &until_done, None), async {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        let (_, handed) = status("Adding the tests").await;
+        let ids: Vec<Value> = handed["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["id"].clone())
+            .collect();
+        assert_eq!(ids.len(), 1);
+        call(
+            &app,
+            "POST",
+            "/api/v1/sessions/claude-code/s-1/messages/ack",
+            Some(json!({ "ids": ids })),
+        )
+        .await;
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        report(&app, "s-1", "prompt", 3, json!({})).await;
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        report(&app, "s-1", "turn_ended", 4, json!({"end": "done"})).await;
+    });
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(session["attention"], "finished");
+    assert_eq!(session["presence"]["turn"], 2);
+}

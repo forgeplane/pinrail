@@ -19,6 +19,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   last status, what waits on you, and the notes of its latest stage.
 - `pinrail session wait` waits until a session is finished or idle, needs
   you, or has stopped, then prints it.
+- `pinrail send` sends a session a message, as you do from its thread.
+  With `--wait`, it waits for the agent to act on the message.
 - Attach files to the first message on the New session page. Paste or
   drop them into the message, or pick them with the paperclip button.
 - Type `@` in a message to an agent to name a review. The list shows each

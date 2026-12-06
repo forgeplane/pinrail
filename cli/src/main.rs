@@ -361,6 +361,18 @@ enum Command {
     ///     pinrail session show ses_01J…
     #[command(verbatim_doc_comment)]
     Session(sessions::SessionArgs),
+    /// Send a session a message, as you do from its thread
+    ///
+    ///     pinrail send run_01J… "Now add the tests"
+    ///     pinrail send ses_01J… - < follow-up.md
+    ///     pinrail send codex/ses_01J… "Run the full suite" --wait
+    ///
+    /// The message is typed into the agent's terminal once the agent is
+    /// idle, or handed to it with its next pinrail status. With --wait, the
+    /// command then waits as session wait does, once the agent has
+    /// received the message. Like start, this command acts as you.
+    #[command(verbatim_doc_comment)]
+    Send(sessions::SendArgs),
     /// Print the last lines an agent's terminal showed
     ///
     ///     pinrail output run_01J…
@@ -1217,6 +1229,7 @@ fn run(cli: Cli) -> Result<u8> {
         Command::Runs(args) => runs::runs(&runs::as_person(client)?, args, output),
         Command::Sessions(args) => sessions::sessions(&client, args, output),
         Command::Session(args) => sessions::session(&client, args, output),
+        Command::Send(args) => sessions::send(&runs::as_person(client)?, args, output),
         Command::Output(args) => runs::output(&runs::as_person(client)?, args, output),
         Command::Stop(args) => runs::stop(&runs::as_person(client)?, args, output),
         Command::Host(args) => runs::host(&runs::as_person(client)?, args, pretty),
