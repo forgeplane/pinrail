@@ -8,6 +8,8 @@ import type { Review } from "../api/types";
 import { age } from "../lib/format";
 import { agentName, reviewOffers, type ReviewOffer } from "../lib/reviewPicker";
 import { AgentIcon } from "./AgentIcon";
+import { rememberReview } from "./RefPill";
+import type { TextBox } from "./PillField";
 import { Marked, useTextPicker } from "./TextPicker";
 
 /** The newest reviews read when the list opens; a query reaches older
@@ -23,7 +25,7 @@ export function useReviewPicker({
   onChange,
   repo,
 }: {
-  box: RefObject<HTMLTextAreaElement | null>;
+  box: RefObject<TextBox | null>;
   value: string;
   onChange: (text: string) => void;
   repo: string | null;
@@ -74,7 +76,10 @@ export function useReviewPicker({
     onQuery: setQuery,
     offers: (q) => (reviews ? reviewOffers([...reviews.values()], q, repo) : null),
     keyOf: (offer) => offer.review.id,
-    textOf: (offer) => offer.review.id,
+    textOf: (offer) => {
+      rememberReview(offer.review);
+      return offer.review.id;
+    },
     row: ({ review, titleHits }) => (
       <>
         <span className="review-picker-agent" title={agentName(review.requested_by)}>

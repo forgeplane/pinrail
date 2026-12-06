@@ -3,6 +3,7 @@
 // and opens the session as soon as the start answers.
 import { useLocation } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
+import { textOf } from "./PillField";
 import { page, userEvent } from "vitest/browser";
 import type { StartableAgent } from "../api/runtime";
 import { core } from "../testing/core";
@@ -163,7 +164,7 @@ test("Shift+Enter in the first message starts a new line", async () => {
   const message = page.getByRole("textbox", { name: "First message" });
   await userEvent.click(message);
   await userEvent.keyboard("Fix the login{Shift>}{Enter}{/Shift}on Safari");
-  await expect.element(message).toHaveValue("Fix the login\non Safari");
+  await expect.poll(() => textOf(message.element())).toBe("Fix the login\non Safari");
   expect(app.started).toEqual([]);
 });
 
@@ -222,7 +223,7 @@ test("the message, agent and folder are kept after leaving the page, until the s
   // another page, then back
   cleanup();
   await render(<NewSession />, { route: "/new" });
-  await expect.element(page.getByRole("textbox", { name: "First message" })).toHaveValue("Fix the login");
+  await expect.poll(() => textOf(page.getByRole("textbox", { name: "First message" }).element())).toBe("Fix the login");
   await expect.element(page.getByRole("button", { name: "Agent: Antigravity CLI" })).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Folder: /work/web" })).toBeVisible();
 
@@ -233,7 +234,7 @@ test("the message, agent and folder are kept after leaving the page, until the s
   cleanup();
   await render(<NewSession />, { route: "/new" });
   await expect.element(page.getByRole("button", { name: "Agent: Grok CLI" })).toBeVisible();
-  await expect.element(page.getByRole("textbox", { name: "First message" })).toHaveValue("");
+  await expect.poll(() => textOf(page.getByRole("textbox", { name: "First message" }).element())).toBe("");
   await expect.element(page.getByRole("button", { name: "Folder: /work/api" })).toBeVisible();
 });
 

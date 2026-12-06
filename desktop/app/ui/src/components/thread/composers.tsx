@@ -7,6 +7,7 @@ import { readStored, writeStored } from "../../lib/storage";
 import { useConnected } from "../../state/live";
 import { useToast } from "../../state/toasts";
 import { ComposeField } from "../ComposeField";
+import type { TextBox } from "../PillField";
 import { useItemPicker } from "../ItemPicker";
 import { useReviewPicker } from "../ReviewPicker";
 import { withReviewHint } from "../../lib/reviewPicker";
@@ -55,10 +56,10 @@ export function MessageComposer({
     setDraft({ key, text: next });
     writeStored(key, next || null, { session: true });
   };
-  const box = useRef<HTMLTextAreaElement>(null);
+  const box = useRef<TextBox>(null);
   const picker = useItemPicker({ box, value: text, onChange: setText, repo });
   const reviewPicker = useReviewPicker({ box, value: text, onChange: setText, repo });
-  const history = useMessageHistory({ key, sent, text, setText });
+  const history = useMessageHistory({ box, key, sent, text, setText });
   const [busy, setBusy] = useState(false);
   const attached = useMessageFiles(session, (message) => toast(message));
   const empty = !text.trim() && !attached.files.length;
@@ -95,6 +96,7 @@ export function MessageComposer({
         placeholder="Message the agent"
         onSubmit={send}
         boxRef={box}
+        pills
         onKeyDown={history.onKeyDown}
         above={
           queue || attached.files.length ? (

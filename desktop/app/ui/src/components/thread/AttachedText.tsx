@@ -9,6 +9,7 @@ import { inTauri, serverUrl } from "../../api/client";
 import { attachedParts, isImage, type AttachedFile } from "../../lib/attachedPaths";
 import { revealFile } from "../../lib/native";
 import { NoteFiles } from "../NoteFiles";
+import { RefText } from "../RefPill";
 
 /** Where the thread reads an attached file from. */
 function useFileUrl(): (file: AttachedFile) => string | null {
@@ -78,12 +79,13 @@ export function AttachedBadges({ files, images }: { files: AttachedFile[]; image
   );
 }
 
-/** A text with its attached paths and image placeholders as badges. */
+/** A text with its attached paths and image placeholders as badges, and
+ *  the work items and reviews it names as pills. */
 export function AttachedText({ text }: { text: string }) {
   const parts = attachedParts(text);
   return (
     <>
-      {parts.text}
+      <RefText text={parts.text} />
       <AttachedBadges files={parts.files} images={parts.images} />
     </>
   );

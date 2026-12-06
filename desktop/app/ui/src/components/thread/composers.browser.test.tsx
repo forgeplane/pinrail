@@ -1,6 +1,8 @@
 // The message box under a session's thread, against the fake core: files
 // pasted, dropped and removed, and sent as paths after the text.
 import { afterEach, expect, test, vi } from "vitest";
+import { textOf } from "../PillField";
+import { setItemPrefixes } from "../../lib/markdown";
 import { page, userEvent } from "vitest/browser";
 import { core } from "../../testing/core";
 import { cleanup, render } from "../../testing/render";
@@ -115,24 +117,24 @@ test("Up and Down recall the messages sent before, then the text being typed", a
   await userEvent.keyboard("Half typed");
   // the caret at the end of the text moves to its start before a recall
   await userEvent.keyboard("{ArrowUp}");
-  await expect.element(box()).toHaveValue("Half typed");
+  await expect.poll(() => textOf(box().element())).toBe("Half typed");
   await userEvent.keyboard("{ArrowUp}");
-  await expect.element(box()).toHaveValue("Commit it");
+  await expect.poll(() => textOf(box().element())).toBe("Commit it");
   // a message sent twice in a row is recalled once
   await userEvent.keyboard("{ArrowUp}{ArrowUp}");
-  await expect.element(box()).toHaveValue("Run the tests");
+  await expect.poll(() => textOf(box().element())).toBe("Run the tests");
   await userEvent.keyboard("{ArrowUp}");
-  await expect.element(box()).toHaveValue("Run the tests");
+  await expect.poll(() => textOf(box().element())).toBe("Run the tests");
   // a message recalled with Up shows with the caret at its start, which
   // Down moves to its end first
   await userEvent.keyboard("{ArrowDown}");
-  await expect.element(box()).toHaveValue("Run the tests");
+  await expect.poll(() => textOf(box().element())).toBe("Run the tests");
   await userEvent.keyboard("{ArrowDown}");
-  await expect.element(box()).toHaveValue("Fix the lint");
+  await expect.poll(() => textOf(box().element())).toBe("Fix the lint");
   await userEvent.keyboard("{ArrowDown}");
-  await expect.element(box()).toHaveValue("Commit it");
+  await expect.poll(() => textOf(box().element())).toBe("Commit it");
   await userEvent.keyboard("{ArrowDown}");
-  await expect.element(box()).toHaveValue("Half typed");
+  await expect.poll(() => textOf(box().element())).toBe("Half typed");
 });
 
 test("in a message of several lines, the arrows reach its start or end before the next message", async () => {
@@ -140,21 +142,29 @@ test("in a message of several lines, the arrows reach its start or end before th
   await box().click();
   await userEvent.keyboard("{ArrowUp}");
   const several = "First line\nsecond line\nthird line";
-  await expect.element(box()).toHaveValue(several);
-  const field = box().element() as HTMLTextAreaElement;
+  await expect.poll(() => textOf(box().element())).toBe(several);
+  const field = box().element();
+  // where the caret is in the text
+  const caret = () => {
+    const at = getSelection()!.getRangeAt(0);
+    const before = document.createRange();
+    before.selectNodeContents(field);
+    before.setEnd(at.startContainer, at.startOffset);
+    return textOf(before.cloneContents()).length;
+  };
   // each arrow moves the caret a line until it reaches the start or end of
   // the message, and only the next one leaves it
   const walk = async (key: string, to: number) => {
-    for (let i = 0; i < 5 && field.selectionStart !== to; i++) {
+    for (let i = 0; i < 5 && caret() !== to; i++) {
       await userEvent.keyboard(key);
-      await expect.element(box()).toHaveValue(several);
+      await expect.poll(() => textOf(box().element())).toBe(several);
     }
-    expect(field.selectionStart).toBe(to);
+    expect(caret()).toBe(to);
   };
   await walk("{ArrowDown}", several.length);
   await walk("{ArrowUp}", 0);
   await userEvent.keyboard("{ArrowUp}");
-  await expect.element(box()).toHaveValue("Older");
+  await expect.poll(() => textOf(box().element())).toBe("Older");
 });
 
 test("a sent message ends the recall", async () => {
@@ -163,9 +173,9 @@ test("a sent message ends the recall", async () => {
   await userEvent.keyboard("{ArrowUp}{Enter}");
   await expect.poll(() => core.calls("sendMessage").length).toBe(1);
   expect(core.calls("sendMessage")[0][2]).toBe("Earlier");
-  await expect.element(box()).toHaveValue("");
+  await expect.poll(() => textOf(box().element())).toBe("");
   await userEvent.keyboard("{ArrowDown}");
-  await expect.element(box()).toHaveValue("");
+  await expect.poll(() => textOf(box().element())).toBe("");
 });
 
 test("@ lists the reviews, and a chosen one goes in the message with how to read it", async () => {
@@ -209,10 +219,184 @@ test("@ lists the reviews, and a chosen one goes in the message with how to read
   expect(list.getByRole("img", { name: "Codex" }).element()).toBeTruthy();
 
   await userEvent.keyboard("{Enter}");
-  await expect.element(box()).toHaveValue("Follow r_01M95JC1DSDFWZSDR00000004T ");
+  await expect.poll(() => textOf(box().element())).toBe("Follow r_01M95JC1DSDFWZSDR00000004T ");
+  // the review shows as a pill with its title
+  await expect.element(box().getByText("Session export spec")).toBeVisible();
   await userEvent.keyboard("{Enter}");
   await expect.poll(() => core.calls("sendMessage").length).toBe(1);
   expect(core.calls("sendMessage")[0][2]).toBe(
     "Follow r_01M95JC1DSDFWZSDR00000004T\n\nTo read a review named here, run `pinrail show <id>`.",
   );
+});
+
+test("a pill is one piece of the text: Backspace deletes it whole", async () => {
+  core.answer("getReview", { id: "r_01M95JC1DSDFWZSDR0000000PL", kind: "review", plugin: "markdown", title: "Plan" });
+  await open();
+  await box().click();
+  await userEvent.keyboard("Read r_01M95JC1DSDFWZSDR0000000PL ");
+  await expect.element(box().getByText("Plan")).toBeVisible();
+  // the space after it, then the pill, selected first
+  await userEvent.keyboard("{Backspace}{Backspace}{Backspace}");
+  await expect.poll(() => textOf(box().element())).toBe("Read ");
+  await expect.element(box().getByText("Plan")).not.toBeInTheDocument();
+});
+
+test("a work item key typed or pasted becomes a pill once Pinrail knows its prefix", async () => {
+  setItemPrefixes(["ACME"]);
+  core.answer("item", { key: "ACME-7", title: "Fix the login", status: "open", repo: "acme/app" });
+  await open();
+  await box().click();
+  await userEvent.keyboard("See ACME-7");
+  // not while the key may still be typed
+  expect(box().element().querySelector("[data-token]")).toBeNull();
+  await userEvent.keyboard(" now");
+  await expect.element(box().getByText("Fix the login")).toBeVisible();
+  await expect.poll(() => textOf(box().element())).toBe("See ACME-7 now");
+
+  const pasted = new DataTransfer();
+  pasted.setData("text/plain", " and ACME-7");
+  box()
+    .element()
+    .dispatchEvent(new ClipboardEvent("paste", { clipboardData: pasted, bubbles: true, cancelable: true }));
+  await expect.poll(() => box().element().querySelectorAll("[data-token]").length).toBe(2);
+  await expect.poll(() => textOf(box().element())).toBe("See ACME-7 now and ACME-7");
+});
+
+test("the first Backspace after a pill selects it, and the second deletes it", async () => {
+  core.answer("listReviews", {
+    reviews: [
+      {
+        id: "r_01M95JC1DSDFWZSDR0000000BK",
+        kind: "review",
+        plugin: "markdown",
+        title: "Backspace plan",
+        origin: { repo: null },
+        requested_by: "codex",
+        created_at: "2026-11-01T00:00:00Z",
+      },
+    ],
+    total: 1,
+    has_more: false,
+    next_cursor: null,
+  });
+  await open();
+  await box().click();
+  await userEvent.keyboard("Read @back");
+  await expect.element(page.getByRole("option")).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  const pill = box().getByText("Backspace plan");
+  await expect.element(pill).toBeVisible();
+  // the space after the pill: the caret stays in text, where every engine
+  // draws it
+  await userEvent.keyboard("{Backspace}");
+  await expect.poll(() => textOf(box().element())).toBe("Read r_01M95JC1DSDFWZSDR0000000BK");
+  expect(getSelection()!.anchorNode!.nodeType).toBe(Node.TEXT_NODE);
+  // the first Backspace selects the pill
+  await userEvent.keyboard("{Backspace}");
+  expect(box().element().querySelector(".ref-pill.is-selected")).not.toBeNull();
+  expect(textOf(box().element())).toBe("Read r_01M95JC1DSDFWZSDR0000000BK");
+  // the second deletes it, and typing goes on where it was
+  await userEvent.keyboard("{Backspace}");
+  await expect.poll(() => textOf(box().element())).toBe("Read ");
+  await userEvent.keyboard("it");
+  await expect.poll(() => textOf(box().element())).toBe("Read it");
+});
+
+test("a key other than Backspace lets go of a selected pill", async () => {
+  core.answer("getReview", { id: "r_01M95JC1DSDFWZSDR0000000LG", kind: "review", plugin: "markdown", title: "Let go" });
+  await open(["Read r_01M95JC1DSDFWZSDR0000000LG"]);
+  await box().click();
+  await userEvent.keyboard("{ArrowUp}");
+  await expect.element(box().getByText("Let go")).toBeVisible();
+  // Down takes the caret to the end of the recalled line
+  await userEvent.keyboard("{ArrowDown}{Backspace}");
+  expect(box().element().querySelector(".ref-pill.is-selected")).not.toBeNull();
+  await userEvent.keyboard("!");
+  await expect.poll(() => textOf(box().element())).toBe("Read r_01M95JC1DSDFWZSDR0000000LG!");
+  expect(box().element().querySelector(".ref-pill.is-selected")).toBeNull();
+});
+
+test("Backspace twice after a pill that ends a recalled message deletes the pill", async () => {
+  core.answer("getReview", {
+    id: "r_01M95JC1DSDFWZSDR0000000RC",
+    kind: "review",
+    plugin: "markdown",
+    title: "Recalled plan",
+  });
+  await open(["Read r_01M95JC1DSDFWZSDR0000000RC"]);
+  await box().click();
+  await userEvent.keyboard("{ArrowUp}");
+  await expect.element(box().getByText("Recalled plan")).toBeVisible();
+  await userEvent.keyboard("{ArrowDown}{Backspace}{Backspace}");
+  await expect.poll(() => textOf(box().element())).toBe("Read ");
+});
+
+test("text typed beside a pill replaces the invisible anchor the caret stood in", async () => {
+  setItemPrefixes(["ACME"]);
+  core.answer("item", { key: "ACME-8", title: "Anchor", status: "open", repo: "acme/app" });
+  await open();
+  await box().click();
+  await userEvent.keyboard("See ACME-8 ");
+  await expect.element(box().getByText("Anchor")).toBeVisible();
+  // the space, which leaves the caret in the anchor after the pill
+  await userEvent.keyboard("{Backspace}aaaa");
+  await expect.poll(() => textOf(box().element())).toBe("See ACME-8 aaaa");
+  // an anchor left after the letters makes macOS draw the caret over them
+  expect(box().element().textContent).not.toContain("​");
+  await userEvent.keyboard("b");
+  await expect.poll(() => textOf(box().element())).toBe("See ACME-8 aaaab");
+});
+
+test("a word typed against a pill gets a space, so the pill keeps its key", async () => {
+  setItemPrefixes(["ACME"]);
+  core.answer("item", { key: "ACME-9", title: "Glued", status: "open", repo: "acme/app" });
+  await open();
+  await box().click();
+  await userEvent.keyboard("See ACME-9 ");
+  await expect.element(box().getByText("Glued")).toBeVisible();
+  await userEvent.keyboard("{Backspace}aa");
+  await expect.poll(() => textOf(box().element())).toBe("See ACME-9 aa");
+  // deleting the letters leaves the pill
+  await userEvent.keyboard("{Backspace}{Backspace}");
+  await expect.poll(() => textOf(box().element())).toBe("See ACME-9 ");
+  await expect.element(box().getByText("Glued")).toBeVisible();
+  // a word typed after the space, then the space deleted: the space is the
+  // pill's, so Backspace selects the pill rather than gluing them
+  await userEvent.keyboard("bb{ArrowLeft}{ArrowLeft}{Backspace}");
+  expect(box().element().querySelector(".ref-pill.is-selected")).not.toBeNull();
+  await userEvent.keyboard("{Backspace}");
+  await expect.poll(() => textOf(box().element())).toBe("See bb");
+});
+
+test("a word typed before a pill gets a space too", async () => {
+  setItemPrefixes(["ACME"]);
+  core.answer("item", { key: "ACME-6", title: "Before", status: "open", repo: "acme/app" });
+  await open();
+  await box().click();
+  await userEvent.keyboard("ACME-6 ");
+  await expect.element(box().getByText("Before")).toBeVisible();
+  // before the pill, where the letters go one after the other
+  await userEvent.keyboard("{ArrowLeft}{ArrowLeft}ab");
+  await expect.poll(() => textOf(box().element())).toBe("ab ACME-6 ");
+  // Delete on the space selects the pill, and the next deletes both
+  await userEvent.keyboard("{Delete}");
+  expect(box().element().querySelector(".ref-pill.is-selected")).not.toBeNull();
+  await userEvent.keyboard("{Delete}");
+  await expect.poll(() => textOf(box().element())).toBe("ab ");
+});
+
+test("deleting what parts a pill from a word leaves a space between them", async () => {
+  setItemPrefixes(["ACME"]);
+  core.answer("item", { key: "ACME-5", title: "Parted", status: "open", repo: "acme/app" });
+  await open();
+  await box().click();
+  await userEvent.keyboard("ACME-5 ,cd");
+  await expect.element(box().getByText("Parted")).toBeVisible();
+  await userEvent.keyboard("{ArrowLeft}{ArrowLeft}{Backspace}{Backspace}");
+  await expect.poll(() => textOf(box().element())).toBe("ACME-5 cd");
+  await expect.element(box().getByText("Parted")).toBeVisible();
+  // from the pill's side, Delete takes the word's first letter
+  await userEvent.keyboard("{ArrowLeft}{Delete}");
+  await expect.poll(() => textOf(box().element())).toBe("ACME-5 d");
+  await expect.element(box().getByText("Parted")).toBeVisible();
 });

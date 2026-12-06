@@ -1,7 +1,8 @@
 // The messages sent earlier in a session, recalled into its message box
 // with the arrow keys, as in a shell or the Claude Code prompt.
 
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import type { TextBox } from "../PillField";
 import type { SessionMessage, SessionTurn } from "../../api/types";
 
 /** What the person sent the session, oldest first: the prompts of its
@@ -24,14 +25,16 @@ export function sentTexts(messages: SessionMessage[], turns: SessionTurn[]): str
  * that the next press in the same direction recalls the next message.
  *
  * `sent` holds the texts sent, oldest first. `key` names the session: the
- * recall starts again in another session.
+ * recall starts again in another session. `box` is the message box.
  */
 export function useMessageHistory({
+  box,
   key,
   sent,
   text,
   setText,
 }: {
+  box: RefObject<TextBox | null>;
   key: string;
   sent: string[];
   text: string;
@@ -43,22 +46,23 @@ export function useMessageHistory({
   const history = newestFirst(sent);
 
   // where the caret goes in a recalled text once the box shows it
-  const caret = useRef<{ el: HTMLTextAreaElement; atStart: boolean } | null>(null);
+  const caret = useRef<{ el: TextBox; atStart: boolean } | null>(null);
   useLayoutEffect(() => {
     const to = caret.current;
     caret.current = null;
     const at = to?.atStart ? 0 : text.length;
     to?.el.setSelectionRange(at, at);
   }, [text]);
-  const show = (el: HTMLTextAreaElement, next: string, atStart: boolean) => {
+  const show = (el: TextBox, next: string, atStart: boolean) => {
     caret.current = { el, atStart };
     setText(next);
   };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
     if (event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || event.nativeEvent.isComposing) return;
-    const el = event.currentTarget;
+    const el = box.current;
+    if (!el) return;
     const from = el.selectionStart === el.selectionEnd ? el.selectionStart : -1;
     if (event.key === "ArrowUp") {
       if (from !== 0) return;

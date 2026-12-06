@@ -7,6 +7,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode,
 import { createPortal } from "react-dom";
 import { insertKey, pickerQuery } from "../lib/itemPicker";
 import { countFeature, type Feature } from "../lib/usage";
+import type { TextBox } from "./PillField";
 
 /** The text with the letters at `hits` marked. */
 export function Marked({ text, hits }: { text: string; hits: number[] }) {
@@ -32,7 +33,7 @@ type Place = { left: number; width: number; top?: number; bottom?: number };
 type Open = { at: number; query: string; place: Place };
 
 /** Under the field, or above it when there is no room below. */
-function placeBy(el: HTMLElement): Place {
+function placeBy(el: TextBox): Place {
   const rect = el.getBoundingClientRect();
   const below = window.innerHeight - rect.bottom;
   const width = Math.min(Math.max(rect.width, 320), 480);
@@ -60,7 +61,7 @@ export function useTextPicker<T>({
   textOf,
   row,
 }: {
-  box: RefObject<HTMLTextAreaElement | null>;
+  box: RefObject<TextBox | null>;
   value: string;
   onChange: (text: string) => void;
   trigger: string;

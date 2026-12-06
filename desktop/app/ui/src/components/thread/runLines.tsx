@@ -25,6 +25,7 @@ import { WaitMark } from "../WaitMark";
 import { ThreadLine } from "./messages";
 import { attachedParts } from "../../lib/attachedPaths";
 import { AttachedBadges } from "./AttachedText";
+import { RefText } from "../RefPill";
 import { watchSize } from "../../lib/watchSize";
 
 /** How long something lasted, in the largest unit that fits. */
@@ -37,7 +38,8 @@ export function lasted(ms: number): string {
   return m % 60 ? `${h} h ${m % 60} min` : `${h} h`;
 }
 
-/** An excerpt, folded to four lines until it is opened. */
+/** An excerpt, folded to four lines until it is opened, with the work
+ *  items and reviews it names as pills. */
 function Excerpt({ text: whole, cut }: { text: string; cut: boolean }) {
   const [open, setOpen] = useState(false);
   // the attached files and images show as badges under the text
@@ -45,7 +47,10 @@ function Excerpt({ text: whole, cut }: { text: string; cut: boolean }) {
   const long = cut || text.split("\n").length > 4 || text.length > 320;
   return (
     <div className={`thread-turn-text ${open ? "is-open" : ""}`}>
-      <p>{cut && open ? `${text}…` : text}</p>
+      <p>
+        <RefText text={text} />
+        {cut && open ? "…" : null}
+      </p>
       <AttachedBadges files={files} images={images} />
       {long ? (
         <button type="button" className="thread-turn-more" onClick={() => setOpen((o) => !o)}>

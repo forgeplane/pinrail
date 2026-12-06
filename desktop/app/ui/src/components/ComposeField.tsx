@@ -11,6 +11,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } fro
 import { canDictate, useDictation } from "../lib/dictation";
 import { modalOpen, composing } from "../lib/keys";
 import { useToast } from "../state/toasts";
+import { PillField, type TextBox } from "./PillField";
 import { Tooltip } from "./Tooltip";
 import { useWindowKey } from "../lib/useWindowKey";
 
@@ -48,12 +49,14 @@ type Props = {
   onEscape?: () => void;
   /** keys before the field's own; a key whose default it prevents is
    *  not handled again */
-  onKeyDown?: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void;
+  onKeyDown?: (event: React.KeyboardEvent<HTMLElement>) => void;
   disabled?: boolean;
   /** focus the text when the field appears */
   autoFocus?: boolean;
   className?: string;
-  boxRef?: RefObject<HTMLTextAreaElement | null>;
+  boxRef?: RefObject<HTMLTextAreaElement | null> | RefObject<TextBox | null>;
+  /** shows the work items and reviews the text names as pills */
+  pills?: boolean;
   /** attributes for the text box, such as a data- attribute to find it by */
   boxProps?: Record<string, string | number>;
 };
@@ -76,10 +79,14 @@ export function ComposeField({
   className = "",
   boxRef,
   boxProps,
+  pills = false,
 }: Props) {
   const toast = useToast();
   const own = useRef<HTMLTextAreaElement>(null);
-  const box = boxRef ?? own;
+  const ownBox = useRef<TextBox>(null);
+  const pillField = useRef<HTMLDivElement>(null);
+  // the textarea, or the pill field's element: what is measured
+  const box = (pills ? pillField : (boxRef ?? own)) as RefObject<HTMLTextAreaElement | null>;
   const dictation = useDictation(onChange, (message) => toast(message, "danger"));
   const listening = dictation.listening;
   const stopDictation = dictation.stop;
@@ -112,12 +119,14 @@ export function ComposeField({
         return;
       }
     }
+    // the pill field grows by itself, up to its CSS maximum
+    if (pills) return;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, MAX)}px`;
     el.style.overflowY = el.scrollHeight > MAX ? "auto" : "hidden";
-  }, [value, wide, box]);
+  }, [value, wide, box, pills]);
 
-  const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+  const onKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
     if (composing(e)) return;
     before?.(e);
     if (e.defaultPrevented) return;
@@ -139,18 +148,33 @@ export function ComposeField({
   return (
     <div className={`compose ${wide ? "is-wide" : ""} ${disabled ? "is-disabled" : ""} ${className}`}>
       {above ? <div className="compose-above">{above}</div> : null}
-      <textarea
-        ref={box}
-        rows={1}
-        value={value}
-        aria-label={label}
-        placeholder={placeholder}
-        disabled={disabled}
-        autoFocus={autoFocus}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={onKeyDown}
-        {...boxProps}
-      />
+      {pills ? (
+        <PillField
+          value={value}
+          onChange={onChange}
+          label={label}
+          placeholder={placeholder}
+          boxRef={(boxRef as RefObject<TextBox | null> | undefined) ?? ownBox}
+          fieldRef={pillField}
+          onKeyDown={onKeyDown}
+          disabled={disabled}
+          autoFocus={autoFocus}
+          boxProps={boxProps}
+        />
+      ) : (
+        <textarea
+          ref={box}
+          rows={1}
+          value={value}
+          aria-label={label}
+          placeholder={placeholder}
+          disabled={disabled}
+          autoFocus={autoFocus}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={onKeyDown}
+          {...boxProps}
+        />
+      )}
       {keys && !disabled ? <span className="compose-keys truncate">{keys}</span> : null}
       {disabled ? null : (
         <span className="compose-tools">

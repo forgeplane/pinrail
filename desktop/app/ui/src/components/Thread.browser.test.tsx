@@ -1,5 +1,6 @@
 // A session's thread at component level, against the fake core: its header
 // and renaming in place, its timeline, and what its notices change.
+import { textOf } from "./PillField";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { Notice, Review, SessionMessage, SessionStatus, SessionTurn } from "../api/types";
@@ -384,9 +385,9 @@ describe("the message box", () => {
     const box = page.getByRole("textbox", { name: "Message to the agent" });
     await box.click();
     await userEvent.keyboard("{ArrowUp}");
-    await expect.element(box).toHaveValue("Commit it");
+    await expect.poll(() => textOf(box.element())).toBe("Commit it");
     // a prompt cut short is left out
     await userEvent.keyboard("{ArrowUp}");
-    await expect.element(box).toHaveValue("Run the tests");
+    await expect.poll(() => textOf(box.element())).toBe("Run the tests");
   });
 });

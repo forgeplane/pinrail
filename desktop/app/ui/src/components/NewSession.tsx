@@ -5,7 +5,7 @@
 // waited for until it does.
 
 import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, FolderOpen, Lightbulb } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { ApiError, inTauri } from "../api/client";
 import { defaultAgent, runtime, type RecentFolder, type StartableAgent } from "../api/runtime";
@@ -17,6 +17,7 @@ import { useWindowKey } from "../lib/useWindowKey";
 import { AgentIcon } from "./AgentIcon";
 import { Tooltip } from "./Tooltip";
 import { useItemPicker } from "./ItemPicker";
+import { PillField, type TextBox } from "./PillField";
 import { useReviewPicker } from "./ReviewPicker";
 import { withReviewHint } from "../lib/reviewPicker";
 import { PopoverMenu, type MenuEntry } from "./PopoverMenu";
@@ -66,14 +67,6 @@ export function refusal(error: unknown, agent: StartableAgent | undefined): stri
   }
 }
 
-/** Fits a message box to its text, up to its maximum height, past which
- *  it scrolls. */
-function grow(box: HTMLTextAreaElement) {
-  box.style.height = "auto";
-  box.style.height = `${box.scrollHeight}px`;
-  box.style.overflowY = box.scrollHeight > box.clientHeight + 1 ? "auto" : "hidden";
-}
-
 /** A folder's last part, which names it on its picker. */
 export const baseName = (folder: string) =>
   folder
@@ -108,12 +101,8 @@ export function NewSession() {
   // a tip picked when the page opens, and the next one on request
   const [tip, setTip] = useState(() => Math.floor(Math.random() * TIPS.length));
   const [folderOpen, setFolderOpen] = useState(false);
-  const message = useRef<HTMLTextAreaElement>(null);
+  const message = useRef<TextBox>(null);
   const localId = useRef(crypto.randomUUID());
-  // the box fits its text, as it is typed, carried over or given a key
-  useLayoutEffect(() => {
-    if (message.current) grow(message.current);
-  }, [task]);
 
   // the last known lists show at once; fresh ones replace them
   useEffect(() => {
@@ -282,16 +271,15 @@ export function NewSession() {
         ) : null}
 
         <div className="new-session-box">
-          <textarea
-            ref={message}
+          <PillField
+            boxRef={message}
             // the page is there to start a session
             autoFocus
-            aria-label="First message"
+            label="First message"
             className="new-session-message"
-            rows={3}
-            placeholder="Describe the task, # for a work item, or leave it empty to start without one"
+            placeholder="Describe the task, # for a work item, @ for a review, or leave it empty to start without one"
             value={task}
-            onChange={(e) => setTask(e.target.value)}
+            onChange={setTask}
             onKeyDown={(e) => {
               // Enter starts the session, and Shift+Enter starts a new line
               if (e.key !== "Enter" || e.shiftKey || e.altKey || hasMod(e.nativeEvent) || composing(e)) return;

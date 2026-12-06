@@ -39,6 +39,9 @@ export function onItemPrefixes(listen: () => void): () => void {
 
 export const itemPrefixesVersion = () => prefixVersion;
 
+/** Whether `prefix` is a repository's key prefix the app knows. */
+export const isItemPrefix = (prefix: string) => prefixes.has(prefix);
+
 // a block of code fenced as diff or patch shows as a diff view
 function diffFences(markdown: typeof md) {
   const fence = markdown.renderer.rules.fence!;

@@ -7,6 +7,8 @@ import { api } from "../api/client";
 import type { WorkItem } from "../api/types";
 import { offers, type Offer } from "../lib/itemPicker";
 import { ItemStatusIcon } from "./ItemStatusIcon";
+import { rememberItem } from "./RefPill";
+import type { TextBox } from "./PillField";
 import { Marked, useTextPicker } from "./TextPicker";
 
 /** The picker for the text field `box`, whose text is `value`: render what
@@ -18,7 +20,7 @@ export function useItemPicker({
   onChange,
   repo,
 }: {
-  box: RefObject<HTMLTextAreaElement | null>;
+  box: RefObject<TextBox | null>;
   value: string;
   onChange: (text: string) => void;
   repo: string | null;
@@ -45,7 +47,10 @@ export function useItemPicker({
     onQuery,
     offers: (query) => (items ? offers(items, query, repo) : null),
     keyOf: (offer) => offer.item.key,
-    textOf: (offer) => offer.item.key,
+    textOf: (offer) => {
+      rememberItem(offer.item);
+      return offer.item.key;
+    },
     row: (offer) => (
       <>
         <ItemStatusIcon status={offer.item.status} size={13} decorative />

@@ -16,6 +16,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Type `@` in a message to an agent to name a review. The list shows each
   review's agent, with Markdown reviews and the newest first. A review's
   ID in Markdown links to the review.
+- The message box and the New session message show the work items and
+  reviews you name as pills, with each one's status or plugin icon and its
+  title. Sent messages show the same pills in the session's thread.
 - An agent that Pinrail starts receives a short note before the first
   message you send it. The note tells the agent how to read, claim and
   report on work items. The session's thread shows only your message.

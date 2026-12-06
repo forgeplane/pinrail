@@ -4,6 +4,7 @@ import { page } from "vitest/browser";
 import { core } from "../../testing/core";
 import { cleanup, render } from "../../testing/render";
 import { AttachedText } from "./AttachedText";
+import { setItemPrefixes } from "../../lib/markdown";
 
 vi.mock("../../api/client", async (real) => (await import("../../testing/core")).fakeClient(await real()));
 
@@ -34,4 +35,23 @@ test("a prompt shows its files as a note's chips, opens an image in a pop-up, an
 
   // outside the app, a file is downloaded rather than shown in Finder
   await expect.element(page.getByRole("button", { name: "Save build.log" })).toBeVisible();
+});
+
+test("a message shows the work items and reviews it names as pills, and a review unknown stays text", async () => {
+  setItemPrefixes(["ACME"]);
+  core.answer("item", { key: "ACME-7", title: "Fix the login", status: "in_progress", repo: "acme/app" });
+  core.answer("getReview", (id: unknown) => {
+    if (id === "r_01M95JC1DSDFWZSDR00000004T") return { id, kind: "review", plugin: "markdown", title: "Plan" };
+    throw new Error("not found");
+  });
+  await render(
+    <div data-testid="message">
+      <AttachedText text="Do ACME-7 as r_01M95JC1DSDFWZSDR00000004T says, not r_01M95CRT8XDFWZSDR00000004H." />
+    </div>,
+  );
+  const message = page.getByTestId("message");
+  await expect.element(message.getByRole("link", { name: "ACME-7 Fix the login" })).toBeVisible();
+  await expect.element(message.getByRole("link", { name: "Plan" })).toBeVisible();
+  await expect.poll(() => message.element().textContent).toContain("not r_01M95CRT8XDFWZSDR00000004H.");
+  expect(message.element().querySelectorAll("a.ref-pill")).toHaveLength(2);
 });

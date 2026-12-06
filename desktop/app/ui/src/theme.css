@@ -926,6 +926,67 @@ h1 {
   padding: 6px 8px;
   color: var(--dim);
 }
+/* a text field that shows the work items and reviews its text names as
+   pills; it keeps the text's spaces and lines as a textarea does */
+.pill-field {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+.pill-field:empty::before {
+  content: attr(data-placeholder);
+  color: var(--faint);
+  pointer-events: none;
+}
+/* a work item or a review named in a message: in the message box and in
+   the thread */
+.ref-pill {
+  gap: 4px;
+  max-width: min(100%, 280px);
+  padding: 0 7px 0 5px;
+  border: 1px solid var(--border);
+  background: var(--bg-raised);
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: 16px;
+  vertical-align: bottom;
+  white-space: nowrap;
+  text-decoration: none;
+  user-select: all;
+  -webkit-user-select: all;
+}
+.ref-pill > svg,
+.ref-pill > .plugin-icon {
+  flex: none;
+}
+.ref-pill-key {
+  flex: none;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+}
+.ref-pill-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+a.ref-pill {
+  cursor: pointer;
+}
+/* the pill the first Backspace or Delete selected, which the next deletes */
+.ref-pill.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+a.ref-pill:hover {
+  border-color: var(--border-strong);
+}
+/* in a sent message, on the bubble's own colour */
+.thread-message-bubble .ref-pill,
+.thread-turn-text .ref-pill {
+  border-color: rgba(127, 127, 127, 0.18);
+  background: rgba(127, 127, 127, 0.1);
+}
 /* the agent that sent a review the @ picker offers */
 .review-picker-agent {
   display: inline-flex;
@@ -3511,7 +3572,8 @@ body.is-resizing iframe {
 .compose.is-wide {
   padding: 4px 4px 3px;
 }
-.compose textarea {
+.compose textarea,
+.compose .pill-field {
   flex: 1;
   min-width: 0;
   margin: 0;
@@ -3525,15 +3587,23 @@ body.is-resizing iframe {
   resize: none;
   overflow: hidden;
 }
-.compose textarea:focus {
+.compose textarea:focus,
+.compose .pill-field:focus {
   outline: none;
   box-shadow: none;
 }
 .compose textarea::placeholder {
   color: var(--faint);
 }
-.compose.is-wide textarea {
+.compose.is-wide textarea,
+.compose.is-wide .pill-field {
   flex-basis: 100%;
+}
+/* the pill field grows with its text up to the textarea's limit, then
+   scrolls */
+.compose .pill-field {
+  max-height: 160px;
+  overflow-y: auto;
 }
 /* the keys take no width of their own, so they never widen the field */
 .compose-keys {
@@ -9227,9 +9297,11 @@ a.review-ref {
   background: none;
 }
 .new-session-message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   min-height: 72px;
   max-height: 40vh;
-  overflow-y: hidden;
+  overflow-y: auto;
   padding: 14px 16px 6px;
   border: 0;
   outline: none;
