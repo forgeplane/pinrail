@@ -391,3 +391,54 @@ describe("the message box", () => {
     await expect.poll(() => textOf(box.element())).toBe("Run the tests");
   });
 });
+
+test("a started session names the session that started it, and that session lists the sessions it started", async () => {
+  const shown = {
+    session: session({ id: "s-1", parent: { agent: "claude-code", id: "p", name: "Delegate the fixes" } }),
+    items: [],
+    statuses: [],
+    messages: [],
+  };
+  core.answer("session", () => shown);
+  core.answer("items", { items: [] });
+  core.answer("sessions", { sessions: [], total: 0 });
+  await render(<Thread session={{ agent: "claude-code", id: "s-1" }} />, { route: "/sessions/claude-code/s-1" });
+  const from = page.getByRole("link", { name: "Delegate the fixes" });
+  await expect.element(from).toHaveAttribute("href", "/sessions/claude-code/p");
+  // it started none
+  expect(core.calls("sessions")[0]).toEqual([expect.objectContaining({ parent: "claude-code/s-1" })]);
+  expect(page.getByTestId("thread-started-sessions").elements()).toHaveLength(0);
+  cleanup();
+  core.reset();
+
+  // the session that started two
+  core.answer("session", () => ({ ...shown, session: session({ id: "p", title: "Delegate the fixes" }) }));
+  core.answer("items", { items: [] });
+  // two of the many it started, newest first, with one needing the person
+  const started = [
+    session({ id: "c-2", title: "Fix the cache", attention: "finished" }),
+    session({ id: "c-1", agent: "codex", title: "Fix the login", waiting: { questions: 1, reviews: 0 } }),
+    session({ id: "c-3", agent: "antigravity", title: "Fix the docs" }),
+    session({ id: "c-4", agent: "opencode", title: "Fix the paths" }),
+  ];
+  core.answer("sessions", { sessions: started, total: 60 });
+  await render(<Thread session={{ agent: "claude-code", id: "p" }} />, { route: "/sessions/claude-code/p" });
+  const button = page.getByTestId("thread-started-sessions");
+  // the count of them all, and three of their agents with how many more
+  await expect.poll(() => button.element().textContent).toContain("60 started sessions");
+  expect(button.element().textContent).toContain("+1");
+  await button.click();
+  const menu = page.getByRole("menu", { name: "Started sessions" });
+  // the one that needs the person first
+  const entries = () =>
+    menu
+      .getByRole("menuitem")
+      .elements()
+      .map((e) => e.querySelector(".menu-label")?.textContent);
+  await expect.poll(entries).toEqual(["Fix the login", "Fix the cache", "Fix the docs", "Fix the paths"]);
+  await expect
+    .poll(() => menu.getByRole("menuitem", { name: /Fix the login/ }).element().textContent)
+    .toContain("Needs you");
+  await menu.getByRole("menuitem", { name: /Fix the cache/ }).click();
+  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+});

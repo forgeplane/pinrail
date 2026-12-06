@@ -35,6 +35,9 @@ The `pinrail` command ships inside the app and carries the app's version.
   session, and the parent's row can hide them. Turn off **Nest started
   sessions** in the sessions menu to list them as rows of their own, with
   a badge that names the session that started them.
+- A session's header names the session that started it, with a link to
+  it. The header of a session that started others lists them, with their
+  states.
 - The Pinrail skill tells agents how to start other agents, wait for
   them and read what they did. Update the skill in Settings › Agents.
 - Attach files to the first message on the New session page. Paste or

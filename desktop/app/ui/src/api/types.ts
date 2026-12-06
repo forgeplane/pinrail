@@ -228,7 +228,8 @@ export type Session = {
   /** the attention the session asks of the person */
   attention?: Attention;
   /** the session of the agent that started it with `pinrail start` */
-  parent?: { agent: string; id: string } | null;
+  /** the session that started it, with the name it is shown by in its thread */
+  parent?: { agent: string; id: string; name?: string } | null;
   /** whether Pinrail can resume the session, and also while it still runs
    *  in another terminal, as its agent allows */
   resume?: { resume: boolean; while_running: boolean };

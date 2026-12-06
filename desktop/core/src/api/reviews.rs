@@ -663,7 +663,8 @@ pub(crate) fn session_json(session: &SessionRow) -> Value {
 /// A page of sessions, those waiting for the person first, then the
 /// newest, or with `sort=priority` by the attention they ask of the person:
 /// `sessions`, `total`, and `facets` with the projects of all the sessions.
-/// Filters: `agent`, `repo` (`-` for no project), `q`, `waiting=true` and
+/// Filters: `agent`, `repo` (`-` for no project), `q`, `parent`, the
+/// sessions the session `agent/id` started, `waiting=true` and
 /// `attention`, a comma-separated list such as `needs_you,finished`; pages
 /// by `limit` and `offset`.
 async fn sessions(
@@ -678,6 +679,15 @@ async fn sessions(
             Some(n) => Some(
                 n.parse()
                     .map_err(|_| Error::invalid("element", "must be an atomic number"))?,
+            ),
+        },
+        parent: match text("parent") {
+            None => None,
+            Some(named) => Some(
+                named
+                    .split_once('/')
+                    .map(|(a, i)| (a.to_string(), i.to_string()))
+                    .ok_or_else(|| Error::invalid("parent", "must be agent/session"))?,
             ),
         },
         agent: text("agent"),
@@ -896,6 +906,10 @@ async fn session(
             .is_none_or(|keys| keys.iter().any(|k| k == key))
     };
     let mut thread = json!({ "session": session_json(&session) });
+    // the session that started it, with the name it is shown by
+    if let Some((agent, id)) = &session.parent {
+        thread["session"]["parent"]["name"] = json!(state.reviews().session_label(agent, id)?);
+    }
     if wants("statuses") {
         let statuses = state.reviews().statuses(&agent, &id)?;
         thread["statuses"] = statuses.iter().map(|s| s.to_json()).collect();

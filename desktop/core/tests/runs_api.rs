@@ -2191,9 +2191,10 @@ async fn a_run_started_from_a_session_records_it_as_its_parent() {
         None,
     )
     .await;
+    // with the name it is shown by
     assert_eq!(
         thread["session"]["parent"],
-        json!({"agent": "claude-code", "id": parent})
+        json!({"agent": "claude-code", "id": parent, "name": "Delegate the fix"})
     );
     let (_, own) = call(
         &app,
@@ -2203,6 +2204,22 @@ async fn a_run_started_from_a_session_records_it_as_its_parent() {
     )
     .await;
     assert_eq!(own["session"]["parent"], Value::Null);
+    // the sessions it started list the child, and the child's none
+    let mut lists = Vec::new();
+    for of in [
+        format!("claude-code/{parent}"),
+        format!("claude-code/{child_session}"),
+    ] {
+        let (_, list) = call(&app, "GET", &format!("/api/v1/sessions?parent={of}"), None).await;
+        let ids: Vec<String> = list["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["id"].as_str().unwrap().to_string())
+            .collect();
+        lists.push(ids);
+    }
+    assert_eq!(lists, [vec![child_session.to_string()], vec![]]);
 
     let (_, none) = call(&app, "GET", "/api/v1/runs?parent=claude-code/nobody", None).await;
     assert_eq!(none["runs"], json!([]));

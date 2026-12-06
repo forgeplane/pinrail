@@ -43,14 +43,23 @@ export function withPresence(sessions: Session[], notice: Notice): Session[] | n
   return next;
 }
 
+/** Whether the notice is about one of the sessions. */
+const listed = (sessions: Session[] | null, notice: Notice) => {
+  const about = notice.session as { agent: string; id: string } | undefined;
+  return !!about && !!sessions?.some((s) => keyOf(s) === keyOf(about));
+};
+
 /** The first `limit` sessions, with the archived ones when asked, read
  *  again on `reload` and on the notices that can change them. `onRead` is
- *  called with each list read. */
+ *  called with each list read, and how many sessions match in all. `parent`, as `agent/id`, keeps the sessions
+ *  that session started: such a list is read again only for a notice about
+ *  one of them or for a new run. */
 export function useSessionList(
   limit: number,
   archived: boolean,
   reload: unknown,
-  onRead?: (sessions: Session[]) => void,
+  onRead?: (sessions: Session[], total: number) => void,
+  parent?: string,
 ): Session[] | null {
   const [sessions, setSessions] = useState<Session[] | null>(null);
   // the list as last set, for a notice that comes before it is drawn
@@ -59,7 +68,7 @@ export function useSessionList(
   // one read at a time: notices that come while one runs read the list
   // once more after it
   const reading = useRef<{ running: boolean; again: boolean }>({ running: false, again: false });
-  const params = useLatest({ limit, archived });
+  const params = useLatest({ limit, archived, parent });
   const open = useRef(true);
   useEffect(() => {
     open.current = true;
@@ -78,16 +87,20 @@ export function useSessionList(
     try {
       do {
         state.again = false;
-        const { limit, archived } = params.current;
+        const { limit, archived, parent } = params.current;
         try {
-          const d = await api.sessions({ limit: String(limit), include_archived: archived ? "true" : undefined });
+          const d = await api.sessions({
+            limit: String(limit),
+            include_archived: archived ? "true" : undefined,
+            parent,
+          });
           if (!open.current) return;
           // sessions that did not change stay the same objects, whose rows
           // are not drawn again
           const next = latest.current ? reuse(latest.current, d.sessions, keyOf) : d.sessions;
           latest.current = next;
           setSessions(next);
-          onReadRef.current?.(d.sessions);
+          onReadRef.current?.(d.sessions, d.total);
         } catch {
           // the next notice or reload reads it again
         }
@@ -99,10 +112,11 @@ export function useSessionList(
 
   useEffect(() => {
     read();
-  }, [read, limit, archived, reload]);
+  }, [read, limit, archived, reload, parent]);
 
   useNotice((notice) => {
     if (!CHANGES.has(notice.kind)) return;
+    if (parent && notice.kind !== "run_started" && !listed(latest.current, notice)) return;
     // a presence shows on its row at once; a read that runs meanwhile may
     // have read the list before it, so the list is read again after it
     const next = latest.current && withPresence(latest.current, notice);

@@ -10536,3 +10536,65 @@ body.is-resizing-rows {
 .thread-moved {
   margin: 12px 32px 0;
 }
+
+/* the session that started this one, after when it started */
+.thread-meta > .thread-meta-parent {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-left: -12px;
+}
+.thread-meta > .thread-meta-parent::before {
+  content: none;
+}
+.thread-meta-parent a {
+  color: var(--accent);
+  text-decoration: none;
+}
+.thread-meta-parent a:hover {
+  text-decoration: underline;
+}
+/* the sessions this one started, which open a list of them */
+.thread-meta-children-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 18px;
+  padding: 0 4px;
+  margin: 0 -4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  cursor: pointer;
+}
+.thread-meta-children-button:hover,
+.thread-meta-children-button[aria-expanded="true"] {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.thread-meta-children-agents {
+  display: inline-flex;
+}
+.thread-meta-children-agents > * + * {
+  margin-left: -3px;
+}
+.thread-meta-children-more {
+  margin-left: -2px;
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+/* without the start time before it, it is a part of the line of its own */
+@container (max-width: 680px) {
+  /* with room for its dot, which it would clip */
+  .thread-meta > .thread-meta-parent {
+    margin-left: -10px;
+    padding-left: 10px;
+  }
+  .thread-meta > .thread-meta-parent::before {
+    content: "·" / "";
+    left: 0;
+  }
+}

@@ -227,6 +227,8 @@ pub struct SessionFilters {
     pub text: Option<String>,
     /// only the sessions named after this element, by its atomic number
     pub element: Option<u32>,
+    /// only the sessions this session started, as `(agent, id)`
+    pub parent: Option<(String, String)>,
     /// only sessions with something waiting for the person
     pub waiting: bool,
     /// only sessions that ask one of these attentions of the person
@@ -592,6 +594,16 @@ impl Db {
             args.push(element.to_string());
             wheres.push(format!(
                 "session_element(s.agent, s.id) = CAST(?{} AS INTEGER)",
+                args.len()
+            ));
+        }
+        if let Some((agent, id)) = &filters.parent {
+            args.push(agent.clone());
+            args.push(id.clone());
+            wheres.push(format!(
+                "EXISTS (SELECT 1 FROM run_sessions b JOIN run_parents rp ON rp.run_id = b.run_id
+                 WHERE b.agent = s.agent AND b.session = s.id AND rp.agent = ?{} AND rp.session = ?{})",
+                args.len() - 1,
                 args.len()
             ));
         }
