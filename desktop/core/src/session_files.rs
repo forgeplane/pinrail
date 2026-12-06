@@ -50,30 +50,16 @@ impl SessionFiles {
         if !self.db.has_session(agent, id)? {
             return Err(missing());
         }
-        fs::create_dir_all(&folder)?;
-        let name = file_name(name);
-        let (stem, ext) = split(&name);
-        for n in 1.. {
-            let candidate = if n == 1 {
-                name.clone()
-            } else {
-                let suffix = format!("-{n}{ext}");
-                format!("{}{suffix}", cut(stem, NAME_MAX - suffix.len()))
-            };
-            let path = folder.join(&candidate);
-            match OpenOptions::new().write(true).create_new(true).open(&path) {
-                Ok(file) => {
-                    return Ok(Saving {
-                        path,
-                        file: Some(file),
-                        written: 0,
-                    });
-                }
-                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
-                Err(e) => return Err(e.into()),
-            }
-        }
-        unreachable!("some name is free")
+        create(&folder, name)
+    }
+
+    /// Starts saving a file named after `name` for a session not started
+    /// yet, among the files of its `draft`, the id the window gives the
+    /// new session box. A start takes them with [`take_staged`].
+    pub fn stage(&self, draft: &str, name: &str) -> Result<Saving, Error> {
+        let folder = staged_folder(&self.root, draft)
+            .ok_or_else(|| Error::invalid("draft", "is not a draft's id"))?;
+        create(&folder, name)
     }
 
     /// A saved file of the session, by the name it was saved under; `None`
@@ -114,6 +100,10 @@ impl SessionFiles {
         // a link is never followed, so that nothing outside is deleted
         let folders = |entry: &fs::DirEntry| entry.file_type().is_ok_and(|t| t.is_dir());
         for agent in agents.flatten().filter(folders) {
+            if agent.file_name() == STAGED {
+                deleted += sweep_drafts(&agent.path());
+                continue;
+            }
             let Ok(sessions) = fs::read_dir(agent.path()) else {
                 continue;
             };
@@ -130,6 +120,100 @@ impl SessionFiles {
         }
         Ok(deleted)
     }
+}
+
+/// The folder, under the root, of the files attached to sessions not
+/// started yet: one folder for each draft.
+const STAGED: &str = ".staged";
+
+/// How long the files of a draft never started are kept.
+const DRAFT_FOR: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+
+/// The folder of a draft's staged files, `None` when `draft` could not be
+/// a folder's name.
+fn staged_folder(root: &Path, draft: &str) -> Option<PathBuf> {
+    segment(draft).then(|| root.join(STAGED).join(draft))
+}
+
+/// Deletes the drafts not changed for [`DRAFT_FOR`]. Returns how many.
+fn sweep_drafts(folder: &Path) -> usize {
+    let Ok(drafts) = fs::read_dir(folder) else {
+        return 0;
+    };
+    let mut deleted = 0;
+    for draft in drafts.flatten() {
+        let old = draft
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|at| at.elapsed().ok())
+            .is_some_and(|age| age > DRAFT_FOR);
+        if old && draft.file_type().is_ok_and(|t| t.is_dir()) {
+            let _ = fs::remove_dir_all(draft.path());
+            deleted += 1;
+        }
+    }
+    deleted
+}
+
+/// Moves the files `names` of `draft`, staged under `root` with
+/// [`SessionFiles::stage`], into `folder`, the folder of a session's files,
+/// and returns their paths there. Refuses, moving nothing, when one of
+/// them was not staged. The draft's other files are deleted.
+pub fn take_staged(
+    root: &Path,
+    draft: &str,
+    names: &[String],
+    folder: &Path,
+) -> Result<Vec<PathBuf>, Error> {
+    let staged = staged_folder(root, draft)
+        .ok_or_else(|| Error::invalid("files", "the draft's id is not one"))?;
+    for name in names {
+        if file_name(name) != *name || !is_plain(&staged.join(name), fs::FileType::is_file) {
+            return Err(Error::invalid(
+                "files",
+                format!("{name} is not attached any more; attach it again"),
+            ));
+        }
+    }
+    fs::create_dir_all(folder)?;
+    let mut moved = Vec::with_capacity(names.len());
+    for name in names {
+        let to = folder.join(name);
+        fs::rename(staged.join(name), &to)?;
+        moved.push(to);
+    }
+    let _ = fs::remove_dir_all(&staged);
+    Ok(moved)
+}
+
+/// Creates a file named after `name` in `folder`, under a name no other
+/// file there has.
+fn create(folder: &Path, name: &str) -> Result<Saving, Error> {
+    fs::create_dir_all(folder)?;
+    let name = file_name(name);
+    let (stem, ext) = split(&name);
+    for n in 1.. {
+        let candidate = if n == 1 {
+            name.clone()
+        } else {
+            let suffix = format!("-{n}{ext}");
+            format!("{}{suffix}", cut(stem, NAME_MAX - suffix.len()))
+        };
+        let path = folder.join(&candidate);
+        match OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(file) => {
+                return Ok(Saving {
+                    path,
+                    file: Some(file),
+                    written: 0,
+                });
+            }
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.into()),
+        }
+    }
+    unreachable!("some name is free")
 }
 
 /// Whether `path` is there, is not a link, and is of the kind `kind` checks.

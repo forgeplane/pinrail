@@ -1,6 +1,9 @@
 //! `/api/v1/sessions/{agent}/{id}/files/{name}`: a file the person attaches to a
 //! session's prompt, such as a pasted screenshot, saved where the agent can
 //! open it by its path. Only the person saves one.
+//!
+//! `/api/v1/staged-files/{draft}/{name}`: a file the person attaches in the
+//! new session box, before the session exists. The start takes it.
 
 use std::sync::Arc;
 
@@ -19,13 +22,15 @@ use super::error::ApiError;
 use super::guard::{Person, megabytes, refuse};
 use crate::Pinrail;
 use crate::error::Error;
-use crate::session_files::MAX_BYTES;
+use crate::session_files::{MAX_BYTES, Saving};
 
 pub fn routes() -> Router<ApiState> {
-    Router::new().route(
-        "/api/v1/sessions/{agent}/{id}/files/{name}",
-        put(save).get(read),
-    )
+    Router::new()
+        .route(
+            "/api/v1/sessions/{agent}/{id}/files/{name}",
+            put(save).get(read),
+        )
+        .route("/api/v1/staged-files/{draft}/{name}", put(stage))
 }
 
 /// Saves the body, sent as `application/octet-stream`, under `name`, or
@@ -38,6 +43,35 @@ async fn save(
     Path((agent, id, name)): Path<(String, String, String)>,
     headers: HeaderMap,
     body: Body,
+) -> Result<Response, ApiError> {
+    receive(&headers, body, || {
+        state.session_files().begin(&agent, &id, &name)
+    })
+    .await
+}
+
+/// Saves the body as [`save`] does, among the files of `draft`, a new
+/// session not started yet. 201 with `{path, name}`; a start names the
+/// file by that name.
+async fn stage(
+    _person: Person,
+    State(state): State<Arc<Pinrail>>,
+    Path((draft, name)): Path<(String, String)>,
+    headers: HeaderMap,
+    body: Body,
+) -> Result<Response, ApiError> {
+    receive(&headers, body, || {
+        state.session_files().stage(&draft, &name)
+    })
+    .await
+}
+
+/// Writes the body to the file `begin` creates, refusing a body that is
+/// not `application/octet-stream` or is past the cap.
+async fn receive(
+    headers: &HeaderMap,
+    body: Body,
+    begin: impl FnOnce() -> Result<Saving, Error>,
 ) -> Result<Response, ApiError> {
     let octets = headers
         .get(header::CONTENT_TYPE)
@@ -64,7 +98,7 @@ async fn save(
     if declared.is_some_and(|n| n > MAX_BYTES) {
         return Ok(too_large());
     }
-    let mut saving = state.session_files().begin(&agent, &id, &name)?;
+    let mut saving = begin()?;
     let mut stream = body.into_data_stream();
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|e| Error::invalid("", format!("the upload broke off: {e}")))?;

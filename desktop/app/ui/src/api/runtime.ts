@@ -71,6 +71,9 @@ export type StartRequest = {
   args?: string[];
   /** A work item, by its key, that the new session claims */
   item?: string;
+  /** Files attached before the start, by the names they were staged
+   *  under, which the agent reads with the task */
+  files?: { draft: string; names: string[] };
   cols: number;
   rows: number;
   local_id: string;

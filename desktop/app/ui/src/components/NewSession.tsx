@@ -7,7 +7,7 @@
 import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, FolderOpen, Lightbulb } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { ApiError, inTauri } from "../api/client";
+import { api, ApiError, inTauri } from "../api/client";
 import { defaultAgent, runtime, type RecentFolder, type StartableAgent } from "../api/runtime";
 import { readStored, writeStored } from "../lib/storage";
 import { useSettings } from "../state/settings";
@@ -23,6 +23,8 @@ import { withReviewHint } from "../lib/reviewPicker";
 import { PopoverMenu, type MenuEntry } from "./PopoverMenu";
 import { startRun } from "./session/startRun";
 import { sessionPath } from "./Thread";
+import { AttachButton } from "./AttachButton";
+import { MessageFileChips, useMessageFiles, type FileStore } from "./thread/messageFiles";
 
 /** Where the page is. */
 export const NEW_SESSION_PATH = "/sessions/new";
@@ -32,7 +34,7 @@ export type NewSessionInitial = { folder?: string; agent?: string; task?: string
 
 /** What the person typed and chose on the page, kept while the window is
  *  open until the session starts. */
-type Draft = { task?: string; agent?: string; folder?: string };
+type Draft = { task?: string; agent?: string; folder?: string; files?: string };
 const DRAFT_KEY = "pinrail:draft:new-session";
 
 function readDraft(): Draft {
@@ -50,6 +52,20 @@ function keepDraft(change: Draft) {
 // the last answers, shown at once the next time the page opens
 let knownAgents: StartableAgent[] = [];
 let knownFolders: RecentFolder[] = [];
+
+/** Where the files attached in the box are kept until the session starts. */
+const FILES_KEY = "pinrail:draft:files:new-session";
+
+/** The id of the draft the attached files are saved under, kept with the
+ *  draft so that the files kept through a visit to another page are still
+ *  its own. */
+function draftFiles(): string {
+  const kept = readDraft().files;
+  if (kept) return kept;
+  const id = crypto.randomUUID();
+  keepDraft({ files: id });
+  return id;
+}
 
 /** What the person reads when a start is refused. */
 export function refusal(error: unknown, agent: StartableAgent | undefined): string {
@@ -103,6 +119,10 @@ export function NewSession() {
   const [folderOpen, setFolderOpen] = useState(false);
   const message = useRef<TextBox>(null);
   const localId = useRef(crypto.randomUUID());
+  // the files attached to the first message, saved before the session exists
+  const [filesDraft, setFilesDraft] = useState(draftFiles);
+  const store: FileStore = { key: FILES_KEY, save: (file) => api.stageFile(filesDraft, file) };
+  const attached = useMessageFiles(store, setError);
 
   // the last known lists show at once; fresh ones replace them
   useEffect(() => {
@@ -157,7 +177,7 @@ export function NewSession() {
   const offersReports = !!chosen?.installed && !needsReports && chosen.reports === false;
   // what connecting it installs for its status, which the notice names
   const installs = chosen?.installs ?? "hooks";
-  const ready = !!folder.trim() && !!chosen?.installed && !folderGone && !starting && !needsReports;
+  const ready = !!folder.trim() && !!chosen?.installed && !folderGone && !starting && !needsReports && !attached.saving;
   const [turningOn, setTurningOn] = useState(false);
   const turnOnReports = async () => {
     if (!chosen) return;
@@ -185,11 +205,17 @@ export function NewSession() {
         agent: chosen.id,
         folder: folder.trim(),
         task: task.trim() ? withReviewHint(task.trim()) : undefined,
+        files: attached.files.length
+          ? { draft: filesDraft, names: attached.files.flatMap((f) => (f.path ? [f.name] : [])) }
+          : undefined,
         local_id: localId.current,
       });
       // the next press of Start is a new start
       localId.current = crypto.randomUUID();
       writeStored(DRAFT_KEY, null, { session: true });
+      // the session has the files now; the next one starts with none
+      attached.clear();
+      setFilesDraft(draftFiles());
       navigate(sessionPath(session), { replace: true, state: { newRun: true } });
     } catch (e) {
       setStarting(null);
@@ -270,7 +296,12 @@ export function NewSession() {
           <PopoverMenu anchor={agentMenu} label="Agents" entries={agentEntries} onClose={() => setAgentMenu(null)} />
         ) : null}
 
-        <div className="new-session-box">
+        <div className="new-session-box" {...attached.handlers}>
+          {attached.files.length ? (
+            <div className="new-session-files">
+              <MessageFileChips files={attached.files} onRemove={attached.remove} />
+            </div>
+          ) : null}
           <PillField
             boxRef={message}
             // the page is there to start a session
@@ -290,6 +321,12 @@ export function NewSession() {
           {picker}
           {reviewPicker}
           <div className="new-session-box-foot">
+            <AttachButton
+              label="Attach files"
+              onFiles={attached.attach}
+              disabled={!!starting}
+              className="compose-icon new-session-attach"
+            />
             <button
               type="button"
               className="new-session-start"

@@ -1,6 +1,6 @@
-// The files attached to a message to an agent: each is saved for the session
-// as soon as it is pasted, dropped or picked, shown as a chip above the
-// text, and sent as its path at the end of the message.
+// The files attached to a message to an agent: each is saved as soon as it
+// is pasted, dropped or picked, shown as a chip above the text, and sent as
+// its path at the end of the message.
 
 import { FileText, Image, LoaderCircle, X } from "lucide-react";
 import { useCallback, useEffect, useState, type ClipboardEvent, type DragEvent } from "react";
@@ -20,7 +20,22 @@ export type MessageFile = {
 };
 
 /** Where the files of a message not sent yet are kept, by session. */
-const storeKey = (session: { agent: string; id: string }) => `pinrail:draft:files:${session.agent}:${session.id}`;
+export const sessionFilesKey = (session: { agent: string; id: string }) =>
+  `pinrail:draft:files:${session.agent}:${session.id}`;
+
+/** Where the files and how they are saved: `key` keeps those of a message
+ *  not sent yet, and `save` saves one, answering its path and the name it
+ *  was saved under. */
+export type FileStore = {
+  key: string;
+  save: (file: File) => Promise<{ path: string; name: string }>;
+};
+
+/** The files of a message to a session that exists. */
+export const sessionStore = (session: { agent: string; id: string }): FileStore => ({
+  key: sessionFilesKey(session),
+  save: (file) => api.saveSessionFile(session.agent, session.id, file),
+});
 
 /** The message as the agent receives it: the text, then each file's path
  *  on a line of its own. */
@@ -31,10 +46,10 @@ export function withPaths(text: string, files: MessageFile[]): string {
   return body ? `${body}\n\n${paths.join("\n")}` : paths.join("\n");
 }
 
-/** The files of the message to `session`, which outlive a visit to
+/** The files of the message `store` keeps, which outlive a visit to
  *  another page until the message is sent. */
-export function useMessageFiles(session: { agent: string; id: string }, onError: (message: string) => void) {
-  const key = storeKey(session);
+export function useMessageFiles(store: FileStore, onError: (message: string) => void) {
+  const { key, save } = store;
   const stored = (): MessageFile[] => {
     try {
       const files = JSON.parse(readStored(key, { session: true }) ?? "[]") as MessageFile[];
@@ -71,8 +86,7 @@ export function useMessageFiles(session: { agent: string; id: string }, onError:
           preview: file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined,
         };
         update((current) => [...current, added]);
-        api
-          .saveSessionFile(session.agent, session.id, file)
+        save(file)
           .then((saved) =>
             update((current) =>
               current.map((f) => (f.key === added.key ? { ...f, name: saved.name, path: saved.path } : f)),
@@ -84,7 +98,7 @@ export function useMessageFiles(session: { agent: string; id: string }, onError:
           });
       }
     },
-    [session.agent, session.id, update, onError],
+    [save, update, onError],
   );
 
   const remove = (gone: MessageFile) => {

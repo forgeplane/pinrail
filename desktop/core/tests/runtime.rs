@@ -109,6 +109,7 @@ fn start(agent: &str, folder: &Path) -> Start {
         cols: 80,
         rows: 24,
         created_by: "app".to_string(),
+        files: None,
     }
 }
 

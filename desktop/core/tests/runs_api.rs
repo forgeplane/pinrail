@@ -1971,3 +1971,80 @@ async fn a_start_while_the_host_cannot_be_reached_says_so() {
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{answer}");
     assert_eq!(answer["error"], "host_offline");
 }
+
+/// Saves `bytes` as `name` among the files of a session not started yet,
+/// as the window sends a file attached in the new session box.
+async fn stage(app: &App, draft: &str, name: &str, bytes: &[u8]) -> (StatusCode, Value) {
+    use axum::body::Body;
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+    let request = axum::http::Request::builder()
+        .method("PUT")
+        .uri(format!(
+            "/api/v1/staged-files/{draft}/{}",
+            name.replace(' ', "%20")
+        ))
+        .header("host", "127.0.0.1:4747")
+        .header("origin", "tauri://localhost")
+        .header(
+            "authorization",
+            format!("Bearer {}", app.state.config().person_token),
+        )
+        .header("content-type", "application/octet-stream")
+        .body(Body::from(bytes.to_vec()))
+        .unwrap();
+    let response = app.router.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_started_agent_reads_the_files_attached_to_its_first_task() {
+    let app = linked().await;
+    let work = folder(&app, "app");
+    std::fs::write(format!("{work}/records"), "").unwrap();
+    let (status, staged) = stage(&app, "d-1", "screen shot.png", b"png").await;
+    assert_eq!(status, StatusCode::CREATED, "{staged}");
+    assert_eq!(staged["name"], "screen-shot.png");
+    // a file removed from the box before the start is not sent
+    let (status, _) = stage(&app, "d-1", "left-out.txt", b"no").await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let body = json!({"agent": "claude-code", "folder": work, "task": "fix the login",
+                      "files": {"draft": "d-1", "names": ["screen-shot.png"]}});
+    let (status, started) = call(&app, "POST", "/api/v1/runs", Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{started}");
+    let session = started["session"]["id"].as_str().unwrap();
+    let saved = app
+        .dir
+        .path()
+        .join("sessions/claude-code")
+        .join(session)
+        .join("files/screen-shot.png");
+    assert_eq!(std::fs::read(&saved).unwrap(), b"png");
+
+    let path = saved.to_string_lossy().into_owned();
+    let argv = first_task_in(&work, &path).await;
+    assert!(argv.contains(&format!("fix the login\n\n{path}")), "{argv}");
+    let id = started["run"]["id"].as_str().unwrap();
+    let (_, run) = call(&app, "GET", &format!("/api/v1/runs/{id}"), None).await;
+    assert_eq!(run["task"], format!("fix the login\n\n{path}"), "{run}");
+    // nothing of the draft is left
+    assert!(!app.dir.path().join("sessions/.staged/d-1").exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_start_with_a_file_that_was_not_staged_starts_nothing() {
+    let app = linked().await;
+    let work = folder(&app, "app");
+    let body = json!({"agent": "claude-code", "folder": work, "task": "fix the login",
+                      "files": {"draft": "d-2", "names": ["gone.png"]}});
+    let (status, answer) = call(&app, "POST", "/api/v1/runs", Some(body)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{answer}");
+    let (_, runs) = call(&app, "GET", "/api/v1/runs", None).await;
+    assert_eq!(runs["runs"].as_array().unwrap().len(), 0, "{runs}");
+}

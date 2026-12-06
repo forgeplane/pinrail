@@ -246,3 +246,33 @@ test("Choose a folder… in the folder list opens the system's folder dialog and
   await expect.element(page.getByRole("button", { name: "Folder: /work/picked" })).toBeVisible();
   expect(app.invoked.filter(([command]) => command === "dialog.open")).toHaveLength(1);
 });
+
+test("files pasted and dropped in the first message start with the session", async () => {
+  app.agents = [agent("antigravity", "Antigravity CLI", false, true)];
+  core.answer("stageFile", (_draft: unknown, file: unknown) => {
+    const name = (file as File).name.replaceAll(" ", "-");
+    return { name, path: `/data/sessions/.staged/d/${name}` };
+  });
+  await render(<NewSession />, { route: "/new" });
+  await expect.element(startButton()).toBeEnabled();
+  const field = page.getByRole("textbox", { name: "First message" }).element();
+
+  const pasted = new DataTransfer();
+  pasted.items.add(new File(["png"], "screen shot.png", { type: "image/png" }));
+  field.dispatchEvent(new ClipboardEvent("paste", { clipboardData: pasted, bubbles: true, cancelable: true }));
+  const dropped = new DataTransfer();
+  dropped.items.add(new File(["# Notes"], "notes.md", { type: "text/markdown" }));
+  field.dispatchEvent(new DragEvent("drop", { dataTransfer: dropped, bubbles: true, cancelable: true }));
+  const files = page.getByRole("list", { name: "Attached files" });
+  await expect.element(files.getByText("screen-shot.png")).toBeVisible();
+  await expect.element(files.getByText("notes.md")).toBeVisible();
+  await page.getByRole("button", { name: "Remove notes.md" }).click();
+
+  await userEvent.click(page.getByRole("textbox", { name: "First message" }));
+  await userEvent.keyboard("What is wrong here?{Enter}");
+  await expect.poll(() => app.started.length).toBe(1);
+  const [draft] = core.calls("stageFile")[0];
+  expect(app.started[0]).toEqual(
+    expect.objectContaining({ task: "What is wrong here?", files: { draft, names: ["screen-shot.png"] } }),
+  );
+});

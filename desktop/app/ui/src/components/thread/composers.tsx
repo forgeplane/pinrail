@@ -14,7 +14,7 @@ import { withReviewHint } from "../../lib/reviewPicker";
 import type { SessionMessage } from "../../api/types";
 import { MessageQueue } from "./messages";
 import { AttachButton } from "../AttachButton";
-import { MessageFileChips, useMessageFiles, withPaths } from "./messageFiles";
+import { MessageFileChips, sessionStore, useMessageFiles, withPaths } from "./messageFiles";
 import { useMessageHistory } from "./messageHistory";
 
 /** Where a message typed but not sent is kept, by session, while the
@@ -61,7 +61,7 @@ export function MessageComposer({
   const reviewPicker = useReviewPicker({ box, value: text, onChange: setText, repo });
   const history = useMessageHistory({ box, key, sent, text, setText });
   const [busy, setBusy] = useState(false);
-  const attached = useMessageFiles(session, (message) => toast(message));
+  const attached = useMessageFiles(sessionStore(session), (message) => toast(message));
   const empty = !text.trim() && !attached.files.length;
   const send = async () => {
     if (empty || busy || attached.saving) return;

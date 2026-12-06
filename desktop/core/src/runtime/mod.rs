@@ -17,7 +17,7 @@ mod runs;
 mod tokens;
 mod transcript;
 pub(crate) use runs::noted_task;
-pub use runs::{LOCAL, Reconciled, Resume, RunError, Start, TOKEN_VARIABLE};
+pub use runs::{LOCAL, Reconciled, Resume, RunError, StagedFiles, Start, TOKEN_VARIABLE};
 pub use tokens::{Admitted, Mismatch, digest};
 
 /// The link to the host, once the server has started it, and the runs it

@@ -43,6 +43,17 @@ pub struct Start {
     pub rows: u16,
     /// `app` or `cli`.
     pub created_by: String,
+    /// The files the person attached to the first task before the start,
+    /// which the start moves into the session's folder.
+    pub files: Option<StagedFiles>,
+}
+
+/// Files the person attached in the new session box: the names of the
+/// files saved for the box's draft.
+#[derive(Debug, Clone)]
+pub struct StagedFiles {
+    pub draft: String,
+    pub names: Vec<String>,
 }
 
 /// What to resume: a stopped session, in a new terminal of the size
@@ -242,6 +253,25 @@ impl super::Runtime {
             return Err(RunError::invalid("folder", "name the folder to start in"));
         }
         let link = self.ready_host().ok_or(RunError::HostOffline)?;
+        // the session has Pinrail's id from the start; the agent's own id
+        // is the one Pinrail chose, or comes with the agent's first report
+        let session = crate::id::next_session();
+        let with_files;
+        let start = match &start.files {
+            Some(files) if !files.names.is_empty() => {
+                with_files = Start {
+                    task: Some(self.take_files(
+                        &start.agent,
+                        &session,
+                        start.task.as_deref(),
+                        files,
+                    )?),
+                    ..start.clone()
+                };
+                &with_files
+            }
+            _ => start,
+        };
         let session_id = new_uuid();
         let task = noted_task(start);
         let plan = pinrail_runtime::start_plan(
@@ -260,9 +290,6 @@ impl super::Runtime {
         let id = crate::id::next_run();
         let token = new_token();
         let checkout = checkout_of(&start.folder).await;
-        // the session has Pinrail's id from the start; the agent's own id
-        // is the one Pinrail chose, or comes with the agent's first report
-        let session = crate::id::next_session();
         let run = {
             // recorded and marked as being spawned under one lock, so that
             // reconciling never sees the run without its spawn
@@ -349,6 +376,39 @@ impl super::Runtime {
 
     /// A command with the arguments that let the agent read the files
     /// attached to sessions, for an agent that needs them.
+    /// Moves the files attached before the start into the folder of
+    /// `session`, and returns the first task with their paths after it,
+    /// each on a line of its own, as a message carries them.
+    fn take_files(
+        &self,
+        agent: &str,
+        session: &str,
+        task: Option<&str>,
+        files: &StagedFiles,
+    ) -> Result<String, RunError> {
+        let folder = self.session_files.join(agent).join(session).join("files");
+        let paths = crate::session_files::take_staged(
+            &self.session_files,
+            &files.draft,
+            &files.names,
+            &folder,
+        )
+        .map_err(|error| match error {
+            Error::Invalid(_) => RunError::invalid("files", error.message()),
+            error => RunError::Core(error),
+        })?;
+        let paths: Vec<String> = paths
+            .iter()
+            .map(|p| quote_path(&p.to_string_lossy()))
+            .collect();
+        let task = task.unwrap_or("").trim();
+        Ok(if task.is_empty() {
+            paths.join("\n")
+        } else {
+            format!("{task}\n\n{}", paths.join("\n"))
+        })
+    }
+
     fn with_session_files(
         &self,
         agent: &dyn pinrail_runtime::Agent,
@@ -1382,6 +1442,30 @@ async fn checkout_of(folder: &str) -> Option<pinrail_runtime::checkout::Checkout
         .await
         .ok()
         .flatten()
+}
+
+/// A path as a shell would read it: quoted when it has a space or a
+/// character a shell treats specially, as the window quotes the paths of
+/// a message's files (`lib/shell.ts`).
+fn quote_path(path: &str) -> String {
+    if cfg!(windows) {
+        let plain = path
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || ".:\\/~+-".contains(c));
+        return if plain {
+            path.to_string()
+        } else {
+            format!("\"{path}\"")
+        };
+    }
+    let plain = path
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_' || "@%+=:,./-".contains(c));
+    if plain {
+        path.to_string()
+    } else {
+        format!("'{}'", path.replace('\'', "'\\''"))
+    }
 }
 
 /// The first task as the agent gets it: after Pinrail's note. The run

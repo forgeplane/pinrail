@@ -18,7 +18,7 @@ use crate::Pinrail;
 use crate::db::{Claim, ItemChange, RunFilters, RunRow};
 use crate::error::Error;
 use crate::items::{Actor, ItemRef};
-use crate::runtime::{LOCAL, Resume, RunError, Start};
+use crate::runtime::{LOCAL, Resume, RunError, StagedFiles, Start};
 
 pub fn routes() -> Router<ApiState> {
     Router::new()
@@ -126,6 +126,16 @@ async fn start(
 fn type_first_task(state: &Arc<Pinrail>, request: &crate::runtime::Start, run: &RunRow) {
     let Some(agent) = pinrail_runtime::adapter(&request.agent) else {
         return;
+    };
+    // the task the run was started with, which carries the paths of the
+    // files attached to it
+    let launched = match state.runtime().run_launch(&run.id) {
+        Ok(Some((task, _))) => task,
+        _ => request.task.clone(),
+    };
+    let request = &crate::runtime::Start {
+        task: launched,
+        ..request.clone()
     };
     // decided on the task with Pinrail's note, as the start was; what is
     // typed is the person's task, which delivery puts the note before
@@ -311,7 +321,38 @@ fn parse_start(body: &Value) -> Result<Start, RunError> {
         cols: size(body, "cols", 120)?,
         rows: size(body, "rows", 40)?,
         created_by: "app".to_string(),
+        files: staged_files(body.get("files"))?,
     })
+}
+
+/// The files attached to the first task before the start:
+/// `{"draft": <id>, "names": [<name>…]}`, as the staged files' route
+/// saved them.
+fn staged_files(files: Option<&Value>) -> Result<Option<StagedFiles>, RunError> {
+    let files = match files {
+        None | Some(Value::Null) => return Ok(None),
+        Some(files) => files,
+    };
+    let invalid = || RunError::Invalid {
+        field: "files".to_string(),
+        message: "must be {draft, names}, the draft's id and its files' names".to_string(),
+    };
+    let draft = files
+        .get("draft")
+        .and_then(Value::as_str)
+        .ok_or_else(invalid)?;
+    let names = files
+        .get("names")
+        .and_then(Value::as_array)
+        .ok_or_else(invalid)?
+        .iter()
+        .map(|n| n.as_str().map(str::to_string))
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(invalid)?;
+    Ok(Some(StagedFiles {
+        draft: draft.to_string(),
+        names,
+    }))
 }
 
 fn started(run: &RunRow) -> Value {

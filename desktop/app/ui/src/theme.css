@@ -9316,6 +9316,14 @@ a.review-ref {
   justify-content: flex-end;
   padding: 8px 10px 10px 12px;
 }
+/* the paperclip at the start of the foot, the Start button at its end */
+.new-session-attach {
+  margin-right: auto;
+}
+/* the attached files, above the message */
+.new-session-files {
+  padding: 10px 12px 0;
+}
 /* one quiet tip under the box, its category first, with buttons for the
    others */
 .new-session-tip {

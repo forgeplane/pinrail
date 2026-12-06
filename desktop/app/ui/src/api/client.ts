@@ -307,6 +307,19 @@ export const api = {
     if (!response.ok) throw new ApiError(response.status, await errorBody(response));
     return (await response.json()) as { path: string; name: string };
   },
+  /** saves a file the person attaches in the new session box, before the
+   *  session exists, among the files of `draft`; the start names it by
+   *  the name it was saved under */
+  stageFile: async (draft: string, file: File): Promise<{ path: string; name: string }> => {
+    const name = encodeURIComponent(file.name || "file");
+    const response = await fetch(`${await serverUrl()}/api/v1/staged-files/${seg(draft)}/${name}`, {
+      method: "PUT",
+      headers: await writeHeaders("application/octet-stream"),
+      body: file,
+    });
+    if (!response.ok) throw new ApiError(response.status, await errorBody(response));
+    return (await response.json()) as { path: string; name: string };
+  },
   /** sets the PNG a project's avatar shows, or removes it with null */
   setProjectImage: async (id: string, png: Blob | null) => {
     const response = await fetch(`${await serverUrl()}/api/v1/projects/${seg(id)}/image`, {
