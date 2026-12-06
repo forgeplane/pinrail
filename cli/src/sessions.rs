@@ -119,6 +119,14 @@ enum SessionCommand {
     /// questions and reviews waiting on the person, and the notes of its
     /// latest stage
     Show(ShowArgs),
+    /// Print a session's stages, one a line: its name, state, when it
+    /// started and how long it took, its last status, and what it holds
+    ///
+    ///     pinrail session outline run_01J…
+    ///
+    /// Read the stages you need with session show --stage.
+    #[command(verbatim_doc_comment)]
+    Outline(TargetArgs),
     /// Wait until a session is in one of the given states, then print it as
     /// show does
     ///
@@ -173,13 +181,71 @@ pub struct ShowArgs {
     /// The session: a run, such as run_01J…, a session, such as ses_01J…,
     /// or an agent and its session, such as codex/ses_01J…
     target: String,
+    /// Print the thread of these stages instead, oldest first: a stage
+    /// such as 3, a range such as 2-4, last, or several separated by
+    /// commas, such as 1,3-5
+    #[arg(long, value_name = "STAGES")]
+    stage: Option<String>,
+    /// With --stage, only these kinds of entries, separated by commas:
+    /// prompts, replies, statuses, notes, questions, reviews, messages and
+    /// comments
+    #[arg(long, value_name = "KINDS", requires = "stage", value_parser = parse_kinds)]
+    only: Option<String>,
+}
+
+#[derive(Args, Debug)]
+pub struct TargetArgs {
+    /// The session: a run, such as run_01J…, a session, such as ses_01J…,
+    /// or an agent and its session, such as codex/ses_01J…
+    target: String,
+}
+
+/// The kinds of thread entries `--only` keeps.
+const KINDS: &[&str] = &[
+    "prompts",
+    "replies",
+    "statuses",
+    "notes",
+    "questions",
+    "reviews",
+    "messages",
+    "comments",
+];
+
+fn parse_kinds(text: &str) -> Result<String, String> {
+    match text.split(',').find(|kind| !KINDS.contains(&kind.trim())) {
+        Some(kind) => Err(format!("{kind} is none of {}", KINDS.join(", "))),
+        None => Ok(text.to_string()),
+    }
 }
 
 pub fn session(client: &Client, args: SessionArgs, output: Output) -> Result<u8> {
     match args.command {
         SessionCommand::Show(args) => {
             let (agent, id) = resolve(client, &args.target)?;
-            output.data(&thread(client, &agent, &id)?, show_md);
+            match &args.stage {
+                None => output.data(&thread(client, &agent, &id)?, show_md),
+                Some(stages) => {
+                    let thread = client.get(
+                        &format!("/api/v1/sessions/{}/{}", segment(&agent), segment(&id)),
+                        &[("stage", stages.clone())],
+                    )?;
+                    let only: Option<Vec<String>> = args
+                        .only
+                        .as_ref()
+                        .map(|kinds| kinds.split(',').map(|k| k.trim().to_string()).collect());
+                    output.data(&thread, |thread| stages_md(thread, only.as_deref()));
+                }
+            }
+            Ok(0)
+        }
+        SessionCommand::Outline(args) => {
+            let (agent, id) = resolve(client, &args.target)?;
+            let thread = client.get(
+                &format!("/api/v1/sessions/{}/{}", segment(&agent), segment(&id)),
+                &[("parts", "outline".to_string())],
+            )?;
+            output.data(&thread, |thread| outline_md(thread, &args.target));
             Ok(0)
         }
         SessionCommand::Wait(args) => wait(client, args, output),
@@ -388,6 +454,185 @@ pub(crate) fn show_md(thread: &Value) -> String {
                 crate::md::when(&note["at"]),
                 note["text"].as_str().unwrap_or_default().trim_end()
             ));
+        }
+    }
+    md
+}
+
+/// The session's name and id, as the first line of what is printed of it.
+fn heading(thread: &Value) -> String {
+    let session = &thread["session"];
+    format!(
+        "{} ({})\n",
+        name(session),
+        session["id"].as_str().unwrap_or_default()
+    )
+}
+
+/// `2 prompts`, `1 note`.
+fn counted(count: u64, one: &str, many: &str) -> String {
+    format!("{count} {}", if count == 1 { one } else { many })
+}
+
+/// How long from `from` to `to`, as `40 s`, `12 min` or `1 h 25 min`.
+fn took(from: &Value, to: &Value) -> Option<String> {
+    let at = |v: &Value| chrono::DateTime::parse_from_rfc3339(v.as_str()?).ok();
+    let seconds = (at(to)? - at(from)?).num_seconds().max(0);
+    Some(match seconds {
+        s if s < 60 => format!("{s} s"),
+        s if s < 3600 => format!("{} min", s / 60),
+        s => format!("{} h {} min", s / 3600, s % 3600 / 60),
+    })
+}
+
+/// A stage a line: its number, name, state, start and length, its last
+/// status unless that only names it, and how many of each kind of entry
+/// it holds.
+fn outline_md(thread: &Value, target: &str) -> String {
+    let stages = thread["outline"].as_array().cloned().unwrap_or_default();
+    let mut md = heading(thread);
+    if stages.is_empty() {
+        md.push_str("\nNo stage started, and nothing in the thread.\n");
+        return md;
+    }
+    md.push('\n');
+    for stage in &stages {
+        let mut parts = vec![stage["stage"].to_string()];
+        match stage["name"].as_str() {
+            Some(name) => {
+                parts.push(name.to_string());
+                parts.push(stage["state"].as_str().unwrap_or_default().to_string());
+                let mut when = crate::md::when(&stage["started_at"]);
+                if let Some(length) = took(&stage["started_at"], &stage["ended_at"]) {
+                    when.push_str(&format!(", {length}"));
+                }
+                parts.push(when);
+            }
+            None => parts.push("Before the first stage".to_string()),
+        }
+        let last = &stage["last_status"];
+        if last["kind"] != "start"
+            && let Some(text) = last["text"].as_str()
+        {
+            parts.push(text.to_string());
+        }
+        let counts = &stage["counts"];
+        let held: Vec<String> = [
+            ("prompts", "prompt"),
+            ("notes", "note"),
+            ("questions", "question"),
+            ("reviews", "review"),
+            ("messages", "message"),
+            ("comments", "comment"),
+        ]
+        .iter()
+        .filter_map(|(many, one)| {
+            let count = counts[*many].as_u64().filter(|c| *c > 0)?;
+            Some(counted(count, one, many))
+        })
+        .collect();
+        if !held.is_empty() {
+            parts.push(held.join(", "));
+        }
+        md.push_str(&format!("- {}\n", parts.join(" · ")));
+    }
+    let example = stages
+        .iter()
+        .rev()
+        .find(|s| s["stage"].as_i64().is_some_and(|n| n > 0))
+        .map_or("last".to_string(), |s| s["stage"].to_string());
+    md.push_str(&format!(
+        "\nRead stages with: pinrail session show {target} --stage {example}\n"
+    ));
+    md
+}
+
+/// The entries of the chosen stages, oldest first, each under its time and
+/// what it is; with `only`, those of these kinds.
+fn stages_md(thread: &Value, only: Option<&[String]>) -> String {
+    let wanted = |kind: &str| only.is_none_or(|kinds| kinds.iter().any(|k| k == kind));
+    let text = |v: &Value| v.as_str().unwrap_or_default().trim_end().to_string();
+    // (time, what it is, its body)
+    let mut entries: Vec<(String, String, String)> = Vec::new();
+    let list = |key: &str| thread[key].as_array().cloned().unwrap_or_default();
+    for turn in list("turns") {
+        if wanted("prompts")
+            && let Some(prompt) = turn["prompt"].as_str()
+        {
+            entries.push((
+                text(&turn["started_at"]),
+                "Prompt".into(),
+                prompt.trim_end().into(),
+            ));
+        }
+        if wanted("replies") {
+            for reply in turn["replies"].as_array().into_iter().flatten() {
+                entries.push((text(&reply["at"]), "Reply".into(), text(&reply["text"])));
+            }
+        }
+    }
+    for status in list("statuses") {
+        let at = text(&status["at"]);
+        let said = text(&status["text"]);
+        match status["kind"].as_str() {
+            Some("note") if wanted("notes") => entries.push((at, "Note".into(), said)),
+            Some("note") => {}
+            _ if !wanted("statuses") => {}
+            Some("start") => {
+                let what = format!("Started stage {}: {said}", status["stage"]);
+                entries.push((at, what, String::new()));
+            }
+            Some("done") => entries.push((at, format!("Done: {said}"), String::new())),
+            _ => entries.push((at, format!("Status: {said}"), String::new())),
+        }
+    }
+    for item in list("items") {
+        let question = item["kind"] == "question";
+        if !wanted(if question { "questions" } else { "reviews" }) {
+            continue;
+        }
+        let mut what = if question {
+            format!("Question {}", text(&item["id"]))
+        } else {
+            format!("Review {} · {}", text(&item["id"]), text(&item["plugin"]))
+        };
+        what.push_str(&format!(
+            " · {}: {}",
+            text(&item["status"]),
+            text(&item["title"])
+        ));
+        if let Some(summary) = crate::md::summary_line(&item["decision"]["summary"]) {
+            what.push_str(&format!(" · {summary}"));
+        }
+        entries.push((text(&item["created_at"]), what, String::new()));
+    }
+    if wanted("messages") {
+        for message in list("messages") {
+            let what = format!("Message from {}", text(&message["sent_by"]));
+            entries.push((text(&message["sent_at"]), what, text(&message["text"])));
+        }
+    }
+    if wanted("comments") {
+        for comment in list("comments") {
+            let what = format!("Comment on {}", text(&comment["item"]["key"]));
+            entries.push((text(&comment["created_at"]), what, text(&comment["body"])));
+        }
+    }
+    // the times are ISO, so they sort as text; the sort keeps the order
+    // of entries at the same time
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut md = heading(thread);
+    if entries.is_empty() {
+        md.push_str("\nNothing in these stages.\n");
+    }
+    for (at, what, body) in entries {
+        md.push_str(&format!(
+            "\n{} · {what}\n",
+            crate::md::when(&Value::String(at))
+        ));
+        if !body.is_empty() {
+            md.push_str(&body);
+            md.push('\n');
         }
     }
     md

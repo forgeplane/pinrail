@@ -303,6 +303,8 @@ pinrail start claude-code --task "Fix the login redirect"
 pinrail runs --live
 pinrail session wait run_01J… --timeout 1800
 pinrail session show run_01J…
+pinrail session outline run_01J…
+pinrail session show run_01J… --stage 2 --only replies,notes
 pinrail send run_01J… "Now add the tests" --wait
 pinrail output run_01J… --wait-for "test result" --timeout 300
 pinrail attach run_01J…
@@ -317,6 +319,8 @@ pinrail stop run_01J…
 | `pinrail sessions` | Lists the agents' sessions that Pinrail knows about, latest first, with their state and what each last reported. `--agent`, `--repo`, `--search` and `--state` narrow the list. |
 | `pinrail session show <target>` | Prints a session: its agent, state and place, its current stage and last status, the questions and reviews waiting on you, and the notes of its latest stage. The target is a run, such as `run_01J…`, a session, such as `ses_01J…`, or an agent and its session, such as `codex/ses_01J…`. |
 | `pinrail session wait <target>` | Waits until the session is finished or idle, needs you, or has stopped, then prints it as `session show` does. `--until` names other states, separated by commas, among `needs_you`, `finished`, `working`, `idle`, `stopped` and `unknown`. A session already in one of them is printed at once. The command exits with `4` when `--timeout` runs out. |
+| `pinrail session outline <target>` | Prints the session's stages, one a line: the number, the name, whether it is done, open or ended by the next stage, when it started and how long it took, its last status, and how many prompts, notes, questions, reviews, messages and comments it holds. What came before the first stage is stage 0. |
+| `pinrail session show <target> --stage <stages>` | Prints the thread of the chosen stages, oldest first: each prompt and reply, the statuses and notes, the questions and reviews, the messages and the comments on work items. `--stage` takes a stage such as `3`, a range such as `2-4`, `last`, or several separated by commas, such as `1,3-5`. `--only` keeps some kinds of entries, separated by commas, among `prompts`, `replies`, `statuses`, `notes`, `questions`, `reviews`, `messages` and `comments`. |
 | `pinrail send <target> <text>` | Sends the session a message, as you do from its thread. The message is typed into the agent's terminal once the agent is idle, or handed to it with its next `pinrail status`. `-` reads the message from stdin. With `--wait`, the command waits as `session wait` does, once the agent has received the message, and takes the same `--until` and `--timeout`. |
 | `pinrail output <run>` | Prints the last lines the agent's terminal showed: 20, or as many as `--lines` says, up to 500. With `--wait-for <text>`, it waits until the output contains the text. It exits with `4` when `--timeout` runs out, 60 seconds unless you set it, and with `1` when the agent has exited without showing the text. |
 | `pinrail attach <run or session>` | Draws the agent's screen in this terminal. You watch until you press a key, which takes control: your keys then go to the agent, and its terminal takes this one's size. <kbd>Ctrl+&#92;</kbd> and then <kbd>d</kbd> detaches, and the agent keeps running. |
@@ -324,7 +328,7 @@ pinrail stop run_01J…
 | `pinrail host status` | Prints the terminal host's state and its terminals as JSON, for diagnosis. |
 
 :::caution[These commands act as you]
-Starting, stopping and reading an agent are things only you do in the app, so every command here except `agents`, `sessions`, `session show` and `session wait` needs the app's token. They work only while the setting [`runtime.cli_control`](/docs/reference/settings/) is on, and their error says so when it is off. With the setting on, any program that you run, including an agent, can act as you. See [Who can act as you](/docs/concepts/trust/#who-can-act-as-you).
+Starting, stopping and reading an agent are things only you do in the app, so every command here except `agents`, `sessions`, `session show`, `session outline` and `session wait` needs the app's token. They work only while the setting [`runtime.cli_control`](/docs/reference/settings/) is on, and their error says so when it is off. With the setting on, any program that you run, including an agent, can act as you. See [Who can act as you](/docs/concepts/trust/#who-can-act-as-you).
 :::
 
 ## Exit codes

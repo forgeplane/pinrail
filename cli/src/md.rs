@@ -150,7 +150,7 @@ pub fn reviews(reviews: &Value) -> String {
 
 /// A summary in a line: the verdict, then each count, as "approved, 3
 /// scheduled" or "2 major, 1 nit". None when there is nothing in it.
-fn summary_line(summary: &Value) -> Option<String> {
+pub(crate) fn summary_line(summary: &Value) -> Option<String> {
     let verdict = summary["verdict"]["label"].as_str().map(str::to_string);
     let counts = summary["counts"]
         .as_array()

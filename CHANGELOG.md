@@ -23,6 +23,9 @@ The `pinrail` command ships inside the app and carries the app's version.
   With `--wait`, it waits for the agent to act on the message.
 - `pinrail start --wait` waits until the agent has worked on its first
   prompt, and `--name` names the new session.
+- `pinrail session outline` lists a session's stages with what each
+  holds, and `pinrail session show --stage` prints the thread of the
+  stages you choose.
 - Attach files to the first message on the New session page. Paste or
   drop them into the message, or pick them with the paperclip button.
 - Type `@` in a message to an agent to name a review. The list shows each

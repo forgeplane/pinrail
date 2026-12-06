@@ -875,6 +875,155 @@ fn session_wait_exits_4_when_the_timeout_runs_out() {
 }
 
 #[test]
+fn session_outline_prints_a_stage_a_line() {
+    let server = MockServer::start(Box::new(|method, path, _| {
+        match (method, path) {
+        ("GET", "/api/v1/sessions/codex/ses_1?parts=outline") => (
+            200,
+            r#"{"session": {"id": "ses_1", "agent": "codex", "generated_name": "Amber Iron"},
+                "outline": [
+                  {"stage": 0, "name": null, "started_at": null, "ended_at": null, "state": "ended",
+                   "last_status": null,
+                   "counts": {"prompts": 1, "notes": 0, "questions": 0, "reviews": 0, "messages": 0, "comments": 0}},
+                  {"stage": 1, "name": "Find the cause", "started_at": "2026-12-06T18:03:00Z",
+                   "ended_at": "2026-12-06T18:15:00Z", "state": "ended",
+                   "last_status": {"kind": "start", "text": "Find the cause"},
+                   "counts": {"prompts": 1, "notes": 2, "questions": 0, "reviews": 0, "messages": 1, "comments": 0}},
+                  {"stage": 2, "name": "Fix the cache", "started_at": "2026-12-06T18:15:00Z",
+                   "ended_at": "2026-12-06T19:40:30Z", "state": "done",
+                   "last_status": {"kind": "done", "text": "Committed 3f2a1c"},
+                   "counts": {"prompts": 2, "notes": 0, "questions": 1, "reviews": 1, "messages": 0, "comments": 0}},
+                  {"stage": 3, "name": "Run the suite", "started_at": "2026-12-06T19:41:00Z",
+                   "ended_at": null, "state": "open",
+                   "last_status": {"kind": "step", "text": "Running e2e"},
+                   "counts": {"prompts": 0, "notes": 0, "questions": 0, "reviews": 0, "messages": 0, "comments": 0}}
+                ]}"#
+            .into(),
+        ),
+        other => panic!("unexpected {other:?}"),
+    }
+    }));
+    let out = pinrail()
+        .args(["session", "outline", "codex/ses_1"])
+        .env("PINRAIL_JSON", "0")
+        .env("PINRAIL_URL", &server.url)
+        .env("TZ", "UTC")
+        .output()
+        .unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "Amber Iron (ses_1)\n\
+         \n\
+         - 0 · Before the first stage · 1 prompt\n\
+         - 1 · Find the cause · ended · 2026-12-06 18:03, 12 min · 1 prompt, 2 notes, 1 message\n\
+         - 2 · Fix the cache · done · 2026-12-06 18:15, 1 h 25 min · Committed 3f2a1c · 2 prompts, 1 question, 1 review\n\
+         - 3 · Run the suite · open · 2026-12-06 19:41 · Running e2e\n\
+         \n\
+         Read stages with: pinrail session show codex/ses_1 --stage 3\n"
+    );
+}
+
+#[test]
+fn session_show_stage_prints_the_entries_of_those_stages_in_order() {
+    let server = MockServer::start(Box::new(|method, path, _| {
+        match (method, path) {
+        ("GET", "/api/v1/sessions/codex/ses_1?stage=2") => (
+            200,
+            r#"{"session": {"id": "ses_1", "agent": "codex", "generated_name": "Amber Iron"},
+                "statuses": [
+                  {"kind": "start", "text": "Fix the cache", "at": "2026-12-06T18:15:01Z", "stage": 2},
+                  {"kind": "note", "text": "Changed `cache.rs`.", "at": "2026-12-06T18:39:00Z", "stage": 2},
+                  {"kind": "done", "text": "Committed 3f2a1c", "at": "2026-12-06T18:40:00Z", "stage": 2}
+                ],
+                "turns": [
+                  {"turn": 2, "started_at": "2026-12-06T18:15:00Z", "prompt": "Fix it",
+                   "replies": [{"at": "2026-12-06T18:41:00Z", "text": "Fixed and committed."}], "stage": 2}
+                ],
+                "messages": [],
+                "items": [
+                  {"id": "r_2", "kind": "question", "status": "pending", "title": "Keep the old cache?",
+                   "created_at": "2026-12-06T18:20:00Z", "stage": 2},
+                  {"id": "r_1", "kind": "review", "plugin": "code-review", "status": "decided",
+                   "title": "Fix the cache", "created_at": "2026-12-06T18:30:00Z", "stage": 2,
+                   "decision": {"summary": {"verdict": {"label": "Approved"}}}}
+                ],
+                "comments": [
+                  {"body": "Found the cause.", "created_at": "2026-12-06T18:16:00Z", "stage": 2,
+                   "item": {"key": "PIN-42"}}
+                ],
+                "outline": null}"#
+            .into(),
+        ),
+        other => panic!("unexpected {other:?}"),
+    }
+    }));
+    let show = |args: &[&str]| {
+        let out = pinrail()
+            .args(args)
+            .env("PINRAIL_JSON", "0")
+            .env("PINRAIL_URL", &server.url)
+            .env("TZ", "UTC")
+            .output()
+            .unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap()
+    };
+    assert_eq!(
+        show(&["session", "show", "codex/ses_1", "--stage", "2"]),
+        "Amber Iron (ses_1)\n\
+         \n\
+         2026-12-06 18:15 · Prompt\n\
+         Fix it\n\
+         \n\
+         2026-12-06 18:15 · Started stage 2: Fix the cache\n\
+         \n\
+         2026-12-06 18:16 · Comment on PIN-42\n\
+         Found the cause.\n\
+         \n\
+         2026-12-06 18:20 · Question r_2 · pending: Keep the old cache?\n\
+         \n\
+         2026-12-06 18:30 · Review r_1 · code-review · decided: Fix the cache · Approved\n\
+         \n\
+         2026-12-06 18:39 · Note\n\
+         Changed `cache.rs`.\n\
+         \n\
+         2026-12-06 18:40 · Done: Committed 3f2a1c\n\
+         \n\
+         2026-12-06 18:41 · Reply\n\
+         Fixed and committed.\n"
+    );
+    assert_eq!(
+        show(&[
+            "session",
+            "show",
+            "codex/ses_1",
+            "--stage",
+            "2",
+            "--only",
+            "replies,notes"
+        ]),
+        "Amber Iron (ses_1)\n\
+         \n\
+         2026-12-06 18:39 · Note\n\
+         Changed `cache.rs`.\n\
+         \n\
+         2026-12-06 18:41 · Reply\n\
+         Fixed and committed.\n"
+    );
+}
+
+#[test]
 fn a_refused_payload_reads_as_markdown_and_points_at_the_plugins_shape() {
     let server = MockServer::start(Box::new(|_, _, _| {
         (422, r#"{"error":"invalid","message":"validation failed","violations":[{"path":"/payload/groups","message":"value is not of type array"}]}"#.into())
