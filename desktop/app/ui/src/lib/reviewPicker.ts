@@ -4,7 +4,7 @@
 
 import type { Review } from "../api/types";
 import { agentOf } from "../components/AgentIcon";
-import { fuzzyMatch } from "./fuzzy";
+import { matchWords } from "./fuzzy";
 
 /** A review offered, with where its title matched. */
 export type ReviewOffer = { review: Review; titleHits: number[] };
@@ -25,9 +25,9 @@ export function reviewOffers(reviews: Review[], query: string, repo: string | nu
   const found: (ReviewOffer & { score: number })[] = [];
   for (const review of reviews) {
     if (review.kind !== "review") continue;
-    const title = fuzzyMatch(query, review.title);
+    const title = matchWords(query, review.title);
     // the plugin's or the agent's name narrows the list, without marks
-    const by = title ? null : fuzzyMatch(query, `${review.plugin} ${agentName(review.requested_by)}`);
+    const by = title ? null : matchWords(query, `${review.plugin} ${agentName(review.requested_by)}`);
     if (!title && !by) continue;
     found.push({ review, titleHits: title?.indices ?? [], score: title ? title.score : by!.score - 20 });
   }

@@ -461,3 +461,38 @@ test("# reads the work items again each time it opens, and offers done ones afte
   const asked = core.calls("items").map(([params]) => (params as { status?: string }).status);
   expect(asked.at(-1)).toContain("done");
 });
+
+test("# takes several words, and steps aside once they match nothing", async () => {
+  await open();
+  core.answer("items", {
+    items: [
+      {
+        key: "ACME-133",
+        number: 133,
+        title: "Ignore a late plugin view lookup after a review switch",
+        status: "done",
+        repo: "acme/app",
+        updated_at: "2026-11-01T00:00:00Z",
+      },
+    ],
+  });
+  await box().click();
+  await userEvent.keyboard("See #ignore la");
+  const list = page.getByRole("listbox", { name: "Work items" });
+  await expect
+    .poll(() =>
+      list
+        .getByRole("option")
+        .elements()
+        .map((o) => o.textContent),
+    )
+    .toEqual([expect.stringContaining("ACME-133")]);
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => textOf(box().element())).toBe("See ACME-133 ");
+
+  // words after a # that match nothing are just words: Enter sends them
+  await userEvent.keyboard("and #no such words");
+  await expect.element(list).not.toBeInTheDocument();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => core.calls("sendMessage").length).toBe(1);
+});

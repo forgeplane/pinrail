@@ -31,6 +31,12 @@ describe("pickerQuery", () => {
     expect(pickerQuery("see #log", 8, "@")).toBeNull();
   });
 
+  test("with spaces allowed, the query goes on past a single space, but not past two or a line", () => {
+    expect(pickerQuery("see #ignore la", 14, "#", { spaces: true })).toEqual({ at: 4, query: "ignore la" });
+    expect(pickerQuery("see #ignore  la", 15, "#", { spaces: true })).toBeNull();
+    expect(pickerQuery("see #ignore\nla", 14, "#", { spaces: true })).toBeNull();
+  });
+
   test("finds none inside a word, after a space, or in a heading", () => {
     expect(pickerQuery("issue#4", 7)).toBeNull();
     expect(pickerQuery("#log in", 7)).toBeNull();
@@ -77,6 +83,32 @@ describe("offers", () => {
   test("lists every item, newest first, before anything is typed", () => {
     const newer = item("API-50", "Newer", "acme/api", "2026-11-09T00:00:00Z");
     expect(offers([...items, newer], "", "acme/api")[0].item.key).toBe("API-50");
+  });
+});
+
+describe("offers, by key and title together", () => {
+  const late = item("PIN-133", "Ignore a late plugin view lookup after a review switch", "forgeplane/pinrail");
+  const done = { ...late, status: "done" } as WorkItem;
+  // an open item whose title has the letters of the query, scattered
+  const scattered = {
+    ...item("PIN-900", "Install gnome icons, then rerun every lint and test", "forgeplane/pinrail"),
+    status: "open",
+  } as WorkItem;
+
+  test("a number goes on into the title: the key's digits, then the title's letters", () => {
+    const [first] = offers([late, scattered], "133ign", "forgeplane/pinrail");
+    expect(first.item.key).toBe("PIN-133");
+    expect(first.keyHits).toEqual([4, 5, 6]);
+    expect(first.titleHits).toEqual([0, 1, 2]);
+  });
+
+  test("words separated by a space each match, in any order", () => {
+    expect(offers([late, scattered], "late ignore", "forgeplane/pinrail")[0].item.key).toBe("PIN-133");
+    expect(offers([late], "ignore zebra", "forgeplane/pinrail")).toEqual([]);
+  });
+
+  test("a close match of a done item ranks above a scattered match of an open one", () => {
+    expect(offers([scattered, done], "ignorelat", "forgeplane/pinrail")[0].item.key).toBe("PIN-133");
   });
 });
 

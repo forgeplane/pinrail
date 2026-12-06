@@ -52,6 +52,7 @@ export function useItemPicker({
     label: "Work items",
     empty: "No work item matches",
     feature: "item_picker",
+    spaces: true,
     onQuery,
     offers: (query) => (items ? offers(items, query, repo) : null),
     keyOf: (offer) => offer.item.key,

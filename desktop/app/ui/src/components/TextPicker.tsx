@@ -55,6 +55,7 @@ export function useTextPicker<T>({
   label,
   empty,
   feature,
+  spaces = false,
   onQuery,
   offers,
   keyOf,
@@ -70,6 +71,8 @@ export function useTextPicker<T>({
   /** what the list says when nothing matches */
   empty: string;
   feature: Feature;
+  /** lets the query hold several words, separated by single spaces */
+  spaces?: boolean;
   onQuery?: (query: string | null) => void;
   offers: (query: string) => T[] | null;
   keyOf: (offer: T) => string;
@@ -93,14 +96,18 @@ export function useTextPicker<T>({
     heard.current?.(query);
   }, [query]);
 
-  const found = open ? offers(open.query) : null;
+  const offered = open ? offers(open.query) : null;
+  // words that match nothing were not a query: the list steps aside, and
+  // the keys go to the field
+  const aside = !!open && !!offered && !offered.length && /\s/.test(open.query);
+  const found = aside ? null : offered;
   const shown: T[] = found ?? [];
 
   // what the text before the cursor asks for, after each change or move
   const look = () => {
     const el = box.current;
     if (!el || el.selectionStart !== el.selectionEnd) return setOpen(null);
-    const asked = pickerQuery(el.value, el.selectionStart, trigger);
+    const asked = pickerQuery(el.value, el.selectionStart, trigger, { spaces });
     if (!asked || asked.at === dismissed.current) {
       if (!asked) dismissed.current = null;
       return setOpen(null);
@@ -121,7 +128,7 @@ export function useTextPicker<T>({
 
   // before the field's own keys, which save, cancel or leave on them
   const onKey = (event: KeyboardEvent) => {
-    if (!open || event.isComposing) return;
+    if (!open || aside || event.isComposing) return;
     const take = () => {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -187,7 +194,7 @@ export function useTextPicker<T>({
     list.current?.querySelector(".item-picker-row.is-active")?.scrollIntoView({ block: "nearest" });
   }, [active, open]);
 
-  if (!open) return null;
+  if (!open || aside) return null;
   return createPortal(
     <div className="item-picker" style={open.place} role="listbox" aria-label={label} ref={list}>
       {!found ? (

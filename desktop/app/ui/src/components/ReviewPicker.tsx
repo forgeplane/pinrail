@@ -73,6 +73,7 @@ export function useReviewPicker({
     label: "Reviews",
     empty: "No review matches",
     feature: "review_picker",
+    spaces: true,
     onQuery: setQuery,
     offers: (q) => (reviews ? reviewOffers([...reviews.values()], q, repo) : null),
     keyOf: (offer) => offer.review.id,

@@ -22,6 +22,12 @@ describe("fuzzyMatch", () => {
     expect(fuzzyMatch("cr", "code-review")?.indices).toEqual([0, 5]);
   });
 
+  test("finds the letters in order even where a word start further on would take one too early", () => {
+    // the r of "ignore" must not jump to "review", or the rest has no room
+    const title = "Ignore a late plugin view lookup after a review switch";
+    expect(fuzzyMatch("ignorelat", title)?.indices).toEqual([0, 1, 2, 3, 4, 5, 9, 10, 11]);
+  });
+
   test("letters out of order, or missing, do not match", () => {
     expect(fuzzyMatch("ba", "abc")).toBeNull();
     expect(fuzzyMatch("xyz", "work items")).toBeNull();
