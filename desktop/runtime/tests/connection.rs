@@ -227,3 +227,33 @@ fn the_mark_counts_only_in_the_front_matter() {
         "---\nname: pinrail\nmetadata:\n  managed-by: Pinrail\n---\nbody\n"
     ));
 }
+
+#[test]
+fn an_agent_counts_as_connected_with_pinrail_s_skill_or_hooks_of_any_version() {
+    let home = home_with(&[".cursor"]);
+    let cursor = agent("cursor");
+    let connected = || cursor.connected(home.path(), &env);
+    assert!(!connected());
+
+    let older = skill("0123");
+    let older = SkillFiles {
+        files: &older,
+        sha: "0123",
+    };
+    cursor
+        .connect(home.path(), &env, &older, &no_shell)
+        .unwrap();
+    assert!(connected());
+    cursor.disconnect(home.path(), &env).unwrap();
+    assert!(!connected());
+
+    // the person's own skill alone is not a connection, with hooks it is
+    let dir = home.path().join(".cursor/skills/pinrail");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("SKILL.md"), "---\nname: pinrail\n---\nmine\n").unwrap();
+    assert!(!connected());
+    cursor
+        .connect(home.path(), &env, &older, &no_shell)
+        .unwrap();
+    assert!(connected());
+}

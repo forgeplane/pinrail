@@ -1,7 +1,8 @@
-//! `pinrail start`, `runs`, `output`, `stop` and `host status`: the agents Pinrail
-//! runs in its terminal host, for the person at their own terminal. These
-//! act as the person, with the person token the app writes to the data
-//! folder while the setting `/runtime/cli_control` is on.
+//! `pinrail agents`, `start`, `runs`, `output`, `stop` and `host status`: the
+//! agents Pinrail runs in its terminal host, for the person at their own
+//! terminal. All but `agents` act as the person, with the person token the
+//! app writes to the data folder while the setting `/runtime/cli_control`
+//! is on.
 
 use std::path::PathBuf;
 
@@ -29,6 +30,14 @@ pub struct StartArgs {
     /// permission checks off are refused.
     #[arg(last = true)]
     args: Vec<String>,
+}
+
+#[derive(Args, Debug)]
+pub struct AgentsArgs {
+    /// Look for the agents' programs again, as after installing one,
+    /// instead of answering with what Pinrail last found
+    #[arg(long)]
+    refresh: bool,
 }
 
 #[derive(Args, Debug)]
@@ -153,6 +162,20 @@ pub fn start(client: &Client, args: StartArgs, output: Output) -> Result<u8> {
         return crate::attach_to(client, run);
     }
     output.data(&started, started_md);
+    Ok(0)
+}
+
+pub fn agents(client: &Client, args: AgentsArgs, output: Output) -> Result<u8> {
+    let query = if args.refresh {
+        vec![("fresh", "true".to_string())]
+    } else {
+        vec![]
+    };
+    let mut agents = client.get("/api/v1/agents/startable", &query)?;
+    if let Some(list) = agents["agents"].as_array_mut() {
+        list.retain(|agent| agent["connected"] == true);
+    }
+    output.data(&agents, agents_md);
     Ok(0)
 }
 
@@ -291,6 +314,30 @@ fn started_md(started: &Value) -> String {
         text(&run["id"])
     ));
     md
+}
+
+/// One agent a line: the name `start` takes, its own name, and its
+/// version, or whether it is installed.
+fn agents_md(agents: &Value) -> String {
+    let rows = agents["agents"].as_array().cloned().unwrap_or_default();
+    if rows.is_empty() {
+        return "No agent is connected to Pinrail. Connect one in Settings › Agents.\n".to_string();
+    }
+    rows.iter()
+        .map(|agent| {
+            let version = match (agent["installed"].as_bool(), agent["version"].as_str()) {
+                (Some(true), Some(version)) => version,
+                (Some(true), None) => "installed",
+                _ => "not installed",
+            };
+            format!(
+                "- {} · {} · {}\n",
+                text(&agent["id"]),
+                text(&agent["name"]),
+                version
+            )
+        })
+        .collect()
 }
 
 fn runs_md(runs: &Value) -> String {

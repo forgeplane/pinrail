@@ -339,6 +339,17 @@ enum Command {
     /// agent keeps running. Like start, this command acts as you.
     #[command(verbatim_doc_comment)]
     Attach(attach::AttachArgs),
+    /// List the agents connected to Pinrail that it can start, with their
+    /// versions
+    ///
+    ///     pinrail agents
+    ///     pinrail agents --refresh
+    ///
+    /// Each line gives the name that start takes, such as claude-code, the
+    /// agent's name and its version, or whether it is installed. The agents
+    /// connected in Settings › Agents are listed.
+    #[command(verbatim_doc_comment)]
+    Agents(runs::AgentsArgs),
     /// List the agents Pinrail started, latest first
     Runs(runs::RunsArgs),
     /// List the agents' sessions that Pinrail knows about, latest first,
@@ -1196,6 +1207,7 @@ fn run(cli: Cli) -> Result<u8> {
             println!("{ended}");
             Ok(0)
         }
+        Command::Agents(args) => runs::agents(&client, args, output),
         Command::Runs(args) => runs::runs(&runs::as_person(client)?, args, output),
         Command::Sessions(args) => sessions::sessions(&client, args, output),
         Command::Output(args) => runs::output(&runs::as_person(client)?, args, output),

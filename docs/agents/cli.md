@@ -298,6 +298,7 @@ Waiting survives the app restarting. `wait` polls the app and retries when the c
 The `pinrail` command also starts and follows agents in Pinrail's [terminal host](/docs/concepts/terminal-host/), as the app does.
 
 ```sh
+pinrail agents
 pinrail start claude-code --task "Fix the login redirect"
 pinrail runs --live
 pinrail output run_01J… --wait-for "test result" --timeout 300
@@ -307,6 +308,7 @@ pinrail stop run_01J…
 
 | Command | What it does |
 |---|---|
+| `pinrail agents` | Lists the agents connected to Pinrail in Settings › Agents that it can start: the name that `start` takes, the agent's name, and its version or whether it is installed. `--refresh` looks for the agents' programs again, as after you install one. |
 | `pinrail start <agent>` | Starts an agent in a folder, the current one unless `--folder` names another, and prints its run and its session. `--task` gives its first prompt, `--attach` attaches this terminal once it has started, and arguments after `--` go to the agent. The agent keeps running when the command ends, and when the app quits. |
 | `pinrail runs` | Lists the agents Pinrail started, latest first. `--live` keeps those that still run. |
 | `pinrail sessions` | Lists the agents' sessions that Pinrail knows about, latest first, with their state and what each last reported. `--agent`, `--repo`, `--search` and `--state` narrow the list. |
@@ -316,7 +318,7 @@ pinrail stop run_01J…
 | `pinrail host status` | Prints the terminal host's state and its terminals as JSON, for diagnosis. |
 
 :::caution[These commands act as you]
-Starting, stopping and reading an agent are things only you do in the app, so these six commands need the app's token. They work only while the setting [`runtime.cli_control`](/docs/reference/settings/) is on, and their error says so when it is off. With the setting on, any program that you run, including an agent, can act as you. See [Who can act as you](/docs/concepts/trust/#who-can-act-as-you).
+Starting, stopping and reading an agent are things only you do in the app, so every command here except `agents` and `sessions` needs the app's token. They work only while the setting [`runtime.cli_control`](/docs/reference/settings/) is on, and their error says so when it is off. With the setting on, any program that you run, including an agent, can act as you. See [Who can act as you](/docs/concepts/trust/#who-can-act-as-you).
 :::
 
 ## Exit codes
@@ -357,7 +359,7 @@ JSON is for a script or a tool that processes the result rather than reads it: t
 | `pinrail status <text>` | Say what the agent is doing in its session's thread, and receive the person's messages: `--start` for a new stage of work, which names the session, `--done` when it has finished, and `--note` for a message in Markdown, with files. See [Reporting progress](#reporting-progress). |
 | `pinrail submit <plugin>` | Submit a review. |
 | `pinrail items <command>` | Add, take, change and close [work items](/docs/using/work-items/): `add`, `list`, `search`, `next`, `show`, `edit`, `comment` and `done`. See [Work items](#work-items). |
-| `pinrail start`, `runs`, `output`, `attach`, `stop`, `host status` | Start, list, read, attach to and stop the agents Pinrail runs. See [Running agents](#running-agents). |
+| `pinrail agents`, `start`, `runs`, `output`, `attach`, `stop`, `host status` | List the agents Pinrail can start, and start, list, read, attach to and stop the agents Pinrail runs. See [Running agents](#running-agents). |
 | `pinrail hook <agent> <event>` | Reports what an agent's hook says about its session. The hooks that Pinrail installs when you connect an agent run it, and you never need to. |
 | `pinrail wait <id>` | Block until a review leaves pending, then print it. |
 | `pinrail show <id>` | Print a review with its payload and decision. `--decision` prints only the status, the decision's data and the person's note, as JSON. |

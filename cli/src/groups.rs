@@ -42,7 +42,9 @@ pub const GROUPS: &[Group] = &[
     },
     Group {
         title: "Agents in Pinrail",
-        commands: &["attach", "host", "output", "runs", "start", "stop"],
+        commands: &[
+            "agents", "attach", "host", "output", "runs", "start", "stop",
+        ],
     },
     Group {
         title: "Plugins",

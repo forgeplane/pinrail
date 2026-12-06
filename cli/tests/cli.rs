@@ -683,6 +683,45 @@ fn sessions_lists_each_session_with_its_state_and_last_status() {
 }
 
 #[test]
+fn agents_lists_the_connected_agents_pinrail_can_start() {
+    let server = MockServer::start(Box::new(|method, path, _| {
+        match (method, path) {
+        ("GET", "/api/v1/agents/startable") | ("GET", "/api/v1/agents/startable?fresh=true") => (
+            200,
+            r#"{"checked_at": "2026-12-06T18:00:00Z", "agents": [
+                {"id": "claude-code", "name": "Claude Code", "installed": true, "version": "2.3.1", "connected": true},
+                {"id": "codex", "name": "Codex", "installed": true, "version": null, "connected": true},
+                {"id": "cursor", "name": "Cursor", "installed": true, "version": "2026.1", "connected": false},
+                {"id": "pi", "name": "Pi", "installed": false, "version": null, "connected": true}
+            ]}"#
+            .into(),
+        ),
+        other => panic!("unexpected {other:?}"),
+    }
+    }));
+    for args in [
+        &["agents", "--markdown"][..],
+        &["agents", "--refresh", "--markdown"][..],
+    ] {
+        let (code, stdout, stderr) = run(&server, args);
+        assert_eq!(code, 0, "{stderr}");
+        assert_eq!(
+            stdout,
+            "- claude-code · Claude Code · 2.3.1\n\
+             - codex · Codex · installed\n\
+             - pi · Pi · not installed\n"
+        );
+    }
+    assert_eq!(
+        server.requests(),
+        [
+            "GET /api/v1/agents/startable",
+            "GET /api/v1/agents/startable?fresh=true"
+        ]
+    );
+}
+
+#[test]
 fn a_refused_payload_reads_as_markdown_and_points_at_the_plugins_shape() {
     let server = MockServer::start(Box::new(|_, _, _| {
         (422, r#"{"error":"invalid","message":"validation failed","violations":[{"path":"/payload/groups","message":"value is not of type array"}]}"#.into())

@@ -1080,7 +1080,8 @@ impl super::Runtime {
         let by_use = self.agents_by_use()?;
         let home = crate::config::home_dir();
         let reports = |id: &str| reports(home.as_deref(), id);
-        let agents = startable_list(&startable_agents(), &found, &by_use, &reports);
+        let connected = |id: &str| connected(home.as_deref(), id);
+        let agents = startable_list(&startable_agents(), &found, &by_use, &reports, &connected);
         Ok((
             json!({ "agents": agents, "checked_at": crate::reviews::iso(checked_at) }),
             due,
@@ -1391,6 +1392,16 @@ fn reports(home: Option<&std::path::Path>, id: &str) -> Option<bool> {
     ))
 }
 
+/// Whether the agent is connected to Pinrail on this computer, as
+/// Settings › Agents shows it: Pinrail's skill or hooks are there.
+fn connected(home: Option<&std::path::Path>, id: &str) -> bool {
+    let env = |key: &str| std::env::var(key).ok();
+    match (home, pinrail_runtime::connector(id)) {
+        (Some(home), Some(agent)) => agent.connected(home, &env),
+        _ => false,
+    }
+}
+
 /// What connecting the agent installs for its status: `hooks` or `extension`, or
 /// `None` for an agent it installs nothing for. The kind is the adapter's,
 /// whatever the home folder.
@@ -1408,6 +1419,7 @@ fn startable_list(
     found: &[Value],
     by_use: &[String],
     reports: &dyn Fn(&str) -> Option<bool>,
+    connected: &dyn Fn(&str) -> bool,
 ) -> Vec<Value> {
     let installed = |i: usize| found.get(i).is_some_and(|one| one["path"].is_string());
     let preferred = by_use.iter().find_map(|id| {
@@ -1428,6 +1440,7 @@ fn startable_list(
                 "preferred": preferred == Some(i),
                 "names_session": agent.names_session,
                 "reports": reports(agent.spec.id),
+                "connected": connected(agent.spec.id),
                 "installs": installs(agent.spec.id),
             })
         })
@@ -1510,7 +1523,8 @@ mod tests {
         ];
         let reports = |id: &str| (id == "codex").then_some(false);
         let by_use = ["codex".to_string(), "claude-code".to_string()];
-        let list = startable_list(&agents(), &found, &by_use, &reports);
+        let connected = |id: &str| id == "claude-code";
+        let list = startable_list(&agents(), &found, &by_use, &reports, &connected);
         assert_eq!(list[0]["installed"], true);
         assert_eq!(list[0]["version"], "2.1.325");
         assert_eq!(list[1]["installed"], false);
@@ -1522,5 +1536,7 @@ mod tests {
         assert_eq!(list[1]["names_session"], false);
         assert_eq!(list[1]["reports"], false);
         assert_eq!(list[0]["reports"], Value::Null);
+        assert_eq!(list[0]["connected"], true);
+        assert_eq!(list[1]["connected"], false);
     }
 }

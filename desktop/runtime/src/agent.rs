@@ -118,6 +118,45 @@ pub trait Agent: Send + Sync {
             .map(|plan| crate::integration::file_state(&plan))
     }
 
+    /// The state of the agent's connection as a whole, against the skill
+    /// with `sha`: connected once the skill and what reports its status are
+    /// both as that version writes them, outdated while either is older or
+    /// missing beside the other, and the person's own while their skill is
+    /// there and nothing of Pinrail's. A hooks file Pinrail cannot read
+    /// leaves the skill alone to decide.
+    fn connection_state(&self, home: &Path, env: Env, sha: &str) -> SkillState {
+        let reporting = self.reporting_state(home, env);
+        let hooks = matches!(
+            reporting,
+            Some(HookState::Current | HookState::Outdated | HookState::Modified)
+        );
+        let hooks_current = !matches!(
+            reporting,
+            Some(HookState::Absent | HookState::Outdated | HookState::Modified)
+        );
+        match self.skill_state(home, env, sha) {
+            SkillState::Outdated => SkillState::Outdated,
+            SkillState::Connected if hooks_current => SkillState::Connected,
+            SkillState::Connected => SkillState::Outdated,
+            SkillState::Theirs if !hooks => SkillState::Theirs,
+            SkillState::Theirs if hooks_current => SkillState::Connected,
+            SkillState::Absent if !hooks => SkillState::Absent,
+            SkillState::Theirs | SkillState::Absent => SkillState::Outdated,
+        }
+    }
+
+    /// Whether the agent is connected to Pinrail, as Settings › Agents
+    /// counts it: Pinrail's skill or hooks are there, whatever version
+    /// wrote them.
+    fn connected(&self, home: &Path, env: Env) -> bool {
+        // no skill has an empty hash, so a version only tells connected
+        // from outdated, which both count
+        matches!(
+            self.connection_state(home, env, ""),
+            SkillState::Connected | SkillState::Outdated
+        )
+    }
+
     /// Connects an installed agent, or brings its connection up to date:
     /// writes the skill and the files that go with it, then installs the
     /// hooks, extension or plugin that report its status, and trusts them

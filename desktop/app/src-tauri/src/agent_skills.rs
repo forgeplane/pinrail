@@ -310,30 +310,14 @@ pub fn status_with(
         .collect()
 }
 
-/// The state of an agent's connection as a whole: connected once the skill
-/// and what reports its status are both as this version writes them,
-/// outdated while either is older or missing beside the other, and the
-/// person's own while their skill is there and nothing of Pinrail's. A
-/// hooks file Pinrail cannot read leaves the skill alone to decide.
+/// The state of an agent's connection as a whole, as the runtime decides
+/// it against the skill as the app writes it now.
 fn overall(agent: &dyn Agent, home: &Path, skill: &Skill) -> State {
-    use pinrail_runtime::integration::HookState;
-    let reporting = agent.reporting_state(home, &env);
-    let hooks = matches!(
-        reporting,
-        Some(HookState::Current | HookState::Outdated | HookState::Modified)
-    );
-    let hooks_current = !matches!(
-        reporting,
-        Some(HookState::Absent | HookState::Outdated | HookState::Modified)
-    );
-    match agent.skill_state(home, &env, &skill.sha) {
+    match agent.connection_state(home, &env, &skill.sha) {
+        SkillState::Absent => State::Absent,
+        SkillState::Connected => State::Connected,
         SkillState::Outdated => State::Outdated,
-        SkillState::Connected if hooks_current => State::Connected,
-        SkillState::Connected => State::Outdated,
-        SkillState::Theirs if !hooks => State::Theirs,
-        SkillState::Theirs if hooks_current => State::Connected,
-        SkillState::Absent if !hooks => State::Absent,
-        SkillState::Theirs | SkillState::Absent => State::Outdated,
+        SkillState::Theirs => State::Theirs,
     }
 }
 
