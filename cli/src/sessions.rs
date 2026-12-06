@@ -138,7 +138,7 @@ pub struct WaitArgs {
     target: String,
     /// The states to wait for, separated by commas, among needs_you,
     /// finished, working, idle, stopped and unknown
-    #[arg(long, default_value = "finished,needs_you,stopped")]
+    #[arg(long, default_value = "finished,idle,needs_you,stopped")]
     until: String,
     /// Stop waiting after this many seconds and exit with 4. 0 waits
     /// indefinitely. PINRAIL_TIMEOUT sets this for every wait

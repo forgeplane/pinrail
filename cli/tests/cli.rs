@@ -815,7 +815,7 @@ fn session_wait_polls_until_the_session_is_in_a_state_then_shows_it() {
     let server = MockServer::start(Box::new(move |method, path, _| {
         match (method, path) {
             ("GET", p) if p.starts_with("/api/v1/sessions/codex/ses_1/wait?") => {
-                assert!(p.contains("until=finished%2Cneeds_you%2Cstopped"), "{p}");
+                assert!(p.contains("until=finished%2Cidle%2Cneeds_you%2Cstopped"), "{p}");
                 let mut n = seen.lock().unwrap();
                 *n += 1;
                 // the first poll times out on the server's side
