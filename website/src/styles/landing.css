@@ -1792,7 +1792,8 @@ body.landing {
 }
 
 /* the Reviews page */
-.l-rv-hero h1 em {
+.l-rv-hero h1 em,
+.l-pl-hero h1 em {
   font-style: normal;
   color: var(--l-acc);
 }
@@ -2648,4 +2649,11 @@ body.landing {
   text-decoration: underline;
   text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
   text-underline-offset: 3px;
+}
+
+/* the plugin gallery and a plugin's page, as wide as the other pages */
+.l-plugins .plugins-group,
+.l-plugins .plugins-own,
+.l-plugins.plugin-page {
+  max-width: 1256px;
 }

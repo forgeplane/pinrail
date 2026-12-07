@@ -2,7 +2,8 @@
 // A plugin's page in the gallery: what it is for, its view in the reader's
 // theme, and how to install it. The gallery shows the same details in a
 // dialog, and this page is where its link leads.
-import SitePage from "../../components/SitePage.astro";
+import LandingLayout from "../../components/landing/LandingLayout.astro";
+import Lightbox from "../../components/index/Lightbox.astro";
 import PluginDetail from "../../components/plugins/PluginDetail.astro";
 import { plugins, type Plugin } from "../../components/plugins/plugins";
 import "../../styles/plugins.css";
@@ -17,9 +18,10 @@ interface Props {
 const { plugin } = Astro.props;
 ---
 
-<SitePage title={`${plugin.title} · Pinrail plugins`} description={plugin.description}>
-  <article class="plugin-page">
+<LandingLayout title={`${plugin.title} · Pinrail plugins`} description={plugin.description}>
+  <article class="l-site l-plugins plugin-page">
     <a class="plugin-back" href="/plugins/">← Plugins</a>
     <PluginDetail plugin={plugin} />
   </article>
-</SitePage>
+  <Lightbox />
+</LandingLayout>

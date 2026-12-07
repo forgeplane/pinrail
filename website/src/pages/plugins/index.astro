@@ -1,7 +1,9 @@
 ---
 // The plugin gallery: the plugins that come with the app, then the samples.
 // A card opens the plugin's details in a dialog over the gallery.
-import SitePage from "../../components/SitePage.astro";
+import LandingLayout from "../../components/landing/LandingLayout.astro";
+import Download from "../../components/Download.astro";
+import Lightbox from "../../components/index/Lightbox.astro";
 import PluginShot from "../../components/plugins/PluginShot.astro";
 import PluginDialogs from "../../components/plugins/PluginDialogs.astro";
 import { plugins, type Plugin } from "../../components/plugins/plugins";
@@ -23,17 +25,23 @@ const groups: { id: string; title: string; text: string; items: Plugin[] }[] = [
 ];
 ---
 
-<SitePage
+<LandingLayout
   title="Plugins · Pinrail"
   description="The views a person reviews an agent's work in: code changes, plans, lists, images, schemas, designs, audio and video. Install one with a command, or give your agent one line."
 >
-  <section class="c-hero plugins-hero">
-    <h1>A view for <em>every review.</em></h1>
-    <p class="c-lede">
-      Every review opens in a plugin's view, made for the work it shows. Install one with a command, or give your agent
-      one line and it installs it for you.
-    </p>
+  <section class="l-hero l-pl-hero" style="--l-acc:var(--l-review);--l-acc2:#ffd166">
+    <div class="l-wrap">
+      <p class="l-eyebrow"><i class="l-dot live" aria-hidden="true"></i>Plugins for Pinrail</p>
+      <h1>A view for <em>every review.</em></h1>
+      <p class="l-lead">Every review opens in a plugin's view, made for the work it shows. Install one with a command, or give your agent one line and it installs it for you.</p>
+      <div class="l-ctas">
+        <Download />
+        <a class="l-btn ghost" href="/docs/building/writing/">Write a plugin</a>
+      </div>
+    </div>
   </section>
+
+  <div class="l-site l-plugins">
 
   {
     groups.map((g) => (
@@ -75,5 +83,8 @@ const groups: { id: string; title: string; text: string; items: Plugin[] }[] = [
     </div>
   </section>
 
+  </div>
+
   <PluginDialogs />
-</SitePage>
+  <Lightbox />
+</LandingLayout>
