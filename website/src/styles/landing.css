@@ -8,28 +8,8 @@
   initial-value: 0deg;
 }
 
-:root {
-  --l-bg: #f2f3f7;
-  --l-card: #fff;
-  --l-ink: #0a0c12;
-  --l-ink2: #474d5d;
-  --l-dim: #767d90;
-  --l-line: rgba(10, 12, 18, 0.09);
-  --l-line2: rgba(10, 12, 18, 0.17);
-  --l-hot: #ee3f18;
-  --l-hot2: #f58a1f;
-  --l-run: #12994a;
-  --l-track: #3d4dff;
-  --l-review: #ee3f18;
-  --l-warn: #a86400;
-  --l-ok: #12994a;
-  --l-shade: rgba(20, 24, 40, 0.28);
-  --l-disp: "Bricolage Grotesque", "Avenir Next", "Helvetica Neue", system-ui, sans-serif;
-  --l-sans: "Geist", system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
-  --l-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-}
-
-:root[data-theme="dark"],
+/* the tokens are in site-nav.css, which every page of the site loads; a
+   part marked .dark takes the dark ones in both themes */
 .landing .dark {
   --l-bg: #07080b;
   --l-card: #11141b;
@@ -108,88 +88,6 @@ body.landing {
   z-index: 100;
   padding: 8px 12px;
   background: var(--l-card);
-}
-
-/* the navigation bar */
-
-.l-nav {
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  gap: 22px;
-  padding: 12px 28px;
-  font: 500 14px var(--l-sans);
-  background: color-mix(in oklab, var(--l-bg) 74%, transparent);
-  -webkit-backdrop-filter: blur(14px) saturate(1.4);
-  backdrop-filter: blur(14px) saturate(1.4);
-  border-bottom: 1px solid var(--l-line);
-}
-
-/* the theme button takes the page's colours */
-.l-nav .theme-toggle {
-  --rule-strong: var(--l-line2);
-  --ink-2: var(--l-ink2);
-  --pen: var(--l-hot);
-}
-
-.l-nav .brand {
-  display: flex;
-  align-items: center;
-  text-decoration: none;
-}
-
-.l-nav nav {
-  display: flex;
-  gap: 22px;
-  margin-left: auto;
-}
-
-.l-nav nav a {
-  text-decoration: none;
-  white-space: nowrap;
-  color: var(--l-ink2);
-}
-
-/* below this width the menu's links do not fit beside the longest download label */
-@media (max-width: 940px) {
-  .l-nav nav {
-    display: none;
-  }
-
-  .l-nav .l-nav-dl {
-    margin-left: auto;
-  }
-}
-
-@media (max-width: 1180px) {
-  .l-nav,
-  .l-nav nav {
-    gap: 14px;
-  }
-
-  .l-nav nav {
-    font-size: 13px;
-  }
-}
-
-.l-nav nav a:hover {
-  color: var(--l-ink);
-}
-
-/* the menu's download button: the one for the visitor's system, made small */
-.landing .l-nav-dl .dl > a {
-  padding: 8px 15px;
-  font-size: 13px;
-  border-radius: 10px;
-  box-shadow: 0 8px 24px -12px var(--l-hot);
-  white-space: nowrap;
-}
-
-.landing .l-nav-dl .dl > a svg {
-  width: 15px;
-  height: 15px;
 }
 
 /* buttons, the download button included */

@@ -3,12 +3,11 @@
 // line that installs it. The hero's button is the visitor's own; the cards
 // are there for another machine, another format, or to check what is out.
 import ThemeHead from "../components/ThemeHead.astro";
-import ThemeToggle from "../components/ThemeToggle.astro";
 import SocialCard from "../components/SocialCard.astro";
 import "../styles/index.css";
 import "../styles/index-classic.css";
 import Footer from "../components/Footer.astro";
-import Brand from "../components/Brand.astro";
+import SiteNav from "../components/landing/SiteNav.astro";
 import Download from "../components/Download.astro";
 import AppleIcon from "../components/AppleIcon.astro";
 import LinuxIcon from "../components/LinuxIcon.astro";
@@ -35,13 +34,7 @@ import { downloads, releases, repo } from "../components/index/content";
   <body class="classic no-switch">
     <a href="#main" class="skip">Skip to content</a>
 
-    <header class="topnav">
-      <a class="brand" href="/" aria-label="Pinrail home"><Brand /></a>
-      <nav class="links" aria-label="Main">
-        <a href="/plugins/">Plugins</a><a href="/blog/">Blog</a><a href="/docs/">Docs</a><a href="/download/" aria-current="page">Download</a><a href={repo}>GitHub ↗</a>
-      </nav>
-      <ThemeToggle />
-    </header>
+    <SiteNav />
 
     <main id="main">
       <section class="c-hero dl-hero">

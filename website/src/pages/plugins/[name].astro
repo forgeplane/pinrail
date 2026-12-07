@@ -17,7 +17,7 @@ interface Props {
 const { plugin } = Astro.props;
 ---
 
-<SitePage title={`${plugin.title} · Pinrail plugins`} description={plugin.description} current="plugins">
+<SitePage title={`${plugin.title} · Pinrail plugins`} description={plugin.description}>
   <article class="plugin-page">
     <a class="plugin-back" href="/plugins/">← Plugins</a>
     <PluginDetail plugin={plugin} />

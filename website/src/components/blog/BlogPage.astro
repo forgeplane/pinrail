@@ -3,13 +3,12 @@
 // the blog's own reading layout. A post passes itself, which adds the
 // article's metadata for link previews and search engines.
 import ThemeHead from "../ThemeHead.astro";
-import ThemeToggle from "../ThemeToggle.astro";
 import "../../styles/index.css";
 import "../../styles/index-classic.css";
 import "../../styles/blog.css";
 import "../../styles/terminal.css";
 import "../../styles/steps.css";
-import Brand from "../Brand.astro";
+import SiteNav from "../landing/SiteNav.astro";
 import Footer from "../Footer.astro";
 import Lightbox from "../index/Lightbox.astro";
 import { repo } from "../index/content";
@@ -65,13 +64,7 @@ const article = post && {
     <a href="#main" class="skip">Skip to content</a>
     {post && <div class="progress" aria-hidden="true"></div>}
 
-    <header class="topnav">
-      <a class="brand" href="/" aria-label="Pinrail home"><Brand /></a>
-      <nav class="links" aria-label="Main">
-        <a href="/plugins/">Plugins</a><a href="/blog/" aria-current={Astro.url.pathname.startsWith("/blog") ? "page" : undefined}>Blog</a><a href="/docs/">Docs</a><a href="/download/">Download</a><a href={repo}>GitHub ↗</a>
-      </nav>
-      <ThemeToggle />
-    </header>
+    <SiteNav />
 
     <main id="main">
       <slot />

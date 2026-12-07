@@ -1,0 +1,31 @@
+---
+// The site's menu: the pages of the site, the theme button and the download
+// for the visitor's system. Every page outside the docs shows it, and it
+// marks the page you are on.
+import ThemeToggle from "../ThemeToggle.astro";
+import Brand from "../Brand.astro";
+import Download from "../Download.astro";
+import { repo } from "../index/content";
+import "../../styles/site-nav.css";
+
+// the app's page is at /new until it replaces the old landing page
+const pages = [
+  { href: "/new/", label: "App" },
+  { href: "/sessions/", label: "Sessions" },
+  { href: "/reviews/", label: "Reviews" },
+  { href: "/work-items/", label: "Work items" },
+  { href: "/plugins/", label: "Plugins" },
+  { href: "/blog/", label: "Blog" },
+  { href: "/docs/", label: "Docs" },
+];
+const path = Astro.url.pathname.replace(/\/?$/, "/");
+const here = (href: string) => (path === href || (href !== "/new/" && path.startsWith(href)) ? "page" : undefined);
+---
+<header class="l-nav">
+  <a class="brand" href="/" aria-label="Pinrail home"><Brand /></a>
+  <nav aria-label="Main">
+    {pages.map((p) => <a href={p.href} aria-current={here(p.href)}>{p.label}</a>)}<a href={repo}>GitHub ↗</a>
+  </nav>
+  <ThemeToggle />
+  <span class="l-nav-dl"><Download /></span>
+</header>

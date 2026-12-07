@@ -1,23 +1,18 @@
 ---
 // The frame of the landing pages: the head, the menu, and the script of the
 // agent's panel that switches between Markdown and JSON. Each page passes
-// its title, its descriptions and the links of its menu, and puts its
-// sections in the slot.
-import ThemeToggle from "../ThemeToggle.astro";
+// its title and its descriptions, and puts its sections in the slot.
 import ThemeHead from "../ThemeHead.astro";
 import SocialCard from "../SocialCard.astro";
-import Brand from "../Brand.astro";
-import Download from "../Download.astro";
-import { repo } from "../index/content";
+import SiteNav from "./SiteNav.astro";
 import "../../styles/landing.css";
 
 interface Props {
   title: string;
   description: string;
   ogDescription?: string;
-  links: { href: string; label: string }[];
 }
-const { title, description, ogDescription = description, links } = Astro.props;
+const { title, description, ogDescription = description } = Astro.props;
 ---
 <!doctype html>
 <html lang="en">
@@ -38,14 +33,7 @@ const { title, description, ogDescription = description, links } = Astro.props;
   <body class="landing">
     <a href="#main" class="l-skip">Skip to content</a>
 
-    <header class="l-nav">
-      <a class="brand" href="/" aria-label="Pinrail home"><Brand /></a>
-      <nav aria-label="Main">
-        {links.map((l) => <a href={l.href}>{l.label}</a>)}<a href="/plugins/">Plugins</a><a href="/docs/">Docs</a><a href={repo}>GitHub ↗</a>
-      </nav>
-      <ThemeToggle />
-      <span class="l-nav-dl"><Download /></span>
-    </header>
+    <SiteNav />
 
     <main id="main">
       <slot />

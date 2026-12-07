@@ -1,0 +1,150 @@
+/* The site's menu, the same on every page outside the docs, and the
+   tokens of the landing pages, which the menu uses too. */
+
+:root {
+  --l-bg: #f2f3f7;
+  --l-card: #fff;
+  --l-ink: #0a0c12;
+  --l-ink2: #474d5d;
+  --l-dim: #767d90;
+  --l-line: rgba(10, 12, 18, 0.09);
+  --l-line2: rgba(10, 12, 18, 0.17);
+  --l-hot: #ee3f18;
+  --l-hot2: #f58a1f;
+  --l-run: #12994a;
+  --l-track: #3d4dff;
+  --l-review: #ee3f18;
+  --l-warn: #a86400;
+  --l-ok: #12994a;
+  --l-shade: rgba(20, 24, 40, 0.28);
+  --l-disp: "Bricolage Grotesque", "Avenir Next", "Helvetica Neue", system-ui, sans-serif;
+  --l-sans: "Geist", system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  --l-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+:root[data-theme="dark"] {
+  --l-bg: #07080b;
+  --l-card: #11141b;
+  --l-ink: #f3f5f9;
+  --l-ink2: #b4bbc9;
+  --l-dim: #7c8496;
+  --l-line: rgba(255, 255, 255, 0.08);
+  --l-line2: rgba(255, 255, 255, 0.17);
+  --l-hot: #ff6a45;
+  --l-hot2: #ffb454;
+  --l-run: #4ade80;
+  --l-track: #8f9bff;
+  --l-review: #ff7a59;
+  --l-warn: #e7b04a;
+  --l-ok: #4ade80;
+  --l-shade: rgba(0, 0, 0, 0.6);
+}
+
+/* the navigation bar */
+
+.l-nav {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 12px 28px;
+  font: 500 14px var(--l-sans);
+  background: color-mix(in oklab, var(--l-bg) 74%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  border-bottom: 1px solid var(--l-line);
+}
+
+.l-nav,
+.l-nav * {
+  box-sizing: border-box;
+}
+
+/* the theme button takes the page's colours */
+.l-nav .theme-toggle {
+  --rule-strong: var(--l-line2);
+  --ink-2: var(--l-ink2);
+  --pen: var(--l-hot);
+}
+
+.l-nav .brand {
+  display: flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.l-nav nav {
+  display: flex;
+  gap: 22px;
+  margin-left: auto;
+}
+
+.l-nav nav a {
+  font: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+  color: var(--l-ink2);
+}
+
+/* below this width the menu's links do not fit beside the longest download label */
+@media (max-width: 940px) {
+  .l-nav nav {
+    display: none;
+  }
+
+  .l-nav .l-nav-dl {
+    margin-left: auto;
+  }
+}
+
+@media (max-width: 1180px) {
+  .l-nav,
+  .l-nav nav {
+    gap: 14px;
+  }
+
+  .l-nav nav {
+    font-size: 13px;
+  }
+}
+
+.l-nav nav a:hover {
+  color: var(--l-ink);
+}
+
+.l-nav nav a[aria-current="page"] {
+  color: var(--l-ink);
+  font-weight: 600;
+}
+
+/* the menu's download button: the one for the visitor's system, made small */
+.l-nav .l-nav-dl .dl > a {
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 15px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font: 600 13px var(--l-sans);
+  letter-spacing: normal;
+  text-decoration: none;
+  white-space: nowrap;
+  background: linear-gradient(135deg, var(--l-hot), var(--l-hot2));
+  color: #1a0a02;
+  box-shadow: 0 8px 24px -12px var(--l-hot);
+  transition:
+    box-shadow 0.15s ease,
+    filter 0.15s ease;
+}
+
+.l-nav .l-nav-dl .dl > a:hover {
+  filter: brightness(1.08) saturate(1.1);
+  box-shadow: 0 12px 32px -10px var(--l-hot);
+}
+
+.l-nav .l-nav-dl .dl > a svg {
+  width: 15px;
+  height: 15px;
+}
