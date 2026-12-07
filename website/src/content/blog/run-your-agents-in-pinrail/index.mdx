@@ -1,0 +1,159 @@
+---
+title: Run your agents in Pinrail
+dek: Pinrail 0.7 starts your coding agents, keeps them running, and shows which one needs you. You follow each one in a summary of what matters, in its terminal, or in both at once.
+description: How Pinrail 0.7 starts and resumes Claude Code, Codex, OpenCode, Copilot CLI, Cursor, Grok CLI, Pi and Antigravity CLI in a terminal host that outlives the app, shows each session's state, types your messages into the agent's terminal, and lets you follow a session in a summary, its terminal or a split view.
+date: "2026-12-08"
+kind: Release
+minutes: 9
+---
+
+import Shot from "../../../components/blog/Shot.astro";
+import Clip from "./Clip.astro";
+import Diagram from "./Diagram.astro";
+import newSession from "./new-session.png";
+import split from "./split.png";
+import states from "./states.png";
+import settingsAgents from "./settings-agents.png";
+import setup from "./setup.png";
+
+<p class="lead">I have four agents at work. Two Claude Code sessions are in the API, Codex is fixing a test in the web app, and OpenCode is updating the docs. Each one runs in its own terminal tab. One of them has been waiting for my permission for twenty minutes, and I find out only when I go through the tabs one by one.</p>
+
+<Clip
+  n={1}
+  name="run-overview"
+  controls
+  alt="On the New session page, Claude Code and the folder acme-api are chosen and a task is typed. The session opens in the agent's terminal, where it reads and changes files. Split view shows the summary above the terminal, with the prompt and the agent's status, while the agent runs its tests. In the summary, a screenshot is attached and a message is typed while the agent works. The message waits at the top of the message box. The agent finishes its turn, the message joins the thread with the screenshot, and the agent starts on it. Ctrl+backtick switches to the terminal, where the message is the agent's next prompt."
+  caption="Starting an agent from Pinrail, following it in Split view, and writing to it while it works. The agent is a stand-in that draws a screen like Claude Code's, so the run is the same every time. 45 seconds."
+/>
+
+Pinrail 0.5 added sessions, the thread of questions, statuses and notes that an agent sends from one run. Pinrail 0.6 added work items, the tasks those sessions take. Both posts ended with the same limit: you still started and steered your agents in their own terminals. Pinrail could show what an agent sent, but it could not start one, could not tell whether one was still working, and could not give one a new prompt.
+
+Pinrail 0.7 removes that limit. It starts your agents, runs them, and shows what each one is doing. This post covers how that works.
+
+## Start an agent from Pinrail
+
+Click **New session** in the sidebar, or press <kbd>⌘N</kbd>. Choose the agent and the folder it works in, and type the task. The page offers the folders your agents have worked in, and starts with the agent you used most in the last 30 days.
+
+<Shot
+  n={2}
+  src={newSession}
+  alt="The New session page, asking: What should Claude Code work on in acme-api? Below it, the agent Claude Code 2.1.337, the folder acme-api on the branch export-limits, and a task in the message box."
+  caption="The New session page. The question at the top names the agent and the folder you chose."
+/>
+
+The session opens at once, in the agent's terminal. You can also start an agent on a work item, with a button such as **Start Claude Code** in the item's panel. The agent gets the item's title, description and comments as its task, and the new session claims the item. In the quick add, **Add and start**, or <kbd>⌥Enter</kbd>, adds a work item and starts an agent on it in one step.
+
+A stopped session resumes with **Resume** in its header, on the same conversation. That also works for a session you started in your own terminal, so you can move an agent into Pinrail once it has stopped.
+
+## The summary and the terminal
+
+A session that Pinrail runs has three views.
+
+- **Summary** shows what matters to you: your prompts and the agent's reply at the end of each turn, its questions and reviews, its statuses and notes, and a permission it waits for. It leaves out the tool calls, the files the agent reads and the output of its commands.
+- **Terminal** shows the agent's terminal as it runs, and takes your typing. It is the same agent you would run in your own terminal, with its own commands and shortcuts.
+- **Split view** shows the summary above the terminal. Drag the divider to give either one more room.
+
+<Shot
+  n={3}
+  src={split}
+  alt="A session in Split view. Above, the summary: the prompt, the stage the agent started, its statuses and a note. Below, the agent's terminal, with the files it read and changed and the tests it ran, and a spinner while it works. The chip beside the title says Working · 11m."
+  caption="Split view: the summary above, the terminal below."
+/>
+
+I use the summary to follow several agents and to answer what waits for me, and the terminal when I want to see how the agent goes about a turn. <kbd>Ctrl+`</kbd> or <kbd>⌘⇧T</kbd> switches between them, and each session remembers the view you used last.
+
+The terminal behaves as you would expect from a terminal on your computer. <kbd>⌘V</kbd> pastes a screenshot or a copied file, and dropping a file on the terminal pastes its path. Icons from Nerd Fonts show without a patched font.
+
+## See which session needs you
+
+Each session now shows what its agent is doing: **Needs you**, **Working**, **Finished**, **Idle** or **Stopped**. Pinrail learns it from the agent's hooks, which it installs when you connect the agent in *Settings › Agents*, and for some agents, such as Claude Code, from the agent's own terminal. The hooks report your sessions in your own terminal too, so you see their state whether or not Pinrail runs them.
+
+<Shot
+  n={4}
+  src={states}
+  alt="The sidebar grouped by status, with sessions under Needs you, Finished, Working, Idle and Stopped, each with a mark on its agent's icon. Beside it, a session whose chip says Needs you · a permission, and whose summary ends with Claude Code needs permission for Bash(npm run test:e2e -- --update-snapshots) and the button Open the terminal."
+  caption="The sidebar grouped by status, and a session that waits for a permission in its terminal."
+/>
+
+The state shows on the session's row in the sidebar and on the Sessions page, and a chip beside the session's title says what it waits for or how long the agent has worked. **Needs you** covers a question or a review, and also a permission or an answer that the agent waits for in its terminal. The summary shows that prompt's text, with **Open the terminal** to answer it.
+
+The **Priority** sort lists the sessions that need you first. To get to one from anywhere, press <kbd>⌘P</kbd>: the command palette opens on its sessions, with those that need you at the top and the current one selected.
+
+<Clip
+  n={5}
+  name="run-palette"
+  alt="Command-P opens the command palette on its Sessions tab: two sessions under Needs you, two finished and two working. Command-P again moves to the second row, and Enter opens Update the checkout snapshots. Its summary shows the permission it waits for, and Open the terminal shows the agent's permission prompt."
+  caption="From the inbox to the session that waits for a permission, with ⌘P, ⌘P and Enter."
+/>
+
+A finished session counts as seen once you have had it open for a second. **Mark as unread** in its menu shows it as finished again.
+
+## Write to an agent
+
+The message box under a session's thread sends the agent a message. For a session that Pinrail runs, Pinrail types the message into the agent's terminal as your prompt, once the agent is idle. While the agent is still working, the message waits at the top of the message box, where you can delete it, and joins the thread when the agent receives it.
+
+<Clip
+  n={6}
+  name="run-message"
+  alt="A screenshot is attached and a message is typed in the message box while the agent works. The message waits at the top of the box. The agent finishes its turn, the message joins the thread with the screenshot, and the session is working again. In the terminal, the message is the agent's next prompt, with the screenshot as an image."
+  caption="A message written while the agent works waits until the agent is idle, then goes to its terminal as your prompt."
+/>
+
+You can attach screenshots and files by pasting them, dropping them on the box or picking them. The agent receives each file's path after your text. Type `#` to name a work item and `@` to name a review: each shows as a pill with its title, and the agent receives the key or the ID. Press <kbd>↑</kbd> in the box to recall what you sent the session earlier.
+
+An agent in your own terminal still receives your message the next time it runs `pinrail status`, as before.
+
+## Agents keep running when you quit
+
+Pinrail does not run your agents inside the app. It runs them in a **terminal host**, a separate program that the app starts and then connects to. The agents themselves are children of a small **holder** process, which only keeps their terminals open, so that a crash of the host does not end them either.
+
+<Diagram
+  n={7}
+  alt="The Pinrail app connects to the terminal host over a local socket. The host keeps the screens and the typing, and the holder below it keeps the agents and their terminals. The host, the holder and the agents keep running without the app."
+  caption="The app, the terminal host and the holder. Everything below the app keeps running when you quit."
+/>
+
+So an agent keeps working when you quit Pinrail, when the app updates, and when it crashes. When you quit with agents running, Pinrail asks whether to leave them running or stop them first, and **Quitting with agents running** in *Settings › General* sets the answer for good. When you open Pinrail again, each terminal shows what its agent printed while the app was closed.
+
+A restart of the computer does end every agent. When you open Pinrail after one, the Sessions page lists the agents the restart stopped, with **Resume all**.
+
+[The terminal host](/docs/concepts/terminal-host/) explains the design in detail, including what happens in each case.
+
+## Eight agents
+
+Pinrail starts and resumes eight agents: Claude Code, Codex, OpenCode, Copilot CLI, Cursor's CLI, Grok CLI, Pi and Antigravity CLI. **Connect** in *Settings › Agents* installs two things for each: the Pinrail skill, which tells the agent how to use the `pinrail` command, and the hooks, extension or plugin that report the agent's state. **Update** keeps both current, and **Remove** takes both away. Pinrail adds its entries beside your own settings and changes nothing else.
+
+<Shot
+  n={8}
+  src={settingsAgents}
+  alt="Settings › Agents: Claude Code, Codex, Cursor, Grok CLI and OpenCode connected, each with where its skill and hooks are installed, and Copilot CLI found but not connected, with a Connect button."
+  caption="Settings › Agents: the connected agents, and one found on the computer that is not connected yet."
+/>
+
+The agents do not all report the same things. Cursor's CLI, for example, has no hook for a permission, so Pinrail shows one only while you are not looking at its terminal. [Supported agents](/docs/agents/supported/) lists what each one reports and what Pinrail can do with it.
+
+A new installation starts with a welcome screen. It shows the agents it found on your computer, connects the ones you keep, installs the plugins you pick, adds the `pinrail` command to your PATH, and starts your first session in one of the folders your agents worked in.
+
+<Shot
+  n={9}
+  src={setup}
+  alt="The welcome screen: the icons of six agents found on the computer, each checked, connected through Pinrail to you. Below, Welcome to Pinrail, Pinrail found 6 agents on this computer, and the buttons Set up Pinrail and Add more plugins."
+  caption="The welcome screen of a new installation, with the agents it found."
+/>
+
+## Also in this release
+
+- **One inbox for everything.** The inbox lists what happened to your reviews, questions, work items and sessions in one list, with what waits for you first, and says what changed since you last looked. Mark an update read with <kbd>U</kbd> or done with <kbd>E</kbd>, and open a work item or a session beside the list.
+- **Agents that start other agents.** An agent can start other agents in sessions of their own, give them tasks, wait for them and read what they did. The sidebar shows the sessions an agent started under its own. It is off unless you turn it on, and [Delegating to other agents](/docs/using/delegation/) explains how. We will write about it separately.
+- **Search for work items.** The Work items page and `pinrail items search` search the full text of items and their comments, best match first.
+- **Session names.** Every session has a name of its own, an adjective and a chemical element, such as **Careful Calcium**, until its agent names a stage.
+
+The [changelog](https://github.com/forgeplane/pinrail/blob/main/CHANGELOG.md) lists every change.
+
+## Try it
+
+Update to Pinrail 0.7, open *Settings › Agents*, and press **Connect** for each agent you use. Then press <kbd>⌘N</kbd> and give one a task.
+
+A few things are worth knowing. Pinrail starts Codex and Antigravity CLI only once they are connected, because they tell Pinrail their session only through their hooks. **Open in Pinrail**, which opens a session that still runs in your own terminal, works only for Claude Code, since the other agents do not let two processes work on one session. On macOS, an agent that Pinrail runs asks again for the folders it reads, once, under the name *Pinrail Host*.
+
+We would like to hear how it goes. Use *Send feedback* in the app, or open an issue on [GitHub](https://github.com/forgeplane/pinrail).

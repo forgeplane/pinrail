@@ -1,0 +1,97 @@
+---
+// The docs' drawing of the terminal host (src/diagrams), as a numbered
+// figure in this post: the wide drawing where the column has the room, the
+// narrow one elsewhere, in the post's colours and fonts.
+import Figure from "../../../components/blog/Figure.astro";
+import wide from "../../../diagrams/terminal-host.svg?raw";
+import narrow from "../../../diagrams/terminal-host-narrow.svg?raw";
+
+interface Props { n: number; alt: string; caption: string }
+const { n, alt, caption } = Astro.props;
+const svg = (source: string, layout: string) =>
+  source
+    .replace(/<\?xml[^>]*\?>|<!--[\s\S]*?-->/g, "")
+    .trim()
+    .replace(/^<svg\b/, `<svg class="drawing drawing-${layout}" role="img" aria-label="${alt.replace(/"/g, "&quot;")}"`);
+---
+<Figure n={n} caption={caption}>
+  <div class="diagram">
+    <Fragment set:html={svg(wide, "wide")} />
+    <Fragment set:html={svg(narrow, "narrow")} />
+  </div>
+</Figure>
+<style>
+  .diagram {
+    container-type: inline-size;
+    padding: 28px 20px;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    background: var(--sheet);
+  }
+  .diagram :global(.drawing) {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 0 auto;
+    font-family: -apple-system, system-ui, "Segoe UI", sans-serif;
+  }
+  .diagram :global(.drawing-wide) {
+    max-width: 640px;
+  }
+  .diagram :global(.drawing-narrow) {
+    display: none;
+    max-width: 340px;
+  }
+  @container (max-width: 560px) {
+    .diagram :global(.drawing-wide) {
+      display: none;
+    }
+    .diagram :global(.drawing-narrow) {
+      display: block;
+    }
+  }
+  .diagram :global(text) {
+    fill: var(--ink);
+  }
+  .diagram :global(.name) {
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+  .diagram :global(.label) {
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .diagram :global(.dim) {
+    font-size: 11.5px;
+    fill: var(--faint);
+  }
+  .diagram :global(.kicker) {
+    font: 600 10.5px var(--mono);
+    letter-spacing: 0.14em;
+    fill: var(--faint);
+  }
+  .diagram :global(.box) {
+    fill: var(--paper);
+    stroke: var(--rule-strong);
+  }
+  .diagram :global(.flow) {
+    fill: none;
+    stroke: var(--faint);
+    stroke-width: 1.5;
+  }
+  .diagram :global(.head) {
+    fill: var(--faint);
+  }
+  .diagram :global(.ghost) {
+    fill: none;
+    stroke: var(--rule-strong);
+    stroke-dasharray: 4 4;
+  }
+  .diagram :global(.you) {
+    fill: var(--pen-wash);
+    stroke: var(--pen);
+  }
+  .diagram :global(.you-text) {
+    fill: var(--pen);
+  }
+</style>
