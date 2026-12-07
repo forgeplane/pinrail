@@ -2,45 +2,69 @@
 
 [Website](https://pinrail.dev) · [Download](https://pinrail.dev/download/) ·
 [Documentation](https://pinrail.dev/docs/) ·
-[Plugins](https://github.com/forgeplane/pinrail-plugins)
+[Plugins](https://pinrail.dev/plugins/) · [Blog](https://pinrail.dev/blog/)
 
-Pinrail is a desktop app for working with coding agents. It runs them,
-tracks their work items, and brings everything that needs you, such as
-questions, permissions and reviews, into one inbox.
+Pinrail is a desktop app for running coding agents in one place and
+reviewing what they make. It runs your agents, brings their reviews and
+questions into one inbox, and tracks their work items.
 
-![Pinrail with a code review open: the agent's findings on the diff, one accepted with a note to the agent and one rejected with a reason, and the other waiting reviews in the sidebar](.github/assets/review.png)
+![A Claude Code session in Pinrail's split view: the agent's question and a waiting review above its terminal, with the session's work items, stages and details beside it](.github/assets/session.png)
 
 Pinrail works with any agent that can run a command. It also starts and
 resumes Claude Code, Codex, OpenCode, Copilot CLI, Cursor, Grok CLI, Pi and
 Antigravity CLI, and shows their status. It runs on macOS, Linux and
-Windows. Pinrail is in early development, so expect rough edges and changes
-between releases.
+Windows, and it is free and open source. Pinrail is in early development,
+so expect rough edges and changes between releases.
 
-## What it does
+## Run your agents
 
-- **It runs your agents.** Start an agent from Pinrail, watch its terminal
-  and type into it, send the agent messages, and stop and resume it. An
-  agent keeps running when you quit the app, unless you choose to stop it.
-- **It shows what each agent is doing.** Each session shows whether its
-  agent is working, needs you or has finished its turn, with a thread of
-  the agent's questions, reviews, statuses and notes.
-- **It tracks the work.** You and your agents share work items, which have
-  sub-items and dependencies. An agent takes the next item that is ready,
-  and you can start an agent on an item from the item's panel.
-- **It brings what needs you into one inbox.** Questions, reviews and agents
-  that wait for a permission or an answer come first. The updates from your
-  agents follow.
-- **It shows each review in a view made for the work.** A code review shows
-  the diff with the agent's findings on it. A set of generated images shows
-  the images, and you draw a box on the part that should change. The agent
-  gets back what you accepted, what you rejected and your notes, as
-  Markdown it can act on or JSON for a script.
-- **It keeps your data on your machine.** The app serves its API on loopback
-  only, and keeps your sessions, work items and reviews locally. It sends
-  anonymous [usage data and crash reports](https://pinrail.dev/docs/using/privacy/),
-  which you can turn off.
+Start an agent from Pinrail, watch its terminal and type into it, send it
+messages, and stop and resume it. An agent keeps running when you quit the
+app, unless you choose to stop it.
 
-## How a review works
+Each agent runs in a terminal inside Pinrail, drawn by
+[libghostty](https://ghostty.org), the engine behind the Ghostty terminal,
+compiled to WebAssembly. Where libghostty cannot run, Pinrail uses xterm.js.
+Your agents keep working while Pinrail updates and if the app crashes, and
+`pinrail attach` opens the same agent in your own terminal.
+
+Each session has three views. The **Terminal** view shows the agent's own
+terminal. The **Summary** view shows the session's thread: the stages,
+notes, questions and reviews the agent reported, without the rest of its
+output. The **Split view** shows both. The Sessions page lists every
+session, with those that wait for you first.
+
+![The Sessions page: sessions of Claude Code, Codex, Pi and Antigravity in several repositories, with the ones that wait on a question first](.github/assets/sessions.png)
+
+An agent can also hand parts of its work to other agents, once you allow
+it in the settings. It starts them in sessions of their own, sends them
+tasks, waits for them and reads what they did, while you follow every
+session in the app.
+
+See [Sessions](https://pinrail.dev/sessions/) on the website, and
+[Sessions](https://pinrail.dev/docs/using/sessions/) and
+[Delegating to other agents](https://pinrail.dev/docs/using/delegation/) in
+the documentation.
+
+## Review in a view made for the work
+
+Each kind of work has its own review view. A code review shows the diff
+with the agent's findings on it, a change map draws a pull request as the
+parts it touches, and a design canvas lays out the screens of a design with
+your comments pinned to them.
+
+![A code review in Pinrail: the agent's findings on the diff of a pull request, one accepted and one waiting for your decision, with a note for the agent to hand over with it](.github/assets/review.png)
+
+<table>
+  <tr>
+    <td><img src=".github/assets/change-map.png" alt="A change map: a pull request drawn as the parts it touches, with a part open beside its diff"></td>
+    <td><img src=".github/assets/canvas.png" alt="A design canvas: the steps of a setup wizard laid out side by side, with comments pinned to them"></td>
+  </tr>
+</table>
+
+Your decision does not go back as a chat message that the agent has to
+interpret. It goes back as data in a shape the agent knows before it asks,
+with each verdict tied to the item it is about.
 
 ```mermaid
 sequenceDiagram
@@ -61,17 +85,8 @@ pinrail submit code-review --title "Retry failed webhook deliveries" \
   --data findings.json --wait
 ```
 
-Pinrail notifies you, and the review waits in your inbox, grouped by
-project.
-
-![The inbox: reviews from several agents and projects, each with what it asks](.github/assets/inbox.png)
-
-You open it, and decide in the plugin's view. In the code review at the top
-of this page, you accept or reject each of the agent's findings, and write a
-note to the agent.
-
-When you hand the review over, the command prints your decision and exits,
-and the agent carries on:
+You decide in the plugin's view. When you hand the review over, the command
+prints your decision and exits, and the agent carries on:
 
 ```txt
 r_01K5R2 · decided · Retry failed webhook deliveries
@@ -88,7 +103,41 @@ Undecided: #2, #3, #5
 The command's exit code says how the review ended: decided, discarded with
 an instruction to stop, withdrawn or expired. When you ask for changes, the
 agent submits a new round, and the app shows your earlier verdicts beside
-it.
+it. See [Reviews](https://pinrail.dev/reviews/) on the website and
+[Reviews](https://pinrail.dev/docs/concepts/reviews/) in the documentation.
+
+## Everything that needs you, in one inbox
+
+Reviews, questions and agents that wait for a permission arrive in one
+list, from every agent and every project. What waits on you comes first,
+and your agents' updates follow. Pinrail notifies you when something new
+arrives. See [The inbox](https://pinrail.dev/docs/using/inbox/).
+
+![The inbox: a list review, a code review, a permission request, a question, a change map, a video, an image and a design canvas wait on you, with updates from sessions and work items under them](.github/assets/inbox.png)
+
+## Work items for your agents
+
+You and your agents share work items, which have sub-items and
+dependencies. Agents add items, break them into sub-items and take the
+next ready one on their own. Each item keeps the context of its work: its
+sessions, its reviews, its questions and the agent's comments.
+
+Add an item from any page with the quick add dialog, and start an agent on
+it at once. Queue the items you want done first, and put an item on hold
+to keep agents off it.
+
+![The Work items page: a plan of items with their status and the agent that works on each, and one item open beside it with its dependencies, reviews and sessions](.github/assets/work-items.png)
+
+See [Work items](https://pinrail.dev/work-items/) on the website and
+[Work items](https://pinrail.dev/docs/using/work-items/) in the
+documentation.
+
+## Your data stays on your machine
+
+The app serves its API on loopback only, and keeps your sessions, work
+items and reviews locally. It sends anonymous
+[usage data and crash reports](https://pinrail.dev/docs/using/privacy/),
+which you can turn off.
 
 ## Getting started
 
@@ -142,7 +191,9 @@ Sample plugins in
 show what else a plugin can do. They cover HTML pages, emails, calendars,
 logos, colour palettes, 3D models, animations, audio, video, design
 canvases, before-and-after comparisons and trades. Each one is released as
-a zip, which you install in the app's *Settings › Plugins*.
+a zip, which you install in the app's *Settings › Plugins*. The
+[plugin gallery](https://pinrail.dev/plugins/) on the website shows each
+one in use.
 
 ![The sample plugins in forgeplane/pinrail-plugins, each showing a review](.github/assets/plugins.png)
 
