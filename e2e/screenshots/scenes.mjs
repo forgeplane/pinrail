@@ -2768,6 +2768,15 @@ export const scenes = [
         );
         await shot("landing-items", page, { site: true });
         await measure("items", nav());
+        // the Work items section's close-up: the page without the sidebar
+        {
+          const side = await page.getByTestId("sidebar-scroll").boundingBox();
+          const left = side.x + side.width + 1;
+          await shot("landing-work", page, {
+            site: true,
+            clip: { x: left, y: 37, width: size.width - left, height: size.height - 37 },
+          });
+        }
 
         // each agent's session in its three views, with its details open
         /** Opens the session's details, with its reviews unfolded. */

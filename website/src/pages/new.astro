@@ -13,6 +13,8 @@ import reviewDark from "../assets/screenshots/review-view-dark.png";
 import { plugins } from "../components/plugins/plugins";
 import inboxLight from "../assets/screenshots/landing-inbox-scroll-light.png";
 import inboxDark from "../assets/screenshots/landing-inbox-scroll-dark.png";
+import workLight from "../assets/screenshots/landing-work-light.png";
+import workDark from "../assets/screenshots/landing-work-dark.png";
 import ThemeToggle from "../components/ThemeToggle.astro";
 import ThemeHead from "../components/ThemeHead.astro";
 import SocialCard from "../components/SocialCard.astro";
@@ -210,6 +212,44 @@ Undecided: #2, #5</pre>
                 <Image class="theme-dark" src={inboxDark} alt="The inbox. Under Waiting on you are a list review, a code review, an agent that waits for permission, a question and more reviews, and under Updates are notes and work items from the agents." widths={[1060, 2120]} sizes="(max-width: 820px) 100vw, 800px" />
               </div>
             </div>
+          </div>
+        </div>
+      </section>
+      <section class="l-band" id="work" style="--l-acc:var(--l-track);--l-acc2:#7fd4ff">
+        <div class="l-wrap l-inner">
+          <p class="l-kick">04 · Work items</p>
+          <h2>A task manager <em>built for agents.</em></h2>
+          <p class="l-lead">Agents add work items, break them into sub-items and take the next ready one on their own. Each item keeps the context of its work: its sessions, its reviews, its questions and the agent's comments.</p>
+          <div class="l-work">
+            <div class="l-work-win l-beam l-tagged">
+              <span class="l-tag">Work items</span>
+              <figure class="l-win">
+                <Image class="theme-light" src={workLight} alt="The Work items page. The item API-3 is open beside the list, with its dependencies, the question an agent asked about it, and the sessions that worked on it." widths={[1060, 2120]} sizes="(max-width: 820px) 100vw, 860px" />
+                <Image class="theme-dark" src={workDark} alt="The Work items page. The item API-3 is open beside the list, with its dependencies, the question an agent asked about it, and the sessions that worked on it." widths={[1060, 2120]} sizes="(max-width: 820px) 100vw, 860px" />
+              </figure>
+            </div>
+            <ol class="l-chain" aria-label="A work item, linked to what it depends on, its session and its question">
+              <li>
+                <small>Work item</small>
+                <b><span class="l-key">API-3</span> Answer 429 with Retry-After over the limit</b>
+                <span class="l-chip work">In progress · claude-code</span>
+              </li>
+              <li>
+                <small>Dependencies</small>
+                <b>Waits on <span class="l-key">API-2</span>, which is done, and blocks <span class="l-key">API-4</span> and <span class="l-key">API-5</span></b>
+                <span class="l-chip">2 blocked</span>
+              </li>
+              <li>
+                <small>Sessions</small>
+                <b>Two Claude Code sessions in acme/api worked on it</b>
+                <span class="l-chip">claude-code</span>
+              </li>
+              <li>
+                <small>Question</small>
+                <b>Round Retry-After up to whole seconds?</b>
+                <span class="l-chip need">Waiting on you</span>
+              </li>
+            </ol>
           </div>
         </div>
       </section>

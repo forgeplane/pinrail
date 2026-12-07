@@ -1507,3 +1507,75 @@ body.landing {
     order: -1;
   }
 }
+
+/* work items: the page, and beside it the item's links as a chain of cards */
+.l-work {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: clamp(28px, 4vw, 56px);
+  align-items: center;
+  margin-top: clamp(36px, 5vw, 68px);
+}
+
+.l-work-win {
+  grid-column: 1 / span 8;
+}
+
+.l-chain {
+  grid-column: 9 / span 4;
+  display: grid;
+  gap: 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.l-chain li {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in oklab, var(--l-acc) 40%, var(--l-line2));
+  background: color-mix(in oklab, var(--l-card) 88%, transparent);
+  box-shadow: 0 18px 40px -28px color-mix(in oklab, var(--l-acc) 80%, transparent);
+}
+
+/* the dashed link from one card to the next */
+.l-chain li + li::before {
+  content: "";
+  position: absolute;
+  left: 26px;
+  top: -23px;
+  height: 22px;
+  border-left: 2px dashed color-mix(in oklab, var(--l-acc) 60%, transparent);
+}
+
+.l-chain small {
+  font: 700 11px var(--l-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--l-acc);
+}
+
+.l-chain b {
+  font: 600 15px / 1.4 var(--l-sans);
+  color: var(--l-ink);
+}
+
+.l-key {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 5px;
+  font: 600 0.85em / 1.6 var(--l-mono);
+  color: var(--l-acc);
+  background: color-mix(in oklab, var(--l-acc) 14%, transparent);
+}
+
+@media (max-width: 960px) {
+  .l-work-win,
+  .l-chain {
+    grid-column: 1 / -1;
+  }
+}
