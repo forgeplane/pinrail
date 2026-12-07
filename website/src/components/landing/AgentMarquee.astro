@@ -1,0 +1,35 @@
+---
+// The agents Pinrail runs, as a row of their marks and names that moves
+// slowly to the side. These are the agents with an adapter in
+// desktop/runtime/src/agents, which Pinrail starts and follows; the names,
+// the order and the marks are the app's own.
+import agents from "../../../../desktop/app/ui/src/agents.generated.json";
+
+const marks = import.meta.glob<string>("../../../../desktop/app/ui/src/assets/agents/*.svg", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+const file = (id: string) => ({ "claude-code": "claude", "hermes-agent": "hermes" })[id] ?? id;
+const runs = new Set(["claude-code", "codex", "cursor", "antigravity", "opencode", "grok", "pi", "copilot"]);
+// each copy of the row holds the names twice, to be wider than the column
+const row = agents.filter((a) => runs.has(a.id)).map((a) => ({
+  label: a.label,
+  svg: marks[`../../../../desktop/app/ui/src/assets/agents/${file(a.id)}.svg`],
+}));
+---
+<div class="l-marquee">
+  <ul class="l-marquee-row" aria-label="Supported agents">
+    {row.map((a) => (
+      <li><span class="l-mark" aria-hidden="true" set:html={a.svg} />{a.label}</li>
+    ))}
+    {row.map((a) => (
+      <li aria-hidden="true"><span class="l-mark" set:html={a.svg} />{a.label}</li>
+    ))}
+  </ul>
+  <ul class="l-marquee-row" aria-hidden="true">
+    {[...row, ...row].map((a) => (
+      <li><span class="l-mark" set:html={a.svg} />{a.label}</li>
+    ))}
+  </ul>
+</div>

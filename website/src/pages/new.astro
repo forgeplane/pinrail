@@ -1,6 +1,12 @@
 ---
 // The landing page as it is being rebuilt, section by section; it replaces
 // index.astro once every section is in place.
+import { Image } from "astro:assets";
+import runTerminalLight from "../assets/screenshots/landing-run-terminal-light.png";
+import runTerminalDark from "../assets/screenshots/landing-run-terminal-dark.png";
+import runSummaryLight from "../assets/screenshots/landing-run-summary-light.png";
+import runSummaryDark from "../assets/screenshots/landing-run-summary-dark.png";
+import AgentMarquee from "../components/landing/AgentMarquee.astro";
 import ThemeToggle from "../components/ThemeToggle.astro";
 import ThemeHead from "../components/ThemeHead.astro";
 import SocialCard from "../components/SocialCard.astro";
@@ -16,7 +22,7 @@ import "../styles/landing.css";
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Pinrail is a desktop app for working with coding agents. It runs them, tracks their work items, and brings everything that needs you, such as questions, permissions and reviews, into one inbox." />
+    <meta name="description" content="Pinrail is a desktop app for working with coding agents. It runs them, brings everything that needs you, such as reviews, questions and permissions, into one inbox, and tracks their work items." />
     <ThemeHead />
     <meta property="og:title" content="Pinrail — run your coding agents in one place" />
     <meta property="og:description" content="A desktop app for working with coding agents. It runs them, tracks their work items, and brings what needs you into one inbox." />
@@ -44,7 +50,7 @@ import "../styles/landing.css";
         <div class="l-wrap">
           <p class="l-eyebrow"><i class="l-dot live" aria-hidden="true"></i>A desktop app for coding agents</p>
           <h1>Run your coding agents<br /><Typed words={["in one place.", "on your work items.", "and review what they make.", "with one inbox."]} /></h1>
-          <p class="l-lead">Pinrail runs your agents, tracks their work items, and brings everything that needs you into one inbox.</p>
+          <p class="l-lead">Pinrail runs your agents, brings their reviews and questions into one inbox, and tracks their work items.</p>
           <div class="l-ctas">
             <Download />
             <a class="l-btn ghost" href="/docs/getting-started/install/">Read the docs</a>
@@ -53,6 +59,49 @@ import "../styles/landing.css";
           <div class="l-stage">
             <span class="l-demo-hint" aria-hidden="true">try it: click around ↓</span>
             <AppDemo />
+          </div>
+        </div>
+      </section>
+
+      <section class="l-band" id="run" style="--l-acc:var(--l-run);--l-acc2:#d7ff8a">
+        <div class="l-wrap l-inner l-first">
+          <p class="l-kick">01 · Run</p>
+          <h2>Your agents run in a <em>ridiculously fast terminal.</em></h2>
+          <p class="l-lead">You watch an agent work and type to it, and it keeps running when you close the app.</p>
+          <AgentMarquee />
+          <div class="l-duo">
+            <div class="l-duo-a l-beam l-tagged">
+              <span class="l-tag">Terminal</span>
+              <figure class="l-win">
+                <Image class="theme-light" src={runTerminalLight} alt="A session's Terminal view: Claude Code reads and changes the files of the export route, and runs its tests." widths={[780, 1560]} sizes="(max-width: 820px) 100vw, 780px" />
+                <Image class="theme-dark" src={runTerminalDark} alt="A session's Terminal view: Claude Code reads and changes the files of the export route, and runs its tests." widths={[780, 1560]} sizes="(max-width: 820px) 100vw, 780px" />
+              </figure>
+            </div>
+            <ul class="l-duo-side l-points">
+              <li>
+                <span class="l-points-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="3" /><path d="m7.5 10 3 2.5-3 2.5" /><path class="l-points-cursor" d="M13 15h3.5" /></svg></span>
+                <div><strong>Drawn by libghostty</strong>The terminal uses libghostty, the engine behind the Ghostty terminal.</div>
+              </li>
+              <li>
+                <span class="l-points-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 5 6v5.5c0 4.2 2.9 7.4 7 9 4.1-1.6 7-4.8 7-9V6l-7-2.5Z" /><path d="m9 12 2.2 2.2L15.2 10" /></svg></span>
+                <div><strong>Survives updates and crashes</strong>Your agents keep working while Pinrail updates, and if the app crashes.</div>
+              </li>
+              <li>
+                <span class="l-points-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="13" height="10.5" rx="2.5" /><path d="M19 9.5h.5A1.5 1.5 0 0 1 21 11v7.5a1.5 1.5 0 0 1-1.5 1.5H9.5A1.5 1.5 0 0 1 8 18.5V17" /><path d="m6.5 8 2 1.5-2 1.5" /></svg></span>
+                <div><strong>Open it anywhere</strong>Run <code>pinrail attach</code> to watch and type to the same agent from your own terminal.</div>
+              </li>
+            </ul>
+            <div class="l-duo-b l-beam l-tagged">
+              <span class="l-tag">Summary</span>
+              <figure class="l-win">
+                <Image class="theme-light" src={runSummaryLight} alt="The same session's Summary view: the stages the agent finished, its note, a question with two choices, and a review that waits for you. Beside it, the session's work items and the stage it is on." widths={[1060, 2120]} sizes="(max-width: 820px) 100vw, 1060px" />
+                <Image class="theme-dark" src={runSummaryDark} alt="The same session's Summary view: the stages the agent finished, its note, a question with two choices, and a review that waits for you. Beside it, the session's work items and the stage it is on." widths={[1060, 2120]} sizes="(max-width: 820px) 100vw, 1060px" />
+              </figure>
+            </div>
+            <div class="l-duo-txt">
+              <h3>The Summary view shows <em>what matters.</em></h3>
+              <p class="l-lead">You read the agent's stages, notes and questions, and skip the rest of its output.</p>
+            </div>
           </div>
         </div>
       </section>

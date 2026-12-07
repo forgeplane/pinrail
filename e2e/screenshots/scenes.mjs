@@ -2809,6 +2809,20 @@ export const scenes = [
             const name = `${a.key}-${{ Summary: "summary", Terminal: "terminal", "Split view": "split" }[view]}`;
             await shot(`landing-${name}`, page, { site: true });
             await measure(name, { ...nav(), ...tabs });
+            // the Run section's close-ups, without the sidebar: the terminal
+            // alone, and the summary with the details beside it, which show
+            // the session's work items and stages
+            if (a.key === "claude" && view !== "Split view") {
+              const side = await page.getByTestId("sidebar-scroll").boundingBox();
+              const details = await page.getByRole("complementary", { name: "Session details" }).boundingBox();
+              const left = side.x + side.width + 1;
+              const right = view === "Summary" ? size.width : details.x;
+              const top = 37;
+              await shot(`landing-run-${view.toLowerCase()}`, page, {
+                site: true,
+                clip: { x: left, y: top, width: right - left, height: size.height - top },
+              });
+            }
           }
         }
       } finally {
