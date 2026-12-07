@@ -2587,3 +2587,14 @@ body.landing {
     margin: 0 auto;
   }
 }
+
+/* the step numbers of How it works, as circles */
+.l-site .hw-steps .step {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1.5px solid var(--rule-strong);
+  font: 700 13px var(--mono);
+}
