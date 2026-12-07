@@ -456,28 +456,44 @@ async function withDelegation(page, app, fn) {
     await status("Starting the client updates and the review");
     await pause();
 
-    // the three it starts, each with its task, in a repository of its own
-    const start = async (name, stage, repo, ref, task) => {
+    // the three it starts, each with its task, in a repository of its own:
+    // Codex and Antigravity, which name their sessions themselves with the
+    // ids their stand-ins give, once they have started; the stand-in for
+    // Codex gives one id in the api folder and another elsewhere
+    const known = async (agent, agentSession) =>
+      (await app.api("GET", "/api/v1/sessions?limit=500")).sessions.find(
+        (k) => k.agent === agent && k.agent_session === agentSession,
+      );
+    const start = async ([agent, agentSession], name, stage, repo, ref, task) => {
+      const folder = path.join(os.tmpdir(), "pinrail-screenshots", repo.split("/")[1]);
+      fs.mkdirSync(folder, { recursive: true });
       const started = await app.api("POST", "/api/v1/runs", {
         host: "local",
-        agent: "claude-code",
-        folder: RUN_FOLDER,
+        agent,
+        folder,
         cols: 100,
         rows: 30,
         task,
         parent,
       });
       made.push(started.session);
-      await app.api("PATCH", route("claude-code", started.session.id), { name });
-      const child = route("claude-code", started.session.agent_session);
+      let session = started.session;
+      for (const end = Date.now() + 30_000; !session.agent_session;) {
+        if (Date.now() > end) throw new Error(`${agent} did not name its session`);
+        await new Promise((r) => setTimeout(r, 250));
+        session = (await known(agent, agentSession)) ?? session;
+      }
+      await app.api("PATCH", route(agent, session.id), { name });
+      const child = route(agent, session.agent_session);
       const where = origin(repo, ref);
       await app.api("POST", `${child}/reports`, { event: "prompt", origin: where, detail: { prompt: task } });
       await app.api("POST", `${child}/status`, { kind: "start", text: stage, origin: where });
       await pause();
-      return { run: started.run, session: started.session, child, where };
+      return { run: started.run, session, child, where };
     };
     const end = "When you are done, end with pinrail status --done and a note that says what you changed.";
     const web = await start(
+      ["codex", "0199c2a1-7e3b-7f20-9d41-5b8e3c6a2f17"],
       "Web: show the export limit message",
       "Show the limit message on the export page",
       "acme/web",
@@ -485,6 +501,7 @@ async function withDelegation(page, app, fn) {
       `When an export answers 429, show "You have reached the export limit. Try again in N seconds." with the seconds from Retry-After. ${end}`,
     );
     const helpdesk = await start(
+      ["antigravity", "3f6d9b2e-8a41-4c57-b0e3-91d7c5a2e468"],
       "Helpdesk: show the export limit message",
       "Show the limit message in the export dialog",
       "acme/helpdesk",
@@ -492,6 +509,7 @@ async function withDelegation(page, app, fn) {
       `Show the export limit message in the helpdesk's export dialog when an export answers 429. ${end}`,
     );
     const review = await start(
+      ["codex", "0199c2b4-2d6e-7a31-8c05-6e1f4b9d3a28"],
       "Review the rate limiter",
       "Check how the limiter counts exports",
       "acme/api",
@@ -509,7 +527,7 @@ async function withDelegation(page, app, fn) {
     });
     await pause();
     const followUp = "Also disable the Export button until the limit resets.";
-    await app.api("POST", `${route("claude-code", web.session.id)}/messages`, { text: followUp, from: parent });
+    await app.api("POST", `${route(web.session.agent, web.session.id)}/messages`, { text: followUp, from: parent });
     await pause();
     await app.api("POST", `${web.child}/reports`, { event: "prompt", origin: web.where, detail: { prompt: followUp } });
     await app.api("POST", `${web.child}/status`, { text: "Disabling the Export button", origin: web.where });

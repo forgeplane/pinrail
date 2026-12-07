@@ -6,9 +6,14 @@
 # calls no model.
 if [ "$1" = "--version" ]; then echo "codex-cli 0.172.0"; exit 0; fi
 . "$(dirname "$0")/screen.sh"
+# a session id of its own in the api folder, so that two can run at once
+case "$(basename "$PWD")" in
+  api) id=0199c2b4-2d6e-7a31-8c05-6e1f4b9d3a28 ;;
+  *) id=0199c2a1-7e3b-7f20-9d41-5b8e3c6a2f17 ;;
+esac
 # the hook gives up after a second: tried again, in case the app was busy
 for _ in 1 2 3; do
-  started codex "{\"session_id\": \"0199c2a1-7e3b-7f20-9d41-5b8e3c6a2f17\", \"source\": \"startup\", \"cwd\": \"$PWD\", \"pid\": $$}"
+  started codex "{\"session_id\": \"$id\", \"source\": \"startup\", \"cwd\": \"$PWD\", \"pid\": $$}"
   sleep 1
 done
 
