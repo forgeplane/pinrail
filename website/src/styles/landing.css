@@ -10,7 +10,6 @@
 
 :root {
   --l-bg: #f2f3f7;
-  --l-page: #f2f3f7;
   --l-card: #fff;
   --l-ink: #0a0c12;
   --l-ink2: #474d5d;
@@ -28,10 +27,6 @@
   --l-disp: "Bricolage Grotesque", "Avenir Next", "Helvetica Neue", system-ui, sans-serif;
   --l-sans: "Geist", system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
   --l-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-}
-
-:root[data-theme="dark"] {
-  --l-page: #07080b;
 }
 
 :root[data-theme="dark"],
@@ -693,12 +688,11 @@ body.landing {
 
 /* the bands: each part of the story, with its own colour, --l-acc */
 
-/* a band fades in from the page's background, so the hero above it has
-   no hard edge */
+/* a band has no background of its own, and lets the glow of a window reach
+   into the next band, so the bands have no hard edge between them */
 .l-band {
   position: relative;
-  overflow: hidden;
-  background: linear-gradient(var(--l-page) var(--l-fade-from, 0px), var(--l-bg) var(--l-fade-to, 280px));
+  overflow-x: clip;
   color: var(--l-ink);
 }
 
@@ -717,11 +711,11 @@ body.landing {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  -webkit-mask-image: linear-gradient(transparent, #000 420px);
-  mask-image: linear-gradient(transparent, #000 420px);
+  -webkit-mask-image: linear-gradient(transparent, #000 420px, #000 calc(100% - 420px), transparent);
+  mask-image: linear-gradient(transparent, #000 420px, #000 calc(100% - 420px), transparent);
   background:
     radial-gradient(52% 34% at 88% 22%, color-mix(in oklab, var(--l-acc) 30%, transparent), transparent 70%),
-    radial-gradient(46% 30% at 4% 96%, color-mix(in oklab, var(--l-acc) 17%, transparent), transparent 70%);
+    radial-gradient(46% 30% at 4% 78%, color-mix(in oklab, var(--l-acc) 17%, transparent), transparent 70%);
 }
 
 /* the window's travelling light takes the band's colour */
@@ -750,12 +744,6 @@ body.landing {
 
 .l-hero .l-stage {
   margin-bottom: calc(-1 * clamp(60px, 11vw, 170px));
-}
-
-/* the first band fades in between the hero's tabs and its own heading */
-.l-band:has(.l-first) {
-  --l-fade-from: calc(clamp(60px, 11vw, 170px) + 16px);
-  --l-fade-to: calc(clamp(60px, 11vw, 170px) + clamp(110px, 12vw, 180px));
 }
 
 .l-inner.l-first {
@@ -1091,4 +1079,375 @@ body.landing {
   .l-duo-b {
     order: 2;
   }
+}
+
+/* review: the plugins' views in two moving rows, then a decision and the
+   text the agent receives for it */
+
+.l-inner.l-open {
+  padding-bottom: 0;
+}
+
+.l-inner.l-cont {
+  padding-top: 0;
+}
+
+.l-views-wrap {
+  position: relative;
+  z-index: 3;
+  margin-top: clamp(36px, 4vw, 56px);
+}
+
+/* the plugins' views: two rows that move in opposite directions, each drawn
+   twice so that it loops */
+.l-views {
+  display: grid;
+  gap: 20px;
+  overflow: hidden;
+  padding: 10px 0 30px;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+}
+
+.l-views-row {
+  display: flex;
+  width: max-content;
+}
+
+.l-views-set {
+  display: flex;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.l-views-set li {
+  flex: none;
+  width: clamp(220px, 23vw, 320px);
+  margin-right: 20px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--l-card);
+  border: 1px solid color-mix(in oklab, var(--l-acc) 35%, var(--l-line2));
+  box-shadow: 0 24px 50px -30px color-mix(in oklab, var(--l-acc) 80%, transparent);
+  transition:
+    transform 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.l-views-set li:hover {
+  border-color: var(--l-acc);
+}
+
+.l-views-set a {
+  display: block;
+  text-decoration: none;
+}
+
+.l-views-set img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: top left;
+}
+
+.l-views-set .theme-dark {
+  display: none;
+}
+
+:root[data-theme="dark"] .l-views-set .theme-dark {
+  display: block;
+}
+
+:root[data-theme="dark"] .l-views-set .theme-light {
+  display: none;
+}
+
+.l-views-set b {
+  display: block;
+  padding: 8px 12px;
+  font: 600 13px var(--l-sans);
+  color: var(--l-ink);
+  border-top: 1px solid var(--l-line);
+}
+
+.l-views-set a:hover b {
+  color: var(--l-acc);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .l-views-row.left {
+    animation: l-views-left 80s linear infinite;
+  }
+
+  .l-views-row.right {
+    animation: l-views-right 80s linear infinite;
+  }
+
+  .l-views:hover .l-views-row,
+  .l-views:focus-within .l-views-row {
+    animation-play-state: paused;
+  }
+
+  .l-views-set li:hover {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes l-views-left {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes l-views-right {
+  from {
+    transform: translateX(-50%);
+  }
+
+  to {
+    transform: translateX(0);
+  }
+}
+
+/* without motion, each row scrolls to the side */
+@media (prefers-reduced-motion: reduce) {
+  .l-views {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .l-views-row {
+    width: auto;
+    overflow-x: auto;
+    padding: 0 28px;
+  }
+
+  .l-views-set[aria-hidden] {
+    display: none;
+  }
+}
+
+.landing .l-more {
+  display: inline-block;
+  margin-top: clamp(20px, 2.4vw, 32px);
+  font: 600 16px var(--l-sans);
+  color: var(--l-acc);
+  text-decoration: none;
+}
+
+.landing .l-more:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.l-decide {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: clamp(28px, 4vw, 64px);
+  align-items: start;
+  margin-top: clamp(64px, 9vw, 128px);
+}
+
+.l-decide .l-points {
+  padding-top: 8px;
+}
+
+@media (max-width: 960px) {
+  .l-decide {
+    grid-template-columns: 1fr;
+  }
+}
+
+.l-dv {
+  position: relative;
+  margin-top: clamp(30px, 4vw, 52px);
+  padding: 0 0 70px 12%;
+}
+
+/* the text the agent receives, always as a dark terminal */
+.l-recv {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  z-index: 3;
+  width: min(400px, 86%);
+  margin: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #0b0d12;
+  color: #e6e9f0;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow:
+    0 30px 60px -24px #000,
+    0 0 50px -12px var(--l-acc);
+}
+
+.l-recv figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 10px 7px 16px;
+  font: 700 11px var(--l-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #9aa2b4;
+  background: #151821;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.l-recv pre {
+  margin: 0;
+  padding: 13px 16px 15px;
+  font: 12px / 1.6 var(--l-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #aab1c1;
+}
+
+/* the Markdown and the JSON share one place, the panel as tall as the
+   taller of them, and only the one chosen shows */
+.l-recv {
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+
+.l-recv pre {
+  grid-area: 2 / 1;
+}
+
+.l-recv pre.l-off {
+  visibility: hidden;
+}
+
+.l-recv-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.l-recv-tabs button {
+  padding: 3px 9px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  letter-spacing: 0.08em;
+  color: #9aa2b4;
+  cursor: pointer;
+}
+
+.l-recv-tabs button:hover {
+  color: #e6e9f0;
+}
+
+.l-recv-tabs button[aria-selected="true"] {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: #0b0d12;
+  color: #e6e9f0;
+}
+
+.l-recv .l-h {
+  color: #e6e9f0;
+  font-weight: 700;
+}
+
+/* the JSON's keys, strings, numbers and punctuation */
+.l-recv .j-k {
+  color: #8fb8ff;
+}
+
+.l-recv .j-s {
+  color: #e6c07b;
+}
+
+.l-recv .j-n {
+  color: #ffb454;
+}
+
+.l-recv .j-p {
+  color: #6b7385;
+}
+
+.l-recv .l-ok {
+  color: #4ade80;
+  font-weight: 600;
+}
+
+.l-recv .l-no {
+  color: #ff7a59;
+  font-weight: 600;
+}
+
+@media (max-width: 820px) {
+  .l-dv {
+    padding: 0;
+  }
+
+  .l-recv {
+    position: static;
+    width: auto;
+    margin-top: 16px;
+  }
+}
+
+/* the plugins' dialogs, drawn as in the gallery, in the landing page's
+   colours */
+.l-dialogs {
+  --paper: var(--l-bg);
+  --paper-deep: var(--l-bg);
+  --sheet: var(--l-card);
+  --ink: var(--l-ink);
+  --ink-2: var(--l-ink2);
+  --faint: var(--l-dim);
+  --rule: var(--l-line);
+  --rule-strong: var(--l-line2);
+  --pen: var(--l-hot);
+  --pen-wash: color-mix(in oklab, var(--l-hot) 12%, transparent);
+  --night: #11141b;
+  --night-fg: #e6e9f0;
+  --night-dim: #9aa2b4;
+  --mono: var(--l-mono);
+  --sans: var(--l-sans);
+}
+
+.l-dialogs .ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 7px;
+  border: 1px solid var(--l-line2);
+  font: 600 13px / 1.2 var(--l-mono);
+  text-decoration: none;
+  color: var(--l-ink2);
+}
+
+.l-dialogs .ghost:hover {
+  background: var(--l-card);
+  color: var(--l-ink);
+}
+
+.l-dialogs .big {
+  padding: 11px 18px;
+  font-size: 14px;
+}
+
+/* a link in a lead takes the band's colour */
+.landing .l-band .l-lead a {
+  color: var(--l-acc);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.landing .l-band .l-lead a:hover {
+  text-decoration-thickness: 2px;
 }

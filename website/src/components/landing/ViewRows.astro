@@ -1,0 +1,47 @@
+---
+// The review view of every plugin in the gallery, in two rows that move
+// slowly in opposite directions. Each view opens its plugin's details in a
+// dialog. Without motion, each row scrolls to the side instead.
+import { Image } from "astro:assets";
+import type { ImageMetadata } from "astro";
+import PluginDialogs from "../plugins/PluginDialogs.astro";
+import { plugins } from "../plugins/plugins";
+
+const shots = import.meta.glob<{ default: ImageMetadata }>("../../assets/screenshots/*-view-*.png", { eager: true });
+const shot = (name: string) => shots[`../../assets/screenshots/${name}.png`]?.default;
+const views = plugins
+  .filter((p) => "shot" in p.image)
+  .map((p) => {
+    const base = (p.image as { shot: string }).shot;
+    return { name: p.name, title: p.title, light: shot(`${base}-light`), dark: shot(`${base}-dark`) };
+  })
+  .filter((v) => v.light && v.dark);
+const half = Math.ceil(views.length / 2);
+// each row is drawn twice, and moves by the width of one copy
+const rows = [
+  { views: views.slice(0, half), way: "right" },
+  { views: views.slice(half), way: "left" },
+];
+---
+<div class="l-views" aria-label="The review views of the plugins" role="region">
+  {rows.map((row) => (
+    <div class={`l-views-row ${row.way}`}>
+      {[0, 1].map((copy) => (
+        <ul class="l-views-set" aria-hidden={copy === 1 ? "true" : undefined}>
+          {row.views.map((v) => (
+            <li>
+              <a href={`/plugins/${v.name}/`} data-plugin={v.name} tabindex={copy === 1 ? -1 : undefined}>
+                <Image class="theme-light" src={v.light!} alt={copy === 1 ? "" : `The ${v.title} plugin's view`} widths={[320, 640]} sizes="320px" loading="lazy" />
+                <Image class="theme-dark" src={v.dark!} alt={copy === 1 ? "" : `The ${v.title} plugin's view`} widths={[320, 640]} sizes="320px" loading="lazy" />
+                <b>{v.title}</b>
+              </a>
+            </li>
+          ))}
+        </ul>
+      ))}
+    </div>
+  ))}
+</div>
+<div class="l-dialogs">
+  <PluginDialogs />
+</div>

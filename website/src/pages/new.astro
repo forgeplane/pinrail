@@ -7,6 +7,10 @@ import runTerminalDark from "../assets/screenshots/landing-run-terminal-dark.png
 import runSummaryLight from "../assets/screenshots/landing-run-summary-light.png";
 import runSummaryDark from "../assets/screenshots/landing-run-summary-dark.png";
 import AgentMarquee from "../components/landing/AgentMarquee.astro";
+import ViewRows from "../components/landing/ViewRows.astro";
+import reviewLight from "../assets/screenshots/review-view-light.png";
+import reviewDark from "../assets/screenshots/review-view-dark.png";
+import { plugins } from "../components/plugins/plugins";
 import ThemeToggle from "../components/ThemeToggle.astro";
 import ThemeHead from "../components/ThemeHead.astro";
 import SocialCard from "../components/SocialCard.astro";
@@ -105,7 +109,92 @@ import "../styles/landing.css";
           </div>
         </div>
       </section>
+
+      <section class="l-band" id="review" style="--l-acc:var(--l-review);--l-acc2:#ffd166">
+        <div class="l-wrap l-inner l-open">
+          <p class="l-kick">02 · Review</p>
+          <h2>Each kind of work has <em>its own review view.</em></h2>
+          <p class="l-lead">You review a diff as a diff, a design as a design, and a voice take as a waveform. Need a view for something else? <a href="/docs/building/writing/">Your agent can build it</a>.</p>
+        </div>
+        <div class="l-views-wrap">
+          <ViewRows />
+        </div>
+        <div class="l-wrap l-inner l-cont">
+          <a class="l-more" href="/plugins/">Not only code: {plugins.length} plugins for schemas, designs, audio, video and more <span aria-hidden="true">→</span></a>
+          <div class="l-decide">
+            <div>
+              <h3>The agent gets back <em>exactly what to change.</em></h3>
+              <p class="l-lead">Your decision is not a chat message that the agent has to interpret. It comes back as data in a shape the agent knows before it asks, with each verdict tied to the item it is about.</p>
+            </div>
+            <ul class="l-points">
+              <li>
+                <span class="l-points-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H6.5A1.5 1.5 0 0 0 5 5.5v4L3.5 12 5 14.5v4A1.5 1.5 0 0 0 6.5 20H8" /><path d="M16 4h1.5A1.5 1.5 0 0 1 19 5.5v4l1.5 2.5-1.5 2.5v4a1.5 1.5 0 0 1-1.5 1.5H16" /></svg></span>
+                <div><strong>A shape known in advance</strong>Each plugin declares the schema of its decision, and the agent can read it before it submits.</div>
+              </li>
+              <li>
+                <span class="l-points-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 14.5 14.5 9.5" /><path d="M11 6.5 12.6 5a4 4 0 0 1 5.7 5.7L16.8 12.3" /><path d="M13 17.5 11.4 19a4 4 0 0 1-5.7-5.7l1.6-1.6" /></svg></span>
+                <div><strong>Tied to each item</strong>Every verdict and note refers to an item the agent sent, by its id, with the file and line it is about.</div>
+              </li>
+              <li>
+                <span class="l-points-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h11" /><path d="m12 7 5 5-5 5" /><path d="M20 5v14" /></svg></span>
+                <div><strong>A clear next step</strong>The agent reads the decision as Markdown, a script reads it as JSON, and the exit code says whether to go on or stop.</div>
+              </li>
+            </ul>
+          </div>
+          <div class="l-dv">
+            <div class="l-beam l-tagged">
+              <span class="l-tag">Code review</span>
+              <figure class="l-win">
+                <Image class="theme-light" src={reviewLight} alt="A code review in its plugin view. One finding is accepted with a note to the agent, and one is rejected with a reason." widths={[1000, 2000]} sizes="(max-width: 820px) 100vw, 1000px" />
+                <Image class="theme-dark" src={reviewDark} alt="A code review in its plugin view. One finding is accepted with a note to the agent, and one is rejected with a reason." widths={[1000, 2000]} sizes="(max-width: 820px) 100vw, 1000px" />
+              </figure>
+            </div>
+            <figure class="l-recv" data-recv>
+              <figcaption>
+                <span>What the agent receives</span>
+                <span class="l-recv-tabs" role="tablist" aria-label="Format">
+                  <button type="button" role="tab" aria-selected="true" data-format="md">Markdown</button>
+                  <button type="button" role="tab" aria-selected="false" data-format="json">JSON</button>
+                </span>
+              </figcaption>
+              <pre data-format="md"><span class="l-h">## Proposals</span>
+
+- <span class="l-ok">#1 accepted</span> `src/webhooks/deliver.ts:15` — The worker sleeps for up to 31 seconds per delivery (major)
+  &gt; Agreed. Re-enqueue with runAt = now + backoff(attempt), and keep MAX_ATTEMPTS on the job
+- <span class="l-ok">#3 accepted</span> `src/webhooks/backoff.ts:3` — Add jitter so retries from many deliveries don't line up (minor)
+- <span class="l-no">#4 rejected</span> `src/webhooks/deliver.ts:17` — The give-up log should say why (nit)
+  &gt; Fine as it is; the log already has the delivery id.
+
+Undecided: #2, #5</pre>
+              <pre data-format="json" class="l-off"><span class="j-p">&#123;</span>
+  <span class="j-k">&quot;decisions&quot;</span>: <span class="j-p">[</span>
+    <span class="j-p">&#123;</span> <span class="j-k">&quot;id&quot;</span>: <span class="j-n">1</span><span class="j-p">,</span> <span class="j-k">&quot;action&quot;</span>: <span class="l-ok">&quot;accept&quot;</span><span class="j-p">,</span>
+      <span class="j-k">&quot;note&quot;</span>: <span class="j-s">&quot;Agreed. Re-enqueue with runAt = now + backoff(attempt), and keep MAX_ATTEMPTS on the job&quot;</span> <span class="j-p">&#125;</span><span class="j-p">,</span>
+    <span class="j-p">&#123;</span> <span class="j-k">&quot;id&quot;</span>: <span class="j-n">3</span><span class="j-p">,</span> <span class="j-k">&quot;action&quot;</span>: <span class="l-ok">&quot;accept&quot;</span> <span class="j-p">&#125;</span><span class="j-p">,</span>
+    <span class="j-p">&#123;</span> <span class="j-k">&quot;id&quot;</span>: <span class="j-n">4</span><span class="j-p">,</span> <span class="j-k">&quot;action&quot;</span>: <span class="l-no">&quot;reject&quot;</span><span class="j-p">,</span>
+      <span class="j-k">&quot;note&quot;</span>: <span class="j-s">&quot;Fine as it is; the log already has the delivery id.&quot;</span> <span class="j-p">&#125;</span>
+  <span class="j-p">]</span><span class="j-p">,</span>
+  <span class="j-k">&quot;comments&quot;</span>: <span class="j-p">[</span><span class="j-p">]</span><span class="j-p">,</span>
+  <span class="j-k">&quot;undecided&quot;</span>: <span class="j-p">[</span><span class="j-n">2</span><span class="j-p">,</span> <span class="j-n">5</span><span class="j-p">]</span>
+<span class="j-p">&#125;</span></pre>
+            </figure>
+          </div>
+        </div>
+      </section>
     </main>
 
-  </body>
+    <script>
+    // the agent's panel shows the same decision as Markdown or as JSON; both
+    // stay in place, so the panel keeps its height
+    for (const panel of document.querySelectorAll<HTMLElement>("[data-recv]")) {
+      const tabs = [...panel.querySelectorAll<HTMLButtonElement>("button[data-format]")];
+      for (const tab of tabs)
+        tab.addEventListener("click", () => {
+          for (const t of tabs) t.setAttribute("aria-selected", String(t === tab));
+          for (const pre of panel.querySelectorAll<HTMLElement>("pre[data-format]"))
+            pre.classList.toggle("l-off", pre.dataset.format !== tab.dataset.format);
+        });
+    }
+  </script>
+</body>
 </html>
