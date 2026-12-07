@@ -203,6 +203,55 @@ body.landing {
   border-radius: 10px;
 }
 
+/* a button lifts a little and lights up under the pointer */
+.landing .l-btn,
+.landing .dl > a {
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    filter 0.15s ease;
+}
+
+.landing .l-btn:hover {
+  background: var(--l-hot);
+  border-color: var(--l-hot);
+  color: #fff;
+  box-shadow: 0 12px 30px -12px var(--l-hot);
+}
+
+.landing .dl > a:hover {
+  filter: brightness(1.08) saturate(1.1);
+  box-shadow: 0 18px 54px -10px var(--l-hot);
+}
+
+.landing .l-btn.ghost:hover {
+  background: color-mix(in oklab, var(--l-ink) 7%, transparent);
+  border-color: var(--l-ink);
+  color: var(--l-ink);
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .landing .l-btn:hover,
+  .landing .dl > a:hover {
+    transform: translateY(-1px);
+  }
+
+  .landing .l-btn:active,
+  .landing .dl > a:active {
+    transform: translateY(0);
+  }
+}
+
+.landing .l-btn:focus-visible,
+.landing .dl > a:focus-visible {
+  outline: 2px solid var(--l-hot);
+  outline-offset: 3px;
+}
+
 .l-ctas {
   display: flex;
   gap: 10px;
