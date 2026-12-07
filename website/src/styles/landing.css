@@ -1451,3 +1451,59 @@ body.landing {
 .landing .l-band .l-lead a:hover {
   text-decoration-thickness: 2px;
 }
+
+/* inbox: the points beside the inbox, which scrolls in its window */
+.l-inbox {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: clamp(28px, 4vw, 56px);
+  align-items: start;
+  margin-top: clamp(36px, 5vw, 68px);
+}
+
+.l-inbox-side {
+  grid-column: 1 / span 4;
+  padding-top: clamp(16px, 2vw, 32px);
+}
+
+.l-inbox-win {
+  grid-column: 5 / span 8;
+}
+
+/* the inbox pane is 2120 by 1524 pixels in the app's window */
+.l-inbox-scroll {
+  aspect-ratio: 2120 / 1524;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.l-inbox-scroll img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.l-points kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 1px 6px;
+  border: 1px solid var(--l-line2);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  font: 600 0.82em / 1.5 var(--l-mono);
+  text-align: center;
+  color: var(--l-ink);
+  background: var(--l-card);
+}
+
+@media (max-width: 960px) {
+  .l-inbox-side,
+  .l-inbox-win {
+    grid-column: 1 / -1;
+  }
+
+  .l-inbox-win {
+    order: -1;
+  }
+}
