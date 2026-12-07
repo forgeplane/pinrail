@@ -148,11 +148,48 @@ body.landing {
 
 .l-nav nav a {
   text-decoration: none;
+  white-space: nowrap;
   color: var(--l-ink2);
+}
+
+/* below this width the menu's links do not fit beside the longest download label */
+@media (max-width: 940px) {
+  .l-nav nav {
+    display: none;
+  }
+
+  .l-nav .l-nav-dl {
+    margin-left: auto;
+  }
+}
+
+@media (max-width: 1180px) {
+  .l-nav,
+  .l-nav nav {
+    gap: 14px;
+  }
+
+  .l-nav nav {
+    font-size: 13px;
+  }
 }
 
 .l-nav nav a:hover {
   color: var(--l-ink);
+}
+
+/* the menu's download button: the one for the visitor's system, made small */
+.landing .l-nav-dl .dl > a {
+  padding: 8px 15px;
+  font-size: 13px;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px -12px var(--l-hot);
+  white-space: nowrap;
+}
+
+.landing .l-nav-dl .dl > a svg {
+  width: 15px;
+  height: 15px;
 }
 
 /* buttons, the download button included */
@@ -517,14 +554,6 @@ body.landing {
 
   .l-nav {
     padding: 10px 16px;
-  }
-
-  .l-nav nav {
-    display: none;
-  }
-
-  .l-nav .l-btn {
-    margin-left: auto;
   }
 
   .l-float {
