@@ -1,41 +1,56 @@
 #!/bin/sh
-# A stand-in for an agent, for the screenshot scenes that need a program
-# running in Pinrail's terminal host. Pinrail starts it as `claude`. It
-# prints what an agent at work on a task prints, tells the terminal that it
-# works, as an agent that reports its state there does (OSC 7501), and then
-# waits, so that its terminal stays open and its session shows Working.
+# A stand-in for Claude Code, for the screenshot scenes that need an agent
+# running in Pinrail's terminal host. Pinrail starts it as `claude`, with
+# the session's id. It draws Claude Code's screen in the middle of a task.
 # It reads no file, changes none and calls no model.
-if [ "$1" = "--version" ]; then echo "1.0.0 (stand-in)"; exit 0; fi
+if [ "$1" = "--version" ]; then echo "2.1.337 (Claude Code)"; exit 0; fi
+. "$(dirname "$0")/screen.sh"
 
-dim=$(printf '\033[2m'); bold=$(printf '\033[1m'); green=$(printf '\033[32m')
-cyan=$(printf '\033[36m'); off=$(printf '\033[0m')
+o=$(fg 174); g=$(fg 246); ok=$(fg 114)
+FOOT=4 PROMPT_ROW=2 PROMPT_COL=3
 
-printf '\033]7501;state=working\033\\'
-cat <<SCREEN
+body() {
+  cat <<SCREEN
 
-${bold}>${off} Limit exports to 100 a minute for each API key, and answer 429
-  with Retry-After when a key goes over.
+${o} ▐▛███▜▌${off}   ${bold}Claude Code${off} ${g}v2.1.337${off}
+${o}▝▜█████▛▘${off}  ${g}Opus 5.5 · Claude Max${off}
+${o}  ▘▘ ▝▝${off}    ${g}~/code/acme-api${off}
 
-  The export route has no limit of its own, so I will add a token
-  bucket for each key in the middleware and apply it to /v1/exports.
+${g}>${off} ${g}Limit exports to 100 a minute for each API key, and answer 429 with${off}
+  ${g}Retry-After when a key goes over.${off}
 
-  ${cyan}Read${off}  src/routes/exports.ts ${dim}(84 lines)${off}
-  ${cyan}Read${off}  src/middleware/auth.ts ${dim}(52 lines)${off}
-  ${cyan}Write${off} src/middleware/rate-limit.ts ${dim}(+46)${off}
-  ${cyan}Edit${off}  src/routes/exports.ts ${dim}(+3 -1)${off}
-  ${cyan}Run${off}   npm test -- rate-limit
+⏺ The export route has no limit of its own. I'll add a token bucket for each
+  key in the middleware and apply it to /v1/exports.
 
-    ${green}✓${off} allows 100 exports a minute for a key ${dim}(12 ms)${off}
-    ${green}✓${off} answers 429 with Retry-After once a key goes over ${dim}(9 ms)${off}
-    ${green}✓${off} counts each key on its own ${dim}(7 ms)${off}
-    ${green}✓${off} lets a key export again after its bucket refills ${dim}(31 ms)${off}
+${ok}⏺${off} ${bold}Read${off}(src/routes/exports.ts)
+  ${g}⎿  Read 84 lines${off}
 
-  The four tests pass. Next I will run the whole suite and check the
-  types.
+${ok}⏺${off} ${bold}Write${off}(src/middleware/rate-limit.ts)
+  ${g}⎿  Wrote 46 lines to src/middleware/rate-limit.ts${off}
 
-  ${cyan}Run${off}   npm test
+${ok}⏺${off} ${bold}Update${off}(src/routes/exports.ts)
+  ${g}⎿  Updated src/routes/exports.ts with 3 additions and 1 removal${off}
 
-${dim}  Working… press Esc to interrupt${off}
+${ok}⏺${off} ${bold}Bash${off}(npm test -- rate-limit)
+  ${g}⎿${off}  ${ok}✓${off} allows 100 exports a minute for a key ${g}(12 ms)${off}
+     ${ok}✓${off} answers 429 with Retry-After once a key goes over ${g}(9 ms)${off}
+     ${ok}✓${off} counts each key on its own ${g}(7 ms)${off}
+     ${ok}✓${off} lets a key export again after its bucket refills ${g}(31 ms)${off}
+
+⏺ The four tests pass. Next I'll run the whole suite and check the types.
+
+${g}⏺${off} ${bold}Bash${off}(npm test)
+  ${g}⎿  Running…${off}
+
+${o}✻ Running the whole suite…${off} ${g}(1m 12s · ↓ 2.4k tokens · esc to interrupt)${off}
 SCREEN
-# whatever is typed stays unread: the agent is in the middle of a turn
-exec sleep 3600
+}
+
+footer() {
+  rule "$(fg 244)"
+  printf '%s\n' "❯ "
+  rule "$(fg 244)"
+  printf '  %s⏵⏵ accept edits on%s (shift+tab to cycle)%s' "$(fg 177)" "$g" "$off"
+}
+
+run_screen

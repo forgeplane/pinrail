@@ -1,0 +1,59 @@
+#!/bin/sh
+# A stand-in for Antigravity CLI, for the screenshot scenes that need an
+# agent running in Pinrail's terminal host. Pinrail starts it as `agy`. It
+# names its session to Pinrail, as Antigravity's hook does, and draws
+# Antigravity's screen in the middle of a task. It reads no file, changes
+# none and calls no model.
+if [ "$1" = "--version" ]; then echo "1.5.25"; exit 0; fi
+. "$(dirname "$0")/screen.sh"
+ANTIGRAVITY_CONVERSATION_ID=3f6d9b2e-8a41-4c57-b0e3-91d7c5a2e468
+export ANTIGRAVITY_CONVERSATION_ID
+# the hook gives up after a second: tried again, in case the app was busy
+for _ in 1 2 3; do
+  started antigravity "{\"conversationId\": \"$ANTIGRAVITY_CONVERSATION_ID\", \"lastUserInput\": \"Add a search box to the ticket list\", \"cwd\": \"$PWD\", \"pid\": $$}"
+  sleep 1
+done
+
+blue=$(rgb 122 162 247); g=$(rgb 126 134 173); line=$(rgb 65 72 104)
+ok=$(rgb 158 206 106); mag=$(rgb 187 154 247)
+FOOT=4 PROMPT_ROW=2 PROMPT_COL=3
+
+body() {
+  cat <<SCREEN
+
+
+      $(rgb 219 177 49)▄$(rgb 242 146 46)▀$(rgb 240 114 54)▀$(rgb 240 88 59)▄${off}        ${bold}${blue}Antigravity CLI 1.5.25${off}
+     $(rgb 128 198 84)▀▀$(rgb 84 184 129)▀$(rgb 64 151 222)▀$(rgb 74 126 228)▀$(rgb 112 110 206)▀${off}       ${g}Gemini 4 Neon (XHigh)${off}
+    $(rgb 124 194 81)▀$(rgb 113 194 92)▀$(rgb 92 169 143)▀$(rgb 92 145 179)▀$(rgb 131 115 176)▀$(rgb 116 111 195)▀$(rgb 153 93 168)▀$(rgb 156 91 151)▀${off}      ${g}~/code/acme-helpdesk${off}
+   $(rgb 109 198 148)▄$(rgb 97 195 125)▀$(rgb 67 174 171)▀${off}    $(rgb 74 128 234)▀$(rgb 108 115 216)▀$(rgb 101 121 225)▄${off}
+  $(rgb 103 185 244)▄$(rgb 107 199 163)▀$(rgb 100 182 246)▀${off}      $(rgb 56 134 251)▀$(rgb 72 129 244)▀$(rgb 61 133 252)▄${off}
+
+${blue}>${off} Add a search box to the ticket list that filters by subject and
+  requester.
+
+${mag}✦${off} I'll add the search box to the list's header and filter the tickets as
+  you type, with the query kept in the URL.
+
+  ${ok}✓${off} ${bold}ReadFile${off} ${g}src/tickets/TicketList.tsx${off}
+  ${ok}✓${off} ${bold}WriteFile${off} ${g}src/tickets/useTicketSearch.ts${off} ${ok}+31${off}
+  ${ok}✓${off} ${bold}Edit${off} ${g}src/tickets/TicketList.tsx${off} ${ok}+24${off} $(fg 1)-3${off}
+  ${ok}✓${off} ${bold}Shell${off} ${g}npm test -- tickets${off}
+      ${g}Test Files  3 passed (3)${off}
+      ${g}     Tests  21 passed (21)${off}
+
+${mag}✦${off} The tests pass. I'll check that the list stays fast with 2,000 tickets.
+
+${blue}⠼${off} Checking the list with 2,000 tickets ${g}(esc to cancel, 48s)${off}
+SCREEN
+}
+
+footer() {
+  rule "$line"
+  printf '%s>%s \n' "$blue" "$off"
+  rule "$line"
+  printf '%s? for shortcuts%s' "$g" "$off"
+  right="accept-edits · Gemini 4 Neon · xhigh"
+  printf '%s[%dG%saccept-edits%s · Gemini 4 Neon · xhigh%s' "$esc" $((cols - ${#right} + 1)) "$ok" "$g" "$off"
+}
+
+run_screen

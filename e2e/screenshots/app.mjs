@@ -50,6 +50,8 @@ export async function startApp({ build = true } = {}) {
   if (build) {
     console.log("screenshots: building the desktop app");
     execFileSync("cargo", ["build", "--quiet", "-p", "pinrail-desktop"], { cwd: desktop, stdio: "inherit" });
+    // the pinrail command, whose hook the stand-in agents report through
+    execFileSync("cargo", ["build", "--quiet"], { cwd: path.join(root, "cli"), stdio: "inherit" });
   }
   const data = path.join(root, "e2e", ".state", "screenshots-data");
   // the core starts a terminal host for its data directory, which outlives

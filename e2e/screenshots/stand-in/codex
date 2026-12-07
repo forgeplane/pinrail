@@ -1,0 +1,55 @@
+#!/bin/sh
+# A stand-in for Codex, for the screenshot scenes that need an agent
+# running in Pinrail's terminal host. Pinrail starts it as `codex`. It
+# names its session to Pinrail, as Codex's hook does, and draws Codex's
+# screen in the middle of a task. It reads no file, changes none and
+# calls no model.
+if [ "$1" = "--version" ]; then echo "codex-cli 0.172.0"; exit 0; fi
+. "$(dirname "$0")/screen.sh"
+# the hook gives up after a second: tried again, in case the app was busy
+for _ in 1 2 3; do
+  started codex "{\"session_id\": \"0199c2a1-7e3b-7f20-9d41-5b8e3c6a2f17\", \"source\": \"startup\", \"cwd\": \"$PWD\", \"pid\": $$}"
+  sleep 1
+done
+
+b=$(rgb 99 168 248); y=$(rgb 246 226 183); gr=$(rgb 171 223 167); ok=$(fg 2)
+FOOT=5 PROMPT_ROW=2 PROMPT_COL=3
+
+body() {
+  cat <<SCREEN
+
+  ${b}>_ ${off}${bold}OpenAI Codex${off}${dim} (v0.172.0)${off}
+     ${dim}~/code/acme-web${off}
+
+${bold}›${off} Show the new pricing table on the checkout page, and update the checkout
+  tests for it.
+
+• I'll find where the checkout renders its prices, then put the pricing
+  table in their place.
+
+• ${bold}Explored${off}
+  ${dim}└${off} ${b}Search${off} PriceSummary in src
+    ${b}Read${off} Checkout.tsx, PriceSummary.tsx, PricingTable.tsx
+
+• ${bold}Edited${off} src/checkout/Checkout.tsx ${dim}(${off}${ok}+14${off} $(fg 1)-19${off}${dim})${off}
+    ${dim}41${off}  ${ok}+      <PricingTable plan={plan} interval={interval} />${off}
+    ${dim}42${off}  $(fg 1)-      <PriceSummary plan={plan} />${off}
+
+• ${bold}Ran${off} npm test -- checkout
+  ${dim}└${off} PASS src/checkout/Checkout.test.tsx
+    Tests: 18 passed, 18 total
+
+• The unit tests pass. The end-to-end snapshots of the checkout still show
+  the old prices, so I'll update them next.
+
+${dim}◦${off} ${bold}Working${off} ${dim}(2m 05s • esc to interrupt)${off}
+SCREEN
+}
+
+footer() {
+  printf '\n%s› %sAsk Codex to do anything%s\n\n' "$bold" "$off$dim" "$off"
+  printf '  %sGPT-6.2-Astra xhigh%s · %s~/code/acme-web%s\n' "$y" "$off" "$gr" "$off"
+  printf '  %s←%s for agents · %s?%s for shortcuts' "$bold" "$off" "$bold" "$off"
+}
+
+run_screen
