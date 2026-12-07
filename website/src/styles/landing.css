@@ -236,11 +236,10 @@ body.landing {
   border-radius: 10px;
 }
 
-/* a button lifts a little and lights up under the pointer */
+/* a button lights up under the pointer */
 .landing .l-btn,
 .landing .dl > a {
   transition:
-    transform 0.15s ease,
     box-shadow 0.15s ease,
     background-color 0.15s ease,
     border-color 0.15s ease,
@@ -265,18 +264,6 @@ body.landing {
   border-color: var(--l-ink);
   color: var(--l-ink);
   box-shadow: none;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .landing .l-btn:hover,
-  .landing .dl > a:hover {
-    transform: translateY(-1px);
-  }
-
-  .landing .l-btn:active,
-  .landing .dl > a:active {
-    transform: translateY(0);
-  }
 }
 
 .landing .l-btn:focus-visible,
