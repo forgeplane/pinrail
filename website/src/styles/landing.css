@@ -1,0 +1,635 @@
+/* The landing page: one rail runs down the page, and the hero and each of
+   its bands is a stop on it. Light and dark follow the site's theme, and a
+   part marked .dark is dark in both. */
+
+@property --beam-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+:root {
+  --l-bg: #f2f3f7;
+  --l-card: #fff;
+  --l-ink: #0a0c12;
+  --l-ink2: #474d5d;
+  --l-dim: #767d90;
+  --l-line: rgba(10, 12, 18, 0.09);
+  --l-line2: rgba(10, 12, 18, 0.17);
+  --l-hot: #ee3f18;
+  --l-hot2: #f58a1f;
+  --l-run: #12994a;
+  --l-track: #3d4dff;
+  --l-review: #ee3f18;
+  --l-warn: #a86400;
+  --l-ok: #12994a;
+  --l-shade: rgba(20, 24, 40, 0.28);
+  --l-disp: "Bricolage Grotesque", "Avenir Next", "Helvetica Neue", system-ui, sans-serif;
+  --l-sans: "Geist", system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  --l-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+:root[data-theme="dark"],
+.landing .dark {
+  --l-bg: #07080b;
+  --l-card: #11141b;
+  --l-ink: #f3f5f9;
+  --l-ink2: #b4bbc9;
+  --l-dim: #7c8496;
+  --l-line: rgba(255, 255, 255, 0.08);
+  --l-line2: rgba(255, 255, 255, 0.17);
+  --l-hot: #ff6a45;
+  --l-hot2: #ffb454;
+  --l-run: #4ade80;
+  --l-track: #8f9bff;
+  --l-review: #ff7a59;
+  --l-warn: #e7b04a;
+  --l-ok: #4ade80;
+  --l-shade: rgba(0, 0, 0, 0.6);
+}
+
+.landing .dark {
+  --l-bg: #050609;
+}
+
+.landing,
+.landing *,
+.landing *::before,
+.landing *::after {
+  box-sizing: border-box;
+}
+
+html:has(body.landing) {
+  scroll-behavior: smooth;
+  scroll-padding-top: 70px;
+}
+
+body.landing {
+  margin: 0;
+  background: var(--l-bg);
+  color: var(--l-ink);
+  font: 400 18px/1.5 var(--l-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.landing img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.landing :is(p, h1, h2, h3, ul, ol, figure, pre) {
+  margin: 0;
+}
+
+.landing :is(ul, ol) {
+  padding: 0;
+  list-style: none;
+}
+
+.landing a {
+  color: inherit;
+}
+
+.l-wrap {
+  max-width: 1256px;
+  margin: 0 auto;
+  padding: 0 28px;
+}
+
+.l-skip {
+  position: absolute;
+  left: -999px;
+}
+
+.l-skip:focus {
+  left: 12px;
+  top: 12px;
+  z-index: 100;
+  padding: 8px 12px;
+  background: var(--l-card);
+}
+
+/* the navigation bar */
+
+.l-nav {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 12px 28px;
+  font: 500 14px var(--l-sans);
+  background: color-mix(in oklab, var(--l-bg) 74%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  border-bottom: 1px solid var(--l-line);
+}
+
+/* the theme button takes the page's colours */
+.l-nav .theme-toggle {
+  --rule-strong: var(--l-line2);
+  --ink-2: var(--l-ink2);
+  --pen: var(--l-hot);
+}
+
+.l-nav .brand {
+  display: flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.l-nav nav {
+  display: flex;
+  gap: 22px;
+  margin-left: auto;
+}
+
+.l-nav nav a {
+  text-decoration: none;
+  color: var(--l-ink2);
+}
+
+.l-nav nav a:hover {
+  color: var(--l-ink);
+}
+
+/* buttons, the download button included */
+
+.landing .l-btn,
+.landing .dl > a {
+  align-items: center;
+  gap: 8px;
+  padding: 14px 22px;
+  border-radius: 12px;
+  font: 600 15px var(--l-sans);
+  text-decoration: none;
+  background: var(--l-ink);
+  color: var(--l-bg);
+  border: 1px solid var(--l-ink);
+}
+
+.landing .l-btn {
+  display: inline-flex;
+}
+
+.landing .dl > a {
+  background: linear-gradient(135deg, var(--l-hot), var(--l-hot2));
+  border-color: transparent;
+  color: #1a0a02;
+  box-shadow: 0 14px 44px -12px var(--l-hot);
+}
+
+.landing .dl > a svg {
+  width: 18px;
+  height: 18px;
+}
+
+.landing .l-btn.ghost {
+  background: transparent;
+  color: var(--l-ink);
+  border-color: var(--l-line2);
+}
+
+.landing .l-btn.sm {
+  padding: 8px 15px;
+  font-size: 13px;
+  border-radius: 10px;
+}
+
+.l-ctas {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.l-fine {
+  font: 12px var(--l-mono);
+  color: var(--l-dim);
+}
+
+.l-fine a {
+  color: var(--l-ink2);
+}
+
+.l-lead {
+  font-size: clamp(18px, 1.75vw, 23px);
+  line-height: 1.42;
+  color: var(--l-ink2);
+  max-width: 32em;
+  text-wrap: pretty;
+}
+
+.l-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--l-line2);
+  font: 500 12px var(--l-mono);
+  color: var(--l-ink2);
+  white-space: nowrap;
+}
+
+.l-chip.need {
+  color: var(--l-warn);
+  border-color: color-mix(in oklab, var(--l-warn) 50%, transparent);
+}
+
+.l-chip.work {
+  color: var(--l-track);
+  border-color: color-mix(in oklab, var(--l-track) 50%, transparent);
+}
+
+.l-chip.done {
+  color: var(--l-ok);
+  border-color: color-mix(in oklab, var(--l-ok) 50%, transparent);
+}
+
+.l-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* a window with a light that travels round its edge */
+
+.l-beam {
+  position: relative;
+  border-radius: 16px;
+  padding: 1.5px;
+  background:
+    conic-gradient(
+      from var(--beam-angle),
+      transparent 0 60%,
+      var(--acc2, var(--l-hot2)) 78%,
+      var(--acc, var(--l-hot)) 90%,
+      transparent 97%
+    ),
+    var(--l-line2);
+  box-shadow:
+    0 60px 150px -50px color-mix(in oklab, var(--acc, var(--l-hot)) 70%, transparent),
+    0 34px 70px -34px var(--l-shade);
+}
+
+.l-win {
+  border-radius: 14.5px;
+  overflow: hidden;
+  background: var(--l-card);
+}
+
+/* the hero */
+
+.l-hero {
+  position: relative;
+  padding: clamp(44px, 6.4vw, 92px) 0 clamp(64px, 8vw, 120px);
+  overflow: hidden;
+}
+
+.l-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle, var(--l-line2) 1px, transparent 1.4px) 0 0 / 28px 28px;
+  -webkit-mask-image: radial-gradient(75% 70% at 72% 18%, #000, transparent 78%);
+  mask-image: radial-gradient(75% 70% at 72% 18%, #000, transparent 78%);
+}
+
+.l-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(48% 55% at 88% 0, color-mix(in oklab, var(--l-hot) 24%, transparent), transparent 70%),
+    radial-gradient(40% 50% at 8% 78%, color-mix(in oklab, var(--l-hot2) 18%, transparent), transparent 70%);
+}
+
+.l-hero .l-wrap {
+  position: relative;
+  z-index: 3;
+}
+
+.l-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font: 500 13px var(--l-mono);
+  color: var(--l-ink2);
+  border: 1px solid var(--l-line2);
+  border-radius: 999px;
+  padding: 6px 13px;
+  background: color-mix(in oklab, var(--l-card) 70%, transparent);
+}
+
+.l-eyebrow .l-dot {
+  color: var(--l-hot);
+}
+
+.l-hero h1 {
+  font: 800 clamp(42px, 7.9vw, 124px) / 0.94 var(--l-disp);
+  letter-spacing: -0.045em;
+  margin-top: 22px;
+}
+
+/* the typed phrase: Typed.astro's markup, in the hero's colours */
+.l-hero h1 .typed {
+  display: inline-block;
+  background: linear-gradient(92deg, var(--l-hot) 8%, var(--l-hot2) 92%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  white-space: nowrap;
+  padding-bottom: 0.1em;
+}
+
+.l-hero h1 .typed-caret {
+  display: inline-block;
+  width: 0.4em;
+  height: 0.72em;
+  margin-left: 0.1em;
+  background: var(--l-hot2);
+  vertical-align: -0.03em;
+  border-radius: 0.04em;
+  box-shadow: 0 0 34px var(--l-hot2);
+}
+
+.l-hero .l-lead {
+  margin-top: 18px;
+}
+
+.l-hero .l-ctas {
+  margin-top: 28px;
+}
+
+.l-stage {
+  position: relative;
+  margin-top: clamp(40px, 5.4vw, 76px);
+}
+
+/* the window is as wide as its pictures, 1280px, so that they show 1:1:
+   wider than the text above it, where the page has the room */
+@media (min-width: 1344px) {
+  .l-stage {
+    margin-left: -40px;
+    margin-right: -40px;
+  }
+}
+
+.l-float {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  align-items: flex-start;
+  padding: 12px 15px;
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--l-card) 84%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--l-line2);
+  box-shadow: 0 26px 54px -22px var(--l-shade);
+  font: 600 14px/1.25 var(--l-sans);
+  pointer-events: none;
+}
+
+.l-float.f1 {
+  right: 7%;
+  top: -34px;
+}
+
+.l-float.f2 {
+  right: -16px;
+  top: 72%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .l-dot.live {
+    animation: l-pulse 1.6s ease-in-out infinite;
+  }
+
+  .l-beam {
+    animation: l-spin 7s linear infinite;
+  }
+
+  .l-hero h1 .typed-caret {
+    animation: l-blink 1.1s steps(1) infinite;
+  }
+
+  .l-float {
+    animation: l-bob 5s ease-in-out infinite alternate;
+  }
+
+  .l-float.f2 {
+    animation-delay: -1.7s;
+  }
+}
+
+@keyframes l-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes l-spin {
+  to {
+    --beam-angle: 360deg;
+  }
+}
+
+@keyframes l-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes l-bob {
+  to {
+    transform: translateY(-10px);
+  }
+}
+
+@media (max-width: 820px) {
+  .l-wrap {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .l-nav {
+    padding: 10px 16px;
+  }
+
+  .l-nav nav {
+    display: none;
+  }
+
+  .l-nav .l-btn {
+    margin-left: auto;
+  }
+
+  .l-float {
+    display: none;
+  }
+}
+
+/* the hero's app window: a picture of one page at a time, the picture for
+   the reader's theme, with the app's controls in it made clickable */
+
+.landing .theme-dark,
+:root[data-theme="dark"] .landing .theme-light {
+  display: none;
+}
+
+:root[data-theme="dark"] .landing .theme-dark {
+  display: block;
+}
+
+.l-demo-win {
+  position: relative;
+  aspect-ratio: 1280 / 800;
+}
+
+.l-demo-page {
+  position: absolute;
+  inset: 0;
+}
+
+.l-demo-page[hidden] {
+  display: none;
+}
+
+.l-demo-page img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+}
+
+.l-hot {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  outline: 2px solid transparent;
+  /* inside the control's box, so that the marks of neighbours never overlap */
+  outline-offset: -2px;
+  transition:
+    outline-color 0.15s,
+    background-color 0.15s;
+}
+
+/* a view that scrolls in the app scrolls here too, over its picture */
+.l-scroll {
+  position: absolute;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.l-scroll-in {
+  position: relative;
+  width: 100%;
+}
+
+.l-scroll-in img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* while the pointer is over the window, every control that can be clicked
+   is outlined, and the one under the pointer stands out */
+.l-demo-win:hover .l-hot {
+  outline: 1.5px dashed color-mix(in oklab, var(--l-hot) 60%, transparent);
+  animation: none;
+}
+
+.l-demo-win .l-hot:hover {
+  outline: 2px solid var(--l-hot);
+  background: color-mix(in oklab, var(--l-hot) 14%, transparent);
+}
+
+/* until the reader clicks, the window's controls glow in turn, so that it
+   reads as an app to try rather than a picture */
+.l-demo:not(.touched) .l-hot {
+  outline-color: color-mix(in oklab, var(--l-hot) 45%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .l-demo:not(.touched) .l-hot {
+    animation: l-hint 2.4s ease-in-out infinite;
+  }
+
+  .l-demo-page.enter {
+    animation: l-enter 0.25s ease-out;
+  }
+}
+
+@keyframes l-hint {
+  50% {
+    outline-color: transparent;
+  }
+}
+
+@keyframes l-enter {
+  from {
+    opacity: 0.4;
+  }
+}
+
+.l-demo-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 22px;
+}
+
+.l-demo-tabs button {
+  font: 500 13px var(--l-mono);
+  color: var(--l-ink2);
+  background: color-mix(in oklab, var(--l-card) 70%, transparent);
+  border: 1px solid var(--l-line2);
+  border-radius: 999px;
+  padding: 6px 14px;
+  cursor: pointer;
+}
+
+.l-demo-tabs button:hover {
+  color: var(--l-ink);
+}
+
+.l-demo-tabs button[aria-selected="true"] {
+  color: #1a0a02;
+  background: linear-gradient(135deg, var(--l-hot), var(--l-hot2));
+  border-color: transparent;
+}
+
+.l-demo-hint {
+  position: absolute;
+  z-index: 5;
+  left: 1%;
+  top: -46px;
+  font:
+    700 22px/1 "Caveat",
+    cursive;
+  color: var(--l-hot);
+  transform: rotate(-3deg);
+  pointer-events: none;
+}
+
+@media (max-width: 820px) {
+  .l-demo-hint {
+    display: none;
+  }
+}

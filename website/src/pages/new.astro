@@ -1,0 +1,62 @@
+---
+// The landing page as it is being rebuilt, section by section; it replaces
+// index.astro once every section is in place.
+import ThemeToggle from "../components/ThemeToggle.astro";
+import ThemeHead from "../components/ThemeHead.astro";
+import SocialCard from "../components/SocialCard.astro";
+import Brand from "../components/Brand.astro";
+import Download from "../components/Download.astro";
+import Typed from "../components/index/Typed.astro";
+import AppDemo from "../components/landing/AppDemo.astro";
+import { downloadPage, repo } from "../components/index/content";
+import "../styles/landing.css";
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Pinrail is a desktop app for working with coding agents. It runs them, tracks their work items, and brings everything that needs you, such as questions, permissions and reviews, into one inbox." />
+    <ThemeHead />
+    <meta property="og:title" content="Pinrail — run your coding agents in one place" />
+    <meta property="og:description" content="A desktop app for working with coding agents. It runs them, tracks their work items, and brings what needs you into one inbox." />
+    <SocialCard />
+    <title>Pinrail — run your coding agents in one place</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..800&family=JetBrains+Mono:wght@400;500;600;700&family=Caveat:wght@500;700&display=swap" />
+  </head>
+  <body class="landing">
+    <a href="#main" class="l-skip">Skip to content</a>
+
+    <header class="l-nav">
+      <a class="brand" href="/" aria-label="Pinrail home"><Brand /></a>
+      <nav aria-label="Main">
+        <a href="#run">Sessions</a><a href="#track">Work items</a><a href="#review">Reviews</a><a href="/plugins/">Plugins</a><a href="/docs/">Docs</a><a href={repo}>GitHub ↗</a>
+      </nav>
+      <ThemeToggle />
+      <a class="l-btn sm" href={downloadPage}>Download</a>
+    </header>
+
+    <main id="main">
+      <section class="l-hero">
+        <div class="l-wrap">
+          <p class="l-eyebrow"><i class="l-dot live" aria-hidden="true"></i>A desktop app for coding agents</p>
+          <h1>Run your coding agents<br /><Typed words={["in one place.", "on your work items.", "and review what they make.", "with one inbox."]} /></h1>
+          <p class="l-lead">Pinrail runs your agents, tracks their work items, and brings everything that needs you into one inbox.</p>
+          <div class="l-ctas">
+            <Download />
+            <a class="l-btn ghost" href="/docs/getting-started/install/">Read the docs</a>
+          </div>
+          <p class="l-fine" style="margin-top:14px">Free and open source · macOS, Linux and Windows · <a href={downloadPage}>every download</a></p>
+          <div class="l-stage">
+            <span class="l-demo-hint" aria-hidden="true">try it: click around ↓</span>
+            <AppDemo />
+          </div>
+        </div>
+      </section>
+    </main>
+
+  </body>
+</html>

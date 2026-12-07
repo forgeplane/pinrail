@@ -2278,4 +2278,559 @@ export const scenes = [
       });
     },
   },
+  {
+    // the landing page's hero: one app window, the same size in every
+    // picture, on each page a visitor can click through to, with where the
+    // window's own controls are, so the page can make them clickable. The
+    // sidebar lists the sessions by repository without their reviews, and
+    // holds the same sessions in every picture.
+    name: "landing",
+    async run({ page, app, reviews, shot }) {
+      // the width the page shows the window at, so that its text is drawn
+      // 1:1, and wide enough for the Work items page to show its list
+      // beside the item
+      const size = { width: 1280, height: 800 };
+      const map = {};
+      /** The boxes of these controls that the picture shows, as shares of the window. */
+      const measure = async (key, locators) => {
+        map[key] = {};
+        for (const [name, locator] of Object.entries(locators)) {
+          const b = await locator.boundingBox().catch(() => null);
+          if (!b || b.y < 0 || b.y + b.height > size.height) continue;
+          const share = (v, of) => Math.round((v / of) * 10000) / 100;
+          map[key][name] = {
+            x: share(b.x, size.width),
+            y: share(b.y, size.height),
+            w: share(b.width, size.width),
+            h: share(b.height, size.height),
+          };
+        }
+      };
+      /**
+       * For a page whose `region` scrolls: lays the page out tall enough to
+       * show all of the region, takes the whole region as one picture, and
+       * records where the region is in the window and where these controls
+       * are in the picture, so that the page can scroll it like the app.
+       * A region with little to scroll is left as the window shows it.
+       */
+      const scrollShot = async (name, region, scroller, controls = {}) => {
+        const more = await scroller.evaluate((root) => {
+          let most = 0;
+          for (const el of [root, ...root.querySelectorAll("*")])
+            most = Math.max(most, el.scrollHeight - el.clientHeight);
+          return most;
+        });
+        if (more < 60) return false;
+        const box = await region.boundingBox();
+        await page.setViewportSize({ width: size.width, height: Math.min(size.height + more + 24, 4000) });
+        await settle(page, 600);
+        await still(300);
+        await shot(`landing-${name}-scroll`, region, { site: true });
+        const tall = await region.boundingBox();
+        const share = (v, of) => Math.round((v / of) * 10000) / 100;
+        const inside = {};
+        for (const [control, locator] of Object.entries(controls)) {
+          const b = await locator.boundingBox().catch(() => null);
+          if (!b) continue;
+          inside[control] = {
+            x: share(b.x - tall.x, tall.width),
+            y: share(b.y - tall.y, tall.height),
+            w: share(b.width, tall.width),
+            h: share(b.height, tall.height),
+          };
+        }
+        map[name]["@scroll"] = {
+          x: share(box.x, size.width),
+          y: share(box.y, size.height),
+          w: share(box.width, size.width),
+          h: share(box.height, size.height),
+          ratio: Math.round((tall.height / tall.width) * 10000) / 10000,
+          controls: inside,
+        };
+        await page.setViewportSize(size);
+        await settle(page, 400);
+        return true;
+      };
+      // The sessions here are made now, and the clock is moved on to them,
+      // while the fixtures' reviews and items are dated at NOW: their ages
+      // are shown counted from NOW, as every other picture shows them.
+      const still = async (ms = 500) => {
+        await page.mouse.move(5, size.height - 10);
+        await settle(page, ms);
+        await page.evaluate((now) => {
+          const ago = (ms) => {
+            const m = Math.max(1, Math.round(ms / 60_000));
+            return m < 60 ? `${m}m` : m < 24 * 60 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
+          };
+          for (const time of document.querySelectorAll("time[datetime]")) {
+            const at = Date.parse(time.getAttribute("datetime"));
+            if (!(at <= now)) continue;
+            time.textContent = time.textContent.replace(/^\d+[smhd]\b/, ago(now - at));
+          }
+          // an age whose time is in its title, as a review's header gives it
+          for (const el of document.querySelectorAll("[title]")) {
+            const at = Date.parse(el.getAttribute("title"));
+            if (!(at <= now) || !/^\d+[smhd] ago$/.test(el.textContent)) continue;
+            el.textContent = `${ago(now - at)} ago`;
+          }
+        }, NOW);
+      };
+      const made = { reviews: [], items: [], projects: [], sessions: [] };
+      /** Clears the notifications of reviews and sessions an earlier run made and deleted. */
+      const sweep = async () => {
+        const { notifications } = await app.api("GET", "/api/v1/notifications?limit=500");
+        for (const n of notifications) {
+          const about = n.subject?.[n.subject?.kind];
+          if (n.done || !about || about.title || about.name || about.key) continue;
+          await app.api("PUT", `/api/v1/notifications/${n.id}/done`).catch(() => {});
+        }
+      };
+      await sweep();
+      await page.setViewportSize(size);
+      // The inbox shows one project: a question, a permission and reviews in
+      // several plugins wait on the person, with updates under them.
+      const shown = ["acme/web", "acme/helpdesk", "tern/web", "pinrail/promo"];
+      made.projects.push(
+        (await app.api("POST", "/api/v1/projects", { name: "Launch", color: "orange", repos: shown })).id,
+      );
+      // The inbox lists what happened last first. The permission request
+      // comes before the reviews made below, so that it shows under them.
+      const waiting = { agent: "codex", id: "7d1c5e93-2b48-4a6f-9e07-c3b8a1f45d26" };
+      made.sessions.push(waiting);
+      const waitingOrigin = { repo: "acme/web", ref: "checkout-snapshots", folder: "/Users/maya/code/acme-web" };
+      const report = (body) =>
+        app.api("POST", `/api/v1/sessions/${waiting.agent}/${waiting.id}/reports`, { ...body, origin: waitingOrigin });
+      await report({ event: "started" });
+      await report({ event: "prompt", detail: { prompt: "Update the checkout snapshots for the new pricing table." } });
+      await app.api("POST", `/api/v1/sessions/${waiting.agent}/${waiting.id}/status`, {
+        kind: "start",
+        text: "Update the checkout snapshots",
+        origin: waitingOrigin,
+      });
+      await report({
+        event: "needs_input",
+        wait: "permission",
+        detail: { tool: "Bash", summary: "npm run test:e2e -- --update-snapshots" },
+      });
+      const webhooks = JSON.parse(
+        fs.readFileSync(path.join(app.root, "e2e", "screenshots", "fixtures", "10-review-webhooks.json"), "utf8"),
+      );
+      const codeReview = await app.api("POST", "/api/v1/reviews", {
+        plugin: webhooks.plugin,
+        title: "Retry failed webhook deliveries with exponential backoff",
+        origin: { repo: "acme/helpdesk", workflow: "pr-review", ref: "#91" },
+        requested_by: "claude",
+        payload: webhooks.payload,
+      });
+      made.reviews.push(codeReview.id);
+      // a list in place of the visual diff of the same repository; each run
+      // seeds the reviews afresh, and this scene is the last to use it
+      await app.api("DELETE", `/api/v1/reviews/${reviews["25-visual-diff-acme"]}`).catch(() => {});
+      const deps = JSON.parse(
+        fs.readFileSync(path.join(app.root, "e2e", "screenshots", "fixtures", "13-list-deps.json"), "utf8"),
+      );
+      const listReview = await app.api("POST", "/api/v1/reviews", {
+        plugin: deps.plugin,
+        title: "Dependency upgrades for acme/web",
+        origin: { ...deps.origin, repo: "acme/web" },
+        requested_by: deps.requested_by,
+        payload: deps.payload,
+      });
+      made.reviews.push(listReview.id);
+      // the sidebar lists the sessions of the three repositories the agents
+      // work in, without their reviews
+      await app.api("PATCH", "/api/v1/settings", {
+        sidebar: { sessions: { show_reviews: false, repos: ["acme/api", "acme/web", "acme/helpdesk"] } },
+      });
+      // the runs are made now, and the clock moved on to them
+      await page.clock.setFixedTime(Date.now() + 9 * 60_000);
+      const runs = [];
+      let claimed = null;
+      try {
+        for (const end = Date.now() + 60_000; (await app.api("GET", "/api/v1/runtime")).state !== "ready";) {
+          if (Date.now() > end) throw new Error("the terminal host did not start");
+          await new Promise((r) => setTimeout(r, 250));
+        }
+        const known = async (agent, agentSession) =>
+          (await app.api("GET", "/api/v1/sessions?limit=500")).sessions.find(
+            (k) => k.agent === agent && k.agent_session === agentSession,
+          );
+        // Three agents at work, each in Pinrail's terminal: the stand-ins in
+        // stand-in/ draw each agent's screen. Codex and Antigravity name
+        // their session themselves, with the ids their stand-ins give.
+        const agents = [
+          {
+            key: "claude",
+            agent: "claude-code",
+            repo: "acme/api",
+            ref: "export-limits",
+            name: "Rate limit the export route",
+            prompt:
+              "Limit exports to 100 a minute for each API key, and answer 429 with Retry-After when a key goes over.",
+            stages: [
+              ["done", "Added a token bucket for each key"],
+              ["done", "The four tests of the limiter pass"],
+              ["start", "Run the whole suite and check the types"],
+            ],
+            note: "The export route had no limit of its own. I added a token bucket for each API key in `src/middleware/rate-limit.ts` and applied it to `/v1/exports` only, so the other routes keep the limits they have.",
+            itemSpecs: [
+              [
+                "Rate limit the export route",
+                "Answer `429` with `Retry-After` once a key starts 100 exports in a minute.",
+              ],
+              [
+                "Log the keys that hit the limit",
+                "Count each key that gets a `429`, so that support can see who is throttled.",
+              ],
+            ],
+          },
+          {
+            key: "codex",
+            agent: "codex",
+            session: "0199c2a1-7e3b-7f20-9d41-5b8e3c6a2f17",
+            repo: "acme/web",
+            ref: "pricing-table",
+            name: "Show the new pricing table at checkout",
+            prompt: "Show the new pricing table on the checkout page, and update the checkout tests for it.",
+            stages: [
+              ["done", "Put the pricing table in the checkout"],
+              ["done", "The 18 checkout tests pass"],
+              ["start", "Update the checkout snapshots"],
+            ],
+            note: "The checkout showed its prices with `PriceSummary`. It now shows the `PricingTable` from the pricing page, with the plan and the billing interval the person chose.",
+            itemSpecs: [
+              [
+                "Show the new pricing table at checkout",
+                "Use the pricing page's table on the checkout page, with the plan the person chose.",
+              ],
+            ],
+          },
+          {
+            key: "agy",
+            agent: "antigravity",
+            session: "3f6d9b2e-8a41-4c57-b0e3-91d7c5a2e468",
+            repo: "acme/helpdesk",
+            ref: "ticket-search",
+            name: "Add a search box to the ticket list",
+            prompt: "Add a search box to the ticket list that filters by subject and requester.",
+            stages: [
+              ["done", "Added the search box and its filter"],
+              ["done", "The 21 ticket tests pass"],
+              ["start", "Check the list with 2,000 tickets"],
+            ],
+            note: "The search box filters the list as you type, by subject and requester, and keeps the query in the URL, so that a search can be shared.",
+            itemSpecs: [
+              ["Search the ticket list", "Filter the ticket list by subject and requester as the person types."],
+            ],
+          },
+        ];
+        for (const a of agents) {
+          a.folder = path.join(os.tmpdir(), "pinrail-screenshots", a.repo.split("/")[1]);
+          a.origin = { repo: a.repo, ref: a.ref, folder: `/Users/maya/code/${a.repo.split("/")[1]}` };
+          fs.mkdirSync(a.folder, { recursive: true });
+          const started = await app.api("POST", "/api/v1/runs", {
+            host: "local",
+            agent: a.agent,
+            folder: a.folder,
+            cols: 100,
+            rows: 30,
+          });
+          runs.push(started.session);
+          let session = started.session;
+          for (const end = Date.now() + 30_000; !session.agent_session;) {
+            if (Date.now() > end) throw new Error(`${a.agent} did not name its session`);
+            await new Promise((r) => setTimeout(r, 250));
+            session = (await known(a.agent, a.session)) ?? session;
+          }
+          a.run = session;
+          a.route = `/api/v1/sessions/${session.agent}/${session.agent_session}`;
+          await app.api("POST", `${a.route}/reports`, {
+            event: "prompt",
+            origin: a.origin,
+            detail: { prompt: a.prompt },
+          });
+          await app.api("PATCH", `/api/v1/sessions/${session.agent}/${session.id}`, { name: a.name });
+          const as = { by: session.agent, session: session.agent_session };
+          a.items = [];
+          for (const [title, body] of a.itemSpecs) {
+            const item = await app.api("POST", "/api/v1/items", { repo: a.repo, title, body, ...as }, "cli");
+            await app.api("PATCH", `/api/v1/items/${item.key}`, { claim: "claim", ...as }, "cli");
+            made.items.push(item.key);
+            a.items.push(item.key);
+          }
+          for (const [kind, text] of a.stages.slice(0, 2))
+            await app.api("POST", `${a.route}/status`, { kind, text, origin: a.origin });
+          await app.api("POST", `${a.route}/status`, { kind: "note", text: a.note, origin: a.origin });
+          for (const [kind, text] of a.stages.slice(2))
+            await app.api("POST", `${a.route}/status`, { kind, text, origin: a.origin });
+        }
+        const [claude, , agy] = agents;
+        // Claude Code's session also asks a question and sends a review
+        for (const review of [
+          {
+            kind: "question",
+            title: "Keep the old export limit for internal keys?",
+            payload: {
+              questions: [
+                {
+                  id: "q1",
+                  question: "Keep the old export limit for internal keys?",
+                  answer: "choice",
+                  choices: ["Yes, keep it", "No, 100 a minute for every key"],
+                  recommended: "Yes, keep it",
+                },
+              ],
+            },
+          },
+          {
+            plugin: "list",
+            title: "Check the limiter before the pull request",
+            payload: {
+              summary: "Three things to confirm before I open the pull request.",
+              groups: [
+                {
+                  title: "Before the pull request",
+                  items: [
+                    { id: 1, title: "429 answers carry Retry-After in seconds" },
+                    { id: 2, title: "The limit counts exports started, not rows exported" },
+                    { id: 3, title: "A key's bucket is kept in Redis, so every server shares it" },
+                  ],
+                },
+              ],
+            },
+          },
+        ]) {
+          const sent = await app.api("POST", "/api/v1/reviews", {
+            ...review,
+            origin: claude.origin,
+            requested_by: claude.run.agent,
+            session: claude.run.agent_session,
+            items: [claude.items[0]],
+          });
+          made.reviews.push(sent.id);
+        }
+        // Pi works on an item of acme/api's plan
+        const pi = { agent: "pi", id: "pi-7c41e0b9d2" };
+        const piOrigin = { repo: "acme/api", ref: "idle-sessions", folder: "/Users/maya/code/acme-api" };
+        made.sessions.push(pi);
+        const piRoute = `/api/v1/sessions/${pi.agent}/${pi.id}`;
+        await app.api("POST", `${piRoute}/reports`, { event: "started", origin: piOrigin });
+        await app.api("POST", `${piRoute}/status`, {
+          kind: "start",
+          text: "Expire idle sessions after 30 days",
+          origin: piOrigin,
+        });
+        claimed = (await app.api("GET", "/api/v1/items?repo=acme/api")).items.find((i) =>
+          i.title.startsWith("Expire idle sessions"),
+        )?.key;
+        if (claimed)
+          await app.api("PATCH", `/api/v1/items/${claimed}`, { claim: "claim", by: pi.agent, session: pi.id }, "cli");
+
+        const sidebar = page.getByTestId("sidebar-scroll");
+        const entry = (s) => sidebar.locator(`a[href$="/sessions/${s.agent}/${s.id}"]`).first();
+        const link = (name) => page.getByRole("link", { name: new RegExp(`^${name}`) }).first();
+        const nav = () => ({
+          inbox: link("Inbox"),
+          items: link("Work items"),
+          sessions: link("Sessions"),
+          ...Object.fromEntries(agents.map((a) => [`${a.key}-summary`, entry(a.run)])),
+        });
+        /** Shows the stand-ins' temporary folders as the person's checkouts. */
+        const ownFolders = () =>
+          page.evaluate(
+            (pairs) => {
+              const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+              for (let n = walk.nextNode(); n; n = walk.nextNode())
+                for (const [from, to] of pairs) if (n.nodeValue.includes(from)) n.nodeValue = to;
+            },
+            agents.map((a) => [a.folder, a.origin.folder]),
+          );
+
+        // the project's inbox, and each thing in it that waits on the person
+        await page.goto(`${app.ui}/#/?project=${made.projects[0]}`);
+        await inboxRows(page);
+        await entry(agy.run).waitFor();
+        await still();
+        await shot("landing-inbox", page, { site: true });
+        const inboxRow = (text) =>
+          page.locator('[data-testid="review-row"], [data-testid="update-row"]').filter({ hasText: text }).first();
+        const rows = {
+          review: inboxRow("Retry failed webhook deliveries"),
+          map: inboxRow("Dedup tickets on save"),
+          list: inboxRow("Dependency upgrades"),
+          canvas: inboxRow("Acme setup wizard"),
+          video: inboxRow("Pinrail promo"),
+          image: inboxRow("Empty inbox illustration"),
+          question: inboxRow("Which Node version"),
+          permission: inboxRow("Update the checkout snapshots"),
+        };
+        await measure("inbox", nav());
+        // the pane that scrolls: the element with the most to scroll
+        await page.evaluate(() => {
+          let best = null;
+          for (const el of document.querySelectorAll("*"))
+            if (el.scrollHeight - el.clientHeight > (best ? best.scrollHeight - best.clientHeight : 0)) best = el;
+          best?.setAttribute("data-landing-scroll", "");
+        });
+        const list = page.locator("[data-landing-scroll]");
+        if (!(await scrollShot("inbox", list, list, rows))) await measure("inbox", { ...nav(), ...rows });
+
+        // each of them, opened from the inbox
+        for (const [name, id, act] of [
+          [
+            "review",
+            codeReview.id,
+            async (f) => {
+              await f.locator("#card-3 button", { hasText: "Accept" }).click();
+              await f.locator("#card-1 button", { hasText: "Accept" }).click();
+            },
+          ],
+          ["map", reviews["27-change-map-dedup"]],
+          ["list", listReview.id],
+          ["canvas", reviews["12b-canvas-wizard"]],
+          [
+            "video",
+            reviews["26-video-promo"],
+            async (f) => {
+              // a moment late in the video, where its picture is drawn
+              await f.locator("#timeline[data-duration]").waitFor();
+              await f.locator(".top").click({ position: { x: 2, y: 2 } });
+              for (let i = 0; i < 6; i++) await page.keyboard.press("Shift+ArrowRight");
+              // until the frame there is drawn, and the strip of frames under it
+              await f
+                .locator("video")
+                .first()
+                .evaluate(
+                  (v) =>
+                    new Promise((done) => {
+                      const ready = () => v.readyState >= 2 && !v.seeking;
+                      if (ready()) return done();
+                      const check = () => ready() && done();
+                      v.addEventListener("seeked", check);
+                      v.addEventListener("loadeddata", check);
+                      setTimeout(done, 15_000);
+                    }),
+                );
+              await page.waitForTimeout(3000);
+            },
+          ],
+          ["image", reviews["22-image-tern"]],
+        ]) {
+          const f = await openReview(page, app, id);
+          if (act) await act(f);
+          await still(1500);
+          await shot(`landing-${name}`, page, { site: true });
+          await measure(name, nav());
+          await scrollShot(name, page.locator("#plugin-frame"), f.locator("body"));
+        }
+        // a question shows in its session's thread, with no plugin view
+        await page.goto(`${app.ui}/#/reviews/${reviews["41-ask-codex"]}`);
+        await page.getByText("Which Node versions should CI test against?").first().waitFor();
+        await still(800);
+        await shot("landing-question", page, { site: true });
+        await measure("question", nav());
+        const waited = await known(waiting.agent, waiting.id);
+        await page.goto(`${app.ui}/#/sessions/${waited.agent}/${waited.id}`);
+        await page.getByTestId("presence-chip").waitFor();
+        await still(800);
+        await shot("landing-permission", page, { site: true });
+        await measure("permission", nav());
+
+        // the Sessions page: every session
+        await page.goto(`${app.ui}/#/sessions`);
+        await page.getByTestId("session-row").first().waitFor();
+        await still();
+        await shot("landing-sessions", page, { site: true });
+        const row = (title) => page.getByTestId("session-row").filter({ hasText: title }).first();
+        await measure("sessions", {
+          ...nav(),
+          ...Object.fromEntries(agents.map((a) => [`${a.key}-summary@row`, row(a.name)])),
+        });
+
+        // the Work items page, with an item open beside the plan
+        const key = (await app.api("GET", "/api/v1/items?repo=acme/api")).items.find((i) =>
+          i.title.startsWith("Answer 429"),
+        ).key;
+        await page.goto(`${app.ui}/#/items?open=${key}`);
+        await page.getByTestId("item-panel").waitFor();
+        await page.getByTestId("item-row").first().waitFor();
+        await still();
+        // the item's age beside who added it, which is no <time>
+        const added = (await app.api("GET", `/api/v1/items/${key}`)).created_at;
+        await page.evaluate(
+          ({ age }) => {
+            const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+            for (let n = walk.nextNode(); n; n = walk.nextNode())
+              if (/\b\d+d\b/.test(n.nodeValue) && n.parentElement?.textContent?.includes("Added by"))
+                n.nodeValue = n.nodeValue.replace(/\b\d+d\b/, age);
+          },
+          { age: `${Math.max(1, Math.round((NOW - Date.parse(added)) / 60_000))}m` },
+        );
+        await shot("landing-items", page, { site: true });
+        await measure("items", nav());
+
+        // each agent's session in its three views, with its details open
+        /** Opens the session's details, with its reviews unfolded. */
+        const openDetails = async () => {
+          const details = page.getByRole("complementary", { name: "Session details" });
+          if (!(await details.isVisible())) await page.keyboard.press("Meta+Shift+B");
+          await details.waitFor();
+          const folded = details.getByRole("button", { name: /^Reviews/ }).first();
+          await settle(page, 400);
+          if ((await folded.count()) && (await folded.getAttribute("aria-expanded")) === "false") await folded.click();
+        };
+        for (const a of agents) {
+          await page.goto(`${app.ui}/#/sessions/${a.run.agent}/${a.run.id}`);
+          const views = page.getByRole("tablist", { name: "Session view" });
+          await views.waitFor();
+          await openDetails();
+          await settle(page, 800);
+          const tabs = {
+            [`${a.key}-summary`]: views.getByRole("tab", { name: "Summary" }),
+            [`${a.key}-terminal`]: views.getByRole("tab", { name: "Terminal" }),
+            [`${a.key}-split`]: views.getByRole("tab", { name: "Split view" }),
+          };
+          for (const view of ["Summary", "Terminal", "Split view"]) {
+            await views.getByRole("tab", { name: view }).click();
+            if (view !== "Summary") {
+              await page.getByTestId("terminal-bar").waitFor();
+              const typing = () =>
+                page.evaluate(() =>
+                  /You are typing/.test(document.querySelector('[data-testid="terminal-bar"]')?.textContent ?? ""),
+                );
+              for (const end = Date.now() + 30_000; !(await typing());) {
+                if (Date.now() > end) throw new Error("the terminal did not take control");
+                await page.locator(".terminal-surface").click();
+                await page.waitForTimeout(400);
+              }
+            }
+            await ownFolders();
+            await still(1200);
+            const name = `${a.key}-${{ Summary: "summary", Terminal: "terminal", "Split view": "split" }[view]}`;
+            await shot(`landing-${name}`, page, { site: true });
+            await measure(name, { ...nav(), ...tabs });
+          }
+        }
+      } finally {
+        for (const s of runs) await app.api("DELETE", `/api/v1/sessions/${s.agent}/${s.id}`).catch(() => {});
+        if (claimed) await app.api("PATCH", `/api/v1/items/${claimed}`, { claim: "release" }, "cli").catch(() => {});
+        await page.clock.setFixedTime(NOW);
+        for (const review of made.reviews) await app.api("DELETE", `/api/v1/reviews/${review}`).catch(() => {});
+        for (const project of made.projects) await app.api("DELETE", `/api/v1/projects/${project}`).catch(() => {});
+        for (const w of made.sessions) {
+          const known = (await app.api("GET", "/api/v1/sessions?limit=500")).sessions.find(
+            (k) => k.agent === w.agent && k.agent_session === w.id,
+          );
+          if (known) await app.api("DELETE", `/api/v1/sessions/${w.agent}/${known.id}`).catch(() => {});
+        }
+        for (const item of made.items) await app.api("DELETE", `/api/v1/items/${item}`).catch(() => {});
+        await app.api("PATCH", "/api/v1/settings", { sidebar: { sessions: { show_reviews: true, repos: [] } } });
+        await page.setViewportSize({ width: 1440, height: 900 });
+      }
+      fs.writeFileSync(
+        path.join(app.root, "website", "src", "assets", "screenshots", "landing-map.json"),
+        `${JSON.stringify(map, null, 2)}\n`,
+      );
+    },
+  },
 ];

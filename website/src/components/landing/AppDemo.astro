@@ -1,0 +1,171 @@
+---
+// The hero's app window: a screenshot of one page of the app at a time, each
+// taken at the same window size. The app's own controls in the picture, such
+// as the sidebar's links and a session's Summary, Terminal and Split view
+// tabs, are buttons that show the page they lead to, and the tabs under the
+// window do the same. The screenshots scene "landing" takes the pictures and
+// records where those controls are, as shares of the window.
+import { Image } from "astro:assets";
+import map from "../../assets/screenshots/landing-map.json";
+import type { ImageMetadata } from "astro";
+
+const shots = import.meta.glob<{ default: ImageMetadata }>("../../assets/screenshots/landing-*.png", { eager: true });
+const shot = (name: string) => shots[`../../assets/screenshots/landing-${name}.png`]?.default;
+
+type Box = { x: number; y: number; w: number; h: number };
+// A page whose view scrolls in the app has, under "@scroll", where that
+// view is in the window, the shape of the whole view's picture, and the
+// controls in it as shares of that picture.
+type Scroll = Box & { ratio: number; controls: Record<string, Box> };
+const boxes = map as unknown as Record<string, Record<string, Box> & { "@scroll"?: Scroll }>;
+
+// Each agent's session in its three views, with the details beside them.
+const agents = [
+  { key: "claude", label: "Claude Code", task: "rate limits an API's export route" },
+  { key: "codex", label: "Codex", task: "puts a new pricing table in a checkout page" },
+  { key: "agy", label: "Antigravity", task: "adds a search box to a ticket list" },
+];
+const views = [
+  { view: "summary", name: "Summary view", says: "reports its stages and notes in the session's thread" },
+  { view: "terminal", name: "Terminal view", says: "works in its own terminal inside Pinrail" },
+  { view: "split", name: "Split view", says: "works in its terminal, under the summary of what it reported" },
+];
+
+// The pages. `tab` names the tab under the window that a page belongs to,
+// in the order of the tabs; the first page of a tab is the one it shows.
+const pages = [
+  ...agents.flatMap((a) =>
+    views.map((v) => ({
+      key: `${a.key}-${v.view}`,
+      tab: `${a.key}-summary`,
+      label: a.label,
+      alt: `${a.label} ${a.task}. The session's ${v.name}: the agent ${v.says}, with its work items, stages and the reviews that wait on you beside it.`,
+    })),
+  ),
+  { key: "sessions", tab: "sessions", label: "Sessions",
+    alt: "The Sessions page: every agent's session, with what each is doing and what waits on you." },
+  { key: "items", tab: "items", label: "Work items",
+    alt: "The Work items page: a plan of items with their status and the agent that works on each, and one item open beside it with its dependencies, reviews and sessions." },
+  { key: "inbox", tab: "inbox", label: "Inbox",
+    alt: "The inbox: a question, a permission request and reviews in several plugins wait on you, with updates from sessions and work items under them." },
+  { key: "review", tab: "review", label: "Code review",
+    alt: "A code review in its plugin view: the diff with the findings an agent proposes, two of them accepted." },
+  { key: "map", tab: "inbox", label: "Change map",
+    alt: "A change map: a pull request drawn as the parts it touches, with a part open beside its diff." },
+  { key: "list", tab: "inbox", label: "List",
+    alt: "A list review: dependency upgrades to accept or reject one by one." },
+  { key: "canvas", tab: "inbox", label: "Canvas",
+    alt: "A design canvas: the steps of a setup wizard laid out side by side, with comments pinned to them." },
+  { key: "video", tab: "inbox", label: "Video",
+    alt: "A video review: the scenes of a promo video, with comments at moments in it." },
+  { key: "image", tab: "inbox", label: "Image",
+    alt: "An image review: rounds of an illustration side by side, with comments pinned to them." },
+  { key: "question", tab: "inbox", label: "Question",
+    alt: "A question from an agent, with the choices it offers and the one it recommends." },
+  { key: "permission", tab: "inbox", label: "Permission",
+    alt: "A session whose agent waits for permission to run a command." },
+].map((p) => {
+  const scroll = boxes[p.key]?.["@scroll"];
+  const tall = { light: shot(`${p.key}-scroll-light`), dark: shot(`${p.key}-scroll-dark`) };
+  return {
+    ...p,
+    light: shot(`${p.key}-light`)!,
+    dark: shot(`${p.key}-dark`)!,
+    scroll: scroll && tall.light && tall.dark ? { ...scroll, ...tall } : undefined,
+  };
+});
+const tabs = pages.filter((p) => p.tab === p.key);
+// the window first shows Claude Code at work in its terminal
+const first = "claude-terminal";
+
+// A control in a picture is named for the page it leads to, with anything
+// after an @ telling apart two controls that lead to the same page.
+const known = new Set(pages.map((p) => p.key));
+const target = (control: string) => control.split("@")[0];
+const labelOf = (key: string) => {
+  const page = pages.find((p) => p.key === key);
+  const view = views.find((v) => key.endsWith(`-${v.view}`));
+  return page && view ? `${page.label}, ${view.name}` : (page?.label ?? key);
+};
+const pct = (b: Box) => `left:${b.x}%;top:${b.y}%;width:${b.w}%;height:${b.h}%`;
+---
+<div class="l-demo" data-app-demo>
+  <div class="l-beam">
+    <div class="l-win l-demo-win">
+      {pages.map((p) => (
+        <div class="l-demo-page" data-page={p.key} data-group={p.tab} hidden={p.key !== first}>
+          <Image class="theme-light" src={p.light} alt={p.alt} widths={[1280, 2560]} quality={95} sizes="(max-width: 1336px) 100vw, 1280px" loading={p.key === first ? "eager" : "lazy"} />
+          <Image class="theme-dark" src={p.dark} alt={p.alt} widths={[1280, 2560]} quality={95} sizes="(max-width: 1336px) 100vw, 1280px" loading={p.key === first ? "eager" : "lazy"} />
+          {p.scroll && (
+            <div class="l-scroll" style={pct(p.scroll)} tabindex="0" aria-label={`${p.label}: scroll to see all of it`}>
+              <div class="l-scroll-in" style={`aspect-ratio:1/${p.scroll.ratio}`}>
+                <Image class="theme-light" src={p.scroll.light} alt="" widths={[Math.round(p.scroll.w * 12.8), Math.round(p.scroll.w * 25.6)]} quality={95} sizes={`${Math.round(p.scroll.w * 12.8)}px`} loading="lazy" />
+                <Image class="theme-dark" src={p.scroll.dark} alt="" widths={[Math.round(p.scroll.w * 12.8), Math.round(p.scroll.w * 25.6)]} quality={95} sizes={`${Math.round(p.scroll.w * 12.8)}px`} loading="lazy" />
+                {Object.entries(p.scroll.controls)
+                  .filter(([control]) => known.has(target(control)) && target(control) !== p.key)
+                  .map(([control, box]) => (
+                    <button type="button" class="l-hot" style={pct(box)} data-go={target(control)} aria-label={`Show ${labelOf(target(control))}`} tabindex="-1"></button>
+                  ))}
+              </div>
+            </div>
+          )}
+          {Object.entries(boxes[p.key] ?? {})
+            .filter(([control]) => control !== "@scroll" && known.has(target(control)) && target(control) !== p.key)
+            .map(([control, box]) => (
+              <button type="button" class="l-hot" style={pct(box)} data-go={target(control)} aria-label={`Show ${labelOf(target(control))}`} tabindex="-1"></button>
+            ))}
+        </div>
+      ))}
+    </div>
+  </div>
+  <div class="l-demo-tabs" role="tablist" aria-label="Pages of the app">
+    {tabs.map((p, i) => (
+      <button type="button" role="tab" aria-selected={i === 0 ? "true" : "false"} tabindex={i === 0 ? 0 : -1} data-tab={p.key}>{p.label}</button>
+    ))}
+  </div>
+</div>
+
+<script>
+  // A click on a control in the picture, or on a tab, shows its page. A
+  // page's pictures load when it is first shown or its tab is pointed at.
+  for (const root of document.querySelectorAll<HTMLElement>("[data-app-demo]")) {
+    const pages = [...root.querySelectorAll<HTMLElement>("[data-page]")];
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>("[data-tab]")];
+    const warm = (key: string) =>
+      root.querySelectorAll(`[data-page="${key}"] img`).forEach((img) => img.setAttribute("loading", "eager"));
+    const show = (key: string, focus = false) => {
+      warm(key);
+      for (const page of pages) {
+        const on = page.dataset.page === key;
+        if (on && page.hidden) {
+          page.hidden = false;
+          page.classList.remove("enter");
+          void page.offsetWidth;
+          page.classList.add("enter");
+        } else if (!on) page.hidden = true;
+      }
+      const group = pages.find((p) => p.dataset.page === key)?.dataset.group;
+      for (const tab of tabs) {
+        const on = tab.dataset.tab === group;
+        tab.setAttribute("aria-selected", String(on));
+        tab.tabIndex = on ? 0 : -1;
+        if (on && focus) tab.focus();
+      }
+    };
+    root.addEventListener("click", (event) => {
+      const go = (event.target as Element).closest<HTMLElement>("[data-go], [data-tab]");
+      if (!go) return;
+      root.classList.add("touched");
+      show(go.dataset.go ?? go.dataset.tab!);
+    });
+    tabs.forEach((tab, i) => {
+      tab.addEventListener("pointerenter", () => warm(tab.dataset.tab!), { once: true });
+      tab.addEventListener("keydown", (e) => {
+        const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        show(tabs[(i + step + tabs.length) % tabs.length].dataset.tab!, true);
+      });
+    });
+  }
+</script>
