@@ -1,0 +1,121 @@
+---
+// A review to decide on the page: three changes an agent proposes, in the
+// list plugin's layout. Each choice updates the agent's panel beside it,
+// which shows the decision as the list plugin returns it, in Markdown and
+// in JSON. Without script the buttons do nothing and the panel shows every
+// item as undecided.
+const items = [
+  { id: 1, title: "Retry failed payments with the idempotency key", severity: "major" },
+  { id: 2, title: "Remove the deprecated /v1/export endpoint", severity: "blocker" },
+  { id: 3, title: "Raise the rate limit to 200 requests a minute", severity: "minor" },
+];
+const group = "acme/api";
+---
+<div class="l-dd" data-dd>
+  <div class="l-dd-view l-beam l-tagged">
+    <span class="l-tag">Try it</span>
+    <div class="l-dd-card">
+      <p class="l-dd-head"><span class="l-dd-plugin">list</span>Release 2.4: three proposed changes</p>
+      <p class="l-dd-group">{group}</p>
+      <ol class="l-dd-items">
+        {items.map((item) => (
+          <li data-id={item.id} data-title={item.title} data-severity={item.severity}>
+            <div class="l-dd-row">
+              <span class={`l-dd-sev ${item.severity}`}>{item.severity}</span>
+              <span class="l-dd-title"><b>#{item.id}</b> {item.title}</span>
+              <span class="l-dd-acts" role="group" aria-label={`Decide #${item.id}`}>
+                <button type="button" data-act="accept" aria-pressed="false">Accept</button>
+                <button type="button" data-act="reject" aria-pressed="false">Reject</button>
+              </span>
+            </div>
+            <input class="l-dd-note" type="text" placeholder="Add a note for the agent" aria-label={`Note on #${item.id}`} maxlength="120" />
+          </li>
+        ))}
+      </ol>
+      <div class="l-dd-foot">
+        <p class="l-dd-hint">Accept or reject each change, and add a note if you like.</p>
+        <button type="button" class="l-dd-submit" data-dd-submit disabled>Submit decision</button>
+      </div>
+    </div>
+  </div>
+
+  <figure class="l-recv l-dd-recv" data-recv>
+    <figcaption>
+      <span>What the agent receives</span>
+      <span class="l-recv-tabs" role="tablist" aria-label="Format">
+        <button type="button" role="tab" aria-selected="true" data-format="md">Markdown</button>
+        <button type="button" role="tab" aria-selected="false" data-format="json">JSON</button>
+      </span>
+    </figcaption>
+    <pre data-format="md" data-dd-md aria-live="polite"></pre>
+    <pre data-format="json" class="l-off" data-dd-json></pre>
+    <p class="l-dd-exit"><span>$ pinrail submit list --data release.json --wait</span><b data-dd-exit>waiting for a decision…</b></p>
+  </figure>
+</div>
+
+<script>
+  // the decision as the list plugin builds it: a verdict per decided item,
+  // with its note, and the ids left undecided
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  for (const root of document.querySelectorAll<HTMLElement>("[data-dd]")) {
+    const rows = [...root.querySelectorAll<HTMLLIElement>("li[data-id]")];
+    const md = root.querySelector<HTMLElement>("[data-dd-md]")!;
+    const json = root.querySelector<HTMLElement>("[data-dd-json]")!;
+    const exit = root.querySelector<HTMLElement>("[data-dd-exit]")!;
+    const group = root.querySelector(".l-dd-group")!.textContent!;
+    const submit = root.querySelector<HTMLButtonElement>("[data-dd-submit]")!;
+
+    const render = () => {
+      const decisions: { id: number; action: string; note?: string }[] = [];
+      const undecided: number[] = [];
+      let text = `<span class="l-h">## ${group}</span>\n`;
+      for (const row of rows) {
+        const id = Number(row.dataset.id);
+        const action = row.dataset.action;
+        const note = row.querySelector<HTMLInputElement>(".l-dd-note")!.value.trim();
+        const verdict = action === "accept" ? "accepted" : action === "reject" ? "rejected" : "undecided, not approved";
+        const cls = action === "accept" ? "l-ok" : action === "reject" ? "l-no" : "l-dd-un";
+        text += `\n- <b class="${cls}">#${id} ${verdict}</b> — ${esc(row.dataset.title!)} (${row.dataset.severity})`;
+        if (action) {
+          if (note) text += `\n  &gt; ${esc(note)}`;
+          decisions.push(note ? { id, action, note } : { id, action });
+        } else undecided.push(id);
+      }
+      md.innerHTML = text;
+
+      const k = (s: string) => `<span class="j-k">"${s}"</span>`;
+      const str = (s: string) => `<span class="j-s">${esc(JSON.stringify(s))}</span>`;
+      const num = (n: number) => `<span class="j-n">${n}</span>`;
+      const act = (a: string) => `<span class="${a === "accept" ? "l-ok" : "l-no"}">"${a}"</span>`;
+      const lines = decisions.map((d) => `    { ${k("id")}: ${num(d.id)}, ${k("action")}: ${act(d.action)}${d.note ? `, ${k("note")}: ${str(d.note)}` : ""} }`);
+      json.innerHTML =
+        `{\n  ${k("decisions")}: [${lines.length ? `\n${lines.join(",\n")}\n  ` : ""}],\n` +
+        `  ${k("undecided")}: [${undecided.map(num).join(", ")}]\n}`;
+
+      // a change after submitting is a new decision, not yet sent
+      submit.disabled = undecided.length === rows.length;
+      exit.textContent = "waiting for a decision…";
+      exit.classList.remove("l-ok");
+    };
+
+    submit.addEventListener("click", () => {
+      exit.textContent = "exit 0 · decided by you";
+      exit.classList.add("l-ok");
+    });
+
+    for (const row of rows) {
+      const buttons = [...row.querySelectorAll<HTMLButtonElement>("button[data-act]")];
+      for (const b of buttons)
+        b.addEventListener("click", () => {
+          // a second click on the chosen verdict takes it back
+          const action = row.dataset.action === b.dataset.act ? undefined : b.dataset.act;
+          if (action) row.dataset.action = action;
+          else delete row.dataset.action;
+          for (const o of buttons) o.setAttribute("aria-pressed", String(o.dataset.act === action));
+          render();
+        });
+      row.querySelector(".l-dd-note")!.addEventListener("input", render);
+    }
+    render();
+  }
+</script>

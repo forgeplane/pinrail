@@ -1430,7 +1430,9 @@ body.landing {
 
 /* the plugins' dialogs, drawn as in the gallery, in the landing page's
    colours */
-.l-dialogs {
+/* the site's tokens, for the dialogs and the old page's components */
+.l-dialogs,
+.l-site {
   --paper: var(--l-bg);
   --paper-deep: var(--l-bg);
   --sheet: var(--l-card);
@@ -1446,6 +1448,11 @@ body.landing {
   --night-dim: #9aa2b4;
   --mono: var(--l-mono);
   --sans: var(--l-sans);
+  --serif: var(--l-disp);
+  --hand: "Caveat", cursive;
+  --bleed: var(--l-line);
+  --night-2: #1a1e27;
+  --agent: var(--l-track);
 }
 
 .l-dialogs .ghost {
@@ -1729,5 +1736,534 @@ body.landing {
 @media (max-width: 720px) {
   .l-faq {
     grid-template-columns: 1fr;
+  }
+}
+
+/* the zoomable screenshots, their dialog and the terminals of the old
+   page's components, which the Reviews page reuses */
+.zoom {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.zoom img {
+  transition: filter 0.2s ease;
+}
+.zoom:hover img,
+.zoom:focus-visible img {
+  filter: brightness(0.92);
+}
+.zoom:focus-visible {
+  outline: 2px solid var(--pen);
+  outline-offset: 3px;
+}
+.zoom-hint {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--sheet) 92%, transparent);
+  color: var(--ink);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  opacity: 0;
+  transform: scale(0.85);
+  transition: all 0.18s ease;
+}
+.zoom-hint svg {
+  width: 14px;
+  height: 14px;
+}
+.zoom:hover .zoom-hint,
+.zoom:focus-visible .zoom-hint {
+  opacity: 1;
+  transform: none;
+}
+@media (hover: none) {
+  .zoom-hint {
+    opacity: 1;
+    transform: none;
+  }
+}
+.lightbox {
+  width: min(1400px, 94vw);
+  max-width: none;
+  max-height: 94vh;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+.lightbox::backdrop {
+  background: color-mix(in oklab, #14120f 82%, transparent);
+  backdrop-filter: blur(4px);
+}
+.lightbox[open] {
+  animation: lightbox-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes lightbox-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+.lightbox figure {
+  margin: 0;
+}
+.lightbox img {
+  display: block;
+  width: 100%;
+  max-height: calc(94vh - 70px);
+  object-fit: contain;
+  border-radius: 10px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+  cursor: zoom-out;
+}
+.lightbox figcaption {
+  max-width: 80ch;
+  margin: 14px auto 0;
+  text-align: center;
+  font: 13px/1.5 var(--mono);
+  color: #e9e3d6;
+}
+.lightbox-close {
+  position: fixed;
+  top: 16px;
+  right: 18px;
+  width: 38px;
+  height: 38px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.4);
+  color: #fff;
+  font-size: 15px;
+}
+
+.terminal {
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--night);
+  box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.5);
+}
+.term-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 11px 14px;
+  background: var(--night-2);
+}
+.term-bar span {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #4a453e;
+}
+.term-bar b {
+  margin-left: 10px;
+  font: 500 11px var(--mono);
+  color: var(--night-dim);
+}
+/* one height through every round: a longer session scrolls, on a thin bar */
+[data-term] {
+  margin: 0;
+  padding: 18px 20px 22px;
+  height: 420px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #4a453e transparent;
+  white-space: pre-wrap;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--night-fg);
+}
+.t-cmd {
+  color: #fff;
+}
+.t-dim {
+  color: var(--night-dim);
+}
+
+/* the terminal's long lines scroll inside it, not across the page */
+.l-site .cli-session pre {
+  overflow-x: auto;
+  white-space: pre;
+}
+
+/* the Reviews page */
+.l-rv-hero h1 em {
+  font-style: normal;
+  color: var(--l-acc);
+}
+
+/* a review to decide on the page, beside what the agent receives */
+.l-dd {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: clamp(20px, 3vw, 40px);
+  align-items: start;
+  margin-top: clamp(40px, 6vw, 72px);
+  text-align: left;
+}
+
+.l-dd-card {
+  padding: clamp(16px, 2vw, 24px);
+  border-radius: 16px;
+  border: 1px solid var(--l-line2);
+  background: var(--l-card);
+  box-shadow: 0 30px 60px -30px var(--l-shade);
+}
+
+.l-dd-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 700 17px / 1.3 var(--l-sans);
+}
+
+.l-dd-plugin {
+  padding: 2px 8px;
+  border-radius: 6px;
+  font: 600 12px var(--l-mono);
+  color: var(--l-acc);
+  background: color-mix(in oklab, var(--l-acc) 14%, transparent);
+}
+
+.l-dd-group {
+  margin-top: 16px;
+  font: 700 11px var(--l-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--l-dim);
+}
+
+.l-dd-items {
+  margin-top: 6px;
+}
+
+.l-dd-items li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--l-line);
+}
+
+.l-dd-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.l-dd-title {
+  flex: 1;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.l-dd-title b {
+  font: 600 13px var(--l-mono);
+  color: var(--l-dim);
+}
+
+.l-dd-sev {
+  flex: none;
+  width: 62px;
+  padding: 2px 0;
+  border-radius: 6px;
+  font: 600 11px var(--l-mono);
+  text-align: center;
+}
+
+.l-dd-sev.blocker {
+  color: #fff;
+  background: #c8364a;
+}
+
+.l-dd-sev.major {
+  color: #3a2300;
+  background: #f0b44c;
+}
+
+.l-dd-sev.minor {
+  color: var(--l-ink2);
+  background: color-mix(in oklab, var(--l-ink) 10%, transparent);
+}
+
+.l-dd-acts {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.l-dd-acts button,
+.l-dd-submit {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--l-line2);
+  background: none;
+  font: 600 13px var(--l-sans);
+  color: var(--l-ink2);
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+
+.l-dd-acts button:hover {
+  color: var(--l-ink);
+  border-color: var(--l-ink2);
+}
+
+.l-dd-acts button[data-act="accept"][aria-pressed="true"] {
+  color: #fff;
+  background: var(--l-ok);
+  border-color: var(--l-ok);
+}
+
+.l-dd-acts button[data-act="reject"][aria-pressed="true"] {
+  color: #fff;
+  background: #c8364a;
+  border-color: #c8364a;
+}
+
+.l-dd-note {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--l-line);
+  background: color-mix(in oklab, var(--l-ink) 3%, transparent);
+  font: 14px var(--l-sans);
+  color: var(--l-ink);
+}
+
+.l-dd-note:focus {
+  outline: 2px solid var(--l-acc);
+  outline-offset: 0;
+  border-color: transparent;
+}
+
+.l-dd-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.l-dd-hint {
+  font-size: 13px;
+  color: var(--l-dim);
+}
+
+.l-dd-submit {
+  flex: none;
+  color: #fff;
+  background: var(--l-acc);
+  border-color: var(--l-acc);
+}
+
+.l-dd-submit:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.l-dd-acts button:focus-visible,
+.l-dd-submit:focus-visible {
+  outline: 2px solid var(--l-acc);
+  outline-offset: 2px;
+}
+
+/* the agent's panel stands beside the review here, not over it */
+.l-dd .l-recv {
+  position: relative;
+  width: auto;
+  grid-template-rows: auto 1fr auto;
+}
+
+.l-dd .l-recv pre {
+  min-height: 13.5em;
+}
+
+.l-dd-exit {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 9px 16px;
+  font: 12px var(--l-mono);
+  color: #6b7385;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.l-dd-exit b {
+  font-weight: 600;
+  color: #9aa2b4;
+}
+
+.l-dd-exit b.l-ok {
+  color: #4ade80;
+}
+
+.l-recv .l-dd-un {
+  color: #e7b04a;
+  font-weight: 600;
+}
+
+/* the old page's components, on the new page */
+
+/* the carousel's own rule shows every picture; only the theme's shows */
+.landing .c-slide .zoom img.theme-dark,
+:root[data-theme="dark"] .landing .c-slide .zoom img.theme-light {
+  display: none;
+}
+
+:root[data-theme="dark"] .landing .c-slide .zoom img.theme-dark {
+  display: block;
+}
+.l-rv-how,
+.l-rv-views .c-carousel-head + * {
+  margin-top: clamp(32px, 4vw, 52px);
+}
+
+.l-own {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 14px 28px;
+  margin-top: clamp(32px, 4vw, 52px);
+  padding: 22px 26px;
+  border-radius: 16px;
+  border: 1px dashed color-mix(in oklab, var(--l-acc) 55%, var(--l-line2));
+  background: color-mix(in oklab, var(--l-acc) 6%, transparent);
+}
+
+.l-own code {
+  font: 600 14px var(--l-mono);
+  color: var(--l-acc);
+}
+
+.l-own p {
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--l-ink2);
+}
+
+.l-own b {
+  color: var(--l-ink);
+}
+
+.l-own-links {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.l-own-links a {
+  color: var(--l-acc);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.l-own-links a:hover {
+  text-decoration: underline;
+}
+
+.l-rv-split,
+.l-rv-cli {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(28px, 4vw, 64px);
+  margin-top: clamp(36px, 5vw, 64px);
+}
+
+.l-rv-cli {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  align-items: center;
+}
+
+.l-band .l-rv-split h3,
+.l-band .l-rv-cli h3 {
+  max-width: none;
+  margin-bottom: 12px;
+  font-size: clamp(24px, 2.4vw, 34px);
+}
+
+.l-rv-split p,
+.l-rv-cli p {
+  font-size: 17px;
+  line-height: 1.6;
+  color: var(--l-ink2);
+}
+
+.l-rv-split code,
+.l-rv-cli p code {
+  font: 0.9em var(--l-mono);
+  color: var(--l-ink);
+}
+
+.l-rv-split .round-demo {
+  margin-top: 22px;
+}
+
+.l-codes {
+  width: 100%;
+  margin-top: 18px;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+
+.l-codes td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--l-line);
+  color: var(--l-ink2);
+  vertical-align: top;
+}
+
+.l-codes td:first-child {
+  width: 2.5em;
+  font: 700 15px var(--l-mono);
+  color: var(--l-acc);
+}
+
+.l-codes tr.stop td {
+  color: var(--l-ink);
+  background: color-mix(in oklab, var(--l-review) 12%, transparent);
+}
+
+.l-codes tr.stop td:first-child {
+  color: var(--l-review);
+}
+
+@media (max-width: 960px) {
+  .l-dd,
+  .l-rv-split,
+  .l-rv-cli {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .l-own {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .l-dd-row {
+    flex-wrap: wrap;
+  }
+
+  .l-dd-title {
+    flex-basis: calc(100% - 72px);
+  }
+
+  .l-dd-acts {
+    margin-left: 72px;
   }
 }

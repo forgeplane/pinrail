@@ -1,0 +1,109 @@
+---
+// The Reviews page: how an agent asks, the views you decide in, and what
+// happens after a no. The hero holds a review to decide on the page.
+import LandingLayout from "../components/landing/LandingLayout.astro";
+import DecideDemo from "../components/landing/DecideDemo.astro";
+import HowItWorks from "../components/index/HowItWorks.astro";
+import ViewsCarousel from "../components/index/ViewsCarousel.astro";
+import RoundDemo from "../components/index/RoundDemo.astro";
+import CliSession from "../components/index/CliSession.astro";
+import Download from "../components/Download.astro";
+import GitHubIcon from "../components/GitHubIcon.astro";
+import Lightbox from "../components/index/Lightbox.astro";
+import { codes, downloadPage, repo, samples, views } from "../components/index/content";
+import { plugins } from "../components/plugins/plugins";
+
+const shown = [...views, ...samples];
+---
+
+<LandingLayout
+  title="Pinrail — reviews for coding agents"
+  description="Your coding agent stops at the steps you choose and asks through Pinrail. You decide in a view made for the work, and the decision goes back to the agent as data it can act on."
+  links={[
+    { href: "#how", label: "How it works" },
+    { href: "#views", label: "Views" },
+    { href: "#rounds", label: "Rounds" },
+    { href: "/", label: "Home" },
+  ]}
+>
+  <section class="l-hero l-rv-hero" style="--l-acc:var(--l-review);--l-acc2:#ffd166">
+    <div class="l-wrap">
+      <p class="l-eyebrow"><i class="l-dot live" aria-hidden="true"></i>Reviews in Pinrail</p>
+      <h1>Before your agent acts,<br /><em>it asks.</em></h1>
+      <p class="l-lead">Your agent stops at the steps you choose and asks through Pinrail. You decide in a view made for the work, and your decision goes back to the agent as data it can act on.</p>
+      <div class="l-ctas">
+        <Download />
+        <a class="l-btn ghost" href="/docs/getting-started/first-review/">Your first review</a>
+      </div>
+      <p class="l-fine" style="margin-top:14px">Free and open source · macOS, Linux and Windows · <a href={downloadPage}>every download</a></p>
+      <DecideDemo />
+    </div>
+  </section>
+
+  <section class="l-band" id="how" style="--l-acc:var(--l-run);--l-acc2:#d7ff8a">
+    <div class="l-wrap l-inner">
+      <p class="l-kick">01 · How it works</p>
+      <h2>One command in, <em>one decision out.</em></h2>
+      <p class="l-lead">You tell the agent when to stop for you, in whatever instructions it follows. When it gets there, it asks through Pinrail and waits.</p>
+      <div class="l-site l-rv-how"><HowItWorks /></div>
+    </div>
+  </section>
+
+  <section class="l-band" id="views" style="--l-acc:var(--l-review);--l-acc2:#ffd166">
+    <div class="l-wrap l-inner l-site l-rv-views" data-carousels>
+      <ViewsCarousel items={shown}>
+        <div>
+          <p class="l-kick">02 · Views</p>
+          <h2>A diff deserves a diff. <em>A picture deserves a pen.</em></h2>
+          <p class="l-lead">Each kind of review is a plugin, with a view made for deciding it: the diff for a code review, the draft for an email, the image for a picture, and the waveform for a voice take. What you say goes back with what it points at, down to the line, the pixel or the millisecond.</p>
+        </div>
+      </ViewsCarousel>
+      <div class="l-own">
+        <code>$ pinrail plugins new my_plugin</code>
+        <p><b>The next view is yours.</b> A plugin is a manifest, two JSON schemas and a web page, built with any web framework or none. Your agent can write it for you.</p>
+        <span class="l-own-links"><a href="/docs/building/writing/">Write a plugin →</a><a href="/plugins/">See all {plugins.length} plugins →</a></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="l-band" id="rounds" style="--l-acc:var(--l-track);--l-acc2:#7fd4ff">
+    <div class="l-wrap l-inner">
+      <p class="l-kick">03 · Rounds</p>
+      <h2>A no comes with a reason, <em>and the reason comes back.</em></h2>
+      <div class="l-rv-split">
+        <div class="l-site">
+          <h3>Ask for changes</h3>
+          <p>Send something back and the agent answers with a new round, submitted with <code>--revises</code>. It lands beside your earlier verdicts and comments, so you see what changed and why. Every round and every decision is kept.</p>
+          <RoundDemo />
+        </div>
+        <div>
+          <h3>Or say stop</h3>
+          <p>Discard a review with a reason, and the waiting command exits 5. The agent stops the work the review was gating, reports why, and does not try again. Every ending has its exit code:</p>
+          <table class="l-codes">
+            <tbody>{codes.map(([c, t]) => <tr class={c === "5" ? "stop" : undefined}><td>{c}</td><td>{t}</td></tr>)}</tbody>
+          </table>
+        </div>
+      </div>
+      <div class="l-rv-cli">
+        <div>
+          <h3>For an agent, and for a script</h3>
+          <p>An agent reads the decision as Markdown. A script keeps the JSON and branches on the exit code, and <code>--decision-out</code> writes the decision to a file for a workflow that already reads one.</p>
+        </div>
+        <div class="l-site"><CliSession /></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="l-end">
+    <div class="l-wrap">
+      <h2>Put a person <em>in front of your agents.</em></h2>
+      <div class="l-ctas">
+        <Download />
+        <a class="l-btn ghost" href={repo}><GitHubIcon />Star on GitHub</a>
+      </div>
+      <p class="l-fine">Free and open source · macOS, Linux and Windows · in early development</p>
+    </div>
+  </section>
+
+  <Lightbox />
+</LandingLayout>
