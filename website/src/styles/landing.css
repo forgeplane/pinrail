@@ -1508,17 +1508,26 @@ body.landing {
   height: auto;
 }
 
-.l-points kbd {
+/* keys, in the system's font, whose ⌘, ⇧ and ⌥ are drawn at full size */
+.l-points kbd,
+.l-band .l-lead kbd {
   display: inline-block;
-  min-width: 1.6em;
-  padding: 1px 6px;
+  min-width: 1.7em;
+  padding: 0 7px;
   border: 1px solid var(--l-line2);
   border-bottom-width: 2px;
-  border-radius: 5px;
-  font: 600 0.82em / 1.5 var(--l-mono);
+  border-radius: 6px;
+  font:
+    500 0.88em / 1.55 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.03em;
   text-align: center;
+  vertical-align: 0.05em;
   color: var(--l-ink);
-  background: var(--l-card);
+  background: color-mix(in oklab, var(--l-ink) 7%, var(--l-card));
 }
 
 @media (max-width: 960px) {
@@ -2445,16 +2454,6 @@ body.landing {
   height: auto;
 }
 
-.l-band .l-lead kbd {
-  padding: 1px 7px;
-  border: 1px solid var(--l-line2);
-  border-bottom-width: 2px;
-  border-radius: 6px;
-  font: 600 0.8em var(--l-mono);
-  color: var(--l-ink);
-  background: var(--l-card);
-}
-
 .l-points code,
 .l-ax code {
   font: 0.88em var(--l-mono);
@@ -2542,5 +2541,151 @@ body.landing {
   .l-ct-proc + .l-ct-proc {
     border-left: 0;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+}
+
+/* the Work items page */
+
+/* the hero's picture of the Work items page */
+.l-wi-hero {
+  margin-top: clamp(40px, 6vw, 72px);
+}
+
+.l-wi-hero .l-win img {
+  width: 100%;
+  height: auto;
+}
+
+/* the next item: the picture beside its points */
+.l-nx2 {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+}
+
+.l-nx2 .l-win img {
+  width: 100%;
+  height: auto;
+}
+
+/* the breakdown beside the page, and the code in the leads */
+.l-bx {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+}
+
+.l-band .l-lead code {
+  font: 0.85em var(--l-mono);
+  white-space: nowrap;
+  color: var(--l-ink);
+}
+
+#next .l-cases {
+  margin-top: clamp(28px, 4vw, 48px);
+}
+
+.l-site .cli-session .j-k {
+  color: #8fb8ff;
+}
+
+.l-site .cli-session .j-s {
+  color: #e6c07b;
+}
+
+.l-site .cli-session .j-p {
+  color: #8a92a5;
+}
+
+.l-points b {
+  color: var(--l-ink);
+}
+
+@media (max-width: 960px) {
+  .l-bx,
+  .l-nx2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* the states of a work item, beside its rules */
+.l-sm {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: clamp(28px, 4vw, 56px);
+  align-items: center;
+  margin-top: clamp(36px, 5vw, 64px);
+}
+
+.l-sm-card {
+  margin: 0;
+  padding: clamp(14px, 2vw, 26px);
+  border-radius: 16px;
+  border: 1px solid var(--l-line2);
+  background: var(--l-card);
+  box-shadow: 0 30px 60px -30px var(--l-shade);
+  color: var(--l-dim);
+}
+
+.l-sm-card svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.l-sm-labels text {
+  font: 13px var(--l-mono);
+  fill: var(--l-ink2);
+}
+
+.l-sm-nodes rect {
+  fill: color-mix(in oklab, var(--l-ink) 5%, var(--l-card));
+  stroke: var(--l-line2);
+  stroke-width: 1.4;
+}
+
+.l-sm-nodes rect.hot {
+  fill: color-mix(in oklab, var(--l-acc) 18%, var(--l-card));
+  stroke: var(--l-acc);
+}
+
+.l-sm-nodes rect.ok {
+  fill: color-mix(in oklab, var(--l-ok) 16%, var(--l-card));
+  stroke: var(--l-ok);
+}
+
+.l-sm-nodes rect.hold {
+  fill: color-mix(in oklab, var(--l-warn) 14%, var(--l-card));
+  stroke: var(--l-warn);
+}
+
+.l-sm-nodes text {
+  font: 600 15px var(--l-sans);
+  fill: var(--l-ink);
+  text-anchor: middle;
+}
+
+@media (max-width: 960px) {
+  .l-sm {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* the diagram is drawn across on wide screens, and down on narrow ones */
+.l-sm-card .l-sm-tall {
+  display: none;
+}
+
+.landing .l-note {
+  margin-top: 18px;
+  font-size: 15px;
+  color: var(--l-ink2);
+}
+
+@media (max-width: 640px) {
+  .l-sm-card .l-sm-wide {
+    display: none;
+  }
+
+  .l-sm-card .l-sm-tall {
+    display: block;
+    max-width: 400px;
+    margin: 0 auto;
   }
 }

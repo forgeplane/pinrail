@@ -1,0 +1,247 @@
+---
+// The Work items page: adding an item from anywhere and starting an agent
+// on it, dependencies, and how an agent takes the next item.
+import { Image } from "astro:assets";
+import workLight from "../assets/screenshots/landing-work-light.png";
+import workDark from "../assets/screenshots/landing-work-dark.png";
+import LandingLayout from "../components/landing/LandingLayout.astro";
+import Download from "../components/Download.astro";
+import GitHubIcon from "../components/GitHubIcon.astro";
+import { downloadPage, repo } from "../components/index/content";
+import "../styles/cli-session.css";
+
+const ico = {
+  add: '<path d="M12 5v14M5 12h14" />',
+  start: '<path d="M6 4v16l13-8z" />',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />',
+};
+const workAlt = "The Work items page. The item API-3 is open beside the list, with its dependencies, the question an agent asked about it, and the sessions that worked on it.";
+const order = [
+  ["Sub-items of its own item", "A ready sub-item of an item that the agent's session already holds."],
+  ["Your queue", "The first ready item of your queue. Press Q on an item to queue it."],
+  ["The item that unblocks the most", "The ready item that the most other items wait for."],
+  ["The oldest ready item", "When nothing else decides."],
+];
+---
+
+<LandingLayout
+  title="Pinrail — a task manager built for agents"
+  description="Add a work item from any page and start an agent on it at once. Items wait for what they depend on, and agents take the next ready one without asking you."
+  links={[
+    { href: "#states", label: "Built for agents" },
+    { href: "#add", label: "Quick add" },
+    { href: "#dependencies", label: "Dependencies" },
+    { href: "#next", label: "The next item" },
+    { href: "/", label: "Home" },
+  ]}
+>
+  <section class="l-hero l-rv-hero" style="--l-acc:var(--l-track);--l-acc2:#7fd4ff">
+    <div class="l-wrap">
+      <p class="l-eyebrow"><i class="l-dot live" aria-hidden="true"></i>Work items in Pinrail</p>
+      <h1>A task manager<br /><em>built for agents.</em></h1>
+      <p class="l-lead">Agents add work items, break them into sub-items and take the next ready one without asking you. Each item links to its sessions, reviews and questions, so the next agent starts with the full context.</p>
+      <div class="l-ctas">
+        <Download />
+        <a class="l-btn ghost" href="/docs/concepts/work-items/">How work items work</a>
+      </div>
+      <p class="l-fine" style="margin-top:14px">Free and open source · macOS, Linux and Windows · <a href={downloadPage}>every download</a></p>
+      <div class="l-wi-hero l-beam l-tagged">
+        <span class="l-tag">Work items</span>
+        <figure class="l-win">
+          <Image class="theme-light" src={workLight} alt={workAlt} widths={[1060, 2120]} sizes="(max-width: 1100px) 100vw, 1060px" loading="eager" />
+          <Image class="theme-dark" src={workDark} alt={workAlt} widths={[1060, 2120]} sizes="(max-width: 1100px) 100vw, 1060px" loading="eager" />
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="l-band" id="states" style="--l-acc:var(--l-track);--l-acc2:#7fd4ff">
+    <div class="l-wrap l-inner">
+      <p class="l-kick">01 · Built for agents</p>
+      <h2>No tags, no estimates. <em>One strict state machine.</em></h2>
+      <p class="l-lead">A work item holds what an agent needs to do the work: its description and files, its parent and dependencies, and the session that works on it. There are no tags, boards, deadlines or priority field to keep up to date. Every change of state follows strict rules, which Pinrail enforces for agents and for you.</p>
+      <div class="l-sm">
+        <figure class="l-sm-card" aria-label="The states of a work item: open, in progress, on hold, done and cancelled, and the steps between them">
+          <svg class="l-sm-wide" viewBox="0 0 720 290" aria-hidden="true">
+            <defs>
+              <marker id="l-sm-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor" /></marker>
+            </defs>
+            <g class="l-sm-edges" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#l-sm-arrow)">
+              <path d="M155 132 V68" />
+              <path d="M195 68 V132" />
+              <path d="M240 148 H330" />
+              <path d="M330 166 H240" />
+              <path d="M470 156 H540" />
+              <path d="M625 180 C625 262 175 272 175 180" />
+            </g>
+            <g class="l-sm-labels" text-anchor="middle">
+              <text x="145" y="105" text-anchor="end">you put it on hold</text>
+              <text x="205" y="105" text-anchor="start">you take it off hold</text>
+              <text x="285" y="140">claimed</text>
+              <text x="285" y="186">released</text>
+              <text x="505" y="148">closed</text>
+              <text x="400" y="262">opened again</text>
+            </g>
+            <g class="l-sm-nodes">
+              <rect x="110" y="24" width="130" height="44" rx="12" class="hold" /><text x="175" y="51">On hold</text>
+              <rect x="110" y="132" width="130" height="48" rx="12" /><text x="175" y="161">Open</text>
+              <rect x="330" y="132" width="140" height="48" rx="12" class="hot" /><text x="400" y="161">In progress</text>
+              <rect x="540" y="132" width="170" height="48" rx="12" class="ok" /><text x="625" y="161">Done or cancelled</text>
+            </g>
+          </svg>
+          <svg class="l-sm-tall" viewBox="0 0 380 430" aria-hidden="true">
+            <defs>
+              <marker id="l-sm-arrow-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor" /></marker>
+            </defs>
+            <g class="l-sm-edges" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#l-sm-arrow-t)">
+              <path d="M160 130 V64" />
+              <path d="M200 64 V130" />
+              <path d="M160 178 V240" />
+              <path d="M200 240 V178" />
+              <path d="M180 288 V350" />
+              <path d="M95 374 C20 374 20 154 110 154" />
+            </g>
+            <g class="l-sm-labels" text-anchor="middle">
+              <text x="150" y="101" text-anchor="end">you put it on hold</text>
+              <text x="210" y="101" text-anchor="start">you take it off hold</text>
+              <text x="150" y="213" text-anchor="end">claimed</text>
+              <text x="210" y="213" text-anchor="start">released</text>
+              <text x="190" y="323" text-anchor="start">closed</text>
+              <text x="28" y="264" transform="rotate(-90 28 264)">opened again</text>
+            </g>
+            <g class="l-sm-nodes">
+              <rect x="110" y="20" width="140" height="44" rx="12" class="hold" /><text x="180" y="47">On hold</text>
+              <rect x="110" y="130" width="140" height="48" rx="12" /><text x="180" y="159">Open</text>
+              <rect x="110" y="240" width="140" height="48" rx="12" class="hot" /><text x="180" y="269">In progress</text>
+              <rect x="95" y="350" width="170" height="48" rx="12" class="ok" /><text x="180" y="379">Done or cancelled</text>
+            </g>
+          </svg>
+        </figure>
+        <ul class="l-ax">
+          <li><b>One holder at a time.</b> An item is worked on by one agent session, or by you. Nobody can claim an item that someone else holds, so two agents never work on the same item by accident. To take an item over, an agent must ask for it with <code>--claim --take</code>.</li>
+          <li><b>Closing has rules.</b> An agent can mark an item done only when its sub-items are done or cancelled and no review or question of it waits for you. Pinrail marks a parent done when its last open sub-item closes.</li>
+          <li><b>Only you put work on hold.</b> No agent takes an item on hold or its sub-items, and putting an item on hold tells the agent working on it to stop.</li>
+          <li><b>The context stays on the item.</b> Its reviews, questions, sessions and comments are kept with it, and the next agent reads them with <code>pinrail items show</code>.</li>
+        </ul>
+      </div>
+      <a class="l-more" href="/docs/concepts/work-items/">Read how work items work <span aria-hidden="true">→</span></a>
+    </div>
+  </section>
+
+  <section class="l-band" id="add" style="--l-acc:var(--l-run);--l-acc2:#d7ff8a">
+    <div class="l-wrap l-inner">
+      <p class="l-kick">02 · Quick add</p>
+      <h2>Add an item from anywhere, <em>and start an agent on it.</em></h2>
+      <p class="l-lead">When something comes up while you read a review or follow a session, add it as a work item without leaving the page. One more key starts an agent on it.</p>
+      <div class="l-sx">
+        <div class="l-beam l-tagged">
+          <span class="l-tag">Quick add</span>
+          <figure class="l-win">
+            <img class="theme-light" src="/screenshots/quick-add-light.png" width="1800" height="840" loading="lazy" alt="The quick add dialog over a session's thread: a title, the repository of the session, no parent yet, and a description that names another item by its key." />
+            <img class="theme-dark" src="/screenshots/quick-add-dark.png" width="1800" height="840" loading="lazy" alt="The quick add dialog over a session's thread: a title, the repository of the session, no parent yet, and a description that names another item by its key." />
+          </figure>
+        </div>
+        <ul class="l-points">
+          <li>
+            <span class="l-points-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" set:html={ico.add} /></span>
+            <div><strong>From any page</strong>Press <kbd>⌘⇧C</kbd> on macOS, type a title, and press <kbd>Enter</kbd>. The item goes to the repository of the session or review you are looking at.</div>
+          </li>
+          <li>
+            <span class="l-points-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" set:html={ico.start} /></span>
+            <div><strong>Add and start</strong>Press <kbd>⌥Enter</kbd> instead, and Pinrail starts an agent with the item's title, description and files as its task. The new session claims the item.</div>
+          </li>
+          <li>
+            <span class="l-points-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" set:html={ico.folder} /></span>
+            <div><strong>Your usual agent and folder</strong>Pinrail starts the agent you used most in the last 30 days, in the folder of the item's repository that you used last. The arrow beside the button changes the agent and the folder.</div>
+          </li>
+        </ul>
+      </div>
+      <a class="l-more" href="/docs/using/work-items/#add-an-item-from-any-page">Read about adding an item from any page <span aria-hidden="true">→</span></a>
+    </div>
+  </section>
+
+  <section class="l-band" id="dependencies" style="--l-acc:var(--l-warn);--l-acc2:#ffe08a">
+    <div class="l-wrap l-inner">
+      <p class="l-kick">03 · Dependencies</p>
+      <h2>Items wait for <em>what they depend on.</em></h2>
+      <p class="l-lead">An item can depend on other items and have sub-items. Pinrail works out which items are ready and which are blocked, and an agent records a whole plan, with its dependencies, in one command.</p>
+      <div class="l-rv-cli">
+        <ul class="l-ax">
+          <li><b>Ready or blocked.</b> An open item is ready when every item it depends on is done and it has no open sub-item. Otherwise it is blocked.</li>
+          <li><b>Agents work in order.</b> An agent cannot claim a blocked item. Pinrail refuses the claim and names the items to work on first. You can still claim a blocked item in the app.</li>
+          <li><b>A whole plan in one command.</b> <code>pinrail items add --file</code> adds a breakdown, which is a JSON file of items with their parents and dependencies. Pinrail adds all of the items or none of them.</li>
+          <li><b>No duplicates.</b> Before an agent adds an item, it searches for one that already covers the work. After it adds one, <code>pinrail items add</code> lists the items most like it.</li>
+        </ul>
+        <div class="l-site">
+          <div class="terminal cli-session">
+            <div class="term-bar"><span></span><span></span><span></span><b>agent — zsh</b></div>
+            <pre><span class="t-dim"># the plan, as a breakdown</span>
+<span class="j-p">{"{"}</span><span class="j-k">"items"</span>: [
+  {"{"} <span class="j-k">"ref"</span>: <span class="j-s">"themes"</span>,
+    <span class="j-k">"title"</span>: <span class="j-s">"Custom themes"</span> {"}"},
+  {"{"} <span class="j-k">"ref"</span>: <span class="j-s">"format"</span>, <span class="j-k">"parent"</span>: <span class="j-s">"themes"</span>,
+    <span class="j-k">"title"</span>: <span class="j-s">"Theme file format"</span> {"}"},
+  {"{"} <span class="j-k">"ref"</span>: <span class="j-s">"load"</span>, <span class="j-k">"parent"</span>: <span class="j-s">"themes"</span>,
+    <span class="j-k">"title"</span>: <span class="j-s">"Load themes"</span>,
+    <span class="j-k">"depends_on"</span>: [<span class="j-s">"format"</span>, <span class="j-s">"PIN-38"</span>] {"}"}
+]{"}"}
+<span class="t-cmd">$ pinrail items add --file plan.json</span>
+
+<span class="t-dim"># claiming a blocked item is refused</span>
+<span class="t-cmd">$ pinrail items claim PIN-42</span>
+PIN-42 waits for PIN-41:
+work on those first, or ask the person</pre>
+          </div>
+        </div>
+      </div>
+      <a class="l-more" href="/docs/concepts/work-items/#ready-and-blocked">Read about dependencies <span aria-hidden="true">→</span></a>
+    </div>
+  </section>
+
+  <section class="l-band" id="next" style="--l-acc:var(--l-review);--l-acc2:#ffd166">
+    <div class="l-wrap l-inner">
+      <p class="l-kick">04 · The next item</p>
+      <h2>Agents take the next item <em>without asking you.</em></h2>
+      <p class="l-lead">Ask an agent to work through the items. It runs <code>pinrail items next --claim</code>, reads the item, does the work, and marks it done with a comment that says what changed and where. There is no priority field: to choose what comes next, queue it.</p>
+      <ol class="l-cases">
+        {order.map(([t, d]) => <li><b>{t}</b>{d}</li>)}
+      </ol>
+      <div class="l-rv-cli l-nx2">
+        <div class="l-beam l-tagged">
+          <span class="l-tag">Show next item</span>
+          <figure class="l-win">
+            <img class="theme-light" src="/screenshots/work-items-next-light.png" width="1640" height="852" loading="lazy" alt="The Work items list with Show next item on. One item in each repository carries a Next mark." />
+            <img class="theme-dark" src="/screenshots/work-items-next-dark.png" width="1640" height="852" loading="lazy" alt="The Work items list with Show next item on. One item in each repository carries a Next mark." />
+          </figure>
+        </div>
+        <div class="l-site">
+          <div class="terminal cli-session">
+            <div class="term-bar"><span></span><span></span><span></span><b>agent — zsh</b></div>
+            <pre><span class="t-dim"># take the next ready item</span>
+<span class="t-cmd">$ pinrail items next --claim</span>
+
+<span class="t-dim"># read it before working on it</span>
+<span class="t-cmd">$ pinrail items show PIN-42</span>
+
+<span class="t-dim"># close it with what changed and where</span>
+<span class="t-cmd">$ pinrail items done PIN-42 \
+    --comment "Loader in core/src/themes.rs"</span></pre>
+          </div>
+        </div>
+      </div>
+      <p class="l-note">Turn on <b>Show next item</b> on the Work items page, and one item in each repository carries a Next mark.</p>
+      <a class="l-more" href="/docs/using/work-items/#how-agents-use-work-items">Read how agents use work items <span aria-hidden="true">→</span></a>
+    </div>
+  </section>
+
+  <section class="l-end">
+    <div class="l-wrap">
+      <h2>Give your agents <em>a list of work.</em></h2>
+      <div class="l-ctas">
+        <Download />
+        <a class="l-btn ghost" href={repo}><GitHubIcon />Star on GitHub</a>
+      </div>
+      <p class="l-fine">Free and open source · macOS, Linux and Windows · in early development</p>
+    </div>
+  </section>
+</LandingLayout>
