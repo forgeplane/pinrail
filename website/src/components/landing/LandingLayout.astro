@@ -1,0 +1,68 @@
+---
+// The frame of the landing pages: the head, the menu, and the script of the
+// agent's panel that switches between Markdown and JSON. Each page passes
+// its title, its descriptions and the links of its menu, and puts its
+// sections in the slot.
+import ThemeToggle from "../ThemeToggle.astro";
+import ThemeHead from "../ThemeHead.astro";
+import SocialCard from "../SocialCard.astro";
+import Brand from "../Brand.astro";
+import Download from "../Download.astro";
+import { repo } from "../index/content";
+import "../../styles/landing.css";
+
+interface Props {
+  title: string;
+  description: string;
+  ogDescription?: string;
+  links: { href: string; label: string }[];
+}
+const { title, description, ogDescription = description, links } = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <ThemeHead />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={ogDescription} />
+    <SocialCard />
+    <title>{title}</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..800&family=JetBrains+Mono:wght@400;500;600;700&family=Caveat:wght@500;700&display=swap" />
+  </head>
+  <body class="landing">
+    <a href="#main" class="l-skip">Skip to content</a>
+
+    <header class="l-nav">
+      <a class="brand" href="/" aria-label="Pinrail home"><Brand /></a>
+      <nav aria-label="Main">
+        {links.map((l) => <a href={l.href}>{l.label}</a>)}<a href="/plugins/">Plugins</a><a href="/docs/">Docs</a><a href={repo}>GitHub ↗</a>
+      </nav>
+      <ThemeToggle />
+      <span class="l-nav-dl"><Download /></span>
+    </header>
+
+    <main id="main">
+      <slot />
+    </main>
+
+    <script>
+    // the agent's panel shows the same decision as Markdown or as JSON; both
+    // stay in place, so the panel keeps its height
+    for (const panel of document.querySelectorAll<HTMLElement>("[data-recv]")) {
+      const tabs = [...panel.querySelectorAll<HTMLButtonElement>("button[data-format]")];
+      for (const tab of tabs)
+        tab.addEventListener("click", () => {
+          for (const t of tabs) t.setAttribute("aria-selected", String(t === tab));
+          for (const pre of panel.querySelectorAll<HTMLElement>("pre[data-format]"))
+            pre.classList.toggle("l-off", pre.dataset.format !== tab.dataset.format);
+        });
+    }
+  </script>
+  </body>
+</html>

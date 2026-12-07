@@ -16,45 +16,25 @@ import inboxDark from "../assets/screenshots/landing-inbox-scroll-dark.png";
 import workLight from "../assets/screenshots/landing-work-light.png";
 import workDark from "../assets/screenshots/landing-work-dark.png";
 import GitHubIcon from "../components/GitHubIcon.astro";
-import ThemeToggle from "../components/ThemeToggle.astro";
-import ThemeHead from "../components/ThemeHead.astro";
-import SocialCard from "../components/SocialCard.astro";
-import Brand from "../components/Brand.astro";
 import Download from "../components/Download.astro";
+import LandingLayout from "../components/landing/LandingLayout.astro";
 import Typed from "../components/index/Typed.astro";
 import AppDemo from "../components/landing/AppDemo.astro";
 import { downloadPage, repo } from "../components/index/content";
-import "../styles/landing.css";
 ---
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Pinrail is a desktop app for working with coding agents. It runs them, brings everything that needs you, such as reviews, questions and permissions, into one inbox, and tracks their work items." />
-    <ThemeHead />
-    <meta property="og:title" content="Pinrail — run your coding agents in one place" />
-    <meta property="og:description" content="A desktop app for working with coding agents. It runs them, tracks their work items, and brings what needs you into one inbox." />
-    <SocialCard />
-    <title>Pinrail — run your coding agents in one place</title>
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..800&family=JetBrains+Mono:wght@400;500;600;700&family=Caveat:wght@500;700&display=swap" />
-  </head>
-  <body class="landing">
-    <a href="#main" class="l-skip">Skip to content</a>
 
-    <header class="l-nav">
-      <a class="brand" href="/" aria-label="Pinrail home"><Brand /></a>
-      <nav aria-label="Main">
-        <a href="#run">Sessions</a><a href="#review">Reviews</a><a href="#inbox">Inbox</a><a href="#work">Work items</a><a href="#faq">FAQ</a><a href="/plugins/">Plugins</a><a href="/docs/">Docs</a><a href={repo}>GitHub ↗</a>
-      </nav>
-      <ThemeToggle />
-      <span class="l-nav-dl"><Download /></span>
-    </header>
-
-    <main id="main">
+<LandingLayout
+  title="Pinrail — run your coding agents in one place"
+  description="Pinrail is a desktop app for working with coding agents. It runs them, brings everything that needs you, such as reviews, questions and permissions, into one inbox, and tracks their work items."
+  ogDescription="A desktop app for working with coding agents. It runs them, tracks their work items, and brings what needs you into one inbox."
+  links={[
+    { href: "#run", label: "Sessions" },
+    { href: "#review", label: "Reviews" },
+    { href: "#inbox", label: "Inbox" },
+    { href: "#work", label: "Work items" },
+    { href: "#faq", label: "FAQ" },
+  ]}
+>
       <section class="l-hero">
         <div class="l-wrap">
           <p class="l-eyebrow"><i class="l-dot live" aria-hidden="true"></i>A desktop app for coding agents</p>
@@ -359,20 +339,4 @@ Undecided: #2, #5</pre>
           <p class="l-fine">Free and open source · macOS, Linux and Windows · in early development</p>
         </div>
       </section>
-    </main>
-
-    <script>
-    // the agent's panel shows the same decision as Markdown or as JSON; both
-    // stay in place, so the panel keeps its height
-    for (const panel of document.querySelectorAll<HTMLElement>("[data-recv]")) {
-      const tabs = [...panel.querySelectorAll<HTMLButtonElement>("button[data-format]")];
-      for (const tab of tabs)
-        tab.addEventListener("click", () => {
-          for (const t of tabs) t.setAttribute("aria-selected", String(t === tab));
-          for (const pre of panel.querySelectorAll<HTMLElement>("pre[data-format]"))
-            pre.classList.toggle("l-off", pre.dataset.format !== tab.dataset.format);
-        });
-    }
-  </script>
-</body>
-</html>
+</LandingLayout>
