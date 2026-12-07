@@ -2254,3 +2254,293 @@ body.landing {
     margin-left: 72px;
   }
 }
+
+/* the Sessions page */
+
+/* a crash test: an agent at work, and what can happen to Pinrail */
+.l-ct {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: clamp(20px, 3vw, 44px);
+  align-items: center;
+  margin-top: clamp(40px, 6vw, 72px);
+  text-align: left;
+}
+
+.l-ct-card {
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #0b0d12;
+  color: #e6e9f0;
+  box-shadow: 0 30px 60px -30px #000;
+}
+
+.l-ct-procs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  background: #151821;
+}
+
+.l-ct-proc {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+  align-items: center;
+  padding: 10px 14px;
+  font: 12px var(--l-mono);
+}
+
+.l-ct-proc + .l-ct-proc {
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.l-ct-proc i {
+  grid-row: span 2;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 10px #4ade80;
+  transition:
+    background-color 0.2s,
+    box-shadow 0.2s;
+}
+
+.l-ct-proc b {
+  font-weight: 600;
+  color: #e6e9f0;
+}
+
+.l-ct-proc small {
+  color: #9aa2b4;
+}
+
+.l-ct-proc[data-state="warn"] i {
+  background: #e7b04a;
+  box-shadow: 0 0 10px #e7b04a;
+}
+
+.l-ct-proc[data-state="bad"] i {
+  background: #ff5f57;
+  box-shadow: 0 0 10px #ff5f57;
+}
+
+.l-ct-proc[data-state="off"] i {
+  background: #4a4f5c;
+  box-shadow: none;
+}
+
+.l-ct-term {
+  position: relative;
+  padding: 14px 18px 18px;
+}
+
+.l-ct-title {
+  font: 600 11px var(--l-mono);
+  letter-spacing: 0.08em;
+  color: #6b7385;
+}
+
+.l-ct pre {
+  height: 11.9em;
+  margin-top: 10px;
+  overflow: hidden;
+  font: 13px / 1.7 var(--l-mono);
+  white-space: pre;
+  color: #cfd5e2;
+}
+
+.l-ct-resume {
+  display: flex;
+  margin-top: 12px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #1c2130;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 14px;
+}
+
+.l-ct-resume[hidden] {
+  display: none;
+}
+
+.l-ct-resume button,
+.l-ct-acts button {
+  padding: 8px 14px;
+  border-radius: 9px;
+  font: 600 14px var(--l-sans);
+  cursor: pointer;
+}
+
+.l-ct-resume button {
+  border: 0;
+  color: #06170d;
+  background: #4ade80;
+}
+
+.l-ct-ask {
+  font: 700 12px var(--l-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--l-acc);
+}
+
+.l-ct-acts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.l-ct-acts button {
+  border: 1px solid var(--l-line2);
+  background: var(--l-card);
+  color: var(--l-ink);
+  text-align: left;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
+}
+
+.l-ct-acts button:hover {
+  border-color: var(--l-acc);
+}
+
+.l-ct-acts button[aria-pressed="true"] {
+  border-color: var(--l-acc);
+  background: color-mix(in oklab, var(--l-acc) 14%, var(--l-card));
+}
+
+.l-ct-acts button:focus-visible,
+.l-ct-resume button:focus-visible {
+  outline: 2px solid var(--l-acc);
+  outline-offset: 2px;
+}
+
+.l-ct-say {
+  min-height: 6.4em;
+  margin-top: 16px;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--l-ink2);
+}
+
+/* the summary: the split view beside its points */
+.l-sx {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: clamp(28px, 4vw, 56px);
+  align-items: center;
+  margin-top: clamp(36px, 5vw, 64px);
+}
+
+.l-sx .l-win img,
+.l-dx .l-win img {
+  width: 100%;
+  height: auto;
+}
+
+.l-band .l-lead kbd {
+  padding: 1px 7px;
+  border: 1px solid var(--l-line2);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  font: 600 0.8em var(--l-mono);
+  color: var(--l-ink);
+  background: var(--l-card);
+}
+
+.l-points code,
+.l-ax code {
+  font: 0.88em var(--l-mono);
+  color: var(--l-ink);
+}
+
+/* attach: what a viewer gets, beside the commands */
+.l-ax {
+  display: grid;
+  gap: 18px;
+}
+
+.l-ax li {
+  padding-left: 16px;
+  border-left: 2px solid var(--l-acc);
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--l-ink2);
+}
+
+.l-ax b {
+  color: var(--l-ink);
+}
+
+/* delegation: the picture, then the four use cases */
+.l-dx {
+  margin-top: clamp(36px, 5vw, 64px);
+}
+
+.l-cases {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 28px;
+  counter-reset: case;
+}
+
+.l-cases li {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--l-line);
+  background: color-mix(in oklab, var(--l-card) 70%, transparent);
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--l-ink2);
+  counter-increment: case;
+}
+
+.l-cases li::before {
+  content: "0" counter(case);
+  font: 700 12px var(--l-mono);
+  color: var(--l-acc);
+}
+
+.l-cases b {
+  font-size: 16px;
+  color: var(--l-ink);
+}
+
+.l-dx + .l-cases + .l-more {
+  display: inline-block;
+  margin-top: 24px;
+}
+
+@media (max-width: 960px) {
+  .l-ct,
+  .l-sx {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .l-cases {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .l-ct-procs,
+  .l-cases {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .l-ct-proc + .l-ct-proc {
+    border-left: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+}

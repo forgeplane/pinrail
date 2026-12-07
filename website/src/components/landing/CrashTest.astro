@@ -1,0 +1,146 @@
+---
+// A crash test: an agent at work in its terminal, and four things that can
+// happen to Pinrail. Each plays out as the terminal host's docs describe it:
+// the app, the host and the holder are three processes, and only a restart
+// of the computer ends the agent. Without script the terminal shows its
+// first lines and the buttons do nothing.
+const lines = [
+  "● Read src/limits/bucket.ts",
+  "● Update src/limits/bucket.ts (+14 −3)",
+  "● Run npm test -- limits",
+  "  ✓ 42 passed",
+  "● Update src/routes/export.ts (+6 −1)",
+  "● Run npm test -- export",
+  "  ✓ 18 passed",
+  "● pinrail status \"Rate limit the export route\"",
+];
+const events = [
+  { key: "quit", label: "Quit Pinrail" },
+  { key: "update", label: "Update Pinrail" },
+  { key: "crash", label: "Crash the host" },
+  { key: "restart", label: "Restart the computer" },
+];
+---
+<div class="l-ct" data-ct data-lines={JSON.stringify(lines)}>
+  <div class="l-ct-win l-beam l-tagged">
+    <span class="l-tag">Try it</span>
+    <div class="l-ct-card">
+      <div class="l-ct-procs" aria-label="Pinrail's processes">
+        <span class="l-ct-proc" data-proc="app"><i></i><b>App</b><small data-state>running</small></span>
+        <span class="l-ct-proc" data-proc="host"><i></i><b>Terminal host</b><small data-state>v0.4 · running</small></span>
+        <span class="l-ct-proc" data-proc="agent"><i></i><b>Holder and agent</b><small data-state>running</small></span>
+      </div>
+      <div class="l-ct-term">
+        <p class="l-ct-title">claude-code · acme/api</p>
+        <pre data-ct-out>{lines.slice(0, 3).join("\n")}</pre>
+        <div class="l-ct-resume" data-ct-resume hidden>
+          <span>The restart stopped 1 agent.</span>
+          <button type="button" data-ct-resume-btn>Resume all</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="l-ct-side">
+    <p class="l-ct-ask">What happens to the agent when you…</p>
+    <div class="l-ct-acts" role="group" aria-label="Something that happens to Pinrail">
+      {events.map((e) => <button type="button" data-ct-event={e.key}>{e.label}</button>)}
+    </div>
+    <p class="l-ct-say" data-ct-say aria-live="polite">Choose one. The agent on the left is working on a task.</p>
+  </div>
+</div>
+
+<script>
+  type Proc = "app" | "host" | "agent";
+  type Step = { at: number; set?: Partial<Record<Proc, [string, string]>>; say?: string; stop?: boolean; resume?: boolean };
+
+  // each event as a timeline: the state of each process, and what to say
+  const plays: Record<string, Step[]> = {
+    quit: [
+      { at: 0, set: { app: ["off", "quit"] }, say: "You quit Pinrail and leave the agents running. The host and the agent are separate processes, so the agent keeps working." },
+      { at: 3600, set: { app: ["on", "running"] }, say: "You open Pinrail again. The app connects to the host, and the terminal shows everything the agent printed while the app was closed." },
+    ],
+    update: [
+      { at: 0, set: { app: ["warn", "restarting"], host: ["warn", "handing over"] }, say: "Pinrail restarts to install the update, without asking about the agents. The old host hands each terminal's screen to the new one." },
+      { at: 2600, set: { app: ["on", "running"], host: ["on", "v0.5 · running"] }, say: "The new release's host runs the terminals. The holder and the agent were never touched." },
+    ],
+    crash: [
+      { at: 0, set: { host: ["bad", "crashed"] }, say: "The host ends without warning. The holder still has the terminal open, so the agent keeps running." },
+      { at: 2400, set: { host: ["on", "restarted"] }, say: "A new host starts within seconds, takes the terminal back from the holder and redraws its screen." },
+    ],
+    restart: [
+      { at: 0, set: { app: ["off", "ended"], host: ["off", "ended"], agent: ["off", "ended"] }, stop: true, say: "A restart ends the host, the holder and every agent. This is the one case that stops an agent." },
+      { at: 2400, set: { app: ["on", "running"], host: ["on", "running"] }, say: "When you open Pinrail again, the Sessions page lists the agents that the restart stopped, with Resume all." },
+    ],
+  };
+
+  for (const root of document.querySelectorAll<HTMLElement>("[data-ct]")) {
+    const lines: string[] = JSON.parse(root.dataset.lines!);
+    const out = root.querySelector<HTMLElement>("[data-ct-out]")!;
+    const say = root.querySelector<HTMLElement>("[data-ct-say]")!;
+    const resume = root.querySelector<HTMLElement>("[data-ct-resume]")!;
+    const buttons = [...root.querySelectorAll<HTMLButtonElement>("button[data-ct-event]")];
+    const proc = (p: Proc) => root.querySelector<HTMLElement>(`[data-proc="${p}"]`)!;
+    const timers: number[] = [];
+    let at = 3;
+    let running = true;
+
+    // the agent prints a line every so often while it runs, the newest last
+    const shown: string[] = lines.slice(0, 3);
+    const tick = () => {
+      if (!running) return;
+      shown.push(lines[at++ % lines.length]);
+      out.textContent = shown.slice(-7).join("\n");
+    };
+    let printer = window.setInterval(tick, 900);
+
+    const set = (p: Proc, [state, text]: [string, string]) => {
+      proc(p).dataset.state = state;
+      proc(p).querySelector("[data-state]")!.textContent = text;
+    };
+
+    const reset = () => {
+      timers.splice(0).forEach(clearTimeout);
+      resume.hidden = true;
+    };
+
+    for (const b of buttons)
+      b.addEventListener("click", () => {
+        reset();
+        for (const o of buttons) o.setAttribute("aria-pressed", String(o === b));
+        // every play starts from a running agent
+        if (!running) {
+          running = true;
+          printer = window.setInterval(tick, 900);
+        }
+        set("app", ["on", "running"]);
+        set("agent", ["on", "running"]);
+        if (b.dataset.ctEvent !== "update") set("host", ["on", proc("host").querySelector("[data-state]")!.textContent!.startsWith("v0.5") ? "v0.5 · running" : "v0.4 · running"]);
+        for (const step of plays[b.dataset.ctEvent!])
+          timers.push(
+            window.setTimeout(() => {
+              for (const [p, v] of Object.entries(step.set ?? {})) set(p as Proc, v);
+              if (step.say) say.textContent = step.say;
+              if (step.stop) {
+                running = false;
+                clearInterval(printer);
+                shown.push("", "[the computer restarted]");
+                out.textContent = shown.slice(-7).join("\n");
+              }
+              if (b.dataset.ctEvent === "restart" && step.at > 0) resume.hidden = false;
+            }, step.at),
+          );
+      });
+
+    root.querySelector("[data-ct-resume-btn]")!.addEventListener("click", () => {
+      resume.hidden = true;
+      set("host", ["on", "running"]);
+      set("agent", ["on", "resumed"]);
+      say.textContent = "The agent continues its conversation where it stopped.";
+      shown.push("● Resumed the conversation");
+      out.textContent = shown.slice(-7).join("\n");
+      running = true;
+      clearInterval(printer);
+      printer = window.setInterval(tick, 900);
+    });
+  }
+</script>
