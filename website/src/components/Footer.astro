@@ -1,8 +1,61 @@
 ---
-import { repo } from "./index/content";
-// The footer of every page of the site outside the docs.
+// The footer of every page of the site outside the docs: the mark and who
+// makes Pinrail, the links in three columns, and the notices.
+import Brand from "./Brand.astro";
+import { releases, repo } from "./index/content";
+
+const columns = [
+  {
+    title: "Product",
+    links: [
+      { href: "/sessions/", label: "Sessions" },
+      { href: "/reviews/", label: "Reviews" },
+      { href: "/work-items/", label: "Work items" },
+      { href: "/plugins/", label: "Plugins" },
+      { href: "/download/", label: "Download" },
+    ],
+  },
+  {
+    title: "Learn",
+    links: [
+      { href: "/docs/getting-started/install/", label: "Install" },
+      { href: "/docs/getting-started/first-review/", label: "Your first review" },
+      { href: "/docs/building/writing/", label: "Write a plugin" },
+      { href: "/docs/reference/cli/", label: "CLI reference" },
+      { href: "/blog/", label: "Blog" },
+    ],
+  },
+  {
+    title: "Project",
+    links: [
+      { href: repo, label: "GitHub" },
+      { href: releases, label: "Releases" },
+      { href: "https://x.com/forgeplane", label: "X" },
+      { href: "mailto:hey@pinrail.dev", label: "hey@pinrail.dev" },
+    ],
+  },
+];
 ---
-<footer class="colophon">
-  <span>Pinrail · a person in the loop of your agents.<small class="maker">By <a href="https://forgeplane.ai">Forgeplane</a> · <a href="https://x.com/forgeplane">@forgeplane</a> · <a href="mailto:hey@pinrail.dev">hey@pinrail.dev</a></small><small>No cookies: Cloudflare counts visits anonymously.</small><small>Product names and logos belong to their owners and are shown only to say which agents Pinrail works with. Pinrail is not affiliated with them or endorsed by them.</small></span>
-  <nav><a href="/docs/">Docs</a><a href="/plugins/">Plugins</a><a href="/blog/">Blog</a><a href="/docs/building/writing/">Write a plugin</a><a href={repo}>GitHub</a></nav>
+<footer class="l-foot">
+  <div class="l-foot-main">
+    <div class="l-foot-about">
+      <a class="l-foot-brand" href="/" aria-label="Pinrail home"><Brand /></a>
+      <p>Run your coding agents in one place, and review what they make.</p>
+      <p class="l-foot-maker">Free and open source, by <a href="https://forgeplane.ai">Forgeplane</a>.</p>
+    </div>
+    {
+      columns.map((c) => (
+        <nav class="l-foot-col" aria-label={c.title}>
+          <b>{c.title}</b>
+          {c.links.map((l) => (
+            <a href={l.href}>{l.label}</a>
+          ))}
+        </nav>
+      ))
+    }
+  </div>
+  <div class="l-foot-notes">
+    <small>No cookies: Cloudflare counts visits anonymously.</small>
+    <small>Product names and logos belong to their owners and are shown only to say which agents Pinrail works with. Pinrail is not affiliated with them or endorsed by them.</small>
+  </div>
 </footer>

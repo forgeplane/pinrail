@@ -1651,49 +1651,6 @@ h3 {
   text-decoration: underline;
 }
 
-.colophon {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  max-width: 1320px;
-  margin: 0 auto;
-  padding: 20px 28px 40px;
-  font: 12px var(--mono);
-  color: var(--faint);
-}
-.colophon nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-}
-.colophon nav a {
-  white-space: nowrap;
-}
-.colophon a {
-  text-decoration: none;
-}
-.colophon small {
-  display: block;
-  /* a long notice wraps under the name, and leaves the links their place */
-  max-width: 78ch;
-  margin-top: 6px;
-  font-size: 11px;
-  opacity: 0.8;
-}
-.colophon a:hover {
-  color: var(--ink);
-}
-.colophon .maker {
-  font-size: 12px;
-  opacity: 1;
-}
-.colophon .maker a {
-  text-decoration: underline;
-  text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
-  text-underline-offset: 3px;
-}
-
 /* Narrower: notes go inline, the decision becomes a sheet at the bottom */
 
 @media (max-width: 1080px) {

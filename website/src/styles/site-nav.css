@@ -1,5 +1,5 @@
-/* The site's menu, the same on every page outside the docs, and the
-   tokens of the landing pages, which the menu uses too. */
+/* The site's menu and footer, the same on every page outside the docs,
+   and the tokens of the landing pages, which they use too. */
 
 :root {
   --l-bg: #f2f3f7;
@@ -147,4 +147,95 @@
 .l-nav .l-nav-dl .dl > a svg {
   width: 15px;
   height: 15px;
+}
+
+/* the footer */
+
+.l-foot {
+  max-width: 1256px;
+  margin: 0 auto;
+  padding: 0 28px 40px;
+  font: 14px/1.5 var(--l-sans);
+  color: var(--l-dim);
+}
+
+.l-foot,
+.l-foot * {
+  box-sizing: border-box;
+}
+
+.l-foot-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
+  gap: 32px;
+  padding: 48px 0 36px;
+  border-top: 1px solid var(--l-line);
+}
+
+.l-foot-about p {
+  max-width: 30ch;
+  margin: 14px 0 0;
+}
+
+.l-foot .l-foot-brand {
+  display: inline-flex;
+  color: var(--l-ink);
+  text-decoration: none;
+}
+
+.l-foot .l-foot-maker {
+  margin-top: 8px;
+}
+
+.l-foot-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.l-foot-col b {
+  margin-bottom: 4px;
+  font: 600 11px var(--l-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--l-ink);
+}
+
+.l-foot a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.l-foot a:hover {
+  color: var(--l-ink);
+}
+
+.l-foot-maker a {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+}
+
+.l-foot-notes {
+  display: grid;
+  gap: 4px;
+  padding-top: 18px;
+  border-top: 1px solid var(--l-line);
+  font-size: 12px;
+}
+
+.l-foot-notes small {
+  max-width: 90ch;
+  font-size: inherit;
+}
+
+@media (max-width: 760px) {
+  .l-foot-main {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .l-foot-about {
+    grid-column: 1 / -1;
+  }
 }
