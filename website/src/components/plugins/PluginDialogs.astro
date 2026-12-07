@@ -42,6 +42,22 @@ import "../../styles/plugins.css";
   const galleryTitle = document.title;
   const home = location.pathname;
 
+  // Following a link out of a dialog: the dialog's history entry has the
+  // plugin page's address, and a link to the address the browser is at
+  // replaces that entry instead of adding one, so Back would show this
+  // page's address over the plugin's page. The entry gets this page's
+  // address back first, with the dialog closed, and the link then adds an
+  // entry of its own.
+  let leaving = false;
+  function leave(dialog: HTMLDialogElement, href: string) {
+    leaving = true;
+    dialog.close();
+    if (history.state?.plugin) history.replaceState(null, "", home);
+    location.assign(href);
+  }
+  // a page restored from the browser's cache can follow links again
+  addEventListener("pageshow", () => (leaving = false));
+
   function show(name: string): boolean {
     const dialog = dialogs.get(name);
     if (!dialog) return false;
@@ -66,10 +82,16 @@ import "../../styles/plugins.css";
   for (const [name, dialog] of dialogs) {
     dialog.addEventListener("click", (e) => {
       const target = e.target as HTMLElement;
-      // the "plugins" link closes the dialog over the gallery, and leads to
-      // the gallery from any other page
-      const link = target.closest<HTMLAnchorElement>("a[data-close]");
-      if (link && new URL(link.href).pathname !== home) return;
+      const link = target.closest<HTMLAnchorElement>("a[href]");
+      // the "plugins" link closes the dialog over the gallery; any other link
+      // leaves the page
+      const closes = link?.hasAttribute("data-close") && new URL(link.href).pathname === home;
+      if (link && !closes) {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        leave(dialog, link.href);
+        return;
+      }
       // a click on the backdrop lands on the dialog itself
       if (target === dialog || target.closest("[data-close]")) {
         e.preventDefault();
@@ -79,7 +101,7 @@ import "../../styles/plugins.css";
     dialog.addEventListener("close", () => {
       document.title = galleryTitle;
       // closed with Escape or a click: step back to the gallery's address
-      if (history.state?.plugin === name) history.back();
+      if (!leaving && history.state?.plugin === name) history.back();
     });
   }
 
