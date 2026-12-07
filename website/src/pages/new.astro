@@ -15,6 +15,7 @@ import inboxLight from "../assets/screenshots/landing-inbox-scroll-light.png";
 import inboxDark from "../assets/screenshots/landing-inbox-scroll-dark.png";
 import workLight from "../assets/screenshots/landing-work-light.png";
 import workDark from "../assets/screenshots/landing-work-dark.png";
+import GitHubIcon from "../components/GitHubIcon.astro";
 import ThemeToggle from "../components/ThemeToggle.astro";
 import ThemeHead from "../components/ThemeHead.astro";
 import SocialCard from "../components/SocialCard.astro";
@@ -47,7 +48,7 @@ import "../styles/landing.css";
     <header class="l-nav">
       <a class="brand" href="/" aria-label="Pinrail home"><Brand /></a>
       <nav aria-label="Main">
-        <a href="#run">Sessions</a><a href="#review">Reviews</a><a href="#inbox">Inbox</a><a href="#work">Work items</a><a href="/plugins/">Plugins</a><a href="/docs/">Docs</a><a href={repo}>GitHub ↗</a>
+        <a href="#run">Sessions</a><a href="#review">Reviews</a><a href="#inbox">Inbox</a><a href="#work">Work items</a><a href="#faq">FAQ</a><a href="/plugins/">Plugins</a><a href="/docs/">Docs</a><a href={repo}>GitHub ↗</a>
       </nav>
       <ThemeToggle />
       <a class="l-btn sm" href={downloadPage}>Download</a>
@@ -251,6 +252,100 @@ Undecided: #2, #5</pre>
               </li>
             </ol>
           </div>
+        </div>
+      </section>
+      <section class="l-band" id="faq" style="--l-acc:var(--l-hot);--l-acc2:#ff9a8a">
+        <div class="l-wrap l-inner">
+          <p class="l-kick">05 · Questions</p>
+          <h2>Before you <em>ask.</em></h2>
+          <div class="l-faq">
+            <div class="l-faq-group">
+              <h3>Agents</h3>
+              <details>
+                <summary>Which agents can Pinrail run?</summary>
+                <p>Claude Code, Codex, Cursor, OpenCode, Copilot CLI, Grok CLI, Pi and Antigravity CLI. Pinrail starts, resumes and messages them, and shows what each one is doing. Any other agent that can run a command can still send reviews and questions with <code>pinrail</code>. See <a href="/docs/agents/supported/">Supported agents</a>.</p>
+              </details>
+              <details>
+                <summary>Do I need another account or API key?</summary>
+                <p>No. Pinrail starts each agent's own program in its terminal, so the agent uses the sign-in it already has.</p>
+              </details>
+              <details>
+                <summary>What happens to my agents when Pinrail quits or updates?</summary>
+                <p>They keep working. A separate <a href="/docs/concepts/terminal-host/">terminal host</a> runs them, and the app reconnects to them when it starts again.</p>
+              </details>
+            </div>
+            <div class="l-faq-group">
+              <h3>Reviews</h3>
+              <details>
+                <summary>How does an agent ask me for a review?</summary>
+                <p>It runs <code>pinrail submit</code> with a plugin and the work to review, or <code>pinrail ask</code> for a short question. The command waits until you decide, then gives the agent your decision. Connecting an agent installs Pinrail's skill, which tells the agent how to do this.</p>
+              </details>
+              <details>
+                <summary>What if I want changes before I approve?</summary>
+                <p>Ask for them in the review. The agent makes the changes and sends a new round, which Pinrail shows beside the previous one.</p>
+              </details>
+              <details>
+                <summary>What if I'm away when an agent asks?</summary>
+                <p>The review waits in your inbox, and the agent waits for your decision, even when the app restarts. With <code>--timeout</code>, the agent stops waiting and the review stays in your inbox until you decide.</p>
+              </details>
+            </div>
+            <div class="l-faq-group">
+              <h3>Plugins</h3>
+              <details>
+                <summary>What is a plugin?</summary>
+                <p>A plugin is one kind of review. It declares, as JSON Schema, what the agent sends and what comes back to it, and its view shows the work to you. Six official plugins come with the app, and the <a href="/plugins/">plugin gallery</a> lists more.</p>
+              </details>
+              <details>
+                <summary>Can I make a plugin for my own work?</summary>
+                <p>Yes, or ask your agent to make it. <code>pinrail plugins new</code> creates one, and <a href="/docs/building/writing/">Writing a plugin</a> explains the rest.</p>
+              </details>
+              <details>
+                <summary>Can a plugin reach my files or the network?</summary>
+                <p>No. A plugin's view runs in a sandboxed frame. It cannot use the network, store data, or see your files and other reviews. It shows only what the review sends it. See <a href="/docs/concepts/trust/">Trust</a>.</p>
+              </details>
+            </div>
+            <div class="l-faq-group">
+              <h3>Work items</h3>
+              <details>
+                <summary>How does an agent choose the next item?</summary>
+                <p><code>pinrail items next</code> gives the agent the next ready item of its repository. Sub-items of what it already holds come first, then your queue in its order, then the item that unblocks the most others, then the oldest. To choose what comes next, queue it.</p>
+              </details>
+              <details>
+                <summary>Can I keep an agent away from an item?</summary>
+                <p>Yes. Put the item on hold. An agent is never offered an item on hold or its sub-items, and it cannot claim them.</p>
+              </details>
+              <details>
+                <summary>Can agents outside Pinrail use work items?</summary>
+                <p>Yes. Any agent that can run <code>pinrail</code> adds, takes and closes items with <code>pinrail items</code>.</p>
+              </details>
+            </div>
+            <div class="l-faq-group">
+              <h3>Pinrail</h3>
+              <details>
+                <summary>Does anything leave my machine?</summary>
+                <p>Your sessions, reviews and work items stay on your computer. Pinrail sends anonymous usage data and crash reports, which you can turn off in <i>Settings › Privacy</i>. <a href="/docs/using/privacy/">Usage data and crash reports</a> lists every field it sends.</p>
+              </details>
+              <details>
+                <summary>Which systems does it run on?</summary>
+                <p>macOS, Linux, and Windows 10 or 11. See <a href="/docs/getting-started/install/">Install</a>.</p>
+              </details>
+              <details>
+                <summary>What does it cost?</summary>
+                <p>Nothing. Pinrail is free and open source under the Apache License 2.0, and it is in early development.</p>
+              </details>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="l-end">
+        <div class="l-wrap">
+          <h2>Run your agents <em>in Pinrail.</em></h2>
+          <div class="l-ctas">
+            <Download />
+            <a class="l-btn ghost" href={repo}><GitHubIcon />Star on GitHub</a>
+          </div>
+          <p class="l-fine">Free and open source · macOS, Linux and Windows · in early development</p>
         </div>
       </section>
     </main>
