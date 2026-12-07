@@ -1317,29 +1317,6 @@ body.landing {
    colours */
 /* the site's tokens, for the dialogs and the old page's components */
 .l-dialogs,
-.l-site {
-  --paper: var(--l-bg);
-  --paper-deep: var(--l-bg);
-  --sheet: var(--l-card);
-  --ink: var(--l-ink);
-  --ink-2: var(--l-ink2);
-  --faint: var(--l-dim);
-  --rule: var(--l-line);
-  --rule-strong: var(--l-line2);
-  --pen: var(--l-hot);
-  --pen-wash: color-mix(in oklab, var(--l-hot) 12%, transparent);
-  --night: #11141b;
-  --night-fg: #e6e9f0;
-  --night-dim: #9aa2b4;
-  --mono: var(--l-mono);
-  --sans: var(--l-sans);
-  --serif: var(--l-disp);
-  --hand: "Caveat", cursive;
-  --bleed: var(--l-line);
-  --night-2: #1a1e27;
-  --agent: var(--l-track);
-}
-
 .l-dialogs .ghost {
   display: inline-flex;
   align-items: center;

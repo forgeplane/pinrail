@@ -822,3 +822,46 @@
     transition: none;
   }
 }
+
+/* the headers, in the style of the other pages: the display font, the
+   accent in place of the serif italic, and the landing pages' colours */
+body.blog {
+  background: var(--l-bg);
+}
+.blog .blog-head h1,
+.blog .post-head h1 {
+  font: 800 clamp(42px, 7vw, 96px) / 0.96 var(--l-disp);
+  letter-spacing: -0.045em;
+}
+.blog .blog-head h1 em,
+.blog .post-head h1 em {
+  font: inherit;
+  letter-spacing: inherit;
+  background: linear-gradient(92deg, var(--l-hot) 8%, var(--l-hot2) 92%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.blog .blog-head .dek,
+.blog .post-head .dek {
+  font: 400 clamp(19px, 2.2vw, 23px) / 1.45 var(--l-sans);
+  color: var(--l-ink2);
+}
+.blog-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 22px;
+  padding: 6px 13px;
+  border: 1px solid var(--l-line2);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--l-card) 70%, transparent);
+  font: 500 13px var(--l-mono);
+  color: var(--l-ink2);
+}
+.blog-eyebrow i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--l-hot);
+}

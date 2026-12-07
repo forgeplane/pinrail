@@ -40,6 +40,31 @@
   --l-shade: rgba(0, 0, 0, 0.6);
 }
 
+/* the old site's tokens, mapped to these, for the parts of the site that
+   still use them: the blog, the download page and the plugin gallery */
+.l-site {
+  --paper: var(--l-bg);
+  --paper-deep: var(--l-bg);
+  --sheet: var(--l-card);
+  --ink: var(--l-ink);
+  --ink-2: var(--l-ink2);
+  --faint: var(--l-dim);
+  --rule: var(--l-line);
+  --rule-strong: var(--l-line2);
+  --pen: var(--l-hot);
+  --pen-wash: color-mix(in oklab, var(--l-hot) 12%, transparent);
+  --night: #11141b;
+  --night-fg: #e6e9f0;
+  --night-dim: #9aa2b4;
+  --mono: var(--l-mono);
+  --sans: var(--l-sans);
+  --serif: var(--l-disp);
+  --hand: "Caveat", cursive;
+  --bleed: var(--l-line);
+  --night-2: #1a1e27;
+  --agent: var(--l-track);
+}
+
 /* the navigation bar */
 
 .l-nav {
