@@ -12,6 +12,23 @@ export const videos = {
     local: "agent-docs/promo-video/out/pinrail-promo.mp4",
     localPoster: "agent-docs/promo-video/out/poster.png",
   },
+  // the getting-started tour, narrated by Otto; its chapters are the times of
+  // its chapters in pinrail-marketing, each with a line on what it shows
+  "getting-started": {
+    src: "https://media.pinrail.dev/getting-started-v1.mp4",
+    poster: "https://media.pinrail.dev/getting-started-v1-poster.jpg",
+    seconds: 195.5,
+    label: "Watch the tour",
+    chapters: [
+      { at: 0, title: "Hello", detail: "Otto runs a few coding agents at once, in Pinrail." },
+      { at: 8.93, title: "Run your agents", detail: "Start a session, then follow it in its terminal or its summary." },
+      { at: 49.6, title: "Reviews", detail: "A code change as a diff, an image with boxes, a question with options." },
+      { at: 109.83, title: "One inbox", detail: "Everything that needs you, then what your agents did." },
+      { at: 131.3, title: "Work items", detail: "Tasks with sub-items and dependencies, started from anywhere." },
+      { at: 156.67, title: "Many agents", detail: "The sidebar shows which agent needs you." },
+      { at: 169.17, title: "Make it yours", detail: "Ask your agent to build a view for your kind of work." },
+    ],
+  },
   // the two-minute demo; its chapters are the times of its scenes, each with
   // a line on what it shows
   demo: {

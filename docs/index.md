@@ -5,7 +5,7 @@ description: "Pinrail is a desktop app for working with coding agents. It runs t
 
 Pinrail is a desktop app for working with coding agents. It runs them, tracks their work items, and brings everything that needs you, such as questions, permissions and reviews, into one inbox.
 
-![A two-minute demo of Pinrail, with captions](video:demo "Pinrail in two minutes: an agent asks, and each review is decided in the app.")
+![A three-minute tour of Pinrail, narrated by Otto, with captions](video:getting-started "A tour of Pinrail in three minutes: running agents, reviews, the inbox, work items and plugins of your own.")
 
 ![The Pinrail inbox on its All tab, with the reviews and questions that wait on you from different agents and projects, and the repositories with their sessions in the sidebar.](screenshot:inbox)
 
