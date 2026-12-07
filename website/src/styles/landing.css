@@ -1923,7 +1923,7 @@ body.landing {
   background: color-mix(in oklab, var(--l-acc) 14%, transparent);
 }
 
-.l-dd-group {
+.landing .l-dd-group {
   margin-top: 16px;
   font: 700 11px var(--l-mono);
   letter-spacing: 0.12em;
@@ -1931,7 +1931,7 @@ body.landing {
   color: var(--l-dim);
 }
 
-.l-dd-items {
+.landing .l-dd-items {
   margin-top: 6px;
 }
 
@@ -2045,7 +2045,7 @@ body.landing {
   margin-top: 16px;
 }
 
-.l-dd-hint {
+.landing .l-dd-hint {
   font-size: 13px;
   color: var(--l-dim);
 }
@@ -2337,13 +2337,13 @@ body.landing {
   padding: 14px 18px 18px;
 }
 
-.l-ct-title {
+.landing .l-ct-title {
   font: 600 11px var(--l-mono);
   letter-spacing: 0.08em;
   color: #6b7385;
 }
 
-.l-ct pre {
+.landing .l-ct pre {
   height: 11.9em;
   margin-top: 10px;
   overflow: hidden;
@@ -2383,7 +2383,7 @@ body.landing {
   background: #4ade80;
 }
 
-.l-ct-ask {
+.landing .l-ct-ask {
   font: 700 12px var(--l-mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -2422,9 +2422,9 @@ body.landing {
   outline-offset: 2px;
 }
 
-.l-ct-say {
+.landing .l-ct-say {
   min-height: 6.4em;
-  margin-top: 16px;
+  margin-top: 22px;
   font-size: 16px;
   line-height: 1.6;
   color: var(--l-ink2);
@@ -2484,11 +2484,11 @@ body.landing {
   margin-top: clamp(36px, 5vw, 64px);
 }
 
-.l-cases {
+.landing .l-cases {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 18px;
-  margin-top: 28px;
+  margin-top: clamp(28px, 3.5vw, 44px);
   counter-reset: case;
 }
 
@@ -2528,14 +2528,14 @@ body.landing {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .l-cases {
+  .landing .l-cases {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 560px) {
   .l-ct-procs,
-  .l-cases {
+  .landing .l-cases {
     grid-template-columns: minmax(0, 1fr);
   }
 
