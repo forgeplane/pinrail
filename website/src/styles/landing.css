@@ -750,11 +750,11 @@ body.landing {
   padding-top: calc(clamp(60px, 11vw, 170px) + clamp(140px, 15vw, 220px));
 }
 
-.l-kick {
+.landing .l-kick {
   display: flex;
   align-items: center;
   gap: 14px;
-  margin: 0 0 24px;
+  margin: 0 0 clamp(28px, 3vw, 44px);
   font: 700 13px var(--l-mono);
   letter-spacing: 0.16em;
   text-transform: uppercase;
