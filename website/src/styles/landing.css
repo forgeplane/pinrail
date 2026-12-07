@@ -2598,3 +2598,54 @@ body.landing {
   border: 1.5px solid var(--rule-strong);
   font: 700 13px var(--mono);
 }
+
+/* the footer, in the landing pages' colours */
+.landing .colophon {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  max-width: 1256px;
+  margin: 0 auto;
+  padding: 28px 28px 44px;
+  border-top: 1px solid var(--l-line);
+  font: 12px var(--l-mono);
+  color: var(--l-dim);
+}
+
+.landing .colophon nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+
+.landing .colophon nav a {
+  white-space: nowrap;
+}
+
+.landing .colophon a {
+  text-decoration: none;
+}
+
+.landing .colophon a:hover {
+  color: var(--l-ink);
+}
+
+.landing .colophon small {
+  display: block;
+  max-width: 78ch;
+  margin-top: 6px;
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.landing .colophon .maker {
+  font-size: 12px;
+  opacity: 1;
+}
+
+.landing .colophon .maker a {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+}

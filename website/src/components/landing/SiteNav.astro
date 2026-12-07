@@ -8,9 +8,8 @@ import Download from "../Download.astro";
 import { repo } from "../index/content";
 import "../../styles/site-nav.css";
 
-// the app's page is at /new until it replaces the old landing page
 const pages = [
-  { href: "/new/", label: "App" },
+  { href: "/", label: "App" },
   { href: "/sessions/", label: "Sessions" },
   { href: "/reviews/", label: "Reviews" },
   { href: "/work-items/", label: "Work items" },
@@ -19,7 +18,7 @@ const pages = [
   { href: "/docs/", label: "Docs" },
 ];
 const path = Astro.url.pathname.replace(/\/?$/, "/");
-const here = (href: string) => (path === href || (href !== "/new/" && path.startsWith(href)) ? "page" : undefined);
+const here = (href: string) => (path === href || (href !== "/" && path.startsWith(href)) ? "page" : undefined);
 ---
 <header class="l-nav">
   <a class="brand" href="/" aria-label="Pinrail home"><Brand /></a>

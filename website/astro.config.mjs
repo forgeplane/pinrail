@@ -20,6 +20,11 @@ import remarkSteps from "./src/plugins/remark-steps.mjs";
 
 export default defineConfig({
   site: "https://pinrail.dev",
+  // the landing page's old addresses
+  redirects: {
+    "/review": "/reviews/",
+    "/new": "/",
+  },
   vite: {
     plugins: [tailwindcss()],
     // the dev server may serve the promo video and the sessions post's

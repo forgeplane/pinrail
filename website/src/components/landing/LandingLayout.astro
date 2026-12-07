@@ -5,6 +5,7 @@
 import ThemeHead from "../ThemeHead.astro";
 import SocialCard from "../SocialCard.astro";
 import SiteNav from "./SiteNav.astro";
+import Footer from "../Footer.astro";
 import "../../styles/landing.css";
 
 interface Props {
@@ -38,6 +39,8 @@ const { title, description, ogDescription = description } = Astro.props;
     <main id="main">
       <slot />
     </main>
+
+    <Footer />
 
     <script>
     // the agent's panel shows the same decision as Markdown or as JSON; both
