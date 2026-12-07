@@ -463,6 +463,12 @@ body.landing {
   aspect-ratio: 1280 / 800;
 }
 
+/* the next page's picture is still loading */
+.l-demo.loading .l-demo-win,
+.l-demo.loading .l-hot {
+  cursor: progress;
+}
+
 .l-demo-page {
   position: absolute;
   inset: 0;

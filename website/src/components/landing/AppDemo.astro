@@ -127,16 +127,43 @@ const pct = (b: Box) => `left:${b.x}%;top:${b.y}%;width:${b.w}%;height:${b.h}%`;
 
 <script>
   // A click on a control in the picture, or on a tab, shows its page. A
-  // page's pictures load when it is first shown or its tab is pointed at.
+  // page's pictures load when the pointer comes to a control or tab that
+  // leads to it, and the current page stays until the next one's picture is
+  // ready, so that the window never shows an empty page.
   for (const root of document.querySelectorAll<HTMLElement>("[data-app-demo]")) {
     const pages = [...root.querySelectorAll<HTMLElement>("[data-page]")];
     const tabs = [...root.querySelectorAll<HTMLButtonElement>("[data-tab]")];
     const warm = (key: string) =>
       root.querySelectorAll(`[data-page="${key}"] img`).forEach((img) => img.setAttribute("loading", "eager"));
-    const show = (key: string, focus = false) => {
+    // the page's own picture in the current theme, which must be ready
+    // before the page is shown
+    const ready = (page: HTMLElement) => {
+      const theme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+      const img = page.querySelector<HTMLImageElement>(`:scope > img.theme-${theme}`);
+      if (!img || img.complete) return Promise.resolve();
+      // a picture stuck loading must not hold up the page for long
+      return Promise.race([img.decode().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+    };
+    let wanted = "";
+    const show = async (key: string, focus = false) => {
+      const next = pages.find((p) => p.dataset.page === key);
+      if (!next) return;
+      wanted = key;
       warm(key);
+      const group = next.dataset.group;
+      for (const tab of tabs) {
+        const on = tab.dataset.tab === group;
+        tab.setAttribute("aria-selected", String(on));
+        tab.tabIndex = on ? 0 : -1;
+        if (on && focus) tab.focus();
+      }
+      root.classList.add("loading");
+      await ready(next);
+      // a later click has chosen another page meanwhile
+      if (wanted !== key) return;
+      root.classList.remove("loading");
       for (const page of pages) {
-        const on = page.dataset.page === key;
+        const on = page === next;
         if (on && page.hidden) {
           page.hidden = false;
           page.classList.remove("enter");
@@ -144,27 +171,23 @@ const pct = (b: Box) => `left:${b.x}%;top:${b.y}%;width:${b.w}%;height:${b.h}%`;
           page.classList.add("enter");
         } else if (!on) page.hidden = true;
       }
-      const group = pages.find((p) => p.dataset.page === key)?.dataset.group;
-      for (const tab of tabs) {
-        const on = tab.dataset.tab === group;
-        tab.setAttribute("aria-selected", String(on));
-        tab.tabIndex = on ? 0 : -1;
-        if (on && focus) tab.focus();
-      }
     };
     root.addEventListener("click", (event) => {
       const go = (event.target as Element).closest<HTMLElement>("[data-go], [data-tab]");
       if (!go) return;
       root.classList.add("touched");
-      show(go.dataset.go ?? go.dataset.tab!);
+      void show(go.dataset.go ?? go.dataset.tab!);
+    });
+    root.addEventListener("pointerover", (event) => {
+      const go = (event.target as Element).closest<HTMLElement>("[data-go], [data-tab]");
+      if (go) warm(go.dataset.go ?? go.dataset.tab!);
     });
     tabs.forEach((tab, i) => {
-      tab.addEventListener("pointerenter", () => warm(tab.dataset.tab!), { once: true });
       tab.addEventListener("keydown", (e) => {
         const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
         if (!step) return;
         e.preventDefault();
-        show(tabs[(i + step + tabs.length) % tabs.length].dataset.tab!, true);
+        void show(tabs[(i + step + tabs.length) % tabs.length].dataset.tab!, true);
       });
     });
   }
