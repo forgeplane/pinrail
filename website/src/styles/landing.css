@@ -1584,14 +1584,14 @@ body.landing {
 /* questions: groups of rows that open and close, in two columns */
 .l-faq {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(32px, 4vw, 56px) clamp(28px, 4vw, 64px);
-  margin-top: clamp(36px, 5vw, 68px);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(28px, 3vw, 40px) clamp(24px, 3vw, 44px);
+  margin-top: clamp(32px, 4vw, 52px);
 }
 
 .l-band .l-faq h3 {
-  margin-bottom: 10px;
-  font: 700 13px var(--l-mono);
+  margin-bottom: 4px;
+  font: 700 12px var(--l-mono);
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--l-acc);
@@ -1606,8 +1606,8 @@ body.landing {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px 0;
-  font: 600 17px / 1.4 var(--l-sans);
+  padding: 10px 0;
+  font: 600 15px / 1.4 var(--l-sans);
   color: var(--l-ink);
   cursor: pointer;
   list-style: none;
@@ -1621,7 +1621,7 @@ body.landing {
 .l-faq summary::after {
   content: "+";
   flex: none;
-  font: 400 22px / 1 var(--l-mono);
+  font: 400 18px / 1 var(--l-mono);
   color: var(--l-acc);
   transition: transform 0.2s;
 }
@@ -1641,10 +1641,9 @@ body.landing {
 }
 
 .l-faq details p {
-  padding: 0 0 18px;
-  max-width: 38em;
-  font-size: 16px;
-  line-height: 1.6;
+  padding: 0 0 12px;
+  font-size: 14.5px;
+  line-height: 1.55;
   color: var(--l-ink2);
 }
 
@@ -1692,7 +1691,13 @@ body.landing {
   }
 }
 
-@media (max-width: 820px) {
+@media (max-width: 1080px) {
+  .l-faq {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
   .l-faq {
     grid-template-columns: 1fr;
   }
