@@ -49,6 +49,8 @@ The first time you open Pinrail, it shows a welcome screen that sets Pinrail up 
    - it turns notifications on, and your system asks you to allow them.
 4. **Start your first session.** When every step is done, **Continue** opens the last screen. See [Your first review](/docs/getting-started/first-review/).
 
+![The Pinrail is set up screen. The pinrail command is added to ~/.zshrc, Claude Code, Codex, OpenCode and Cursor are connected, notifications are on, and the Continue button is below them.](screenshot:setup-done "Every step of the setup is done.")
+
 When a step fails, the screen says why. **Try again** runs the failed steps again, and **Continue** goes on without them, so that you can finish them later in Settings. **Skip setup** on the welcome screen closes the setup.
 
 To open the setup again, press <kbd>⌘K</kbd> and choose *Set up Pinrail*.

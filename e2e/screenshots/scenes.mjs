@@ -1812,6 +1812,11 @@ export const scenes = [
       await shot("setup-path", setup);
 
       await setup.getByRole("button", { name: /^Add it to / }).click();
+      await setup.getByRole("button", { name: "Continue" }).waitFor();
+      await page.mouse.move(5, 5);
+      await settle(page, 600);
+      await shot("setup-done", setup);
+
       await setup.getByRole("button", { name: "Continue" }).click();
       await setup
         .getByRole("button", { name: /^Start with: / })
