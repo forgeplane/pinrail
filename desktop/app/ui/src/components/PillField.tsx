@@ -463,8 +463,9 @@ export function PillField({
         onKeyDown={(event) => {
           onKeyDown?.(event);
           if (event.defaultPrevented || event.nativeEvent.isComposing) return;
-          // a new line is a line of the text, not a block of the browser's
-          if (event.key === "Enter") {
+          // a new line is a line of the text, not a block of the browser's;
+          // with ⌘ or Ctrl, Enter is a shortcut, as in a textarea
+          if (event.key === "Enter" && !event.metaKey && !event.ctrlKey) {
             event.preventDefault();
             insert("\n");
           }
