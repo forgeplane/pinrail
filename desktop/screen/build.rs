@@ -104,7 +104,15 @@ fn main() {
         fs::create_dir_all(&work).unwrap();
         let source = unpacked(&cache, &work, &lock.source, &lock.version);
         let deps = unpacked(&cache, &work, &lock.deps, &lock.version);
-        build(&zig, &source, &deps, &prefix, &target, library);
+        build(
+            &zig,
+            &lock.version,
+            &source,
+            &deps,
+            &prefix,
+            &target,
+            library,
+        );
         let _ = fs::remove_dir_all(&work);
     }
     // a folder with the static archive alone: beside the shared library,
@@ -258,7 +266,20 @@ fn zig(lock: &Lock) -> String {
 /// archive of a package. The local cache is given as an absolute path: on
 /// Windows, Zig starts the tools it builds there by a path relative to the
 /// source folder, from another folder, and does not find them.
-fn build(zig: &str, source: &Path, deps: &Path, prefix: &Path, target: &str, library: &str) {
+///
+/// The version is given, so that Ghostty's build does not ask git for it:
+/// the sources are unpacked in the target folder, inside Pinrail's own
+/// checkout, and a Pinrail release tag such as `v0.7.0` on its HEAD makes
+/// that build stop.
+fn build(
+    zig: &str,
+    version: &str,
+    source: &Path,
+    deps: &Path,
+    prefix: &Path,
+    target: &str,
+    library: &str,
+) {
     let work = prefix.with_extension("building");
     let _ = fs::remove_dir_all(&work);
     let zig_cache = work.join("zig-cache");
@@ -290,7 +311,8 @@ fn build(zig: &str, source: &Path, deps: &Path, prefix: &Path, target: &str, lib
             "-Dcpu=baseline",
             "-Demit-xcframework=false",
             "-Dstrip=true",
-        ]);
+        ])
+        .arg(format!("-Dversion-string={version}"));
     if let Some(zig_target) = zig_target(target) {
         command.arg(format!("-Dtarget={zig_target}"));
     }
