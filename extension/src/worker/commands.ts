@@ -4,6 +4,14 @@
 // the browser's debugger protocol.
 
 import { axOutline, outline, type AxNode, type DomNode } from "../shared/outline";
+import {
+  buildStyles,
+  extractStyles,
+  sheetOwnerFromNode,
+  type MatchedStyles,
+  type SheetHeader,
+  type SheetOwner,
+} from "../shared/styles";
 import type { Params, Send, Target } from "./debuggee";
 import { CommandError, type Command, type CommandResult } from "./link";
 
@@ -74,27 +82,6 @@ async function dom({ send }: Target, params: Params): Promise<CommandResult> {
   return { result: { ...about, depth, ...outline(node as DomNode) } };
 }
 
-/** Where a rule is written: its file and line, or what holds it. */
-function source(rule: Params, sheets: Map<string, Params>): string {
-  if (rule.origin === "user-agent") return "the browser";
-  const sheet = sheets.get(rule.styleSheetId);
-  const line = rule.selectorList?.range?.startLine ?? rule.style?.range?.startLine;
-  if (!sheet?.sourceURL) return sheet?.isInline ? "a <style> element" : "a style sheet made by a script";
-  // a <style> element's lines count from where it starts in the page
-  const at = line === undefined ? "" : `:${line + 1 + (sheet.isInline ? (sheet.startLine ?? 0) : 0)}`;
-  return `${sheet.sourceURL}${at}`;
-}
-
-/** The properties a style writes out, without the ones a shorthand implies. */
-function declared(style: Params | undefined): Record<string, string> {
-  const properties: Record<string, string> = {};
-  for (const property of style?.cssProperties ?? []) {
-    if (property.text === undefined || property.disabled || property.parsedOk === false) continue;
-    properties[property.name] = property.important ? `${property.value} !important` : property.value;
-  }
-  return properties;
-}
-
 async function styles({ send, collect }: Target, params: Params): Promise<CommandResult> {
   const selector = String(params.selector ?? "");
   if (!selector) throw new CommandError("invalid", "Name the element with a selector.");
@@ -104,46 +91,25 @@ async function styles({ send, collect }: Target, params: Params): Promise<Comman
   // turning the styles on again names every style sheet of the page
   await send("CSS.disable").catch(() => {});
   const added = await collect("CSS.styleSheetAdded", () => send("CSS.enable"));
-  const sheets = new Map(added.map((event) => [event.header.styleSheetId as string, event.header as Params]));
+  const sheets = new Map(added.map((event) => [event.header.styleSheetId as string, event.header as SheetHeader]));
   const [{ computedStyle }, matched] = await Promise.all([
     send("CSS.getComputedStyleForNode", { nodeId }),
     send("CSS.getMatchedStylesForNode", { nodeId }),
   ]);
-  const rules = ((matched.matchedCSSRules ?? []) as Params[])
-    .filter(({ rule }) => rule.origin !== "user-agent")
-    .map(({ rule }) => ({
-      selector: rule.selectorList?.text ?? "",
-      source: source(rule, sheets),
-      properties: declared(rule.style),
-    }));
-  const inline = declared(matched.inlineStyle);
   const wanted: string[] | undefined = Array.isArray(params.properties) ? params.properties : undefined;
-  // without a list, the properties that the page's own rules set
-  const names = wanted ?? [
-    ...new Set([...rules.flatMap((rule) => Object.keys(rule.properties)), ...Object.keys(inline)]),
-  ];
-  const all = new Map((computedStyle as { name: string; value: string }[]).map((p) => [p.name, p.value]));
-  const computed: Record<string, string> = {};
-  for (const name of names) {
-    const value = all.get(name);
-    if (value !== undefined) computed[name] = value;
-    // a shorthand is computed as the properties it stands for
-    else for (const [long, value] of all) if (long.startsWith(`${name}-`)) computed[long] = value;
-  }
-  const keep = (properties: Record<string, string>) =>
-    wanted ? Object.fromEntries(Object.entries(properties).filter(([name]) => wanted.includes(name))) : properties;
-  return {
-    result: {
-      selector,
-      matches,
-      computed,
-      inline: keep(inline),
-      // the rule that wins comes last, as in the cascade
-      rules: rules
-        .map((rule) => ({ ...rule, properties: keep(rule.properties) }))
-        .filter((rule) => Object.keys(rule.properties).length > 0),
-    },
-  };
+  const extracted = extractStyles(matched as MatchedStyles, sheets, wanted);
+  const owners = new Map<string, SheetOwner>();
+  await Promise.all(
+    extracted.sheetIds.map(async (id) => {
+      const ownerNode = sheets.get(id)?.ownerNode;
+      if (typeof ownerNode !== "number") return;
+      const described = await send("DOM.describeNode", { backendNodeId: ownerNode }).catch(() => null);
+      const owner = sheetOwnerFromNode(described?.node);
+      if (owner) owners.set(id, owner);
+    }),
+  );
+  const analyzed = buildStyles(extracted, computedStyle as { name: string; value: string }[], sheets, owners, wanted);
+  return { result: { selector, matches, ...analyzed } };
 }
 
 function decode(base64: string): Uint8Array {

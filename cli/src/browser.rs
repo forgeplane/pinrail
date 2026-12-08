@@ -133,8 +133,11 @@ enum BrowserCommand {
     },
     /// Print an element's computed styles and the CSS rules that match it
     ///
-    /// Without --property, the computed styles are those of the properties
-    /// that the page's own rules set.
+    /// Without --property, the computed styles cover the properties that
+    /// the page's own rules set, together with any custom properties
+    /// (`--*`) they reference. Inherited rules that define those custom
+    /// properties, or an inheritable property requested with --property,
+    /// are printed after the matched rules.
     Styles {
         /// A CSS selector
         selector: String,
@@ -1030,6 +1033,24 @@ fn properties(properties: &Value, indent: &str) -> String {
         .collect()
 }
 
+fn style_rules(rules: &[Value], out: &mut String) {
+    for rule in rules {
+        let selector = text(&rule["selector"]);
+        let source = text(&rule["source"]);
+        if selector.is_empty() {
+            out.push_str(&format!(
+                "- {source}\n{}",
+                properties(&rule["properties"], "    ")
+            ));
+        } else {
+            out.push_str(&format!(
+                "- `{selector}`  {source}\n{}",
+                properties(&rule["properties"], "    ")
+            ));
+        }
+    }
+}
+
 fn styles(answer: &Value) -> String {
     let mut out = matched(answer);
     out.push_str(&format!(
@@ -1044,21 +1065,24 @@ fn styles(answer: &Value) -> String {
     });
     let rules = answer["rules"].as_array().map(Vec::as_slice).unwrap_or(&[]);
     let inline = properties(&answer["inline"], "    ");
-    if rules.is_empty() && inline.is_empty() {
+    let inherited = answer["inherited"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    if rules.is_empty() && inline.is_empty() && inherited.is_empty() {
         out.push_str("\nNo rule of the page sets them.\n");
         return out;
     }
-    out.push_str("\nMatched rules, the later ones winning:\n");
-    for rule in rules {
-        out.push_str(&format!(
-            "- `{}`  {}\n{}",
-            text(&rule["selector"]),
-            text(&rule["source"]),
-            properties(&rule["properties"], "    ")
-        ));
+    if !rules.is_empty() || !inline.is_empty() {
+        out.push_str("\nMatched rules, the later ones winning:\n");
+        style_rules(rules, &mut out);
+        if !inline.is_empty() {
+            out.push_str(&format!("- the element's own style attribute\n{inline}"));
+        }
     }
-    if !inline.is_empty() {
-        out.push_str(&format!("- the element's own style attribute\n{inline}"));
+    if !inherited.is_empty() {
+        out.push_str("\nInherited rules, the later ones winning:\n");
+        style_rules(inherited, &mut out);
     }
     out
 }
@@ -1176,5 +1200,68 @@ mod tests {
              \x20 ul.items (+12 children not shown)\n\
              To go deeper: pinrail browser dom \"ul.items\"\n"
         );
+    }
+
+    #[test]
+    fn styles_prints_inherited_rules_and_ancestor_inline_styles() {
+        let answer = json!({
+            "selector": "div.promo-banner",
+            "matches": 1,
+            "computed": {
+                "background-color": "rgb(249, 115, 22)",
+                "--brand": "#f97316",
+            },
+            "inline": {},
+            "rules": [{
+                "selector": ".promo-banner",
+                "source": "/app/src/styles.css:7",
+                "properties": { "background": "var(--brand)" },
+            }],
+            "inherited": [
+                {
+                    "selector": ":root",
+                    "source": "/app/src/styles.css:1",
+                    "properties": { "--brand": "#1f9d55" },
+                },
+                {
+                    "selector": "",
+                    "source": "the parent element's style attribute",
+                    "properties": { "--brand": "#f97316" },
+                },
+            ],
+        });
+        assert_eq!(
+            styles(&answer),
+            "Computed styles of `div.promo-banner`:\n\
+             \x20 background-color: rgb(249, 115, 22)\n\
+             \x20 --brand: #f97316\n\
+             \n\
+             Matched rules, the later ones winning:\n\
+             - `.promo-banner`  /app/src/styles.css:7\n\
+             \x20   background: var(--brand)\n\
+             \n\
+             Inherited rules, the later ones winning:\n\
+             - `:root`  /app/src/styles.css:1\n\
+             \x20   --brand: #1f9d55\n\
+             - the parent element's style attribute\n\
+             \x20   --brand: #f97316\n"
+        );
+
+        let inherited_only = json!({
+            "selector": "span",
+            "matches": 1,
+            "computed": { "color": "rgb(29, 35, 48)" },
+            "inline": {},
+            "rules": [],
+            "inherited": [{
+                "selector": "body",
+                "source": "/app/src/styles.css:1",
+                "properties": { "color": "#1d2330" },
+            }],
+        });
+        let printed = styles(&inherited_only);
+        assert!(!printed.contains("No rule of the page sets them."));
+        assert!(!printed.contains("Matched rules"));
+        assert!(printed.contains("Inherited rules, the later ones winning:\n- `body`"));
     }
 }
