@@ -1319,11 +1319,8 @@ body.landing {
   }
 }
 
-/* the plugins' dialogs, drawn as in the gallery, in the landing page's
-   colours */
-/* the site's tokens, for the dialogs and the old page's components */
-.l-dialogs,
-.l-dialogs .ghost {
+/* the link to a plugin's docs, in its dialog and on its page */
+.plugin-detail .ghost {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -1335,12 +1332,12 @@ body.landing {
   color: var(--l-ink2);
 }
 
-.l-dialogs .ghost:hover {
+.plugin-detail .ghost:hover {
   background: var(--l-card);
   color: var(--l-ink);
 }
 
-.l-dialogs .big {
+.plugin-detail .big {
   padding: 11px 18px;
   font-size: 14px;
 }

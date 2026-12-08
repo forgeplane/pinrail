@@ -181,6 +181,17 @@
   width: 100%;
   height: auto;
 }
+/* only the picture for the reader's theme */
+.plugin-detail > .plugin-shot img.theme-dark,
+.plugin-detail > .zoom img.theme-dark,
+:root[data-theme="dark"] .plugin-detail > .plugin-shot img.theme-light,
+:root[data-theme="dark"] .plugin-detail > .zoom img.theme-light {
+  display: none;
+}
+:root[data-theme="dark"] .plugin-detail > .plugin-shot img.theme-dark,
+:root[data-theme="dark"] .plugin-detail > .zoom img.theme-dark {
+  display: block;
+}
 .plugin-detail-body {
   display: grid;
   grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);

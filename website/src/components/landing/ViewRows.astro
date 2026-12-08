@@ -1,10 +1,9 @@
 ---
 // The review view of every plugin in the gallery, in two rows that move
 // slowly in opposite directions. Each view opens its plugin's details in a
-// dialog. Without motion, each row scrolls to the side instead.
+// dialog, which the page renders with PluginDialogs. Without motion, each row scrolls to the side instead.
 import { Image } from "astro:assets";
 import type { ImageMetadata } from "astro";
-import PluginDialogs from "../plugins/PluginDialogs.astro";
 import { plugins } from "../plugins/plugins";
 
 const shots = import.meta.glob<{ default: ImageMetadata }>("../../assets/screenshots/*-view-*.png", { eager: true });
@@ -41,7 +40,4 @@ const rows = [
       ))}
     </div>
   ))}
-</div>
-<div class="l-dialogs">
-  <PluginDialogs />
 </div>

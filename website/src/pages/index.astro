@@ -8,6 +8,7 @@ import runSummaryLight from "../assets/screenshots/landing-run-summary-light.png
 import runSummaryDark from "../assets/screenshots/landing-run-summary-dark.png";
 import AgentMarquee from "../components/landing/AgentMarquee.astro";
 import ViewRows from "../components/landing/ViewRows.astro";
+import PluginDialogs from "../components/plugins/PluginDialogs.astro";
 import reviewLight from "../assets/screenshots/review-view-light.png";
 import reviewDark from "../assets/screenshots/review-view-dark.png";
 import { plugins } from "../components/plugins/plugins";
@@ -335,4 +336,6 @@ Undecided: #2, #5</pre>
           <p class="l-fine">Free and open source · macOS, Linux and Windows · in early development</p>
         </div>
       </section>
+  <!-- outside the bands, whose heading styles would reach into the dialogs -->
+  <PluginDialogs />
 </LandingLayout>
