@@ -577,6 +577,12 @@ The `pinrail` command ships inside the app and carries the app's version.
   often guess wrong, such as `--note` for `--comment` on a work item or
   `--context-file` for `--context @FILE`. A context that starts with `-`
   gets a tip on how to pass it.
+- In a code review, **n** and **p** go to the proposals in the order the
+  page shows them. A proposal on a line outside the diff, which is shown
+  after its file's diff, is no longer visited before the others. When
+  the focused proposal is off screen, as the first one can be when a
+  review opens, **n** and **p** scroll to it first. A jump to a proposal
+  far down a long review no longer stops short of it.
 - A code review with no comments at all, neither proposed nor your own,
   is handed over with **Approve**, and the decision that an agent reads
   starts with **Approved**, as a change map's does. It used to show only

@@ -144,6 +144,45 @@ test("n and p go to the undecided proposals; shift+n and shift+p go through all"
   await focused(19);
 });
 
+test("n follows the page when a proposal's line is outside the diff", async ({ page }) => {
+  // line 1 is not in the diff, so the proposal is shown after the file's diff
+  const review = round2();
+  const payload = review.payload as { proposals: Record<string, unknown>[] };
+  payload.proposals.push({ ...payload.proposals[0], id: 21, line: 1, title: "On the whole file" });
+  const plugin = await mountPlugin(page, dir, { review });
+  const f = plugin.frame;
+  const focused = (id: number) => expect(f.locator(`#card-${id}`)).toHaveClass(/\bfocused\b/);
+
+  await focused(18);
+  await f.locator("body").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("n");
+  await focused(21);
+  await page.keyboard.press("n");
+  await focused(19);
+  await page.keyboard.press("p");
+  await focused(21);
+});
+
+test("n first shows the focused proposal when it is off screen", async ({ page }) => {
+  // a long file with no proposals comes first, so the first proposal opens below the fold
+  const review = round2();
+  const payload = review.payload as { files: Record<string, unknown>[] };
+  const lines = Array.from({ length: 200 }, (_, i) => `+line ${i + 1}`).join("\n");
+  payload.files.unshift({ path: "lib/acme/long.ex", diff: `@@ -0,0 +1,200 @@\n${lines}\n`, rank: -1 });
+  const plugin = await mountPlugin(page, dir, { review });
+  const f = plugin.frame;
+  const focused = (id: number) => expect(f.locator(`#card-${id}`)).toHaveClass(/\bfocused\b/);
+
+  await focused(18);
+  await expect(f.locator("#card-18")).not.toBeInViewport();
+  await f.locator("body").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("n");
+  await focused(18);
+  await expect(f.locator("#card-18")).toBeInViewport();
+  await page.keyboard.press("n");
+  await focused(19);
+});
+
 test("a draft survives a reload", async ({ page }) => {
   const plugin = await mountPlugin(page, dir, { review: round2() });
   const f = plugin.frame;
@@ -678,6 +717,10 @@ test("the toolbar's arrows go through the undecided proposals, as n and p do, an
   await expect(count).toHaveText("1 of 5");
 
   const next = bar.getByRole("button", { name: "Next undecided proposal" });
+  // the first proposal opens below the fold: the first click shows it
+  await next.click();
+  await expect(count).toHaveText("1 of 5");
+  await expect(f.locator(".card.focused")).toBeInViewport();
   await next.click();
   await expect(count).toHaveText("2 of 5");
   await expect(f.locator(".card.focused")).toBeInViewport();
@@ -782,4 +825,79 @@ test("a review with no comments at all is handed over with Approve", async ({ pa
   await f.getByLabel("your comment").fill("is insert_all chunked anywhere?");
   await f.locator('[data-act="save-composer"]').click();
   await expect.poll(() => plugin.lastStatus()).toBe("Hand over");
+});
+
+test("n scrolls to a proposal far down, past diffs not yet laid out", { tag: "@webkit" }, async ({ page }) => {
+  // long lines wrap, so each file is far taller than the view estimates
+  // before it is laid out
+  const long = () => Array.from({ length: 150 }, (_, i) => `+${`word${i} `.repeat(40)}`).join("\n") + `\n`;
+  const files = Array.from({ length: 6 }, (_, i) => ({
+    path: `lib/acme/part${i}.ex`,
+    diff: `@@ -0,0 +1,150 @@\n${long()}`,
+    rank: i,
+  }));
+  const proposal = (id: number, file: string, line: number) => ({
+    id,
+    kind: "comment",
+    severity: "minor",
+    title: `Proposal ${id}`,
+    body: "Look at this line.",
+    file,
+    line,
+  });
+  const review = reviewFrom({
+    plugin: "code-review",
+    payload: {
+      change: { ref: "!1", title: "A long change" },
+      files,
+      proposals: [proposal(1, "lib/acme/part0.ex", 1), proposal(2, "lib/acme/part5.ex", 150)],
+    },
+  } as any);
+  const plugin = await mountPlugin(page, dir, { review });
+  const f = plugin.frame;
+  await f.locator("#card-1").waitFor();
+  await f.locator("body").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("v"); // the split diff
+  await page.keyboard.press("n");
+  await expect(f.locator("#card-2")).toHaveClass(/\bfocused\b/);
+  await page.waitForTimeout(1000);
+  await expect(f.locator("#card-2")).toBeInViewport();
+});
+
+test("in a narrow frame, n reaches a proposal under a long file's diff", { tag: "@webkit" }, async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 900 });
+  // long lines wrap, so each file is far taller than the view estimates
+  // before it is laid out, and the proposal under the diff is past that estimate
+  const long = Array.from({ length: 150 }, (_, i) => `+${`word${i} `.repeat(40)}`).join("\n") + `\n`;
+  const files = Array.from({ length: 6 }, (_, i) => ({
+    path: `lib/acme/part${i}.ex`,
+    diff: `@@ -0,0 +1,150 @@\n${long}`,
+    rank: i,
+  }));
+  const proposal = (id: number, file: string, line: number) => ({
+    id,
+    kind: "comment",
+    severity: "minor",
+    title: `Proposal ${id}`,
+    body: "Look at this.",
+    file,
+    line,
+  });
+  const review = reviewFrom({
+    plugin: "code-review",
+    payload: {
+      change: { ref: "!1", title: "A long change" },
+      files,
+      proposals: [proposal(1, "lib/acme/part0.ex", 1), proposal(2, "lib/acme/part3.ex", 999)],
+    },
+  } as any);
+  const plugin = await mountPlugin(page, dir, { review });
+  const f = plugin.frame;
+  await f.locator("#card-1").waitFor();
+  await f.locator("body").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("v"); // the split diff
+  await page.keyboard.press("n");
+  await expect(f.locator("#card-2")).toHaveClass(/\bfocused\b/);
+  await page.waitForTimeout(1000);
+  await expect(f.locator("#card-2")).toBeInViewport();
 });

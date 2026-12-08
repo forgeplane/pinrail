@@ -1903,12 +1903,20 @@
       function orderedIds() {
         if (!D) return [];
         const ids = [];
+        // in the order the page shows them: by the diff row each is on, then
+        // those on no row of the diff, which follow the file's diff
         orderedFiles().forEach((i) => {
-          const f = D.files[i];
+          const f = D.files[i],
+            rows = PARSED[i].rows;
+          const row = (p) => {
+            const at = p.line == null ? -1 : rows.findIndex((r) => anchorsRow(p, r));
+            return at === -1 ? Infinity : at;
+          };
           D.proposals
             .filter((p) => p.file === f.path)
-            .sort((a, b) => (a.line || 1e9) - (b.line || 1e9))
-            .forEach((p) => ids.push(p.id));
+            .map((p) => ({ p, row: row(p) }))
+            .sort((a, b) => a.row - b.row)
+            .forEach(({ p }) => ids.push(p.id));
         });
         D.proposals.filter(unplaceable).forEach((p) => ids.push(p.id));
         return ids;
@@ -2083,6 +2091,13 @@
         const undecided = RO() ? [] : order.filter((id) => !decided(id));
         const pool = all || !undecided.length ? order : undecided;
         if (!pool.length) return;
+        // a focused proposal that is off screen, such as the first one when the
+        // review opens, is shown first rather than passed over
+        if (pool.includes(S.focusedId) && !onScreen(S.focusedId)) {
+          set(() => unfoldFor(S.focusedId));
+          scrollToCard(S.focusedId);
+          return;
+        }
         // from where the focus is in the whole order, the next one in the pool
         const at = order.indexOf(S.focusedId);
         let next = null;
@@ -2100,8 +2115,6 @@
         });
         scrollToCard(next);
       }
-      /* Sections off screen are skipped until scrolled to, so their place is an
-   estimate: scroll, let the browser lay the target out, then correct. */
       /* A finding opened or folded stays where it was on screen: its header is
    measured before and after, and the scroll takes up any difference,
    whatever else the redraw moved. */
@@ -2131,22 +2144,59 @@
         // once more after the key or click has fully played out in the browser
         setTimeout(settle, 120);
       }
-      function scrollTo(el, offset) {
+      /* Files off screen are laid out only as they come into view, and until
+   then their height is an estimate, so the first scroll lands on a guess.
+   The scroll is corrected on each frame until the target stays put, for at
+   most a second, and stops at once when the person scrolls or a later jump
+   starts. */
+      let jumping = 0;
+      function scrollTo(target, offset) {
         const c = document.getElementById("main");
-        if (!el || !c) return;
+        if (!target() || !c) return;
+        const mine = ++jumping;
+        let left = null, // where the last correction left the scroll
+          still = 0,
+          frames = 0;
         const place = () => {
+          const el = target();
+          if (mine !== jumping || !el) return;
+          if (left != null && Math.abs(c.scrollTop - left) > 1) return; // scrolled since, by the person
           const er = el.getBoundingClientRect(),
             cr = c.getBoundingClientRect();
-          c.scrollTop += er.top - cr.top - offset(cr);
+          let by = er.top - cr.top - offset(cr);
+          // a target past the estimated end of its file is scrolled to that end
+          // first: the file is then laid out at its real height
+          const sec = el.closest("section.file");
+          const sr = sec && sec.getBoundingClientRect();
+          if (sr && er.top > sr.bottom) by = sr.bottom - cr.top - cr.height / 2;
+          if (Math.abs(by) > 1) c.scrollTop += by;
+          // at the end of the scroll the target cannot always reach its place
+          still = Math.abs(c.scrollTop - (left ?? NaN)) <= 1 ? still + 1 : 0;
+          left = c.scrollTop;
+          if (still < 3 && ++frames < 60) requestAnimationFrame(place);
         };
         place();
-        requestAnimationFrame(place);
+      }
+      // whether any of the proposal's card shows in the scrolled area
+      function onScreen(id) {
+        const el = document.getElementById("card-" + id),
+          c = document.getElementById("main");
+        if (!el || !c) return false;
+        const er = el.getBoundingClientRect(),
+          cr = c.getBoundingClientRect();
+        return er.bottom > cr.top && er.top < cr.bottom;
       }
       function scrollToCard(id) {
-        scrollTo(document.getElementById("card-" + id), (cr) => cr.height / 3.2);
+        scrollTo(
+          () => document.getElementById("card-" + id),
+          (cr) => cr.height / 3.2,
+        );
       }
       function jumpToFile(path) {
-        scrollTo(document.querySelector(`[data-filesec="${CSS.escape(path)}"]`), () => 6);
+        scrollTo(
+          () => document.querySelector(`[data-filesec="${CSS.escape(path)}"]`),
+          () => 6,
+        );
         S.activeFile = path;
         highlightTree(path);
       }
@@ -3160,8 +3210,11 @@
             break;
           case "jump-comment": {
             closeDrawer();
-            const el = document.querySelector(`[data-comment="${CSS.escape(t.getAttribute("data-mid"))}"]`);
-            if (el) scrollTo(el, (cr) => cr.height / 3.2);
+            const mid = t.getAttribute("data-mid");
+            scrollTo(
+              () => document.querySelector(`[data-comment="${CSS.escape(mid)}"]`),
+              (cr) => cr.height / 3.2,
+            );
             break;
           }
           case "jump-card": {

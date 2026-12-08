@@ -14,6 +14,12 @@ carries it.
   own, is handed over with **Approve**, and the decision that an agent
   reads starts with **Approved**. It used to show only the review's title
   and who decided it.
+- **n** and **p** go to the proposals in the order the page shows them. A
+  proposal on a line outside the diff, which is shown after its file's
+  diff, is no longer visited before the others. When the focused
+  proposal is off screen, as the first one can be when a review opens,
+  **n** and **p** scroll to it first. A jump to a proposal far down a long
+  review no longer stops short of it.
 
 ## [1.3.1] - Pinrail 0.6.0
 

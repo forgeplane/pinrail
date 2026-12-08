@@ -420,7 +420,8 @@ jobs:
               (cd "$dir" && npm ci)
             fi
           done
-          npx playwright install --with-deps chromium
+          # WebKit for the tests tagged @webkit, as the app's window uses it
+          npx playwright install --with-deps chromium webkit
           npm test
       # the docs' example plugin, one per framework: built and tested, then
       # checked, since the build writes the view

@@ -12,4 +12,10 @@ export default defineConfig({
   // a CI runner gives the tests every core; Playwright's default is half
   workers: process.env.CI ? "100%" : undefined,
   use: { headless: true, trace: "retain-on-failure" },
+  // Every test runs in Chromium. A test tagged @webkit also runs in WebKit,
+  // which the app's window uses on macOS and Linux.
+  projects: [
+    { name: "chromium", use: { browserName: "chromium" } },
+    { name: "webkit", use: { browserName: "webkit" }, grep: /@webkit/ },
+  ],
 });
