@@ -5886,9 +5886,11 @@ fn an_agent_starts_sends_and_lists_runs_from_its_own_session() {
 
 #[test]
 fn runs_mine_needs_an_agent_session() {
+    let data = data_dir_with_token("person-secret");
     let out = pinrail()
         .args(["runs", "--mine"])
         .env("PINRAIL_URL", "http://127.0.0.1:9")
+        .env("PINRAIL_DATA_DIR", &data.0)
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(1));
