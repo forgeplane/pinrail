@@ -83,12 +83,13 @@ import { downloads, releases, repo } from "../components/index/content";
         </article>
 
         <article class="dl-card" data-download-card="windows">
-          <h2><WindowsIcon size={22} />Windows</h2>
+          <h2><WindowsIcon size={22} />Windows<span class="dl-alpha-tag">Alpha</span></h2>
           <p class="dl-needs">Windows 10 or 11 · x64 and ARM64</p>
           <div class="dl-formats">
             <a class="primary big" href={downloads.windows}>pinrail-app-x64.exe</a>
             <a class="ghost big" href={downloads.windowsArm}>pinrail-app-arm64.exe</a>
           </div>
+          <p>The Windows app is an alpha release, and some features may not work yet. Please report problems on <a href="https://github.com/forgeplane/pinrail/issues">GitHub</a>.</p>
           <p>Run the installer: it installs Pinrail for you alone, with no administrator rights. It is not signed yet, so Windows SmartScreen asks first: choose <em>More info</em>, then <em>Run anyway</em>.</p>
         </article>
       </section>
@@ -116,6 +117,7 @@ import { downloads, releases, repo } from "../components/index/content";
   }
   .dl-card h2 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 24px; }
   .dl-card p { margin: 0; color: var(--ink-2); line-height: 1.5; }
+  .dl-alpha-tag { padding: 2px 8px; border: 1px solid currentColor; border-radius: 999px; font: 600 11px/1.4 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.75; }
   .dl-card .dl-needs { font: 12.5px/1.4 var(--mono); color: var(--faint); }
   .dl-formats { display: flex; flex-wrap: wrap; gap: 8px; }
   .dl-arch { display: flex; flex-direction: column; gap: 6px; }
