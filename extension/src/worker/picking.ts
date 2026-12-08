@@ -1,7 +1,7 @@
 // Picking on a tab: the worker injects the picker and takes its picks.
 
-import type { Pick, PickSource } from "../shared/pick";
-import { readSource } from "./source";
+import type { Pick } from "../shared/pick";
+import { lookupSource, type SourceLookup } from "./source";
 import {
   BATCH,
   BATCH_MAX,
@@ -90,10 +90,11 @@ async function withSource(pick: Pick, sender: chrome.runtime.MessageSender): Pro
     const [result] = await chrome.scripting.executeScript({
       target: { tabId, frameIds: [sender.frameId ?? 0] },
       world: "MAIN",
-      func: readSource,
+      func: lookupSource,
       args: [pick.selector],
     });
-    return { ...pick, component: (result?.result as PickSource | null) ?? null };
+    const found = result?.result as SourceLookup | undefined;
+    return { ...pick, component: found?.ok ? found.component : null };
   } catch {
     return pick;
   }

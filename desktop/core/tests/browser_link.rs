@@ -697,6 +697,31 @@ async fn a_command_goes_to_the_extension_and_its_answer_back() {
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(json_of(response).await["root"]["tag"], "form");
 
+    let asked = command(
+        &served,
+        json!({ "command": "source", "params": { "selector": "button.save" } }),
+    );
+    let sent = hear(&mut socket).await;
+    assert_eq!(sent["command"], "source");
+    assert_eq!(sent["params"], json!({ "selector": "button.save" }));
+    say(
+        &mut socket,
+        json!({
+            "t": "reply", "id": sent["id"], "ok": true,
+            "result": {
+                "selector": "button.save", "matches": 1,
+                "component": { "framework": "react", "names": ["SaveButton"], "file": "/src/SaveButton.tsx", "line": 12, "column": 5 },
+            },
+        }),
+    )
+    .await;
+    let response = asked.await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        json_of(response).await["component"]["file"],
+        "/src/SaveButton.tsx"
+    );
+
     // what the extension could not do, in its words
     let asked = command(
         &served,

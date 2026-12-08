@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { readSource } from "../src/worker/source";
+import { lookupSource, readSource } from "../src/worker/source";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -105,5 +105,31 @@ describe("readSource", () => {
     element('<div data-picked id="plain">x</div>');
     expect(readSource("#plain")).toBeNull();
     expect(readSource("#missing")).toBeNull();
+  });
+
+  it("distinguishes invalid selectors, missing elements and match counts", () => {
+    document.body.innerHTML = '<button class="item">One</button><button class="item">Two</button>';
+    expect(lookupSource("div..foo")).toEqual({ ok: false, error: "invalid" });
+    expect(lookupSource("   ")).toEqual({ ok: false, error: "invalid" });
+    expect(lookupSource(".missing")).toEqual({ ok: false, error: "not_found" });
+    expect(lookupSource("button.item")).toEqual({ ok: true, matches: 2, component: null });
+  });
+
+  it("walks ancestor React 19 stacks and shadow selectors without spaces", () => {
+    document.body.innerHTML = "<x-panel></x-panel>";
+    const shadow = document.querySelector("x-panel")!.attachShadow({ mode: "open" });
+    shadow.innerHTML = '<span class="badge">New</span>';
+    function Badge() {}
+    const stack = ["Error: react-stack-top-frame", "    at Badge (http://localhost:5173/src/Badge.tsx?t=1:21:9)"].join(
+      "\n",
+    );
+    Object.assign(shadow.querySelector("span")!, {
+      __reactFiber$1: { type: "span", return: { type: Badge, _debugStack: { stack }, return: null } },
+    });
+    expect(lookupSource("x-panel>>>span.badge")).toEqual({
+      ok: true,
+      matches: 1,
+      component: { framework: "react", names: ["Badge"], file: "/src/Badge.tsx", line: 21, column: 9 },
+    });
   });
 });

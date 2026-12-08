@@ -14,6 +14,7 @@ import {
 } from "../shared/styles";
 import type { Params, Send, Target } from "./debuggee";
 import { CommandError, type Command, type CommandResult } from "./link";
+import { lookupSource, type SourceLookup } from "./source";
 
 /** The most characters of an element's HTML in one answer. */
 const MAX_HTML = 64 * 1024;
@@ -253,6 +254,26 @@ function command(target: Target, { command, params }: Command): Promise<CommandR
     default:
       throw new CommandError("invalid", `This extension does not know the command ${command}.`);
   }
+}
+
+/** Reads an element's framework component and source file in the page's world, without the debugger. */
+export async function runSourceCommand(tabId: number, params: Params): Promise<CommandResult> {
+  const selector = String(params.selector ?? "");
+  if (!selector.trim()) throw new CommandError("invalid", "Name the element with a selector.");
+  const [ran] = await chrome.scripting.executeScript({
+    target: { tabId, frameIds: [0] },
+    world: "MAIN",
+    func: lookupSource,
+    args: [selector],
+  });
+  const found = ran?.result as SourceLookup | undefined;
+  if (!found) throw new CommandError("browser_failed", "The page did not answer.");
+  if (!found.ok) {
+    if (found.error === "invalid")
+      throw new CommandError("invalid", `${JSON.stringify(selector)} is not a valid selector.`);
+    throw new CommandError("not_found", `No element matches ${selector}.`);
+  }
+  return { result: { selector, matches: found.matches, component: found.component } };
 }
 
 /** Runs a command of the app on a shared tab. */

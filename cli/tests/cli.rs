@@ -6586,6 +6586,76 @@ fn browser_dom_sends_the_selector_and_prints_the_outline() {
 }
 
 #[test]
+fn browser_source_sends_the_selector_and_prints_the_component() {
+    let sent = Arc::new(Mutex::new(Vec::<serde_json::Value>::new()));
+    let seen = sent.clone();
+    let server = MockServer::start(Box::new(move |_, _, body| {
+        let asked: serde_json::Value = serde_json::from_str(body).unwrap();
+        seen.lock().unwrap().push(asked.clone());
+        let selector = asked["params"]["selector"].as_str().unwrap_or("");
+        let answer = match selector {
+            "button.save" => serde_json::json!({
+                "selector": "button.save", "matches": 2,
+                "component": {
+                    "framework": "react",
+                    "names": ["SaveButton", "SettingsForm"],
+                    "file": "/src/SaveButton.tsx",
+                    "line": 12,
+                    "column": 5,
+                },
+            }),
+            "p.note" => serde_json::json!({
+                "selector": "p.note", "matches": 1,
+                "component": {
+                    "framework": "svelte",
+                    "names": [],
+                    "file": "src/Note.svelte",
+                    "line": 3,
+                    "column": null,
+                },
+            }),
+            _ => serde_json::json!({
+                "selector": selector, "matches": 1, "component": null,
+            }),
+        };
+        (200, answer.to_string())
+    }));
+    let (code, stdout, stderr) = browser(&server, &["source", "button.save", "--tab", "7"], &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        stdout,
+        "`button.save` matches 2 elements; this is the first.\n\
+         Component of `button.save`:\n\
+         \x20 Component: SaveButton in SettingsForm\n\
+         \x20 Source: /src/SaveButton.tsx:12:5\n\
+         \x20 Framework: react\n"
+    );
+    assert_eq!(
+        sent.lock().unwrap()[0],
+        serde_json::json!({
+            "command": "source", "tab": "7",
+            "params": { "selector": "button.save" },
+        })
+    );
+
+    let (code, stdout, stderr) = browser(&server, &["source", "p.note"], &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        stdout,
+        "Component of `p.note`:\n\
+         \x20 Source: src/Note.svelte:3\n\
+         \x20 Framework: svelte\n"
+    );
+
+    let (code, stdout, stderr) = browser(&server, &["source", "div.plain"], &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        stdout,
+        "No component or source file was found for `div.plain`.\n"
+    );
+}
+
+#[test]
 fn browser_reload_prints_the_errors_the_page_logged() {
     let server = MockServer::start(Box::new(|_, _, body| {
         let asked: serde_json::Value = serde_json::from_str(body).unwrap();

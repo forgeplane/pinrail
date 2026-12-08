@@ -145,6 +145,15 @@ enum BrowserCommand {
         #[arg(long, value_delimiter = ',')]
         property: Vec<String>,
     },
+    /// Print the component and source file that rendered an element
+    ///
+    /// Reads the framework metadata a development build attaches to the
+    /// element (React, Vue, Svelte, Astro, or `data-source` attributes).
+    Source {
+        /// A CSS selector. A selector from a pick may join shadow roots
+        /// with >>>
+        selector: String,
+    },
     /// Save a screenshot of the page, or of one element, as a PNG
     Screenshot {
         /// A CSS selector, for a screenshot of the first element it matches
@@ -336,6 +345,14 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
                 params["properties"] = json!(property);
             }
             output.data(&session.command("styles", params)?.0, styles);
+        }
+        BrowserCommand::Source { selector } => {
+            output.data(
+                &session
+                    .command("source", json!({ "selector": selector }))?
+                    .0,
+                source,
+            );
         }
         BrowserCommand::Screenshot {
             selector,
@@ -1083,6 +1100,41 @@ fn styles(answer: &Value) -> String {
     if !inherited.is_empty() {
         out.push_str("\nInherited rules, the later ones winning:\n");
         style_rules(inherited, &mut out);
+    }
+    out
+}
+
+fn source(answer: &Value) -> String {
+    let mut out = matched(answer);
+    let selector = text(&answer["selector"]);
+    let component = &answer["component"];
+    if !component.is_object() {
+        out.push_str(&format!(
+            "No component or source file was found for `{selector}`.\n"
+        ));
+        return out;
+    }
+    out.push_str(&format!("Component of `{selector}`:\n"));
+    let names: Vec<&str> = component["names"]
+        .as_array()
+        .map(|n| n.iter().map(text).filter(|s| !s.is_empty()).collect())
+        .unwrap_or_default();
+    if !names.is_empty() {
+        out.push_str(&format!("  Component: {}\n", names.join(" in ")));
+    }
+    if let Some(file) = component["file"].as_str().filter(|f| !f.is_empty()) {
+        let mut place = file.to_string();
+        if let Some(line) = component["line"].as_u64() {
+            place.push_str(&format!(":{line}"));
+            if let Some(col) = component["column"].as_u64() {
+                place.push_str(&format!(":{col}"));
+            }
+        }
+        out.push_str(&format!("  Source: {place}\n"));
+    }
+    let framework = text(&component["framework"]);
+    if !framework.is_empty() {
+        out.push_str(&format!("  Framework: {framework}\n"));
     }
     out
 }

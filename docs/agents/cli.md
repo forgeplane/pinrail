@@ -181,6 +181,7 @@ pinrail browser console --level error,warn
 pinrail browser network --failed
 pinrail browser dom "form.settings"
 pinrail browser styles "button.save" --property color,display
+pinrail browser source "button.save"
 pinrail browser screenshot "button.save" --out save.png
 pinrail browser reload --wait
 ```

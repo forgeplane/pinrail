@@ -22,7 +22,7 @@ import {
   type Shares,
 } from "../shared/share";
 import type { ConsoleEntry } from "../shared/capture";
-import { describe, runCommand } from "./commands";
+import { describe, runCommand, runSourceCommand } from "./commands";
 import { injectCapture, registerCapture, sitePattern, unregisterCapture, watchRequests } from "./light";
 import { PROTOCOL, debuggerMessage, heard, send, target, type Params } from "./debuggee";
 import { createForwarder } from "./forwarding";
@@ -94,9 +94,11 @@ async function run(command: Command): Promise<CommandResult> {
         "Response bodies are kept in full capture only: the person turns it on for the tab in the Pinrail side panel.",
       );
     const answer =
-      share.mode === "full"
-        ? await runCommand(target(command.tab), command)
-        : await whileAttached(command.tab, () => runCommand(target(command.tab), command));
+      command.command === "source"
+        ? await runSourceCommand(command.tab, command.params)
+        : share.mode === "full"
+          ? await runCommand(target(command.tab), command)
+          : await whileAttached(command.tab, () => runCommand(target(command.tab), command));
     record(command.tab, done);
     return answer;
   } catch (error) {

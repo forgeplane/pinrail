@@ -475,3 +475,85 @@ test("styles include inherited custom properties, clean shorthands and Vite styl
   expect(md).toContain("Inherited rules, the later ones winning:");
   expect(md).toContain("`.theme-scope`  /app/src/styles.css:4");
 });
+
+test("source reads an element's framework component and file without attaching the debugger", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  const shared = await beside(context, extensionId, worker, site, "source");
+  const { page, env } = shared;
+  await share(shared);
+
+  await page.evaluate(() => {
+    function PromoBanner() {}
+    function StylesPage() {}
+    const banner = document.createElement("div");
+    banner.className = "promo-banner";
+    banner.textContent = "New";
+    Object.assign(banner, {
+      __reactFiber$test: {
+        type: "div",
+        return: {
+          type: PromoBanner,
+          _debugSource: { fileName: "/app/src/PromoBanner.tsx", lineNumber: 14, columnNumber: 3 },
+          return: { type: StylesPage, return: null },
+        },
+      },
+    });
+    document.body.appendChild(banner);
+  });
+
+  // Track debugger.attach calls in the service worker to prove `source` never attaches it.
+  await worker.evaluate(() => {
+    const tracked = globalThis as unknown as { pinrailAttachCount?: number };
+    tracked.pinrailAttachCount = 0;
+    const real = chrome.debugger.attach.bind(chrome.debugger);
+    chrome.debugger.attach = ((...args: Parameters<typeof chrome.debugger.attach>) => {
+      tracked.pinrailAttachCount = (tracked.pinrailAttachCount ?? 0) + 1;
+      return real(...args);
+    }) as typeof chrome.debugger.attach;
+  });
+
+  const found = pinrailJson(["browser", "source", "div.promo-banner"], { env });
+  expect(found).toEqual({
+    selector: "div.promo-banner",
+    matches: 1,
+    component: {
+      framework: "react",
+      names: ["PromoBanner", "StylesPage"],
+      file: "/app/src/PromoBanner.tsx",
+      line: 14,
+      column: 3,
+    },
+  });
+
+  const md = pinrail(["browser", "source", "div.promo-banner", "--markdown"], { env }).stdout;
+  expect(md).toBe(
+    [
+      "Component of `div.promo-banner`:",
+      "  Component: PromoBanner in StylesPage",
+      "  Source: /app/src/PromoBanner.tsx:14:3",
+      "  Framework: react",
+      "",
+    ].join("\n"),
+  );
+
+  // Plain HTML without framework metadata returns component: null
+  const plain = pinrailJson(["browser", "source", "button.checkout"], { env });
+  expect(plain).toEqual({ selector: "button.checkout", matches: 1, component: null });
+
+  // Missing element and invalid selector return errors matching dom/styles
+  const missing = pinrail(["browser", "source", ".no-such-element"], { env });
+  expect(missing.code).toBe(2);
+  expect(missing.stderr).toContain("No element matches .no-such-element.");
+  const invalid = pinrail(["browser", "source", "div..foo"], { env });
+  expect(invalid.code).toBe(2);
+  expect(invalid.stderr).toContain("not a valid selector");
+
+  const attaches = await worker.evaluate(
+    () => (globalThis as unknown as { pinrailAttachCount?: number }).pinrailAttachCount,
+  );
+  expect(attaches).toBe(0);
+});

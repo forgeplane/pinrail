@@ -42,6 +42,7 @@ pinrail browser network --failed
 pinrail browser request 17 --body
 pinrail browser dom "form.settings" --depth 3
 pinrail browser styles "button.save" --property color,display
+pinrail browser source "button.save"
 pinrail browser screenshot "button.save" --out save.png
 pinrail browser reload --wait
 ```
@@ -52,6 +53,9 @@ pinrail browser reload --wait
   contains the text, as after a rebuild.
 - `reload --wait` reloads the page and prints the errors it logged while
   it loaded. Use it after a change to check that the page is clean.
+- `source <selector>` prints the framework component and source file
+  that rendered an element in a development build (React, Vue, Svelte,
+  Astro, or `data-source` attributes), without needing a pick first.
 - `screenshot --out <file>` saves a PNG of the page or of one element,
   and prints its path for you to open.
 - With several shared tabs, name one with `--tab <id>`.
