@@ -13,6 +13,17 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Added
 
+- Add a Windows app, for x64 and ARM64. It installs for your account
+  without administrator rights, and runs agents, shows notifications and
+  installs the `pinrail` command as on macOS and Linux.
+- Add `pinrail start`, `pinrail runs`, `pinrail stop` and `pinrail attach`.
+  They start an agent in a folder, list the agents Pinrail started, stop
+  one, and show an agent's terminal in your own terminal. They work while
+  the setting `runtime.cli_control` is on.
+- Find text in a session's terminal with ⌘F, and open a link in it with
+  a ⌘-click. On Linux and Windows, use Ctrl+Shift+F and a Ctrl-click.
+- Show several work items with one `pinrail items show`. `--brief` prints
+  only each item's key, title, status, parent and description.
 - `pinrail agents` lists the agents connected to Pinrail that it can
   start, with their versions.
 - `pinrail session show` prints a session's state, its current stage and
@@ -90,8 +101,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Drop files on a terminal to paste their paths.
 - Let OpenCode read the files attached to a session without asking. To get
   it, press Update for OpenCode in Settings › Agents.
-- Mark read updates in the inbox as done when you return to the inbox, or
-  after a day, with **Mark read updates as done** in Settings › General.
+- Mark read updates in the inbox as done when you return to the inbox,
+  after a day or after a week, with **Mark read updates as done** in
+  Settings › General.
 - Add a Notifications section to Settings. It holds the system notification
   settings, an inbox switch and a system notification switch for each kind
   of notification, quiet hours, and the muted projects and repositories.
