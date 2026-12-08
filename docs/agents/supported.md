@@ -41,9 +41,9 @@ In the tables, **✓** means yes, **—** means no, and **◐** means partly, wi
 | **Antigravity CLI** | ◐ | ✓ | ✓ | — | — |
 
 - **Start** and **Resume** run the agent in Pinrail's [terminal host](/docs/concepts/terminal-host/). **Codex** and **Antigravity CLI** choose their own session id, which Pinrail learns from their hooks, so Pinrail starts them only once they are connected. The **New session** page says so and offers **Connect**. Pinrail starts the other agents whether they are connected or not.
-- **Messages** are the messages you send from a session, which Pinrail types into the agent's terminal once the agent is idle. See [Messages to the agent](/docs/concepts/sessions/#messages-to-the-agent).
-- **Open in Pinrail** opens a session that still runs in your own terminal. Only Claude Code lets two processes work on one session. Any of these agents can be resumed in Pinrail once its session has stopped.
-- **Attached files** means that the agent reads the files you attach to a message without asking for a permission. **OpenCode** does so through Pinrail's plugin, so only while it is connected. The other agents ask, or not, as their own permission settings say.
+- **Messages** are the messages you send from a session, which Pinrail types into the agent's terminal once the agent is idle. A connected agent reports when it is idle. While an agent is not connected, Pinrail knows only what the agent reports in its terminal. An agent that reports nothing there, such as Cursor, then receives a message when you choose **Type now**. See [Messages to the agent](/docs/concepts/sessions/#messages-to-the-agent).
+- **Open in Pinrail** opens a session that still runs in your own terminal, by starting a second process of the agent on the same session. Pinrail offers it only for Claude Code. Any of these agents can be resumed in Pinrail once its session has stopped. Pinrail cannot tell whether a session still runs when its agent is not connected and Pinrail did not start it. It then offers **Open in Pinrail** for any of these agents, so close the session in your terminal first.
+- **Attached files** means that Pinrail lets the agent read the files you attach to a message without asking for a permission. Pinrail does this for Claude Code in the sessions that it runs, and for **OpenCode** through its plugin, so only while OpenCode is connected. Pinrail changes nothing for the other agents, which ask, or not, as their own permission settings say. Copilot CLI, for example, asks before it reads a file outside the folder it works in, and Pi reads the files without asking.
 
 ## Agents that get the skill only
 
@@ -69,6 +69,7 @@ Each section lists what **Connect** installs for the agent. The paths are the ag
 - **Skill:** `~/.claude/skills/pinrail`.
 - **Hooks:** in `~/.claude/settings.json`, or in the `settings.json` in `$CLAUDE_CONFIG_DIR`.
 - Claude Code also reports its state in its terminal. A session that Pinrail runs therefore shows Working, Needs you and Finished even when Claude Code is not connected.
+- Tested with Claude Code 2.1.339.
 
 ### Codex
 
@@ -76,6 +77,7 @@ Each section lists what **Connect** installs for the agent. The paths are the ag
 - **Hooks:** in `~/.codex/hooks.json`, or in the file in `$CODEX_HOME`. Pinrail trusts them in Codex, so that Codex does not ask you to.
 - Codex reports no question that it asks in its terminal.
 - Pinrail starts Codex only once it is connected.
+- Tested with Codex 0.172.0.
 
 ### OpenCode
 
@@ -89,14 +91,14 @@ Each section lists what **Connect** installs for the agent. The paths are the ag
 - **Skill:** `~/.copilot/skills/pinrail`.
 - **Hooks:** in `~/.copilot/hooks/pinrail.json`, or in the file in `$COPILOT_HOME/hooks`.
 - Copilot CLI reports a session at its first prompt, not when it starts. It runs no hook when you interrupt a turn or decline a permission. In a session that Pinrail runs, the agent's terminal reports the end of such a turn.
-- Tested with Copilot CLI 1.0.114.
+- Tested with Copilot CLI 1.0.122.
 
 ### Cursor
 
 - **Skill:** `~/.cursor/skills/pinrail`.
 - **Hooks:** in `~/.cursor/hooks.json`. They are for Cursor's CLI, `cursor-agent`.
 - Cursor has no hook for a permission, and reports no question that it asks in its terminal.
-- Tested with `cursor-agent` 2026.11.19.
+- Tested with `cursor-agent` 2026.11.22.
 
 ### Grok CLI
 
@@ -116,4 +118,4 @@ Each section lists what **Connect** installs for the agent. The paths are the ag
 - **Hooks:** a hook named `pinrail` in `~/.gemini/config/hooks.json`.
 - Antigravity CLI reports a conversation at its first prompt, and reports nothing when you resume one until the next prompt.
 - Pinrail starts Antigravity CLI only once it is connected.
-- Tested with `agy` 1.5.12.
+- Tested with `agy` 1.5.26.
