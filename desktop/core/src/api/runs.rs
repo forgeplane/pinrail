@@ -158,7 +158,7 @@ fn type_first_task(state: &Arc<Pinrail>, request: &crate::runtime::Start, run: &
     let (true, Some(task), Some((agent, session))) = (typed, task, &run.session) else {
         return;
     };
-    let local_id = format!("first-task-{}", run.id);
+    let local_id = format!("{}{}", crate::db::FIRST_TASK, run.id);
     match state.reviews().send_message(
         agent,
         session,

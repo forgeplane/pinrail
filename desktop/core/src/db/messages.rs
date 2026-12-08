@@ -93,6 +93,10 @@ pub enum Deleted {
     Missing,
 }
 
+/// The start of the `local_id` of a run's first task when Pinrail types
+/// it as a message, followed by the run's id.
+pub const FIRST_TASK: &str = "first-task-";
+
 const COLUMNS: &str =
     "id, text, sent_by, sent_at, delivered_at, state, route, held, from_agent, from_session";
 
@@ -445,15 +449,19 @@ impl Db {
 
     /// The session's messages, oldest first.
     /// The messages the agent of `(agent, id)` sent other sessions, oldest
-    /// first, each with the session it went to.
+    /// first, each with the session it went to. The first task of a run it
+    /// started is not one of them, even when Pinrail types it as a message:
+    /// the run already shows it.
     pub fn sent_messages(&self, agent: &str, id: &str) -> rusqlite::Result<Vec<SentMessage>> {
         let conn = self.read();
         let mut stmt = conn.prepare(&format!(
             "SELECT {COLUMNS}, agent, session FROM session_messages
-             WHERE from_agent = ?1 AND from_session = ?2 ORDER BY id"
+             WHERE from_agent = ?1 AND from_session = ?2
+               AND (local_id IS NULL OR local_id NOT LIKE ?3 || '%')
+             ORDER BY id"
         ))?;
         let to = COLUMNS.split(',').count();
-        stmt.query_map(params![agent, id], |r| {
+        stmt.query_map(params![agent, id, FIRST_TASK], |r| {
             Ok(((r.get(to)?, r.get(to + 1)?), row_to_message(r)?))
         })?
         .collect()

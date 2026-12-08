@@ -2239,6 +2239,49 @@ async fn a_run_started_from_a_session_records_it_as_its_parent() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_first_task_typed_as_a_message_is_not_listed_as_sent() {
+    let app = linked().await;
+    parent_session(&app).await;
+    let folder = folder(&app, "app");
+    let me = json!({"agent": "claude-code", "session": "parent-1"});
+    let (status, started) = call(
+        &app,
+        "POST",
+        "/api/v1/runs",
+        Some(
+            json!({"agent": "claude-code", "folder": folder, "task": "Fix the login",
+                    "parent": me}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{started}");
+    let run = started["run"]["id"].as_str().unwrap();
+    let child = started["session"]["id"].as_str().unwrap();
+    // the first task, as Pinrail types it into an agent whose command
+    // cannot carry it, as on Windows
+    let (status, sent) = call(
+        &app,
+        "POST",
+        &format!("/api/v1/sessions/claude-code/{child}/messages"),
+        Some(json!({"text": "Fix the login", "from": me,
+                    "local_id": format!("first-task-{run}")})),
+    )
+    .await;
+    assert!(status.is_success(), "{sent}");
+
+    let (status, done) = call(
+        &app,
+        "GET",
+        "/api/v1/sessions/claude-code/parent-1/delegated",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    assert_eq!(done["runs"][0]["task"], "Fix the login", "{done}");
+    assert_eq!(done["sent"], json!([]), "{done}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_session_lists_the_runs_it_started_the_messages_it_sent_and_who_stopped_them() {
     let app = linked().await;
     let parent = parent_session(&app).await;
