@@ -470,7 +470,7 @@ const cases: Record<string, () => Promise<Record<string, unknown>>> = {
     const encode: number[] = [];
     const roundTrip: number[] = [];
     const draw: number[] = [];
-    const n = num("keys", 60);
+    const n = num("keys", 300);
     for (let i = 0; i < n; i++) {
       const ch = "abcdefghijklmnopqrstuvwxyz"[i % 26]!;
       const done = new Promise<number>((r) => (pending = r));
