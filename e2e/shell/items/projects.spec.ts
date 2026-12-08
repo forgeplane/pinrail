@@ -548,6 +548,10 @@ test("a repository's menu opens it in the inbox, its sessions and the history", 
 });
 
 test("a menu near the window's bottom opens above its button", async ({ page, request }) => {
+  // projects listed before it, so that the page scrolls and its card can
+  // sit at the window's bottom
+  for (const name of ["Ahead 1", "Ahead 2", "Ahead 3"])
+    await request.post(`${core}/api/v1/projects`, { data: { name } });
   await request.post(`${core}/api/v1/projects`, { data: { name: "Low" } });
   await page.setViewportSize({ width: 1200, height: 260 });
   await page.goto("/#/projects");
