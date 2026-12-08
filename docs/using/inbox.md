@@ -14,7 +14,7 @@ The inbox is the list of your notifications. It shows first what waits on you, w
 | **All** | What waits on you, under **Waiting on you**, then the **Updates**, newest first. |
 | **Waiting on you** | Only what waits: reviews, new rounds, questions, and agents that wait for a permission or an answer in their terminal. |
 | **Unread** | The rows you have not read yet. |
-| **History** | The reviews that have ended. See [History](#history). |
+| **History** | The reviews that have ended. See [History](/docs/using/reviews/#history). |
 
 The numbers beside **Waiting on you** and **Unread** count what the filters and the search keep. When a filter is on, the page's title says how much of the whole that is, such as *5 of 30*. On the **All** tab, **Waiting on you** shows the first 200 rows, with a link to the tab for the rest.
 
@@ -76,7 +76,7 @@ Every row has the same layout: an unread dot, an icon with a badge, the title, a
 - **Mark a row read or unread** with <kbd>U</kbd>, or with the button at the end of the row.
 - **Mark an update done** with <kbd>E</kbd>, or with the tick at the end of the row. A done update leaves the list. What waits on you cannot be marked done: it leaves when you decide or answer it.
 - **Mark everything read** with **Mark all as read** or <kbd>⇧U</kbd>. It marks the rows that the list shows, so it follows the filters and the search.
-- **Discard a review** with <kbd>⌘D</kbd> on its row. See [Deciding a review](#deciding-a-review).
+- **Discard a review** with <kbd>⌘D</kbd> on its row. See [Deciding a review](/docs/using/reviews/#deciding-a-review).
 
 Pinrail also marks read updates as done by itself, a week after their last change. **Mark read updates as done** in [Settings › General](/docs/using/settings/#inbox) changes when: on your return to the inbox, after a day, or after a week.
 
@@ -87,7 +87,7 @@ The **Filter** button at the right of the header opens the filters. They keep th
 - **Kind** lists only some kinds of notification, such as reviews, questions, new work items, comments or finished agents. It takes several values.
 - **Project or repository** lists the notifications of some projects or repositories. Clicking a repository or a project in the sidebar sets it too.
 - **Plugin** lists the reviews of some plugins.
-- **Starred** lists the starred reviews. See [Stars](#stars).
+- **Starred** lists the starred reviews. See [Stars](/docs/using/reviews/#stars).
 - **Show done** adds the updates that are marked done.
 
 To search, press <kbd>/</kbd> and type. The inbox keeps the rows whose title, plugin, requester, project, workflow or reference contains the text. The content of a review is not searched. <kbd>Esc</kbd> leaves the search field and keeps the search, so <kbd>J</kbd> and <kbd>K</kbd> move through the results.
