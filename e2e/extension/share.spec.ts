@@ -63,7 +63,7 @@ async function share({ panel, host }: Shared) {
   await expect(panel.getByLabel("Share this tab")).toContainText("console messages, network requests");
   if (shots) await panel.screenshot({ path: `${shots}/share-ask.png` });
   await panel.getByRole("button", { name: "Share and reload" }).click();
-  await expect(panel.getByLabel("Shared tab")).toContainText(`Sharing ${host} with this session`);
+  await expect(panel.getByLabel("Shared tab")).toContainText(`${host} shared`);
 }
 
 test("an agent reads the console and the network of a tab shared with its session", async ({
@@ -115,7 +115,7 @@ test("an agent reads the console and the network of a tab shared with its sessio
   expect(markdown).toMatch(/Next: pinrail browser network --since n_\d+/);
 
   // the panel lists what the agent ran, the latest first
-  await panel.getByText(/^Options and activity/).click();
+  await panel.getByRole("button", { name: /^Read \d+×/ }).click();
   const activity = panel.getByRole("list", { name: "What the agent did" });
   await expect(activity.getByRole("listitem")).toContainText([
     "network --failed",
@@ -144,7 +144,8 @@ test("an agent reads the console and the network of a tab shared with its sessio
   expect(pinrailJson(["browser", "tabs"], { env: other }).tabs).toEqual([]);
   expect(pinrail(["browser", "console"], { env: other }).code).toBe(2);
 
-  await panel.getByRole("button", { name: "Stop sharing" }).click();
+  await panel.getByRole("button", { name: "Sharing options" }).click();
+  await panel.getByRole("menuitem", { name: "Stop sharing" }).click();
   await expect(panel.getByRole("button", { name: "Share again" })).toBeVisible();
   expect(pinrailJson(["browser", "tabs"], { env }).tabs).toEqual([]);
 });
@@ -214,7 +215,6 @@ test("an agent reads the elements and styles of a shared tab, pictures it and re
   expect(refused.code).toBe(2);
   expect(refused.stderr).toContain("full capture");
 
-  await shared.panel.getByText(/^Options and activity/).click();
   // the commands above had the debugger for their moment only, so Chrome shows no debugging bar
   // the extension's own debugger session, apart from Playwright's: a command needs one
   const tabId = await shared.worker.evaluate(
@@ -231,9 +231,10 @@ test("an agent reads the elements and styles of a shared tab, pictures it and re
       tabId,
     );
   await expect.poll(attached).toBe(false);
-  const full = shared.panel.getByRole("checkbox", { name: /^Full capture/ });
+  await shared.panel.getByRole("button", { name: "Sharing options" }).click();
+  const full = shared.panel.getByRole("menuitemcheckbox", { name: /^Full capture/ });
   await full.click();
-  await expect(full).toBeChecked();
+  await expect(full).toHaveAttribute("aria-checked", "true");
   await expect.poll(() => pinrailJson(["browser", "tabs"], { env }).tabs[0].capture).toBe("full");
   expect(await attached()).toBe(true);
   await page.reload();
@@ -264,7 +265,7 @@ test("a shared tab that moves to another site is paused until the person shares 
   await page.locator("#elsewhere").click();
   await expect(page).toHaveURL(new RegExp(`^${site.other}`));
   const moved = new URL(site.other).host;
-  await expect(panel.getByLabel("Shared tab")).toContainText(`This tab moved to ${moved}. Sharing is paused.`);
+  await expect(panel.getByLabel("Shared tab")).toContainText(`Paused · moved to ${moved}`);
   if (shots) await panel.screenshot({ path: `${shots}/share-paused.png` });
   expect(pinrailJson(["browser", "tabs"], { env }).tabs[0].state).toBe("paused");
   // nothing of the other site reached the app
@@ -275,8 +276,8 @@ test("a shared tab that moves to another site is paused until the person shares 
   expect(refused.code).toBe(2);
   expect(refused.stderr).toContain("moved to another site");
 
-  await panel.getByRole("button", { name: `Share ${moved}` }).click();
-  await expect(panel.getByLabel("Shared tab")).toContainText(`Sharing ${moved} with this session`);
+  await panel.getByRole("button", { name: "Share", exact: true }).click();
+  await expect(panel.getByLabel("Shared tab")).toContainText(moved);
   expect(pinrailJson(["browser", "tabs"], { env }).tabs[0].state).toBe("shared");
   expect(pinrail(["browser", "dom", "h1"], { env }).code).toBe(0);
 });
@@ -291,23 +292,24 @@ test("the panel offers to tell the agent about the tab, and to share a site agai
   const { panel, env, host } = shared;
   await share(shared);
   const offer = `The tab ${site.url} is shared with you. Run \`pinrail browser --help\`.`;
-  await expect(panel.getByLabel("Shared tab")).toContainText(offer);
+  await expect(panel.getByRole("button", { name: "Tell agent" })).toHaveAttribute("title", `Sends the agent: ${offer}`);
   if (shots) {
     // the browser's debugging bar has just changed the window's size
     await panel.waitForTimeout(500);
     await panel.screenshot({ path: `${shots}/share-shared.png` });
   }
-  await panel.getByRole("button", { name: "Send to the agent" }).click();
+  await panel.getByRole("button", { name: "Tell agent" }).click();
   await expect(panel.getByTestId("sent-message")).toContainText(offer);
-  await expect(panel.getByRole("button", { name: "Send to the agent" })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Tell agent" })).toHaveCount(0);
   expect(pinrail(["status", "Reading the page"], { env }).stdout).toContain("pinrail browser --help");
 
-  await panel.getByRole("button", { name: "Stop sharing" }).click();
+  await panel.getByRole("button", { name: "Sharing options" }).click();
+  await panel.getByRole("menuitem", { name: "Stop sharing" }).click();
   await expect(panel.getByLabel("Share this tab")).toContainText(`Shared ${host} before`);
   await expect(panel.getByTitle(`You shared ${host} with this session before.`)).toBeVisible();
   if (shots) await panel.screenshot({ path: `${shots}/share-again.png` });
   await panel.getByRole("button", { name: "Share again" }).click();
-  await expect(panel.getByLabel("Shared tab")).toContainText(`Sharing ${host} with this session`);
+  await expect(panel.getByLabel("Shared tab")).toContainText(`${host} shared`);
   expect(pinrailJson(["browser", "tabs"], { env }).tabs).toHaveLength(1);
 });
 
@@ -371,11 +373,13 @@ test("the agent opens pages and runs JavaScript in a tab only once the person al
   expect(refused.code).toBe(2);
   expect(refused.stderr).toContain("actions");
 
-  await panel.getByText(/^Options and activity/).click();
-  const allow = panel.getByRole("checkbox", { name: "Let the agent open pages and run JavaScript in this tab" });
-  // the box shows what the worker keeps, a moment after the click
+  await panel.getByRole("button", { name: "Sharing options" }).click();
+  if (shots) await panel.screenshot({ path: `${shots}/share-menu.png` });
+  const allow = panel.getByRole("menuitemcheckbox", { name: /^Allow actions/ });
+  // the item shows what the worker keeps, a moment after the click
   await allow.click();
-  await expect(allow).toBeChecked();
+  await expect(allow).toHaveAttribute("aria-checked", "true");
+  await panel.keyboard.press("Escape");
   await expect.poll(() => pinrailJson(["browser", "tabs"], { env }).tabs[0].actions).toBe(true);
   expect(pinrailJson(["browser", "eval", "document.querySelector('h1').textContent"], { env }).value).toBe("Shop");
   expect(pinrailJson(["browser", "eval", "Promise.resolve(1 + 2)"], { env }).value).toBe(3);
@@ -384,5 +388,90 @@ test("the agent opens pages and runs JavaScript in a tab only once the person al
   const opened = await pinrailWhileLoading(["browser", "navigate", `${site.url}/shop.html?step=2`], env);
   expect(opened.navigated).toBe(`${site.url}/shop.html?step=2`);
   await expect(page).toHaveURL(/step=2/);
+  await panel.getByRole("button", { name: /^Read \d+×/ }).click();
   await expect(panel.getByLabel("Shared tab")).toContainText("navigate");
+});
+
+test("styles include inherited custom properties, clean shorthands and Vite stylesheet sources", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  const shared = await beside(context, extensionId, worker, site, "styles-detail");
+  const { page, env } = shared;
+  await share(shared);
+
+  await page.evaluate(() => {
+    const style = document.createElement("style");
+    style.type = "text/css";
+    style.setAttribute("data-vite-dev-id", "/app/src/styles.css");
+    style.textContent = [
+      ":root {",
+      "  --brand: #1f9d55;",
+      "}",
+      ".theme-scope {",
+      "  --brand: #f97316;",
+      "}",
+      ".promo-banner {",
+      "  display: flex;",
+      "  gap: 12px;",
+      "  padding: 14px 18px;",
+      "  border-radius: 10px;",
+      "  background: var(--brand);",
+      "  color: #fff;",
+      "}",
+    ].join("\n");
+    document.head.appendChild(style);
+    const section = document.createElement("section");
+    section.className = "theme-scope";
+    const banner = document.createElement("div");
+    banner.className = "promo-banner";
+    banner.textContent = "New";
+    section.appendChild(banner);
+    document.body.appendChild(section);
+  });
+
+  const detail = pinrailJson(["browser", "styles", "div.promo-banner"], { env });
+  expect(detail.computed).toEqual({
+    display: "flex",
+    gap: "12px",
+    padding: "14px 18px",
+    "border-radius": "10px",
+    "background-color": "rgb(249, 115, 22)",
+    color: "rgb(255, 255, 255)",
+    "--brand": "#f97316",
+  });
+  expect(detail.rules).toEqual([
+    {
+      selector: ".promo-banner",
+      source: "/app/src/styles.css:7",
+      properties: {
+        display: "flex",
+        gap: "12px",
+        padding: "14px 18px",
+        "border-radius": "10px",
+        background: "var(--brand)",
+        color: "#fff",
+      },
+    },
+  ]);
+  expect(detail.inherited).toEqual([
+    {
+      selector: ":root",
+      source: "/app/src/styles.css:1",
+      properties: { "--brand": "#1f9d55" },
+    },
+    {
+      selector: ".theme-scope",
+      source: "/app/src/styles.css:4",
+      properties: { "--brand": "#f97316" },
+    },
+  ]);
+
+  const md = pinrail(["browser", "styles", "div.promo-banner", "--markdown"], { env }).stdout;
+  expect(md).toContain("border-radius: 10px");
+  expect(md).toContain("--brand: #f97316");
+  expect(md).toContain("Inherited rules, the later ones winning:");
+  expect(md).toContain("`.theme-scope`  /app/src/styles.css:4");
 });

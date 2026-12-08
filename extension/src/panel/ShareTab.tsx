@@ -1,9 +1,11 @@
-// Sharing the tab beside the panel with the open session: the buttons to
-// share it and to stop, what a shared tab lets the agent read, the offer
-// to tell the agent, and the list of what the agent did with the tab.
+// Sharing the tab beside the panel with the open session: the button to
+// share it and what a shared tab lets the agent read, then, once shared, one
+// row with the site, how often the agent read it, the offer to tell the
+// agent and a menu of the options, the list of what the agent did, and Stop
+// sharing.
 
 import { api, errorMessage } from "@pinrail/client";
-import { Globe } from "lucide-react";
+import { Globe, Send } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { originOf, type SessionRef } from "../shared/originMemory";
 import {
@@ -19,6 +21,7 @@ import {
   type Shares,
 } from "../shared/share";
 import { ActivityList } from "./Activity";
+import { ShareMenu } from "./ShareMenu";
 import "./share.css";
 
 type Tab = { id: number; url: string; origin: string | null };
@@ -71,6 +74,24 @@ const sitePattern = (origin: string) => {
   return `${protocol}//${hostname}/*`;
 };
 
+/** How long ago a time was, as the shared tab's row says it. */
+function ago(at: number, now: number): string {
+  const minutes = Math.floor((now - at) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+/** The time now, a minute at a time, so that "2 min ago" keeps up. */
+function useMinute(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
 /** Whether this browser can share a tab: it offers the debugger, as Chromium browsers do. */
 const canShare = (chrome.runtime.getManifest().permissions ?? []).includes("debugger");
 
@@ -83,6 +104,8 @@ export function ShareTab({ session, name }: { session: SessionRef; name: string 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [before, setBefore] = useState<SharedWith | null>(null);
+  const [showActivity, setShowActivity] = useState(false);
+  const now = useMinute();
 
   const origin = tab?.origin ?? null;
   const share = tab ? shares?.[tab.id] : undefined;
@@ -145,104 +168,115 @@ export function ShareTab({ session, name }: { session: SessionRef; name: string 
 
   if (share) {
     const mine = share.with.agent === session.agent && share.with.id === session.id;
+    const paused = share.state === "paused";
+    const entries = activities?.[tab.id] ?? [];
+    const reads = entries.reduce((sum, entry) => sum + entry.count, 0);
+    const last = entries.at(-1)?.at;
     return (
       <section className="share is-shared" aria-label="Shared tab">
         <div className="share-row">
-          <span className={`share-dot ${share.state === "paused" ? "is-paused" : ""}`} aria-hidden />
-          <span className="share-what">
-            {share.state === "paused" ? (
+          <span className={`share-dot ${paused ? "is-paused" : ""}`} aria-hidden />
+          <span
+            className="share-what"
+            title={
+              paused
+                ? `This tab moved to ${site(share.movedTo ?? "another site")}. Sharing is paused.`
+                : `Sharing ${site(share.origin)} with ${mine ? "this session" : share.with.name}`
+            }
+          >
+            {paused ? (
               <>
-                This tab moved to <strong>{site(share.movedTo ?? "another site")}</strong>. Sharing is paused.
+                Paused · moved to <strong>{site(share.movedTo ?? "another site")}</strong>
               </>
             ) : (
               <>
-                Sharing <strong>{site(share.origin)}</strong> with {mine ? "this session" : share.with.name}
+                <strong>{site(share.origin)}</strong>
+                {!mine ? <span className="muted"> shared with {share.with.name}</span> : null}
+                {mine && !reads ? <span className="muted"> shared</span> : null}
               </>
             )}
           </span>
-          <button
-            type="button"
-            className="button button-quiet"
-            disabled={busy}
-            onClick={() => void ask({ type: "stop-sharing", tabId: tab.id })}
-          >
-            Stop sharing
-          </button>
-        </div>
-        {share.state === "paused" && share.movedTo ? (
-          <div className="share-actions">
+          {reads && last !== undefined && !paused ? (
             <button
               type="button"
-              className="button button-primary"
+              className="share-reads"
+              aria-expanded={showActivity}
+              title="What the agent did with this tab"
+              onClick={() => setShowActivity(!showActivity)}
+            >
+              Read {reads}× · {ago(last, now)}
+            </button>
+          ) : null}
+          {paused && share.movedTo ? (
+            <button
+              type="button"
+              className="button button-primary share-small"
               disabled={busy}
+              title={`Share ${site(share.movedTo)} with this session`}
               onClick={() => void ask({ type: "share-moved-tab", tabId: tab.id })}
             >
-              Share {site(share.movedTo)}
+              Share
             </button>
-          </div>
-        ) : null}
-        {!mine && share.state === "shared" ? (
-          <div className="share-actions">
-            <button type="button" className="button" disabled={busy} onClick={() => void start(here, false)}>
-              Share with this session instead
+          ) : null}
+          {!mine && !paused ? (
+            <button
+              type="button"
+              className="button share-small"
+              disabled={busy}
+              title="Share this tab with this session instead"
+              onClick={() => void start(here, false)}
+            >
+              Share here
             </button>
-          </div>
-        ) : null}
+          ) : null}
+          {mine && !paused && !share.told ? (
+            <button
+              type="button"
+              className="button share-small"
+              disabled={busy}
+              title={`Sends the agent: ${sharedMessage(share.origin)}`}
+              onClick={tell}
+            >
+              <Send size={11} aria-hidden />
+              Tell agent
+            </button>
+          ) : null}
+          <ShareMenu
+            disabled={busy}
+            options={[
+              {
+                label: "Hide cookie and authorization headers",
+                checked: share.redact,
+                onChange: (redact) => void ask({ type: "set-redact", tabId: tab.id, redact }),
+              },
+              {
+                label: "Allow actions",
+                detail: "Open pages and run JavaScript",
+                checked: share.actions === true,
+                onChange: (actions) => void ask({ type: "set-actions", tabId: tab.id, actions }),
+              },
+              {
+                label: "Full capture",
+                detail: "Adds browser warnings and bodies; shows Chrome's debugging bar",
+                checked: share.mode === "full",
+                onChange: (full) => void ask({ type: "set-mode", tabId: tab.id, full }),
+              },
+            ]}
+            actions={[
+              {
+                label: `${showActivity ? "Hide" : "Show"} what the agent did${reads ? ` (${reads})` : ""}`,
+                onSelect: () => setShowActivity(!showActivity),
+              },
+              {
+                label: "Stop sharing",
+                danger: true,
+                onSelect: () => void ask({ type: "stop-sharing", tabId: tab.id }),
+              },
+            ]}
+          />
+        </div>
         {failure}
-        {!share.told && share.state === "shared" ? (
-          <div className="share-offer">
-            <p>Tell the agent that it can read this tab:</p>
-            <p className="share-message">{sharedMessage(share.origin)}</p>
-            <div className="share-actions">
-              <button type="button" className="button button-primary" disabled={busy} onClick={tell}>
-                Send to the agent
-              </button>
-              <button
-                type="button"
-                className="button button-quiet"
-                disabled={busy}
-                onClick={() => void ask({ type: "set-told", tabId: tab.id })}
-              >
-                Not now
-              </button>
-            </div>
-          </div>
-        ) : null}
-        <details className="share-more">
-          <summary>
-            Options and activity{(activities?.[tab.id]?.length ?? 0) ? ` (${activities?.[tab.id]?.length})` : ""}
-          </summary>
-          <label className="share-option">
-            <input
-              type="checkbox"
-              checked={share.redact}
-              onChange={(event) => void ask({ type: "set-redact", tabId: tab.id, redact: event.target.checked })}
-            />
-            Hide cookie and authorization headers
-          </label>
-          <label className="share-option">
-            <input
-              type="checkbox"
-              checked={share.actions === true}
-              onChange={(event) => void ask({ type: "set-actions", tabId: tab.id, actions: event.target.checked })}
-            />
-            Let the agent open pages and run JavaScript in this tab
-          </label>
-          <label className="share-option">
-            <input
-              type="checkbox"
-              checked={share.mode === "full"}
-              onChange={(event) => void ask({ type: "set-mode", tabId: tab.id, full: event.target.checked })}
-            />
-            <span>
-              Full capture
-              <span className="share-hint">
-                Adds the browser&apos;s own warnings and response bodies. Chrome shows its debugging bar while it is on.
-              </span>
-            </span>
-          </label>
-          <ActivityList entries={activities?.[tab.id] ?? []} />
-        </details>
+        {showActivity ? <ActivityList entries={entries} /> : null}
       </section>
     );
   }

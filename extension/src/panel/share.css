@@ -1,6 +1,6 @@
 /* Sharing a tab with the open session: the row under the session's name,
-   the card that says what the agent will read, and the list of what the
-   agent did. */
+   the card that says what the agent will read, the shared tab's row and its
+   menu, and the list of what the agent did. */
 
 .share {
   display: grid;
@@ -19,6 +19,12 @@
 .share.is-asking,
 .share.is-shared {
   background: var(--panel-bg);
+}
+
+/* the menu reaches out of the row, so the list scrolls instead */
+.share.is-shared {
+  overflow: visible;
+  max-height: none;
 }
 
 .share-row {
@@ -46,15 +52,6 @@
   color: var(--faint);
 }
 
-.share-more summary {
-  cursor: pointer;
-  color: var(--dim);
-}
-
-.share-more[open] summary {
-  margin-bottom: 6px;
-}
-
 .share-row .button {
   flex: none;
 }
@@ -77,23 +74,113 @@
   gap: 6px;
 }
 
-.share-offer {
-  display: grid;
-  gap: 6px;
+/* how often the agent read the tab, which shows what it did */
+.share-reads {
+  flex: none;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-.share-message {
-  padding: 6px 8px;
-  border-radius: 6px;
-  background: var(--accent-bg);
-  overflow-wrap: anywhere;
-}
-
-.share-option {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.share-reads:hover,
+.share-reads[aria-expanded="true"] {
+  background: var(--bg-hover);
   color: var(--text);
+}
+
+/* the row's buttons, smaller than the panel's */
+.share-row .share-small {
+  gap: 4px;
+  padding: 2px 7px;
+  font-size: var(--text-xs);
+}
+
+.share-menu {
+  position: relative;
+  flex: none;
+}
+
+.share-menu-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--dim);
+  cursor: pointer;
+}
+
+.share-menu-button:hover,
+.share-menu-button[aria-expanded="true"] {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.share-menu-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 10;
+  display: grid;
+  width: 270px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
+}
+
+.share-menu-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.share-menu-item:hover,
+.share-menu-item:focus-visible {
+  background: var(--bg-hover);
+  outline: none;
+}
+
+.share-menu-item[data-danger] {
+  color: var(--danger);
+}
+
+.share-menu-check {
+  display: inline-flex;
+  flex: none;
+  width: 14px;
+  padding-top: 2px;
+  color: var(--accent);
+}
+
+.share-menu-detail {
+  display: block;
+  color: var(--dim);
+  font-size: var(--text-xs);
+}
+
+.share-menu-separator {
+  margin: 4px 0;
+  border-top: 1px solid var(--border);
 }
 
 .activity .is-failed .activity-command,
@@ -101,14 +188,12 @@
   color: var(--danger);
 }
 
-.share-option input {
-  margin: 0;
-}
-
 .activity {
   display: grid;
   gap: 4px;
   justify-items: start;
+  max-height: 40vh;
+  overflow-y: auto;
 }
 
 .activity h3 {
@@ -159,18 +244,4 @@
 
 .activity-empty {
   margin: 0;
-}
-
-.share-option:has(.share-hint) {
-  align-items: flex-start;
-}
-
-.share-option:has(.share-hint) input {
-  margin-top: 2px;
-}
-
-.share-hint {
-  display: block;
-  color: var(--dim);
-  font-size: var(--text-xs);
 }
