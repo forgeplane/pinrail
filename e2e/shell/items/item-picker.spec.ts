@@ -3,7 +3,7 @@
 // and puts the chosen one's key in the text.
 
 import { expect, test, type APIRequestContext, type Page } from "../fixtures";
-import { core } from "../helpers";
+import { core, expectBoxText } from "../helpers";
 
 let counter = 0;
 const fresh = (name: string) => `pick-${Date.now()}-${++counter}/${name}`;
@@ -88,6 +88,6 @@ test("# in a message to the agent lists the items, and Enter picks one without s
   await expect(picker(page).getByRole("option").first()).toContainText(key);
   await page.keyboard.press("Enter");
   await expect(picker(page)).toHaveCount(0);
-  await expect(box).toHaveValue(`Start on ${key} `);
+  await expectBoxText(box, `Start on ${key} `);
   await expect(page.getByTestId("thread").getByTestId("message")).toHaveCount(0);
 });

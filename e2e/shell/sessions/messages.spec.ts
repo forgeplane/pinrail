@@ -5,7 +5,7 @@
 // go with it. A message joins the thread where the agent received it.
 
 import { expect, test, type APIRequestContext, type Page } from "../fixtures";
-import { core, sessionId } from "../helpers";
+import { core, expectBoxText, sessionId } from "../helpers";
 
 let n = 0;
 /** A session of its own for each test. */
@@ -49,7 +49,7 @@ test("a message is queued, delivered with the agent's next status, and deleted o
     "Queued. The agent receives it with its next status.",
   );
   await expect(messages).toHaveCount(0);
-  await expect(box).toHaveValue("");
+  await expectBoxText(box, "");
   await expect(queuedList(page)).toContainText("Waiting on the agent · 1");
   await waiting(page).getByRole("button", { name: "Delete the message" }).click();
   await expect(waiting(page)).toHaveCount(0);
@@ -94,11 +94,11 @@ test("a message typed but not sent stays in the box when the person leaves the s
   await nav.getByRole("link", { name: /Inbox/ }).click();
   await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
   await page.goBack();
-  await expect(box).toHaveValue("Also check the retry path.");
+  await expectBoxText(box, "Also check the retry path.");
   await page.goto(`/#/sessions/claude-code/${await sessionId(page.request, "claude-code", other)}`);
-  await expect(box).toHaveValue("");
+  await expectBoxText(box, "");
   await page.goto(`/#/sessions/claude-code/${await sessionId(page.request, "claude-code", first)}`);
-  await expect(box).toHaveValue("Also check the retry path.");
+  await expectBoxText(box, "Also check the retry path.");
 
   // sent, it is gone from the field, and waits at the top of the box
   await box.press("Enter");
@@ -106,7 +106,7 @@ test("a message typed but not sent stays in the box when the person leaves the s
   await page.goto(`/#/sessions/claude-code/${await sessionId(page.request, "claude-code", other)}`);
   await page.goto(`/#/sessions/claude-code/${await sessionId(page.request, "claude-code", first)}`);
   await expect(waiting(page)).toHaveCount(1);
-  await expect(box).toHaveValue("");
+  await expectBoxText(box, "");
 });
 
 test("a long message waits on one line that ends in an ellipsis, inside the box", async ({ page }) => {

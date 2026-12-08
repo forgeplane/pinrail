@@ -4,7 +4,7 @@
 // refuses it before it needs a host.
 
 import { expect, test, type Page } from "../fixtures";
-import { core, sessionId } from "../helpers";
+import { core, expectBoxText, sessionId } from "../helpers";
 
 let n = 0;
 const fresh = () => `s-start-${Date.now()}-${++n}`;
@@ -152,7 +152,7 @@ test("# in the first message lists the work items, the folder's repository's fir
   const list = page.getByRole("listbox", { name: "Work items" });
   await expect(list.getByRole("option").first()).toContainText(key);
   await page.keyboard.press("Enter");
-  await expect(message(page)).toHaveValue(`Work on ${key} `);
+  await expectBoxText(message(page), `Work on ${key} `);
   // the first Enter picked the item, and the next one starts
   expect(started).toHaveLength(0);
   await page.keyboard.press("Enter");
@@ -244,7 +244,7 @@ test("a session whose agent exited as it started shows why, and starts it again"
   await page.getByTestId("failed-start").getByRole("button", { name: "Edit and try again" }).click();
   await expect(page).toHaveURL(/#\/sessions\/new$/);
   await expect(folderPicker(page)).toHaveAccessibleName("Folder: /work/api");
-  await expect(message(page)).toHaveValue("Fix the login redirect");
+  await expectBoxText(message(page), "Fix the login redirect");
   await expect(agentPicker(page)).toHaveAccessibleName("Agent: Claude Code");
 });
 

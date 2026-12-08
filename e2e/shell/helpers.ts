@@ -1,7 +1,7 @@
 // What the shell specs share: where the core listens, and reviews submitted,
 // decided and cleared through its API, as an agent or the app would.
 
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -248,6 +248,29 @@ export async function fakeRecognition(page: Page) {
     w.__listening = () => !!w.__recognition;
   });
 }
+
+/** The text of a message box, with each pill as its key or review id, as
+ *  the app reads it. */
+export const boxText = (box: Locator) =>
+  box.evaluate((field) => {
+    const textOf = (node: Node): string => {
+      const children = [...node.childNodes];
+      return children
+        .map((child, i) => {
+          const token = child instanceof HTMLElement ? child.dataset.token : undefined;
+          if (token !== undefined) return token;
+          if (child.nodeType === Node.TEXT_NODE)
+            return (child as Text).data.replace(/\u00a0/g, " ").replaceAll("\u200b", "");
+          if (child.nodeName === "BR") return i === children.length - 1 ? "" : "\n";
+          return (child.nodeName === "DIV" ? "\n" : "") + textOf(child);
+        })
+        .join("");
+    };
+    return textOf(field);
+  });
+
+/** Waits until a message box holds `text`. */
+export const expectBoxText = (box: Locator, text: string) => expect.poll(() => boxText(box)).toBe(text);
 
 export const speak = (page: Page, text: string) => page.evaluate((t) => (window as any).__speak(t), text);
 export const listening = (page: Page) => page.evaluate(() => (window as any).__listening());
