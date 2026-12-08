@@ -157,9 +157,10 @@ export default defineConfig({
           items: [
             "docs/using/inbox",
             "docs/using/sessions",
-            "docs/using/delegation",
+            "docs/using/reviews",
             "docs/using/work-items",
             "docs/using/projects",
+            "docs/using/delegation",
             "docs/using/installing-plugins",
             "docs/using/settings",
             "docs/using/themes",

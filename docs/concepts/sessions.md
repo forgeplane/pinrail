@@ -151,7 +151,8 @@ When you set *Keep reviews for* in *Settings › Data*, Pinrail deletes old revi
 
 ## Where to go next
 
-- [Questions and sessions](/docs/using/sessions/): answering questions, the thread, and the keys to use.
+- [Sessions](/docs/using/sessions/): starting an agent, the thread, and the keys to use.
+- [Reviews and questions](/docs/using/reviews/): deciding reviews and answering questions.
 - [The CLI](/docs/agents/cli/): `pinrail ask` and `pinrail status`, with every option.
 - [Reviews](/docs/concepts/reviews/): what a review is, and how it ends.
 - [Work items](/docs/concepts/work-items/): the tasks that sessions hold.

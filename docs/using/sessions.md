@@ -1,9 +1,9 @@
 ---
-title: Questions and sessions
-description: "Start an agent, follow its session in the summary and the terminal, write to it, answer its questions, and stop, resume and archive sessions."
+title: Sessions
+description: "Start an agent, follow its session in the summary and the terminal, write to it, and stop, resume and archive sessions."
 ---
 
-A session is one run of an agent, such as a Claude Code conversation. This page covers what you do with sessions in the app: starting an agent, following it in its summary and its terminal, writing to it, answering its questions, and stopping, resuming and archiving it. [Sessions](/docs/concepts/sessions/), under Concepts, explains what a session is, where its agent runs and what its states mean.
+A session is one run of an agent, such as a Claude Code conversation. This page covers what you do with sessions in the app: starting an agent, following it in its summary and its terminal, writing to it, and stopping, resuming and archiving it. [Sessions](/docs/concepts/sessions/), under Concepts, explains what a session is, where its agent runs and what its states mean. To answer an agent's questions, see [Reviews and questions](/docs/using/reviews/).
 
 ## Starting an agent
 
@@ -11,12 +11,13 @@ Click **New session** in the sidebar, or press <kbd>⌘N</kbd>.
 
 ![The New session page. It asks what Claude Code should work on in the folder acme-api, with the agent and the folder above a message box that holds the task.](screenshot:new-session "The New session page, with an agent, a folder and the first message.")
 
-- **Agent:** the agents on your computer that Pinrail can start. The page opens with the one you used most in the last 30 days. [Supported agents](/docs/agents/supported/) lists them.
+- **Agent:** the agents on your computer that Pinrail can start. The page opens with the one you used most in the last 30 days. [Supported agents](/docs/agents/supported/) lists them. An agent starts with the arguments that you gave it in [Settings › Agents](/docs/using/settings/#agents), such as `--model opus`, and its tooltip shows them.
 - **Folder:** where the agent works. Choose one of the folders your agents worked in, filter the list, or type a path.
-- **First message:** the task, which becomes the agent's first prompt. Type `#` to name a work item, or `@` to name a review. Leave it empty to start the agent without a task.
-- **Arguments:** extra arguments for the agent, such as `--model opus`.
+- **First message:** the task, which becomes the agent's first prompt. Type `#` to name a work item, or `@` to name a review. To attach files, paste them, drop them on the message, or use the paperclip. Leave the message empty to start the agent without a task.
 
-Press the arrow to start. The agent's session opens at once, in its terminal unless you changed **Open an agent you start in** in [Settings › Terminal](/docs/using/settings/#terminal).
+Press <kbd>Enter</kbd> in the first message, or click the arrow, to start. <kbd>⇧Enter</kbd> starts a new line. The agent's session opens at once, in its terminal unless you changed **Open an agent you start in** in [Settings › Terminal](/docs/using/settings/#terminal).
+
+Before your first message, Pinrail gives the agent a short note that says how to read, claim and report on work items. The session's thread shows only your message.
 
 Codex and Antigravity CLI tell Pinrail their session only through its hooks. When one of them is not connected yet, the page says so and offers **Connect**, which turns the reports on.
 
@@ -42,7 +43,7 @@ The bar under the terminal shows its state with a coloured dot:
 | *Reconnecting to the terminal…* | The view lost the terminal and is connecting again. |
 | *Disconnected from the terminal.* | The view has no terminal. The agent is not affected. |
 
-In the terminal, <kbd>⌘V</kbd> pastes what you copied. Files copied in Finder paste their paths, and a copied image goes to the agent as it does when you paste it in your own terminal. Dropping files on the terminal pastes their paths too.
+In the terminal, <kbd>⌘V</kbd> pastes what you copied. Files copied in Finder paste their paths, and a copied image goes to the agent as it does when you paste it in your own terminal. Dropping files on the terminal pastes their paths too. <kbd>⌘F</kbd> finds text in the terminal, and a <kbd>⌘</kbd>-click on a link opens it. On Linux and Windows, the find shortcut is <kbd>Ctrl+⇧F</kbd>, and a <kbd>Ctrl</kbd>-click opens a link.
 
 When the agent ends, the Terminal view shows how and when it ended, with a **Resume** button, above the agent's last screen. When the agent goes on in a new session without leaving its terminal, as after `/clear`, the page follows the terminal to the new session.
 
@@ -52,39 +53,16 @@ A session in your own terminal has no terminal in Pinrail. Its Terminal view say
 
 Write to the agent in the message box under the session's thread, and send with <kbd>Enter</kbd>. [Messages to the agent](/docs/concepts/sessions/#messages-to-the-agent) explains when the agent receives a message.
 
-- **Attach files** by pasting them, dropping them on the box, or with the paperclip. The agent receives each file's path after your text.
+- **Attach files** by pasting them, dropping them on the box, or with the paperclip. The agent receives each file's path after your text. The sent message shows an image as a thumbnail and any other file as a badge with its name.
 - **Link a work item** by typing `#` and part of its key or title. The query can hold several words separated by spaces.
 - **Name a review** by typing `@` and part of its title, its plugin or its agent. The list shows Markdown reviews, such as plans and specs, first, then the reviews of the session's project, and the newest first. Each row shows the agent that sent the review. Pinrail puts the review's ID in the message and adds a line that tells the agent to read it with `pinrail show <id>`.
 - **Pills:** a work item or a review that you name shows as a pill with its title, both in the box and in the sent message. A key or an ID that you type or paste becomes a pill when you type a space after it. The first Backspace after a pill selects it, and the second deletes it. The agent receives the key or the ID as text.
+- **Recall an earlier message** with <kbd>↑</kbd> in the box. Each press shows the prompt or message that you sent before the one shown, and <kbd>↓</kbd> goes back to the newer ones, then to the text that you were typing.
 - **Waiting messages** show at the top of the box, a line each, with a few words that say when each one goes to the agent. Click the × on a line to delete the message before the agent receives it.
 - **Type now** shows on a message that has waited a minute for the agent to start. It types the message at once.
 - **Retry** and **Copy** show on a message that Pinrail typed but the agent did not confirm. Retry types it again, or sends it to the agent's next status if Pinrail no longer runs the session. You can also delete such a message with its ×.
 
 A message that you typed stays in the box when you open another page or session and come back.
-
-## Answering questions
-
-![An agent session's thread: three questions waiting, the first answered with a note, and the box for a comment to the agent at the bottom.](screenshot:ask-thread "Questions waiting in a session's thread.")
-
-Questions wait in the inbox like reviews, marked with a question icon and *asks you*. Open them and they show in their session's thread, in the panel beside the inbox or as a page. The questions an agent asks together are one message, numbered *1/3*, *2/3* and so on, and are sent back together.
-
-- **Pick a choice** with a click, or press its number, <kbd>1</kbd> to <kbd>9</kbd>. A yes-or-no question takes <kbd>1</kbd> for yes and <kbd>2</kbd> for no. A star marks the answer the agent recommends. Click a picked choice again to unpick it.
-- **Pick several** where the question says *Select all that apply*.
-- **Answer in your own words** with *Other…*, which opens a field under the choices. A question without choices has its field open from the start.
-- **Add a note** to an answer with the button at the right of the question, or press <kbd>C</kbd>. The agent receives the note with the answer.
-
-In a field, <kbd>Enter</kbd> saves what you wrote and <kbd>⇧Enter</kbd> starts a new line. In the answer to a question without choices, <kbd>Enter</kbd> goes on to the next question. A saved note or answer shows under the question, with a pencil to edit it and a bin to delete it when you point at it. <kbd>Esc</kbd> leaves a field, so that the keys pick choices again.
-
-The keys answer the current question, which shows its keys on its choices. A key that picks a choice moves on to the next question that has no answer yet. <kbd>N</kbd> and <kbd>P</kbd> go to the next and the previous question, and a click makes a question the current one.
-
-### Sending the answers
-
-The box at the bottom of the thread holds a comment to the agent on all the questions at once. You can dictate it with the microphone in the macOS app. When the agent suggests a reply, the empty box shows it: press <kbd>Tab</kbd> to take it, and edit it or send it as it is.
-
-- **Send** with <kbd>Enter</kbd> in the box, the arrow button, or <kbd>⌘↵</kbd> from anywhere in the thread. A question you left alone goes back as not answered, and the arrow button's tooltip says how many there are. When the agent asked several sets of questions, Send also sends every other set whose questions you have all answered.
-- **Decline** with the button in the box, or press <kbd>⌘D</kbd>, when the agent should not have asked. The agent is told to stop and is given your reason.
-
-Once you have sent them, the answers show under their questions, with your notes and your comment. The thread stays open, so you can see what the agent does next.
 
 ## A session's thread
 
@@ -176,9 +154,13 @@ To make the sidebar wider or narrower, drag its right edge, or focus the edge an
 
 ## Element tiles and the periodic table
 
+:::tip[Collect the elements]
 Every session is named after a chemical element. To see the elements, turn on **Element tiles** in [Settings › Appearance](/docs/using/settings/#appearance). A session's header then shows its element's tile, with a card about the element when you point at it, and the Sessions page can filter by element.
 
-**Show the periodic table**, in the command palette, shows which elements your sessions have found. Click an element to keep its card open.
+**Show the periodic table**, in the command palette, shows which elements your sessions have discovered and how many sessions each one has. Point at an element to see its card, and click it to keep the card open.
+
+![The periodic table, with the elements that sessions have discovered in their category's colours, the others marked with a question mark, and one element's card open.](screenshot:periodic-table "The periodic table of your sessions.")
+:::
 
 ## What the agent is doing
 
@@ -194,7 +176,7 @@ The newest status also shows under the session's id on the Sessions page, and a 
 
 An agent can also send a note: a message in Markdown that tells you something and asks nothing, such as a summary of a stage, a decision it took on its own, or what an investigation found. A note shows in the thread as a message under the agent's icon, with its headings, lists, tables, links and code. Code in a language the note names, such as `rust`, is highlighted. A long note is folded: click *Show more* to read it all.
 
-A note can carry files, such as a chart, a screenshot or a log. An image the note refers to shows in place, and every file is listed at the bottom of the note with its size. Click the save button beside a file, or a link to it in the note, to save a copy where you choose.
+A note can carry files, such as a chart, a screenshot or a log. An image the note refers to shows in place, and every file is listed at the bottom of the note with its size. Click an image to open it in a pop-up, where <kbd>←</kbd> and <kbd>→</kbd> move between the note's images. The images attached to a question open in the same way. Click the save button beside a file, or a link to it in the note, to save a copy where you choose.
 
 A note is information only. It does not wait in the inbox, and it is not the latest status that the Sessions page and the sidebar show. A note after *Finished* leaves the session finished.
 
@@ -202,14 +184,6 @@ A note is information only. It does not wait in the inbox, and it is not the lat
 
 | Keys | Action |
 |---|---|
-| <kbd>1</kbd> to <kbd>9</kbd> | Pick a choice; <kbd>1</kbd> and <kbd>2</kbd> answer yes or no |
-| <kbd>N</kbd> / <kbd>P</kbd> | Next / previous question |
-| <kbd>C</kbd> | Add a note to the answer |
-| <kbd>Enter</kbd> | Save a note or an answer; send, in the comment box |
-| <kbd>⇧Enter</kbd> | A new line |
-| <kbd>Esc</kbd> | Leave the field |
-| <kbd>⌘↵</kbd> | Send the answers |
-| <kbd>⌘D</kbd> | Decline the questions |
 | <kbd>⌘⇧B</kbd> | Show or hide the session's details |
 | <kbd>⌘P</kbd> | Go to a session |
 | <kbd>⌘N</kbd> | Start a new session |

@@ -13,7 +13,7 @@ Agents know nothing of projects. A review or a session names its repository, and
 
 Open **Projects** in the sidebar. The page lists the projects by name. Each project shows what waits in it, its sessions and its latest activity, with its repositories under it. **In no project** lists every other repository that sent a review or a session.
 
-- **Create a project** with **New project**. Give it a name and, if you like, a description, a colour and an icon: an emoji, or up to three letters. Without an icon, the project's avatar shows the first letter of its name.
+- **Create a project** with **New project**. Give it a name and, if you like, a description, a colour and an icon: an emoji, or up to three letters. Without an icon, the project's avatar shows the first letter of its name. A new project starts with the colour that the fewest of your projects have.
 - **Add a repository** by dragging it under a project. Drag it under **In no project** to take it out again. The **…** button at the end of a repository's row also moves it, or starts a new project with it.
 - **Change a project** with **Edit…** in the **…** menu of its heading. **Delete project…** removes the project and nothing else: its repositories are in no project again, and their reviews and sessions stay as they are.
 - **Change a repository's key prefix** with **Change key prefix…** in its **…** menu. The prefix begins the keys of the repository's [work items](/docs/using/work-items/), such as `PIN-42`, and is two to five capital letters. The old keys still find the items.

@@ -94,7 +94,7 @@ These settings apply to the terminal of an agent that runs in Pinrail. See [The 
 
 | Setting | What it does |
 |---|---|
-| **Renderer** | Chooses what draws a terminal. **Automatic** uses libghostty, and xterm.js where libghostty cannot run. The row names the renderer in use and, when libghostty could not load, says why. A change applies to terminals opened afterwards. |
+| **Renderer** | Chooses what draws a terminal. **Automatic** uses libghostty, and xterm.js where libghostty cannot run. The row names the renderer in use and, when libghostty could not load, says why. A change applies to terminals opened afterwards. With libghostty, a terminal shows Nerd Font icons, such as those in prompts and file listings, without a patched font. |
 | **Option as Meta** | On macOS, chooses which Option keys act as Meta in a terminal: they send Esc and the key rather than the character Option types. Off by default. |
 | **Screen reader** | Makes a terminal's text readable by screen readers such as VoiceOver and Orca, and announces new output. Off by default. |
 | **Let programs copy to the clipboard** | Lets programs in a terminal copy text to the clipboard, up to 1 MiB at a time. They can never read it. On by default. |
@@ -185,7 +185,7 @@ This section shows the version, the update status, where to start writing a plug
 
 A downloaded version is installed when you restart Pinrail, or the next time you quit it. Pinrail never restarts by itself. When a version is ready, the sidebar and the menu bar menu say so, and you choose when to restart. An agent waiting on a review keeps waiting through the restart and gets its answer once Pinrail is back.
 
-Checking downloads a small file from GitHub, where Pinrail's releases are published. Nothing about your reviews is sent. Every download is checked against a signature before it is installed. If you installed the `.deb` or `.rpm`, Pinrail tells you when a new version is available and links to it. Download it and install it in the same way as the first version.
+Checking downloads a small file from GitHub, where Pinrail's releases are published. Nothing about your reviews is sent. Every download is checked against a signature before it is installed. If you installed the `.deb` or `.rpm`, the new version is installed when you choose *Restart*, after your system asks for your password.
 
 ## Where settings are stored
 
@@ -202,3 +202,9 @@ Changing a setting through the API is something only the app does, with a token 
 Some settings have no switch in the app and are set only in the file. One of them is `runtime.cli_control`, which lets the `pinrail` command start, stop and attach to agents. With it on, any program that you run, including an agent, can act as you.
 
 Every setting, with its key, type and default, is in the [Settings reference](/docs/reference/settings/).
+
+## The log
+
+Pinrail writes a log to `core.log` in your data directory. The log includes every request to the local server that takes half a second or more. Pinrail starts a new file when the log reaches 5 MB, and keeps the three files before it as `core.log.1` to `core.log.3`.
+
+To log every request, start Pinrail with `PINRAIL_LOG=debug` in its environment.

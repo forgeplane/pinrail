@@ -46,7 +46,8 @@ A plugin is a manifest, two JSON Schemas and an HTML page, so a view for a new k
 |---|---|
 | Install Pinrail and set it up | [Install](/docs/getting-started/install/) |
 | Understand the parts of Pinrail and how they connect | [Overview](/docs/concepts/overview/) |
-| Follow your agents' sessions and answer their questions | [Questions and sessions](/docs/using/sessions/) |
+| Follow your agents' sessions | [Sessions](/docs/using/sessions/) |
+| Decide reviews and answer your agents' questions | [Reviews and questions](/docs/using/reviews/) |
 | Plan work for your agents | [Work items](/docs/using/work-items/) |
 | Tell your agent when to ask you | [Instructing an agent](/docs/agents/instructing/) |
 | Choose a plugin for what your agent does | [Plugins](/docs/plugins/) |

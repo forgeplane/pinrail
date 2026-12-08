@@ -109,7 +109,7 @@ Comment: Thanks for asking first.
 
 ![An agent session's thread: three questions waiting, the first answered with a note, and the box for a comment to the agent.](screenshot:ask-thread "The questions of one pinrail ask, waiting in the session's thread.")
 
-The questions in one command are independent: the person answers them in any order, in the session's thread in the app, as [Questions and sessions](/docs/using/sessions/) describes. They can answer a question with choices in their own words, add a note to an answer, leave a question unanswered, and comment on the questions as a whole. With one question, the command prints only its answer. With `--json`, it prints the whole review: the answers are in `decision.data.answers`, and the comment in `agent_note`.
+The questions in one command are independent: the person answers them in any order, in the session's thread in the app, as [Reviews and questions](/docs/using/reviews/#answering-questions) describes. They can answer a question with choices in their own words, add a note to an answer, leave a question unanswered, and comment on the questions as a whole. With one question, the command prints only its answer. With `--json`, it prints the whole review: the answers are in `decision.data.answers`, and the comment in `agent_note`.
 
 When a question depends on the answer to another, ask the first, then the next with another `pinrail ask`. For questions that depend on each other, or that need a long explanation each, the `feedback` plugin fits better.
 

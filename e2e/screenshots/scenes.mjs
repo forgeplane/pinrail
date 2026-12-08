@@ -869,6 +869,37 @@ export const scenes = [
     },
   },
   {
+    // the periodic table of the sessions' elements, one card kept open
+    name: "periodic-table",
+    async run({ page, app, shot }) {
+      // a few months of sessions, so the table is well filled; they are
+      // deleted afterwards, by the ids Pinrail gave them
+      const list = async () =>
+        (await app.api("GET", "/api/v1/sessions?limit=1000&include_archived=true")).sessions.map(
+          (s) => `${s.agent}/${s.id}`,
+        );
+      const before = new Set(await list());
+      const agents = ["claude-code", "codex", "opencode", "pi", "agy"];
+      for (let i = 0; i < 90; i++)
+        await app.api("POST", `/api/v1/sessions/${agents[i % agents.length]}/periodic-${i}/status`, {
+          text: "Finished",
+          kind: "done",
+          origin: { repo: "northwind/orders" },
+        });
+      const extra = (await list()).filter((s) => !before.has(s));
+      try {
+        await page.goto(`${app.ui}/#/elements`);
+        const found = page.locator('[data-testid="ptable-cell"].is-found');
+        await found.first().waitFor();
+        await found.nth(Math.floor((await found.count()) / 2)).click();
+        await settle(page, 600);
+        await shot("periodic-table");
+      } finally {
+        for (const s of extra) await app.api("DELETE", `/api/v1/sessions/${s}`);
+      }
+    },
+  },
+  {
     // a session's thread with the statuses its agent reported, between its
     // question, its note and its work items, up to the agent saying it has
     // finished

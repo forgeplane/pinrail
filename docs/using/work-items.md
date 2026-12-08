@@ -53,7 +53,7 @@ When something comes up while you read a review or follow a session, add it as a
 ![The quick add dialog over a session's thread: a title, the repository of the session, no parent yet, and a description that names another item by its key.](screenshot:quick-add "Adding a work item while you follow a session.")
 
 - **Title:** what needs to be done, in one line.
-- **Repository:** the repository of the session or the review you are looking at, else the one the page is filtered to, else the one you used last. Choose another from the list.
+- **Repository:** the repository of the session, the review or the work item you are looking at, else the one the page is filtered to, else the one you used last. Choose another from the list.
 - **Parent:** the item it is part of, if any.
 - **Description:** optional, in Markdown. Paste or drop files to attach them, and type `#` to link another item.
 
@@ -68,7 +68,7 @@ An item opens in a panel beside the list. The panel shows:
 - the item's title and description, which you can edit in place, or with <kbd>T</kbd> and <kbd>E</kbd>;
 - its status, its repository, its parent and its link, which you change from their controls;
 - a graph of what the item depends on and what it blocks, and its sub-items;
-- its reviews and questions, and the sessions that worked on it;
+- its reviews and questions, and the sessions that worked on it. A review that you click opens in the panel, and closing the review shows the item again;
 - its comments and activity: every change, with who made it and when.
 
 To attach an image or a file to the description or to a comment, paste it, drop it on the field, or use the paperclip. Pinrail uploads it and links it where the cursor is, and shows an image in place. The files of the description are listed under it: point at one and click its × to remove it, with its link.

@@ -58,7 +58,7 @@ flowchart TB
 ```
 
 1. **Unpack.** A zip is unpacked into a scratch folder. Its manifest can be at the top of the zip, or inside the one folder at the top.
-2. **Check.** The manifest, the schemas and `view/index.html` must be valid. A folder without `view/index.html` is usually a plugin whose view is built by a tool such as Vite, and it is refused with a message that says to build it first.
+2. **Check.** The manifest, the schemas and `view/index.html` must be valid. A folder without `view/index.html` is usually a plugin whose view is built by a tool such as Vite, and it is refused with a message that says to build it first. A plugin is also refused when one of its files has a name that Windows cannot hold, such as `view/aux.js` or `a:b.txt`, on macOS and Linux too.
 3. **Store.** Only the bundle is kept: `manifest.json`, `icon.svg`, `README.md`, `LICENSE` and the folders `schemas/`, `view/`, `templates/` and `samples/`, without hidden files. Everything else, such as sources, tests, fixtures and `node_modules/`, stays behind. The bundle is stored once, named by the hash of its files, and becomes the version new reviews use. Pinrail records where it came from.
 
 Installing runs nothing on your computer and connects to nothing.
