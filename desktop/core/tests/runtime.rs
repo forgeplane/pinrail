@@ -323,9 +323,9 @@ async fn on_connect_the_runs_are_reconciled_with_the_hosts_terminals() {
         }
     };
     assert_eq!(ended("run_gone").await, "host_lost");
-    // its session stopped with it, and can be resumed
-    let presence = db.presence("claude-code", "s-gone").unwrap().unwrap();
-    assert_eq!(presence.state, "stopped");
+    // its session stops with it, just after, and can be resumed
+    let gone = ("claude-code".to_string(), "s-gone".to_string());
+    presence_becomes(&db, &gone, |p| p.state == "stopped").await;
     assert_eq!(ended("run_never").await, "start_failed");
     let run = run_becomes(&db, "run_lost_reply", |r| r.state == "running").await;
     assert_eq!(run.terminal.as_deref(), Some(adopted.as_str()));
@@ -383,8 +383,9 @@ async fn after_a_restart_the_lost_runs_end_as_restart_and_their_sessions_are_lis
         let run = run_becomes(&db, id, |r| r.state == "ended").await;
         assert_eq!(run.end_reason.as_deref(), Some("restart"), "{id}");
     }
-    let presence = db.presence("claude-code", "s-a").unwrap().unwrap();
-    assert_eq!(presence.state, "stopped");
+    // their sessions stop just after
+    let a = ("claude-code".to_string(), "s-a".to_string());
+    let presence = presence_becomes(&db, &a, |p| p.state == "stopped").await;
     assert_eq!(presence.stop_reason.as_deref(), Some("restart"));
 
     let runtime = setup.app.runtime();
