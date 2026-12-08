@@ -9,7 +9,7 @@ wait for a release, and takes the version's name when it is tagged.
 
 The `pinrail` command ships inside the app and carries the app's version.
 
-## [Unreleased]
+## [0.7.0]
 
 ### Added
 
@@ -276,6 +276,14 @@ The `pinrail` command ships inside the app and carries the app's version.
   work items, how to read a context from a file, pass several files and
   find a review, and when to name a work item with `--item`. Update the
   Pinrail skill in Settings › Agents for the new advice.
+- `pinrail items list --parent <key> --tree` shows every level of
+  sub-items under a work item. The Pinrail skill and the command's help
+  show how to find work items with `--ready`, `--search`, `--parent` and
+  `items show --brief`.
+- In the change-map plugin, press / to go to the **Files** list with its
+  filter focused, and use the up and down arrow keys there to open the
+  file above or below. Shift+N and Shift+P open the next and previous
+  file.
 
 ### Changed
 
@@ -385,6 +393,11 @@ The `pinrail` command ships inside the app and carries the app's version.
   Linux too: installing or updating refuses a plugin with a file such as
   `view/aux.js`, `view/con.css` or `a:b.txt`, which Windows cannot keep.
   A plugin installed before keeps working as it is.
+- In the markdown plugin, a long context above the document starts
+  folded to its first lines. **Show more** opens it, and **Show less**
+  folds it again.
+- In the feedback plugin, Enter leaves a free-text answer, and Shift+Enter
+  starts a new line.
 
 ### Security
 
@@ -394,6 +407,11 @@ The `pinrail` command ships inside the app and carries the app's version.
   RUSTSEC-2026-0650.
 - Update DOMPurify in the markdown plugin to 3.5.1 for GHSA-qm7q-q8h9-jg8q
   and GHSA-hrxw-jjj6-2g2j.
+- Update react-router to 7.18.7 for GHSA-2rq8-3rm6-2w8f,
+  GHSA-qhgm-jj2j-75wj and GHSA-mjj8-rxh9-q8f5.
+- `pinrail items show` saves a work item's files in a folder of your own,
+  `<temp>/pinrail-<uid>/items`, which other users cannot open. On Linux
+  the files were saved in a folder under `/tmp` that every user shares.
 - Only the Pinrail app can now act as you. Sending an agent a message,
   changing settings, projects or themes, and any decision, discard or
   work-item change made as you need a token that only the app's window
@@ -604,6 +622,23 @@ The `pinrail` command ships inside the app and carries the app's version.
   is handed over with **Approve**, and the decision that an agent reads
   starts with **Approved**, as a change map's does. It used to show only
   the review's head.
+- Connecting Antigravity CLI installs the Pinrail skill in
+  `~/.gemini/antigravity-cli/skills`, the folder Antigravity reads, and
+  removes the copy from `~/.gemini/config/skills`.
+- Moving the last open sub-item of a work item to another parent closes
+  the old parent, as closing that sub-item does.
+- A menu taller than the room around its button opens on the side with
+  more room and scrolls. It used to run off the window.
+- A diff in a session's thread no longer flickers when the session opens.
+- The **Waiting for you** badge on a review in a session's thread stays on
+  one line.
+- A work item's side panel names each of its sessions as the session's
+  header does. A session whose last status had no text showed no name.
+- In the change-map plugin, the side panel's width is capped at 2,000
+  pixels, so a wider panel no longer fails to save its width. Dragging the
+  edge of the side panel or the top of the diff drawer is smoother with a
+  large diff open, and a drag that the system cancels now ends where it
+  was.
 
 ## [0.6.0]
 
@@ -1149,6 +1184,7 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 Initial version of Pinrail.
 
+[0.7.0]: https://github.com/forgeplane/pinrail/releases/tag/v0.7.0
 [0.6.0]: https://github.com/forgeplane/pinrail/releases/tag/v0.6.0
 [0.5.0]: https://github.com/forgeplane/pinrail/releases/tag/v0.5.0
 [0.4.1]: https://github.com/forgeplane/pinrail/releases/tag/v0.4.1

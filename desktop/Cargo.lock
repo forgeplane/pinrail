@@ -3557,7 +3557,7 @@ checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pinrail-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "axum",
  "chrono",
@@ -3591,7 +3591,7 @@ dependencies = [
 
 [[package]]
 name = "pinrail-desktop"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "block2",
  "chrono",
@@ -3628,7 +3628,7 @@ dependencies = [
 
 [[package]]
 name = "pinrail-format"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "chrono",
  "jsonschema",
@@ -3643,7 +3643,7 @@ dependencies = [
 
 [[package]]
 name = "pinrail-host"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "chrono",
  "getrandom 0.3.4",
@@ -3659,7 +3659,7 @@ dependencies = [
 
 [[package]]
 name = "pinrail-runtime"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "libc",
  "serde_json",
@@ -3670,7 +3670,7 @@ dependencies = [
 
 [[package]]
 name = "pinrail-screen"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "proptest",
  "serde_json",
