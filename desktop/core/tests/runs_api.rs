@@ -2077,9 +2077,11 @@ async fn a_started_agent_reads_the_files_attached_to_its_first_task() {
     let saved = app
         .dir
         .path()
-        .join("sessions/claude-code")
+        .join("sessions")
+        .join("claude-code")
         .join(session)
-        .join("files/screen-shot.png");
+        .join("files")
+        .join("screen-shot.png");
     assert_eq!(std::fs::read(&saved).unwrap(), b"png");
 
     let path = saved.to_string_lossy().into_owned();
