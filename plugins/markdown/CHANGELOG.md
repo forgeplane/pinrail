@@ -11,6 +11,11 @@ carries it.
 - A long context above the document starts folded to its first lines.
   **Show more** opens it, and **Show less** folds it again.
 
+### Security
+
+- Update DOMPurify to 3.5.1 for GHSA-qm7q-q8h9-jg8q and
+  GHSA-hrxw-jjj6-2g2j.
+
 ## [1.3.1] - Pinrail 0.6.0
 
 ### Fixed

@@ -392,6 +392,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   RUSTSEC-2026-0592 and RUSTSEC-2026-0548.
 - Update the `serde_json` crate for RUSTSEC-2026-0649 and
   RUSTSEC-2026-0650.
+- Update DOMPurify in the markdown plugin to 3.5.1 for GHSA-qm7q-q8h9-jg8q
+  and GHSA-hrxw-jjj6-2g2j.
 - Only the Pinrail app can now act as you. Sending an agent a message,
   changing settings, projects or themes, and any decision, discard or
   work-item change made as you need a token that only the app's window
