@@ -55,7 +55,7 @@ const cases = [
     platform: "Win32",
     ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/129.0 Safari/537.36",
     link: "windows",
-    text: "Download for Windows",
+    text: "Download for Windows Alpha",
     href: `${latest}/pinrail-app-x64.exe`,
   },
   {
