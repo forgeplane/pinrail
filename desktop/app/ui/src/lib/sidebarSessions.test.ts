@@ -298,6 +298,14 @@ describe("chipOf", () => {
     expect(chipOf(question, NOW)?.text).toBe("Needs you · a question");
   });
 
+  test("keeps the state's name apart from its detail", () => {
+    expect(chipOf(reported("working", { turn_started: ago(4) }), NOW)).toMatchObject({
+      label: "Working",
+      detail: "4m",
+    });
+    expect(chipOf(reported("idle"), NOW)).toMatchObject({ label: "Idle", detail: null });
+  });
+
   test("says how long a turn has worked, and why a session stopped", () => {
     expect(chipOf(reported("working", { turn_started: ago(4) }), NOW)?.text).toBe("Working · 4m");
     expect(chipOf(reported("finished"), NOW)?.text).toBe("Finished");

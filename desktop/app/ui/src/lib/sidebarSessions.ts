@@ -110,27 +110,35 @@ const STOPPED: Record<string, string> = {
  * session whose agent reports no state shows one only while something
  * waits on the person.
  */
-export function chipOf(session: Session, now: number): { state: State; text: string } | null {
+export function chipOf(
+  session: Session,
+  now: number,
+): { state: State; label: string; detail: string | null; text: string } | null {
   const state = stateOf(session);
   const p = session.presence;
-  const chip = (text: string) => ({ state, text });
+  const chip = (label: string, detail: string | null = null) => ({
+    state,
+    label,
+    detail,
+    text: detail ? `${label} · ${detail}` : label,
+  });
   switch (state) {
     case "needs_you": {
       const waiting = waitingCount(session);
-      if (waiting) return chip(`Needs you · ${waiting} waiting`);
+      if (waiting) return chip("Needs you", `${waiting} waiting`);
       if (p?.wait?.kind === "permission")
-        return chip(`Needs you · ${p.wait.tool ? `${p.wait.tool} permission` : "a permission"}`);
-      return chip("Needs you · a question");
+        return chip("Needs you", p.wait.tool ? `${p.wait.tool} permission` : "a permission");
+      return chip("Needs you", "a question");
     }
     case "finished":
       return chip("Finished");
     case "working":
-      return chip(p ? `Working · ${age(p.turn_started ?? p.since, now)}` : "Working");
+      return chip("Working", p ? age(p.turn_started ?? p.since, now) : null);
     case "idle":
       return p ? chip("Idle") : null;
     case "stopped": {
       const why = p?.stop_reason ? STOPPED[p.stop_reason] : null;
-      return chip(why ? `Stopped · ${why}` : "Stopped");
+      return chip("Stopped", why);
     }
     case "unknown":
       return p ? chip("Status unknown") : null;

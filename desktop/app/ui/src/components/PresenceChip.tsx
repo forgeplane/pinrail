@@ -24,7 +24,13 @@ export function PresenceChip({ session }: { session: Session }) {
       {chip ? (
         <span className={`presence-chip is-${chip.state}`} data-testid="presence-chip" title={chip.text}>
           <span className={`state-mark is-${chip.state}`} aria-hidden />
-          <span className="presence-chip-text">{chip.text}</span>
+          <span className="presence-chip-label">{chip.label}</span>
+          {chip.detail ? (
+            <>
+              {" "}
+              <span className="presence-chip-detail">· {chip.detail}</span>
+            </>
+          ) : null}
         </span>
       ) : null}
       <span className="presence-announce" aria-live="polite">

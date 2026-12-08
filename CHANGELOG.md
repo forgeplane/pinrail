@@ -328,6 +328,9 @@ The `pinrail` command ships inside the app and carries the app's version.
   parent and **Add and start** share the row under the description, and
   the key hints stay on one line.
 - Archiving a session stops its agent when Pinrail runs it.
+- Show the status badge in a session's header as a compact pill that fits
+  its text. In a narrow header, the badge shortens its detail and keeps
+  the state's name.
 - System notifications follow the inbox: a kind of notification turned off
   in the inbox, a muted project or repository, or a muted work item or
   session is never announced.

@@ -3930,17 +3930,23 @@ body.is-resizing iframe {
 .thread-title-row > .thread-menu {
   margin-left: -4px;
 }
-/* in a narrow header the status chip gives way faster than the title, and
-   keeps its state's word */
-.thread-title-row > .presence-chip {
-  flex: 0 20 auto;
-  min-width: 112px;
+/* the status chip stays whole beside a title that is cut; in a narrow
+   header it gives way faster than the title, and its detail is cut while
+   the state's word stays whole */
+@container (max-width: 560px) {
+  .thread-title-row > .presence-chip {
+    flex: 0 20 auto;
+  }
 }
-.presence-chip-text {
+.presence-chip-detail {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  padding-left: 4px;
+  font-weight: 400;
+  opacity: 0.8;
 }
+
 /* as the header narrows, the start time and the run button's label go
    first; the button's tooltip still names it */
 @container (max-width: 680px) {
@@ -4081,29 +4087,40 @@ body.is-resizing iframe {
 }
 /* what the session asks of the person, beside its title: the same mark as
    the sidebar's, and its name with what explains it */
+/* a grid, so that the chip's narrowest width leaves out the detail but
+   keeps the mark and the state's word */
 .presence-chip {
-  display: inline-flex;
+  display: inline-grid;
+  grid-template-columns: auto auto minmax(0, max-content);
   flex: none;
   white-space: nowrap;
   align-items: center;
-  gap: 6px;
-  padding: 2px 8px;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--faint) 14%, transparent);
+  height: 20px;
+  box-sizing: border-box;
+  padding: 0 8px 0 7px;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
   color: var(--dim);
   font-size: var(--text-xs);
   font-weight: 500;
+  line-height: 1;
+}
+.presence-chip > .state-mark {
+  margin-right: 5px;
+  width: 7px;
+  height: 7px;
+}
+.presence-chip > .state-mark.is-needs_you {
+  width: 8px;
 }
 .presence-chip.is-needs_you {
-  background: color-mix(in srgb, var(--attention-warn) 14%, transparent);
   color: var(--attention-warn);
 }
 .presence-chip.is-finished {
-  background: color-mix(in srgb, var(--attention-done) 14%, transparent);
   color: var(--attention-done);
 }
 .presence-chip.is-working {
-  background: color-mix(in srgb, var(--attention-busy) 14%, transparent);
   color: var(--attention-busy);
 }
 .state-mark.is-unknown {
