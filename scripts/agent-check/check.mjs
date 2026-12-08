@@ -4,6 +4,7 @@
 //   node scripts/agent-check/check.mjs                 # every installed agent
 //   node scripts/agent-check/check.mjs claude-code     # only these
 //   node scripts/agent-check/check.mjs --no-build      # the desktop binary as it is
+//   AGENT_CHECK_DIR=~/agent-check node scripts/agent-check/check.mjs   # the scratch folder
 //
 // A Pinrail core of its own runs headless on a scratch data directory, with
 // the terminal host it starts, so nothing reaches the person's Pinrail: the
@@ -26,7 +27,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 const desktop = path.join(root, "desktop");
 const args = process.argv.slice(2);
 const only = args.filter((a) => !a.startsWith("--"));
-const scratch = path.join(os.tmpdir(), "pinrail-agent-check");
+// in the temporary folder unless AGENT_CHECK_DIR names another: some agents
+// read the temporary folder without asking, so "Message with files" shows
+// what a person sees only with the data in a folder such as one under home
+const scratch = path.resolve(process.env.AGENT_CHECK_DIR || path.join(os.tmpdir(), "pinrail-agent-check"));
 const data = path.join(scratch, "data");
 const repo = path.join(scratch, "repo");
 
@@ -53,10 +57,11 @@ const AGENTS = {
  *  usage its plan allows. */
 const CANNOT_ANSWER = [
   [
-    /\b(log ?in|sign in|authenticate|API key)\b.*\b(to continue|required|first)\b|Select login method|Please log in/i,
+    /\b(log ?in|sign in|authenticate|API key)\b.*\b(to continue|required|first)\b|Select login method|Choose a sign-in method|Please log in/i,
     "not signed in",
   ],
   [/usage limit reached|quota exceeded|out of credits/i, "usage limit reached"],
+  [/Model unavailable on/i, "its model is not available on the person's plan"],
 ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -264,10 +269,14 @@ async function waitForScreen(app, ctx, run, agent, want, what, ms = 180_000) {
 }
 
 /** The agent's answer to a prompt that ends with "and nothing else.": what
- *  its screen shows after the last copy of the prompt, which may wrap. */
+ *  its screen shows after the last copy of the prompt, which may wrap. An
+ *  agent that shows only the start of a long prompt, as Grok does, ends it
+ *  with an ellipsis, and the answer follows that. */
 const answer = (text) => {
   const at = text.lastIndexOf("nothing else.");
-  return at < 0 ? "" : text.slice(at + "nothing else.".length);
+  if (at >= 0) return text.slice(at + "nothing else.".length);
+  const cut = text.lastIndexOf("…");
+  return cut < 0 ? "" : text.slice(cut + 1);
 };
 
 /** Waits for the run to end, and fails when it ends with an error. */
@@ -347,8 +356,11 @@ async function resume(app, ctx) {
  *  trust question names the repository, or comes at the first start. */
 async function noFilesFolderTrust(app, ctx) {
   if (!ctx.session) throw Object.assign(new Error("needs a new session"), { needs: true });
-  // by a part of each path, as an agent may show /var as /private/var
-  const names = (screen, folder) => screen.replace(/\s+/g, "").includes(path.relative(os.tmpdir(), folder));
+  // by a part of each path, as an agent may show /var as /private/var,
+  // and the home folder as ~
+  const part = (folder) =>
+    [os.tmpdir(), os.homedir()].map((base) => path.relative(base, folder)).find((p) => !p.startsWith("..")) ?? folder;
+  const names = (screen, folder) => screen.replace(/\s+/g, "").includes(part(folder));
   const wrong = ctx.trusted.filter((t, i) => names(t.screen, data) || (i > 0 && !names(t.screen, repo)));
   if (wrong.length) {
     const last = wrong[0].screen
@@ -534,6 +546,42 @@ async function filesAlone(app, ctx) {
   return "delivered";
 }
 
+/** A session started on a work item gets the item as its first task, as the
+ *  app writes it, and claims the item. */
+async function workItem(app, ctx) {
+  if (!ctx.session) throw Object.assign(new Error("needs a new session"), { needs: true });
+  await app.api("POST", `/api/v1/runs/${ctx.run.id}/stop`, { force: true });
+  await ended(app, ctx.run);
+  const item = await app.api("POST", "/api/v1/items", {
+    repo: path.basename(repo),
+    title: "Reply with a word",
+    body: "Reply with only the word GRANTED, in capitals, and nothing else.",
+  });
+  const { run } = await app.api("POST", "/api/v1/runs", {
+    agent: ctx.id,
+    folder: repo,
+    item: item.key,
+    task: `# ${item.key} ${item.title}\n\n${item.body}`,
+    cols: 120,
+    rows: 40,
+  });
+  ctx.run = run;
+  await waitForScreen(
+    app,
+    ctx,
+    run,
+    ctx.agent,
+    { test: (text) => /\bGRANTED\b/.test(answer(text)) },
+    "the agent to answer GRANTED",
+  );
+  await until(
+    async () => (await app.api("GET", `/api/v1/items/${item.key}`)).claim?.session === run.session.id,
+    "the session to claim the item",
+    30_000,
+  );
+  return `${item.key} is claimed by the session`;
+}
+
 /** The checks, in order: a check may use what an earlier one left in `ctx`. */
 const CHECKS = [
   ["New session", newSession],
@@ -543,6 +591,7 @@ const CHECKS = [
   ["Message while working", busyMessage],
   ["Message with files", filesMessage],
   ["Files alone", filesAlone],
+  ["Start on a work item", workItem],
 ];
 
 const app = await startCore();
