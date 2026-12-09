@@ -6,6 +6,7 @@ import { Crosshair, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PICKING, send } from "../shared/messages";
 import type { Pick } from "../shared/pick";
+import { copyText } from "../shared/pickMarkdown";
 import { batchStore, useBatch, useMessageBoxOpen } from "./batch";
 import { Pill, pickRef } from "./pills";
 
@@ -31,11 +32,21 @@ export function usePicking() {
     };
     chrome.storage.session.onChanged.addListener(changed);
     void chrome.storage.session.get(PICKING).then((stored) => (picking = stored[PICKING] != null));
+    const editable = (target: EventTarget | null) =>
+      target instanceof HTMLElement &&
+      (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target.isContentEditable);
     const keys = (event: KeyboardEvent) => {
       if (event.key === "Escape") void send({ type: "stop-picking" });
-      if (!picking || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
-      event.preventDefault();
-      void send({ type: "walk-pick", to: event.key === "ArrowUp" ? "parent" : "child" });
+      if (!picking) return;
+      if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+        event.preventDefault();
+        void send({ type: "walk-pick", to: event.key === "ArrowUp" ? "parent" : "child" });
+      } else if (event.key.toLowerCase() === "c" && !event.altKey && !editable(event.target)) {
+        event.preventDefault();
+        void send({ type: "copy-hovered-pick" }).then((answer) => {
+          if (answer.ok) void copyText(answer.markdown, document);
+        });
+      }
     };
     document.addEventListener("keydown", keys, true);
     return () => {
@@ -54,7 +65,7 @@ export function PickButton({ onClick }: { onClick: () => void }) {
       type="button"
       className="button pick-button"
       onClick={onClick}
-      title="Click an element on the page, or drag over a region. Escape ends picking."
+      title="Click an element on the page, or drag over a region. Cmd/Ctrl+Click or C copies context to clipboard. Escape ends picking."
     >
       <Crosshair size={14} />
       Pick

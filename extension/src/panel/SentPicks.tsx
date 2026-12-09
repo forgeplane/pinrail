@@ -4,10 +4,11 @@
 // pick sends the agent a message about it.
 
 import { api, serverUrl, type SentPick } from "@pinrail/client";
-import { ChevronDown, ChevronRight, RefreshCw, TriangleAlert } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Copy, RefreshCw, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { send } from "../shared/messages";
 import type { SessionRef } from "../shared/originMemory";
+import { copyText, formatPickMarkdown } from "../shared/pickMarkdown";
 import { cropped } from "./feedback";
 import { allowCapture } from "./sendPicks";
 
@@ -137,9 +138,18 @@ export function SentPicks({ session, changes }: { session: SessionRef; changes: 
 function SentPickRow({ pick, session, base }: { pick: SentPick; session: SessionRef; base: string }) {
   const [reply, setReply] = useState("");
   const [sent, setSent] = useState(false);
+  const [copied, setCopied] = useState(false);
   const before = fileUrl(base, session, pick.screenshot);
   const after = fileUrl(base, session, pick.checked?.screenshot);
   const what = pick.selector ?? "Region";
+
+  const copy = () => {
+    void copyText(formatPickMarkdown(pick), document).then((ok) => {
+      if (!ok) return;
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1_500);
+    });
+  };
 
   const answer = () => {
     const text = reply.trim();
@@ -168,6 +178,15 @@ function SentPickRow({ pick, session, base }: { pick: SentPick; session: Session
             Not on the page any more
           </span>
         ) : null}
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={`Copy pick ${pick.number} context`}
+          title={copied ? "Copied!" : "Copy context as Markdown"}
+          onClick={copy}
+        >
+          {copied ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
+        </button>
       </div>
       {pick.comment ? <p className="sent-comment">{pick.comment}</p> : null}
       {before || after ? (

@@ -13,6 +13,10 @@ const STYLES = `
     background: rgba(89, 101, 203, 0.14);
   }
   .box.picked { animation: picked 0.35s ease-out; }
+  .box.copied, .region.copied {
+    border-color: #10b981;
+    background: rgba(16, 185, 129, 0.2);
+  }
   @keyframes picked {
     from { background: rgba(89, 101, 203, 0.55); }
   }
@@ -32,7 +36,11 @@ const STYLES = `
     text-overflow: ellipsis;
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
   }
+  .label.copied {
+    background: #047857;
+  }
   .label .size { margin-left: 8px; color: #b9bdf3; }
+  .label .hint { margin-left: 8px; color: #6ee7b7; }
   [hidden] { display: none; }
 `;
 
@@ -59,6 +67,7 @@ export class Overlay {
   private readonly label: HTMLElement;
   private readonly labelName: HTMLElement;
   private readonly labelSize: HTMLElement;
+  private readonly labelHint: HTMLElement;
   /** The dialog or popover that the overlay was last raised above. */
   private raisedOver: Element | null = null;
 
@@ -84,6 +93,7 @@ export class Overlay {
     this.label = part("label");
     this.labelName = part("name", this.label);
     this.labelSize = part("size", this.label);
+    this.labelHint = part("hint", this.label);
     this.hide();
   }
 
@@ -103,10 +113,13 @@ export class Overlay {
    * element's name and size in the label. `layer` is the modal dialog or
    * popover that holds the element, if one does.
    */
-  highlight(rect: Rect, name: string, size: string, layer: Element | null = null) {
+  highlight(rect: Rect, name: string, size: string, layer: Element | null = null, hint = "") {
+    this.box.classList.remove("copied");
+    this.region.classList.remove("copied");
+    this.label.classList.remove("copied");
     this.region.hidden = true;
     this.draw(this.box, rect);
-    this.describe(rect, name, size);
+    this.describe(rect, name, size, hint);
     if (layer !== this.raisedOver) this.raise(layer);
   }
 
@@ -118,15 +131,31 @@ export class Overlay {
     this.box.classList.add("picked");
   }
 
+  /** Highlights the selection in emerald and shows a `Copied` confirmation badge. */
+  copied(name = "Copied to clipboard") {
+    if (!this.box.hidden) this.box.classList.add("copied");
+    if (!this.region.hidden) this.region.classList.add("copied");
+    this.label.classList.add("copied");
+    this.labelName.textContent = name;
+    this.labelSize.textContent = "";
+    this.labelHint.textContent = "";
+    this.label.hidden = false;
+  }
+
   /** Draws a region's rectangle, in the viewport's coordinates, with its size. */
-  drawRegion(rect: Rect) {
+  drawRegion(rect: Rect, hint = "") {
+    this.box.classList.remove("copied");
+    this.region.classList.remove("copied");
+    this.label.classList.remove("copied");
     this.box.hidden = true;
     this.draw(this.region, rect);
-    this.describe(rect, "Region", sizeOf(rect));
+    this.describe(rect, "Region", sizeOf(rect), hint);
   }
 
   hide() {
-    this.box.classList.remove("picked");
+    this.box.classList.remove("picked", "copied");
+    this.region.classList.remove("copied");
+    this.label.classList.remove("copied");
     this.box.hidden = true;
     this.region.hidden = true;
     this.label.hidden = true;
@@ -141,10 +170,11 @@ export class Overlay {
   }
 
   /** Puts the label above the rectangle, or below or inside it where there is no room. */
-  private describe(rect: Rect, name: string, size: string) {
+  private describe(rect: Rect, name: string, size: string, hint = "") {
     const view = this.document.defaultView!;
     this.labelName.textContent = name;
     this.labelSize.textContent = size;
+    this.labelHint.textContent = hint;
     this.label.hidden = false;
     const { offsetWidth: width, offsetHeight: height } = this.label;
     let top = rect.y - height - LABEL_GAP;

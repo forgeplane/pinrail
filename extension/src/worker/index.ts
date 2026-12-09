@@ -9,6 +9,8 @@ import { watchBadge } from "./badge";
 import { clearMarkers, locateMarkers, showMarkers, watchMarkers } from "./markers";
 import {
   captureActiveTab,
+  copyHoveredOnActiveTab,
+  formatCopiedPick,
   onPickerEvent,
   pickInspected,
   startPicking,
@@ -70,6 +72,12 @@ chrome.runtime.onMessage.addListener((message: Request | PickerEvent, sender, re
     case "walk-pick":
       void walkPickOnActiveTab(message.to);
       return false;
+    case "copy-hovered-pick":
+      void copyHoveredOnActiveTab().then(reply);
+      return true;
+    case "copy-pick":
+      void formatCopiedPick(message.pick, sender).then(reply);
+      return true;
     case "picked":
     case "picking-ended":
       onPickerEvent(message, sender);

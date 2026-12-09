@@ -33,7 +33,10 @@ or first class, and its size.
 
 The panel shows the selector of the last pick. The **Pick** button works on
 pages served from this computer (`localhost` and `127.0.0.1`). On any other
-page, start picking with the shortcut. You can change the shortcut at
+page, start picking with the shortcut. Hold **Cmd** (macOS) or **Ctrl**
+(Windows/Linux) while clicking — or press **C** while hovering — to copy an
+element's Markdown context (selector, component/source, styles, and HTML)
+directly to the clipboard for any chat or agent. You can change the shortcut at
 `chrome://extensions/shortcuts`.
 
 ## Share a tab with a session

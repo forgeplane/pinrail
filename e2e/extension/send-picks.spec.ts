@@ -262,6 +262,84 @@ test.describe("with the permission to capture tabs", () => {
     expect(second).toHaveLength(1);
     expect(second[0].text).toMatch(/\/\S+\/feedback-[\d-]+\.png/);
   });
+
+  test("Cmd/Ctrl+Click, C while picking, and Sent picks copy Markdown context to clipboard", async ({
+    context,
+    worker,
+    extensionId,
+    site,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const agentSession = `copy-pick-${Date.now()}`;
+    const env = { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: agentSession };
+    expect(pinrail(["status", "--start", "Copy pick context"], { env }).code).toBe(0);
+    const panel = await pairedPanel(context, worker, extensionId, SCOPES);
+    await panel.getByRole("button", { name: /Copy pick context/ }).click();
+
+    const page = await context.newPage();
+    await page.goto(`${site.url}/picker.html`);
+    await page.bringToFront();
+
+    // Attach React dev metadata to button.save to verify MAIN-world source enrichment on copy
+    await page.evaluate(() => {
+      function SaveButton() {}
+      const btn = document.querySelector("button.save")!;
+      Object.assign(btn, {
+        __reactFiber$copy: {
+          type: "button",
+          return: {
+            type: SaveButton,
+            _debugSource: { fileName: "/src/SaveButton.tsx", lineNumber: 12, columnNumber: 5 },
+            return: null,
+          },
+        },
+      });
+    });
+
+    const box = panel.getByRole("textbox", { name: "Message to the agent" });
+
+    // 1. Ctrl/Cmd+Click while picking copies enriched Markdown without adding a pill to the composer
+    await panel.getByRole("button", { name: "Pick", exact: true }).click();
+    await expect(page.locator("pinrail-picker")).toBeAttached();
+    await page.locator("button.save").click({ modifiers: ["Control"] });
+    await expect(page.locator("pinrail-picker")).not.toBeAttached();
+
+    const copiedClick = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copiedClick).toContain("## `button.save`");
+    expect(copiedClick).toContain("- **Component:** `SaveButton` — `/src/SaveButton.tsx:12:5` (react)");
+    expect(copiedClick).toContain("- **Styles:**");
+    expect(copiedClick).toContain("```html");
+    expect(copiedClick).toContain("button");
+    await expect(box).toHaveText("");
+
+    // 2. Pressing C while hovering copies the highlighted element without clicking
+    await panel.getByRole("button", { name: "Pick", exact: true }).click();
+    await expect(page.locator("pinrail-picker")).toBeAttached();
+    await page.locator("input.search").hover();
+    await page.keyboard.press("c");
+    await expect(page.locator("pinrail-picker")).not.toBeAttached();
+
+    const copiedKey = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copiedKey).toContain("## `input.search`");
+    expect(copiedKey).toContain("```html");
+    await expect(box).toHaveText("");
+
+    // 3. Expanded Sent picks row has a Copy button that copies its Markdown context
+    await panel.getByRole("button", { name: "Pick", exact: true }).click();
+    await expect(page.locator("pinrail-picker")).toBeAttached();
+    await page.locator("button.save").click();
+    await expect(box.getByLabel("Pick 1: button.save")).toBeVisible();
+    await panel.getByRole("button", { name: "Send the message" }).click();
+    await expect(box).toHaveText("");
+
+    await panel.bringToFront();
+    const sent = panel.getByRole("region", { name: "Sent picks" });
+    await sent.getByRole("button", { name: /Sent picks/ }).click();
+    await sent.getByRole("button", { name: "Copy pick 1 context" }).click();
+    const copiedSent = await panel.evaluate(() => navigator.clipboard.readText());
+    expect(copiedSent).toContain("## `button.save`");
+    expect(copiedSent).toContain("- **Component:** `SaveButton` — `/src/SaveButton.tsx:12:5` (react)");
+  });
 });
 
 test("while picking, the arrow keys walk the pick even with the caret in the message box", async ({

@@ -12,6 +12,10 @@ export type Request =
   | { type: "stop-picking" }
   /** moves the highlight to the parent or back to the child, from the panel */
   | { type: "walk-pick"; to: "parent" | "child" }
+  /** copies the currently highlighted pick on the active tab, when the panel holds keyboard focus */
+  | { type: "copy-hovered-pick" }
+  /** enriches a pick with its framework source and formats it as Markdown for clipboard copy */
+  | { type: "copy-pick"; pick: Pick }
   | { type: "capture"; withoutMarkers?: boolean }
   | { type: "show-markers"; url: string; markers: Marker[] }
   | { type: "clear-markers"; url: string }
@@ -25,15 +29,20 @@ export type Captured =
 /** Whether picking started on the active tab. */
 export type Started = { ok: true } | { ok: false; error: string };
 
+/** Enriched Markdown context for a copied pick. */
+export type CopiedPick = { ok: true; markdown: string } | { ok: false };
+
 export type Response<R extends Request> = R extends { type: "probe" }
   ? Probe
   : R extends { type: "start-picking" } | { type: "pick-inspected" }
     ? Started
-    : R extends { type: "capture" }
-      ? Captured
-      : R extends { type: "locate-markers" }
-        ? Located | null
-        : void;
+    : R extends { type: "copy-pick" } | { type: "copy-hovered-pick" }
+      ? CopiedPick
+      : R extends { type: "capture" }
+        ? Captured
+        : R extends { type: "locate-markers" }
+          ? Located | null
+          : void;
 
 /** What the picker tells the service worker. */
 export type PickerEvent = { type: "picked"; pick: Pick } | { type: "picking-ended" };
@@ -53,7 +62,10 @@ export type TypingEvent =
 
 /** What the service worker tells the pickers in a tab's frames. */
 export type PickerCommand =
-  { type: "stop-picking" } | { type: "pick-marked" } | { type: "walk"; to: "parent" | "child" };
+  | { type: "stop-picking" }
+  | { type: "pick-marked" }
+  | { type: "walk"; to: "parent" | "child" }
+  | { type: "copy-hovered" };
 
 /** The key in the extension's session storage that holds the tab being picked on, or null. */
 export const PICKING = "picking";

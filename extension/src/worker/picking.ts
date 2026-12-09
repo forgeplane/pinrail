@@ -1,6 +1,7 @@
 // Picking on a tab: the worker injects the picker and takes its picks.
 
 import type { Pick } from "../shared/pick";
+import { formatPickMarkdown } from "../shared/pickMarkdown";
 import { lookupSource, type SourceLookup } from "./source";
 import { clearSpotlight } from "./spotlight";
 import {
@@ -9,6 +10,7 @@ import {
   LAST_PICK,
   type Batched,
   type Captured,
+  type CopiedPick,
   type PickerCommand,
   type PickerEvent,
   type Started,
@@ -59,6 +61,27 @@ export async function walkPickOnActiveTab(to: "parent" | "child") {
   const command: PickerCommand = { type: "walk", to };
   // the picker of the frame that has the highlight takes it; the others have none
   if (tabId !== undefined) chrome.tabs.sendMessage(tabId, command).catch(() => {});
+}
+
+/** Asks the active tab's picker to copy the currently highlighted element and returns its Markdown. */
+export async function copyHoveredOnActiveTab(): Promise<CopiedPick> {
+  const tabId = await activeTab();
+  if (tabId === undefined) return { ok: false };
+  const command: PickerCommand = { type: "copy-hovered" };
+  try {
+    const answer = (await chrome.tabs.sendMessage(tabId, command)) as CopiedPick | undefined;
+    return answer?.ok ? answer : { ok: false };
+  } catch {
+    return { ok: false };
+  }
+}
+
+/** Enriches a copied pick with its framework source (without adding it to the session batch) and formats Markdown. */
+export async function formatCopiedPick(pick: Pick, sender: chrome.runtime.MessageSender): Promise<CopiedPick> {
+  if (sender.tab?.id !== undefined) pick.tab_id = sender.tab.id;
+  if (sender.frameId && sender.tab?.url) pick.page = { url: sender.tab.url, title: sender.tab.title ?? "" };
+  const enriched = await withSource(pick, sender);
+  return { ok: true, markdown: formatPickMarkdown(enriched) };
 }
 
 export async function stopPickingOnActiveTab() {

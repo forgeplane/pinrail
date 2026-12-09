@@ -5,8 +5,9 @@
 // One picker serves a document and the same-origin iframes inside it,
 // which it reaches by itself. A frame of another origin gets its own.
 
-import type { PickerCommand, PickerEvent } from "../shared/messages";
-import type { Frame, Rect } from "../shared/pick";
+import type { CopiedPick, PickerCommand, PickerEvent } from "../shared/messages";
+import type { Frame, Pick, Rect } from "../shared/pick";
+import { copyText, formatPickMarkdown } from "../shared/pickMarkdown";
 import { Overlay, sizeOf } from "./overlay";
 import { elementPick, regionPick } from "./pick";
 import { SHADOW_JOIN, isHandWritten, selectorFor } from "./selector";
@@ -21,8 +22,12 @@ const DRAG_THRESHOLD = 5;
 const POINTER_EVENTS = ["pointermove", "pointerdown", "pointerup", "pointercancel", "pointerover", "pointerout"];
 /** What the page would take as a click, which the picker keeps from it. */
 const CLICK_EVENTS = ["mousedown", "mouseup", "click", "dblclick"];
-const OTHER_EVENTS = ["keydown", "scroll", "resize"];
+const OTHER_EVENTS = ["keydown", "keyup", "blur", "scroll", "resize"];
 const EVENTS = [...POINTER_EVENTS, ...CLICK_EVENTS, ...OTHER_EVENTS];
+
+const COPY_HINT = /mac/i.test(navigator.platform) ? "· ⌘ Copy" : "· Ctrl Copy";
+/** How long the emerald `Copied` confirmation stays visible before ending picking. */
+const COPIED_HOLD_MS = 450;
 
 type Drag = { document: Document; x: number; y: number; region: Rect | null };
 
@@ -84,12 +89,21 @@ class Picker {
   /** The elements that Arrow Up left, for Arrow Down to return to. */
   private trail: Element[] = [];
   private drag: Drag | null = null;
+  /** Whether the copy modifier (Cmd on macOS, Ctrl on Windows/Linux) is currently held. */
+  private copyHeld = false;
+  /** True while displaying the brief `Copied` confirmation before ending picking. */
+  private copying = false;
 
   constructor() {
-    chrome.runtime.onMessage.addListener((command: PickerCommand) => {
+    chrome.runtime.onMessage.addListener((command: PickerCommand, _sender, reply) => {
       if (command.type === "stop-picking") this.stop();
       else if (command.type === "pick-marked") this.pickMarked();
       else if (command.type === "walk") this.walk(command.to);
+      else if (command.type === "copy-hovered") {
+        void this.copyHovered().then(reply);
+        return true;
+      }
+      return false;
     });
   }
 
@@ -104,6 +118,8 @@ class Picker {
 
   private stop() {
     this.ending = false;
+    this.copyHeld = false;
+    this.copying = false;
     if (!this.active) return;
     this.active = false;
     for (const attached of this.documents) {
@@ -137,12 +153,22 @@ class Picker {
   private readonly handle = (event: Event) => {
     if (!this.active) return;
     if (event.type === "scroll" || event.type === "resize") return this.redraw();
+    if (event.type === "blur") {
+      if (this.copyHeld) {
+        this.copyHeld = false;
+        if (!this.copying) this.redraw();
+      }
+      return;
+    }
     if (event.type === "keydown") return this.key(event as KeyboardEvent);
+    if (event.type === "keyup") return this.keyUp(event as KeyboardEvent);
     const pointer = event as MouseEvent;
     switch (event.type) {
       case "pointermove":
+        this.syncCopyModifier(pointer.metaKey || pointer.ctrlKey);
         return this.move(pointer);
       case "pointerover":
+        this.syncCopyModifier(pointer.metaKey || pointer.ctrlKey);
         return this.hover(pointer);
       case "pointerout":
         return this.leave(pointer);
@@ -150,7 +176,7 @@ class Picker {
         this.drag = null;
         return this.redraw();
       case "pointerdown":
-        if (pointer.button !== 0) return;
+        if (pointer.button !== 0 || this.copying) return;
         // not prevented: that would keep the mousedown that follows from
         // firing, and preventing that one is what keeps the focus in place
         event.stopImmediatePropagation();
@@ -159,13 +185,26 @@ class Picker {
       case "pointerup":
         if (pointer.button !== 0) return;
         this.swallow(event);
-        return this.release(pointer.shiftKey);
+        if (this.copying) return;
+        return this.release(pointer.shiftKey, pointer.metaKey || pointer.ctrlKey);
       default:
         if (pointer.button === 0) this.swallow(event);
         // the click of the pick that ends picking, kept from the page
         if (event.type === "click" && this.ending) this.end();
     }
   };
+
+  private syncCopyModifier(held: boolean) {
+    if (held === this.copyHeld) return;
+    this.copyHeld = held;
+    if (!this.copying) this.redraw();
+  }
+
+  private keyUp(event: KeyboardEvent) {
+    if (event.key === "Meta" || event.key === "Control") {
+      this.syncCopyModifier(event.metaKey || event.ctrlKey);
+    }
+  }
 
   /** whether picking ends once the click of the last pick has passed */
   private ending = false;
@@ -192,6 +231,12 @@ class Picker {
     void typeIntoPanel(views);
   }
 
+  /** Ends picking cleanly without forwarding subsequent keys to the side panel (used after copying). */
+  private endQuiet() {
+    this.stop();
+    this.send({ type: "picking-ended" });
+  }
+
   private swallow(event: Event) {
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -202,6 +247,7 @@ class Picker {
   }
 
   private hover(event: MouseEvent) {
+    if (this.copying) return;
     const target = event.composedPath()[0];
     if (this.drag || !isElement(target) || target === this.hovered) return;
     this.hovered = target;
@@ -237,17 +283,25 @@ class Picker {
   }
 
   private key(event: KeyboardEvent) {
+    if (event.key === "Meta" || event.key === "Control") {
+      this.syncCopyModifier(true);
+      return;
+    }
     if (event.key === "Escape") {
       this.swallow(event);
       this.stop();
       // the pickers of the tab's other frames end with this one
       this.send({ type: "picking-ended" });
-    } else if (event.key === "ArrowUp" && this.current) {
+    } else if (event.key === "ArrowUp" && this.current && !this.copying) {
       this.swallow(event);
       this.walk("parent");
-    } else if (event.key === "ArrowDown" && this.current) {
+    } else if (event.key === "ArrowDown" && this.current && !this.copying) {
       this.swallow(event);
       this.walk("child");
+    } else if (event.key.toLowerCase() === "c" && !event.altKey && this.current && !this.copying) {
+      this.swallow(event);
+      const pick = elementPick(this.current, this.page(), this.frame(this.current.ownerDocument));
+      void this.copyPick(pick, event.shiftKey);
     }
   }
 
@@ -269,23 +323,75 @@ class Picker {
 
   /**
    * Picks the region that was dragged, or the highlighted element after a
-   * click. Picking ends with it, unless Shift was held to pick more.
+   * click. With Cmd/Ctrl held, copies the pick's Markdown context to the
+   * clipboard instead of adding it to the session batch. Picking ends with
+   * it, unless Shift was held to pick more.
    */
-  private release(more: boolean) {
+  private release(more: boolean, copy = false) {
     const drag = this.drag;
     this.drag = null;
     if (drag?.region) {
       const ignore = (element: Element) => element === this.overlay.host;
       const pick = regionPick(drag.document, drag.region, this.page(), this.frame(drag.document), ignore);
+      if (copy) {
+        void this.copyPick(pick, more);
+        return;
+      }
       this.send({ type: "picked", pick });
       this.redraw();
       if (!more) this.endAfterClick();
     } else if (drag && this.current) {
       const pick = elementPick(this.current, this.page(), this.frame(this.current.ownerDocument));
+      if (copy) {
+        void this.copyPick(pick, more);
+        return;
+      }
       this.send({ type: "picked", pick });
       this.overlay.confirm();
       if (!more) this.endAfterClick();
     }
+  }
+
+  /** Enriches `pick` via the worker, writes its Markdown context to the clipboard, and shows `Copied`. */
+  private async copyPick(pick: Pick, more: boolean): Promise<CopiedPick> {
+    this.copying = true;
+    const markdown = await this.enrichMarkdown(pick);
+    const copied = await copyText(markdown, document);
+    this.overlay.copied(copied ? "Copied to clipboard" : "Copy failed");
+    setTimeout(() => {
+      if (!this.active) return;
+      this.copying = false;
+      if (more) this.redraw();
+      else this.endQuiet();
+    }, COPIED_HOLD_MS);
+    return { ok: true, markdown };
+  }
+
+  /** Copies the currently highlighted element when triggered from the side panel's keyboard shortcut. */
+  private async copyHovered(): Promise<CopiedPick> {
+    if (!this.active || !this.current || this.copying) return { ok: false };
+    const pick = elementPick(this.current, this.page(), this.frame(this.current.ownerDocument));
+    this.copying = true;
+    const markdown = await this.enrichMarkdown(pick);
+    // Try copying in the page as well; the side panel also copies from its focused document
+    void copyText(markdown, document);
+    this.overlay.copied("Copied to clipboard");
+    setTimeout(() => {
+      if (!this.active) return;
+      this.copying = false;
+      this.endQuiet();
+    }, COPIED_HOLD_MS);
+    return { ok: true, markdown };
+  }
+
+  private async enrichMarkdown(pick: Pick): Promise<string> {
+    try {
+      const answer = (await chrome.runtime.sendMessage({ type: "copy-pick", pick })) as CopiedPick | undefined;
+      if (answer?.ok) return answer.markdown;
+    } catch {
+      // Fall back to local formatting without MAIN-world framework source
+    }
+    return formatPickMarkdown(pick);
   }
 
   /** Whether the extension that injected this picker is still there. */
@@ -338,10 +444,11 @@ class Picker {
 
   /** Draws the region being dragged, or the highlight of the current element. */
   private redraw() {
+    const hint = this.copyHeld ? COPY_HINT : "";
     if (this.drag?.region) {
       const origin = this.origin(this.drag.document);
       const { x, y, width, height } = this.drag.region;
-      this.overlay.drawRegion({ x: x + origin.x, y: y + origin.y, width, height });
+      this.overlay.drawRegion({ x: x + origin.x, y: y + origin.y, width, height }, hint);
       return;
     }
     const element = this.current;
@@ -349,7 +456,7 @@ class Picker {
     const box = element.getBoundingClientRect();
     const origin = this.origin(element.ownerDocument);
     const rect = { x: box.left + origin.x, y: box.top + origin.y, width: box.width, height: box.height };
-    this.overlay.highlight(rect, nameOf(element), sizeOf(rect), layerOf(element));
+    this.overlay.highlight(rect, nameOf(element), sizeOf(rect), layerOf(element), hint);
   }
 
   /** Where a same-origin frame's document starts in this document's viewport. */
