@@ -208,6 +208,9 @@ test("an agent reads the elements and styles of a shared tab, pictures it and re
   const errors = reloaded.errors.map((entry: any) => entry.text);
   expect(errors).toContain("price is missing for Pencil");
   expect(errors).not.toContain("an error from before the reload");
+  expect(reloaded.failed_requests).toContainEqual(
+    expect.objectContaining({ url: expect.stringContaining("prices.json"), status: 404 }),
+  );
   // the bodies of a request are kept by the debugger, in full capture only
   await expect(page.locator("#result")).toHaveText("Prices: 404");
   const light = pinrailJson(["browser", "network", "--grep", "prices.json"], { env }).requests.at(-1);

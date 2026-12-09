@@ -441,7 +441,7 @@ async fn network(
     let tab = params.get("tab").map(String::as_str);
     let listed = state
         .browser_link()
-        .network(&agent, &session, tab, &query, &what)?;
+        .network(&agent, &session, tab, &query, Some(&what))?;
     Ok(Json(listed).into_response())
 }
 
@@ -531,6 +531,7 @@ async fn command(
     };
     let waits = command == "reload" && params["wait"] == true;
     let before = link.console_cursor(&agent, &session, tab)?;
+    let requests_before = link.network_cursor(&agent, &session, tab)?;
     let within = if waits { RELOAD_WITHIN } else { ANSWER_WITHIN };
     let reply = link
         .command(&agent, &session, tab, command, params, within)
@@ -559,6 +560,21 @@ async fn command(
             .collect();
         result["errors"] = json!(errors);
         result["cursor"] = logged["cursor"].clone();
+        let query = NetworkQuery {
+            failed: true,
+            after: Some(requests_before),
+            limit: MAX_LIMIT,
+            ..Default::default()
+        };
+        let listed = link.network(&agent, &session, tab, &query, None)?;
+        // what the reload cancelled of the old page did not fail
+        let failed: Vec<&Value> = listed["requests"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|request| request["canceled"] != true)
+            .collect();
+        result["failed_requests"] = json!(failed);
     }
     let Some(bytes) = reply.binary else {
         return Ok(Json(result).into_response());

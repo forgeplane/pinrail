@@ -23,6 +23,29 @@ const KEPT_ATTRIBUTES = [
   "disabled",
   "checked",
 ];
+/** The elements that run inside a line of text, whose text joins their parent's. */
+const INLINE = [
+  "a",
+  "abbr",
+  "b",
+  "cite",
+  "code",
+  "em",
+  "i",
+  "kbd",
+  "mark",
+  "q",
+  "s",
+  "samp",
+  "small",
+  "span",
+  "strong",
+  "sub",
+  "sup",
+  "time",
+  "u",
+  "var",
+];
 /** The elements whose insides say nothing of the page's structure. */
 const CLOSED = ["script", "style", "svg", "noscript", "template"];
 
@@ -80,6 +103,23 @@ export function shortSelector(node: OutlineNode): string {
 }
 
 /** The outline of the element `node` and what `DOM.describeNode` gave under it. */
+/** The text of an inline element that holds only text, or null. */
+function inlineText(node: DomNode): string | null {
+  if (!node.children || node.shadowRoots?.some((root) => root.shadowRootType !== "user-agent")) return null;
+  let text = "";
+  for (const child of node.children) {
+    if (child.nodeType === TEXT) text += child.nodeValue ?? "";
+    else if (child.nodeType === ELEMENT) return null;
+  }
+  return text;
+}
+
+/** Whether an element has no id, class or telling attribute of its own. */
+function saysOnlyItsText(node: DomNode): boolean {
+  const attributes = attributesOf(node);
+  return !attributes.id && !attributes.class?.trim() && !KEPT_ATTRIBUTES.some((name) => name in attributes);
+}
+
 export function outline(node: DomNode, limit = MAX_NODES): Outline {
   let nodes = 0;
   let cut = false;
@@ -102,12 +142,26 @@ export function outline(node: DomNode, limit = MAX_NODES): Outline {
       if (root.shadowRootType !== "user-agent") inside.push([root, "#shadow-root"]);
     }
     if (from.contentDocument) inside.push([from.contentDocument, "#document"]);
-    const text: string[] = [];
+    // the text reads as the page shows it: an inline element's text joins
+    // its line, and an element that says no more than its text is left out
+    let text = "";
     for (const child of from.children ?? []) {
-      if (child.nodeType === TEXT) text.push(child.nodeValue ?? "");
-      else if (child.nodeType === ELEMENT) inside.push([child, child.localName || child.nodeName.toLowerCase()]);
+      if (child.nodeType === TEXT) {
+        text += child.nodeValue ?? "";
+        continue;
+      }
+      if (child.nodeType !== ELEMENT) continue;
+      const name = child.localName || child.nodeName.toLowerCase();
+      const inline = INLINE.includes(name) ? inlineText(child) : null;
+      if (inline === null) {
+        text += " ";
+        inside.push([child, name]);
+        continue;
+      }
+      text += inline;
+      if (!saysOnlyItsText(child)) inside.push([child, name]);
     }
-    const own = text.join(" ").replace(/\s+/g, " ").trim();
+    const own = text.replace(/\s+/g, " ").trim();
     if (own) built.text = own.length > MAX_TEXT ? `${own.slice(0, MAX_TEXT)}…` : own;
 
     // what the browser did not describe, past the depth asked for

@@ -6348,9 +6348,11 @@ fn browser_tabs_lists_the_tabs_shared_with_the_session() {
     let server = MockServer::start(Box::new(|_, _, _| {
         let listed = serde_json::json!({ "tabs": [
             { "id": "7", "url": "http://localhost:5173/settings", "title": "Settings",
-              "state": "shared", "actions": false, "connected": true },
+              "state": "shared", "actions": false, "connected": true, "capture": "light" },
+            { "id": "8", "url": "http://localhost:5173/live", "title": "Live",
+              "state": "shared", "actions": true, "connected": true, "capture": "full" },
             { "id": "9", "url": "https://example.com/", "title": "Example",
-              "state": "paused", "actions": false, "connected": true },
+              "state": "paused", "actions": false, "connected": true, "capture": "light" },
         ] });
         (200, listed.to_string())
     }));
@@ -6358,8 +6360,9 @@ fn browser_tabs_lists_the_tabs_shared_with_the_session() {
     assert_eq!(code, 0, "{stderr}");
     assert_eq!(
         stdout,
-        "2 tabs are shared with this session:\n\
-         - 7  Settings  http://localhost:5173/settings  (read only)\n\
+        "3 tabs are shared with this session:\n\
+         - 7  Settings  http://localhost:5173/settings  (read only, light capture)\n\
+         - 8  Live  http://localhost:5173/live  (actions allowed, full capture)\n\
          - 9  Example  https://example.com/  (paused: the tab moved to another site)\n"
     );
 }
@@ -6663,6 +6666,10 @@ fn browser_reload_prints_the_errors_the_page_logged() {
             serde_json::json!({
                 "reloaded": true, "loaded": true, "cursor": "c_9",
                 "errors": [{ "kind": "console", "level": "error", "text": "price is missing" }],
+                "failed_requests": [
+                    { "id": "r_4", "method": "GET", "url": "http://localhost:5173/prices.json",
+                      "status": 404, "type": "fetch", "duration_ms": 3 },
+                ],
             })
         } else {
             serde_json::json!({ "reloaded": true })
@@ -6679,6 +6686,8 @@ fn browser_reload_prints_the_errors_the_page_logged() {
         "Reloaded the tab, and the page finished loading.\n\
          1 error was logged:\n\
          - error  price is missing\n\
+         1 request failed:\n\
+         - r_4  GET  http://localhost:5173/prices.json  404  fetch  3 ms\n\
          Next: pinrail browser console --since c_9\n"
     );
 }

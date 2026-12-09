@@ -52,8 +52,8 @@ pinrail browser reload --wait
   --since c_1042`. Pass it on the next call to read only what is new.
 - `console --wait-for <text> --timeout <seconds>` waits until a message
   contains the text, as after a rebuild.
-- `reload --wait` reloads the page and prints the errors it logged while
-  it loaded. Use it after a change to check that the page is clean.
+- `reload --wait` reloads the page and prints the errors it logged and
+  the requests that failed while it loaded. Use it after a change to check that the page is clean.
 - `source <selector>` prints the framework component and source file
   that rendered an element in a development build (React, Vue, Svelte,
   Astro, or `data-source` attributes), without needing a pick first.

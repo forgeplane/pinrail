@@ -18,6 +18,32 @@ const el = (
 const text = (value: string): DomNode => ({ nodeType: 3, nodeName: "#text", nodeValue: value });
 
 describe("outline", () => {
+  it("reads inline elements as part of their line of text", () => {
+    const line = el(
+      "p",
+      ["class", "note"],
+      [
+        text("The banner should use "),
+        el("code", [], [text("--brand")]),
+        text(" from "),
+        el("a", ["href", "/theme"], [text("the theme")]),
+        text(", but shows "),
+        el("strong", [], [text("orange")]),
+        text("."),
+        el("div", [], [text("Details")]),
+      ],
+    );
+    expect(outline(line).root).toEqual({
+      tag: "p",
+      classes: ["note"],
+      text: "The banner should use --brand from the theme, but shows orange.",
+      children: [
+        { tag: "a", attributes: { href: "/theme" }, text: "the theme" },
+        { tag: "div", text: "Details" },
+      ],
+    });
+  });
+
   it("keeps what tells an element apart, and its own text", () => {
     const form = el(
       "form",
@@ -30,7 +56,7 @@ describe("outline", () => {
       ],
     );
     expect(outline(form)).toEqual({
-      nodes: 5,
+      nodes: 4,
       cut: false,
       deeper: [],
       root: {
@@ -40,7 +66,7 @@ describe("outline", () => {
         children: [
           { tag: "label", attributes: { for: "coupon" }, text: "Coupon" },
           { tag: "input", id: "coupon", attributes: { type: "text", disabled: "" } },
-          { tag: "button", classes: ["checkout"], text: "Check now", children: [{ tag: "b", text: "out" }] },
+          { tag: "button", classes: ["checkout"], text: "Checkout now" },
         ],
       },
     });
@@ -79,7 +105,7 @@ describe("outline", () => {
       contentDocument: { nodeType: 9, nodeName: "#document", children: [el("html", [], [el("body")])] },
     });
     expect(outline(el("div", [], [host, input, frame])).root.children).toEqual([
-      { tag: "cart-total", children: [{ tag: "#shadow-root", children: [{ tag: "span", text: "12" }] }] },
+      { tag: "cart-total", children: [{ tag: "#shadow-root", text: "12" }] },
       { tag: "input" },
       {
         tag: "iframe",

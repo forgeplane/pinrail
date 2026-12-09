@@ -686,19 +686,19 @@ fn tabs(answer: &Value) -> String {
         plural(tabs.len(), "tab is", "tabs are")
     );
     for tab in tabs {
-        let state = if tab["state"] == "paused" {
-            "paused: the tab moved to another site"
-        } else if tab["connected"] == false {
-            "the browser is not connected"
-        } else if tab["actions"] == true {
-            "actions allowed"
+        let capture = if tab["capture"] == "full" {
+            "full capture"
         } else {
-            "read only"
+            "light capture"
         };
-        let state = if tab["capture"] == "full" {
-            format!("{state}, full capture")
+        let state = if tab["state"] == "paused" {
+            "paused: the tab moved to another site".to_string()
+        } else if tab["connected"] == false {
+            "the browser is not connected".to_string()
+        } else if tab["actions"] == true {
+            format!("actions allowed, {capture}")
         } else {
-            state.to_string()
+            format!("read only, {capture}")
         };
         out.push_str(&format!(
             "- {}  {}  {}  ({state})\n",
@@ -830,6 +830,27 @@ fn outcome(request: &Value) -> String {
     }
 }
 
+/// A request on one line: its id, method, address, outcome, type, size and
+/// duration.
+fn request_line(request: &Value, tab: &Value) -> String {
+    let mut line = format!(
+        "- {}  {}  {}  {}  {}",
+        text(&request["id"]),
+        text(&request["method"]),
+        shorten(text(&request["url"]), tab),
+        outcome(request),
+        text(&request["type"]),
+    );
+    if let Some(bytes) = request["size"].as_u64() {
+        line.push_str(&format!("  {}", size(bytes)));
+    }
+    if let Some(ms) = request["duration_ms"].as_u64() {
+        line.push_str(&format!("  {ms} ms"));
+    }
+    line.push('\n');
+    line
+}
+
 fn network(listed: &Value) -> String {
     let requests = listed["requests"]
         .as_array()
@@ -861,22 +882,7 @@ fn network(listed: &Value) -> String {
             }
             continue;
         }
-        let mut line = format!(
-            "- {}  {}  {}  {}  {}",
-            text(&request["id"]),
-            text(&request["method"]),
-            shorten(text(&request["url"]), tab),
-            outcome(request),
-            text(&request["type"]),
-        );
-        if let Some(bytes) = request["size"].as_u64() {
-            line.push_str(&format!("  {}", size(bytes)));
-        }
-        if let Some(ms) = request["duration_ms"].as_u64() {
-            line.push_str(&format!("  {ms} ms"));
-        }
-        out.push_str(&line);
-        out.push('\n');
+        out.push_str(&request_line(request, tab));
     }
     if listed["more"] == true {
         out.push_str("More requests follow.\n");
@@ -1281,6 +1287,19 @@ fn reload(answer: &Value) -> String {
             plural(errors.len(), "error was", "errors were"),
             console_lines(errors, &json!({}))
         ));
+    }
+    let failed = answer["failed_requests"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    if !failed.is_empty() {
+        out.push_str(&format!(
+            "{} failed:\n",
+            plural(failed.len(), "request", "requests")
+        ));
+        for request in failed {
+            out.push_str(&request_line(request, &json!({})));
+        }
     }
     out.push_str(&format!(
         "Next: pinrail browser console --since {}\n",

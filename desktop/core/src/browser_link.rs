@@ -808,15 +808,26 @@ impl BrowserLink {
         Ok(self.inner().tab(agent, session, tab)?.console.last)
     }
 
+    /// The cursor after the tab's last network change.
+    pub fn network_cursor(
+        &self,
+        agent: &str,
+        session: &str,
+        tab: Option<&str>,
+    ) -> Result<u64, LinkError> {
+        Ok(self.inner().tab(agent, session, tab)?.network.last)
+    }
+
     /// The network requests of a tab that the query asks for, without
-    /// their headers, in the order they last changed.
+    /// their headers, in the order they last changed. `what` lists the read
+    /// among what the agent did, as the agent asked for it.
     pub fn network(
         &self,
         agent: &str,
         session: &str,
         tab: Option<&str>,
         query: &NetworkQuery,
-        what: &str,
+        what: Option<&str>,
     ) -> Result<Value, LinkError> {
         let mut inner = self.inner();
         let tab = inner.tab(agent, session, tab)?;
@@ -862,7 +873,9 @@ impl BrowserLink {
             .expect("an object")
             .remove("entries");
         let (extension, number) = (tab.extension.clone(), tab.tab);
-        self.tell(&inner, &extension, number, "network", what);
+        if let Some(what) = what {
+            self.tell(&inner, &extension, number, "network", what);
+        }
         Ok(listing)
     }
 
@@ -1416,7 +1429,7 @@ mod tests {
         assert_eq!(listed["more"], true);
 
         let listed = link
-            .network("claude-code", &id, None, &NetworkQuery::default(), "")
+            .network("claude-code", &id, None, &NetworkQuery::default(), None)
             .unwrap();
         assert_eq!(listed["dropped"], 3);
         assert_eq!(
