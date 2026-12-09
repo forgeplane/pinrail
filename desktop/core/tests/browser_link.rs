@@ -978,13 +978,27 @@ async fn shared_tabs_reach_prompt_hooks_and_status_without_noise() {
         "{note}"
     );
 
-    // second prompt beside the same shared tab gets only the 1-line note
-    let (status, body) = post_prompt(&served.app, "Now check the spacing", true).await;
+    // a second prompt beside the same tab, unchanged, gets no note, even
+    // when the page's title changed
+    let mut retitled = first_tab.clone();
+    retitled["title"] = json!("Shop (1)");
+    say(&mut socket, json!({ "t": "tabs", "tabs": [retitled] })).await;
+    say(&mut socket, json!({ "t": "ping" })).await;
+    assert_eq!(hear(&mut socket).await["t"], "pong");
+    let (status, _) = post_prompt(&served.app, "Now check the spacing", true).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // the tab at another address gets the 1-line note
+    let mut moved = first_tab.clone();
+    moved["url"] = json!("http://localhost:5173/#layout");
+    say(&mut socket, json!({ "t": "tabs", "tabs": [moved] })).await;
+    say(&mut socket, json!({ "t": "ping" })).await;
+    assert_eq!(hear(&mut socket).await["t"], "pong");
+    let (status, body) = post_prompt(&served.app, "And the layout", true).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let note = body["additional_context"].as_str().unwrap();
     assert_eq!(
-        note,
-        "Sent from the shared tab \"Shop\" (http://localhost:5173/#styles; read only, light capture)."
+        body["additional_context"].as_str().unwrap(),
+        "Sent from the shared tab \"Shop\" (http://localhost:5173/#layout; read only, light capture)."
     );
 
     // panel closes / moves off the shared tab -> nothing changed -> 204

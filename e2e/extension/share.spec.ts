@@ -347,7 +347,7 @@ test("the agent learns about shared tabs automatically without Tell agent, and c
     await panel.screenshot({ path: `${shots}/share-shared.png` });
   }
 
-  // prompt hook receives the active shared tab automatically (long note first, 1-line note next)
+  // the prompt hook tells the agent about the tab beside the panel once, and nothing while it is unchanged
   const { url } = loadState();
   const reportPrompt = async (prompt: string) => {
     const res = await fetch(`${url}/api/v1/sessions/claude-code/${env.CLAUDE_CODE_SESSION_ID}/reports`, {
@@ -365,12 +365,9 @@ test("the agent learns about shared tabs automatically without Tell agent, and c
   await expect
     .poll(async () => (await reportPrompt("Why is the price 404?")).body?.additional_context)
     .toContain('Sent from the shared tab "Shop"');
-  const second = await reportPrompt("Check the button");
-  expect(second.status).toBe(200);
-  expect(second.body.additional_context).toContain('Sent from the shared tab "Shop"');
-  expect(second.body.additional_context).not.toContain("Read it with `pinrail browser`");
+  expect((await reportPrompt("Check the button")).status).toBe(204);
 
-  // side-panel composer keeps the thread clean while carrying tab context on delivery
+  // a message from the side panel goes as written, since the agent knows the tab
   const box = panel.getByRole("textbox", { name: "Message to the agent" });
   await box.click();
   await box.pressSequentially("Check the price");
@@ -378,7 +375,7 @@ test("the agent learns about shared tabs automatically without Tell agent, and c
   await expect(panel.getByTestId("sent-message")).toContainText("Check the price");
   const delivered = pinrailJson(["status", "Reading the page"], { env });
   expect(delivered.messages[0].text).toBe("Check the price");
-  expect(delivered.browser_notice).toContain('Sent from the shared tab "Shop"');
+  expect(delivered.browser_notice).toBeUndefined();
 
   // stopping sharing notifies once and offers Share again
   await panel.getByRole("button", { name: "Stop sharing" }).click();
@@ -393,10 +390,10 @@ test("the agent learns about shared tabs automatically without Tell agent, and c
   // Share again re-shares and closing the panel clears active_tab so prompt hooks go quiet
   await panel.getByRole("button", { name: "Share again" }).click();
   await expect(panel.getByLabel("Shared tab")).toContainText(`${host} shared`);
+  await expect
+    .poll(async () => (await reportPrompt("Back on the page")).body?.additional_context)
+    .toContain('Sent from the shared tab "Shop"');
   expect(pinrailJson(["browser", "tabs"], { env }).tabs).toHaveLength(1);
-  const reShared = await reportPrompt("Back on the page");
-  expect(reShared.status).toBe(200);
-  expect(reShared.body.additional_context).toContain('Sent from the shared tab "Shop"');
   await panel.close();
   await expect.poll(async () => (await reportPrompt("After closing panel")).status).toBe(204);
 });

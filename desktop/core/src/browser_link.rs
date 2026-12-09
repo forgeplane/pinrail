@@ -92,6 +92,8 @@ pub struct ToldTab {
 pub struct ToldBrowser {
     pub tabs: Vec<ToldTab>,
     pub introduced: bool,
+    /// The tab the last note said a message was sent from.
+    pub focus: Option<i64>,
 }
 
 /// The close codes of the link.
@@ -1298,13 +1300,25 @@ fn compose_browser_note(
 ) -> Option<(String, ToldBrowser)> {
     let mut lines = Vec::new();
     let mut announced_active = false;
+    // what the agent was told of a tab still holds: the same address and
+    // options; a title that changed says nothing new
+    let unchanged = |tab: &ToldTab| {
+        previous.tabs.iter().any(|prev| {
+            prev.tab == tab.tab
+                && prev.url == tab.url
+                && prev.actions == tab.actions
+                && prev.full == tab.full
+                && !prev.paused
+        })
+    };
 
     let focused = (!delta_only)
         .then_some(focus_tab)
         .flatten()
         .and_then(|id| current.iter().find(|t| t.tab == id && !t.paused));
 
-    if let Some(tab) = focused {
+    // a message from the tab the agent last heard of, as it was then, says nothing
+    if let Some(tab) = focused.filter(|tab| previous.focus != Some(tab.tab) || !unchanged(tab)) {
         if current.len() > 1 {
             lines.push(format!(
                 "Sent from the shared tab {} {}. Pass `--tab {}` to `pinrail browser` ({} tabs are shared; run `pinrail browser tabs` to list them).",
@@ -1320,33 +1334,34 @@ fn compose_browser_note(
             lines.push(command_hint(tab.actions).to_string());
         }
         announced_active = true;
-    } else {
-        let mut added_actions = false;
-        let mut added_any = false;
-        for tab in current.iter().filter(|t| !t.paused) {
-            let same = previous.tabs.iter().any(|prev| prev == tab);
-            if same {
-                continue;
-            }
-            if current.len() > 1 {
-                lines.push(format!(
-                    "Shared tab {} {}. Pass `--tab {}` to `pinrail browser`.",
-                    tab.tab,
-                    tab_desc(tab),
-                    tab.tab
-                ));
-            } else {
-                lines.push(format!("Shared tab {}.", tab_desc(tab)));
-            }
-            added_any = true;
-            added_actions |= tab.actions;
+    }
+    let mut added_actions = false;
+    let mut added_any = false;
+    for tab in current
+        .iter()
+        .filter(|t| !t.paused && Some(t.tab) != focused.map(|f| f.tab))
+    {
+        if unchanged(tab) {
+            continue;
         }
-        if added_any {
-            if !previous.introduced {
-                lines.push(command_hint(added_actions).to_string());
-            }
-            announced_active = true;
+        if current.len() > 1 {
+            lines.push(format!(
+                "Shared tab {} {}. Pass `--tab {}` to `pinrail browser`.",
+                tab.tab,
+                tab_desc(tab),
+                tab.tab
+            ));
+        } else {
+            lines.push(format!("Shared tab {}.", tab_desc(tab)));
         }
+        added_any = true;
+        added_actions |= tab.actions;
+    }
+    if added_any {
+        if !previous.introduced && !announced_active {
+            lines.push(command_hint(added_actions).to_string());
+        }
+        announced_active = true;
     }
 
     for tab in current.iter().filter(|t| t.paused) {
@@ -1379,7 +1394,7 @@ fn compose_browser_note(
         } else if focused.is_none() {
             let remaining: Vec<String> = current
                 .iter()
-                .filter(|t| !t.paused && previous.tabs.iter().any(|prev| prev == *t))
+                .filter(|t| !t.paused && unchanged(t))
                 .map(tab_label)
                 .collect();
             if !remaining.is_empty() {
@@ -1396,6 +1411,7 @@ fn compose_browser_note(
         ToldBrowser {
             tabs: current.to_vec(),
             introduced: previous.introduced || announced_active,
+            focus: focused.map(|tab| tab.tab).or(previous.focus),
         },
     ))
 }
