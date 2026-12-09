@@ -1,9 +1,9 @@
 /* The look of the extension's pages, in the Pinrail app's tokens: its
-   colours in the browser's light or dark scheme, its type scale and
+   colours in the light or dark scheme that theme.ts sets as data-theme, its type scale and
    corners, and its buttons, fields, links and notices. */
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --bg: #ffffff;
   --bg-raised: #f6f7f9;
   --bg-hover: #f3f4f7;
@@ -47,25 +47,24 @@
   font: var(--text-base) / 1.45 var(--font);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #18191b;
-    --bg-raised: #202124;
-    --bg-hover: #232428;
-    --border: #2b2d31;
-    --border-strong: #44474e;
-    --text: #ededef;
-    --dim: #999ba5;
-    --faint: #7b7d87;
-    --accent: #a1a5ef;
-    --accent-bg: #292a3c;
-    --button-bg: #6873d6;
-    --ok: #7cc79e;
-    --danger: #e48c98;
-    --sev-major: #d4ac6a;
-    --working: #8db8f2;
-    --tip-bg: #3a3c44;
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #18191b;
+  --bg-raised: #202124;
+  --bg-hover: #232428;
+  --border: #2b2d31;
+  --border-strong: #44474e;
+  --text: #ededef;
+  --dim: #999ba5;
+  --faint: #7b7d87;
+  --accent: #a1a5ef;
+  --accent-bg: #292a3c;
+  --button-bg: #6873d6;
+  --ok: #7cc79e;
+  --danger: #e48c98;
+  --sev-major: #d4ac6a;
+  --working: #8db8f2;
+  --tip-bg: #3a3c44;
 }
 
 /* Chrome gives extension pages a body of its own, system-ui at 75 % */

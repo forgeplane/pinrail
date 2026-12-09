@@ -10,6 +10,7 @@ import { Connect } from "./Connect";
 import { PickBar, PickButton, usePicking } from "./PickBar";
 import { RefreshCw, Unplug } from "lucide-react";
 import { Sessions } from "./Sessions";
+import { ThemeToggle } from "./ThemeToggle";
 
 type State =
   | { kind: "checking" }
@@ -74,6 +75,7 @@ export function Panel() {
           {status.label}
         </span>
         {state.kind !== "offline" ? <PickButton onClick={picking.start} /> : null}
+        <ThemeToggle />
       </header>
       <PickBar error={picking.error} />
       {state.kind === "offline" ? (

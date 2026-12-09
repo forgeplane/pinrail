@@ -3,6 +3,9 @@
 
 import { parsePort, savePort, savedPort } from "../shared/app";
 import { send } from "../shared/messages";
+import { followTheme } from "../shared/theme";
+
+followTheme();
 
 const form = document.getElementById("form") as HTMLFormElement;
 const input = document.getElementById("port") as HTMLInputElement;

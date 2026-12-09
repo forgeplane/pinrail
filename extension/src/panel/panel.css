@@ -54,6 +54,15 @@ html body {
   background: var(--danger);
 }
 
+.theme-toggle {
+  margin-left: auto;
+}
+
+/* after the Pick button, which takes the space before it */
+.pick-button + .theme-toggle {
+  margin-left: -4px;
+}
+
 .pick-button {
   margin-left: auto;
 }

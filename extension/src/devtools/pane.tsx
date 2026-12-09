@@ -128,6 +128,9 @@ function Pane() {
   );
 }
 
+// the pane sits in DevTools, so it takes DevTools' own theme
+document.documentElement.dataset.theme = chrome.devtools.panels.themeName === "dark" ? "dark" : "light";
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <Pane />
