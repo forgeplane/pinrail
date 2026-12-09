@@ -1,6 +1,5 @@
-// Picks as pills: the number the screenshot marks, and a short label of
-// the element, with its full selector on hover. The message box holds them
-// as part of the text; a sent message shows them again.
+// What a pick's pill shows: the number the screenshot marks, a short label
+// of the element, and its selector. @pinrail/thread draws the pill.
 
 import type { PickRef } from "@pinrail/client";
 import type { Pick } from "../shared/pick";
@@ -38,35 +37,4 @@ export function pickRef(number: number, pick: Pick): PickRef {
     return { number, label: "region", selector: `Region ${Math.round(width)}×${Math.round(height)} at ${where}` };
   }
   return { number, label: pickLabel(pick), selector: describePick(pick) };
-}
-
-/** A pill as an element, for the message box, which edits the DOM itself. */
-export function pillElement(ref: PickRef): HTMLSpanElement {
-  const pill = document.createElement("span");
-  pill.className = "pill";
-  pill.contentEditable = "false";
-  pill.dataset.pill = String(ref.number);
-  pill.title = ref.selector;
-  const number = document.createElement("i");
-  number.textContent = String(ref.number);
-  number.setAttribute("aria-hidden", "true");
-  pill.append(number, ref.label);
-  pill.setAttribute("aria-label", `Pick ${ref.number}: ${ref.label}`);
-  return pill;
-}
-
-export function Pill({ pick }: { pick: PickRef }) {
-  return (
-    <span className="pill" title={pick.selector} aria-label={`Pick ${pick.number}: ${pick.label}`}>
-      <i aria-hidden>{pick.number}</i>
-      {pick.label}
-    </span>
-  );
-}
-
-/** Text with the pick tags in it shown as pills. */
-export function PickText({ parts }: { parts: (string | PickRef)[] }) {
-  return (
-    <>{parts.map((part, i) => (typeof part === "string" ? part : <Pill key={`${part.number}-${i}`} pick={part} />))}</>
-  );
 }

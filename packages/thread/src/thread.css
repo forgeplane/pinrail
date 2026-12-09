@@ -1,0 +1,36 @@
+/* The styles of @pinrail/thread, in the tokens the app and the side panel
+   share, such as --accent, --border and --mono. */
+
+/* an element the person picked in the browser: its number and a short
+   label */
+.pick-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0 1px;
+  padding: 0 7px 0 3px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  font: var(--text-sm) / 1 var(--mono);
+  white-space: nowrap;
+  vertical-align: 1px;
+  user-select: all;
+  cursor: default;
+}
+.pick-pill i {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--button-text);
+  font: 600 9.5px / 14px var(--font);
+  font-style: normal;
+  text-align: center;
+}

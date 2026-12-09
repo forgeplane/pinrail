@@ -2,13 +2,14 @@
 // picks not sent yet, each with its number, as the screenshot marks it,
 // what it is, and a comment.
 
+import { PickPill } from "@pinrail/thread";
 import { Crosshair, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PICKING, send } from "../shared/messages";
 import type { Pick } from "../shared/pick";
 import { copyText } from "../shared/pickMarkdown";
 import { batchStore, useBatch, useMessageBoxOpen } from "./batch";
-import { Pill, pickRef } from "./pills";
+import { pickRef } from "./pills";
 
 /** The pick's selector, or a region's size and the elements it is around. */
 export function describePick(pick: Pick): string {
@@ -109,7 +110,7 @@ export function PickBar({ error }: { error: string | null }) {
                   id={i === batch.length - 1 ? "selector" : undefined}
                   data-selector={describePick(pick)}
                 >
-                  <Pill pick={pickRef(number, pick)} />
+                  <PickPill pick={pickRef(number, pick)} />
                 </span>
                 <button
                   type="button"

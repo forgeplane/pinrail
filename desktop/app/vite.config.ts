@@ -54,6 +54,7 @@ export default defineConfig({
       "@pinrail/client": path.join(packages, "client", "src", "index.ts"),
       "@pinrail/markdown": path.join(packages, "markdown", "src", "index.ts"),
       "@pinrail/terminal": path.join(packages, "terminal", "src"),
+      "@pinrail/thread": path.join(packages, "thread", "src", "index.ts"),
     },
     // the packages' own imports of these resolve to the app's copies
     dedupe: SHARED,

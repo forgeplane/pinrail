@@ -15,11 +15,12 @@
 // without the keyboard, so the field draws its own meanwhile.
 
 import { pickTag } from "@pinrail/client";
+import { pickPillElement } from "@pinrail/thread";
 import { ArrowUp, Mic } from "lucide-react";
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { Batched, TypingEvent } from "../shared/messages";
 import { useMessageBox } from "./batch";
-import { pickRef, pillElement } from "./pills";
+import { pickRef } from "./pills";
 import { allowMicrophone, canDictate, listen } from "./speech";
 
 export type ComposerHandle = {
@@ -271,7 +272,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           : (at.childNodes[range.startOffset - 1]?.textContent ?? "");
       const nodes: Node[] = [];
       if (before && !/\s$/.test(before)) nodes.push(document.createTextNode(" "));
-      nodes.push(pillElement(pickRef(number, pick)));
+      nodes.push(pickPillElement(pickRef(number, pick)));
       const after = document.createTextNode(" ");
       nodes.push(after);
       for (const node of nodes.reverse()) range.insertNode(node);

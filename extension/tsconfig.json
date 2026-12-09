@@ -18,6 +18,7 @@
       "@pinrail/markdown": ["../packages/markdown/src/index.ts"],
       "@pinrail/terminal": ["../packages/terminal/src/index.ts"],
       "@pinrail/terminal/*": ["../packages/terminal/src/*"],
+      "@pinrail/thread": ["../packages/thread/src/index.ts"],
       "*": ["./node_modules/@types/*", "./node_modules/*"]
     }
   },

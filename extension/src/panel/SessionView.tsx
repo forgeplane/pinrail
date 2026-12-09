@@ -7,7 +7,6 @@ import {
   errorMessage,
   messageState,
   runtime,
-  splitPicks,
   entryKey,
   timeline,
   waitsOnAgent,
@@ -18,6 +17,7 @@ import {
   type ThreadEntry as Entry,
 } from "@pinrail/client";
 import { itemPrefixesVersion, renderAs } from "@pinrail/markdown";
+import { PickText } from "@pinrail/thread";
 import {
   ArrowLeft,
   Check,
@@ -36,7 +36,6 @@ import { sessionName, sessionTitle, sessionWhere } from "./model";
 import { AddItem } from "./AddItem";
 import { batchStore, useBatch } from "./batch";
 import { Composer, type ComposerHandle } from "./Composer";
-import { PickText } from "./pills";
 import { followMarkdownLink } from "./markdown";
 import { SessionTerminal, useLiveRun } from "./SessionTerminal";
 import { allowCapture, sendWithPicks } from "./sendPicks";
@@ -479,7 +478,7 @@ function Clamped({ text, markdown = false, pills = false }: { text: string; mark
           dangerouslySetInnerHTML={{ __html: html }}
         />
       ) : (
-        <div className={folded ? "clamped" : undefined}>{pills ? <PickText parts={splitPicks(text)} /> : text}</div>
+        <div className={folded ? "clamped" : undefined}>{pills ? <PickText text={text} /> : text}</div>
       )}
       {long ? (
         <button type="button" className="show-more" onClick={() => setOpen(!open)}>

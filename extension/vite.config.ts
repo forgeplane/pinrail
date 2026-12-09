@@ -21,6 +21,7 @@ export default defineConfig(({ mode }) => ({
       "@pinrail/client": here("../packages/client/src/index.ts"),
       "@pinrail/markdown": here("../packages/markdown/src/index.ts"),
       "@pinrail/terminal": here("../packages/terminal/src"),
+      "@pinrail/thread": here("../packages/thread/src/index.ts"),
     },
     dedupe: ["react", "react-dom", "lucide-react", "markdown-it", "@highlightjs/cdn-assets"],
   },

@@ -19,9 +19,10 @@
       "@pinrail/markdown": ["../../packages/markdown/src/index.ts"],
       "@pinrail/terminal": ["../../packages/terminal/src/index.ts"],
       "@pinrail/terminal/*": ["../../packages/terminal/src/*"],
+      "@pinrail/thread": ["../../packages/thread/src/index.ts"],
       "vitest/browser": ["./node_modules/vitest/browser/context.d.ts"],
       "*": ["./node_modules/@types/*", "./node_modules/*"]
     }
   },
-  "include": ["ui/src", "ui/bench", "../../packages/agent-icons/src", "../../packages/client/src", "../../packages/markdown/src", "../../packages/terminal/src"]
+  "include": ["ui/src", "ui/bench", "../../packages/agent-icons/src", "../../packages/client/src", "../../packages/markdown/src", "../../packages/terminal/src", "../../packages/thread/src"]
 }

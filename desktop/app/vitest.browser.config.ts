@@ -35,6 +35,7 @@ export default defineConfig({
       "@pinrail/client": path.resolve(__dirname, "..", "..", "packages", "client", "src", "index.ts"),
       "@pinrail/markdown": path.resolve(__dirname, "..", "..", "packages", "markdown", "src", "index.ts"),
       "@pinrail/terminal": path.resolve(__dirname, "..", "..", "packages", "terminal", "src"),
+      "@pinrail/thread": path.resolve(__dirname, "..", "..", "packages", "thread", "src", "index.ts"),
     },
     dedupe: SHARED,
   },

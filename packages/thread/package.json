@@ -1,0 +1,14 @@
+{
+  "name": "@pinrail/thread",
+  "private": true,
+  "description": "The parts of a session's thread that the app and the browser extension both show",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "peerDependencies": {
+    "react": "^19",
+    "react-dom": "^19"
+  }
+}
