@@ -1,11 +1,12 @@
 // The person's answers to questions an agent asked with `pinrail ask`: what
 // they picked or wrote for each question while answering, and the decision
 // that is sent, which gives every question an answer or marks it unanswered.
+// The app and the browser extension's side panel answer with these alike.
 
-import type { Answer, Question } from "../api/types";
+import type { Answer, Question } from "./types";
 
 /** What the person has picked or written for one question so far. */
-export type Draft = {
+export type AnswerDraft = {
   choice?: string;
   choices?: string[];
   yes?: boolean;
@@ -17,7 +18,7 @@ export type Draft = {
 };
 
 /** The answer a draft gives, or none when the question would go back unanswered. */
-function given(question: Question, draft: Draft | undefined): Omit<Answer, "id" | "note"> | null {
+function given(question: Question, draft: AnswerDraft | undefined): Omit<Answer, "id" | "note"> | null {
   if (!draft) return null;
   const words = draft.text?.trim();
   if ((question.answer === "text" || draft.own) && words) return { text: words };
@@ -34,7 +35,7 @@ function given(question: Question, draft: Draft | undefined): Omit<Answer, "id" 
 }
 
 /** The decision to send: an answer for every question, in their order. */
-export function decisionOf(questions: Question[], drafts: Record<string, Draft>): { answers: Answer[] } {
+export function decisionOf(questions: Question[], drafts: Record<string, AnswerDraft>): { answers: Answer[] } {
   return {
     answers: questions.map((question) => {
       const draft = drafts[question.id];
@@ -47,15 +48,15 @@ export function decisionOf(questions: Question[], drafts: Record<string, Draft>)
 }
 
 /** How many questions would go back without an answer. */
-export function unanswered(questions: Question[], drafts: Record<string, Draft>): number {
+export function unanswered(questions: Question[], drafts: Record<string, AnswerDraft>): number {
   return questions.filter((q) => !given(q, drafts[q.id])).length;
 }
 
 /** The draft after the person picks `value`: a choice, a toggle among
  *  several, or yes or no. Picking what is picked already unpicks it, and
  *  picking leaves their own words. */
-export function pick(question: Question, draft: Draft | undefined, value: string): Draft {
-  const next: Draft = { ...draft };
+export function pickAnswer(question: Question, draft: AnswerDraft | undefined, value: string): AnswerDraft {
+  const next: AnswerDraft = { ...draft };
   if (draft?.own) next.own = false;
   switch (question.answer) {
     case "choices": {

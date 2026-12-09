@@ -3,6 +3,7 @@
 export * from "./attachedPaths";
 export * from "./client";
 export * from "./picks";
+export * from "./questions";
 export * from "./runtime";
 export * from "./sessionNames";
 export * from "./thread";

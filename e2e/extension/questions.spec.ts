@@ -37,7 +37,11 @@ test("an agent's question is answered in the side panel", async ({ context, work
   await panel.getByRole("button", { name: /Deploy the docs site/ }).click();
 
   const card = panel.getByRole("form", { name: /Question/ });
-  await expect(card.getByRole("radio", { name: /staging/ })).toBeChecked();
+  // the recommendation is marked, not picked: until the person answers,
+  // both questions would go back unanswered
+  await expect(card.getByRole("radio", { name: /staging/ })).not.toBeChecked();
+  await expect(card.getByText("Recommended")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Answer, 2 unanswered" })).toBeVisible();
   if (shots) await panel.screenshot({ path: `${shots}/panel-question.png` });
   await card.getByRole("radio", { name: "production" }).check();
   await card.getByRole("radio", { name: "Yes" }).check();

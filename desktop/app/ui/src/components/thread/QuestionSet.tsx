@@ -2,6 +2,7 @@
 // chips or its own answer, the drafts kept until they are sent, and the box
 // under the thread that sends them.
 
+import { answersOf, decisionOf, pickAnswer, unanswered, type AnswerDraft } from "@pinrail/client";
 import { Ban, Check, CornerDownRight, MessageSquarePlus, Pencil, Star, Trash2 } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -11,7 +12,6 @@ import { age, stamp } from "../../lib/format";
 import { MOD, hasMod, modalOpen, isTyping } from "../../lib/keys";
 import { useWindowKey } from "../../lib/useWindowKey";
 import { plainInline } from "../../lib/markdown";
-import { answersOf, decisionOf, pick, unanswered, type Draft } from "../../lib/questions";
 import { useConnected } from "../../state/live";
 import { useToast } from "../../state/toasts";
 import { ItemChips } from "../ItemChip";
@@ -29,7 +29,7 @@ const DRAFTS = "pinrail:answers:";
  *  sets whose questions are all answered send theirs too. */
 const SEND_ANSWERED = "pinrail:send-answered";
 
-function loadDrafts(id: string): Record<string, Draft> {
+function loadDrafts(id: string): Record<string, AnswerDraft> {
   try {
     return JSON.parse(sessionStorage.getItem(DRAFTS + id) ?? "{}");
   } catch {
@@ -74,7 +74,7 @@ export const QuestionSet = memo(function QuestionSet({ review, active, footer, o
     [review.payload],
   );
   const pending = review.status === "pending";
-  const [drafts, setDrafts] = useState<Record<string, Draft>>(() => loadDrafts(review.id));
+  const [drafts, setDrafts] = useState<Record<string, AnswerDraft>>(() => loadDrafts(review.id));
   const [comment, setComment] = useState(() => {
     try {
       return sessionStorage.getItem(DRAFTS + review.id + ":comment") ?? "";
@@ -100,7 +100,7 @@ export const QuestionSet = memo(function QuestionSet({ review, active, footer, o
   const answers = useMemo(() => answersOf(review.decision?.data), [review.decision]);
 
   const change = useCallback(
-    (id: string, next: Draft) => {
+    (id: string, next: AnswerDraft) => {
       setDrafts((all) => {
         const drafted = { ...all, [id]: next };
         try {
@@ -158,7 +158,7 @@ export const QuestionSet = memo(function QuestionSet({ review, active, footer, o
   const picked = useCallback(
     (index: number, value: string, advance: boolean) => {
       const question = questions[index];
-      const next = pick(question, drafts[question.id], value);
+      const next = pickAnswer(question, drafts[question.id], value);
       change(question.id, next);
       // an unpick stays on the question
       const answered = unanswered([question], { [question.id]: next }) === 0;
@@ -393,13 +393,13 @@ type MessageProps = {
   /** "2/3" among several questions */
   number: string | null;
   question: Question;
-  draft: Draft | undefined;
+  draft: AnswerDraft | undefined;
   answer: Answer | undefined;
   /** the question the keys and the chat box answer */
   current: boolean;
   onFocus: () => void;
   onPick: (value: string) => void;
-  onChange: (next: Draft) => void;
+  onChange: (next: AnswerDraft) => void;
   /** Enter in a text answer: on to the next question */
   onNext: () => void;
   /** which field is open to write in, if any */

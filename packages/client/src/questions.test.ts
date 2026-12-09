@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import type { Question } from "../api/types";
-import { answersOf, decisionOf, pick, unanswered } from "./questions";
+import { answersOf, decisionOf, pickAnswer, unanswered } from "./questions";
+import type { Question } from "./types";
 
 const where: Question = { id: "q1", question: "Where?", answer: "choice", choices: ["staging", "production"] };
 const checks: Question = { id: "q2", question: "Which checks?", answer: "choices", choices: ["lint", "tests", "e2e"] };
@@ -45,29 +45,29 @@ describe("decisionOf", () => {
   });
 });
 
-describe("pick", () => {
+describe("pickAnswer", () => {
   test("sets one choice, and toggles among several", () => {
-    expect(pick(where, { choice: "staging" }, "production")).toEqual({ choice: "production" });
-    const once = pick(checks, undefined, "tests");
+    expect(pickAnswer(where, { choice: "staging" }, "production")).toEqual({ choice: "production" });
+    const once = pickAnswer(checks, undefined, "tests");
     expect(once).toEqual({ choices: ["tests"] });
     // in the order the question offers them, whatever order they are picked in
-    expect(pick(checks, pick(checks, once, "e2e"), "lint")).toEqual({ choices: ["lint", "tests", "e2e"] });
-    expect(pick(checks, { choices: ["lint", "tests"] }, "lint")).toEqual({ choices: ["tests"] });
+    expect(pickAnswer(checks, pickAnswer(checks, once, "e2e"), "lint")).toEqual({ choices: ["lint", "tests", "e2e"] });
+    expect(pickAnswer(checks, { choices: ["lint", "tests"] }, "lint")).toEqual({ choices: ["tests"] });
   });
 
   test("unpicks the choice picked, or the yes or no given", () => {
-    expect(pick(where, { choice: "staging", note: "n" }, "staging")).toEqual({ note: "n" });
-    expect(pick(keep, { yes: true }, "yes")).toEqual({});
-    expect(pick(keep, { yes: false }, "yes")).toEqual({ yes: true });
+    expect(pickAnswer(where, { choice: "staging", note: "n" }, "staging")).toEqual({ note: "n" });
+    expect(pickAnswer(keep, { yes: true }, "yes")).toEqual({});
+    expect(pickAnswer(keep, { yes: false }, "yes")).toEqual({ yes: true });
   });
 
   test("answers yes or no", () => {
-    expect(pick(keep, undefined, "yes")).toEqual({ yes: true });
-    expect(pick(keep, { yes: true, note: "n" }, "no")).toEqual({ yes: false, note: "n" });
+    expect(pickAnswer(keep, undefined, "yes")).toEqual({ yes: true });
+    expect(pickAnswer(keep, { yes: true, note: "n" }, "no")).toEqual({ yes: false, note: "n" });
   });
 
   test("leaves the person's own words for the pick", () => {
-    expect(pick(where, { own: true, text: "neither", note: "n" }, "staging")).toEqual({
+    expect(pickAnswer(where, { own: true, text: "neither", note: "n" }, "staging")).toEqual({
       choice: "staging",
       own: false,
       text: "neither",
