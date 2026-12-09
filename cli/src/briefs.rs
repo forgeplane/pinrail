@@ -301,8 +301,8 @@ mod tests {
                 }
                 pending.push_str(t);
                 let command = std::mem::take(&mut pending);
-                // up to a pipe, a redirect or the next command, spaces around it
-                let command = [" || ", " | ", " > ", "; ", " && "]
+                // up to a pipe, a redirect, a heredoc or the next command, spaces around it
+                let command = [" || ", " | ", " > ", " <<", "; ", " && "]
                     .iter()
                     .fold(command.as_str(), |c, sep| c.split(sep).next().unwrap())
                     .trim();
