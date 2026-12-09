@@ -197,6 +197,71 @@ test.describe("with the permission to capture tabs", () => {
     );
     expect(marked).toBe(0);
   });
+
+  test("the Settings menu toggles automatic pick screenshots off and back on", async ({
+    context,
+    worker,
+    extensionId,
+    site,
+  }) => {
+    const agentSession = `shot-toggle-${Date.now()}`;
+    const env = { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: agentSession };
+    expect(pinrail(["status", "--start", "Toggle pick screenshots"], { env }).code).toBe(0);
+    const panel = await pairedPanel(context, worker, extensionId, SCOPES);
+    await panel.getByRole("button", { name: /Toggle pick screenshots/ }).click();
+    const page = await context.newPage();
+    await page.goto(`${site.url}/picker.html`);
+    await page.bringToFront();
+    const box = panel.getByRole("textbox", { name: "Message to the agent" });
+
+    const sendPick = async (selector: string, note: string) => {
+      await panel.getByRole("button", { name: "Pick", exact: true }).click();
+      await expect(page.locator("pinrail-picker")).toBeAttached();
+      await page.locator(selector).click();
+      await box.click();
+      await box.press("End");
+      await box.pressSequentially(note);
+      await panel.getByRole("button", { name: "Send the message" }).click();
+      await expect(box).toHaveText("");
+    };
+
+    // Open Settings dropdown and turn off "Attach screenshot with picks"
+    const settingsBtn = panel.getByRole("button", { name: "Settings" });
+    await settingsBtn.click();
+    const menu = panel.getByRole("menu", { name: "Settings" });
+    const shotToggle = menu.getByRole("menuitemcheckbox", { name: /Attach screenshot with picks/ });
+    await expect(shotToggle).toHaveAttribute("aria-checked", "true");
+    await shotToggle.click();
+    await expect(shotToggle).toHaveAttribute("aria-checked", "false");
+    // Escape closes the dropdown cleanly
+    await panel.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+
+    // Send a pick with screenshots disabled: tag arrives, no screenshot file or warning notice
+    await sendPick("button.save", "no shot");
+    await expect(panel.getByRole("status").filter({ hasText: "without a screenshot" })).toHaveCount(0);
+
+    const first = JSON.parse(pinrail(["status", "Check without screenshot"], { env }).stdout).messages;
+    expect(first).toHaveLength(1);
+    expect(first[0].text).toContain("<pinrail-pick ");
+    expect(first[0].text).not.toMatch(/feedback-[\d-]+\.png/);
+
+    const { url } = loadState();
+    const recordedOff = await (await fetch(`${url}/api/v1/sessions/claude-code/${agentSession}/browser/picks`)).json();
+    expect(recordedOff.picks[0]).toMatchObject({ selector: "button.save", screenshot: null, page_screenshot: null });
+
+    // Turn screenshots back on in Settings and send another pick
+    await settingsBtn.click();
+    await expect(shotToggle).toHaveAttribute("aria-checked", "false");
+    await shotToggle.click();
+    await expect(shotToggle).toHaveAttribute("aria-checked", "true");
+    await panel.keyboard.press("Escape");
+
+    await sendPick("input.search", "with shot");
+    const second = JSON.parse(pinrail(["status", "Check with screenshot"], { env }).stdout).messages;
+    expect(second).toHaveLength(1);
+    expect(second[0].text).toMatch(/\/\S+\/feedback-[\d-]+\.png/);
+  });
 });
 
 test("while picking, the arrow keys walk the pick even with the caret in the message box", async ({

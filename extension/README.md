@@ -63,8 +63,8 @@ dialogs, open pages and run JavaScript in the tab only when you enable
   learns about the tab with your next prompt or message.
 - While **Follow agent** is on (the default), the extension briefly
   outlines each element the agent inspects or acts on with a label and
-  scrolls off-screen elements into view. Toggle it in the side panel or on
-  the extension's options page.
+  scrolls off-screen elements into view. Toggle it or **Attach screenshot
+  with picks** from the **Settings** menu in the side panel's header.
 
 A tab can be shared with several sessions. Pressing **Share this tab** in
 another session's panel adds that session, and the sessions that already

@@ -6,11 +6,12 @@
 import { api } from "@pinrail/client";
 import { send, type Batched } from "../shared/messages";
 import type { SessionRef } from "../shared/originMemory";
+import { getPickScreenshot } from "../shared/preferences";
 import { SHARES, sessionOf, type Shares } from "../shared/share";
 import { annotated, cropped, feedbackMessage } from "./feedback";
 
-/** What became of the screenshot: none when the person has not allowed capturing tabs. */
-export type Shot = "taken" | "needs-permission" | "failed";
+/** What became of the screenshot: skipped when turned off in Settings, or needs-permission without tab capture. */
+export type Shot = "taken" | "skipped" | "needs-permission" | "failed";
 
 /** Asks once for the permission to capture tabs; from a click only. */
 export function allowCapture(): Promise<boolean> {
@@ -33,20 +34,25 @@ async function sharedTabsFor(session: SessionRef): Promise<Set<number>> {
 
 export async function sendWithPicks(session: SessionRef, text: string, batch: Batched[], activeTabId?: number) {
   const { agent, id } = session;
-  // without the markers of picks sent before, which this batch's replace
-  const captured = await send({ type: "capture", withoutMarkers: true });
+  const includeScreenshot = await getPickScreenshot();
   let screenshot: string | null = null;
   const shots: Record<number, string> = {};
-  const when = stamp();
-  if (captured.ok) {
-    const file = (blob: Blob, name: string) => new File([blob], name, { type: "image/png" });
-    const marked = await annotated(captured.dataUrl, batch);
-    screenshot = (await api.saveSessionFile(agent, id, file(marked, `feedback-${when}.png`))).path;
-    for (const { number, pick } of batch) {
-      if (pick.kind !== "element") continue;
-      const crop = await cropped(captured.dataUrl, pick);
-      if (crop) shots[number] = (await api.saveSessionFile(agent, id, file(crop, `pick-${when}-${number}.png`))).path;
+  let shot: Shot = "skipped";
+  if (includeScreenshot) {
+    // without the markers of picks sent before, which this batch's replace
+    const captured = await send({ type: "capture", withoutMarkers: true });
+    const when = stamp();
+    if (captured.ok) {
+      const file = (blob: Blob, name: string) => new File([blob], name, { type: "image/png" });
+      const marked = await annotated(captured.dataUrl, batch);
+      screenshot = (await api.saveSessionFile(agent, id, file(marked, `feedback-${when}.png`))).path;
+      for (const { number, pick } of batch) {
+        if (pick.kind !== "element") continue;
+        const crop = await cropped(captured.dataUrl, pick);
+        if (crop) shots[number] = (await api.saveSessionFile(agent, id, file(crop, `pick-${when}-${number}.png`))).path;
+      }
     }
+    shot = captured.ok ? "taken" : captured.needsPermission ? "needs-permission" : "failed";
   }
   await api.recordPicks(
     agent,
@@ -85,6 +91,5 @@ export async function sendWithPicks(session: SessionRef, text: string, batch: Ba
           rect: pick.rect,
         })),
     });
-  const shot: Shot = captured.ok ? "taken" : captured.needsPermission ? "needs-permission" : "failed";
   return { message, shot };
 }

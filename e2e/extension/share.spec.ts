@@ -995,8 +995,13 @@ test("Follow agent outlines elements the agent reads, scrolls off-screen targets
   const { page, panel, env } = shared;
   await share(shared);
 
-  const followToggle = panel.getByRole("button", { name: "Follow agent" });
-  await expect(followToggle).toHaveAttribute("aria-pressed", "true");
+  const settingsBtn = panel.getByRole("button", { name: "Settings" });
+  await settingsBtn.click();
+  const followToggle = panel.getByRole("menu", { name: "Settings" }).getByRole("menuitemcheckbox", {
+    name: /Follow agent/,
+  });
+  await expect(followToggle).toHaveAttribute("aria-checked", "true");
+  await panel.keyboard.press("Escape");
 
   // styles command outlines the target element with a descriptive label
   expect(pinrail(["browser", "styles", "button.checkout"], { env }).code).toBe(0);
@@ -1058,21 +1063,25 @@ test("Follow agent outlines elements the agent reads, scrolls off-screen targets
   await expect(spotlight).toHaveAttribute("data-label", "Claude · running JS on h1");
   await expect(spotlight).toHaveAttribute("data-selector", "h1");
 
-  // toggling Follow agent off clears the active spotlight and prevents new ones
+  // toggling Follow agent off in the Settings menu clears the active spotlight and prevents new ones
+  await settingsBtn.click();
   await followToggle.click();
-  await expect(followToggle).toHaveAttribute("aria-pressed", "false");
+  await expect(followToggle).toHaveAttribute("aria-checked", "false");
+  await panel.keyboard.press("Escape");
   await expect(spotlight).toHaveCount(0);
   expect(pinrail(["browser", "styles", "button.checkout"], { env }).code).toBe(0);
   await page.waitForTimeout(200);
   await expect(spotlight).toHaveCount(0);
 
-  // extension options page stays synced with the sidebar toggle
+  // extension options page stays synced with the Settings menu toggle
   const options = await context.newPage();
   await options.goto(`chrome-extension://${extensionId}/options.html`);
   const checkbox = options.locator("#follow-agent");
   await expect(checkbox).not.toBeChecked();
   await checkbox.check();
-  await expect(followToggle).toHaveAttribute("aria-pressed", "true");
+  await settingsBtn.click();
+  await expect(followToggle).toHaveAttribute("aria-checked", "true");
+  await panel.keyboard.press("Escape");
   expect(pinrail(["browser", "dom", "button.checkout"], { env }).code).toBe(0);
   await expect(spotlight).toHaveAttribute("data-label", "Claude · reading button.checkout");
 });
