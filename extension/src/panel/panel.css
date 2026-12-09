@@ -1469,6 +1469,12 @@ html body {
   outline: none;
 }
 
+/* the box's own border shows the focus */
+.new-session-box textarea:focus {
+  border: 0;
+  box-shadow: none;
+}
+
 .new-session-box textarea::placeholder {
   color: var(--faint);
 }
