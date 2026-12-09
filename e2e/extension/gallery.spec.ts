@@ -179,6 +179,12 @@ for (const scheme of ["light", "dark"] as const) {
       await panel.getByRole("button", { name: "All sessions" }).click();
       await panel.getByRole("button", { name: "New session" }).click();
       await shot(panel, "13-new-session");
+      await panel.getByRole("button", { name: "Agent", exact: true }).click();
+      await shot(panel, "13-new-session-agent");
+      await panel.keyboard.press("Escape");
+      await panel.getByRole("button", { name: "Folder", exact: true }).click();
+      await shot(panel, "13-new-session-folder");
+      await panel.keyboard.press("Escape");
 
       const options = await context.newPage();
       await options.setViewportSize({ width: 640, height: 400 });

@@ -82,8 +82,7 @@ test("a session's live terminal shows in the side panel, and takes typing", asyn
   const panel = await pairedPanel(context, worker, extensionId, [...BASE, "terminals:attach"], async (page) => {
     received = await standInRun(page, session);
   });
-  // the row shows the newest status
-  await panel.getByRole("button", { name: /Step 40/ }).click();
+  await panel.getByRole("button", { name: /Fix the login redirect/ }).click();
   await expect(panel.getByRole("tab", { name: "Terminal" })).toHaveAttribute("aria-selected", "true");
   const bar = panel.getByTestId("terminal-bar");
   await expect(bar.getByRole("status")).toHaveText(/click to take control/);

@@ -1,14 +1,30 @@
 // The paired side panel: the sessions grouped by the attention they ask,
-// and the session the person opens. The session last used beside the
+// with filters, the tabs shared with each, and the session the person opens. The session last used beside the
 // active tab's site opens by itself. Both follow the app's events.
 
 import { api, subscribe, type Session } from "@pinrail/client";
-import { Info, MessagesSquare, Plus, TriangleAlert } from "lucide-react";
+import { AgentIcon } from "@pinrail/agent-icons";
+import { ChevronDown, ChevronRight, GitBranch, Globe, Info, MessagesSquare, Plus, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { activeOrigin, rememberSession, rememberedSession, type SessionRef } from "../shared/originMemory";
-import { groupSessions, needingYou, sessionLine, sessionName } from "./model";
+import { SHARES, type Shares } from "../shared/share";
+import { useStored } from "../shared/stored";
+import { useMinute } from "../shared/useMinute";
+import { groupSessions, needingYou, sessionAge, sessionName, sessionTitle, sessionWhere, waitingOn } from "./model";
 import { NewSession } from "./NewSession";
 import { SessionView } from "./SessionView";
+
+/** Which sessions the list shows: all, those of one group, or those with a shared tab. */
+type Filter = "all" | "needs_you" | "working" | "finished" | "idle" | "shared";
+
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "needs_you", label: "Needs you" },
+  { key: "working", label: "Working" },
+  { key: "finished", label: "Finished" },
+  { key: "idle", label: "Idle" },
+  { key: "shared", label: "Shared tabs" },
+];
 
 /** The session a tab of the panel was opened on, as `#session=<agent>/<id>`. */
 function sessionInAddress(): SessionRef | null {
@@ -38,6 +54,16 @@ export function Sessions({
   const [remembered, setRemembered] = useState<string | null>(null);
   const [changes, setChanges] = useState(0);
   const origin = useRef<string | null>(null);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [folded, setFolded] = useState<Set<string>>(() => new Set(["stopped"]));
+  const shares = useStored<Shares>(SHARES);
+  const now = useMinute();
+  /** the sites shared with each session, by `<agent>/<id>` */
+  const sharedTabs = new Map<string, string[]>();
+  for (const share of Object.values(shares ?? {})) {
+    const key = `${share.with.agent}/${share.with.id}`;
+    sharedTabs.set(key, [...(sharedTabs.get(key) ?? []), share.origin.replace(/^https?:\/\//, "")]);
+  }
 
   const load = useCallback(
     () =>
@@ -135,6 +161,12 @@ export function Sessions({
     );
   if (!sessions) return <p className="empty-state">Loading the sessions…</p>;
   const groups = groupSessions(sessions.filter((s) => !s.archived_at));
+  const shown = groups
+    .filter((g) => filter === "all" || filter === "shared" || g.key === filter)
+    .map((g) =>
+      filter === "shared" ? { ...g, sessions: g.sessions.filter((s) => sharedTabs.has(`${s.agent}/${s.id}`)) } : g,
+    )
+    .filter((g) => g.sessions.length > 0);
   return (
     <div className="sessions">
       <div className="sessions-head">
@@ -142,12 +174,12 @@ export function Sessions({
         {canRun ? (
           <button
             type="button"
-            className="icon-button"
-            aria-label="New session"
+            className="button button-primary sessions-new"
             title="Start an agent"
             onClick={() => setCreating(true)}
           >
-            <Plus size={16} />
+            <Plus size={13} strokeWidth={2.5} aria-hidden />
+            New session
           </button>
         ) : null}
       </div>
@@ -163,25 +195,113 @@ export function Sessions({
           <h2>No sessions yet</h2>
           <p>Sessions appear here when an agent reports to Pinrail.</p>
         </div>
+      ) : (
+        <div className="session-filters" role="group" aria-label="Show">
+          {FILTERS.map(({ key, label }) => (
+            <button
+              key={key}
+              type="button"
+              className="session-filter"
+              aria-pressed={filter === key}
+              onClick={() => setFilter(key)}
+            >
+              {key === "shared" ? <Globe size={11} aria-hidden /> : null}
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {groups.length > 0 && shown.length === 0 ? (
+        <p className="session-none muted">
+          {filter === "shared" ? "No tab is shared with a session." : "No session is in this state."}
+        </p>
       ) : null}
-      {groups.map((group) => (
-        <section key={group.key} className="session-group" aria-label={group.label}>
-          <h2>{group.label}</h2>
-          <ul>
-            {group.sessions.map((session) => (
-              <li key={`${session.agent}/${session.id}`}>
-                <button type="button" className="session-row" onClick={() => choose(session)}>
-                  <span className={`dot is-${session.attention ?? "unknown"}`} aria-hidden />
-                  <span className="session-text">
-                    <span className="session-name">{sessionName(session)}</span>
-                    <span className="session-line muted">{sessionLine(session)}</span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      {shown.map((group) => {
+        const isFolded = folded.has(group.key);
+        return (
+          <section key={group.key} className={`session-group is-${group.key}`} aria-label={group.label}>
+            <h2>
+              <button
+                type="button"
+                aria-expanded={!isFolded}
+                onClick={() => {
+                  const next = new Set(folded);
+                  if (isFolded) next.delete(group.key);
+                  else next.add(group.key);
+                  setFolded(next);
+                }}
+              >
+                {isFolded ? <ChevronRight size={11} aria-hidden /> : <ChevronDown size={11} aria-hidden />}
+                {group.label}
+                <span className="session-count">{group.sessions.length}</span>
+              </button>
+            </h2>
+            {isFolded ? null : (
+              <ul>
+                {group.sessions.map((session) => {
+                  const where = sessionWhere(session);
+                  const tabs = sharedTabs.get(`${session.agent}/${session.id}`) ?? [];
+                  const waiting = waitingOn(session);
+                  return (
+                    <li key={`${session.agent}/${session.id}`}>
+                      <button
+                        type="button"
+                        className={`session-row is-${session.attention ?? "unknown"}`}
+                        title={sessionName(session)}
+                        onClick={() => choose(session)}
+                      >
+                        <span className={`session-mark is-${session.attention ?? "unknown"}`}>
+                          <AgentIcon requestedBy={session.agent} size={16} />
+                        </span>
+                        <span className="session-text">
+                          <span className="session-first">
+                            <span className="session-name">{sessionTitle(session)}</span>
+                            {waiting ? (
+                              <span className="session-waiting" title={`${waiting} waiting for you`}>
+                                {waiting}
+                              </span>
+                            ) : null}
+                            <span className="session-age">{sessionAge(session, now)}</span>
+                          </span>
+                          <span className="session-second">
+                            {where.place ? (
+                              <span className="session-where">
+                                <span className="session-folder">{where.place}</span>
+                                {where.branch ? (
+                                  <>
+                                    <span className="session-sep" aria-hidden>
+                                      ·
+                                    </span>
+                                    <GitBranch size={10} aria-hidden />
+                                    <span className="session-branch">{where.branch}</span>
+                                  </>
+                                ) : null}
+                              </span>
+                            ) : null}
+                            {tabs.length ? (
+                              <span className="session-tabs" aria-label="Shared tabs">
+                                {tabs.slice(0, 2).map((tab) => (
+                                  <span key={tab} className="session-tab">
+                                    <Globe size={10} aria-hidden />
+                                    {tab}
+                                  </span>
+                                ))}
+                                {tabs.length > 2 ? (
+                                  <span className="session-tab is-more">+{tabs.length - 2}</span>
+                                ) : null}
+                              </span>
+                            ) : null}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        );
+      })}
     </div>
   );
 }

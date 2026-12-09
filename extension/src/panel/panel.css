@@ -167,19 +167,99 @@ html body {
   padding: 10px 8px 2px 12px;
 }
 
+.sessions-new {
+  gap: 4px;
+  padding: 3px 9px 3px 7px;
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
 .sessions-head h2 {
   margin: 0;
   font-size: var(--text-base);
   font-weight: 600;
 }
 
+.session-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 4px 10px 2px 12px;
+}
+
+.session-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.session-filter:hover {
+  color: var(--text);
+}
+
+.session-filter svg {
+  color: var(--faint);
+}
+
+.session-filter[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.session-filter[aria-pressed="true"] svg {
+  color: inherit;
+}
+
+.session-none {
+  margin: 16px 12px;
+  font-size: var(--text-sm);
+}
+
 .session-group h2 {
-  margin: 12px 12px 4px;
+  margin: 10px 4px 2px;
+}
+
+.session-group h2 button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px 3px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--faint);
+  font: inherit;
   font-size: var(--text-2xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--faint);
+  cursor: pointer;
+}
+
+.session-group h2 button:hover {
+  color: var(--text);
+}
+
+.session-group.is-needs_you h2 button {
+  color: var(--sev-major);
+}
+
+.session-count {
+  margin-left: 2px;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 
 .session-group ul {
@@ -189,11 +269,12 @@ html body {
 }
 
 .session-row {
+  --ring: var(--bg);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   width: 100%;
-  padding: 7px 8px;
+  padding: 6px 8px 6px 10px;
   border: 0;
   border-radius: var(--radius-md);
   background: none;
@@ -204,6 +285,7 @@ html body {
 }
 
 .session-row:hover {
+  --ring: var(--bg-hover);
   background: var(--bg-hover);
 }
 
@@ -212,52 +294,176 @@ html body {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
+/* the agent's mark, with the session's state at its corner */
+.session-mark {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  margin-top: 3px;
+}
+
+.session-mark::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ring);
+  box-shadow:
+    inset 0 0 0 1.5px var(--faint),
+    0 0 0 1.5px var(--ring);
+}
+
+.session-mark.is-needs_you::after {
+  top: -4px;
+  right: -4px;
+  width: 9px;
+  height: 8px;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--sev-major);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.session-mark.is-working::after {
+  background: var(--working);
+  box-shadow: 0 0 0 1.5px var(--ring);
+}
+
+.session-mark.is-finished::after {
+  background: var(--ok);
+  box-shadow: 0 0 0 1.5px var(--ring);
+}
+
+.session-mark.is-stopped::after {
+  display: none;
+}
+
+.session-mark.is-stopped .agent-icon {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+
 .session-text {
   flex: 1;
   display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.session-first,
+.session-second {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
 }
 
 .session-name {
-  margin: 0;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
   font-size: var(--text-base);
   font-weight: 500;
-  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.session-line {
-  font-size: var(--text-sm);
+.session-row.is-idle .session-name,
+.session-row.is-unknown .session-name,
+.session-row.is-stopped .session-name {
+  font-weight: 400;
+}
+
+.session-row.is-stopped .session-name {
   color: var(--dim);
+}
+
+.session-waiting {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--sev-major) 18%, transparent);
+  color: var(--sev-major);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+}
+
+.session-age {
+  flex: none;
+  color: var(--faint);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.session-second {
+  min-height: 18px;
+  color: var(--dim);
+  font-size: var(--text-sm);
+}
+
+.session-where {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.session-folder,
+.session-branch {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.dot {
+.session-where svg,
+.session-sep,
+.session-branch {
   flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--faint);
+  color: var(--faint);
 }
 
-.dot.is-needs_you {
-  background: var(--sev-major);
+.session-branch {
+  flex: 0 1 auto;
 }
 
-.dot.is-working {
-  background: var(--working);
+.session-tabs {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
 }
 
-.dot.is-finished {
-  background: var(--ok);
+.session-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 6px 0 5px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+  color: var(--text);
+  font-size: var(--text-2xs);
+  white-space: nowrap;
 }
 
-.dot.is-stopped {
-  background: transparent;
-  border: 1px solid var(--faint);
+.session-tab svg {
+  color: var(--ok);
+}
+
+.session-tab.is-more {
+  padding: 0 6px;
+  background: var(--bg-hover);
+  color: var(--dim);
 }
 
 /* a session: its header, terminal or thread, and the message field */
@@ -278,6 +484,24 @@ html body {
 
 .session-head .session-text {
   margin: 0 6px 0 2px;
+}
+
+.session-head .session-name {
+  margin: 0;
+}
+
+.session-head .session-line svg {
+  margin: 0 3px 0 1px;
+  color: var(--faint);
+  vertical-align: -1px;
+}
+
+.session-head .session-line {
+  overflow: hidden;
+  color: var(--dim);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .switch {
@@ -969,4 +1193,290 @@ html body {
 
 .entry-person .pill {
   background: var(--bg);
+}
+
+/* starting an agent: the agent and the folder, then the task */
+.new-session {
+  display: flex;
+  flex-direction: column;
+}
+
+.new-session-title {
+  margin: 0 0 0 2px;
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.new-session-form {
+  display: grid;
+  gap: 10px;
+  padding: 14px 12px 16px;
+}
+
+.new-session-question {
+  margin: 2px 2px 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.new-session-question em {
+  font-style: normal;
+  color: var(--accent);
+}
+
+.new-session-pickers {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin: 0 -4px;
+}
+
+/* the menus open under the row of pickers, at its left */
+.picker-wrap {
+  min-width: 0;
+}
+
+.picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-base);
+  cursor: pointer;
+}
+
+.picker:hover,
+.picker[aria-expanded="true"] {
+  background: var(--bg-hover);
+}
+
+.picker > svg {
+  flex: none;
+  color: var(--dim);
+}
+
+.picker > svg:last-child {
+  color: var(--faint);
+}
+
+.picker-text,
+.picker-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picker-detail {
+  color: var(--faint);
+  font-size: var(--text-sm);
+}
+
+.picker-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 4px;
+  z-index: 10;
+  display: grid;
+  width: 260px;
+  max-height: 320px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.16);
+  list-style: none;
+}
+
+.picker-menu.is-folders {
+  right: 4px;
+  width: auto;
+}
+
+.picker-menu ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.picker-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-base);
+  text-align: left;
+  cursor: pointer;
+}
+
+.picker-item:hover:not(:disabled),
+.picker-item:focus-visible {
+  background: var(--bg-hover);
+  outline: none;
+}
+
+.picker-item:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+
+.picker-item:disabled .agent-icon {
+  opacity: 0.5;
+}
+
+.picker-item.is-folder > svg {
+  flex: none;
+  color: var(--faint);
+}
+
+.picker-item-name {
+  flex: none;
+}
+
+.picker-hint {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+
+.picker-tick {
+  display: inline-flex;
+  flex: none;
+  width: 14px;
+  color: var(--accent);
+}
+
+.picker-folder {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.picker-folder-first {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.picker-folder-first .picker-item-name {
+  font-weight: 500;
+}
+
+.picker-folder-first .picker-detail {
+  color: var(--dim);
+  font-size: var(--text-xs);
+}
+
+.picker-path {
+  overflow: hidden;
+  color: var(--faint);
+  font: 11px/1.4 var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picker-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 2px 4px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--faint);
+}
+
+.picker-filter:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.picker-filter input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-base);
+  outline: none;
+}
+
+.picker-none {
+  padding: 8px;
+  color: var(--dim);
+  font-size: var(--text-sm);
+}
+
+.new-session-box {
+  display: grid;
+  gap: 4px;
+  padding: 8px 7px 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--bg-raised);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.1);
+}
+
+.new-session-box:focus-within {
+  border-color: var(--faint);
+}
+
+.new-session-box textarea {
+  min-height: 60px;
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-base);
+  line-height: 20px;
+  resize: none;
+  outline: none;
+}
+
+.new-session-box textarea::placeholder {
+  color: var(--faint);
+}
+
+.new-session-foot {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.new-session-keys {
+  flex: 1;
+  padding-left: 6px;
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+
+.new-session-note {
+  margin: 0;
 }

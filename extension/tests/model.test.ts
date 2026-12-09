@@ -1,11 +1,13 @@
-import type { Review, Session, SessionMessage, SessionStatus } from "@pinrail/client";
+import type { Review, Session, SessionMessage } from "@pinrail/client";
 import { describe, expect, it } from "vitest";
 import {
   groupSessions,
   messageState,
   needingYou,
-  sessionLine,
+  sessionAge,
   sessionName,
+  sessionTitle,
+  sessionWhere,
   splitFeedback,
   thread,
 } from "../src/panel/model";
@@ -49,9 +51,27 @@ describe("names", () => {
     expect(sessionName(session({ title: "Fix the build" }))).toBe("Fix the build");
   });
 
-  it("says what the session does and in which repository", () => {
-    const status = { id: 1, text: "Running the tests", kind: "step", at: "" } as SessionStatus;
-    expect(sessionLine(session({ status }))).toBe("Running the tests · pinrail");
+  it("lists a session by its stage, or by its name when it has none", () => {
+    expect(sessionTitle(session({ title: "Fix the build", generated_name: "Happy Hydrogen" }))).toBe("Fix the build");
+    expect(sessionTitle(session({ generated_name: "Happy Hydrogen" }))).toBe("Happy Hydrogen");
+  });
+
+  it("says where a session works: its repository, or its folder, and its branch", () => {
+    expect(sessionWhere(session({ folder: "/Users/me/code/shop", ref: "video" }))).toEqual({
+      place: "forgeplane/pinrail",
+      branch: "video",
+    });
+    expect(sessionWhere(session({ repo: null, folder: "/Users/me/code/scratch/", ref: null }))).toEqual({
+      place: "scratch",
+      branch: null,
+    });
+  });
+
+  it("says how long ago a session last did something", () => {
+    const at = Date.parse("2026-12-09T12:00:00Z");
+    const age = (minutes: number) =>
+      sessionAge(session({ last_at: new Date(at - minutes * 60_000).toISOString() }), at);
+    expect([age(0), age(5), age(130), age(3 * 24 * 60)]).toEqual(["now", "5 min", "2 h", "3 d"]);
   });
 
   it("counts the sessions that need the person", () => {

@@ -13,10 +13,11 @@ import {
   Square,
   SquareTerminal,
   TriangleAlert,
+  GitBranch,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SessionRef } from "../shared/originMemory";
-import { messageState, sessionName, splitFeedback, thread, type Entry } from "./model";
+import { messageState, sessionName, sessionTitle, sessionWhere, splitFeedback, thread, type Entry } from "./model";
 import { AddItem } from "./AddItem";
 import { batchStore, useBatch } from "./batch";
 import { Composer, type ComposerHandle } from "./Composer";
@@ -157,6 +158,7 @@ export function SessionView({
   };
 
   const shown = detail?.session ?? summary;
+  const where = shown ? sessionWhere(shown) : null;
   return (
     <div className="session-view">
       <div className="session-head">
@@ -165,9 +167,18 @@ export function SessionView({
         </button>
         <div className="session-text">
           <h2 className="session-name" title={shown ? sessionName(shown) : undefined}>
-            {shown ? sessionName(shown) : "Session"}
+            {shown ? sessionTitle(shown) : "Session"}
           </h2>
-          <span className="session-line">{shown?.status?.text ?? shown?.title ?? ""}</span>
+          <span className="session-line">
+            {where?.place}
+            {where?.branch ? (
+              <>
+                {where.place ? <span className="session-sep"> · </span> : null}
+                <GitBranch size={10} aria-hidden />
+                <span className="session-branch">{where.branch}</span>
+              </>
+            ) : null}
+          </span>
         </div>
         {resumable ? (
           <button
