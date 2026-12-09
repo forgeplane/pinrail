@@ -134,3 +134,34 @@ cat probe.js | pinrail browser eval -
 
 Without the person's permission they are refused: ask the person to
 allow actions in the side panel only when you need them.
+
+### Trying a change on the page
+
+When the person asks to see a change before you edit the code, such as
+another color, spacing or text, apply it to the shared tab with `eval`
+and leave the source files as they are:
+
+```sh
+pinrail browser eval - <<'EOF'
+const style = document.createElement("style");
+style.dataset.pinrailPreview = "";
+style.textContent = "button.save { background: #2563eb; padding: 8px 16px; }";
+document.head.append(style);
+EOF
+```
+
+- Prefer CSS in a `<style>` element. For a change to the content, change
+  the element itself, for example its `textContent`.
+- Mark each element you add with `data-pinrail-preview`, so that you can
+  remove your changes with
+  `pinrail browser eval 'document.querySelectorAll("[data-pinrail-preview]").forEach((e) => e.remove())'`.
+- Before you change an element that the page already has, save its
+  original content on it, for example
+  `element.dataset.pinrailPreviewOriginal = element.innerHTML`. To undo
+  the change, put that content back and remove the attribute.
+- A rule you add earlier still applies to the elements you add later.
+  Check the result with `pinrail browser screenshot`.
+- The person sees the change at once. Reloading the page removes it, and
+  so may a rebuild by the dev server.
+- Change the code only when the person asks you to. Then write the same
+  change to the source files, and remove the preview.
