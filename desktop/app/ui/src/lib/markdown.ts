@@ -1,6 +1,7 @@
 // Markdown an agent wrote, such as a question's context, rendered for the
 // app's own window. Raw HTML is shown as text, and only web and mail links
-// are kept, so nothing an agent writes runs here.
+// and links to files on this machine are kept, so nothing an agent writes
+// runs here.
 
 import MarkdownIt from "markdown-it";
 import { useSyncExternalStore } from "react";
@@ -11,7 +12,49 @@ import { highlight } from "./highlight";
 // escapes any other
 const md = new MarkdownIt({ html: false, linkify: true, highlight: (code, lang) => highlight(code, lang) ?? "" });
 const LINK = /^(https?:|mailto:)/i;
-md.validateLink = (url) => LINK.test(url.trim());
+// a file on this machine, as agents link to one: a file: address or an
+// absolute path, either with a line after it or not
+const FILE_LINK = /^(file:\/\/\/|\/(?!\/))/i;
+md.validateLink = (url) => LINK.test(url.trim()) || FILE_LINK.test(url.trim());
+
+/** The path a link to a file on this machine names, without its line, or
+ *  null for any other link. */
+function filePath(href: string): string | null {
+  if (!FILE_LINK.test(href)) return null;
+  let path = href.replace(/^file:\/\//i, "").replace(/[?#].*$/, "");
+  try {
+    path = decodeURIComponent(path);
+  } catch {
+    // a path with a malformed escape, such as %E0, is kept as written
+  }
+  return path.replace(/:\d+(:\d+)?$/, "");
+}
+
+// a link to a file shows the file in its folder, which the thread does on
+// a click, and an image of one, which the window cannot load, is a link to it
+function fileLinks(markdown: typeof md) {
+  const render: NonNullable<(typeof md)["renderer"]["rules"]["image"]> = (tokens, idx, options, _env, self) =>
+    self.renderToken(tokens, idx, options);
+  const link = markdown.renderer.rules.link_open ?? render;
+  markdown.renderer.rules.link_open = (tokens, idx, options, env, self) => {
+    const token = tokens[idx];
+    const path = filePath(String(token.attrGet("href") ?? ""));
+    if (path !== null) {
+      token.attrSet("href", "#");
+      token.attrSet("data-file", path);
+      token.attrSet("title", path);
+    }
+    return link(tokens, idx, options, env, self);
+  };
+  const image = markdown.renderer.rules.image ?? render;
+  markdown.renderer.rules.image = (tokens, idx, options, env, self) => {
+    const token = tokens[idx];
+    const path = filePath(String(token.attrGet("src") ?? ""));
+    if (path === null) return image(tokens, idx, options, env, self);
+    const attr = markdown.utils.escapeHtml(path);
+    return `<a href="#" data-file="${attr}" title="${attr}">${markdown.utils.escapeHtml(token.content)}</a>`;
+  };
+}
 
 // A work item's key, such as PIN-42, in plain text becomes a link to the
 // item when its prefix is a repository's, and a review's id, such as
@@ -52,6 +95,7 @@ function diffFences(markdown: typeof md) {
   };
 }
 diffFences(md);
+fileLinks(md);
 
 type Rules = (typeof md)["core"]["ruler"];
 function linkKeys(rules: Rules) {
@@ -112,7 +156,7 @@ export function renderMarkdown(text: string): string {
 // a note's Markdown can also name the files it carries, as attachment:NAME
 const noteMd = new MarkdownIt({ html: false, linkify: true, highlight: (code, lang) => highlight(code, lang) ?? "" });
 const NOTE_LINK = /^(https?:|mailto:|attachment:)/i;
-noteMd.validateLink = (url) => NOTE_LINK.test(url.trim());
+noteMd.validateLink = (url) => NOTE_LINK.test(url.trim()) || FILE_LINK.test(url.trim());
 const ATTACHMENT = "attachment:";
 type NoteEnv = { fileUrl: (name: string) => string | null };
 // a name with a malformed escape, such as %E0, is kept as written
@@ -151,6 +195,7 @@ noteMd.renderer.rules.link_open = (tokens, idx, options, _env, self) => {
 
 linkKeys(noteMd.core.ruler);
 diffFences(noteMd);
+fileLinks(noteMd);
 
 /** A note's Markdown, with the files it names at the addresses `fileUrl`
  *  gives. */
@@ -166,7 +211,7 @@ export function renderInline(text: string): string {
 
 // plain text with its web links, for what an agent reports as text
 const textMd = new MarkdownIt("zero", { linkify: true }).enable(["linkify"]);
-textMd.validateLink = md.validateLink;
+textMd.validateLink = (url) => LINK.test(url.trim());
 
 /** Text that is not Markdown, escaped, with its web links as links. */
 export function renderLinks(text: string): string {

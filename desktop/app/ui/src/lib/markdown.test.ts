@@ -51,6 +51,37 @@ describe("renderNote", () => {
   });
 });
 
+describe("links to files on this machine", () => {
+  test("a file: address or an absolute path links to the file, without its line", () => {
+    for (const render of [renderMarkdown, (text: string) => renderNote(text, () => null)]) {
+      const html = render(
+        "[shot.png](file:///Users/me/files/shot%20one.png) [ShareTab.tsx](file:///Users/me/app/ShareTab.tsx#L99) " +
+          "[preview](/private/tmp/preview.png) [main.rs](/Users/me/app/main.rs:12)",
+      );
+      expect(html).toContain(
+        '<a href="#" data-file="/Users/me/files/shot one.png" title="/Users/me/files/shot one.png">shot.png</a>',
+      );
+      expect(html).toContain('data-file="/Users/me/app/ShareTab.tsx"');
+      expect(html).toContain('data-file="/private/tmp/preview.png"');
+      expect(html).toContain('data-file="/Users/me/app/main.rs"');
+    }
+  });
+
+  test("an image of a file on this machine shows as a link to it", () => {
+    const html = renderNote("![the card](file:///Users/me/files/card.png)", () => null);
+    expect(html).not.toContain("<img");
+    expect(html).toContain(
+      '<a href="#" data-file="/Users/me/files/card.png" title="/Users/me/files/card.png">the card</a>',
+    );
+  });
+
+  test("a link to another host, or relative to the page, is not a file", () => {
+    const html = renderMarkdown("[a](file://server/share/a.txt) [b](//example.com/b) [c](docs/c.md)");
+    expect(html).not.toContain("data-file");
+    expect(html).not.toContain("<a");
+  });
+});
+
 describe("renderLinks", () => {
   test("links web addresses and leaves everything else as text", () => {
     const html = renderLinks("See https://example.com/a_b *now* and <b>this</b> `code`");
