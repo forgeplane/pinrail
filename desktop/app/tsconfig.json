@@ -16,11 +16,12 @@
       "pinrail-sdk/types": ["../../sdk/types.d.ts"],
       "@pinrail/agent-icons": ["../../packages/agent-icons/src/index.tsx"],
       "@pinrail/client": ["../../packages/client/src/index.ts"],
+      "@pinrail/markdown": ["../../packages/markdown/src/index.ts"],
       "@pinrail/terminal": ["../../packages/terminal/src/index.ts"],
       "@pinrail/terminal/*": ["../../packages/terminal/src/*"],
       "vitest/browser": ["./node_modules/vitest/browser/context.d.ts"],
       "*": ["./node_modules/@types/*", "./node_modules/*"]
     }
   },
-  "include": ["ui/src", "ui/bench", "../../packages/agent-icons/src", "../../packages/client/src", "../../packages/terminal/src"]
+  "include": ["ui/src", "ui/bench", "../../packages/agent-icons/src", "../../packages/client/src", "../../packages/markdown/src", "../../packages/terminal/src"]
 }

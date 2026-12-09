@@ -1,18 +1,27 @@
-// Markdown an agent wrote, rendered for the side panel as the app renders
-// it. Raw HTML is shown as text, and only web and mail links are kept, so
-// nothing an agent writes runs here. Links open in a new tab.
+// What a click in an agent's Markdown does in the side panel, which renders
+// it with the app's renderer, @pinrail/markdown. A web link opens in a new
+// tab, and a review's id opens the review in the app. A side panel cannot
+// show a file on this machine or one of a note's files, so a link to one
+// does nothing.
 
-import MarkdownIt from "markdown-it";
+import { stepDiff } from "@pinrail/markdown";
+import { openInApp } from "./AppLink";
 
-const md = new MarkdownIt({ html: false, linkify: true });
-const LINK = /^(https?:|mailto:)/i;
-md.validateLink = (url) => LINK.test(url.trim());
-md.renderer.rules.link_open = (tokens, idx, options, _env, self) => {
-  tokens[idx].attrSet("target", "_blank");
-  tokens[idx].attrSet("rel", "noreferrer");
-  return self.renderToken(tokens, idx, options);
-};
-
-export function renderMarkdown(text: string): string {
-  return md.render(text);
+export function followMarkdownLink(target: HTMLElement, event: { preventDefault(): void }) {
+  // a diff view's previous and next file buttons
+  const step = target.closest<HTMLElement>("[data-diff-step]");
+  if (step) {
+    stepDiff(step);
+    return;
+  }
+  const link = target.closest("a");
+  if (!link) return;
+  event.preventDefault();
+  if (link.dataset.review) void openInApp(`pinrail://reviews/${link.dataset.review}`);
+  else if (
+    link.dataset.file === undefined &&
+    link.dataset.attachment === undefined &&
+    /^(https?|mailto):/i.test(link.href)
+  )
+    void chrome.tabs.create({ url: link.href });
 }

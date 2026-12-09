@@ -12,6 +12,7 @@ export default defineConfig({
       "pinrail-sdk/host": path.resolve(__dirname, "..", "..", "sdk", "host", "host.js"),
       "@pinrail/agent-icons": path.resolve(__dirname, "..", "..", "packages", "agent-icons", "src", "index.tsx"),
       "@pinrail/client": path.resolve(__dirname, "..", "..", "packages", "client", "src", "index.ts"),
+      "@pinrail/markdown": path.resolve(__dirname, "..", "..", "packages", "markdown", "src", "index.ts"),
       "@pinrail/terminal": path.resolve(__dirname, "..", "..", "packages", "terminal", "src"),
     },
     dedupe: SHARED,

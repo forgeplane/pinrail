@@ -1,0 +1,15 @@
+{
+  "name": "@pinrail/markdown",
+  "private": true,
+  "description": "The Markdown renderer for what agents write, shared by the app and the browser extension",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./markdown.css": "./src/markdown.css"
+  },
+  "peerDependencies": {
+    "@highlightjs/cdn-assets": "^11",
+    "markdown-it": "^15"
+  }
+}

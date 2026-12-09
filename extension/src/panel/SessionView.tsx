@@ -3,6 +3,7 @@
 // opens in the app.
 
 import { api, errorMessage, runtime, splitPicks, type Session } from "@pinrail/client";
+import { itemPrefixesVersion, renderAs } from "@pinrail/markdown";
 import {
   ArrowLeft,
   Check,
@@ -22,7 +23,7 @@ import { AddItem } from "./AddItem";
 import { batchStore, useBatch } from "./batch";
 import { Composer, type ComposerHandle } from "./Composer";
 import { PickText } from "./pills";
-import { renderMarkdown } from "./markdown";
+import { followMarkdownLink } from "./markdown";
 import { SessionTerminal, useLiveRun } from "./SessionTerminal";
 import { allowCapture, sendWithPicks } from "./sendPicks";
 import { QuestionCard } from "./QuestionCard";
@@ -410,14 +411,18 @@ function ThreadEntry({ entry, canAnswer, onAnswered }: { entry: Entry; canAnswer
 /** Long text cut to a few lines, with Show more. An agent's text is Markdown. */
 function Clamped({ text, markdown = false, pills = false }: { text: string; markdown?: boolean; pills?: boolean }) {
   const [open, setOpen] = useState(false);
-  const html = useMemo(() => (markdown ? renderMarkdown(text) : null), [markdown, text]);
+  const html = useMemo(() => (markdown ? renderAs("note", text, itemPrefixesVersion()) : null), [markdown, text]);
   const long = text.length > 480 || text.split("\n").length > 8;
   const folded = long && !open;
   return (
     <>
       {html !== null ? (
-        // the renderer keeps no raw HTML, and only web and mail links
-        <div className={`markdown ${folded ? "is-folded" : ""}`} dangerouslySetInnerHTML={{ __html: html }} />
+        // the renderer keeps no raw HTML, and only safe links
+        <div
+          className={`markdown ${folded ? "is-folded" : ""}`}
+          onClick={(event) => followMarkdownLink(event.target as HTMLElement, event)}
+          dangerouslySetInnerHTML={{ __html: html }}
+        />
       ) : (
         <div className={folded ? "clamped" : undefined}>{pills ? <PickText parts={splitPicks(text)} /> : text}</div>
       )}

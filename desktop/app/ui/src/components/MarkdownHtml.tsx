@@ -5,8 +5,7 @@
 // `onAttachment`.
 
 import { useCallback, useMemo, type HTMLAttributes, type Ref } from "react";
-import { stepDiff } from "../lib/diffView";
-import { renderAs, useItemPrefixes, type MarkdownMode } from "../lib/markdown";
+import { renderAs, stepDiff, useItemPrefixes, type MarkdownMode } from "../lib/markdown";
 import { openAgentLink, revealFile } from "../lib/native";
 import { useOpenItem } from "./ItemChip";
 import { useOpenReview } from "./ReviewOpener";

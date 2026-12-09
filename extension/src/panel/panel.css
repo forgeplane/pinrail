@@ -1164,6 +1164,13 @@ html body {
   color: var(--accent);
 }
 
+/* a file on this machine or a note's file, which the panel cannot show:
+   its name, with its path on hover */
+.markdown a:is([data-file], [data-attachment]) {
+  color: inherit;
+  cursor: default;
+}
+
 .markdown code {
   padding: 1px 4px;
   border-radius: var(--radius-sm);

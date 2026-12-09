@@ -15,10 +15,11 @@
     "paths": {
       "@pinrail/agent-icons": ["../packages/agent-icons/src/index.tsx"],
       "@pinrail/client": ["../packages/client/src/index.ts"],
+      "@pinrail/markdown": ["../packages/markdown/src/index.ts"],
       "@pinrail/terminal": ["../packages/terminal/src/index.ts"],
       "@pinrail/terminal/*": ["../packages/terminal/src/*"],
       "*": ["./node_modules/@types/*", "./node_modules/*"]
     }
   },
-  "include": ["src", "tests"]
+  "include": ["src", "tests", "../packages/markdown/src/hljs.d.ts"]
 }

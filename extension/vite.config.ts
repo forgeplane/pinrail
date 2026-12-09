@@ -12,15 +12,17 @@ const here = (file: string) => fileURLToPath(new URL(file, import.meta.url));
 // public/. Each entry keeps a fixed name, since the manifest names them.
 export default defineConfig(({ mode }) => ({
   plugins: [react(), devBuild(here("dist")), ghosttyWasm(here("dist"))],
-  // the client and the terminal the app's window uses, from their sources,
-  // with their imports of React resolved here
+  // the client, the terminal and the Markdown renderer the app's window
+  // uses, from their sources, with their imports of React, markdown-it and
+  // highlight.js resolved here
   resolve: {
     alias: {
       "@pinrail/agent-icons": here("../packages/agent-icons/src/index.tsx"),
       "@pinrail/client": here("../packages/client/src/index.ts"),
+      "@pinrail/markdown": here("../packages/markdown/src/index.ts"),
       "@pinrail/terminal": here("../packages/terminal/src"),
     },
-    dedupe: ["react", "react-dom", "lucide-react"],
+    dedupe: ["react", "react-dom", "lucide-react", "markdown-it", "@highlightjs/cdn-assets"],
   },
   build: {
     outDir: "dist",

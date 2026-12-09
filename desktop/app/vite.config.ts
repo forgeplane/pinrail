@@ -37,6 +37,8 @@ export const SHARED = [
   "@xterm/addon-webgl",
   "lucide-react",
   "@fontsource/jetbrains-mono",
+  "markdown-it",
+  "@highlightjs/cdn-assets",
 ];
 
 // The UI lives in ui/; Tauri loads the built files from dist/. A production
@@ -50,6 +52,7 @@ export default defineConfig({
       "pinrail-sdk/host": path.join(host, "host.js"),
       "@pinrail/agent-icons": path.join(packages, "agent-icons", "src", "index.tsx"),
       "@pinrail/client": path.join(packages, "client", "src", "index.ts"),
+      "@pinrail/markdown": path.join(packages, "markdown", "src", "index.ts"),
       "@pinrail/terminal": path.join(packages, "terminal", "src"),
     },
     // the packages' own imports of these resolve to the app's copies

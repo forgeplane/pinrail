@@ -1,4 +1,4 @@
-// highlight.js's browser builds ship without types: the little the app uses.
+// highlight.js's browser builds ship without types: the little the renderer uses.
 
 declare module "@highlightjs/cdn-assets/es/core.min.js" {
   type Grammar = (hljs: unknown) => unknown;
