@@ -551,3 +551,59 @@ test("source reads an element's framework component and file without attaching t
   );
   expect(attaches).toBe(0);
 });
+
+test.describe("with another extension's frame on the page", () => {
+  test.use({ otherExtension: true });
+
+  test("the agent reads, pictures, reloads and runs JavaScript in the tab", async ({
+    context,
+    extensionId,
+    site,
+    worker,
+  }) => {
+    const shared = await beside(context, extensionId, worker, site, "framed");
+    const { page, panel, env } = shared;
+    await share(shared);
+    await expect(page.locator("iframe[src^='chrome-extension://']")).toBeAttached();
+
+    const outline = pinrail(["browser", "dom", "ul.items", "--markdown"], { env });
+    expect(outline.stderr).toBe("");
+    expect(outline.stdout).toBe(["ul.items", '  li "Notebook"', '  li "Pencil"', ""].join("\n"));
+    expect(pinrailJson(["browser", "dom", "ul.items li", "--html"], { env })).toMatchObject({
+      html: "<li>Notebook</li>",
+      matches: 2,
+    });
+    // Chrome pictures the tab in front of its window without the debugger
+    await page.bringToFront();
+    const out = path.join(scratch("pinrail-shot-"), "view.png");
+    const taken = pinrail(["browser", "screenshot", "--out", out], { env });
+    expect(taken.stderr).toBe("");
+    expect(fs.readFileSync(out).subarray(1, 4).toString()).toBe("PNG");
+    expect((await pinrailWhileLoading(["browser", "reload", "--wait"], env)).loaded).toBe(true);
+
+    // what needs Chrome's debugger says what stops it
+    const styles = pinrail(["browser", "styles", ".checkout"], { env });
+    expect(styles.code).toBe(1);
+    expect(styles.stderr).toContain("Another extension (");
+    expect(styles.stderr).toContain("pinrail browser styles needs the debugger");
+
+    const allow = panel.getByRole("button", { name: "Allow actions" });
+    await allow.click();
+    await expect.poll(() => pinrailJson(["browser", "tabs"], { env }).tabs[0].actions).toBe(true);
+    expect(pinrailJson(["browser", "eval", "document.querySelector('h1').textContent"], { env }).value).toBe("Shop");
+    expect(pinrailJson(["browser", "eval", "Promise.resolve(1 + 2)"], { env }).value).toBe(3);
+    expect(pinrailJson(["browser", "eval", "missing.thing"], { env }).threw).toContain("ReferenceError");
+    // a script of several statements, from a file, gives the value of its last one
+    const script = path.join(scratch("pinrail-eval-"), "count.js");
+    fs.writeFileSync(script, 'const items = document.querySelectorAll("ul.items li");\nitems.length;\n');
+    expect(pinrailJson(["browser", "eval", "--file", script], { env }).value).toBe(2);
+    const opened = await pinrailWhileLoading(["browser", "navigate", `${site.url}/shop.html?step=2`], env);
+    expect(opened).toMatchObject({ navigated: `${site.url}/shop.html?step=2`, loaded: true });
+    await expect(page).toHaveURL(/step=2/);
+
+    // full capture holds the debugger, so the side panel says what stops it
+    await panel.getByRole("button", { name: "Full capture" }).click();
+    await expect(panel.getByText(/has a frame on this page, so Chrome blocks/)).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Full capture" })).toHaveAttribute("aria-pressed", "false");
+  });
+});

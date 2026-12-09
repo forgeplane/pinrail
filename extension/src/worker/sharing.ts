@@ -26,6 +26,7 @@ import { describe, runCommand, runSourceCommand } from "./commands";
 import { injectCapture, registerCapture, sitePattern, unregisterCapture, watchRequests } from "./light";
 import { PROTOCOL, debuggerMessage, heard, send, target, type Params } from "./debuggee";
 import { createForwarder } from "./forwarding";
+import { debuggerRefusal, runWithoutDebugger } from "./scripted";
 import { CommandError, createLink, type Command, type CommandResult, type LinkTab } from "./link";
 
 let shares: Shares = {};
@@ -98,15 +99,26 @@ async function run(command: Command): Promise<CommandResult> {
         ? await runSourceCommand(command.tab, command.params)
         : share.mode === "full"
           ? await runCommand(target(command.tab), command)
-          : await whileAttached(command.tab, () => runCommand(target(command.tab), command));
+          : ((await runWithoutDebugger(command.tab, command)) ??
+            (await whileAttached(command.tab, () => runCommand(target(command.tab), command))));
     record(command.tab, done);
     return answer;
   } catch (error) {
     record(command.tab, { ...done, error: (error as Error).message });
     // what the debugger refused is said in its own words
     if (error instanceof CommandError) throw error;
-    throw new CommandError("browser_failed", debuggerMessage(error));
+    const what = `pinrail browser ${command.command}`;
+    const said = debuggerMessage(error);
+    throw new CommandError("browser_failed", (await debuggerRefusal(command.tab, said, what)) ?? said);
   }
+}
+
+/** Why the debugger could not be attached for full capture. */
+async function refusedFullCapture(tabId: number, error: unknown): Promise<string> {
+  const said = debuggerMessage(error);
+  return (
+    (await debuggerRefusal(tabId, said, "Full capture")) ?? `The browser did not let Pinrail read this tab: ${said}`
+  );
 }
 
 /** How many commands of each light share hold the debugger. */
@@ -231,7 +243,7 @@ async function share(tabId: number, session: SharedWith, reload: boolean, full =
       await chrome.debugger.attach({ tabId }, PROTOCOL);
     } catch (error) {
       if (Object.keys(shares).length === 0) link.stop();
-      return { ok: false, error: `The browser did not let Pinrail read this tab: ${debuggerMessage(error)}` };
+      return { ok: false, error: await refusedFullCapture(tabId, error) };
     }
   }
   shares = {
@@ -361,7 +373,7 @@ async function setMode(tabId: number, full: boolean): Promise<ShareAnswer> {
       await captureLightly(tabId, share.origin, false);
     }
   } catch (error) {
-    return { ok: false, error: `The browser did not let Pinrail read this tab: ${debuggerMessage(error)}` };
+    return { ok: false, error: await refusedFullCapture(tabId, error) };
   }
   await save();
   link.sendTabs();

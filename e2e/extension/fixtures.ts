@@ -46,6 +46,8 @@ type Fixtures = {
   granted: string[];
   /** The browser's colour scheme. */
   scheme: "light" | "dark";
+  /** Whether another extension puts a frame of its own on every page, as a password manager does. */
+  otherExtension: boolean;
   context: BrowserContext;
   worker: Worker;
   extensionId: string;
@@ -57,11 +59,14 @@ type Fixtures = {
 export const test = base.extend<Fixtures>({
   granted: [[], { option: true }],
   scheme: ["light", { option: true }],
-  context: async ({ granted, scheme }, use) => {
+  otherExtension: [false, { option: true }],
+  context: async ({ granted, scheme, otherExtension }, use) => {
     if (!fs.existsSync(path.join(dist, "manifest.json"))) {
       throw new Error("extension/dist is missing: run `npm run build` in extension/");
     }
-    const loaded = withGranted(granted);
+    const extensions = [withGranted(granted)];
+    if (otherExtension) extensions.push(path.join(__dirname, "other-extension"));
+    const loaded = extensions.join(",");
     // the bundled Chromium loads extensions headless
     const context = await chromium.launchPersistentContext("", {
       channel: "chromium",
@@ -72,6 +77,7 @@ export const test = base.extend<Fixtures>({
     await context.close();
   },
   worker: async ({ context }, use) => {
+    // the other extension has no worker, so the one there is Pinrail's
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
     await use(worker);
   },

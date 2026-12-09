@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "Frame on every page",
+  "description": "A test extension that puts a frame of its own on every page, as password managers do.",
+  "version": "1.0",
+  "content_scripts": [{ "matches": ["<all_urls>"], "js": ["frame.js"], "run_at": "document_idle" }],
+  "web_accessible_resources": [{ "resources": ["frame.html"], "matches": ["<all_urls>"] }]
+}
