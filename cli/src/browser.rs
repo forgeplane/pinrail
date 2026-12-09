@@ -186,11 +186,17 @@ enum BrowserCommand {
     },
     /// Run JavaScript in the shared tab's page and print the result as JSON
     ///
-    /// A promise is awaited. Needs the person's permission for actions on
+    /// A promise is awaited. A script of several statements prints the
+    /// value of its last one. Needs the person's permission for actions on
     /// the tab, which they give in the Pinrail side panel.
     Eval {
-        /// The expression, such as document.title
-        expression: String,
+        /// The expression, such as document.title, or - to read the script
+        /// from stdin
+        #[arg(required_unless_present = "file", conflicts_with = "file")]
+        expression: Option<String>,
+        /// Read the script from this file
+        #[arg(long, value_name = "PATH")]
+        file: Option<std::path::PathBuf>,
     },
     /// Print the elements the person picked on a page and sent you
     ///
@@ -382,7 +388,16 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
                 format!("Opened {}{loaded}.\n", text(&a["navigated"]))
             });
         }
-        BrowserCommand::Eval { expression } => {
+        BrowserCommand::Eval { expression, file } => {
+            let expression = match (expression, file) {
+                (_, Some(path)) => std::fs::read_to_string(&path)
+                    .with_context(|| format!("reading {}", path.display()))?,
+                (Some(text), None) if text == "-" => {
+                    std::io::read_to_string(std::io::stdin()).context("reading stdin")?
+                }
+                (Some(text), None) => text,
+                (None, None) => unreachable!("clap requires the expression or --file"),
+            };
             let answer = session
                 .command("eval", json!({ "expression": expression }))?
                 .0;

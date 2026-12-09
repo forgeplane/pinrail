@@ -6768,6 +6768,57 @@ fn browser_eval_prints_the_value_as_json_or_what_the_page_threw() {
 }
 
 #[test]
+fn browser_eval_reads_the_script_from_a_file_or_stdin() {
+    let server = MockServer::start(Box::new(|_, _, body| {
+        let asked: serde_json::Value = serde_json::from_str(body).unwrap();
+        // the script comes back as the value, to show what was sent
+        let answer =
+            serde_json::json!({ "type": "string", "value": asked["params"]["expression"] });
+        (200, answer.to_string())
+    }));
+    let script = "const items = document.querySelectorAll(\"li\");\nitems.length;\n";
+    let file = std::env::temp_dir().join(format!("probe-{}.js", std::process::id()));
+    std::fs::write(&file, script).unwrap();
+    let (code, stdout, stderr) = browser(&server, &["eval", "--file", file.to_str().unwrap()], &[]);
+    std::fs::remove_file(&file).unwrap();
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        stdout,
+        format!("{}\n", serde_json::to_string_pretty(script).unwrap())
+    );
+
+    let mut child = pinrail()
+        .args(["browser", "eval", "-"])
+        .env("PINRAIL_JSON", "0")
+        .env("PINRAIL_URL", &server.url)
+        .env("CLAUDECODE", "1")
+        .env("CLAUDE_CODE_SESSION_ID", "c-1")
+        .current_dir(std::env::temp_dir())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(script.as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        format!("{}\n", serde_json::to_string_pretty(script).unwrap())
+    );
+}
+
+#[test]
 fn browser_console_says_what_other_extensions_logged_and_shows_it_when_asked() {
     let paths = Arc::new(Mutex::new(Vec::new()));
     let seen = paths.clone();

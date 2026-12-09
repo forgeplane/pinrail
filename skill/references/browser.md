@@ -78,7 +78,13 @@ address in it and run JavaScript in its page:
 ```sh
 pinrail browser navigate http://localhost:5173/settings
 pinrail browser eval "document.title"
+pinrail browser eval --file probe.js
+cat probe.js | pinrail browser eval -
 ```
+
+A script of several lines goes in a file, or on stdin with `-`, which
+avoids quoting it for the shell. It prints the value of its last
+statement, and a promise is awaited.
 
 Without the person's permission they are refused: ask the person to
 allow actions in the side panel only when you need them.
