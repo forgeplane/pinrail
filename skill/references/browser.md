@@ -66,7 +66,10 @@ pinrail browser reload --wait
   that rendered an element in a development build (React, Vue, Svelte,
   Astro, or `data-source` attributes), without needing a pick first.
 - `screenshot --out <file>` saves a PNG of the page or of one element,
-  and prints its path for you to open.
+  and prints its path for you to open. `--width phone,tablet,desktop` (or
+  widths in CSS pixels) and `--scheme light,dark` take one screenshot for
+  each width and scheme, into the folder `--out` names, to check a
+  responsive layout or a dark theme. The tab goes back as it was after.
 - `wait <selector>` and `wait --text <text>` wait until an element or
   text appears on the page (`--visible` requires it to be visible;
   `--gone` waits for it to disappear), exiting with `4` when `--timeout`

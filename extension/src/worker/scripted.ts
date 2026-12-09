@@ -209,7 +209,8 @@ export async function runWithoutDebugger(tabId: number, { command, params }: Com
     case "eval":
       return evaluate(tabId, params);
     case "screenshot":
-      return params.selector || params.full_page ? null : screenshot(tabId);
+      // an element, the whole page, or another width or color scheme needs the debugger
+      return params.selector || params.full_page || params.width || params.scheme ? null : screenshot(tabId);
     case "reload":
       return reload(tabId, params);
     case "navigate":

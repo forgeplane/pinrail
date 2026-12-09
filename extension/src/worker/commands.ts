@@ -130,7 +130,40 @@ function decode(base64: string): Uint8Array {
   return bytes;
 }
 
-async function screenshot({ send }: Target, params: Params): Promise<CommandResult> {
+/** How long a page has to lay itself out again at another width or in
+ *  another color scheme, at most: a tab in the background draws no frames. */
+const RELAYOUT_WITHIN = 300;
+
+/** A screenshot, at another screen width or in another color scheme when
+ *  `width` or `scheme` asks for one. The tab shows the page that way while
+ *  the screenshot is taken, and goes back as it was after. */
+async function screenshot(target: Target, params: Params): Promise<CommandResult> {
+  const width = params.width === undefined || params.width === null ? null : Number(params.width);
+  const scheme = params.scheme === "light" || params.scheme === "dark" ? params.scheme : null;
+  if (width === null && scheme === null) return capture(target, params);
+  const { send } = target;
+  try {
+    if (width !== null) {
+      // the window's height and pixel ratio stay as they are
+      await send("Emulation.setDeviceMetricsOverride", { width, height: 0, deviceScaleFactor: 0, mobile: false });
+    }
+    if (scheme !== null) {
+      await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
+    }
+    await send("Runtime.evaluate", {
+      expression: `new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); setTimeout(done, ${RELAYOUT_WITHIN}); })`,
+      awaitPromise: true,
+    });
+    const taken = await capture(target, params);
+    taken.result = { ...(taken.result as object), screen_width: width, scheme };
+    return taken;
+  } finally {
+    if (width !== null) await send("Emulation.clearDeviceMetricsOverride").catch(() => {});
+    if (scheme !== null) await send("Emulation.setEmulatedMedia", { features: [] }).catch(() => {});
+  }
+}
+
+async function capture({ send }: Target, params: Params): Promise<CommandResult> {
   let clip: { x: number; y: number; width: number; height: number };
   let zoom: number;
   if (params.selector) {

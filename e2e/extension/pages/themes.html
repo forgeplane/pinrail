@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Themes</title>
+    <style>
+      /* white in the light scheme, black in the dark one; red on a narrow
+         screen, whatever the scheme */
+      body {
+        margin: 0;
+        height: 100vh;
+        background: #fff;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #000;
+        }
+      }
+      @media (max-width: 600px) {
+        body {
+          background: #f00;
+        }
+      }
+    </style>
+  </head>
+  <body></body>
+</html>

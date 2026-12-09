@@ -195,15 +195,28 @@ enum BrowserCommand {
         #[arg(long)]
         limit: Option<usize>,
     },
-    /// Save a screenshot of the page, or of one element, as a PNG
+    /// Save a screenshot of the page, or of one element, as a PNG, at other
+    /// screen widths or in other color schemes when asked
+    ///
+    /// With --width or --scheme, the tab shows the page at that width or in
+    /// that scheme while the screenshot is taken, then goes back as it was.
+    /// Several widths and schemes take a screenshot of each combination,
+    /// written to the folder --out names as <width>-<scheme>.png.
     Screenshot {
         /// A CSS selector, for a screenshot of the first element it matches
         selector: Option<String>,
         /// The whole page, not only the part the window shows
         #[arg(long, conflicts_with = "selector")]
         full_page: bool,
-        /// The file to write
-        #[arg(long, value_name = "FILE")]
+        /// The screen widths to take it at, in CSS pixels or as phone (390),
+        /// tablet (768) or desktop (1280), separated by commas
+        #[arg(long, value_name = "WIDTHS", value_delimiter = ',', value_parser = screen_width)]
+        width: Vec<u32>,
+        /// The color schemes to take it in, separated by commas
+        #[arg(long, value_name = "SCHEMES", value_delimiter = ',')]
+        scheme: Vec<ColorScheme>,
+        /// The file to write, or with several widths or schemes, the folder
+        #[arg(long, value_name = "PATH")]
         out: PathBuf,
     },
     /// Reload the shared tab
@@ -400,6 +413,37 @@ enum BrowserCommand {
         /// Only the pick with this number
         number: Option<u64>,
     },
+}
+
+#[derive(Copy, Clone, Debug, ValueEnum)]
+enum ColorScheme {
+    Light,
+    Dark,
+}
+
+impl ColorScheme {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Light => "light",
+            Self::Dark => "dark",
+        }
+    }
+}
+
+/// A screen width: a number of CSS pixels, or the name of a common one.
+fn screen_width(value: &str) -> Result<u32, String> {
+    match value {
+        "phone" => Ok(390),
+        "tablet" => Ok(768),
+        "desktop" => Ok(1280),
+        _ => match value.parse::<u32>() {
+            Ok(width) if (100..=4000).contains(&width) => Ok(width),
+            _ => Err(
+                "a width is a number of CSS pixels from 100 to 4000, or phone, tablet or desktop"
+                    .into(),
+            ),
+        },
+    }
 }
 
 #[derive(Copy, Clone, Debug, ValueEnum)]
@@ -619,15 +663,69 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
         BrowserCommand::Screenshot {
             selector,
             full_page,
+            width,
+            scheme,
             out,
         } => {
-            let params = json!({ "selector": selector, "full_page": full_page });
-            let (mut taken, png) = session.command("screenshot", params)?;
-            let png = png.context("the app answered without the screenshot")?;
-            std::fs::write(&out, png).with_context(|| format!("writing {}", out.display()))?;
-            let path = std::path::absolute(&out).unwrap_or(out);
-            taken["path"] = json!(path.display().to_string());
-            output.data(&taken, screenshot);
+            // each width in each scheme, or the page as the tab shows it
+            let widths: Vec<Option<u32>> = if width.is_empty() {
+                vec![None]
+            } else {
+                width.into_iter().map(Some).collect()
+            };
+            let schemes: Vec<Option<ColorScheme>> = if scheme.is_empty() {
+                vec![None]
+            } else {
+                scheme.into_iter().map(Some).collect()
+            };
+            let shots: Vec<(Option<u32>, Option<ColorScheme>)> = widths
+                .iter()
+                .flat_map(|w| schemes.iter().map(move |s| (*w, *s)))
+                .collect();
+            let several = shots.len() > 1;
+            if several {
+                std::fs::create_dir_all(&out)
+                    .with_context(|| format!("creating {}", out.display()))?;
+            }
+            let mut all = Vec::new();
+            for (width, scheme) in shots {
+                let params = json!({
+                    "selector": selector,
+                    "full_page": full_page,
+                    "width": width,
+                    "scheme": scheme.map(ColorScheme::as_str),
+                });
+                let file = if several {
+                    let name: Vec<String> = [
+                        width.map(|w| w.to_string()),
+                        scheme.map(|s| s.as_str().to_string()),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .collect();
+                    out.join(format!("{}.png", name.join("-")))
+                } else {
+                    out.clone()
+                };
+                let (mut taken, png) = session.command("screenshot", params)?;
+                let png = png.context("the app answered without the screenshot")?;
+                std::fs::write(&file, png)
+                    .with_context(|| format!("writing {}", file.display()))?;
+                let path = std::path::absolute(&file).unwrap_or(file);
+                taken["path"] = json!(path.display().to_string());
+                all.push(taken);
+            }
+            if several {
+                output.data(&Value::Array(all), |all| {
+                    all.as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(screenshot)
+                        .collect()
+                });
+            } else {
+                output.data(&all[0], screenshot);
+            }
         }
         BrowserCommand::Reload { hard, wait } => {
             let params = json!({ "hard": hard, "wait": wait });
@@ -1758,8 +1856,19 @@ fn screenshot(taken: &Value) -> String {
     } else {
         ""
     };
+    // the width and the scheme it was taken at, when it was asked for one
+    let mut at = String::new();
+    if let Some(width) = taken["screen_width"].as_u64() {
+        at.push_str(&format!(", at {width} px wide"));
+    }
+    if let Some(scheme) = taken["scheme"].as_str() {
+        at.push_str(&format!(
+            "{} the {scheme} scheme",
+            if at.is_empty() { ", in" } else { " in" }
+        ));
+    }
     format!(
-        "Saved the screenshot to {} ({} × {} CSS pixels{scaled}).\n",
+        "Saved the screenshot to {} ({} × {} CSS pixels{at}{scaled}).\n",
         text(&taken["path"]),
         taken["width"],
         taken["height"],

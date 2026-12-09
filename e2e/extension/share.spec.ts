@@ -1493,3 +1493,77 @@ test("structured actions click, type, press, select, upload, drag, dialog and wa
   expect(activityText).not.toContain("pinrail-upload-");
   expect(activityText).toContain("Accepted dialog");
 });
+
+test("screenshots of a page at several widths and in each color scheme", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  await pair(worker, extensionId, ["sessions:read", "sessions:message", "browser:link"]);
+  const env = agent(`widths-${Date.now()}`);
+  expect(pinrail(["status", "--start", "Check the themes"], { env }).code).toBe(0);
+  const page = await context.newPage();
+  await page.goto(`${site.url}/themes.html`);
+  const tabId = await worker.evaluate(
+    async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id,
+    page.url(),
+  );
+  const panel = await context.newPage();
+  await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
+  await panel.getByRole("button", { name: /Check the themes/ }).click();
+  await share({ panel, host: new URL(site.url).host } as Shared);
+  await page.bringToFront();
+  const before = await page.evaluate(() => ({
+    width: innerWidth,
+    dark: matchMedia("(prefers-color-scheme: dark)").matches,
+  }));
+
+  const dir = scratch("pinrail-shots-");
+  const taken = pinrailJson(["browser", "screenshot", "--width", "390,1024", "--scheme", "light,dark", "--out", dir], {
+    env,
+  });
+  const names = ["390-light.png", "390-dark.png", "1024-light.png", "1024-dark.png"];
+  expect(taken.map((shot: any) => [path.basename(shot.path), shot.width])).toEqual(
+    names.map((name) => [name, Number(name.split("-")[0])]),
+  );
+  // each picture at its width, in the page's colours for that width and scheme
+  const seen = await page.evaluate(
+    async (pngs) => {
+      const out = [];
+      for (const png of pngs) {
+        const image = new Image();
+        image.src = `data:image/png;base64,${png}`;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const drawn = canvas.getContext("2d")!;
+        drawn.drawImage(image, 0, 0);
+        out.push({
+          width: Math.round(image.width / devicePixelRatio),
+          color: Array.from(drawn.getImageData(10, 10, 1, 1).data.slice(0, 3)).join(","),
+        });
+      }
+      return out;
+    },
+    names.map((name) => fs.readFileSync(path.join(dir, name)).toString("base64")),
+  );
+  expect(seen).toEqual([
+    { width: 390, color: "255,0,0" },
+    { width: 390, color: "255,0,0" },
+    { width: 1024, color: "255,255,255" },
+    { width: 1024, color: "0,0,0" },
+  ]);
+  // the tab is as it was
+  expect(
+    await page.evaluate(() => ({ width: innerWidth, dark: matchMedia("(prefers-color-scheme: dark)").matches })),
+  ).toEqual(before);
+
+  // one width alone writes the file named
+  const one = path.join(dir, "phone.png");
+  expect(pinrailJson(["browser", "screenshot", "--width", "phone", "--out", one], { env })).toMatchObject({
+    path: one,
+    width: 390,
+  });
+});
