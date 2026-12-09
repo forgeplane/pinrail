@@ -4,6 +4,7 @@
 // lib/sidebarSessions; this draws them and keeps the choices in the
 // settings.
 
+import { waitingOn } from "@pinrail/client";
 import { CountBadge } from "./CountBadge";
 import {
   ChevronDown,
@@ -200,7 +201,7 @@ const SessionRow = memo(function SessionRow({
       ? [`${wait.tool ?? "A"} permission`, wait.summary]
       : [wait.kind === "auth" ? "Sign-in" : "A question", wait.summary]
     : [s.status?.text && s.status.text !== s.title ? s.status.text : null, null];
-  const asks = s.waiting.reviews + s.waiting.questions;
+  const asks = waitingOn(s);
   const tip = (
     <span className="sidebar-session-tip">
       <span className="sidebar-session-tip-title">{sessionLabel(s)}</span>

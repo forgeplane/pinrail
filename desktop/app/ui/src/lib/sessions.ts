@@ -1,8 +1,12 @@
-// How the app names a session, and its thread, which @pinrail/client
-// builds for the app and the browser extension's side panel alike.
+// A session's names and its thread, which @pinrail/client gives the app
+// and the browser extension's side panel alike, and how the app leads
+// from a review back to its session.
 
 export {
   delegations,
+  generatedBeside,
+  sessionLabel,
+  stageBeside,
   entryKey,
   newestRounds,
   stageReviews,
@@ -29,25 +33,3 @@ export const fromSession = (s: {
   from: "session",
   session: { agent: s.agent, id: s.id, title: s.title ?? s.name ?? s.generated_name ?? null },
 });
-
-/** What names a session where it is listed: the name the person gave it,
- *  else the stage it is on, else the name Pinrail gave it, else its agent. */
-export const sessionLabel = (s: {
-  agent: string;
-  name?: string | null;
-  generated_name?: string | null;
-  title?: string | null;
-}) => s.name ?? s.title ?? s.generated_name ?? s.agent;
-
-/** The name Pinrail gave a session, when its label is something else, so
- *  that the name still shows beside it. */
-export const generatedBeside = (s: {
-  agent: string;
-  name?: string | null;
-  generated_name?: string | null;
-  title?: string | null;
-}) => (s.generated_name && s.generated_name !== sessionLabel(s) ? s.generated_name : null);
-
-/** The stage a session is on, when its label is another name, so that the
- *  stage still shows beside it. */
-export const stageBeside = (s: { name?: string | null; title?: string | null }) => (s.name && s.title ? s.title : null);

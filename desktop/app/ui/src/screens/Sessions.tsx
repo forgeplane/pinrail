@@ -2,6 +2,7 @@
 // person first, and one session's thread: in the side panel beside the list,
 // or on a page of its own.
 
+import { waitingOn } from "@pinrail/client";
 import { FolderGit2, MessagesSquare, Search, SearchX } from "lucide-react";
 import { useCallback, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Link, useLocation, useNavigate, useParams, type To } from "react-router";
@@ -192,7 +193,7 @@ export function Sessions() {
   /** A session's row; `i` is its place in the order J and K walk, and
    *  `group` the group it is drawn in, if any. */
   const row = (s: Session, i: number, group?: string) => {
-    const waiting = s.waiting.questions + s.waiting.reviews;
+    const waiting = waitingOn(s);
     // the newest status, unless it is the start that titles the session
     const status = s.status && !(s.status.kind === "start" && s.title) ? s.status : null;
     const state = stateOf(s);

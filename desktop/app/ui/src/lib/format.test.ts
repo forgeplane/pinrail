@@ -1,26 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { age, ordinal, settledAt, size, stamp, takes } from "./format";
-
-const now = Date.parse("2026-09-28T12:00:00Z");
-const ago = (seconds: number) => new Date(now - seconds * 1000).toISOString();
-
-describe("age", () => {
-  test("is said in the largest whole unit, up to days", () => {
-    expect(age(ago(0), now)).toBe("0s");
-    expect(age(ago(59), now)).toBe("59s");
-    expect(age(ago(60), now)).toBe("1m");
-    expect(age(ago(59 * 60 + 59), now)).toBe("59m");
-    expect(age(ago(60 * 60), now)).toBe("1h");
-    expect(age(ago(47 * 3600), now)).toBe("47h");
-    expect(age(ago(48 * 3600), now)).toBe("2d");
-  });
-
-  test("of a moment still to come is 0s, and of nothing is empty", () => {
-    expect(age(ago(-30), now)).toBe("0s");
-    expect(age(null, now)).toBe("");
-    expect(age(undefined, now)).toBe("");
-  });
-});
+import { ordinal, settledAt, size, stamp, takes } from "./format";
 
 describe("size", () => {
   test("names bytes, then KB, MB and GB", () => {

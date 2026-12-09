@@ -2,7 +2,7 @@
 // with filters, the tabs shared with each, and the session the person opens. The session last used beside the
 // active tab's site opens by itself. Both follow the app's events.
 
-import { api, subscribe, type Session } from "@pinrail/client";
+import { age, api, sessionLabel, subscribe, waitingOn, type Session } from "@pinrail/client";
 import { AgentIcon } from "@pinrail/agent-icons";
 import { ChevronDown, ChevronRight, GitBranch, Globe, Info, MessagesSquare, Plus, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -10,7 +10,7 @@ import { activeOrigin, rememberSession, rememberedSession, type SessionRef } fro
 import { SHARES, sessionKey, type Shares } from "../shared/share";
 import { useStored } from "../shared/stored";
 import { useMinute } from "../shared/useMinute";
-import { groupSessions, needingYou, sessionAge, sessionName, sessionTitle, sessionWhere, waitingOn } from "./model";
+import { groupSessions, needingYou, sessionTip, sessionWhere } from "./model";
 import { NewSession } from "./NewSession";
 import { SessionView } from "./SessionView";
 
@@ -249,7 +249,7 @@ export function Sessions({
                       <button
                         type="button"
                         className={`session-row is-${session.attention ?? "unknown"}`}
-                        title={sessionName(session)}
+                        title={sessionTip(session)}
                         onClick={() => choose(session)}
                       >
                         <span className={`session-mark is-${session.attention ?? "unknown"}`}>
@@ -257,13 +257,13 @@ export function Sessions({
                         </span>
                         <span className="session-text">
                           <span className="session-first">
-                            <span className="session-name">{sessionTitle(session)}</span>
+                            <span className="session-name">{sessionLabel(session)}</span>
                             {waiting ? (
                               <span className="session-waiting" title={`${waiting} waiting for you`}>
                                 {waiting}
                               </span>
                             ) : null}
-                            <span className="session-age">{sessionAge(session, now)}</span>
+                            <span className="session-age">{age(session.last_at, now)}</span>
                           </span>
                           <span className="session-second">
                             {where.place ? (

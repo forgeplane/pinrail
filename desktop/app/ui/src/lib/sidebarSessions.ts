@@ -3,6 +3,7 @@
 // sessions, the waiting reviews, the choices and the time, so the component
 // only draws what they return.
 
+import { waitingOn } from "@pinrail/client";
 import type {
   Attention,
   ListedState,
@@ -78,7 +79,7 @@ export const filtersSet = (c: Choices) =>
  * name the work, and say nothing of the state.
  */
 export function stateOf(session: Session): State {
-  if (waitingCount(session) > 0) return "needs_you";
+  if (waitingOn(session) > 0) return "needs_you";
   if (session.presence && session.attention) return session.attention;
   return "idle";
 }
@@ -122,7 +123,7 @@ export function chipOf(
   });
   switch (state) {
     case "needs_you": {
-      const waiting = waitingCount(session);
+      const waiting = waitingOn(session);
       if (waiting) return chip("Needs you", `${waiting} waiting`);
       if (p?.wait?.kind === "permission")
         return chip("Needs you", p.wait.tool ? `${p.wait.tool} permission` : "a permission");
@@ -157,9 +158,6 @@ export function steadyOrder(shown: string[], next: string[]): string[] {
   });
   return order;
 }
-
-/** How many questions and reviews wait for the person in a session. */
-export const waitingCount = (session: Session) => session.waiting.questions + session.waiting.reviews;
 
 export type Row = {
   session: Session;
@@ -253,7 +251,7 @@ export function arrange(sessions: Session[], pending: Review[], choices: Choices
       session,
       state: stateOf(session),
       reviews: bySession.get(sessionKey(session.agent, session.id)) ?? [],
-      waiting: waitingCount(session),
+      waiting: waitingOn(session),
       depth: 0,
       children: 0,
       childOf: null as string | null,

@@ -7,6 +7,7 @@ import {
   errorMessage,
   messageState,
   runtime,
+  sessionLabel,
   entryKey,
   timeline,
   waitsOnAgent,
@@ -32,7 +33,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SessionRef } from "../shared/originMemory";
-import { sessionName, sessionTitle, sessionWhere } from "./model";
+import { sessionTip, sessionWhere } from "./model";
 import { AddItem } from "./AddItem";
 import { batchStore, useBatch } from "./batch";
 import { Composer, type ComposerHandle } from "./Composer";
@@ -189,8 +190,8 @@ export function SessionView({
           <ArrowLeft size={15} />
         </button>
         <div className="session-text">
-          <h2 className="session-name" title={shown ? sessionName(shown) : undefined}>
-            {shown ? sessionTitle(shown) : "Session"}
+          <h2 className="session-name" title={shown ? sessionTip(shown) : undefined}>
+            {shown ? sessionLabel(shown) : "Session"}
           </h2>
           <span className="session-line">
             {where?.place}
@@ -305,7 +306,7 @@ export function SessionView({
           }}
         />
       ) : null}
-      <ShareTab session={session} name={shown ? sessionName(shown) : "this session"} tab={activeTab} />
+      <ShareTab session={session} name={shown ? sessionLabel(shown) : "this session"} tab={activeTab} />
       {terminal && showing === "terminal" ? <SessionTerminal terminal={terminal} /> : null}
       <div className="thread" aria-label="Thread" hidden={showing === "terminal"}>
         {detail === null && !error ? <p className="muted">Loading the thread…</p> : null}

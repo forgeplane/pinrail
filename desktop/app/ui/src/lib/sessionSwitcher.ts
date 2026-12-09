@@ -4,7 +4,8 @@
 // so the palette only draws what they return.
 
 import type { Session } from "../api/types";
-import { stateOf, waitingCount } from "./sidebarSessions";
+import { waitingOn } from "@pinrail/client";
+import { stateOf } from "./sidebarSessions";
 
 /** The sections of the list, in order. */
 export type Section = "needs_you" | "finished" | "working" | "earlier";
@@ -52,7 +53,7 @@ const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 export function waitText(session: Session): string | null {
   if (stateOf(session) !== "needs_you") return null;
   const { questions, reviews } = session.waiting;
-  if (waitingCount(session)) {
+  if (waitingOn(session)) {
     return [questions ? count(questions, "question") : null, reviews ? count(reviews, "review") : null]
       .filter(Boolean)
       .join(", ");

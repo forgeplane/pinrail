@@ -1,6 +1,6 @@
 import type { Session } from "@pinrail/client";
 import { describe, expect, it } from "vitest";
-import { groupSessions, needingYou, sessionAge, sessionName, sessionTitle, sessionWhere } from "../src/panel/model";
+import { groupSessions, needingYou, sessionTip, sessionWhere } from "../src/panel/model";
 
 const session = (over: Partial<Session>): Session =>
   ({
@@ -35,15 +35,13 @@ describe("groupSessions", () => {
 });
 
 describe("names", () => {
-  it("prefers the person's name, then the generated one, then the stage", () => {
-    expect(sessionName(session({ name: "Mine", generated_name: "Happy Hydrogen" }))).toBe("Mine");
-    expect(sessionName(session({ generated_name: "Happy Hydrogen", title: "Fix" }))).toBe("Happy Hydrogen");
-    expect(sessionName(session({ title: "Fix the build" }))).toBe("Fix the build");
-  });
-
-  it("lists a session by its stage, or by its name when it has none", () => {
-    expect(sessionTitle(session({ title: "Fix the build", generated_name: "Happy Hydrogen" }))).toBe("Fix the build");
-    expect(sessionTitle(session({ generated_name: "Happy Hydrogen" }))).toBe("Happy Hydrogen");
+  it("shows a session's label in full in its tooltip, with its stage and generated name beside another name", () => {
+    expect(sessionTip(session({ name: "Mine", title: "Fix the build", generated_name: "Happy Hydrogen" }))).toBe(
+      "Mine · Fix the build · Happy Hydrogen",
+    );
+    expect(sessionTip(session({ title: "Fix the build", generated_name: "Happy Hydrogen" }))).toBe(
+      "Fix the build · Happy Hydrogen",
+    );
   });
 
   it("says where a session works: its repository, or its folder, and its branch", () => {
@@ -55,13 +53,6 @@ describe("names", () => {
       place: "scratch",
       branch: null,
     });
-  });
-
-  it("says how long ago a session last did something", () => {
-    const at = Date.parse("2026-12-09T12:00:00Z");
-    const age = (minutes: number) =>
-      sessionAge(session({ last_at: new Date(at - minutes * 60_000).toISOString() }), at);
-    expect([age(0), age(5), age(130), age(3 * 24 * 60)]).toEqual(["now", "5 min", "2 h", "3 d"]);
   });
 
   it("counts the sessions that need the person", () => {
