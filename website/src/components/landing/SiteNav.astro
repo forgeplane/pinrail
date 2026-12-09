@@ -1,7 +1,8 @@
 ---
 // The site's menu: the pages of the site, the theme button and the download
 // for the visitor's system. Every page outside the docs shows it, and it
-// marks the page you are on.
+// marks the page you are on. On a narrow screen the pages move into a menu
+// that the menu button opens.
 import ThemeToggle from "../ThemeToggle.astro";
 import Brand from "../Brand.astro";
 import Download from "../Download.astro";
@@ -22,9 +23,36 @@ const here = (href: string) => (path === href || (href !== "/" && path.startsWit
 ---
 <header class="l-nav">
   <a class="brand" href="/" aria-label="Pinrail home"><Brand /></a>
-  <nav aria-label="Main">
+  <nav id="site-menu" aria-label="Main">
     {pages.map((p) => <a href={p.href} aria-current={here(p.href)}>{p.label}</a>)}<a href={repo}>GitHub ↗</a>
   </nav>
   <ThemeToggle />
   <span class="l-nav-dl"><Download /></span>
+  <button type="button" class="l-nav-menu" aria-label="Menu" aria-controls="site-menu" aria-expanded="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path class="bars" d="M4 7h16M4 12h16M4 17h16" /><path class="cross" d="M6 6l12 12M18 6L6 18" /></svg>
+  </button>
 </header>
+
+<script>
+  for (const header of document.querySelectorAll<HTMLElement>(".l-nav")) {
+    const button = header.querySelector<HTMLButtonElement>(".l-nav-menu")!;
+    const setOpen = (open: boolean) => {
+      header.toggleAttribute("data-open", open);
+      button.setAttribute("aria-expanded", String(open));
+      button.setAttribute("aria-label", open ? "Close menu" : "Menu");
+    };
+    button.addEventListener("click", () => setOpen(!header.hasAttribute("data-open")));
+    header.querySelector("nav")!.addEventListener("click", (e) => {
+      if ((e.target as Element).closest("a")) setOpen(false);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && header.hasAttribute("data-open")) {
+        setOpen(false);
+        button.focus();
+      }
+    });
+    document.addEventListener("click", (e) => {
+      if (header.hasAttribute("data-open") && !header.contains(e.target as Node)) setOpen(false);
+    });
+  }
+</script>

@@ -113,7 +113,41 @@
   color: var(--l-ink2);
 }
 
-/* below this width the menu's links do not fit beside the longest download label */
+/* the menu button, shown only on a narrow screen */
+.l-nav .l-nav-menu {
+  display: none;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--l-line2);
+  border-radius: 999px;
+  background: none;
+  color: var(--l-ink2);
+  cursor: pointer;
+}
+
+.l-nav .l-nav-menu:hover {
+  color: var(--l-ink);
+}
+
+.l-nav .l-nav-menu svg {
+  width: 18px;
+  height: 18px;
+}
+
+.l-nav .l-nav-menu .cross,
+.l-nav[data-open] .l-nav-menu .bars {
+  display: none;
+}
+
+.l-nav[data-open] .l-nav-menu .cross {
+  display: inline;
+}
+
+/* below this width the menu's links do not fit beside the longest download
+   label, so they move into a panel under the bar that the menu button opens */
 @media (max-width: 940px) {
   .l-nav nav {
     display: none;
@@ -121,6 +155,35 @@
 
   .l-nav .l-nav-dl {
     margin-left: auto;
+  }
+
+  .l-nav .l-nav-menu {
+    display: grid;
+  }
+
+  .l-nav[data-open] nav {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    margin: 0;
+    padding: 8px 16px 16px;
+    font-size: 15px;
+    background: var(--l-bg);
+    border-bottom: 1px solid var(--l-line);
+    box-shadow: 0 16px 32px -20px var(--l-shade);
+  }
+
+  .l-nav[data-open] nav a {
+    padding: 12px 12px;
+    border-radius: 8px;
+  }
+
+  .l-nav[data-open] nav a:hover {
+    background: var(--l-line);
   }
 }
 
@@ -172,6 +235,13 @@
 .l-nav .l-nav-dl .dl > a svg {
   width: 15px;
   height: 15px;
+}
+
+/* a narrow window on a computer still shows the long download label */
+@media (max-width: 480px) {
+  .l-nav {
+    gap: 10px;
+  }
 }
 
 /* the footer */
