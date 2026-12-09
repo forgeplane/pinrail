@@ -1252,6 +1252,9 @@ html body {
   margin: 0;
   padding: 0;
   display: grid;
+  /* as wide as the banner, so that a long title shrinks rather than
+     pushing the button out */
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
 }
 

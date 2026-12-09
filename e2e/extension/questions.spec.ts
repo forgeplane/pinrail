@@ -36,6 +36,10 @@ test("an agent's question is answered in the side panel", async ({ context, work
   const panel = await pairedPanel(context, worker, extensionId, [...BASE, "questions:answer"]);
   await panel.getByRole("button", { name: /Deploy the docs site/ }).click();
 
+  // a long title in the banner shrinks, and its Answer button stays whole
+  const banner = panel.getByRole("region", { name: "Waiting for you" });
+  await expect(banner.getByRole("button", { name: "Answer", exact: true })).toBeInViewport({ ratio: 1 });
+
   const card = panel.getByRole("form", { name: /Question/ });
   // the recommendation is marked, not picked: until the person answers,
   // both questions would go back unanswered
