@@ -15,7 +15,7 @@ import { answersOf, decisionOf, pick, unanswered, type Draft } from "../../lib/q
 import { useConnected } from "../../state/live";
 import { useToast } from "../../state/toasts";
 import { ItemChips } from "../ItemChip";
-import { AgentIcon } from "../AgentIcon";
+import { AgentIcon } from "@pinrail/agent-icons";
 import { ComposeField } from "../ComposeField";
 import { DiscardDialog } from "../DiscardDialog";
 import { Tooltip } from "../Tooltip";

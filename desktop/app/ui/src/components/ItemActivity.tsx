@@ -23,7 +23,7 @@ import { Link } from "react-router";
 import type { ItemComment, ItemEntry, ItemStatus } from "../api/types";
 import { age, stamp } from "../lib/format";
 import { plainInline, renderInline } from "../lib/markdown";
-import { AgentIcon } from "./AgentIcon";
+import { AgentIcon } from "@pinrail/agent-icons";
 import { ItemStatusIcon, STATUS_LABEL } from "./ItemStatusIcon";
 
 type Change = Extract<ItemEntry, { type: "event" }>;

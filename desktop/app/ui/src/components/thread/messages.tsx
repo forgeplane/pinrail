@@ -41,7 +41,7 @@ import { useToast } from "../../state/toasts";
 import { ItemChip, ItemChips } from "../ItemChip";
 import { ItemFileLink, Markdown, useFileUrl, useOpenItemFile } from "../ItemMarkdown";
 import { ItemStatusIcon, STATUS_LABEL } from "../ItemStatusIcon";
-import { AgentIcon } from "../AgentIcon";
+import { AgentIcon } from "@pinrail/agent-icons";
 import { OutcomeBadge, SummaryCounts } from "../Badges";
 import { NoteFiles, filesOf, useNoteFileUrl, useSaveNoteFile } from "../NoteFiles";
 import { ReviewIcon } from "../ReviewIcon";

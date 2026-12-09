@@ -6,7 +6,7 @@ import { ChevronDown, FolderGit2, Heading, ListChecks, Lock, Plus, SearchX, Text
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage } from "../api/client";
 import type { FoundItem, WorkItem } from "../api/types";
-import { AgentIcon } from "../components/AgentIcon";
+import { AgentIcon } from "@pinrail/agent-icons";
 import { EmptyState } from "../components/EmptyState";
 import { GroupHeading } from "../components/GroupHeading";
 import { ItemStatusIcon } from "../components/ItemStatusIcon";

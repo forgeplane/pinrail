@@ -10,7 +10,7 @@ import { inTauri } from "../api/client";
 import { defaultAgent, runtime, type RecentFolder, type StartableAgent } from "../api/runtime";
 import { itemTask, type TaskItem } from "../lib/itemTask";
 import { useToast } from "../state/toasts";
-import { AgentIcon } from "./AgentIcon";
+import { AgentIcon } from "@pinrail/agent-icons";
 import { baseName, refusal } from "./NewSession";
 import type { MenuEntry } from "./PopoverMenu";
 import { sessionGrid } from "./session/startRun";

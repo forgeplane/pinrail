@@ -10,7 +10,7 @@ import type { Notification } from "../api/types";
 import { age, stamp } from "../lib/format";
 import { sessionLabel } from "../lib/sessions";
 import { lineOf } from "../state/inboxUpdates";
-import { AgentIcon } from "./AgentIcon";
+import { AgentIcon } from "@pinrail/agent-icons";
 import { itemPath } from "./ItemChip";
 import { ItemStatusIcon } from "./ItemStatusIcon";
 import { ReviewIcon, reviewLabel } from "./ReviewIcon";

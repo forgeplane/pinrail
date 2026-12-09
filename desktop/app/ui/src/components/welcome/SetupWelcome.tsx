@@ -4,7 +4,7 @@
 
 import { ArrowRight, Blocks, Bot, Check, Plus, User } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
-import { AgentIcon, agentOf } from "../AgentIcon";
+import { AgentIcon, agentOf } from "@pinrail/agent-icons";
 import { PopoverMenu, type MenuEntry } from "../PopoverMenu";
 import { Tooltip } from "../Tooltip";
 import type { AgentStatus } from "../settings/AgentsSection";

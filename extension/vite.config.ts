@@ -16,6 +16,7 @@ export default defineConfig(({ mode }) => ({
   // with their imports of React resolved here
   resolve: {
     alias: {
+      "@pinrail/agent-icons": here("../packages/agent-icons/src/index.tsx"),
       "@pinrail/client": here("../packages/client/src/index.ts"),
       "@pinrail/terminal": here("../packages/terminal/src"),
     },

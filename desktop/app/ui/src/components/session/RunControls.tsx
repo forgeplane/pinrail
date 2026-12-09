@@ -6,7 +6,7 @@ import { Play, Square } from "lucide-react";
 import { useRef, useState } from "react";
 import { errorMessage } from "../../api/client";
 import { runtime, type Run } from "../../api/runtime";
-import { agentOf } from "../AgentIcon";
+import { agentOf } from "@pinrail/agent-icons";
 import { Dialog } from "../Dialog";
 import { Tooltip } from "../Tooltip";
 

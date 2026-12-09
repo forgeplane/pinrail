@@ -3,7 +3,7 @@ import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } fr
 import { Link, useNavigate, type To } from "react-router";
 import { api } from "../api/client";
 import type { Review, ReviewListing } from "../api/types";
-import { AgentIcon } from "../components/AgentIcon";
+import { AgentIcon } from "@pinrail/agent-icons";
 import { FilesCount, OutcomeBadge, SummaryCounts, outcomeOf } from "../components/Badges";
 import { EmptyState } from "../components/EmptyState";
 import { Pager, pageOf, pageSizeOf } from "../components/Pager";

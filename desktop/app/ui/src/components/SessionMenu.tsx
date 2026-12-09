@@ -9,7 +9,7 @@ import { useLocation, useNavigate } from "react-router";
 import { api, errorMessage } from "../api/client";
 import { runtime, type Run } from "../api/runtime";
 import type { Session } from "../api/types";
-import { agentOf } from "./AgentIcon";
+import { agentOf } from "@pinrail/agent-icons";
 import { copyText } from "../lib/clipboard";
 import { canResume, resumeProblem } from "../lib/resume";
 import { sessionLabel } from "../lib/sessions";

@@ -9,7 +9,7 @@ import { inTauri } from "../../api/client";
 import { runtime, type RunSession, type StartableAgent } from "../../api/runtime";
 import type { Plugin } from "../../api/types";
 import { useCopy } from "../../lib/useCopy";
-import { AgentIcon, agentOf } from "../AgentIcon";
+import { AgentIcon, agentOf } from "@pinrail/agent-icons";
 import { baseName, refusal } from "../NewSession";
 import { PluginIcon } from "../PluginIcon";
 import { PopoverMenu, type MenuEntry } from "../PopoverMenu";

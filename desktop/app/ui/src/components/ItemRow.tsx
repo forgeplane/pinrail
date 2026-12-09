@@ -7,7 +7,7 @@ import { ChevronDown, ChevronRight, Clock, ListOrdered, Lock, User } from "lucid
 import { memo } from "react";
 import type { FoundItem, WorkItem } from "../api/types";
 import { age, ordinal, stamp } from "../lib/format";
-import { AgentIcon } from "./AgentIcon";
+import { AgentIcon } from "@pinrail/agent-icons";
 import { ItemStatusIcon } from "./ItemStatusIcon";
 import { Tooltip } from "./Tooltip";
 import { ProgressRing } from "./ProgressRing";

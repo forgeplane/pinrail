@@ -5,7 +5,7 @@
 import { Archive, CircleDot, Clock, FolderGit2, LayoutGrid, List, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AgentIcon } from "./AgentIcon";
+import { AgentIcon } from "@pinrail/agent-icons";
 import { useOptionsMenu, type MenuOption } from "./OptionsMenu";
 import {
   type Choices,

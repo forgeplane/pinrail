@@ -8,7 +8,7 @@ import { ChevronDown, Play } from "lucide-react";
 import { useRef, useState } from "react";
 import { inTauri } from "../api/client";
 import type { ItemDetail } from "../api/types";
-import { AgentIcon } from "./AgentIcon";
+import { AgentIcon } from "@pinrail/agent-icons";
 import { baseName } from "./NewSession";
 import { PopoverMenu } from "./PopoverMenu";
 import { Tooltip } from "./Tooltip";

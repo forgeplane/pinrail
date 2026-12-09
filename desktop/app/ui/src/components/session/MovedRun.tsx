@@ -5,7 +5,7 @@
 import { SquareTerminal } from "lucide-react";
 import { Link } from "react-router";
 import type { RunSession } from "../../api/runtime";
-import { agentOf } from "../AgentIcon";
+import { agentOf } from "@pinrail/agent-icons";
 import { EmptyState } from "../EmptyState";
 import { sessionPath } from "../Thread";
 

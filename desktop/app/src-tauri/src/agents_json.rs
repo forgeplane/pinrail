@@ -1,5 +1,5 @@
 //! The window's copy of the agent registry: each agent's id, label and
-//! aliases, in `ui/src/agents.generated.json`, which the window reads to
+//! aliases, in `packages/agent-icons/src/agents.generated.json`, which the window reads to
 //! name an agent and pick its icon. The registry in `pinrail-runtime` is
 //! the source; this test fails when the copy differs from it, and writes
 //! the copy with `PINRAIL_WRITE_AGENTS=1`.
@@ -9,7 +9,8 @@ use std::path::PathBuf;
 use serde_json::json;
 
 fn path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../ui/src/agents.generated.json")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../packages/agent-icons/src/agents.generated.json")
 }
 
 fn expected() -> String {

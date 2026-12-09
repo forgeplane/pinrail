@@ -5,22 +5,23 @@
 // The marks are inline so the ones drawn in currentColor follow the theme.
 
 import { Bot } from "lucide-react";
-import agents from "../agents.generated.json";
-import amp from "../assets/agents/amp.svg?raw";
-import antigravity from "../assets/agents/antigravity.svg?raw";
-import augment from "../assets/agents/augment.svg?raw";
-import claude from "../assets/agents/claude.svg?raw";
-import cline from "../assets/agents/cline.svg?raw";
-import codex from "../assets/agents/codex.svg?raw";
-import copilot from "../assets/agents/copilot.svg?raw";
-import cursor from "../assets/agents/cursor.svg?raw";
-import goose from "../assets/agents/goose.svg?raw";
-import grok from "../assets/agents/grok.svg?raw";
-import hermes from "../assets/agents/hermes.svg?raw";
-import kimi from "../assets/agents/kimi.svg?raw";
-import kiro from "../assets/agents/kiro.svg?raw";
-import opencode from "../assets/agents/opencode.svg?raw";
-import pi from "../assets/agents/pi.svg?raw";
+import agents from "./agents.generated.json";
+import "./agent-icon.css";
+import amp from "./icons/amp.svg?raw";
+import antigravity from "./icons/antigravity.svg?raw";
+import augment from "./icons/augment.svg?raw";
+import claude from "./icons/claude.svg?raw";
+import cline from "./icons/cline.svg?raw";
+import codex from "./icons/codex.svg?raw";
+import copilot from "./icons/copilot.svg?raw";
+import cursor from "./icons/cursor.svg?raw";
+import goose from "./icons/goose.svg?raw";
+import grok from "./icons/grok.svg?raw";
+import hermes from "./icons/hermes.svg?raw";
+import kimi from "./icons/kimi.svg?raw";
+import kiro from "./icons/kiro.svg?raw";
+import opencode from "./icons/opencode.svg?raw";
+import pi from "./icons/pi.svg?raw";
 
 /** Each agent's mark, by its id in the registry. */
 const ICONS: Record<string, string> = {

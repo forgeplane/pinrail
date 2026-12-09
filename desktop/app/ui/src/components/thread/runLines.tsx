@@ -22,7 +22,7 @@ import type { Run } from "../../api/runtime";
 import type { Session, SessionTurn } from "../../api/types";
 import type { Delegation } from "../../lib/sessions";
 import { stamp } from "../../lib/format";
-import { AgentIcon, agentOf } from "../AgentIcon";
+import { AgentIcon, agentOf } from "@pinrail/agent-icons";
 import { MarkdownHtml } from "../MarkdownHtml";
 import { WaitMark } from "../WaitMark";
 import { FromAvatar, FromSession, ThreadLine } from "./messages";

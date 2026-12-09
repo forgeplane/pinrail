@@ -6,7 +6,7 @@
 import { Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { inTauri } from "../api/client";
-import { AgentIcon, agentOf } from "./AgentIcon";
+import { AgentIcon, agentOf } from "@pinrail/agent-icons";
 import { baseName } from "./NewSession";
 import { Dialog } from "./Dialog";
 

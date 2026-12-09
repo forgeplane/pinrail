@@ -14,6 +14,7 @@
     "paths": {
       "pinrail-sdk/host": ["../../sdk/host/host.d.ts"],
       "pinrail-sdk/types": ["../../sdk/types.d.ts"],
+      "@pinrail/agent-icons": ["../../packages/agent-icons/src/index.tsx"],
       "@pinrail/client": ["../../packages/client/src/index.ts"],
       "@pinrail/terminal": ["../../packages/terminal/src/index.ts"],
       "@pinrail/terminal/*": ["../../packages/terminal/src/*"],
@@ -21,5 +22,5 @@
       "*": ["./node_modules/@types/*", "./node_modules/*"]
     }
   },
-  "include": ["ui/src", "ui/bench", "../../packages/client/src", "../../packages/terminal/src"]
+  "include": ["ui/src", "ui/bench", "../../packages/agent-icons/src", "../../packages/client/src", "../../packages/terminal/src"]
 }

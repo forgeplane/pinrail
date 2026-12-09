@@ -1,0 +1,14 @@
+{
+  "name": "@pinrail/agent-icons",
+  "private": true,
+  "description": "The marks of the coding agents Pinrail knows, shared by the app and the browser extension",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.tsx"
+  },
+  "peerDependencies": {
+    "lucide-react": "*",
+    "react": "^19"
+  }
+}

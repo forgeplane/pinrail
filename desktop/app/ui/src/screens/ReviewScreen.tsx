@@ -4,7 +4,7 @@ import { Link, useLocation, useNavigate, useParams, type To } from "react-router
 import { ApiError, api } from "../api/client";
 import type { Review, Violation } from "../api/types";
 import { usePluginBridge, type SubmitResult } from "../bridge/usePluginBridge";
-import { AgentIcon } from "../components/AgentIcon";
+import { AgentIcon } from "@pinrail/agent-icons";
 import { AttachmentsChip } from "../components/AttachmentsChip";
 import { OutcomeBadge, PluginBadge, SummaryCounts, outcomeOf } from "../components/Badges";
 import { DiscardDialog } from "../components/DiscardDialog";

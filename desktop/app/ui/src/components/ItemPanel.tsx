@@ -31,7 +31,7 @@ import { aboutItems, useNoticeCount } from "../state/live";
 import { useSettings } from "../state/settings";
 import { useToast } from "../state/toasts";
 import { MuteToggle } from "./MuteToggle";
-import { AgentIcon } from "./AgentIcon";
+import { AgentIcon } from "@pinrail/agent-icons";
 import { ComposeField } from "./ComposeField";
 import { AttachButton } from "./AttachButton";
 import { useAttach, type Attached } from "../lib/attach";

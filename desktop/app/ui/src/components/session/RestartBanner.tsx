@@ -9,7 +9,7 @@ import { Link } from "react-router";
 import { runtime, type Run } from "../../api/runtime";
 import { resumeProblem } from "../../lib/resume";
 import { useNoticeCount } from "../../state/live";
-import { agentOf } from "../AgentIcon";
+import { agentOf } from "@pinrail/agent-icons";
 import { sessionPath } from "../Thread";
 import { sessionGrid } from "./startRun";
 

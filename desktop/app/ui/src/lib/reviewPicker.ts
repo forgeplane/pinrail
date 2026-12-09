@@ -3,7 +3,7 @@
 // message, and the message tells the agent how to read it.
 
 import type { Review } from "../api/types";
-import { agentOf } from "../components/AgentIcon";
+import { agentOf } from "@pinrail/agent-icons";
 import { matchWords } from "./fuzzy";
 
 /** A review offered, with where its title matched. */

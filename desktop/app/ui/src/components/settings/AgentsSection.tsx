@@ -5,7 +5,7 @@
 import { Check, ChevronDown, ChevronRight, ChevronUp, Copy, Plug, TriangleAlert } from "lucide-react";
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
 import { ApiError, api, inTauri } from "../../api/client";
-import { AgentIcon } from "../AgentIcon";
+import { AgentIcon } from "@pinrail/agent-icons";
 import { useSettings } from "../../state/settings";
 import { Toggle } from "./controls";
 import { SettingsRow } from "./layout";

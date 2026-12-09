@@ -3,9 +3,9 @@
 // slowly to the side. These are the agents with an adapter in
 // desktop/runtime/src/agents, which Pinrail starts and follows; the names,
 // the order and the marks are the app's own.
-import agents from "../../../../desktop/app/ui/src/agents.generated.json";
+import agents from "../../../../packages/agent-icons/src/agents.generated.json";
 
-const marks = import.meta.glob<string>("../../../../desktop/app/ui/src/assets/agents/*.svg", {
+const marks = import.meta.glob<string>("../../../../packages/agent-icons/src/icons/*.svg", {
   query: "?raw",
   import: "default",
   eager: true,
@@ -15,7 +15,7 @@ const runs = new Set(["claude-code", "codex", "cursor", "antigravity", "opencode
 // each copy of the row holds the names twice, to be wider than the column
 const row = agents.filter((a) => runs.has(a.id)).map((a) => ({
   label: a.label,
-  svg: marks[`../../../../desktop/app/ui/src/assets/agents/${file(a.id)}.svg`],
+  svg: marks[`../../../../packages/agent-icons/src/icons/${file(a.id)}.svg`],
 }));
 ---
 <div class="l-marquee">

@@ -36,7 +36,7 @@ import {
 import { NO_PROJECT } from "../lib/url";
 import { usePending, useProjects } from "../state/live";
 import { useSettings } from "../state/settings";
-import { AgentIcon } from "./AgentIcon";
+import { AgentIcon } from "@pinrail/agent-icons";
 import { ReviewIcon } from "./ReviewIcon";
 import { SessionMenu } from "./SessionMenu";
 import { SidebarSessionsMenu, type ScopeChoice } from "./SidebarSessionsMenu";

@@ -5,7 +5,7 @@
 import { Bell, Blocks, Bot, Check, Copy, SquareTerminal } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCopy } from "../../lib/useCopy";
-import { agentOf } from "../AgentIcon";
+import { agentOf } from "@pinrail/agent-icons";
 import { Mark } from "./Mark";
 import { listed } from "./names";
 import type { Part } from "./useSetupRun";

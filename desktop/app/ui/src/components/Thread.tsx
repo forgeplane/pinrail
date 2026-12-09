@@ -64,7 +64,7 @@ import { useSettings } from "../state/settings";
 import { ItemOpener, itemPath, useItemLinkClick } from "./ItemChip";
 import { ReviewOpener } from "./ReviewOpener";
 import { SessionMenu } from "./SessionMenu";
-import { AgentIcon, agentOf } from "./AgentIcon";
+import { AgentIcon, agentOf } from "@pinrail/agent-icons";
 import { PopoverMenu } from "./PopoverMenu";
 import { useDelegated } from "./thread/useDelegated";
 import { useToggleArchive } from "./ArchiveButton";

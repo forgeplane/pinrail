@@ -7,7 +7,7 @@ import { useCallback, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Link, useLocation, useNavigate, useParams, type To } from "react-router";
 import { api } from "../api/client";
 import type { Session } from "../api/types";
-import { AgentIcon } from "../components/AgentIcon";
+import { AgentIcon } from "@pinrail/agent-icons";
 import { ArchiveButton, useToggleArchive } from "../components/ArchiveButton";
 import { EmptyState } from "../components/EmptyState";
 import { Pager, pageOf, pageSizeOf } from "../components/Pager";

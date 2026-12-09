@@ -1,0 +1,10 @@
+/* An agent's mark, at the size the component gives it. */
+.agent-icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.agent-icon svg {
+  width: 100%;
+  height: 100%;
+}

@@ -48,6 +48,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "pinrail-sdk/host": path.join(host, "host.js"),
+      "@pinrail/agent-icons": path.join(packages, "agent-icons", "src", "index.tsx"),
       "@pinrail/client": path.join(packages, "client", "src", "index.ts"),
       "@pinrail/terminal": path.join(packages, "terminal", "src"),
     },

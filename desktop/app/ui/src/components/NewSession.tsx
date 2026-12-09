@@ -14,7 +14,7 @@ import { useSettings } from "../state/settings";
 import { composing, hasMod, modalOpen } from "../lib/keys";
 import { TIPS, tipParts } from "../lib/tips";
 import { useWindowKey } from "../lib/useWindowKey";
-import { AgentIcon } from "./AgentIcon";
+import { AgentIcon } from "@pinrail/agent-icons";
 import { Tooltip } from "./Tooltip";
 import { useItemPicker } from "./ItemPicker";
 import { PillField, type TextBox } from "./PillField";

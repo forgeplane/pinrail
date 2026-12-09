@@ -12,7 +12,7 @@ import type { Review, Session, Stage, WorkItem } from "../api/types";
 import { age, settledAt } from "../lib/format";
 import { reviewPath } from "../lib/url";
 import { sessionLabel, stageBeside } from "../lib/sessions";
-import { AgentIcon } from "./AgentIcon";
+import { AgentIcon } from "@pinrail/agent-icons";
 import { itemPath } from "./ItemChip";
 import { ItemStatusIcon } from "./ItemStatusIcon";
 import { aboutSessions, useLive, useNoticeCount, usePlugins } from "../state/live";

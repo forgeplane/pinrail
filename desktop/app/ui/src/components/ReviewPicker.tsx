@@ -7,7 +7,7 @@ import { api } from "../api/client";
 import type { Review } from "../api/types";
 import { age } from "../lib/format";
 import { agentName, reviewOffers, type ReviewOffer } from "../lib/reviewPicker";
-import { AgentIcon } from "./AgentIcon";
+import { AgentIcon } from "@pinrail/agent-icons";
 import { rememberReview } from "./RefPill";
 import type { TextBox } from "./PillField";
 import { Marked, useTextPicker } from "./TextPicker";

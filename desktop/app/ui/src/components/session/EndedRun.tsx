@@ -10,7 +10,7 @@ import { runtime, type Run } from "../../api/runtime";
 import { endedText } from "../../lib/failedStart";
 import { useSettings } from "../../state/settings";
 import { age } from "../../lib/format";
-import { agentOf } from "../AgentIcon";
+import { agentOf } from "@pinrail/agent-icons";
 import { EmptyState } from "../EmptyState";
 import { RENDERERS } from "@pinrail/terminal/renderers";
 import { appearanceFrom } from "@pinrail/terminal/terminalPool";

@@ -2496,14 +2496,6 @@ body.is-resizing iframe {
   -webkit-mask-repeat: no-repeat;
   -webkit-mask-position: center;
 }
-.agent-icon {
-  display: inline-flex;
-  flex: none;
-}
-.agent-icon svg {
-  width: 100%;
-  height: 100%;
-}
 .requester {
   display: inline-flex;
   align-items: center;

@@ -13,7 +13,7 @@ import type { WorkItem } from "../api/types";
 import { ALT, MOD, SHIFT, composing } from "../lib/keys";
 import { useToast } from "../state/toasts";
 import { useItemPicker } from "./ItemPicker";
-import { AgentIcon } from "./AgentIcon";
+import { AgentIcon } from "@pinrail/agent-icons";
 import { ItemStatusIcon } from "./ItemStatusIcon";
 import { KeyHints } from "./KeyHints";
 import { baseName } from "./NewSession";

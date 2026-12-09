@@ -13,6 +13,7 @@
     "noEmit": true,
     "jsx": "react-jsx",
     "paths": {
+      "@pinrail/agent-icons": ["../packages/agent-icons/src/index.tsx"],
       "@pinrail/client": ["../packages/client/src/index.ts"],
       "@pinrail/terminal": ["../packages/terminal/src/index.ts"],
       "@pinrail/terminal/*": ["../packages/terminal/src/*"],

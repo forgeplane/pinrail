@@ -5,7 +5,7 @@
 
 import { SquareTerminal } from "lucide-react";
 import type { Session } from "../../api/types";
-import { agentOf } from "../AgentIcon";
+import { agentOf } from "@pinrail/agent-icons";
 import { EmptyState } from "../EmptyState";
 
 /** How the session stands outside Pinrail: it can be opened here while it
