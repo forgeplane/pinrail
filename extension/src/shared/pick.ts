@@ -49,6 +49,8 @@ export type PickSource = {
   file: string | null;
   line: number | null;
   column: number | null;
+  /** where the nearest component is used, when the framework records it */
+  caller?: { file: string; line: number | null };
 };
 
 export type ElementPick = PickContext & ElementDetails & { kind: "element"; component?: PickSource | null };

@@ -1,0 +1,28 @@
+// What the source lookup finds, and how each framework's detector looks.
+
+/** Where a page element comes from. */
+export type Source = {
+  /** react, vue, svelte, phoenix, astro or attribute */
+  framework: string;
+  /** the components around the element, nearest first */
+  names: string[];
+  file: string | null;
+  line: number | null;
+  column: number | null;
+  /** where the nearest component is used, when the framework records it */
+  caller?: { file: string; line: number | null };
+};
+
+/** Result of looking up an element and its framework source in the page. */
+export type SourceLookup =
+  { ok: true; matches: number; component: Source | null } | { ok: false; error: "invalid" | "not_found" };
+
+/** A framework's detector: the source of an element when the framework
+ *  rendered it, or null. */
+export type Detector = (element: Element) => Source | null;
+
+/** Where source.js installs the lookup in the page, as Symbol.for(SOURCE_KEY). */
+export const SOURCE_KEY = "pinrail.lookupSource";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type Any = Record<string, any>;

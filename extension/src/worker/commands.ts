@@ -24,7 +24,7 @@ import {
   uploadFiles,
   type DialogContext,
 } from "./actions";
-import { lookupSource, type SourceLookup } from "./source";
+import { lookupInPage } from "./source";
 
 /** The most characters of an element's HTML in one answer. */
 const MAX_HTML = 64 * 1024;
@@ -321,13 +321,7 @@ function command(target: Target, { command, params }: Command, dialogs: DialogCo
 export async function runSourceCommand(tabId: number, params: Params): Promise<CommandResult> {
   const selector = String(params.selector ?? "");
   if (!selector.trim()) throw new CommandError("invalid", "Name the element with a selector.");
-  const [ran] = await chrome.scripting.executeScript({
-    target: { tabId, frameIds: [0] },
-    world: "MAIN",
-    func: lookupSource,
-    args: [selector],
-  });
-  const found = ran?.result as SourceLookup | undefined;
+  const found = await lookupInPage(tabId, 0, selector);
   if (!found) throw new CommandError("browser_failed", "The page did not answer.");
   if (!found.ok) {
     if (found.error === "invalid")

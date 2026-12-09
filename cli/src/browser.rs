@@ -168,7 +168,9 @@ enum BrowserCommand {
     /// Print the component and source file that rendered an element
     ///
     /// Reads the framework metadata a development build attaches to the
-    /// element (React, Vue, Svelte, Astro, or `data-source` attributes).
+    /// element (React, Vue, Svelte, Astro, Phoenix LiveView, or
+    /// `data-source` attributes). For a LiveView component, it also prints
+    /// the template line that uses it.
     Source {
         /// A CSS selector. A selector from a pick may join shadow roots
         /// with >>>
@@ -1004,6 +1006,9 @@ fn picks(listed: &Value) -> String {
                             format!("{what}, {place}")
                         };
                     }
+                    if let Some(used) = caller(&c["caller"]) {
+                        what.push_str(&format!(", used at {used}"));
+                    }
                     line(&mut out, "Component: ", what);
                 }
                 let styles: Vec<String> = pick["styles"]
@@ -1701,11 +1706,23 @@ fn source(answer: &Value) -> String {
         }
         out.push_str(&format!("  Source: {place}\n"));
     }
+    if let Some(used) = caller(&component["caller"]) {
+        out.push_str(&format!("  Used at: {used}\n"));
+    }
     let framework = text(&component["framework"]);
     if !framework.is_empty() {
         out.push_str(&format!("  Framework: {framework}\n"));
     }
     out
+}
+
+/// Where a component is used, as `file:line`, when its framework records it.
+fn caller(caller: &Value) -> Option<String> {
+    let file = caller["file"].as_str().filter(|f| !f.is_empty())?;
+    Some(match caller["line"].as_u64() {
+        Some(line) => format!("{file}:{line}"),
+        None => file.to_string(),
+    })
 }
 
 fn storage_value(entry: &Value) -> String {

@@ -52,6 +52,34 @@ describe("formatPickMarkdown", () => {
     );
   });
 
+  it("names where a Phoenix component is used", () => {
+    const md = formatPickMarkdown({
+      kind: "element",
+      selector: "button.save",
+      tag: "button",
+      id: null,
+      classes: ["save"],
+      text: "Save",
+      html: '<button class="save">Save</button>',
+      role: "button",
+      name: "Save",
+      styles: {},
+      component: {
+        framework: "phoenix",
+        names: ["AppWeb.CoreComponents.button"],
+        file: "lib/app_web/components/core_components.ex",
+        line: 123,
+        column: null,
+        caller: { file: "lib/app_web/live/user_live.ex", line: 31 },
+      },
+      rect: { x: 0, y: 0, width: 80, height: 30 },
+      page: { url: "http://localhost:4000/users", title: "Users" },
+    });
+    expect(md).toContain(
+      "- **Component:** `AppWeb.CoreComponents.button` — `lib/app_web/components/core_components.ex:123` — used at `lib/app_web/live/user_live.ex:31` (phoenix)",
+    );
+  });
+
   it("widens the code fence when HTML contains triple backticks and omits empty fields", () => {
     const md = formatPickMarkdown({
       kind: "element",

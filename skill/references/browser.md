@@ -64,7 +64,9 @@ pinrail browser reload --wait
   the requests that failed while it loaded. Use it after a change to check that the page is clean.
 - `source <selector>` prints the framework component and source file
   that rendered an element in a development build (React, Vue, Svelte,
-  Astro, or `data-source` attributes), without needing a pick first.
+  Astro, Phoenix LiveView, or `data-source` attributes), without needing
+  a pick first. For a LiveView component, it also prints the template
+  line that uses it.
 - `screenshot --out <file>` saves a PNG of the page or of one element,
   and prints its path for you to open. `--width phone,tablet,desktop` (or
   widths in CSS pixels) and `--scheme light,dark` take one screenshot for

@@ -6617,12 +6617,34 @@ fn browser_source_sends_the_selector_and_prints_the_component() {
                     "column": null,
                 },
             }),
+            "span.label" => serde_json::json!({
+                "selector": "span.label", "matches": 1,
+                "component": {
+                    "framework": "phoenix",
+                    "names": ["AppWeb.CoreComponents.button", "AppWeb.UserLive.render"],
+                    "file": "lib/app_web/components/core_components.ex",
+                    "line": 123,
+                    "column": null,
+                    "caller": { "file": "lib/app_web/live/user_live.ex", "line": 31 },
+                },
+            }),
             _ => serde_json::json!({
                 "selector": selector, "matches": 1, "component": null,
             }),
         };
         (200, answer.to_string())
     }));
+    let (code, stdout, stderr) = browser(&server, &["source", "span.label"], &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        stdout,
+        "Component of `span.label`:\n\
+         \x20 Component: AppWeb.CoreComponents.button in AppWeb.UserLive.render\n\
+         \x20 Source: lib/app_web/components/core_components.ex:123\n\
+         \x20 Used at: lib/app_web/live/user_live.ex:31\n\
+         \x20 Framework: phoenix\n"
+    );
+
     let (code, stdout, stderr) = browser(&server, &["source", "button.save", "--tab", "7"], &[]);
     assert_eq!(code, 0, "{stderr}");
     assert_eq!(
@@ -6634,7 +6656,7 @@ fn browser_source_sends_the_selector_and_prints_the_component() {
          \x20 Framework: react\n"
     );
     assert_eq!(
-        sent.lock().unwrap()[0],
+        sent.lock().unwrap()[1],
         serde_json::json!({
             "command": "source", "tab": "7",
             "params": { "selector": "button.save" },

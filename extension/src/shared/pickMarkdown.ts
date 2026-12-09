@@ -47,6 +47,10 @@ function formatComponent(source: PickSource | null | undefined): string | null {
   }
   const loc = formatLocation(source);
   if (loc) parts.push(`\`${loc}\``);
+  if (source.caller) {
+    const used = source.caller.line ? `${source.caller.file}:${source.caller.line}` : source.caller.file;
+    parts.push(`used at \`${used}\``);
+  }
   if (!parts.length) return null;
   const fw = source.framework ? ` (${source.framework})` : "";
   return `${parts.join(" — ")}${fw}`;

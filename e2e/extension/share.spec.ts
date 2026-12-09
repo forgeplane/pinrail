@@ -751,6 +751,26 @@ test("source reads an element's framework component and file without attaching t
     ].join("\n"),
   );
 
+  // a Phoenix component, between the comments LiveView writes around it
+  await page.evaluate(() => {
+    const section = document.createElement("section");
+    section.innerHTML = [
+      "<!-- @caller lib/shop_web/live/cart_live.ex:31 (shop) -->",
+      "<!-- <ShopWeb.CoreComponents.button> lib/shop_web/components/core_components.ex:123 (shop) -->",
+      '<button class="pay">Pay</button>',
+      "<!-- </ShopWeb.CoreComponents.button> -->",
+    ].join("");
+    document.body.appendChild(section);
+  });
+  expect(pinrailJson(["browser", "source", "button.pay"], { env }).component).toEqual({
+    framework: "phoenix",
+    names: ["ShopWeb.CoreComponents.button"],
+    file: "lib/shop_web/components/core_components.ex",
+    line: 123,
+    column: null,
+    caller: { file: "lib/shop_web/live/cart_live.ex", line: 31 },
+  });
+
   // Plain HTML without framework metadata returns component: null
   const plain = pinrailJson(["browser", "source", "button.checkout"], { env });
   expect(plain).toEqual({ selector: "button.checkout", matches: 1, component: null });

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { lookupSource, readSource } from "../src/worker/source";
+import { lookupSource, readSource } from "../src/source";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -131,5 +131,55 @@ describe("readSource", () => {
       matches: 1,
       component: { framework: "react", names: ["Badge"], file: "/src/Badge.tsx", line: 21, column: 9 },
     });
+  });
+});
+
+describe("Phoenix and LiveView", () => {
+  // as LiveView renders a page with debug_heex_annotations on
+  const page = `
+    <!-- <AppWeb.UserLive.render> lib/app_web/live/user_live.ex:20 (app) -->
+    <main>
+      <!-- @caller lib/app_web/live/user_live.ex:24 (app) -->
+      <!-- <AppWeb.CoreComponents.header> lib/app_web/components/core_components.ex:310 (app) -->
+      <header><h1>Users</h1></header>
+      <!-- </AppWeb.CoreComponents.header> -->
+      <form>
+        <!-- @caller lib/app_web/live/user_live.ex:31 (app) -->
+        <!-- <AppWeb.CoreComponents.button> lib/app_web/components/core_components.ex:123 (app) -->
+        <button class="save"><span data-picked>Save</span></button>
+        <!-- </AppWeb.CoreComponents.button> -->
+      </form>
+    </main>
+    <!-- </AppWeb.UserLive.render> -->
+    <p class="outside">Outside</p>`;
+
+  it("names the components around an element, nearest first, with the file and line of the nearest and where it is used", () => {
+    document.body.innerHTML = page;
+    expect(readSource("[data-picked]")).toEqual({
+      framework: "phoenix",
+      names: ["AppWeb.CoreComponents.button", "AppWeb.UserLive.render"],
+      file: "lib/app_web/components/core_components.ex",
+      line: 123,
+      column: null,
+      caller: { file: "lib/app_web/live/user_live.ex", line: 31 },
+    });
+  });
+
+  it("skips a component that ended before the element", () => {
+    document.body.innerHTML = page;
+    expect(readSource("form")).toEqual({
+      framework: "phoenix",
+      names: ["AppWeb.UserLive.render"],
+      file: "lib/app_web/live/user_live.ex",
+      line: 20,
+      column: null,
+    });
+  });
+
+  it("finds nothing for an element outside every component, or a page without annotations", () => {
+    document.body.innerHTML = page;
+    expect(readSource("p.outside")).toBeNull();
+    document.body.innerHTML = "<main><button class='save'>Save</button></main>";
+    expect(readSource("button.save")).toBeNull();
   });
 });

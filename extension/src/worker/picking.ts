@@ -5,7 +5,7 @@ import type { Pick, Rect } from "../shared/pick";
 import { formatPickMarkdown } from "../shared/pickMarkdown";
 import { blobToDataUrl, cropped, inViewport } from "../shared/pickShot";
 import { getPickScreenshot } from "../shared/preferences";
-import { lookupSource, type SourceLookup } from "./source";
+import { lookupInPage } from "./source";
 import { clearSpotlight } from "./spotlight";
 import {
   BATCH,
@@ -210,13 +210,7 @@ async function withSource(pick: Pick, sender: chrome.runtime.MessageSender): Pro
   const tabId = sender.tab?.id;
   if (pick.kind !== "element" || tabId === undefined) return pick;
   try {
-    const [result] = await chrome.scripting.executeScript({
-      target: { tabId, frameIds: [sender.frameId ?? 0] },
-      world: "MAIN",
-      func: lookupSource,
-      args: [pick.selector],
-    });
-    const found = result?.result as SourceLookup | undefined;
+    const found = await lookupInPage(tabId, sender.frameId ?? 0, pick.selector);
     return { ...pick, component: found?.ok ? found.component : null };
   } catch {
     return pick;
