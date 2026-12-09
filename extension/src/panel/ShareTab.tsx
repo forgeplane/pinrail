@@ -30,17 +30,12 @@ import {
 import { useStored } from "../shared/stored";
 import { useMinute } from "../shared/useMinute";
 import { ActivityList } from "./Activity";
+import { allowSharing } from "./allowSharing";
 import type { ActiveTab } from "./useTab";
 import "./share.css";
 
 /** A site as the panel names it: without the scheme. */
 const site = (origin: string) => origin.replace(/^https?:\/\//, "");
-
-/** The match pattern of a site's pages, on any port, which the light capture needs to read. */
-const sitePattern = (origin: string) => {
-  const { protocol, hostname } = new URL(origin);
-  return `${protocol}//${hostname}/*`;
-};
 
 /** One of a shared tab's options, as a toggle button in its row. */
 type Toggle = { label: string; detail: string; icon: LucideIcon; on: boolean; set: (on: boolean) => void };
@@ -95,15 +90,8 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
   const here: SharedWith = { ...session, name };
 
   const start = async (shareWith: SharedWith, reload: boolean) => {
-    // asked first, while the click still counts: the page's console and requests are read through the site's access
-    const site = await chrome.permissions.request({ origins: [sitePattern(origin)] }).catch(() => false);
-    if (!site) return setError(`Pinrail needs access to ${origin.replace(/^https?:\/\//, "")} to read the tab.`);
-    // the debugger is granted at install: Chrome does not let an extension ask for it later
-    const allowed = await chrome.permissions.contains({ permissions: ["debugger"] });
-    if (!allowed)
-      return setError(
-        "Chrome has not given Pinrail its debugger, which reads a shared tab. Reload the extension in chrome://extensions.",
-      );
+    const refused = await allowSharing(origin);
+    if (refused) return setError(refused);
     if (await ask({ type: "share-tab", tabId: tab.id, with: shareWith, reload })) setAsking(false);
   };
 

@@ -95,6 +95,9 @@ export type StartRequest = {
   /** Files attached before the start, by the names they were staged
    *  under, which the agent reads with the task */
   files?: { draft: string; names: string[] };
+  /** The browser tab the person shares with the new session, which the
+   *  first task's note names */
+  browser_tab?: { tab: number; url: string; title: string };
   cols: number;
   rows: number;
   local_id: string;

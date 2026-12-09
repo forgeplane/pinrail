@@ -111,6 +111,7 @@ fn start(agent: &str, folder: &Path) -> Start {
         created_by: "app".to_string(),
         parent: None,
         files: None,
+        browser_tab: None,
     }
 }
 

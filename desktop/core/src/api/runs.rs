@@ -15,6 +15,7 @@ use super::ApiState;
 use super::error::ApiError;
 use super::guard::{Authorized, Person, SessionsRead, refuse};
 use crate::Pinrail;
+use crate::browser_link::ToldTab;
 use crate::db::{Claim, ItemChange, RunFilters, RunRow};
 use crate::error::Error;
 use crate::items::{Actor, ItemRef};
@@ -111,7 +112,18 @@ async fn start(
     let local_id = body.get("local_id").and_then(Value::as_str);
     match state.runtime().start_once(local_id, &request).await {
         Ok(run) => {
-            type_first_task(&state, &request, &run);
+            let typed = type_first_task(&state, &request, &run);
+            if let (Some(tab), Some((agent, session))) = (&request.browser_tab, &run.session) {
+                match typed {
+                    // delivery names the tab before the typed task
+                    Some(message) => state.browser_link().remember_message_tab(message, tab.tab),
+                    // the task in the agent's command named it
+                    None if crate::runtime::noted_task(&request).is_some() => state
+                        .browser_link()
+                        .commit_told(agent, session, crate::browser_link::introduce(tab).1),
+                    None => {}
+                }
+            }
             let mut answer = started(&run);
             if let (Some(item), Some((agent, session))) = (&item, &run.session)
                 && let Err(refused) = claim_for(&state, item, agent, session)
@@ -127,11 +139,13 @@ async fn start(
 /// Sends the first task as the person's first message to the run's
 /// session, for an agent that takes no task in its command. It is typed
 /// once the agent is idle. A start repeated with its `local_id` sends it
-/// once.
-fn type_first_task(state: &Arc<Pinrail>, request: &crate::runtime::Start, run: &RunRow) {
-    let Some(agent) = pinrail_runtime::adapter(&request.agent) else {
-        return;
-    };
+/// once. Answers the message it sent.
+fn type_first_task(
+    state: &Arc<Pinrail>,
+    request: &crate::runtime::Start,
+    run: &RunRow,
+) -> Option<i64> {
+    let agent = pinrail_runtime::adapter(&request.agent)?;
     // the task the run was started with, which carries the paths of the
     // files attached to it
     let launched = match state.runtime().run_launch(&run.id) {
@@ -156,7 +170,7 @@ fn type_first_task(state: &Arc<Pinrail>, request: &crate::runtime::Start, run: &
     .is_some_and(|plan| plan.type_task.is_some());
     let task = request.task.as_deref().filter(|t| !t.trim().is_empty());
     let (true, Some(task), Some((agent, session))) = (typed, task, &run.session) else {
-        return;
+        return None;
     };
     let local_id = format!("{}{}", crate::db::FIRST_TASK, run.id);
     match state.reviews().send_message(
@@ -167,8 +181,14 @@ fn type_first_task(state: &Arc<Pinrail>, request: &crate::runtime::Start, run: &
         Some(&local_id),
         "type",
     ) {
-        Ok(_) => super::reviews::deliver_later(state, agent, session),
-        Err(error) => tracing::warn!("sending the first task failed: {error:?}"),
+        Ok(message) => {
+            super::reviews::deliver_later(state, agent, session);
+            Some(message.id)
+        }
+        Err(error) => {
+            tracing::warn!("sending the first task failed: {error:?}");
+            None
+        }
     }
 }
 
@@ -332,7 +352,29 @@ fn parse_start(body: &Value) -> Result<Start, RunError> {
         created_by: "app".to_string(),
         parent: None,
         files: staged_files(body.get("files"))?,
+        browser_tab: browser_tab(body.get("browser_tab"))?,
     })
+}
+
+/// The tab shared with the session as it starts, as
+/// `{"tab": <id>, "url": <url>, "title": <title>}`, read only and with
+/// the light capture, as a new share is.
+fn browser_tab(tab: Option<&Value>) -> Result<Option<ToldTab>, RunError> {
+    let Some(tab) = tab.filter(|t| !t.is_null()) else {
+        return Ok(None);
+    };
+    let invalid = || RunError::Invalid {
+        field: "browser_tab".to_string(),
+        message: "must be {\"tab\": <id>, \"url\": <url>, \"title\": <title>}".to_string(),
+    };
+    Ok(Some(ToldTab {
+        tab: tab["tab"].as_i64().ok_or_else(invalid)?,
+        url: tab["url"].as_str().ok_or_else(invalid)?.to_string(),
+        title: tab["title"].as_str().unwrap_or_default().to_string(),
+        paused: false,
+        actions: false,
+        full: false,
+    }))
 }
 
 /// The files attached to the first task before the start:

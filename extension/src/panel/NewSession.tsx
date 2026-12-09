@@ -4,9 +4,12 @@
 
 import { AgentIcon } from "@pinrail/agent-icons";
 import { errorMessage, runtime, type RecentFolder, type StartableAgent } from "@pinrail/client";
-import { ArrowLeft, ArrowUp, Check, ChevronDown, Folder, FolderGit2, GitBranch, Search } from "lucide-react";
+import { ArrowLeft, ArrowUp, Check, ChevronDown, Folder, FolderGit2, GitBranch, Search, Share2 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { SessionRef } from "../shared/originMemory";
+import { sendShare } from "../shared/share";
+import { allowSharing } from "./allowSharing";
+import { useActiveTab } from "./useTab";
 
 /** The last part of a folder's path, which names it. */
 const folderName = (folder: string) => folder.split("/").filter(Boolean).pop() ?? folder;
@@ -74,6 +77,9 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
   const [query, setQuery] = useState("");
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const tab = useActiveTab();
+  const [shareTab, setShareTab] = useState(true);
+  const site = tab?.origin ? tab.origin.replace(/^https?:\/\//, "") : null;
 
   useEffect(() => {
     void runtime.startable().then((list) => {
@@ -95,26 +101,41 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
   );
   const ready = Boolean(agent && folder.trim()) && !starting;
 
-  const start = () => {
+  const start = async () => {
     if (!ready) return;
-    setStarting(true);
+    const sharing = shareTab && tab?.origin ? tab : null;
     setError(null);
-    runtime
-      .start({
+    if (sharing?.origin) {
+      // asked first, while the click still counts
+      const refused = await allowSharing(sharing.origin);
+      if (refused) return setError(refused);
+    }
+    setStarting(true);
+    const title = sharing ? ((await chrome.tabs.get(sharing.id).catch(() => undefined))?.title ?? "") : "";
+    try {
+      const { session } = await runtime.start({
         agent,
         folder: folder.trim(),
         task: task.trim() || undefined,
+        browser_tab: sharing ? { tab: sharing.id, url: sharing.url, title } : undefined,
         cols: 100,
         rows: 30,
         local_id: crypto.randomUUID(),
-      })
-      .then(
-        ({ session }) => onStarted({ agent: session.agent, id: session.id }),
-        (e: unknown) => {
-          setStarting(false);
-          setError(errorMessage(e, "The agent could not be started."));
-        },
-      );
+      });
+      if (sharing) {
+        const name = task.trim().split("\n")[0].slice(0, 60) || folderName(folder);
+        await sendShare({
+          type: "share-tab",
+          tabId: sharing.id,
+          with: { agent: session.agent, id: session.id, name },
+          reload: false,
+        });
+      }
+      onStarted({ agent: session.agent, id: session.id });
+    } catch (e: unknown) {
+      setStarting(false);
+      setError(errorMessage(e, "The agent could not be started."));
+    }
   };
 
   const chooseFolder = (path: string) => {
@@ -136,7 +157,7 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
         aria-label="New session"
         onSubmit={(event) => {
           event.preventDefault();
-          start();
+          void start();
         }}
       >
         <h3 className="new-session-question">
@@ -263,11 +284,27 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
-                start();
+                void start();
               }
             }}
           />
           <div className="new-session-foot">
+            {site ? (
+              <button
+                type="button"
+                className="new-session-share"
+                aria-pressed={shareTab}
+                title={
+                  shareTab
+                    ? `The agent can read ${site} in this tab. Click to start without sharing it.`
+                    : `Click to share ${site} in this tab with the agent.`
+                }
+                onClick={() => setShareTab(!shareTab)}
+              >
+                <Share2 size={12} aria-hidden />
+                <span>Share {site}</span>
+              </button>
+            ) : null}
             <span className="new-session-keys">Enter to start</span>
             <button
               type="submit"

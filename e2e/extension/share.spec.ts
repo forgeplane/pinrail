@@ -40,8 +40,9 @@ async function beside(
   worker: Worker,
   site: Site,
   name: string,
+  scopes: string[] = [],
 ): Promise<Shared> {
-  await pair(worker, extensionId, ["sessions:read", "sessions:message", "browser:link"]);
+  await pair(worker, extensionId, ["sessions:read", "sessions:message", "browser:link", ...scopes]);
   const env = agent(`${name}-${Date.now()}`);
   expect(pinrail(["status", "--start", `Fix the ${name} checkout`], { env }).code).toBe(0);
   const page = await context.newPage();
@@ -694,4 +695,113 @@ test.describe("with another extension's frame on the page", () => {
     await expect(panel.getByText(/has a frame on this page, so Chrome blocks/)).toBeVisible();
     await expect(panel.getByRole("button", { name: "Full capture" })).toHaveAttribute("aria-pressed", "false");
   });
+});
+
+test("a session started from the side panel gets the tab beside it shared", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  const { page, panel, env, host } = await beside(context, extensionId, worker, site, "started", ["runs:control"]);
+  // the session the start makes, as the app would answer
+  const { url } = loadState();
+  const { sessions } = (await (await fetch(`${url}/api/v1/sessions`)).json()) as {
+    sessions: { id: string; agent_session: string | null }[];
+  };
+  const id = sessions.find((s) => s.agent_session === env.CLAUDE_CODE_SESSION_ID)!.id;
+  await panel.route(/\/api\/v1\/agents\/startable/, (route) =>
+    route.fulfill({
+      json: {
+        agents: [
+          {
+            id: "claude-code",
+            name: "Claude Code",
+            program: "claude",
+            installed: true,
+            version: "2.0",
+            preferred: true,
+          },
+        ],
+      },
+    }),
+  );
+  await panel.route(/\/api\/v1\/folders\/recent/, (route) =>
+    route.fulfill({
+      json: {
+        folders: [{ folder: os.tmpdir(), repo: null, branch: null, exists: true, used_at: new Date().toISOString() }],
+      },
+    }),
+  );
+  let started: any = null;
+  await panel.route(/\/api\/v1\/runs$/, (route) => {
+    started = route.request().postDataJSON();
+    return route.fulfill({
+      status: 201,
+      json: {
+        run: {
+          id: "run_1",
+          host: "local",
+          agent: "claude-code",
+          state: "starting",
+          terminal: null,
+          folder: os.tmpdir(),
+        },
+        session: { agent: "claude-code", id, agent_session: env.CLAUDE_CODE_SESSION_ID },
+      },
+    });
+  });
+
+  await panel.getByRole("button", { name: "All sessions" }).click();
+  await panel.getByRole("button", { name: "New session" }).click();
+  const toggle = panel.getByRole("button", { name: `Share ${host}` });
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  if (shots) await panel.screenshot({ path: `${shots}/new-session-share.png` });
+  await panel.getByRole("textbox", { name: "Task" }).fill("Why is the price missing?");
+  await panel.getByRole("button", { name: "Start" }).click();
+
+  await expect.poll(() => started?.browser_tab).toEqual({ tab: expect.any(Number), url: page.url(), title: "Shop" });
+  await expect.poll(() => pinrailJson(["browser", "tabs"], { env }).tabs.length).toBe(1);
+  expect(pinrailJson(["browser", "tabs"], { env }).tabs[0]).toMatchObject({ url: page.url(), state: "shared" });
+});
+
+test("a session started with the share toggle off leaves the tab unshared", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  const { panel, host } = await beside(context, extensionId, worker, site, "unshared", ["runs:control"]);
+  await panel.route(/\/api\/v1\/agents\/startable/, (route) =>
+    route.fulfill({
+      json: {
+        agents: [
+          {
+            id: "claude-code",
+            name: "Claude Code",
+            program: "claude",
+            installed: true,
+            version: "2.0",
+            preferred: true,
+          },
+        ],
+      },
+    }),
+  );
+  let started: any = null;
+  await panel.route(/\/api\/v1\/runs$/, (route) => {
+    started = route.request().postDataJSON();
+    return route.fulfill({ status: 500, json: { error: "stop here" } });
+  });
+  await panel.getByRole("button", { name: "All sessions" }).click();
+  await panel.getByRole("button", { name: "New session" }).click();
+  await panel.getByRole("button", { name: "Folder", exact: true }).click();
+  await panel.keyboard.type(os.tmpdir());
+  await panel.keyboard.press("Enter");
+  const toggle = panel.getByRole("button", { name: `Share ${host}` });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await panel.getByRole("button", { name: "Start" }).click();
+  await expect.poll(() => started).not.toBeNull();
+  expect(started.browser_tab).toBeUndefined();
 });

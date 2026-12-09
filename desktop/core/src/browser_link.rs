@@ -1281,6 +1281,22 @@ fn tab_desc(tab: &ToldTab) -> String {
     }
 }
 
+/// The note that tells a session about the tab shared with it as it
+/// starts, and what the session then knows.
+pub fn introduce(tab: &ToldTab) -> (String, ToldBrowser) {
+    let tab = ToldTab {
+        paused: false,
+        ..tab.clone()
+    };
+    compose_browser_note(
+        std::slice::from_ref(&tab),
+        &ToldBrowser::default(),
+        Some(tab.tab),
+        false,
+    )
+    .expect("a new tab always has a note")
+}
+
 fn command_hint(actions: bool) -> &'static str {
     if actions {
         "Read or drive it with `pinrail browser`: tabs, console, network, dom, styles, source, screenshot, reload, navigate, eval."

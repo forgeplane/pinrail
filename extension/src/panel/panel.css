@@ -1479,8 +1479,36 @@ html body {
   gap: 2px;
 }
 
+.new-session-share {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 60%;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--faint);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.new-session-share span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.new-session-share[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
 .new-session-keys {
   flex: 1;
+  text-align: right;
   padding-left: 6px;
   color: var(--faint);
   font-size: var(--text-xs);

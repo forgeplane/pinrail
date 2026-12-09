@@ -940,6 +940,30 @@ async fn a_started_agent_reads_a_pinrail_note_before_its_first_task() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_agent_started_with_a_shared_tab_reads_it_in_the_first_note() {
+    let app = linked().await;
+    let work = folder(&app, "app");
+    std::fs::write(format!("{work}/records"), "").unwrap();
+    let body = json!({"agent": "claude-code", "folder": work, "task": "fix the login",
+                      "browser_tab": {"tab": 7, "url": "http://localhost:5173/", "title": "Shop"}});
+    let (status, started) = call(&app, "POST", "/api/v1/runs", Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{started}");
+    let argv = first_task_in(&work, "fix the login").await;
+    // one note, with the session's introduction and the tab
+    assert_eq!(argv.matches("<pinrail>").count(), 1, "{argv}");
+    let note = &argv[argv.find("<pinrail>").unwrap()..];
+    assert!(note.contains("pinrail items show"), "{argv}");
+    assert!(
+        note.contains(
+            "Sent from the shared tab \"Shop\" (http://localhost:5173/; read only, light capture).\n\
+             Read it with `pinrail browser`"
+        ),
+        "{argv}"
+    );
+    assert!(note.contains("</pinrail>\n\nfix the login"), "{argv}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn an_agent_started_on_a_work_item_reads_a_note_that_names_it() {
     let app = linked().await;
     let work = folder(&app, "app");

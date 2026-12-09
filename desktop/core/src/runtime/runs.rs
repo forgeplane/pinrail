@@ -49,6 +49,9 @@ pub struct Start {
     /// The files the person attached to the first task before the start,
     /// which the start moves into the session's folder.
     pub files: Option<StagedFiles>,
+    /// The browser tab the person shares with the new session as it
+    /// starts: the first task's note names it.
+    pub browser_tab: Option<crate::browser_link::ToldTab>,
 }
 
 /// Files the person attached in the new session box: the names of the
@@ -1510,6 +1513,15 @@ pub(crate) fn noted_task(start: &Start) -> Option<String> {
         Some(key) => crate::preamble::for_item(key),
         None => crate::preamble::for_session(),
     };
+    let tab = start
+        .browser_tab
+        .as_ref()
+        .map(|tab| crate::browser_link::introduce(tab).0);
+    let parts: Vec<&str> = [Some(note.as_str()), tab.as_deref()]
+        .into_iter()
+        .flatten()
+        .collect();
+    let note = crate::preamble::combine(&parts)?;
     Some(crate::preamble::before(&note, task))
 }
 
