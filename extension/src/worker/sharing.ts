@@ -38,6 +38,7 @@ import { createForwarder } from "./forwarding";
 import { debuggerRefusal, runWithoutDebugger } from "./scripted";
 import { CommandError, createLink, type Command, type CommandResult, type LinkTab } from "./link";
 import { clearSpotlight, spotlightCommand } from "./spotlight";
+import { runStorageCommand } from "./storage";
 
 let shares: Shares = {};
 let activities: Activities = {};
@@ -136,10 +137,12 @@ async function run(command: Command): Promise<CommandResult> {
     const answer =
       command.command === "source"
         ? await runSourceCommand(command.tab, command.params)
-        : share.mode === "full"
-          ? await runCommand(target(command.tab), command)
-          : ((await runWithoutDebugger(command.tab, command)) ??
-            (await whileAttached(command.tab, () => runCommand(target(command.tab), command))));
+        : command.command === "storage"
+          ? await runStorageCommand(command.tab, share.url, command.params, entry.redact, share.mode === "full")
+          : share.mode === "full"
+            ? await runCommand(target(command.tab), command)
+            : ((await runWithoutDebugger(command.tab, command)) ??
+              (await whileAttached(command.tab, () => runCommand(target(command.tab), command))));
     record(command.tab, session, done);
     void spotlightCommand(command.tab, command, share, entry);
     return answer;

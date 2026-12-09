@@ -179,6 +179,7 @@ When the person shares a tab with the session, the agent reads the page itself:
 ```sh
 pinrail browser console --level error,warn
 pinrail browser network --failed
+pinrail browser storage
 pinrail browser dom "form.settings"
 pinrail browser styles "button.save" --property color,display
 pinrail browser source "button.save"

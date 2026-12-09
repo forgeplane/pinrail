@@ -66,7 +66,7 @@ The extension adds a Pinrail pane to the Elements panel of DevTools. The pane sh
 
 ## Share a tab
 
-Share the tab you are developing with a session, and its agent reads the tab's console messages, network requests, elements, styles and screenshots itself, with `pinrail browser`, instead of asking you to copy them.
+Share the tab you are developing with a session, and its agent reads the tab's console messages, network requests, storage, elements, styles and screenshots itself, with `pinrail browser`, instead of asking you to copy them.
 
 1. Open the session in the side panel, beside the page.
 2. Click **Share this tab**. The panel names the session and what its agent can read.
@@ -74,7 +74,7 @@ Share the tab you are developing with a session, and its agent reads the tab's c
 
 The extension reads the page's console messages, uncaught errors and network requests through its access to the site. For the elements, the styles, a screenshot or a reload, it attaches Chrome's debugger while the command runs, and Chrome shows its debugging bar for that moment.
 
-**Full capture**, under **Options and activity**, keeps the debugger attached while the tab is shared. The agent then also reads the messages that the browser itself logs, such as a failed request or a blocked resource, and the bodies of requests and responses. While full capture is on, Chrome shows a bar on every tab that says the extension is debugging the browser.
+**Full capture**, under **Options and activity**, keeps the debugger attached while the tab is shared. The agent then also reads the messages that the browser itself logs, such as a failed request or a blocked resource, the bodies of requests and responses, and `HttpOnly` cookies. While full capture is on, Chrome shows a bar on every tab that says the extension is debugging the browser.
 
 Once a tab is shared, the agent learns about it with your next prompt or message, and the side panel lists each command the agent runs on the tab. The session's header in the Pinrail app shows each shared tab with **Stop sharing**.
 
@@ -82,7 +82,7 @@ You can share one tab with several sessions. Open another session beside the tab
 
 A message you send from the side panel beside a shared tab always tells the agent which tab it comes from. A prompt you type in the agent's terminal does so only for agents whose prompt hook can add context to the turn: Claude Code, Codex, Antigravity and Pi. The hooks of Copilot CLI, Cursor, Grok and OpenCode cannot, so with these agents, send your first message about the tab from the side panel. Any agent also finds shared tabs with `pinrail browser tabs`, and learns that a share stopped the next time it runs `pinrail status`.
 
-- **Cookies and passwords.** The values of the `Cookie`, `Set-Cookie`, `Authorization` and `Proxy-Authorization` headers are replaced with `[redacted]` before they leave the browser. Clear **Hide cookie and authorization headers** to show them to the session's agent. When a tab's other sessions still hide them, Pinrail replaces the values for those sessions. Request and response bodies are sent as they are, and what the agent reads can be sent to the provider of its model.
+- **Cookies and passwords.** The values of the `Cookie`, `Set-Cookie`, `Authorization` and `Proxy-Authorization` headers, as well as cookie values and token-like entries in `localStorage` and `sessionStorage`, are replaced with `[redacted]` before they leave the browser. Clear **Hide cookie and authorization headers** to show them to the session's agent. When a tab's other sessions still hide them, Pinrail replaces the values for those sessions. Request and response bodies are sent as they are, and what the agent reads can be sent to the provider of its model.
 - **Actions.** The agent reads the tab, and cannot change it, until you tick **Let the agent open pages and run JavaScript in this tab** in its session's panel. Then it can open an address in the tab and run JavaScript in its page.
 - **Follow agent.** While the agent reads elements, styles, component sources, screenshots, or runs JavaScript on an element, the extension outlines that element in the page with a small label and scrolls off-screen elements into view. Turn **Follow agent** off on any shared tab in the side panel or on the extension's options page to hide these highlights.
 - **Another site.** When a shared tab moves to another site, sharing pauses for all its sessions until you share that site. Sharing the new site from a session's panel shares it with that session only, and the tab's other sessions stop sharing it. On a site you shared before, **Share this tab** shares it at once, without asking again.

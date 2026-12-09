@@ -1076,3 +1076,138 @@ test("Follow agent outlines elements the agent reads, scrolls off-screen targets
   expect(pinrail(["browser", "dom", "button.checkout"], { env }).code).toBe(0);
   await expect(spotlight).toHaveAttribute("data-label", "Claude · reading button.checkout");
 });
+
+test("storage reads cookies, localStorage, sessionStorage and IndexedDB with redaction and without the debugger in light mode", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  const shared = await beside(context, extensionId, worker, site, "storage");
+  const { page, panel, env } = shared;
+  await share(shared);
+  await expect(page.locator("#result")).toHaveText("Prices: 404");
+
+  // Seed cookies, localStorage, sessionStorage and an IndexedDB database on the shared page
+  await page.evaluate(async () => {
+    document.cookie = "session_id=secret123; path=/";
+    document.cookie = "theme=dark; path=/";
+    localStorage.clear();
+    localStorage.setItem("theme", "dark");
+    localStorage.setItem("auth_token", "tok_abc123");
+    localStorage.setItem("profile", JSON.stringify({ name: "Sam", access_token: "hidden_tok" }));
+    sessionStorage.clear();
+    sessionStorage.setItem("step", "2");
+    await new Promise<void>((resolve, reject) => {
+      const del = indexedDB.deleteDatabase("shop-db");
+      del.onsuccess = () => resolve();
+      del.onerror = () => reject(del.error);
+      del.onblocked = () => resolve();
+    });
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.open("shop-db", 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        db.createObjectStore("cart", { keyPath: "id" });
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction("cart", "readwrite");
+        tx.objectStore("cart").put({ id: 1, item: "Notebook" });
+        tx.objectStore("cart").put({ id: 2, item: "Pencil" });
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => reject(tx.error);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  });
+
+  // Track chrome.debugger.attach calls to verify light-mode storage never attaches the debugger
+  await worker.evaluate(() => {
+    const tracked = globalThis as unknown as { pinrailStorageAttaches?: number };
+    tracked.pinrailStorageAttaches = 0;
+    const real = chrome.debugger.attach.bind(chrome.debugger);
+    chrome.debugger.attach = ((...args: Parameters<typeof chrome.debugger.attach>) => {
+      tracked.pinrailStorageAttaches = (tracked.pinrailStorageAttaches ?? 0) + 1;
+      return real(...args);
+    }) as typeof chrome.debugger.attach;
+  });
+
+  const light = pinrailJson(["browser", "storage"], { env });
+  expect(light).toMatchObject({
+    origin: new URL(site.url).origin,
+    capture: "light",
+    redacted: true,
+    http_only_included: false,
+  });
+  expect(light.cookies.entries).toEqual([
+    { name: "session_id", value: "[redacted]", redacted: true },
+    { name: "theme", value: "[redacted]", redacted: true },
+  ]);
+  expect(light.local.entries).toEqual([
+    { key: "auth_token", value: "[redacted]", redacted: true },
+    { key: "profile", value: "[redacted]", redacted: true },
+    { key: "theme", value: "dark" },
+  ]);
+  expect(light.session.entries).toEqual([{ key: "step", value: "2" }]);
+  expect(light.indexeddb.databases).toEqual([{ name: "shop-db", version: 1, stores: [{ name: "cart", count: 2 }] }]);
+
+  const md = pinrail(["browser", "storage", "--markdown"], { env }).stdout;
+  expect(md).toContain("(redacted; HttpOnly cookies need full capture):");
+  expect(md).toContain("session_id = [redacted]");
+  expect(md).toContain("theme = dark");
+  expect(md).toContain("shop-db v1: cart (2)");
+  expect(md).toContain(
+    'Turn off "Hide cookie and authorization headers" (the crossed-out eye icon) in the side panel to show them.',
+  );
+
+  // Filtering by --kind and --grep
+  const filtered = pinrailJson(["browser", "storage", "--kind", "local", "--grep", "theme"], { env });
+  expect(filtered.cookies).toBeUndefined();
+  expect(filtered.session).toBeUndefined();
+  expect(filtered.indexeddb).toBeUndefined();
+  expect(filtered.local).toEqual({ entries: [{ key: "theme", value: "dark" }], total: 1, more: false });
+
+  // Invalid --kind returns exit code 2
+  const bad = pinrail(["browser", "storage", "--kind", "bogus"], { env });
+  expect(bad.code).toBe(2);
+  expect(JSON.parse(bad.stderr).message).toContain('Unknown storage kind "bogus"');
+
+  // Prove zero debugger attachments happened in light capture
+  const attaches = await worker.evaluate(
+    () => (globalThis as unknown as { pinrailStorageAttaches?: number }).pinrailStorageAttaches,
+  );
+  expect(attaches).toBe(0);
+
+  // Turning off "Hide cookie and authorization headers" reveals cookie & token values
+  const hide = panel.getByRole("button", { name: "Hide cookie and authorization headers" });
+  await hide.click();
+  await expect(hide).toHaveAttribute("aria-pressed", "false");
+  const unredacted = pinrailJson(["browser", "storage", "--kind", "cookies,local"], { env });
+  expect(unredacted.redacted).toBe(false);
+  expect(unredacted.cookies.entries).toEqual([
+    { name: "session_id", value: "secret123" },
+    { name: "theme", value: "dark" },
+  ]);
+  expect(unredacted.local.entries).toContainEqual({ key: "auth_token", value: "tok_abc123" });
+
+  // Turning on Full capture reads cookies via CDP with metadata and http_only_included: true
+  const full = panel.getByRole("button", { name: "Full capture" });
+  await full.click();
+  await expect(full).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => pinrailJson(["browser", "tabs"], { env }).tabs[0].capture).toBe("full");
+  const fullCookies = pinrailJson(["browser", "storage", "--kind", "cookies"], { env });
+  expect(fullCookies.capture).toBe("full");
+  expect(fullCookies.http_only_included).toBe(true);
+  expect(fullCookies.cookies.entries).toContainEqual(
+    expect.objectContaining({
+      name: "session_id",
+      value: "secret123",
+      path: "/",
+      http_only: false,
+    }),
+  );
+});

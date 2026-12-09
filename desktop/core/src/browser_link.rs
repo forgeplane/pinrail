@@ -1415,9 +1415,9 @@ pub fn introduce(tab: &ToldTab) -> (String, ToldBrowser) {
 
 fn command_hint(actions: bool) -> &'static str {
     if actions {
-        "Read or drive it with `pinrail browser`: tabs, console, network, dom, styles, source, screenshot, reload, navigate, eval."
+        "Read or drive it with `pinrail browser`: tabs, console, network, storage, dom, styles, source, screenshot, reload, navigate, eval."
     } else {
-        "Read it with `pinrail browser`: tabs, console, network, dom, styles, source, screenshot, reload."
+        "Read it with `pinrail browser`: tabs, console, network, storage, dom, styles, source, screenshot, reload."
     }
 }
 

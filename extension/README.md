@@ -40,7 +40,7 @@ page, start picking with the shortcut. You can change the shortcut at
 
 Open a session in the side panel and press **Share this tab** on the page
 you are developing. The panel names the session and what its agent can
-read: the tab's console messages, network requests, elements, styles and
+read: the tab's console messages, network requests, storage, elements, styles and
 screenshots. The agent reads them with `pinrail browser`. It can open
 pages and run JavaScript in the tab only when you tick **Let the agent
 open pages and run JavaScript in this tab** on the shared tab.
@@ -52,10 +52,11 @@ open pages and run JavaScript in this tab** on the shared tab.
   extension is granted when it is installed. While a tab is shared, the
   browser shows a bar that says the extension is debugging it.
 - The values of the `Cookie`, `Set-Cookie`, `Authorization` and
-  `Proxy-Authorization` headers are replaced with `[redacted]` before they
-  leave the browser. Clear **Hide cookie and authorization headers** on a
-  shared tab to show them to the session's agent. Request and response
-  bodies are not changed.
+  `Proxy-Authorization` headers, as well as cookie values and token-like
+  entries in `localStorage` and `sessionStorage`, are replaced with
+  `[redacted]` before they leave the browser. Clear **Hide cookie and
+  authorization headers** on a shared tab to show them to the session's
+  agent. Request and response bodies are not changed.
 - What the agent reads can be sent to the provider of its model.
 - The panel lists each command the agent runs on the tab. The agent
   learns about the tab with your next prompt or message.

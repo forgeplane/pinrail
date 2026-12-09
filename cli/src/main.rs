@@ -385,6 +385,7 @@ enum Command {
     ///     pinrail browser console --level error
     ///     pinrail browser network --failed
     ///     pinrail browser request r_12 --headers --body
+    ///     pinrail browser storage
     ///     pinrail browser dom "form.settings"
     ///     pinrail browser styles "button.save" --property color,display
     ///     pinrail browser source "button.save"

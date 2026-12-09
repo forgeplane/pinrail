@@ -922,6 +922,38 @@ async fn a_command_goes_to_the_extension_and_its_answer_back() {
         "/src/SaveButton.tsx"
     );
 
+    let asked = command(
+        &served,
+        json!({ "command": "storage", "params": { "kind": ["cookies", "local"], "grep": "theme" } }),
+    );
+    let sent = hear(&mut socket).await;
+    assert_eq!(sent["command"], "storage");
+    assert_eq!(
+        sent["params"],
+        json!({ "kind": ["cookies", "local"], "grep": "theme" })
+    );
+    say(
+        &mut socket,
+        json!({
+            "t": "reply", "id": sent["id"], "ok": true,
+            "result": {
+                "origin": "http://localhost:5173",
+                "capture": "light",
+                "redacted": true,
+                "http_only_included": false,
+                "cookies": { "entries": [], "total": 0, "more": false },
+                "local": { "entries": [{ "key": "theme", "value": "dark" }], "total": 1, "more": false },
+            },
+        }),
+    )
+    .await;
+    let response = asked.await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        json_of(response).await["local"]["entries"][0]["value"],
+        "dark"
+    );
+
     // what the extension could not do, in its words
     let asked = command(
         &served,
@@ -1174,7 +1206,7 @@ async fn shared_tabs_reach_prompt_hooks_and_status_without_noise() {
         "{note}"
     );
     assert!(
-        note.contains("Read it with `pinrail browser`: tabs, console, network, dom, styles, source, screenshot, reload."),
+        note.contains("Read it with `pinrail browser`: tabs, console, network, storage, dom, styles, source, screenshot, reload."),
         "{note}"
     );
 

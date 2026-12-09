@@ -397,9 +397,9 @@ browser extension, or share a browser tab with your session. Pinrail tells
 you when a tab is shared, paused, or stopped; when the person refers to a
 page in their browser, check `pinrail browser tabs`. Read picks with
 `pinrail browser picks`, and read a shared tab's console, network requests,
-elements, styles, and component source with `pinrail browser console`,
-`network`, `dom`, `styles`, and `source`, rather than asking the person to
-copy them. See [the person's browser](references/browser.md).
+storage, elements, styles, and component source with `pinrail browser console`,
+`network`, `storage`, `dom`, `styles`, and `source`, rather than asking the
+person to copy them. See [the person's browser](references/browser.md).
 
 ## Rules
 
@@ -410,5 +410,5 @@ copy them. See [the person's browser](references/browser.md).
 ## More
 
 - [Building a plugin](references/building.md): Make a plugin: create it, design its decision, work on its view with the person, test it, and try it in the app.
-- [The person's browser](references/browser.md): Read the elements the person picked, and the console, network, elements and styles of a tab they shared, with `pinrail browser`.
+- [The person's browser](references/browser.md): Read the elements the person picked, and the console, network, storage, elements and styles of a tab they shared, with `pinrail browser`.
 - [Delegating to other agents](references/delegating.md): Start other agents with a task, wait for them, read what they did, send them more, and stop them.

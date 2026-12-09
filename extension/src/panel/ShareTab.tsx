@@ -139,7 +139,7 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
     const toggles: Toggle[] = [
       {
         label: "Hide cookie and authorization headers",
-        detail: "The agent sees the other headers of each request.",
+        detail: "Hides cookie values, authorization headers, and token-like storage entries.",
         icon: EyeOff,
         on: mine.redact,
         set: (redact) => void ask({ type: "set-redact", tabId: tab.id, session, redact }),
@@ -155,8 +155,8 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
         label: "Full capture",
         detail:
           !mine.full && share.mode === "full"
-            ? "Adds the browser's warnings and the response bodies. It is on for this tab because another session turned it on."
-            : "Adds the browser's warnings and the response bodies. Chrome shows its debugging bar while it is on.",
+            ? "Adds the browser's warnings, response bodies and HttpOnly cookies. It is on for this tab because another session turned it on."
+            : "Adds the browser's warnings, response bodies and HttpOnly cookies. Chrome shows its debugging bar while it is on.",
         icon: Radio,
         on: mine.full === true,
         set: (full) => void ask({ type: "set-mode", tabId: tab.id, session, full }),
@@ -261,11 +261,12 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
       <section className="share is-asking" aria-label="Share this tab">
         <p>
           The agent of <strong>{name}</strong> will be able to read <strong>{site(origin)}</strong> in this tab: its
-          console messages, network requests, elements, styles and screenshots.
+          console messages, network requests, storage, elements, styles and screenshots.
         </p>
         <p className="muted">
-          What the agent reads can be sent to the provider of its model. Cookie and authorization headers are hidden.
-          Requests made before sharing are not captured, so reload the page to capture them.
+          What the agent reads can be sent to the provider of its model. Cookie values, authorization headers, and
+          token-like storage entries are hidden. Requests made before sharing are not captured, so reload the page to
+          capture them.
         </p>
         {failure}
         <div className="share-actions">

@@ -47,10 +47,11 @@ const RELOAD_WITHIN: Duration = Duration::from_secs(30);
 /// The longest a read waits for a console message, in seconds.
 const LONGEST_WAIT: u64 = 15;
 /// The commands an extension runs on a tab.
-const COMMANDS: [&str; 8] = [
+const COMMANDS: [&str; 9] = [
     "dom",
     "styles",
     "source",
+    "storage",
     "screenshot",
     "body",
     "reload",
@@ -491,9 +492,9 @@ async fn frames(
 }
 
 /// Runs a `command` on a shared tab, through its extension, with the
-/// command's `params`: `dom`, `styles`, `source`, `screenshot`, `body`,
-/// `reload`, `navigate` or `eval`. `tab` names a tab other than the one
-/// shared last.
+/// command's `params`: `dom`, `styles`, `source`, `storage`, `screenshot`,
+/// `body`, `reload`, `navigate` or `eval`. `tab` names a tab other than the
+/// one shared last.
 /// `body` takes the id of a `request`, and answers its bodies.
 /// Answers the command's result as JSON. A screenshot is answered as
 /// `image/png`, with its result in the `X-Pinrail-Result` header. A

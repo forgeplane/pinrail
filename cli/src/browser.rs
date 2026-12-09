@@ -174,6 +174,27 @@ enum BrowserCommand {
         /// with >>>
         selector: String,
     },
+    /// Print the shared tab's cookies, localStorage, sessionStorage and IndexedDB stores
+    ///
+    /// Cookie values and token-like storage entries are replaced with
+    /// `[redacted]` while the person hides cookie and authorization headers
+    /// for this session. HttpOnly cookies are included in full capture.
+    ///
+    ///     pinrail browser storage
+    ///     pinrail browser storage --kind cookies,local
+    ///     pinrail browser storage --grep theme
+    #[command(verbatim_doc_comment)]
+    Storage {
+        /// Only these kinds, separated by commas: cookies, local, session, indexeddb
+        #[arg(long, value_delimiter = ',')]
+        kind: Vec<String>,
+        /// Only entries whose name, key or database contains this text, whatever its case
+        #[arg(long, value_name = "TEXT")]
+        grep: Option<String>,
+        /// How many entries to print per kind, at most 500 (default: 100)
+        #[arg(long)]
+        limit: Option<usize>,
+    },
     /// Save a screenshot of the page, or of one element, as a PNG
     Screenshot {
         /// A CSS selector, for a screenshot of the first element it matches
@@ -385,6 +406,19 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
                     .0,
                 source,
             );
+        }
+        BrowserCommand::Storage { kind, grep, limit } => {
+            let mut params = json!({});
+            if !kind.is_empty() {
+                params["kind"] = json!(kind);
+            }
+            if let Some(grep) = grep {
+                params["grep"] = json!(grep);
+            }
+            if let Some(limit) = limit {
+                params["limit"] = json!(limit);
+            }
+            output.data(&session.command("storage", params)?.0, storage);
         }
         BrowserCommand::Screenshot {
             selector,
@@ -1256,6 +1290,148 @@ fn source(answer: &Value) -> String {
     let framework = text(&component["framework"]);
     if !framework.is_empty() {
         out.push_str(&format!("  Framework: {framework}\n"));
+    }
+    out
+}
+
+fn storage_value(entry: &Value) -> String {
+    let raw = text(&entry["value"]).replace('\n', "\\n");
+    if entry["cut"] == true {
+        format!(
+            "{raw}… ({} chars)",
+            entry["length"].as_u64().unwrap_or(raw.len() as u64)
+        )
+    } else {
+        raw
+    }
+}
+
+fn storage_kv_section(title: &str, section: &Value, key_field: &str, out: &mut String) -> bool {
+    let mut any_redacted = false;
+    if let Some(error) = section["error"].as_str() {
+        out.push_str(&format!("\n{title}: unavailable ({error})\n"));
+        return false;
+    }
+    let entries = section["entries"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    let total = section["total"].as_u64().unwrap_or(entries.len() as u64);
+    if entries.is_empty() {
+        out.push_str(&format!("\n{title} (0): none\n"));
+        return false;
+    }
+    out.push_str(&format!("\n{title} ({total}):\n"));
+    for entry in entries {
+        if entry["redacted"] == true {
+            any_redacted = true;
+        }
+        let mut flags = Vec::new();
+        if entry["http_only"] == true {
+            flags.push("HttpOnly".to_string());
+        }
+        if entry["secure"] == true {
+            flags.push("Secure".to_string());
+        }
+        if let Some(same_site) = entry["same_site"].as_str().filter(|s| !s.is_empty()) {
+            flags.push(format!("SameSite={same_site}"));
+        }
+        let suffix = if flags.is_empty() {
+            String::new()
+        } else {
+            format!("  ({})", flags.join(", "))
+        };
+        out.push_str(&format!(
+            "  {} = {}{suffix}\n",
+            text(&entry[key_field]),
+            storage_value(entry)
+        ));
+    }
+    if section["more"] == true {
+        let shown = entries.len() as u64;
+        out.push_str(&format!(
+            "  … showing {shown} of {total}; pass --grep or --limit to narrow.\n"
+        ));
+    }
+    any_redacted
+}
+
+fn storage(answer: &Value) -> String {
+    let origin = text(&answer["origin"]);
+    let mut notes = Vec::new();
+    if answer["redacted"] == true {
+        notes.push("redacted");
+    }
+    if answer.get("cookies").is_some() && answer["http_only_included"] == false {
+        notes.push("HttpOnly cookies need full capture");
+    }
+    let header_note = if notes.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", notes.join("; "))
+    };
+    let mut out = if origin.is_empty() {
+        format!("Storage{header_note}:\n")
+    } else {
+        format!("Storage of {origin}{header_note}:\n")
+    };
+    let mut any_redacted = false;
+    if let Some(cookies) = answer.get("cookies") {
+        any_redacted |= storage_kv_section("Cookies", cookies, "name", &mut out);
+    }
+    if let Some(local) = answer.get("local") {
+        any_redacted |= storage_kv_section("localStorage", local, "key", &mut out);
+    }
+    if let Some(session) = answer.get("session") {
+        any_redacted |= storage_kv_section("sessionStorage", session, "key", &mut out);
+    }
+    if let Some(idb) = answer.get("indexeddb") {
+        if let Some(error) = idb["error"].as_str() {
+            out.push_str(&format!("\nIndexedDB: unavailable ({error})\n"));
+        } else {
+            let dbs = idb["databases"]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            let total = idb["total"].as_u64().unwrap_or(dbs.len() as u64);
+            if dbs.is_empty() {
+                out.push_str("\nIndexedDB (0): none\n");
+            } else {
+                out.push_str(&format!("\nIndexedDB ({total}):\n"));
+                for db in dbs {
+                    let name = text(&db["name"]);
+                    let version = db["version"]
+                        .as_u64()
+                        .map(|v| format!(" v{v}"))
+                        .unwrap_or_default();
+                    let stores: Vec<String> = db["stores"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(|s| match s["count"].as_u64() {
+                            Some(n) => format!("{} ({n})", text(&s["name"])),
+                            None => text(&s["name"]).to_string(),
+                        })
+                        .collect();
+                    if stores.is_empty() {
+                        out.push_str(&format!("  {name}{version}: (no object stores)\n"));
+                    } else {
+                        out.push_str(&format!("  {name}{version}: {}\n", stores.join(", ")));
+                    }
+                }
+                if idb["more"] == true {
+                    out.push_str(&format!(
+                        "  … showing {} of {total}; pass --grep or --limit to narrow.\n",
+                        dbs.len()
+                    ));
+                }
+            }
+        }
+    }
+    if answer["redacted"] == true && any_redacted {
+        out.push_str(
+            "\nHidden values are [redacted]. Turn off \"Hide cookie and authorization headers\" (the crossed-out eye icon) in the side panel to show them.\n",
+        );
     }
     out
 }

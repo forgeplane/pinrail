@@ -6659,6 +6659,143 @@ fn browser_source_sends_the_selector_and_prints_the_component() {
 }
 
 #[test]
+fn browser_storage_prints_cookies_web_storage_and_indexeddb() {
+    let sent = Arc::new(Mutex::new(Vec::<serde_json::Value>::new()));
+    let seen = sent.clone();
+    let server = MockServer::start(Box::new(move |_, _, body| {
+        let asked: serde_json::Value = serde_json::from_str(body).unwrap();
+        seen.lock().unwrap().push(asked.clone());
+        let answer = if asked["params"].get("kind").is_some() {
+            serde_json::json!({
+                "origin": "http://localhost:5173",
+                "capture": "full",
+                "redacted": false,
+                "http_only_included": true,
+                "cookies": {
+                    "entries": [
+                        {
+                            "name": "sid",
+                            "value": "s_123",
+                            "http_only": true,
+                            "secure": true,
+                            "same_site": "Lax"
+                        }
+                    ],
+                    "total": 1,
+                    "more": false
+                },
+                "local": {
+                    "entries": [
+                        { "key": "draft", "value": "hello", "cut": true, "length": 5000 }
+                    ],
+                    "total": 3,
+                    "more": true
+                }
+            })
+        } else {
+            serde_json::json!({
+                "origin": "http://localhost:5173",
+                "capture": "light",
+                "redacted": true,
+                "http_only_included": false,
+                "cookies": {
+                    "entries": [
+                        { "name": "sid", "value": "[redacted]", "redacted": true }
+                    ],
+                    "total": 1,
+                    "more": false
+                },
+                "local": {
+                    "entries": [
+                        { "key": "auth_token", "value": "[redacted]", "redacted": true },
+                        { "key": "theme", "value": "dark" }
+                    ],
+                    "total": 2,
+                    "more": false
+                },
+                "session": { "entries": [], "total": 0, "more": false },
+                "indexeddb": {
+                    "databases": [
+                        {
+                            "name": "shop-db",
+                            "version": 2,
+                            "stores": [
+                                { "name": "cart", "count": 3 },
+                                { "name": "items", "count": 10 }
+                            ]
+                        }
+                    ],
+                    "total": 1,
+                    "more": false
+                }
+            })
+        };
+        (200, answer.to_string())
+    }));
+
+    let (code, stdout, stderr) = browser(&server, &["storage"], &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        stdout,
+        "Storage of http://localhost:5173 (redacted; HttpOnly cookies need full capture):\n\
+         \n\
+         Cookies (1):\n\
+         \x20 sid = [redacted]\n\
+         \n\
+         localStorage (2):\n\
+         \x20 auth_token = [redacted]\n\
+         \x20 theme = dark\n\
+         \n\
+         sessionStorage (0): none\n\
+         \n\
+         IndexedDB (1):\n\
+         \x20 shop-db v2: cart (3), items (10)\n\
+         \n\
+         Hidden values are [redacted]. Turn off \"Hide cookie and authorization headers\" (the crossed-out eye icon) in the side panel to show them.\n"
+    );
+    assert_eq!(
+        sent.lock().unwrap()[0],
+        serde_json::json!({ "command": "storage", "params": {} })
+    );
+
+    let (code, stdout, stderr) = browser(
+        &server,
+        &[
+            "storage",
+            "--kind",
+            "cookies,local",
+            "--grep",
+            "s",
+            "--limit",
+            "1",
+            "--tab",
+            "7",
+        ],
+        &[],
+    );
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        stdout,
+        "Storage of http://localhost:5173:\n\
+         \n\
+         Cookies (1):\n\
+         \x20 sid = s_123  (HttpOnly, Secure, SameSite=Lax)\n\
+         \n\
+         localStorage (3):\n\
+         \x20 draft = hello… (5000 chars)\n\
+         \x20 … showing 1 of 3; pass --grep or --limit to narrow.\n"
+    );
+    assert_eq!(
+        sent.lock().unwrap()[1],
+        serde_json::json!({
+            "command": "storage",
+            "tab": "7",
+            "params": { "kind": ["cookies", "local"], "grep": "s", "limit": 1 },
+        })
+    );
+}
+
+#[test]
 fn browser_reload_prints_the_errors_the_page_logged() {
     let server = MockServer::start(Box::new(|_, _, body| {
         let asked: serde_json::Value = serde_json::from_str(body).unwrap();
