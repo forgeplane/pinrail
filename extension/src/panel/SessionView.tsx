@@ -36,6 +36,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { send as sendWorker } from "../shared/messages";
 import type { SessionRef } from "../shared/originMemory";
+import { sendShare } from "../shared/share";
 import { sessionTip, sessionWhere } from "./model";
 import { AddItem } from "./AddItem";
 import { batchStore, useBatch } from "./batch";
@@ -164,6 +165,8 @@ export function SessionView({
     if ((!message && !batch.length) || sending) return;
     setSending(true);
     const browserTab = activeTab?.origin ? activeTab.id : undefined;
+    // the recordings of the session's tabs are read up to this moment
+    void sendShare({ type: "mark-sent", session }).catch(() => {});
     const sending_ = sendWorker({ type: "flush-picks" }).then((flushed) => {
       const activeBatch = flushed ?? batch;
       if (!activeBatch.length) {

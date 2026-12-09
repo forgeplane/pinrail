@@ -39,6 +39,9 @@ export type Share = {
   mode?: "light" | "full";
   /** the browser's id of the tab's main frame */
   frameId?: string;
+  /** whether the extension records what the person does in the tab, for
+   *  `pinrail browser replay`; off until the person turns it on */
+  recording?: boolean;
   sharedAt: number;
 };
 
@@ -81,7 +84,11 @@ export type ShareRequest =
   /** share the site that a paused tab moved to */
   | { type: "share-moved-tab"; tabId: number; session: SessionRef }
   | { type: "set-redact"; tabId: number; session: SessionRef; redact: boolean }
-  | { type: "set-actions"; tabId: number; session: SessionRef; actions: boolean };
+  | { type: "set-actions"; tabId: number; session: SessionRef; actions: boolean }
+  /** record what the person does in the tab, for every session it is shared with */
+  | { type: "set-recording"; tabId: number; recording: boolean }
+  /** the person sent the session a message: its recorded tabs mark the moment */
+  | { type: "mark-sent"; session: SessionRef };
 
 /** Whether the service worker did it, or why not. */
 export type ShareAnswer = { ok: true } | { ok: false; error: string };

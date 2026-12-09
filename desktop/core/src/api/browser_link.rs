@@ -47,11 +47,12 @@ const RELOAD_WITHIN: Duration = Duration::from_secs(30);
 /// The longest a read waits for a console message, in seconds.
 const LONGEST_WAIT: u64 = 15;
 /// The commands an extension runs on a tab.
-const COMMANDS: [&str; 17] = [
+const COMMANDS: [&str; 18] = [
     "dom",
     "styles",
     "source",
     "storage",
+    "replay",
     "screenshot",
     "body",
     "reload",

@@ -54,6 +54,7 @@ pinrail browser source "button.save"
 pinrail browser screenshot "button.save" --out save.png
 pinrail browser wait ".toast" --text "Saved" --timeout 15
 pinrail browser reload --wait
+pinrail browser replay
 ```
 
 - A listing ends with a cursor, such as `Next: pinrail browser console
@@ -84,6 +85,13 @@ pinrail browser reload --wait
   `--kind cookies,local,session,indexeddb`, `--grep <text>`, and `--limit`.
   While the person hides cookie and authorization headers, cookie values
   and token-like storage entries are replaced with `[redacted]`.
+- `replay` prints what the person did in the tab: each click, text typed,
+  key pressed and page change, with the path of a screenshot taken after
+  it, and the console errors and failed requests in between. It reads the
+  two minutes before the person's last message from the side panel, or
+  `--last 3m`. Use it when the person asks you to check what happened. It
+  needs recording, which the person turns on for the tab in the side
+  panel; the tab's note says when it is on.
 - With several shared tabs, name one with `--tab <id>`.
 - `console` and `network` leave out what the browser's other extensions
   log and load, and say how many entries they left out. `--extensions`

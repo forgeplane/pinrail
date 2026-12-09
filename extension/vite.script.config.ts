@@ -12,6 +12,7 @@ const SCRIPTS: Record<string, string> = {
   "capture-page": "src/capture/page.ts",
   "capture-relay": "src/capture/relay.ts",
   source: "src/source/page.ts",
+  recorder: "src/recorder/index.ts",
 };
 const script = process.env.SCRIPT ?? "picker";
 if (!SCRIPTS[script]) throw new Error(`SCRIPT must be one of ${Object.keys(SCRIPTS).join(", ")}`);

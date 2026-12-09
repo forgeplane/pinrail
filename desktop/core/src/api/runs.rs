@@ -374,6 +374,7 @@ fn browser_tab(tab: Option<&Value>) -> Result<Option<ToldTab>, RunError> {
         paused: false,
         actions: false,
         full: false,
+        recording: false,
     }))
 }
 

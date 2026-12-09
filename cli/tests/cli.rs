@@ -7373,3 +7373,82 @@ fn status_prints_browser_notice_when_present() {
         "{stdout}"
     );
 }
+
+#[test]
+fn browser_replay_prints_the_steps_with_the_errors_and_failed_requests_between_them() {
+    // 2026-12-10 12:00:00 UTC, and the seconds after it
+    let at = |second: i64| 1_796_904_000_000 + second * 1000;
+    let server = MockServer::start(Box::new(move |method, path, body| {
+        if method == "POST" && path.ends_with("/browser/commands") {
+            let asked: serde_json::Value = serde_json::from_str(body).unwrap();
+            assert_eq!(asked["command"], "replay");
+            assert_eq!(asked["params"], serde_json::json!({ "last_ms": 90000 }));
+            let answer = serde_json::json!({
+                "from": at(0), "to": at(90), "marked": true,
+                "steps": [
+                    { "at": at(10), "kind": "type", "selector": "input#email", "label": "Email",
+                      "text": "alex@example.com", "chars": 16, "url": "http://localhost:5173/", "shot": null },
+                    { "at": at(12), "kind": "click", "selector": "button.save", "label": "Save",
+                      "url": "http://localhost:5173/", "shot": "/9j/4A==" },
+                    { "at": at(20), "kind": "type", "selector": "input#password", "label": "Password",
+                      "chars": 9, "url": "http://localhost:5173/", "shot": null },
+                ],
+            });
+            return (200, answer.to_string());
+        }
+        if path.contains("/browser/console?") {
+            assert!(path.contains("level=error%2Cwarn"), "{path}");
+            let listed = serde_json::json!({
+                "tab": { "id": "7", "url": "http://localhost:5173/", "title": "Shop" },
+                "entries": [
+                    { "at": at(-30), "kind": "console", "level": "error", "text": "Before the window" },
+                    { "at": at(13), "kind": "console", "level": "error", "text": "TypeError: user is undefined\n    at save" },
+                ],
+            });
+            return (200, listed.to_string());
+        }
+        assert!(
+            path.contains("/browser/network?") && path.contains("failed=true"),
+            "{path}"
+        );
+        let listed = serde_json::json!({
+            "tab": { "id": "7", "url": "http://localhost:5173/", "title": "Shop" },
+            "requests": [
+                { "id": "r_4", "at": at(12), "method": "POST", "url": "http://localhost:5173/api/save",
+                  "status": 500, "type": "fetch" },
+                { "id": "r_5", "at": at(14), "method": "GET", "url": "http://localhost:5173/account",
+                  "failed": "net::ERR_ABORTED", "type": "document" },
+            ],
+        });
+        (200, listed.to_string())
+    }));
+    let folder = std::env::temp_dir().join(format!("pinrail-replay-test-{}", std::process::id()));
+    let (code, stdout, stderr) = browser(
+        &server,
+        &["replay", "--last", "90s", "--out", folder.to_str().unwrap()],
+        &[("TZ", "UTC")],
+    );
+    assert_eq!(code, 0, "{stderr}");
+    let shot = folder.join("02-click.jpg");
+    assert_eq!(std::fs::read(&shot).unwrap(), vec![0xff, 0xd8, 0xff, 0xe0]);
+    assert_eq!(
+        stdout,
+        format!(
+            "What the person did in the shared tab from 12:00:00 to 12:01:30, before the person's last message from the side panel:\n\
+             12:00:10  Typed \"alex@example.com\" into `input#email` \"Email\"\n\
+             12:00:12  Clicked `button.save` \"Save\"\n\
+             \x20         Screenshot: {}\n\
+             12:00:12  Request r_4 POST /api/save answered 500\n\
+             12:00:13  Console error: TypeError: user is undefined\n\
+             12:00:14  Request r_5 GET /account failed: net::ERR_ABORTED\n\
+             12:00:20  Typed 9 characters into `input#password` \"Password\"\n\
+             Read a request in full with `pinrail browser request <id>`, and the whole console with `pinrail browser console`.\n",
+            shot.display()
+        )
+    );
+    std::fs::remove_dir_all(&folder).ok();
+
+    let (code, _, stderr) = browser(&server, &["replay", "--last", "10m"], &[]);
+    assert_eq!(code, 1, "{stderr}");
+    assert!(stderr.contains("5 minutes at most"), "{stderr}");
+}

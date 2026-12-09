@@ -69,6 +69,23 @@
   background: var(--warn);
 }
 
+.share-dot.is-recording {
+  background: var(--danger);
+  animation: share-recording 1.6s ease-in-out infinite;
+}
+
+@keyframes share-recording {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .share-dot.is-recording {
+    animation: none;
+  }
+}
+
 .share-actions {
   display: flex;
   flex-wrap: wrap;

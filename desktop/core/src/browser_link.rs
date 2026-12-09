@@ -94,6 +94,8 @@ pub struct ToldTab {
     pub paused: bool,
     pub actions: bool,
     pub full: bool,
+    /// Whether the extension records what the person does in the tab.
+    pub recording: bool,
 }
 
 /// What a session was last told about its shared tabs.
@@ -280,6 +282,9 @@ struct Tab {
     /// Whether the extension keeps the browser's debugger attached, for the
     /// browser's own messages and response bodies.
     full: bool,
+    /// Whether the extension records what the person does in the tab, for
+    /// `pinrail browser replay`.
+    recording: bool,
     shared_at: DateTime<Utc>,
     console: Ring,
     network: Ring,
@@ -317,6 +322,7 @@ impl Tab {
             "state": if self.paused { "paused" } else { "shared" },
             "actions": self.allows_actions(agent, session),
             "capture": if self.full { "full" } else { "light" },
+            "recording": self.recording,
             "connected": connected,
             "shared_at": iso(self.shared_at),
             "console": self.console.totals(),
@@ -338,6 +344,7 @@ impl Tab {
             paused: self.paused,
             actions: self.allows_actions(agent, session),
             full: self.full,
+            recording: self.recording,
         }
     }
 }
@@ -800,6 +807,7 @@ impl BrowserLink {
                         title: String::new(),
                         paused: false,
                         full: false,
+                        recording: false,
                         shared_at: Utc::now(),
                         console: Ring::default(),
                         network: Ring::default(),
@@ -815,6 +823,7 @@ impl BrowserLink {
             held.title = text(&shared["title"], MAX_TITLE);
             held.paused = shared["state"] == "paused";
             held.full = shared["capture"] == "full";
+            held.recording = shared["recording"] == true;
             kept.push(tab);
         }
         inner
@@ -1397,10 +1406,15 @@ fn tab_desc(tab: &ToldTab) -> String {
     } else {
         "read only"
     };
-    let capture = if tab.full {
-        "full capture"
-    } else {
-        "light capture"
+    let capture = match (tab.full, tab.recording) {
+        (true, false) => "full capture",
+        (false, false) => "light capture",
+        (true, true) => {
+            "full capture, recorded: `pinrail browser replay` prints what the person did"
+        }
+        (false, true) => {
+            "light capture, recorded: `pinrail browser replay` prints what the person did"
+        }
     };
     if tab.title.trim().is_empty() {
         format!("{} ({access}, {capture})", tab.url)
@@ -1452,6 +1466,7 @@ fn compose_browser_note(
                 && prev.url == tab.url
                 && prev.actions == tab.actions
                 && prev.full == tab.full
+                && prev.recording == tab.recording
                 && !prev.paused
         })
     };

@@ -1640,3 +1640,90 @@ test("a screenshot right after a change to the page shows the change", async ({
   }, pngs);
   expect(seen).toEqual(colors);
 });
+
+test("a recorded tab's steps before the person's message are replayed with their screenshots", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  await pair(worker, extensionId, ["sessions:read", "sessions:message", "browser:link"]);
+  const name = `Check what happened ${Date.now()}`;
+  const env = agent(`replay-${Date.now()}`);
+  expect(pinrail(["status", "--start", name], { env }).code).toBe(0);
+  const page = await context.newPage();
+  await page.goto(`${site.url}/picker.html`);
+  const tabId = await worker.evaluate(
+    async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id,
+    page.url(),
+  );
+  const panel = await context.newPage();
+  await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
+  await panel.getByRole("button", { name: new RegExp(name) }).click();
+  await share({ panel, host: new URL(site.url).host } as Shared);
+
+  // nothing is recorded until the person turns it on
+  const off = pinrail(["browser", "replay"], { env });
+  expect(off.code).toBe(2);
+  expect(off.stderr).toContain("turns recording on");
+  const record = panel.getByRole("button", { name: "Record what happens" });
+  await record.click();
+  await expect(record).toHaveAttribute("aria-pressed", "true");
+  await expect(panel.getByLabel("Shared tab")).toContainText("shared · recording");
+  if (shots) await panel.screenshot({ path: `${shots}/share-recording.png` });
+  await expect.poll(() => pinrailJson(["browser", "tabs"], { env }).tabs[0].recording).toBe(true);
+
+  await page.bringToFront();
+  await page.locator("input.search").fill("red shoes");
+  await page.locator("input.search").press("Enter");
+  await page.locator("button.save").click();
+  // a link to another page of the site, followed at once
+  await page.evaluate(() => {
+    const link = document.createElement("a");
+    link.href = "/themes.html";
+    link.textContent = "Themes";
+    document.body.prepend(link);
+  });
+  await page.getByRole("link", { name: "Themes" }).click();
+  await page.waitForURL(/themes\.html/);
+  // the screenshot of the last step is taken a moment after it
+  await page.waitForTimeout(1_500);
+
+  // the person sends a message; what they do after it is not part of the replay
+  const box = panel.getByRole("textbox", { name: "Message to the agent" });
+  await box.click();
+  await box.pressSequentially("Check what happened");
+  await panel.getByRole("button", { name: "Send" }).click();
+  await expect(box).toHaveText("");
+  await page.bringToFront();
+  await page.locator("body").click();
+
+  const dir = scratch("pinrail-replay-");
+  const replay = pinrailJson(["browser", "replay", "--out", dir], { env });
+  expect(replay.marked).toBe(true);
+  expect(
+    replay.steps.map((step: any) => [step.kind, step.selector ?? step.key ?? null, step.text ?? step.label ?? null]),
+  ).toEqual([
+    ["type", "input.search", "red shoes"],
+    ["press", "input.search", null],
+    ["click", "button.save", "Save changes"],
+    ["click", "a", "Themes"],
+    ["navigation", null, null],
+  ]);
+  expect(replay.steps[4].url).toBe(`${site.url}/themes.html`);
+  // the click and the page change each have a screenshot, however close together
+  const shot = replay.steps[2].shot;
+  expect(shot).toBe(path.join(dir, "03-click.jpg"));
+  expect(fs.readFileSync(shot).subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
+  expect(replay.steps[3].shot).toBe(path.join(dir, "04-click.jpg"));
+  expect(replay.steps[4].shot).toBe(path.join(dir, "05-navigation.jpg"));
+  const text = pinrail(["browser", "replay", "--out", dir, "--markdown"], { env }).stdout;
+  expect(text).toContain('Typed "red shoes" into `input.search` "Search"');
+  expect(text).toContain('Clicked `button.save` "Save changes"');
+
+  // turning recording off forgets what was recorded
+  await panel.bringToFront();
+  await record.click();
+  await expect(record).toHaveAttribute("aria-pressed", "false");
+  expect(pinrail(["browser", "replay"], { env }).code).toBe(2);
+});

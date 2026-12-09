@@ -1422,3 +1422,58 @@ async fn shared_tabs_reach_prompt_hooks_and_status_without_noise() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body.get("browser_notice").is_none(), "{body}");
 }
+
+#[tokio::test]
+async fn a_recorded_tab_is_named_as_recorded_and_replayed_without_actions() {
+    let served = served().await;
+    let id = session(&served.app, "abc").await;
+    let (token, _) = pair(&served.app, CHROME, &["browser:link"]).await;
+    let mut recorded = tab(7, &id);
+    recorded["recording"] = json!(true);
+    let mut socket = served.link(&token, json!([recorded])).await;
+    say(&mut socket, json!({ "t": "active_tab", "tab": 7 })).await;
+    say(&mut socket, json!({ "t": "ping" })).await;
+    assert_eq!(hear(&mut socket).await["t"], "pong");
+
+    let (_, listed) = served.agent("abc", "tabs").await;
+    assert_eq!(listed["tabs"][0]["recording"], true, "{listed}");
+
+    let (status, body) = call_as(
+        &served.app,
+        "POST",
+        &format!("/api/v1/sessions/{AGENT}/abc/reports"),
+        Some(json!({
+            "event": "prompt",
+            "at": "2026-12-10T12:00:00Z",
+            "detail": { "prompt": "Check what happened" },
+            "accepts_context": true,
+        })),
+        &[],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let note = body["additional_context"].as_str().unwrap();
+    assert!(
+        note.contains(
+            "(http://localhost:5173/settings; read only, light capture, recorded: `pinrail browser replay` prints what the person did)"
+        ),
+        "{note}"
+    );
+
+    // a read: it needs no permission for actions
+    let asked = command(
+        &served,
+        json!({ "command": "replay", "params": { "last_ms": 60000 } }),
+    );
+    let sent = hear(&mut socket).await;
+    assert_eq!(sent["command"], "replay");
+    assert_eq!(sent["params"]["last_ms"], 60000);
+    say(
+        &mut socket,
+        json!({ "t": "reply", "id": sent["id"], "ok": true, "result": { "from": 1, "to": 2, "marked": false, "steps": [] } }),
+    )
+    .await;
+    let response = asked.await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(json_of(response).await["steps"], json!([]));
+}

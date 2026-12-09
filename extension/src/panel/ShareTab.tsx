@@ -13,6 +13,7 @@ import {
   Globe,
   MousePointerClick,
   Radio,
+  Video,
   type LucideIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -159,11 +160,20 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
         on: mine.full === true,
         set: (full) => void ask({ type: "set-mode", tabId: tab.id, session, full }),
       },
+      {
+        label: "Record what happens",
+        detail:
+          "Keeps your clicks, typing and page changes of the last five minutes in the browser, with a screenshot after each. The agent reads them with pinrail browser replay. Text typed in password fields is never kept.",
+        icon: Video,
+        on: share.recording === true,
+        set: (recording) => void ask({ type: "set-recording", tabId: tab.id, recording }),
+      },
     ];
+    const recording = share.recording === true && !paused;
     return (
       <section className="share is-shared" aria-label="Shared tab">
         <div className="share-row">
-          <span className={`share-dot ${paused ? "is-paused" : ""}`} aria-hidden />
+          <span className={`share-dot ${paused ? "is-paused" : recording ? "is-recording" : ""}`} aria-hidden />
           <span
             className="share-what"
             title={
@@ -181,7 +191,7 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
             ) : (
               <>
                 <strong>{site(share.origin)}</strong>
-                <span className="muted"> shared</span>
+                <span className="muted"> {recording ? "shared · recording" : "shared"}</span>
                 {alsoShared}
               </>
             )}

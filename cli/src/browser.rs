@@ -221,6 +221,23 @@ enum BrowserCommand {
         #[arg(long, value_name = "PATH")]
         out: PathBuf,
     },
+    /// Print what the person did in the shared tab in the last minutes
+    ///
+    /// Prints each of the person's steps, such as a click, typing, a key or
+    /// a page change, with its time and the path of the screenshot taken
+    /// after it, and the console errors and warnings and the failed
+    /// requests in between. It reads the two minutes before the person's
+    /// last message from the Pinrail side panel, or the last two minutes.
+    /// The person turns recording on for the tab in the side panel.
+    Replay {
+        /// How much to read, such as 90s or 3m, at most 5m
+        #[arg(long, value_name = "DURATION", value_parser = replay_span)]
+        last: Option<u64>,
+        /// The folder to write the screenshots to, by default a new one in
+        /// the system's temporary folder
+        #[arg(long, value_name = "PATH")]
+        out: Option<PathBuf>,
+    },
     /// Reload the shared tab
     Reload {
         /// Reload without the browser's cache
@@ -640,6 +657,51 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
                 params["properties"] = json!(property);
             }
             output.data(&session.command("styles", params)?.0, styles);
+        }
+        BrowserCommand::Replay { last, out } => {
+            let mut params = json!({});
+            if let Some(ms) = last {
+                params["last_ms"] = json!(ms);
+            }
+            let (mut replay, _) = session.command("replay", params)?;
+            save_shots(&mut replay, out)?;
+            let (from, to) = (
+                replay["from"].as_i64().unwrap_or(0),
+                replay["to"].as_i64().unwrap_or(i64::MAX),
+            );
+            let within = |entry: &&Value| {
+                entry["at"]
+                    .as_i64()
+                    .is_some_and(|at| at >= from && at <= to)
+            };
+            let console = session.get(
+                "console",
+                vec![
+                    ("limit", "500".to_string()),
+                    ("level", "error,warn".to_string()),
+                ],
+                READ_WITHIN,
+            )?;
+            let failed = session.get(
+                "network",
+                vec![("limit", "500".to_string()), ("failed", "true".to_string())],
+                READ_WITHIN,
+            )?;
+            let pick = |listed: &Value, key: &str| -> Vec<Value> {
+                listed[key]
+                    .as_array()
+                    .map(|all| all.iter().filter(within).cloned().collect())
+                    .unwrap_or_default()
+            };
+            replay["console"] = json!(pick(&console, "entries"));
+            replay["requests"] = json!(
+                pick(&failed, "requests")
+                    .into_iter()
+                    .filter(|r| r.get("marker").is_none())
+                    .collect::<Vec<_>>()
+            );
+            replay["tab"] = console["tab"].clone();
+            output.data(&replay, replay_text);
         }
         BrowserCommand::Source { selector } => {
             output.data(
@@ -1890,6 +1952,207 @@ fn screenshot(taken: &Value) -> String {
         taken["width"],
         taken["height"],
     )
+}
+
+/// How much a replay reads, from `90s`, `3m` or a number of seconds, in
+/// milliseconds: at most the five minutes the extension keeps.
+fn replay_span(given: &str) -> Result<u64, String> {
+    let given = given.trim();
+    let (number, unit) = match given.strip_suffix('m') {
+        Some(minutes) => (minutes, 60_000),
+        None => (given.strip_suffix('s').unwrap_or(given), 1_000),
+    };
+    let ms = number
+        .trim()
+        .parse::<f64>()
+        .ok()
+        .filter(|n| *n > 0.0)
+        .map(|n| (n * unit as f64).round() as u64)
+        .ok_or_else(|| format!("{given:?} is not a duration, such as 90s or 3m"))?;
+    if ms > 300_000 {
+        return Err("the extension keeps the last 5 minutes at most".to_string());
+    }
+    Ok(ms)
+}
+
+/// Writes the screenshots of a replay's steps to a folder, and puts each
+/// one's path in its step in place of its bytes.
+fn save_shots(replay: &mut Value, out: Option<PathBuf>) -> Result<()> {
+    let Some(steps) = replay["steps"].as_array_mut() else {
+        return Ok(());
+    };
+    if !steps.iter().any(|step| step["shot"].is_string()) {
+        return Ok(());
+    }
+    let folder = match out {
+        Some(folder) => folder,
+        None => std::env::temp_dir().join(format!(
+            "pinrail-replay-{}",
+            chrono::Local::now().format("%Y%m%d-%H%M%S")
+        )),
+    };
+    std::fs::create_dir_all(&folder)
+        .with_context(|| format!("could not create {}", folder.display()))?;
+    for (number, step) in steps.iter_mut().enumerate() {
+        let Some(encoded) = step["shot"].as_str() else {
+            continue;
+        };
+        let bytes =
+            from_base64(encoded).context("the extension sent a screenshot that is not base64")?;
+        let path = folder.join(format!("{:02}-{}.jpg", number + 1, text(&step["kind"])));
+        std::fs::write(&path, bytes)
+            .with_context(|| format!("could not write {}", path.display()))?;
+        step["shot"] = json!(path.display().to_string());
+    }
+    Ok(())
+}
+
+/// The bytes of standard base64, with or without its padding.
+fn from_base64(encoded: &str) -> Option<Vec<u8>> {
+    let value = |c: u8| -> Option<u32> {
+        Some(match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        } as u32)
+    };
+    let clean: Vec<u8> = encoded
+        .bytes()
+        .filter(|c| *c != b'=' && !c.is_ascii_whitespace())
+        .collect();
+    let mut bytes = Vec::with_capacity(clean.len() * 3 / 4);
+    for chunk in clean.chunks(4) {
+        if chunk.len() == 1 {
+            return None;
+        }
+        let mut word = 0u32;
+        for (i, c) in chunk.iter().enumerate() {
+            word |= value(*c)? << (18 - 6 * i);
+        }
+        let all = word.to_be_bytes();
+        bytes.extend_from_slice(&all[1..chunk.len()]);
+    }
+    Some(bytes)
+}
+
+/// A time of a replay, as the person's clock shows it.
+fn clock_of(at: &Value) -> String {
+    at.as_i64()
+        .and_then(chrono::DateTime::from_timestamp_millis)
+        .map(|at| {
+            at.with_timezone(&chrono::Local)
+                .format("%H:%M:%S")
+                .to_string()
+        })
+        .unwrap_or_default()
+}
+
+/// A step of a replay as a sentence.
+fn step_text(step: &Value, tab: &Value) -> String {
+    let element = || {
+        let selector = text(&step["selector"]);
+        match step["label"].as_str().filter(|l| !l.is_empty()) {
+            Some(label) => format!("`{selector}` \"{label}\""),
+            None => format!("`{selector}`"),
+        }
+    };
+    match text(&step["kind"]) {
+        "click" => format!("Clicked {}", element()),
+        "type" => {
+            let chars = step["chars"].as_u64().unwrap_or(0);
+            match step["text"].as_str() {
+                Some(typed) => format!(
+                    "Typed {} into {}",
+                    serde_json::to_string(typed).unwrap_or_default(),
+                    element()
+                ),
+                None => format!(
+                    "Typed {} into {}",
+                    plural(chars as usize, "character", "characters"),
+                    element()
+                ),
+            }
+        }
+        "select" => format!("Chose \"{}\" in {}", text(&step["value"]), element()),
+        "press" => match step["selector"].as_str() {
+            Some(_) => format!("Pressed {} in {}", text(&step["key"]), element()),
+            None => format!("Pressed {}", text(&step["key"])),
+        },
+        "submit" => format!("Submitted the form {}", element()),
+        "navigation" => format!("Went to {}", shorten(text(&step["url"]), tab)),
+        other => other.to_string(),
+    }
+}
+
+fn replay_text(replay: &Value) -> String {
+    let tab = &replay["tab"];
+    let (from, to) = (clock_of(&replay["from"]), clock_of(&replay["to"]));
+    let when = if replay["marked"] == true {
+        format!("from {from} to {to}, before the person's last message from the side panel")
+    } else {
+        format!("from {from} to {to}")
+    };
+    // the steps, console messages and failed requests, by time
+    let mut lines: Vec<(i64, String)> = Vec::new();
+    for step in replay["steps"].as_array().into_iter().flatten() {
+        let mut line = format!("{}  {}\n", clock_of(&step["at"]), step_text(step, tab));
+        if let Some(shot) = step["shot"].as_str() {
+            line.push_str(&format!("          Screenshot: {shot}\n"));
+        }
+        lines.push((step["at"].as_i64().unwrap_or(0), line));
+    }
+    for entry in replay["console"].as_array().into_iter().flatten() {
+        let said = text(&entry["text"])
+            .lines()
+            .next()
+            .unwrap_or("")
+            .to_string();
+        lines.push((
+            entry["at"].as_i64().unwrap_or(0),
+            format!(
+                "{}  Console {}: {said}\n",
+                clock_of(&entry["at"]),
+                text(&entry["level"])
+            ),
+        ));
+    }
+    for request in replay["requests"].as_array().into_iter().flatten() {
+        lines.push((
+            request["at"].as_i64().unwrap_or(0),
+            format!(
+                "{}  Request {} {} {} {}\n",
+                clock_of(&request["at"]),
+                text(&request["id"]),
+                text(&request["method"]),
+                shorten(text(&request["url"]), tab),
+                match (request["status"].as_u64(), request["failed"].as_str()) {
+                    (Some(status), Some(failed)) =>
+                        format!("answered {status}, then failed: {failed}"),
+                    (Some(status), None) => format!("answered {status}"),
+                    (None, failed) => format!("failed: {}", failed.unwrap_or("no answer")),
+                }
+            ),
+        ));
+    }
+    lines.sort_by_key(|(at, _)| *at);
+    let steps = replay["steps"].as_array().map_or(0, Vec::len);
+    let mut out = if steps == 0 {
+        format!("The person did nothing in the shared tab {when}.\n")
+    } else {
+        format!("What the person did in the shared tab {when}:\n")
+    };
+    for (_, line) in lines {
+        out.push_str(&line);
+    }
+    if steps > 0 {
+        out.push_str(
+            "Read a request in full with `pinrail browser request <id>`, and the whole console with `pinrail browser console`.\n",
+        );
+    }
+    out
 }
 
 fn reload(answer: &Value) -> String {

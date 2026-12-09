@@ -32,6 +32,7 @@ import {
   type Shares,
 } from "../shared/share";
 import type { ConsoleEntry } from "../shared/capture";
+import type { Step } from "../shared/recording";
 import type { DialogContext, OpenDialog } from "./actions";
 import { describe, runCommand, runSourceCommand } from "./commands";
 import { injectCapture, registerCapture, sitePattern, unregisterCapture, watchRequests } from "./light";
@@ -40,6 +41,7 @@ import { createForwarder } from "./forwarding";
 import { debuggerRefusal, runWithoutDebugger } from "./scripted";
 import { CommandError, createLink, type Command, type CommandResult, type LinkTab } from "./link";
 import { clearSpotlight, spotlightCommand } from "./spotlight";
+import { markSent, recordStep, runReplayCommand, startRecording, stopRecording } from "./recording";
 import { runStorageCommand } from "./storage";
 import { runWaitCommand } from "./wait";
 
@@ -96,6 +98,7 @@ function linkTab(share: Share): LinkTab {
     title: share.title,
     state: share.state,
     capture: share.mode === "full" ? "full" : "light",
+    recording: share.recording === true,
   };
 }
 
@@ -160,14 +163,16 @@ async function run(command: Command): Promise<CommandResult> {
     const answer =
       command.command === "source"
         ? await runSourceCommand(command.tab, command.params)
-        : command.command === "storage"
-          ? await runStorageCommand(command.tab, share.url, command.params, entry.redact, share.mode === "full")
-          : command.command === "wait"
-            ? await runWaitCommand(command.tab, command.params)
-            : share.mode === "full"
-              ? await runCommand(target(command.tab), command, dialogs)
-              : ((await runWithoutDebugger(command.tab, command)) ??
-                (await whileAttached(command.tab, () => runCommand(target(command.tab), command, dialogs))));
+        : command.command === "replay"
+          ? await runReplayCommand(command.tab, share.recording === true, command.params)
+          : command.command === "storage"
+            ? await runStorageCommand(command.tab, share.url, command.params, entry.redact, share.mode === "full")
+            : command.command === "wait"
+              ? await runWaitCommand(command.tab, command.params)
+              : share.mode === "full"
+                ? await runCommand(target(command.tab), command, dialogs)
+                : ((await runWithoutDebugger(command.tab, command)) ??
+                  (await whileAttached(command.tab, () => runCommand(target(command.tab), command, dialogs))));
     record(command.tab, session, done);
     if (!openDialogs.has(command.tab)) void spotlightCommand(command.tab, command, share, entry);
     return answer;
@@ -429,6 +434,7 @@ async function forget(tabId: number, problem?: string) {
   forwarder.forget(tabId);
   await chrome.storage.session.set({ [SHARES]: shares, [ACTIVITY]: activities });
   const gone = _gone as Share;
+  if (gone.recording) await stopRecording(tabId, gone.origin, siteRecordedBesides(tabId, gone.origin));
   if (gone.mode !== "full") {
     const pattern = sitePattern(gone.origin);
     const used = Object.values(shares).some((s) => s.mode !== "full" && sitePattern(s.origin) === pattern);
@@ -507,10 +513,54 @@ async function onRequest(request: ShareRequest): Promise<ShareAnswer> {
       return changeSession(request.tabId, request.session, { redact: request.redact });
     case "set-actions":
       return changeSession(request.tabId, request.session, { actions: request.actions });
+    case "set-recording":
+      return setRecording(request.tabId, request.recording);
+    case "mark-sent": {
+      const recorded = Object.values(shares).filter(
+        (share) => share.recording && share.state === "shared" && sessionOf(share, request.session),
+      );
+      await markSent(recorded.map((share) => share.tabId));
+      return { ok: true };
+    }
   }
 }
 
-const REQUESTS = ["share-tab", "stop-sharing", "share-moved-tab", "set-redact", "set-actions", "set-mode"];
+const REQUESTS = [
+  "share-tab",
+  "stop-sharing",
+  "share-moved-tab",
+  "set-redact",
+  "set-actions",
+  "set-mode",
+  "set-recording",
+  "mark-sent",
+];
+
+/** Whether another recorded tab is of the same site as this one, and so needs the site's recorder script. */
+const siteRecordedBesides = (tabId: number, origin: string) =>
+  Object.values(shares).some((s) => s.tabId !== tabId && s.recording && sitePattern(s.origin) === sitePattern(origin));
+
+/** Turns recording a shared tab on or off. Turning it off forgets what was recorded. */
+async function setRecording(tabId: number, recording: boolean): Promise<ShareAnswer> {
+  const share = shares[tabId];
+  if (!share) return { ok: false, error: "This tab is not shared." };
+  if ((share.recording === true) === recording) return { ok: true };
+  try {
+    if (recording) await startRecording(tabId, share.origin);
+    else await stopRecording(tabId, share.origin, siteRecordedBesides(tabId, share.origin));
+  } catch (error) {
+    return { ok: false, error: `The browser did not let Pinrail record this tab: ${(error as Error).message}` };
+  }
+  return change(tabId, (share) => ({ ...share, recording }));
+}
+
+/** A step the recorder sent from a recorded tab's page. */
+function onRecordedStep(tabId: number | undefined, frameId: number | undefined, step: Step) {
+  if (tabId === undefined || frameId !== 0) return;
+  const share = shares[tabId];
+  if (!share?.recording || share.state !== "shared") return;
+  void recordStep(tabId, step);
+}
 
 /** Sets whether a session asks for full capture of a tab, which is on while any of its sessions asks. */
 async function setMode(tabId: number, session: SessionRef, full: boolean): Promise<ShareAnswer> {
@@ -627,6 +677,11 @@ export function watchSharing() {
     void ready.then(() => onPageConsole(sender.tab?.id, sender.frameId, message.entries ?? []));
     return false;
   });
+  chrome.runtime.onMessage.addListener((message: { type?: string; step?: Step }, sender) => {
+    if (sender.id !== chrome.runtime.id || message?.type !== "recorded-step" || !message.step) return false;
+    void ready.then(() => onRecordedStep(sender.tab?.id, sender.frameId, message.step!));
+    return false;
+  });
   chrome.runtime.onMessage.addListener((message: ShareRequest, sender, reply) => {
     if (sender.id !== chrome.runtime.id || !REQUESTS.includes(message?.type)) return false;
     void onRequest(message).then(reply, (error: unknown) => reply({ ok: false, error: (error as Error).message }));
@@ -648,6 +703,13 @@ export function watchSharing() {
   chrome.tabs.onRemoved.addListener((tabId) => void forget(tabId));
   chrome.tabs.onUpdated.addListener((tabId, changed, tab) => {
     if (changed.url !== undefined) void ready.then(() => onMoved(tabId, changed.url!));
+    // a recorded tab's page changes, including those a single-page app makes
+    if (changed.url !== undefined)
+      void ready.then(() => {
+        const share = shares[tabId];
+        if (share?.recording && share.state === "shared" && originOf(changed.url!) === share.origin)
+          void recordStep(tabId, { at: Date.now(), kind: "navigation", url: changed.url! });
+      });
     // the app shows the page's address and title beside the session
     if (changed.url === undefined && changed.title === undefined) return;
     void ready.then(() => {

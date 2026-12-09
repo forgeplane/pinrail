@@ -37,6 +37,8 @@ export type LinkTab = {
   state: "shared" | "paused";
   /** light reads the page without the debugger attached; full keeps it attached */
   capture: "light" | "full";
+  /** whether the extension records what the person does in the tab */
+  recording: boolean;
 };
 
 /** A session as the app names it in what it sends. */
