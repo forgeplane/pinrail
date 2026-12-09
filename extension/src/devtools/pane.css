@@ -1,0 +1,84 @@
+/* The Pinrail pane in DevTools' Elements panel. */
+
+body {
+  margin: 0;
+  background: var(--bg);
+}
+
+.pane {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  font-size: var(--text-sm);
+}
+
+.pane-element {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+}
+
+.pane-name {
+  overflow-wrap: anywhere;
+  font-size: 12.5px;
+}
+
+.pane-tag {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.pane-id {
+  color: var(--text);
+}
+
+.pane-class {
+  color: var(--dim);
+}
+
+.pane-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--dim);
+  font-size: var(--text-xs);
+}
+
+.pane-meta code {
+  color: var(--text);
+}
+
+.pane-text {
+  margin: 0;
+  overflow: hidden;
+  color: var(--dim);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pane-text::before {
+  content: "“";
+}
+
+.pane-text::after {
+  content: "”";
+}
+
+.pane-empty {
+  margin: 0;
+  padding: 14px 10px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--dim);
+  text-align: center;
+}
+
+.pane-note {
+  margin: 0;
+  color: var(--faint);
+  font-size: var(--text-xs);
+}

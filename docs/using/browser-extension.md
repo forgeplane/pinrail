@@ -62,7 +62,7 @@ After you send picks, their numbers stay on the page, over their elements, also 
 
 ### In DevTools
 
-The extension adds a Pinrail panel to DevTools, with the same sessions, terminal and picks as the side panel, and a Pinrail pane to the Elements panel. In the Elements pane, **Add to picks** adds the element selected in the Elements panel to your picks.
+The extension adds a Pinrail pane to the Elements panel of DevTools. The pane shows the element selected in the Elements panel, with its size and its React component, and **Add to picks** adds it to your picks. This picks elements that are hard to click on the page, such as hidden ones. The picks go with your next message from the side panel.
 
 ## Share a tab
 
