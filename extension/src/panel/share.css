@@ -16,13 +16,14 @@
   margin: 0;
 }
 
-.share.is-asking,
-.share.is-shared {
+.share.is-asking {
   background: var(--panel-bg);
 }
 
-/* the menu reaches out of the row, so the list scrolls instead */
+/* the list of what the agent did scrolls instead of the row */
 .share.is-shared {
+  gap: 4px;
+  padding: 7px 12px;
   overflow: visible;
   max-height: none;
 }
@@ -74,24 +75,105 @@
   gap: 6px;
 }
 
-/* how often the agent read the tab, which shows what it did */
-.share-reads {
+/* the options, as toggle buttons in one frame */
+.share-toggles {
+  display: inline-flex;
   flex: none;
-  padding: 2px 4px;
+  gap: 1px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+}
+
+.share-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--faint);
+  cursor: pointer;
+}
+
+.share-toggle:hover {
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+.share-toggle[aria-pressed="true"] {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+.share-stop {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--dim);
+  cursor: pointer;
+}
+
+.share-stop:hover {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+}
+
+/* what the agent read last, which opens and closes what it did */
+.share-last {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  margin: 0 0 0 -3px;
+  padding: 1px 3px;
   border: 0;
   border-radius: var(--radius-sm);
   background: none;
   color: var(--dim);
   font: inherit;
   font-size: var(--text-xs);
-  white-space: nowrap;
+  text-align: left;
+}
+
+p.share-last {
+  margin-left: 13px;
+}
+
+button.share-last {
   cursor: pointer;
 }
 
-.share-reads:hover,
-.share-reads[aria-expanded="true"] {
-  background: var(--bg-hover);
+button.share-last:hover {
   color: var(--text);
+}
+
+.share-last svg {
+  flex: none;
+  color: var(--faint);
+}
+
+.share-last span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.share-last code {
+  color: var(--text);
+  font-size: 11px;
 }
 
 /* the row's buttons, smaller than the panel's */
@@ -101,88 +183,6 @@
   font-size: var(--text-xs);
 }
 
-.share-menu {
-  position: relative;
-  flex: none;
-}
-
-.share-menu-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--dim);
-  cursor: pointer;
-}
-
-.share-menu-button:hover,
-.share-menu-button[aria-expanded="true"] {
-  background: var(--bg-hover);
-  color: var(--text);
-}
-
-.share-menu-list {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 10;
-  display: grid;
-  width: 270px;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--bg);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
-}
-
-.share-menu-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: var(--text-sm);
-  text-align: left;
-  cursor: pointer;
-}
-
-.share-menu-item:hover,
-.share-menu-item:focus-visible {
-  background: var(--bg-hover);
-  outline: none;
-}
-
-.share-menu-item[data-danger] {
-  color: var(--danger);
-}
-
-.share-menu-check {
-  display: inline-flex;
-  flex: none;
-  width: 14px;
-  padding-top: 2px;
-  color: var(--accent);
-}
-
-.share-menu-detail {
-  display: block;
-  color: var(--dim);
-  font-size: var(--text-xs);
-}
-
-.share-menu-separator {
-  margin: 4px 0;
-  border-top: 1px solid var(--border);
-}
-
 .activity .is-failed .activity-command,
 .activity .is-failed .activity-error {
   color: var(--danger);
@@ -190,19 +190,25 @@
 
 .activity {
   display: grid;
-  gap: 4px;
+  gap: 2px;
   justify-items: start;
   max-height: 40vh;
   overflow-y: auto;
+  padding-left: 13px;
+  font-size: var(--text-xs);
 }
 
-.activity h3 {
-  margin: 0;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted);
+.activity-more {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.activity-more:hover {
+  text-decoration: underline;
 }
 
 .activity ol {
@@ -223,11 +229,14 @@
 
 .activity-time {
   flex: none;
+  color: var(--faint);
   font-variant-numeric: tabular-nums;
 }
 
 .activity-command {
   min-width: 0;
+  color: var(--text);
+  font-size: 11px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -144,8 +144,7 @@ test("an agent reads the console and the network of a tab shared with its sessio
   expect(pinrailJson(["browser", "tabs"], { env: other }).tabs).toEqual([]);
   expect(pinrail(["browser", "console"], { env: other }).code).toBe(2);
 
-  await panel.getByRole("button", { name: "Sharing options" }).click();
-  await panel.getByRole("menuitem", { name: "Stop sharing" }).click();
+  await panel.getByRole("button", { name: "Stop sharing" }).click();
   await expect(panel.getByRole("button", { name: "Share again" })).toBeVisible();
   expect(pinrailJson(["browser", "tabs"], { env }).tabs).toEqual([]);
 });
@@ -231,10 +230,9 @@ test("an agent reads the elements and styles of a shared tab, pictures it and re
       tabId,
     );
   await expect.poll(attached).toBe(false);
-  await shared.panel.getByRole("button", { name: "Sharing options" }).click();
-  const full = shared.panel.getByRole("menuitemcheckbox", { name: /^Full capture/ });
+  const full = shared.panel.getByRole("button", { name: "Full capture" });
   await full.click();
-  await expect(full).toHaveAttribute("aria-checked", "true");
+  await expect(full).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => pinrailJson(["browser", "tabs"], { env }).tabs[0].capture).toBe("full");
   expect(await attached()).toBe(true);
   await page.reload();
@@ -303,8 +301,7 @@ test("the panel offers to tell the agent about the tab, and to share a site agai
   await expect(panel.getByRole("button", { name: "Tell agent" })).toHaveCount(0);
   expect(pinrail(["status", "Reading the page"], { env }).stdout).toContain("pinrail browser --help");
 
-  await panel.getByRole("button", { name: "Sharing options" }).click();
-  await panel.getByRole("menuitem", { name: "Stop sharing" }).click();
+  await panel.getByRole("button", { name: "Stop sharing" }).click();
   await expect(panel.getByLabel("Share this tab")).toContainText(`Shared ${host} before`);
   await expect(panel.getByTitle(`You shared ${host} with this session before.`)).toBeVisible();
   if (shots) await panel.screenshot({ path: `${shots}/share-again.png` });
@@ -373,13 +370,10 @@ test("the agent opens pages and runs JavaScript in a tab only once the person al
   expect(refused.code).toBe(2);
   expect(refused.stderr).toContain("actions");
 
-  await panel.getByRole("button", { name: "Sharing options" }).click();
-  if (shots) await panel.screenshot({ path: `${shots}/share-menu.png` });
-  const allow = panel.getByRole("menuitemcheckbox", { name: /^Allow actions/ });
-  // the item shows what the worker keeps, a moment after the click
+  const allow = panel.getByRole("button", { name: "Allow actions" });
+  // the toggle shows what the worker keeps, a moment after the click
   await allow.click();
-  await expect(allow).toHaveAttribute("aria-checked", "true");
-  await panel.keyboard.press("Escape");
+  await expect(allow).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => pinrailJson(["browser", "tabs"], { env }).tabs[0].actions).toBe(true);
   expect(pinrailJson(["browser", "eval", "document.querySelector('h1').textContent"], { env }).value).toBe("Shop");
   expect(pinrailJson(["browser", "eval", "Promise.resolve(1 + 2)"], { env }).value).toBe(3);

@@ -1,11 +1,21 @@
 // Sharing the tab beside the panel with the open session: the button to
 // share it and what a shared tab lets the agent read, then, once shared, one
-// row with the site, how often the agent read it, the offer to tell the
-// agent and a menu of the options, the list of what the agent did, and Stop
-// sharing.
+// row with the site, its options as toggle buttons, the offer to tell the
+// agent and Stop sharing, then a line with what the agent read last, which
+// opens and closes the list of what it did.
 
 import { api, errorMessage } from "@pinrail/client";
-import { Globe, Send } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  CircleStop,
+  EyeOff,
+  Globe,
+  MousePointerClick,
+  Radio,
+  Send,
+  type LucideIcon,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { originOf, type SessionRef } from "../shared/originMemory";
 import {
@@ -20,8 +30,9 @@ import {
   type SharedWith,
   type Shares,
 } from "../shared/share";
+import { useStored } from "../shared/stored";
+import { useMinute } from "../shared/useMinute";
 import { ActivityList } from "./Activity";
-import { ShareMenu } from "./ShareMenu";
 import "./share.css";
 
 type Tab = { id: number; url: string; origin: string | null };
@@ -51,20 +62,6 @@ function useTab(): Tab | null {
   return tab;
 }
 
-/** A value in the extension's session storage, as it changes. */
-function useStored<T>(key: string): T | undefined {
-  const [value, setValue] = useState<T | undefined>();
-  useEffect(() => {
-    const changed = (changes: Record<string, chrome.storage.StorageChange>) => {
-      if (changes[key]) setValue(changes[key].newValue as T | undefined);
-    };
-    chrome.storage.session.onChanged.addListener(changed);
-    void chrome.storage.session.get(key).then((stored) => setValue(stored[key] as T | undefined));
-    return () => chrome.storage.session.onChanged.removeListener(changed);
-  }, [key]);
-  return value;
-}
-
 /** A site as the panel names it: without the scheme. */
 const site = (origin: string) => origin.replace(/^https?:\/\//, "");
 
@@ -74,22 +71,15 @@ const sitePattern = (origin: string) => {
   return `${protocol}//${hostname}/*`;
 };
 
+/** One of a shared tab's options, as a toggle button in its row. */
+type Toggle = { label: string; detail: string; icon: LucideIcon; on: boolean; set: (on: boolean) => void };
+
 /** How long ago a time was, as the shared tab's row says it. */
 function ago(at: number, now: number): string {
   const minutes = Math.floor((now - at) / 60_000);
   if (minutes < 1) return "just now";
   if (minutes < 60) return `${minutes} min ago`;
   return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
-/** The time now, a minute at a time, so that "2 min ago" keeps up. */
-function useMinute(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
 }
 
 /** Whether this browser can share a tab: it offers the debugger, as Chromium browsers do. */
@@ -171,7 +161,30 @@ export function ShareTab({ session, name }: { session: SessionRef; name: string 
     const paused = share.state === "paused";
     const entries = activities?.[tab.id] ?? [];
     const reads = entries.reduce((sum, entry) => sum + entry.count, 0);
-    const last = entries.at(-1)?.at;
+    const latest = entries.at(-1);
+    const toggles: Toggle[] = [
+      {
+        label: "Hide cookie and authorization headers",
+        detail: "The agent sees the other headers of each request.",
+        icon: EyeOff,
+        on: share.redact,
+        set: (redact) => void ask({ type: "set-redact", tabId: tab.id, redact }),
+      },
+      {
+        label: "Allow actions",
+        detail: "The agent can open pages and run JavaScript in this tab.",
+        icon: MousePointerClick,
+        on: share.actions === true,
+        set: (actions) => void ask({ type: "set-actions", tabId: tab.id, actions }),
+      },
+      {
+        label: "Full capture",
+        detail: "Adds the browser's warnings and the response bodies. Chrome shows its debugging bar while it is on.",
+        icon: Radio,
+        on: share.mode === "full",
+        set: (full) => void ask({ type: "set-mode", tabId: tab.id, full }),
+      },
+    ];
     return (
       <section className="share is-shared" aria-label="Shared tab">
         <div className="share-row">
@@ -191,22 +204,28 @@ export function ShareTab({ session, name }: { session: SessionRef; name: string 
             ) : (
               <>
                 <strong>{site(share.origin)}</strong>
-                {!mine ? <span className="muted"> shared with {share.with.name}</span> : null}
-                {mine && !reads ? <span className="muted"> shared</span> : null}
+                {mine ? <span className="muted"> shared</span> : null}
               </>
             )}
           </span>
-          {reads && last !== undefined && !paused ? (
-            <button
-              type="button"
-              className="share-reads"
-              aria-expanded={showActivity}
-              title="What the agent did with this tab"
-              onClick={() => setShowActivity(!showActivity)}
-            >
-              Read {reads}× · {ago(last, now)}
-            </button>
-          ) : null}
+          {paused ? null : (
+            <span className="share-toggles" role="group" aria-label="Sharing options">
+              {toggles.map(({ label, detail, icon: Icon, on, set }) => (
+                <button
+                  key={label}
+                  type="button"
+                  className="share-toggle"
+                  aria-label={label}
+                  aria-pressed={on}
+                  title={`${label}: ${on ? "on" : "off"}. ${detail}`}
+                  disabled={busy}
+                  onClick={() => set(!on)}
+                >
+                  <Icon size={13} aria-hidden />
+                </button>
+              ))}
+            </span>
+          )}
           {paused && share.movedTo ? (
             <button
               type="button"
@@ -241,42 +260,39 @@ export function ShareTab({ session, name }: { session: SessionRef; name: string 
               Tell agent
             </button>
           ) : null}
-          <ShareMenu
+          <button
+            type="button"
+            className="share-stop"
+            aria-label="Stop sharing"
+            title="Stop sharing"
             disabled={busy}
-            options={[
-              {
-                label: "Hide cookie and authorization headers",
-                checked: share.redact,
-                onChange: (redact) => void ask({ type: "set-redact", tabId: tab.id, redact }),
-              },
-              {
-                label: "Allow actions",
-                detail: "Open pages and run JavaScript",
-                checked: share.actions === true,
-                onChange: (actions) => void ask({ type: "set-actions", tabId: tab.id, actions }),
-              },
-              {
-                label: "Full capture",
-                detail: "Adds browser warnings and bodies; shows Chrome's debugging bar",
-                checked: share.mode === "full",
-                onChange: (full) => void ask({ type: "set-mode", tabId: tab.id, full }),
-              },
-            ]}
-            actions={[
-              {
-                label: `${showActivity ? "Hide" : "Show"} what the agent did${reads ? ` (${reads})` : ""}`,
-                onSelect: () => setShowActivity(!showActivity),
-              },
-              {
-                label: "Stop sharing",
-                danger: true,
-                onSelect: () => void ask({ type: "stop-sharing", tabId: tab.id }),
-              },
-            ]}
-          />
+            onClick={() => void ask({ type: "stop-sharing", tabId: tab.id })}
+          >
+            <CircleStop size={15} aria-hidden />
+          </button>
         </div>
+        {!mine && !paused ? (
+          <p className="share-last">
+            Shared with {share.with.name}
+            {latest ? ` · Read ${reads}× · ${ago(latest.at, now)}` : ""}
+          </p>
+        ) : latest && !paused ? (
+          <button
+            type="button"
+            className="share-last"
+            aria-expanded={showActivity}
+            title={showActivity ? "Hide what the agent did" : "Show what the agent did"}
+            onClick={() => setShowActivity(!showActivity)}
+          >
+            {showActivity ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />}
+            <span>
+              Read {reads}× · <code>{[latest.command, latest.detail].filter(Boolean).join(" ")}</code> ·{" "}
+              {ago(latest.at, now)}
+            </span>
+          </button>
+        ) : null}
         {failure}
-        {showActivity ? <ActivityList entries={entries} /> : null}
+        {showActivity && mine && !paused ? <ActivityList entries={entries} /> : null}
       </section>
     );
   }

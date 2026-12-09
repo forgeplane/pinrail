@@ -17,7 +17,6 @@ export function ActivityList({ entries }: { entries: Activity[] }) {
   const shown = all ? newest : newest.slice(0, SHOWN);
   return (
     <div className="activity">
-      <h3>What the agent did</h3>
       <ol aria-label="What the agent did">
         {shown.map((entry, i) => (
           <li key={`${entry.at}-${i}`} className={entry.error ? "is-failed" : ""} title={entry.error}>
@@ -32,7 +31,7 @@ export function ActivityList({ entries }: { entries: Activity[] }) {
         ))}
       </ol>
       {newest.length > SHOWN ? (
-        <button type="button" className="button button-quiet" onClick={() => setAll(!all)}>
+        <button type="button" className="activity-more" onClick={() => setAll(!all)}>
           {all ? "Show fewer" : `Show all ${newest.length}`}
         </button>
       ) : null}
