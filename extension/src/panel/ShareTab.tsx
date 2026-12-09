@@ -16,6 +16,7 @@ import {
   Video,
   type LucideIcon,
 } from "lucide-react";
+import { api, sessionLabel } from "@pinrail/client";
 import { useCallback, useEffect, useState } from "react";
 import type { SessionRef } from "../shared/originMemory";
 import {
@@ -56,6 +57,34 @@ function ago(at: number, now: number): string {
 /** Whether this browser can share a tab: it offers the debugger, as Chromium browsers do. */
 const canShare = (chrome.runtime.getManifest().permissions ?? []).includes("debugger");
 
+/** The names the app gives these sessions now, by `<agent>/<id>`. A share
+ *  keeps the name a session had when the tab was shared with it, which may
+ *  have changed since. */
+function useCurrentNames(keys: string[]): [Map<string, string>, () => void] {
+  const [names, setNames] = useState(() => new Map<string, string>());
+  const [asks, setAsks] = useState(0);
+  const joined = keys.join("\n");
+  useEffect(() => {
+    let gone = false;
+    const asked = joined ? joined.split("\n") : [];
+    void Promise.all(
+      asked.map((key) => {
+        const at = key.indexOf("/");
+        return api.session(key.slice(0, at), key.slice(at + 1)).then(
+          (detail) => [key, sessionLabel(detail.session)] as const,
+          () => null,
+        );
+      }),
+    ).then((found) => {
+      if (!gone) setNames(new Map(found.filter((entry) => entry !== null)));
+    });
+    return () => {
+      gone = true;
+    };
+  }, [joined, asks]);
+  return [names, () => setAsks((n) => n + 1)];
+}
+
 export function ShareTab({ session, name, tab }: { session: SessionRef; name: string; tab: ActiveTab | null }) {
   const shares = useStored<Shares>(SHARES);
   const activities = useStored<Activities>(ACTIVITY);
@@ -72,6 +101,8 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
   // the tab as this session has it, and the other sessions it is shared with
   const mine = sessionOf(share, session);
   const others = otherSessions(share, session);
+  // read again on hover, as a session may be renamed while the panel is open
+  const [names, readNames] = useCurrentNames(others.map(sessionKey));
   const isShared = Boolean(mine);
   // read again when sharing ends, since sharing is what the extension remembers
   useEffect(() => {
@@ -122,7 +153,11 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
   // replaces them rather than joining them, so it has none
   const alsoShared =
     others.length && share?.state === "shared" ? (
-      <span className="muted" title={`Also shared with ${others.map((s) => `“${s.name}”`).join(", ")}`}>
+      <span
+        className="muted"
+        onMouseEnter={readNames}
+        title={`Also shared with ${others.map((s) => `“${names.get(sessionKey(s)) ?? s.name}”`).join(", ")}`}
+      >
         {" "}
         · also shared with {others.length} other {others.length === 1 ? "session" : "sessions"}
       </span>

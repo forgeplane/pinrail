@@ -1477,3 +1477,83 @@ async fn a_recorded_tab_is_named_as_recorded_and_replayed_without_actions() {
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(json_of(response).await["steps"], json!([]));
 }
+
+#[tokio::test]
+async fn archiving_or_deleting_a_session_stops_sharing_its_tabs() {
+    let served = served().await;
+    let (token, _) = pair(&served.app, CHROME, &["browser:link"]).await;
+    let id = session(&served.app, "abc").await;
+    let other = session(&served.app, "xyz").await;
+    let mut socket = served
+        .link(&token, json!([shared_with(7, &[&id, &other]), tab(8, &id)]))
+        .await;
+
+    let (status, body) = call(
+        &served.app,
+        "PUT",
+        &format!("/api/v1/sessions/{AGENT}/{id}/archive"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let mut heard = vec![hear(&mut socket).await, hear(&mut socket).await];
+    heard.sort_by_key(|message| message["tab"].as_i64());
+    assert_eq!(
+        heard,
+        vec![
+            json!({ "t": "unshare", "tab": 7, "agent": AGENT, "session": id }),
+            json!({ "t": "unshare", "tab": 8, "agent": AGENT, "session": id }),
+        ]
+    );
+    // the tab's other session keeps it
+    assert_eq!(served.agent("abc", "tabs").await.1["tabs"], json!([]));
+    assert_eq!(served.agent("xyz", "tabs").await.1["tabs"][0]["id"], "7");
+
+    let (status, body) = call(
+        &served.app,
+        "DELETE",
+        &format!("/api/v1/sessions/{AGENT}/{other}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(
+        hear(&mut socket).await,
+        json!({ "t": "unshare", "tab": 7, "agent": AGENT, "session": other })
+    );
+    assert_eq!(served.agent("xyz", "tabs").await.1["tabs"], json!([]));
+}
+
+#[tokio::test]
+async fn a_tab_is_refused_for_an_archived_session() {
+    let served = served().await;
+    let (token, _) = pair(&served.app, CHROME, &["browser:link"]).await;
+    let id = session(&served.app, "abc").await;
+    let (status, body) = call(
+        &served.app,
+        "PUT",
+        &format!("/api/v1/sessions/{AGENT}/{id}/archive"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+
+    // as an extension that kept the share while the app was closed tells it
+    let ticket = served.ticket(&token).await;
+    let mut socket = served.connect(&ticket, Some(CHROME)).await;
+    hear(&mut socket).await;
+    say(
+        &mut socket,
+        json!({ "t": "hello", "v": VERSION, "tabs": [tab(7, &id)] }),
+    )
+    .await;
+    let refused = hear(&mut socket).await;
+    assert_eq!(refused["t"], "refused");
+    assert_eq!(refused["tab"], 7);
+    assert_eq!(refused["session"], id);
+    assert!(
+        refused["message"].as_str().unwrap().contains("archived"),
+        "{refused}"
+    );
+    assert_eq!(served.agent("abc", "tabs").await.1["tabs"], json!([]));
+}

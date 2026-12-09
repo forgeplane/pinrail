@@ -715,8 +715,8 @@ impl BrowserLink {
     /// Takes the list of the tabs an extension shares: a new tab starts
     /// empty, a tab no longer listed goes with what it holds, and a tab
     /// that stays keeps it while any of its sessions stays. A tab whose
-    /// sessions are all new starts again, empty. A session
-    /// is refused a tab when it is unknown or already has four.
+    /// sessions are all new starts again, empty. A session is refused a tab
+    /// when it is unknown or archived, or already has four.
     fn set_tabs(&self, extension: &str, tabs: &Value) {
         let listed: Vec<&Value> = tabs
             .as_array()
@@ -759,6 +759,12 @@ impl BrowserLink {
                         .unwrap_or(false)
                     {
                         Some("Pinrail does not know this session.".to_string())
+                    } else if self
+                        .db
+                        .is_archived(&reader.agent, &reader.session)
+                        .unwrap_or(false)
+                    {
+                        Some("This session is archived.".to_string())
                     } else if inner
                         .tabs
                         .iter()
@@ -955,6 +961,32 @@ impl BrowserLink {
         drop(inner);
         self.announce(vec![(agent.to_string(), session.to_string())]);
         Ok(())
+    }
+
+    /// Stops sharing every tab with a session that was archived or deleted,
+    /// and tells the extensions. The tabs' other sessions keep them.
+    pub fn forget_session(&self, agent: &str, session: &str) {
+        let mut inner = self.inner();
+        let mut unshared = Vec::new();
+        for tab in inner.tabs.iter_mut() {
+            if tab.is_shared_with(agent, session) {
+                tab.readers.retain(|r| !r.is(agent, session));
+                unshared.push((tab.extension.clone(), tab.tab));
+            }
+        }
+        if unshared.is_empty() {
+            return;
+        }
+        inner.tabs.retain(|t| !t.readers.is_empty());
+        for (extension, number) in unshared {
+            if let Some(link) = inner.links.get(&extension) {
+                let unshare =
+                    json!({ "t": "unshare", "tab": number, "agent": agent, "session": session });
+                let _ = link.to_extension.send(Frame::Text(unshare.to_string()));
+            }
+        }
+        drop(inner);
+        self.announce(vec![(agent.to_string(), session.to_string())]);
     }
 
     /// The console entries of a tab that the query asks for, oldest first,

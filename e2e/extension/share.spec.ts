@@ -182,6 +182,11 @@ test("a tab shared with two sessions stays shared with one when the other stops"
   await expect(other.getByLabel("Shared tab")).toContainText(`${host} shared`);
   await expect(other.getByLabel("Shared tab")).toContainText("also shared with 1 other session");
   await expect(panel.getByLabel("Shared tab")).toContainText("also shared with 1 other session");
+  // the other session is named by its current name
+  expect(pinrail(["status", "--start", "Fix the renamed checkout"], { env }).code).toBe(0);
+  const alsoShared = other.getByLabel("Shared tab").getByText("also shared with 1 other session");
+  await alsoShared.hover();
+  await expect(alsoShared).toHaveAttribute("title", "Also shared with “Fix the renamed checkout”");
   if (shots) await other.screenshot({ path: `${shots}/share-two-sessions.png` });
   expect(pinrailJson(["browser", "tabs"], { env: second }).tabs).toHaveLength(1);
   expect(pinrailJson(["browser", "tabs"], { env }).tabs).toHaveLength(1);

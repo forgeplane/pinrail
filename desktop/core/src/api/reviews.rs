@@ -780,6 +780,8 @@ async fn archive(
     Path((agent, id)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
     state.reviews().archive_session(&agent, &id, true)?;
+    // an archived session reads no tab
+    state.browser_link().forget_session(&agent, &id);
     if let Err(error) = state.runtime().stop_session(&agent, &id).await {
         tracing::warn!("stopping the run of session {id} failed: {error}");
     }
@@ -833,6 +835,7 @@ async fn delete_session(
         tracing::warn!("stopping the run of session {id} failed: {error}");
     }
     state.reviews().delete_session(&agent, &id)?;
+    state.browser_link().forget_session(&agent, &id);
     state.session_files().remove(&agent, &id);
     Ok(StatusCode::NO_CONTENT)
 }

@@ -387,6 +387,15 @@ impl Db {
         )
     }
 
+    /// Whether the person archived the session.
+    pub fn is_archived(&self, agent: &str, id: &str) -> rusqlite::Result<bool> {
+        self.read().query_row(
+            "SELECT EXISTS (SELECT 1 FROM sessions WHERE agent = ?1 AND id = ?2 AND archived_at IS NOT NULL)",
+            params![agent, id],
+            |r| r.get(0),
+        )
+    }
+
     /// The session an agent names by its own id, by Pinrail's id, if Pinrail
     /// knows it.
     pub fn find_session(
