@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SessionRef } from "../shared/originMemory";
-import { messageState, sessionName, sessionTitle, sessionWhere, splitFeedback, thread, type Entry } from "./model";
+import { messageState, sessionName, sessionTitle, sessionWhere, thread, withoutFilePaths, type Entry } from "./model";
 import { AddItem } from "./AddItem";
 import { batchStore, useBatch } from "./batch";
 import { Composer, type ComposerHandle } from "./Composer";
@@ -372,18 +372,11 @@ function ThreadEntry({ entry, canAnswer, onAnswered }: { entry: Entry; canAnswer
         </div>
       );
     case "message": {
-      const { said, feedback } = splitFeedback(entry.message.text);
+      // the screenshot sent with picks is for the agent: its path is left out
+      const said = withoutFilePaths(entry.message.text);
       return (
         <div className="entry entry-message" data-testid="sent-message">
-          <div className="entry-person">
-            {said ? <Clamped text={said} pills /> : null}
-            {feedback ? (
-              <details className="entry-feedback">
-                <summary>{feedback.summary}</summary>
-                <pre>{feedback.body}</pre>
-              </details>
-            ) : null}
-          </div>
+          <div className="entry-person">{said ? <Clamped text={said} pills /> : null}</div>
           <span className="entry-meta">{messageState(entry.message)}</span>
         </div>
       );

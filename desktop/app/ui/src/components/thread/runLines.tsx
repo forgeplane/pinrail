@@ -29,8 +29,7 @@ import { FromAvatar, FromSession, ThreadLine } from "./messages";
 import { Link } from "react-router";
 import { sessionPath } from "../Thread";
 import { attachedParts } from "../../lib/attachedPaths";
-import { AttachedBadges } from "./AttachedText";
-import { RefText } from "../RefPill";
+import { AttachedBadges, WithPicks } from "./AttachedText";
 import { watchSize } from "../../lib/watchSize";
 
 /** How long something lasted, in the largest unit that fits. */
@@ -48,15 +47,16 @@ export function lasted(ms: number): string {
 function Excerpt({ text: whole, cut }: { text: string; cut: boolean }) {
   const [open, setOpen] = useState(false);
   // the attached files and images show as badges under the text
-  const { text, files, images } = attachedParts(whole);
+  const attached = attachedParts(whole);
+  const text = attached.text;
   const long = cut || text.split("\n").length > 4 || text.length > 320;
   return (
     <div className={`thread-turn-text ${open ? "is-open" : ""}`}>
       <p>
-        <RefText text={text} />
+        <WithPicks text={text} />
         {cut && open ? "…" : null}
       </p>
-      <AttachedBadges files={files} images={images} />
+      <AttachedBadges files={attached.files} images={attached.images} />
       {long ? (
         <button type="button" className="thread-turn-more" onClick={() => setOpen((o) => !o)}>
           {open ? "Show less" : "Show more"}

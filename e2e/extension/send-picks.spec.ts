@@ -76,13 +76,11 @@ test("picked elements go to the agent with a message, and in full for the CLI", 
 
   const delivered = pinrail(["status", "Reading the feedback"], { env });
   const text: string = JSON.parse(delivered.stdout).messages[0].text;
-  expect(text).toContain(
-    'Make <pinrail-pick n="1" label="button.save">button.save</pinrail-pick> the primary style, and ' +
-      '<pinrail-pick n="2" label="input.search">input.search</pinrail-pick> wider',
+  // each pick names its page; the tab is not shared, so the tags name no tab
+  expect(text).toMatch(
+    /^Make <pinrail-pick n="1" label="button\.save" url="[^"]+">button\.save<\/pinrail-pick> the primary style, and <pinrail-pick n="2" label="input\.search" url="[^"]+">input\.search<\/pinrail-pick> wider/,
   );
-  expect(text).toContain("Picked on ");
-  expect(text).toContain("The tab is not shared, so only the picks describe it.");
-  expect(text).toContain("pinrail browser picks");
+  expect(text).not.toContain("Picked on");
   const shot = /\/[^\s"\\]+\/feedback-\d+\.png/.exec(delivered.stdout)?.[0];
   expect(!!shot).toBe(captures);
   if (shot && shots) fs.copyFileSync(shot, `${shots}/feedback-annotated.png`);

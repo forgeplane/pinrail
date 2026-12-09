@@ -32,3 +32,14 @@ describe("splitPicks", () => {
     expect(splitPicks('<pinrail-pick n="x">h1</pinrail-pick>')).toEqual(['<pinrail-pick n="x">h1</pinrail-pick>']);
   });
 });
+
+describe("the page of a pick", () => {
+  test("is written as attributes and read back", () => {
+    const ref = { number: 2, label: "li", selector: "ul > li", url: 'http://localhost:4321/?q="a"', tab: 12 };
+    const tag = pickTag(ref);
+    expect(tag).toBe(
+      '<pinrail-pick n="2" label="li" tab="12" url="http://localhost:4321/?q=&quot;a&quot;">ul > li</pinrail-pick>',
+    );
+    expect(splitPicks(`See ${tag}`)).toEqual(["See ", ref]);
+  });
+});

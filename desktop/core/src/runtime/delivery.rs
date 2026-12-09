@@ -37,8 +37,13 @@ pub fn confirms(prompt: &str, typed: &str, cut: bool) -> bool {
     if lines(typed).trim().is_empty() {
         return false;
     }
-    let prompt = without_attachments(&lines(prompt)).trim().to_string();
-    let typed = without_attachments(&lines(typed)).trim().to_string();
+    // Pinrail's note is left out too: a hook reports the prompt without it
+    let prompt = without_attachments(&crate::preamble::without(&lines(prompt)))
+        .trim()
+        .to_string();
+    let typed = without_attachments(&crate::preamble::without(&lines(typed)))
+        .trim()
+        .to_string();
     if typed.is_empty() {
         // a message of files alone, which its prompt is too
         return prompt.is_empty();
@@ -258,6 +263,13 @@ impl super::Runtime {
             parts.push(note);
         }
         if let Some(note) = browser_note.as_deref() {
+            parts.push(note);
+        }
+        let picks_note = message
+            .text
+            .contains("<pinrail-pick ")
+            .then(crate::preamble::for_picks);
+        if let Some(note) = picks_note.as_deref() {
             parts.push(note);
         }
         let text = match crate::preamble::combine(&parts) {

@@ -8,8 +8,8 @@ import {
   sessionName,
   sessionTitle,
   sessionWhere,
-  splitFeedback,
   thread,
+  withoutFilePaths,
 } from "../src/panel/model";
 
 const session = (over: Partial<Session>): Session =>
@@ -112,35 +112,10 @@ describe("thread", () => {
   });
 });
 
-describe("splitFeedback", () => {
-  it("parts a message with picks into what the person wrote and the details under it", () => {
-    const said =
-      'Make <pinrail-pick n="1" label="figure">figure.illo</pinrail-pick> and <pinrail-pick n="2" label="h1.title">h1.title</pinrail-pick> line up';
-    const details =
-      'Picked on "Shop" (http://localhost:5173/shop#cart, 1280×800). The tab is not shared, so only the picks describe it.\nDetails and per-element screenshots: pinrail browser picks';
-    expect(splitFeedback(`${said}\n\n${details}`)).toEqual({
-      said,
-      feedback: { summary: "Feedback on /shop#cart · 2 picks", body: details },
-    });
-  });
-
-  it("handles untitled picks and legacy Feedback on lines", () => {
-    const said = 'Fix <pinrail-pick n="1" label="button">button</pinrail-pick>';
-    const untitled =
-      "Picked on http://localhost:5173/settings (1280×800).\nDetails and per-element screenshots: pinrail browser picks";
-    expect(splitFeedback(`${said}\n\n${untitled}`)).toEqual({
-      said,
-      feedback: { summary: "Feedback on /settings · 1 pick", body: untitled },
-    });
-    const legacy =
-      "Feedback on http://localhost:5173/shop (1280×800).\nDetails and per-element screenshots: pinrail browser picks";
-    expect(splitFeedback(`${said}\n\n${legacy}`)).toEqual({
-      said,
-      feedback: { summary: "Feedback on /shop · 1 pick", body: legacy },
-    });
-  });
-
-  it("leaves a message without picks as it is", () => {
-    expect(splitFeedback("Make the header sticky")).toEqual({ said: "Make the header sticky", feedback: null });
+describe("withoutFilePaths", () => {
+  it("leaves out the screenshot sent with picks, and keeps other text", () => {
+    const text = "Fix this\n\n/Users/you/.local/share/pinrail/sessions/claude-code/ses_1/files/feedback-1.png";
+    expect(withoutFilePaths(text)).toBe("Fix this");
+    expect(withoutFilePaths("See /tmp/a.png")).toBe("See /tmp/a.png");
   });
 });

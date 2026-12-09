@@ -85,3 +85,19 @@ test("a message's picks show as pills, with the selector on hover", async () => 
   await pill.hover();
   await expect.element(page.getByRole("tooltip")).toHaveTextContent("main > section.hero > figure.illo");
 });
+
+test("a message from the extension shows the person's words with the picks and its screenshot, with its page on the pick", async () => {
+  await render(
+    <div data-testid="message">
+      <AttachedText
+        text={
+          '<pinrail-pick n="1" label="li" tab="12" url="http://localhost:4321/">ul.l-duo-side > li:nth-of-type(1)</pinrail-pick> can you see this?\n\n' +
+          "/Users/you/.local/share/pinrail/sessions/claude-code/ses_1/files/feedback-1.png"
+        }
+      />
+    </div>,
+  );
+  const message = page.getByTestId("message");
+  await expect.element(page.getByLabelText("Pick 1: li")).toBeVisible();
+  await expect.element(message).toHaveTextContent("1li can you see this?feedback-1.png");
+});

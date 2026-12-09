@@ -602,23 +602,6 @@ html body {
   cursor: pointer;
 }
 
-.entry-feedback {
-  margin-top: 4px;
-}
-
-.entry-feedback summary {
-  cursor: pointer;
-  color: var(--dim);
-  font-size: var(--text-sm);
-}
-
-.entry-feedback pre {
-  margin: 6px 0 0;
-  white-space: pre-wrap;
-  font: var(--text-xs) / 1.5 var(--mono);
-  color: var(--dim);
-}
-
 .entry-status {
   font-size: var(--text-sm);
   color: var(--dim);

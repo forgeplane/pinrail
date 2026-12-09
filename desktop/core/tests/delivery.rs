@@ -177,6 +177,51 @@ async fn a_message_to_an_idle_agent_is_typed_and_confirmed_by_its_prompt() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_message_with_picks_is_typed_with_a_note_on_reading_them() {
+    let app = linked().await;
+    let (session, folder) = hosted(&app, "app").await;
+    report(&app, &session, "started", json!({})).await;
+    // the first message is typed with the session's note
+    send(&app, &session, "Hello.").await;
+    let heard = heard_text(&folder, "Hello.").await;
+    report(
+        &app,
+        &session,
+        "prompt",
+        json!({"detail": {"prompt": heard.trim_end()}}),
+    )
+    .await;
+    report(&app, &session, "turn_ended", json!({"end": "done"})).await;
+    std::fs::remove_file(folder.join("heard")).unwrap();
+
+    let text = "Fix <pinrail-pick n=\"1\" label=\"li\" url=\"http://localhost:4321/\">ul > li</pinrail-pick>.";
+    let message = send(&app, &session, text).await;
+    let heard = heard_text(&folder, "ul > li").await;
+    assert!(
+        heard.contains("<pinrail>\nEach <pinrail-pick>"),
+        "{heard:?}"
+    );
+    assert!(heard.contains("`pinrail browser picks`"), "{heard:?}");
+    assert!(
+        heard.contains(&format!("</pinrail>\n\n{text}")),
+        "{heard:?}"
+    );
+    // the prompt with the note confirms the message
+    let typed = &heard[heard.find("<pinrail>").unwrap()..];
+    report(
+        &app,
+        &session,
+        "prompt",
+        json!({"detail": {"prompt": typed.trim_end()}}),
+    )
+    .await;
+    message_becomes(&app, &session, &message["id"], |m| {
+        m["state"] == "delivered"
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_first_message_to_an_agent_started_without_a_task_has_pinrails_note() {
     let app = linked().await;
     let (session, folder) = hosted(&app, "app").await;

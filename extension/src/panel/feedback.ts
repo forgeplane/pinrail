@@ -1,9 +1,10 @@
-// Sending picks to the agent: the message, which says what the agent needs
-// first, and the screenshot with numbered markers where the picks are.
+// Sending picks to the agent: the message, with the picks in it as tags,
+// and the screenshot with numbered markers where the picks are.
 // The rest of each pick, such as its HTML and styles, goes to the core,
 // where the agent reads it with `pinrail browser picks`.
 
 import type { Batched } from "../shared/messages";
+import { pickTag, splitPicks } from "@pinrail/client";
 import type { Pick, Rect } from "../shared/pick";
 
 /** The most a message carries, the core's limit for a queued message. */
@@ -19,21 +20,11 @@ function shortUrl(url: string): string {
   }
 }
 
-function pageLine(pick: Pick, shared: boolean): string {
-  const url = shortUrl(pick.page.url);
-  const title = pick.page.title.trim();
-  const size = `${pick.viewport.width}×${pick.viewport.height}`;
-  const where = title ? `"${title}" (${url}, ${size})` : `${url} (${size})`;
-  const note = shared ? "" : " The tab is not shared, so only the picks describe it.";
-  return `Picked on ${where}.${note}`;
-}
-
 /**
- * The message for a batch: the person's text with the picks in it as
- * their tags, then each distinct page (with title, full URL, viewport and
- * whether its tab is shared), the screenshot's path on a line of its own,
- * which the app's thread shows as an image, and where the agent reads the
- * rest of each pick.
+ * The message for a batch: the person's text, with each pick in it as its
+ * tag, which names the page it was picked on and its tab when the tab is
+ * shared, then the screenshot's path on a line of its own, which the app's
+ * thread shows as an image.
  */
 export function feedbackMessage(
   text: string,
@@ -41,20 +32,20 @@ export function feedbackMessage(
   screenshot: string | null,
   sharedTabs: ReadonlySet<number> = new Set(),
 ): string {
-  const pages: string[] = [];
-  const seen = new Set<string>();
-  for (const { pick } of batch) {
-    const key = `${pick.tab_id ?? ""}\0${pick.page.url}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const shared = pick.tab_id !== undefined && sharedTabs.has(pick.tab_id);
-    pages.push(pageLine(pick, shared));
-  }
-  const tail = [...pages, screenshot, "Details and per-element screenshots: pinrail browser picks"]
-    .filter(Boolean)
-    .join("\n");
-  const message = [text.trim(), tail].filter(Boolean).join("\n\n");
-  return message.length > MESSAGE_MAX ? `${message.slice(0, MESSAGE_MAX - 1)}…` : message;
+  const picks = new Map(batch.map(({ number, pick }) => [number, pick]));
+  const tagged = splitPicks(text.trim())
+    .map((part) => {
+      if (typeof part === "string") return part;
+      const pick = picks.get(part.number);
+      if (!pick) return pickTag(part);
+      const shared = pick.tab_id !== undefined && sharedTabs.has(pick.tab_id);
+      return pickTag({ ...part, url: shortUrl(pick.page.url), tab: shared ? pick.tab_id : undefined });
+    })
+    .join("");
+  // the person's text is cut, so that the screenshot stays
+  const room = MESSAGE_MAX - (screenshot ? screenshot.length + 2 : 0);
+  const said = tagged.length > room ? `${tagged.slice(0, Math.max(0, room - 1))}…` : tagged;
+  return [said, screenshot].filter(Boolean).join("\n\n");
 }
 
 /** A pick's rectangle in the screenshot's pixels, when it is in the top document. */

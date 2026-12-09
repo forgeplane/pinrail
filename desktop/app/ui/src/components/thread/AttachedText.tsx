@@ -95,7 +95,7 @@ function PickPill({ pick }: { pick: PickRef }) {
 }
 
 /** Text with the picks in it, which the browser extension writes as tags, shown as pills. */
-function WithPicks({ text }: { text: string }) {
+export function WithPicks({ text }: { text: string }) {
   return (
     <>
       {splitPicks(text).map((part, i) =>

@@ -2,7 +2,6 @@
 // ask, their names, and a session's thread as one list in time order.
 
 import {
-  splitPicks,
   type Attention,
   type Review,
   type Session,
@@ -115,33 +114,12 @@ export function messageState(message: SessionMessage): string {
   }
 }
 
-const FEEDBACK_MARKERS = ["Picked on ", "Feedback on "] as const;
-
-/** A message that carries picks: the person's own text, and the feedback
- *  the panel added, with a short summary of it, such as
- *  "Feedback on /settings · 2 picks". */
-export function splitFeedback(text: string): {
-  said: string;
-  feedback: { summary: string; body: string } | null;
-} {
-  let at = -1;
-  for (const marker of FEEDBACK_MARKERS) {
-    const found = text.startsWith(marker) ? 0 : text.indexOf(`\n\n${marker}`);
-    if (found >= 0 && (at < 0 || found < at)) at = found;
-  }
-  if (at < 0) return { said: text, feedback: null };
-  const said = text.slice(0, at).trim();
-  const body = text.slice(at).trim();
-  const firstLine = body.split("\n", 1)[0] ?? "";
-  const page =
-    /^Picked on ".*" \(([^,\s)]+)/.exec(firstLine)?.[1] ?? /^(?:Picked|Feedback) on (\S+)/.exec(firstLine)?.[1] ?? "";
-  let where = page;
-  try {
-    const u = new URL(page);
-    where = `${u.pathname}${u.hash}`;
-  } catch {
-    // not an address: as it is
-  }
-  const picks = splitPicks(said).filter((part) => typeof part !== "string").length;
-  return { said, feedback: { summary: `Feedback on ${where} · ${picks === 1 ? "1 pick" : `${picks} picks`}`, body } };
+/** A message without the lines that are paths of files in a session's
+ *  folder, such as the screenshot sent with picks. */
+export function withoutFilePaths(text: string): string {
+  return text
+    .split("\n")
+    .filter((line) => !/^\S*\/sessions\/[^/\s]+\/[^/\s]+\/files\/[^/\s]+$/.test(line.trim()))
+    .join("\n")
+    .trim();
 }

@@ -43,62 +43,31 @@ const batch: Batched[] = [
 ];
 
 describe("feedbackMessage", () => {
-  it("is the text with its picks, then the page, the screenshot and where the details are", () => {
+  it("names each pick's page on its tag, then the screenshot", () => {
     const text = 'Make <pinrail-pick n="1" label="button.save">form.settings > button.save</pinrail-pick> shorter.';
     expect(feedbackMessage(text, batch, "/data/sessions/ses_1/files/feedback.png")).toBe(
       [
-        text,
+        'Make <pinrail-pick n="1" label="button.save" url="http://localhost:5173/settings?tab=plugins">form.settings > button.save</pinrail-pick> shorter.',
         "",
-        'Picked on "Settings" (http://localhost:5173/settings?tab=plugins, 1440×900). The tab is not shared, so only the picks describe it.',
         "/data/sessions/ses_1/files/feedback.png",
-        "Details and per-element screenshots: pinrail browser picks",
       ].join("\n"),
     );
   });
 
-  it("keeps hash fragments and omits the unshared warning when the tab is shared", () => {
-    const hashed: Batched[] = [
+  it("names the tab of a pick when the tab is shared", () => {
+    const shared: Batched[] = [
       {
         number: 1,
         comment: "",
-        pick: {
-          ...button,
-          tab_id: 42,
-          page: { url: "http://localhost:5190/#styles", title: "Pinrail extension playground" },
-        },
+        pick: { ...button, tab_id: 42, page: { url: "http://localhost:5190/#styles", title: "Playground" } },
       },
     ];
-    expect(feedbackMessage("Fix spacing", hashed, null, new Set([42]))).toBe(
-      [
-        "Fix spacing",
-        "",
-        'Picked on "Pinrail extension playground" (http://localhost:5190/#styles, 1440×900).',
-        "Details and per-element screenshots: pinrail browser picks",
-      ].join("\n"),
+    const text = 'Fix <pinrail-pick n="1" label="button.save">button.save</pinrail-pick>';
+    expect(feedbackMessage(text, shared, null, new Set([42]))).toBe(
+      'Fix <pinrail-pick n="1" label="button.save" tab="42" url="http://localhost:5190/#styles">button.save</pinrail-pick>',
     );
-  });
-
-  it("handles untitled pages and picks from multiple tabs", () => {
-    const multi: Batched[] = [
-      {
-        number: 1,
-        comment: "",
-        pick: { ...button, tab_id: 10, page: { url: "http://localhost:5190/#one", title: "" } },
-      },
-      {
-        number: 2,
-        comment: "",
-        pick: { ...region, tab_id: 11, page: { url: "http://localhost:5190/#two", title: "Second" } },
-      },
-    ];
-    expect(feedbackMessage("Compare", multi, null, new Set([10]))).toBe(
-      [
-        "Compare",
-        "",
-        "Picked on http://localhost:5190/#one (1440×900).",
-        'Picked on "Second" (http://localhost:5190/#two, 1440×900). The tab is not shared, so only the picks describe it.',
-        "Details and per-element screenshots: pinrail browser picks",
-      ].join("\n"),
+    expect(feedbackMessage(text, shared, null)).toBe(
+      'Fix <pinrail-pick n="1" label="button.save" url="http://localhost:5190/#styles">button.save</pinrail-pick>',
     );
   });
 
@@ -106,8 +75,10 @@ describe("feedbackMessage", () => {
     expect(feedbackMessage("", batch, null)).not.toContain(".png");
   });
 
-  it("keeps to the core's limit", () => {
-    expect(feedbackMessage("x".repeat(5000), batch, null).length).toBeLessThanOrEqual(MESSAGE_MAX);
+  it("keeps to the core's limit, with the screenshot", () => {
+    const long = feedbackMessage("x".repeat(5000), batch, "/data/sessions/ses_1/files/feedback.png");
+    expect(long.length).toBeLessThanOrEqual(MESSAGE_MAX);
+    expect(long).toMatch(/\nfeedback\.png$|\/feedback\.png$/);
   });
 });
 
