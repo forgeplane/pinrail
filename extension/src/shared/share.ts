@@ -49,6 +49,8 @@ export type Activity = {
   command: string;
   /** its options, as the agent gave them */
   detail: string;
+  /** human-readable audit summary for structured actions, such as `Clicked button.save` */
+  label?: string;
   /** how many times in a row */
   count: number;
   /** why it failed, when it did */
@@ -114,7 +116,13 @@ export const wantedMode = (share: Share): "light" | "full" => (share.sessions.so
 /** The list with one more entry: a repeat of the last one is counted, not added. */
 export function withActivity(list: Activity[], entry: Omit<Activity, "count">): Activity[] {
   const last = list[list.length - 1];
-  if (last && last.command === entry.command && last.detail === entry.detail && last.error === entry.error) {
+  if (
+    last &&
+    last.command === entry.command &&
+    last.detail === entry.detail &&
+    last.label === entry.label &&
+    last.error === entry.error
+  ) {
     return [...list.slice(0, -1), { ...last, at: entry.at, count: last.count + 1 }];
   }
   return [...list, { ...entry, count: 1 }].slice(-ACTIVITY_KEPT);

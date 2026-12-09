@@ -184,10 +184,11 @@ pinrail browser dom "form.settings"
 pinrail browser styles "button.save" --property color,display
 pinrail browser source "button.save"
 pinrail browser screenshot "button.save" --out save.png
+pinrail browser wait --text "Saved"
 pinrail browser reload --wait
 ```
 
-A listing ends with a cursor for the next call, which then prints only what is new. Without a shared tab, the commands say to ask the person to share one. With the person's permission for actions on the tab, `pinrail browser navigate` opens an address in it and `pinrail browser eval` runs JavaScript in its page. `pinrail docs browser` prints the agent's guide to these commands.
+A listing ends with a cursor for the next call, which then prints only what is new. Without a shared tab, the commands say to ask the person to share one. With the person's permission for actions on the tab, the agent can drive the page with trusted browser events using `pinrail browser click`, `type`, `press`, `select`, `upload`, `drag`, and `dialog`, open an address with `pinrail browser navigate`, or run JavaScript with `pinrail browser eval`. `pinrail docs browser` prints the agent's guide to these commands.
 
 ## Work items
 

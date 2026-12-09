@@ -1250,7 +1250,19 @@ impl BrowserLink {
             if held.paused {
                 return Err(LinkError::Paused);
             }
-            if matches!(command, "navigate" | "eval") && !held.allows_actions(agent, session) {
+            if matches!(
+                command,
+                "navigate"
+                    | "eval"
+                    | "click"
+                    | "type"
+                    | "press"
+                    | "select"
+                    | "upload"
+                    | "drag"
+                    | "dialog"
+            ) && !held.allows_actions(agent, session)
+            {
                 return Err(LinkError::ActionsNotAllowed);
             }
             let (extension, number) = (held.extension.clone(), held.tab);
@@ -1415,9 +1427,9 @@ pub fn introduce(tab: &ToldTab) -> (String, ToldBrowser) {
 
 fn command_hint(actions: bool) -> &'static str {
     if actions {
-        "Read or drive it with `pinrail browser`: tabs, console, network, storage, dom, styles, source, screenshot, reload, navigate, eval."
+        "Read or drive it with `pinrail browser`: tabs, console, network, storage, dom, styles, source, screenshot, wait, reload, navigate, click, type, press, select, upload, drag, dialog, eval."
     } else {
-        "Read it with `pinrail browser`: tabs, console, network, storage, dom, styles, source, screenshot, reload."
+        "Read it with `pinrail browser`: tabs, console, network, storage, dom, styles, source, screenshot, wait, reload."
     }
 }
 

@@ -134,6 +134,65 @@ export function spotlightFor(
         selector: null,
       };
     }
+    case "click": {
+      const raw = typeof params.selector === "string" ? params.selector.trim() : "";
+      if (!raw) return null;
+      const verb = params.button === "right" ? "right-clicking" : params.double ? "double-clicking" : "clicking";
+      return {
+        label: `${who} · ${verb} ${truncate(raw, 40)}`,
+        selector: WHOLE_PAGE.test(raw) ? null : raw,
+      };
+    }
+    case "type": {
+      const raw = typeof params.selector === "string" ? params.selector.trim() : "";
+      if (!raw) return null;
+      return {
+        label: `${who} · typing in ${truncate(raw, 40)}`,
+        selector: WHOLE_PAGE.test(raw) ? null : raw,
+      };
+    }
+    case "press": {
+      const key = typeof params.key === "string" ? truncate(params.key.trim(), 24) : "";
+      const raw = typeof params.selector === "string" ? params.selector.trim() : "";
+      if (!key) return null;
+      if (raw && !WHOLE_PAGE.test(raw)) {
+        return { label: `${who} · pressing ${key} on ${truncate(raw, 30)}`, selector: raw };
+      }
+      return { label: `${who} · pressing ${key}`, selector: null };
+    }
+    case "select": {
+      const raw = typeof params.selector === "string" ? params.selector.trim() : "";
+      if (!raw) return null;
+      return {
+        label: `${who} · selecting in ${truncate(raw, 40)}`,
+        selector: WHOLE_PAGE.test(raw) ? null : raw,
+      };
+    }
+    case "upload": {
+      const raw = typeof params.selector === "string" ? params.selector.trim() : "";
+      if (!raw) return null;
+      return {
+        label: `${who} · uploading to ${truncate(raw, 40)}`,
+        selector: WHOLE_PAGE.test(raw) ? null : raw,
+      };
+    }
+    case "drag": {
+      const src = typeof params.source === "string" ? params.source.trim() : "";
+      const dst = typeof params.target === "string" ? params.target.trim() : "";
+      if (!src || !dst) return null;
+      return {
+        label: `${who} · dragging ${truncate(src, 22)} → ${truncate(dst, 22)}`,
+        selector: WHOLE_PAGE.test(dst) ? null : dst,
+      };
+    }
+    case "wait": {
+      if (params.gone) return null;
+      const raw = typeof params.selector === "string" ? params.selector.trim() : "";
+      if (raw && !WHOLE_PAGE.test(raw)) {
+        return { label: `${who} · found ${truncate(raw, 44)}`, selector: raw };
+      }
+      return null;
+    }
     case "eval": {
       const expr = typeof params.expression === "string" ? params.expression : "";
       const found = selectorFromEval(expr);

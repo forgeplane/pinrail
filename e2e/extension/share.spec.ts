@@ -1211,3 +1211,276 @@ test("storage reads cookies, localStorage, sessionStorage and IndexedDB with red
     }),
   );
 });
+
+test("structured actions click, type, press, select, upload, drag, dialog and wait work with trusted events and audit log", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  const shared = await beside(context, extensionId, worker, site, "structured-actions");
+  const { page, panel, env } = shared;
+  // Let the Pinrail extension answer JS dialogs rather than Playwright's default auto-dismiss handler
+  page.on("dialog", () => {});
+  await share(shared);
+  await expect(page.locator("#result")).toHaveText("Prices: 404");
+
+  // Inject an interactive test playground onto the shared page
+  await page.evaluate(() => {
+    const log: Record<string, unknown> = {
+      clicks: [],
+      keyDowns: [],
+      inputs: [],
+      selectChanges: [],
+      uploads: [],
+      pointerDrop: false,
+      html5Drop: null,
+      confirmResult: null,
+      promptResult: null,
+    };
+    (window as unknown as { __act: typeof log }).__act = log;
+
+    const root = document.createElement("section");
+    root.id = "act-playground";
+    root.innerHTML = `
+      <button id="act-btn" type="button">Save draft</button>
+      <input id="act-email" type="text" value="old@example.com" />
+      <input id="act-pass" type="password" value="" />
+      <select id="act-plan">
+        <option value="free">Free</option>
+        <option value="pro">Pro Plan</option>
+        <option value="team">Team</option>
+      </select>
+      <select id="act-tags" multiple>
+        <option value="a">Alpha</option>
+        <option value="b">Beta</option>
+        <option value="c">Gamma</option>
+      </select>
+      <input id="act-file" type="file" />
+      <div id="ptr-wrap" style="display:flex;gap:24px;margin:12px 0;">
+        <div id="ptr-src" style="width:60px;height:40px;background:#3b82f6;">Drag</div>
+        <div id="ptr-dst" style="width:80px;height:40px;background:#e5e7eb;">Drop</div>
+      </div>
+      <div id="h5-wrap" style="display:flex;gap:24px;margin:12px 0;">
+        <div id="h5-src" draggable="true" style="width:60px;height:40px;background:#10b981;">Card</div>
+        <div id="h5-dst" style="width:80px;height:40px;background:#fef3c7;">Done</div>
+      </div>
+      <button id="act-confirm" type="button">Delete item</button>
+      <button id="act-prompt" type="button">Ask name</button>
+      <div id="act-async-host"></div>
+    `;
+    document.body.appendChild(root);
+
+    document.getElementById("act-btn")!.addEventListener("click", (e) => {
+      (log.clicks as unknown[]).push({
+        trusted: e.isTrusted,
+        detail: e.detail,
+        shift: e.shiftKey,
+      });
+    });
+
+    const email = document.getElementById("act-email") as HTMLInputElement;
+    email.addEventListener("keydown", (e) => {
+      (log.keyDowns as unknown[]).push({ key: e.key, trusted: e.isTrusted, ctrl: e.ctrlKey });
+    });
+    email.addEventListener("input", (e) => {
+      (log.inputs as unknown[]).push({ value: email.value, trusted: e.isTrusted });
+    });
+
+    const plan = document.getElementById("act-plan") as HTMLSelectElement;
+    plan.addEventListener("change", () => {
+      (log.selectChanges as unknown[]).push(plan.value);
+    });
+    const tags = document.getElementById("act-tags") as HTMLSelectElement;
+    tags.addEventListener("change", () => {
+      (log.selectChanges as unknown[]).push(Array.from(tags.selectedOptions).map((o) => o.value));
+    });
+
+    const fileInput = document.getElementById("act-file") as HTMLInputElement;
+    fileInput.addEventListener("change", () => {
+      (log.uploads as unknown[]).push(Array.from(fileInput.files ?? []).map((f) => f.name));
+    });
+
+    // Pointer/mouse drag listeners
+    let dragging = false;
+    document.getElementById("ptr-src")!.addEventListener("mousedown", (e) => {
+      if (e.isTrusted) dragging = true;
+    });
+    document.getElementById("ptr-dst")!.addEventListener("mouseup", (e) => {
+      if (dragging && e.isTrusted) log.pointerDrop = true;
+      dragging = false;
+    });
+
+    // HTML5 draggable listeners
+    const h5Src = document.getElementById("h5-src")!;
+    const h5Dst = document.getElementById("h5-dst")!;
+    h5Src.addEventListener("dragstart", (e) => {
+      e.dataTransfer?.setData("text/plain", "card-42");
+    });
+    h5Dst.addEventListener("dragover", (e) => e.preventDefault());
+    h5Dst.addEventListener("drop", (e) => {
+      e.preventDefault();
+      log.html5Drop = e.dataTransfer?.getData("text/plain") || "dropped";
+    });
+
+    // Dialog buttons
+    document.getElementById("act-confirm")!.addEventListener("click", () => {
+      log.confirmResult = window.confirm("Delete item?");
+    });
+    document.getElementById("act-prompt")!.addEventListener("click", () => {
+      log.promptResult = window.prompt("Your name?", "default");
+    });
+  });
+
+  // Track chrome.debugger.attach to verify `wait` never attaches the debugger in light capture
+  await worker.evaluate(() => {
+    const tracked = globalThis as unknown as { pinrailWaitAttaches?: number };
+    tracked.pinrailWaitAttaches = 0;
+    const real = chrome.debugger.attach.bind(chrome.debugger);
+    chrome.debugger.attach = ((...args: Parameters<typeof chrome.debugger.attach>) => {
+      tracked.pinrailWaitAttaches = (tracked.pinrailWaitAttaches ?? 0) + 1;
+      return real(...args);
+    }) as typeof chrome.debugger.attach;
+  });
+
+  // Before Allow actions: action commands are refused, while `wait` works read-only with 0 debugger attaches
+  expect(pinrail(["browser", "click", "#act-btn"], { env }).code).toBe(2);
+  expect(pinrail(["browser", "type", "#act-email", "hi"], { env }).code).toBe(2);
+  expect(pinrail(["browser", "press", "Enter"], { env }).code).toBe(2);
+  expect(pinrail(["browser", "select", "#act-plan", "pro"], { env }).code).toBe(2);
+  expect(pinrail(["browser", "drag", "#ptr-src", "#ptr-dst"], { env }).code).toBe(2);
+  expect(pinrail(["browser", "dialog", "accept"], { env }).code).toBe(2);
+
+  // Schedule an async toast and wait for it read-only
+  await page.evaluate(() => {
+    setTimeout(() => {
+      const toast = document.createElement("div");
+      toast.className = "async-toast";
+      toast.textContent = "Ready to go";
+      document.getElementById("act-async-host")!.appendChild(toast);
+    }, 250);
+  });
+  const waited = pinrailJson(["browser", "wait", ".async-toast", "--text", "Ready", "--visible", "--timeout", "5"], {
+    env,
+  });
+  expect(waited.matched).toBe(true);
+  expect(waited.element_text).toBe("Ready to go");
+
+  // Wait for --gone after removing the toast
+  await page.evaluate(() => {
+    setTimeout(() => document.querySelector(".async-toast")?.remove(), 200);
+  });
+  const gone = pinrailJson(["browser", "wait", ".async-toast", "--gone", "--timeout", "5"], { env });
+  expect(gone.matched).toBe(true);
+
+  // Wait timeout exits with code 4
+  const timedOut = pinrail(["browser", "wait", ".never-appears", "--timeout", "1"], { env });
+  expect(timedOut.code).toBe(4);
+
+  const waitAttaches = await worker.evaluate(
+    () => (globalThis as unknown as { pinrailWaitAttaches?: number }).pinrailWaitAttaches,
+  );
+  expect(waitAttaches).toBe(0);
+
+  // Turn on Allow actions for the session
+  const allow = panel.getByRole("button", { name: "Allow actions" });
+  await allow.click();
+  await expect(allow).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => pinrailJson(["browser", "tabs"], { env }).tabs[0].actions).toBe(true);
+
+  // 1. Click with Shift modifier & double-click: trusted events
+  const clicked = pinrailJson(["browser", "click", "#act-btn", "--modifiers", "Shift"], { env });
+  expect(clicked).toMatchObject({ selector: "#act-btn", button: "left", clicks: 1, text: "Save draft" });
+  expect(pinrail(["browser", "click", "#act-btn", "--double"], { env }).code).toBe(0);
+
+  // 2. Type with --clear and --submit into text input, plus password input
+  const typed = pinrailJson(["browser", "type", "#act-email", "ada@example.com", "--clear", "--submit"], { env });
+  expect(typed).toMatchObject({ selector: "#act-email", length: 15, cleared: true, submitted: true, secret: false });
+  expect(await page.locator("#act-email").inputValue()).toBe("ada@example.com");
+
+  const secretTyped = pinrailJson(["browser", "type", "#act-pass", "s3cr3t-pass"], { env });
+  expect(secretTyped.secret).toBe(true);
+  expect(await page.locator("#act-pass").inputValue()).toBe("s3cr3t-pass");
+
+  // 3. Press a chord on #act-email
+  const pressed = pinrailJson(["browser", "press", "Control+k", "--selector", "#act-email"], { env });
+  expect(pressed).toEqual({ key: "Control+k", selector: "#act-email" });
+
+  // 4. Select single (by label) and multiple options
+  const selOne = pinrailJson(["browser", "select", "#act-plan", "Pro Plan", "--by", "label"], { env });
+  expect(selOne.selected).toEqual([{ value: "pro", label: "Pro Plan", index: 1 }]);
+  const selMany = pinrailJson(["browser", "select", "#act-tags", "a", "c"], { env });
+  expect(selMany.selected.map((o: any) => o.value)).toEqual(["a", "c"]);
+
+  // 5. Upload a local file via DOM.setFileInputFiles
+  const uploadPath = path.join(scratch("pinrail-upload-"), "demo-report.txt");
+  fs.writeFileSync(uploadPath, "hello upload");
+  const uploaded = pinrailJson(["browser", "upload", "#act-file", uploadPath], { env });
+  expect(uploaded.files).toMatchObject([{ name: "demo-report.txt", size: 12 }]);
+
+  // 6. Drag: pointer-event drag AND HTML5 draggable drop
+  const ptrDrag = pinrailJson(["browser", "drag", "#ptr-src", "#ptr-dst", "--steps", "6"], { env });
+  expect(ptrDrag).toMatchObject({ source: "#ptr-src", target: "#ptr-dst", html5: false });
+  const h5Drag = pinrailJson(["browser", "drag", "#h5-src", "#h5-dst", "--steps", "6"], { env });
+  expect(h5Drag).toMatchObject({ source: "#h5-src", target: "#h5-dst", html5: true });
+
+  // 7. JS dialogs: confirm() and prompt() do not deadlock click, and dialog accept answers them
+  const confirmClick = pinrailJson(["browser", "click", "#act-confirm"], { env });
+  expect(confirmClick.dialog).toMatchObject({ type: "confirm", message: "Delete item?" });
+  const acceptedConfirm = pinrailJson(["browser", "dialog", "accept"], { env });
+  expect(acceptedConfirm).toMatchObject({ handled: true, action: "accept", type: "confirm", message: "Delete item?" });
+
+  const promptClick = pinrailJson(["browser", "click", "#act-prompt"], { env });
+  expect(promptClick.dialog).toMatchObject({ type: "prompt", message: "Your name?" });
+  const acceptedPrompt = pinrailJson(["browser", "dialog", "accept", "--text", "Ada Lovelace"], { env });
+  expect(acceptedPrompt).toMatchObject({ handled: true, action: "accept", type: "prompt", text: "Ada Lovelace" });
+
+  // Calling dialog when none is open returns clean not_found error (exit 2)
+  const noDialog = pinrail(["browser", "dialog", "dismiss"], { env });
+  expect(noDialog.code).toBe(2);
+  expect(JSON.parse(noDialog.stderr).error).toBe("not_found");
+
+  // Verify the page received genuine trusted events and dialog answers
+  const results = await page.evaluate(() => (window as unknown as { __act: any }).__act);
+  expect(results.clicks[0]).toEqual({ trusted: true, detail: 1, shift: true });
+  expect(results.clicks.some((c: any) => c.trusted && c.detail === 2)).toBe(true);
+  expect(results.keyDowns.some((k: any) => k.key === "Enter" && k.trusted)).toBe(true);
+  expect(results.keyDowns.some((k: any) => k.key === "k" && k.ctrl && k.trusted)).toBe(true);
+  expect(results.inputs.some((i: any) => i.value === "ada@example.com" && i.trusted)).toBe(true);
+  expect(results.selectChanges).toEqual(["pro", ["a", "c"]]);
+  expect(results.uploads).toEqual([["demo-report.txt"]]);
+  expect(results.pointerDrop).toBe(true);
+  expect(results.html5Drop).toBe("card-42");
+  expect(results.confirmResult).toBe(true);
+  expect(results.promptResult).toBe("Ada Lovelace");
+
+  // Verify debugger detached cleanly in light mode after dialogs closed
+  const tabId = await worker.evaluate(
+    async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id,
+    page.url(),
+  );
+  await expect
+    .poll(() =>
+      worker.evaluate(
+        (id) =>
+          chrome.debugger.sendCommand({ tabId: id }, "Runtime.evaluate", { expression: "1" }).then(
+            () => true,
+            () => false,
+          ),
+        tabId,
+      ),
+    )
+    .toBe(false);
+
+  // Verify side panel activity log shows auditable labels and never leaks password or upload directory
+  await panel.getByRole("button", { name: /^Read \d+×/ }).click();
+  const showAll = panel.getByRole("button", { name: /^Show all/ });
+  if (await showAll.isVisible()) await showAll.click();
+  const activityText = await panel.getByRole("list", { name: "What the agent did" }).innerText();
+  expect(activityText).toContain("Clicked #act-btn");
+  expect(activityText).toContain("Typed into #act-pass (11 chars)");
+  expect(activityText).not.toContain("s3cr3t-pass");
+  expect(activityText).toContain("Uploaded demo-report.txt to #act-file");
+  expect(activityText).not.toContain("pinrail-upload-");
+  expect(activityText).toContain("Accepted dialog");
+});

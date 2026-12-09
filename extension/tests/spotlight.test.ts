@@ -91,6 +91,37 @@ describe("spotlightFor", () => {
       label: "Claude · running JavaScript",
       selector: null,
     });
+    expect(spotlightFor({ command: "click", params: { selector: "button.save" } }, "Claude")).toEqual({
+      label: "Claude · clicking button.save",
+      selector: "button.save",
+    });
+    expect(spotlightFor({ command: "type", params: { selector: "input#email", text: "a@b.com" } }, "Claude")).toEqual({
+      label: "Claude · typing in input#email",
+      selector: "input#email",
+    });
+    expect(spotlightFor({ command: "press", params: { key: "Enter", selector: "input#q" } }, "Claude")).toEqual({
+      label: "Claude · pressing Enter on input#q",
+      selector: "input#q",
+    });
+    expect(spotlightFor({ command: "select", params: { selector: "select#plan", values: ["pro"] } }, "Claude")).toEqual(
+      {
+        label: "Claude · selecting in select#plan",
+        selector: "select#plan",
+      },
+    );
+    expect(spotlightFor({ command: "upload", params: { selector: "input[type=file]" } }, "Claude")).toEqual({
+      label: "Claude · uploading to input[type=file]",
+      selector: "input[type=file]",
+    });
+    expect(spotlightFor({ command: "drag", params: { source: ".card", target: ".done" } }, "Claude")).toEqual({
+      label: "Claude · dragging .card → .done",
+      selector: ".done",
+    });
+    expect(spotlightFor({ command: "wait", params: { selector: ".toast" } }, "Claude")).toEqual({
+      label: "Claude · found .toast",
+      selector: ".toast",
+    });
+    expect(spotlightFor({ command: "wait", params: { selector: ".spinner", gone: true } }, "Claude")).toBeNull();
   });
 
   it("ignores non-inspecting commands and keeps full selector while truncating long labels", () => {

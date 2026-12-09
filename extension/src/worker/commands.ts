@@ -14,6 +14,16 @@ import {
 } from "../shared/styles";
 import type { Params, Send, Target } from "./debuggee";
 import { CommandError, type Command, type CommandResult } from "./link";
+import {
+  click,
+  dragElement,
+  handleDialog,
+  pressKey,
+  selectOption,
+  typeText,
+  uploadFiles,
+  type DialogContext,
+} from "./actions";
 import { lookupSource, type SourceLookup } from "./source";
 
 /** The most characters of an element's HTML in one answer. */
@@ -28,7 +38,7 @@ const LOAD_WITHIN = 25_000;
 const SETTLE = 300;
 
 /** The element a selector names, as the protocol's id of it. Shadow roots are joined with ` >>> `. */
-async function element(send: Send, selector: string): Promise<{ objectId: string; matches: number }> {
+export async function element(send: Send, selector: string): Promise<{ objectId: string; matches: number }> {
   const parts = selector.split(">>>").map((part) => part.trim());
   const find = `(function (parts) {
     let root = document, found = null, matches = 0;
@@ -239,7 +249,7 @@ export function describe(command: Command): string {
   return [selector ?? request, ...flags].filter(Boolean).join(" ");
 }
 
-function command(target: Target, { command, params }: Command): Promise<CommandResult> {
+function command(target: Target, { command, params }: Command, dialogs: DialogContext): Promise<CommandResult> {
   switch (command) {
     case "dom":
       return dom(target, params);
@@ -253,6 +263,20 @@ function command(target: Target, { command, params }: Command): Promise<CommandR
       return body(target, params);
     case "navigate":
       return navigate(target, params);
+    case "click":
+      return click(target, element, params);
+    case "type":
+      return typeText(target, element, params);
+    case "press":
+      return pressKey(target, element, params);
+    case "select":
+      return selectOption(target, element, params);
+    case "upload":
+      return uploadFiles(target, element, params);
+    case "drag":
+      return dragElement(target, element, params);
+    case "dialog":
+      return handleDialog(target, params, dialogs);
     case "eval":
       return evaluate(target, params);
     default:
@@ -281,9 +305,13 @@ export async function runSourceCommand(tabId: number, params: Params): Promise<C
 }
 
 /** Runs a command of the app on a shared tab. */
-export async function runCommand(target: Target, asked: Command): Promise<CommandResult> {
+export async function runCommand(
+  target: Target,
+  asked: Command,
+  dialogs: DialogContext = { get: () => undefined, clear: () => {} },
+): Promise<CommandResult> {
   try {
-    return await command(target, asked);
+    return await command(target, asked, dialogs);
   } finally {
     // the page's values that the command held
     void target.send("Runtime.releaseObjectGroup", { objectGroup: "pinrail" }).catch(() => {});

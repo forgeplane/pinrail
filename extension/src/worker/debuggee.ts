@@ -17,6 +17,8 @@ export type Target = {
   waitFor(method: string, within: number): Promise<boolean>;
   /** Collects the events `method` of the tab while `during` runs. */
   collect(method: string, during: () => Promise<unknown>): Promise<Params[]>;
+  /** Subscribes to events `method` of the tab until the returned unsubscribe function is called. */
+  on(method: string, handler: (params: Params) => void): () => void;
 };
 
 /** who waits for an event of a tab's debugger, or collects them */
@@ -61,6 +63,15 @@ export function target(tabId: number): Target {
         listeners.delete(listener);
       }
       return collected;
+    },
+    on(method, handler) {
+      const listener = (tab: number, said: string, params: Params) => {
+        if (tab === tabId && said === method) handler(params);
+      };
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
     },
   };
 }

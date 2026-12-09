@@ -7,6 +7,7 @@
 // ends it for all of them. A shared tab that moves to another site is
 // paused until the person confirms it.
 
+import { activityLabel } from "../shared/actions";
 import { appUrl } from "../shared/app";
 import { savedConnection } from "../shared/connection";
 import { originOf, type SessionRef } from "../shared/originMemory";
@@ -31,6 +32,7 @@ import {
   type Shares,
 } from "../shared/share";
 import type { ConsoleEntry } from "../shared/capture";
+import type { DialogContext, OpenDialog } from "./actions";
 import { describe, runCommand, runSourceCommand } from "./commands";
 import { injectCapture, registerCapture, sitePattern, unregisterCapture, watchRequests } from "./light";
 import { PROTOCOL, debuggerMessage, heard, send, target, type Params } from "./debuggee";
@@ -39,6 +41,7 @@ import { debuggerRefusal, runWithoutDebugger } from "./scripted";
 import { CommandError, createLink, type Command, type CommandResult, type LinkTab } from "./link";
 import { clearSpotlight, spotlightCommand } from "./spotlight";
 import { runStorageCommand } from "./storage";
+import { runWaitCommand } from "./wait";
 
 let shares: Shares = {};
 let activities: Activities = {};
@@ -103,7 +106,11 @@ async function save() {
 }
 
 /** Adds to the list of what a session's agent did with a tab. */
-function record(tabId: number, session: SessionRef, entry: { command: string; detail: string; error?: string }) {
+function record(
+  tabId: number,
+  session: SessionRef,
+  entry: { command: string; detail: string; label?: string; error?: string },
+) {
   if (!sessionOf(shares[tabId], session)) return;
   const lists = activities[tabId] ?? {};
   const key = sessionKey(session);
@@ -113,12 +120,27 @@ function record(tabId: number, session: SessionRef, entry: { command: string; de
 }
 
 /** The commands that act on the page, which the person allows per session. */
-const ACTIONS = ["navigate", "eval"];
+const ACTIONS = ["navigate", "eval", "click", "type", "press", "select", "upload", "drag", "dialog"];
+
+/** Tabs that currently have `chrome.debugger` attached by this worker. */
+const attached = new Set<number>();
+/** Open JavaScript dialogs (`alert`/`confirm`/`prompt`) keyed by tab id. */
+const openDialogs = new Map<number, OpenDialog>();
+
+function dialogContext(tabId: number): DialogContext {
+  return {
+    get: () => openDialogs.get(tabId),
+    clear: () => {
+      openDialogs.delete(tabId);
+    },
+  };
+}
 
 /** Runs a command of the app on a shared tab, and lists it for the person. */
 async function run(command: Command): Promise<CommandResult> {
   await ready;
-  const done = { command: command.command, detail: describe(command) };
+  const label = activityLabel(command.command, command.params);
+  const done = { command: command.command, detail: label ? "" : describe(command), ...(label ? { label } : {}) };
   const session = { agent: command.agent, id: command.session };
   try {
     const entry = sessionOf(shares[command.tab], session);
@@ -134,17 +156,20 @@ async function run(command: Command): Promise<CommandResult> {
       );
     // never let an earlier spotlight appear inside a screenshot
     if (command.command === "screenshot") await clearSpotlight(command.tab);
+    const dialogs = dialogContext(command.tab);
     const answer =
       command.command === "source"
         ? await runSourceCommand(command.tab, command.params)
         : command.command === "storage"
           ? await runStorageCommand(command.tab, share.url, command.params, entry.redact, share.mode === "full")
-          : share.mode === "full"
-            ? await runCommand(target(command.tab), command)
-            : ((await runWithoutDebugger(command.tab, command)) ??
-              (await whileAttached(command.tab, () => runCommand(target(command.tab), command))));
+          : command.command === "wait"
+            ? await runWaitCommand(command.tab, command.params)
+            : share.mode === "full"
+              ? await runCommand(target(command.tab), command, dialogs)
+              : ((await runWithoutDebugger(command.tab, command)) ??
+                (await whileAttached(command.tab, () => runCommand(target(command.tab), command, dialogs))));
     record(command.tab, session, done);
-    void spotlightCommand(command.tab, command, share, entry);
+    if (!openDialogs.has(command.tab)) void spotlightCommand(command.tab, command, share, entry);
     return answer;
   } catch (error) {
     record(command.tab, session, { ...done, error: (error as Error).message });
@@ -167,14 +192,22 @@ async function refusedFullCapture(tabId: number, error: unknown): Promise<string
 /** How many commands of each light share hold the debugger. */
 const holding = new Map<number, number>();
 
+async function detachIfIdle(tabId: number) {
+  if (shares[tabId]?.mode === "full" || (holding.get(tabId) ?? 0) > 0 || openDialogs.has(tabId)) return;
+  if (!attached.has(tabId)) return;
+  attached.delete(tabId);
+  await chrome.debugger.detach({ tabId }).catch(() => {});
+}
+
 /** Runs `work` with the debugger attached to a light share's tab, and lets it go after. */
 async function whileAttached<T>(tabId: number, work: () => Promise<T>): Promise<T> {
   const held = holding.get(tabId) ?? 0;
   holding.set(tabId, held + 1);
   try {
-    if (held === 0) {
+    if (!attached.has(tabId)) {
       listen();
       await chrome.debugger.attach({ tabId }, PROTOCOL);
+      attached.add(tabId);
       await send(tabId)("Page.enable");
       await send(tabId)("Runtime.enable");
     }
@@ -184,8 +217,8 @@ async function whileAttached<T>(tabId: number, work: () => Promise<T>): Promise<
     if (left > 0) holding.set(tabId, left);
     else {
       holding.delete(tabId);
-      // Chrome takes the debugging bar away a moment after this
-      if (shares[tabId]?.mode !== "full") await chrome.debugger.detach({ tabId }).catch(() => {});
+      // Chrome takes the debugging bar away a moment after this (unless a JS dialog is still open)
+      await detachIfIdle(tabId);
     }
   }
 }
@@ -206,6 +239,17 @@ function movedTo(method: string, params: Params): string | null {
 async function onEvent(source: chrome.debugger.Debuggee, method: string, params: Params = {}) {
   const tabId = source.tabId;
   if (tabId === undefined) return;
+  if (method === "Page.javascriptDialogOpening") {
+    openDialogs.set(tabId, {
+      type: String(params.type ?? "alert"),
+      message: String(params.message ?? ""),
+      url: String(params.url ?? ""),
+      default_prompt: String(params.defaultPrompt ?? ""),
+    });
+  } else if (method === "Page.javascriptDialogClosed") {
+    openDialogs.delete(tabId);
+    void detachIfIdle(tabId);
+  }
   heard(tabId, method, params);
   await ready;
   const share = shares[tabId];
@@ -233,7 +277,11 @@ async function onEvent(source: chrome.debugger.Debuggee, method: string, params:
 function onDetach(source: chrome.debugger.Debuggee) {
   // the person dismissed the browser's debugging bar, or the tab closed; a
   // light share lets the debugger go after each command
-  if (source.tabId !== undefined && shares[source.tabId]?.mode === "full") void forget(source.tabId);
+  if (source.tabId !== undefined) {
+    attached.delete(source.tabId);
+    openDialogs.delete(source.tabId);
+    if (shares[source.tabId]?.mode === "full") void forget(source.tabId);
+  }
 }
 
 /** Listens to the debugger, once the person granted its permission. */
@@ -301,7 +349,10 @@ async function share(tabId: number, session: SharedWith, reload: boolean, full?:
   const mode = before?.mode ?? (entry.full ? "full" : "light");
   if (!before && mode === "full") {
     try {
-      await chrome.debugger.attach({ tabId }, PROTOCOL);
+      if (!attached.has(tabId)) {
+        await chrome.debugger.attach({ tabId }, PROTOCOL);
+        attached.add(tabId);
+      }
     } catch (error) {
       if (Object.keys(shares).length === 0) link.stop();
       return { ok: false, error: await refusedFullCapture(tabId, error) };
@@ -394,6 +445,8 @@ async function forget(tabId: number, problem?: string) {
 async function stop(tabId: number, problem?: string) {
   await ready;
   if (!shares[tabId]) return;
+  attached.delete(tabId);
+  openDialogs.delete(tabId);
   await chrome.debugger?.detach({ tabId }).catch(() => {});
   await forget(tabId, problem);
 }
@@ -479,13 +532,16 @@ async function applyMode(tabId: number): Promise<ShareAnswer> {
   if ((share.mode === "full") === full) return { ok: true };
   try {
     if (full) {
-      await chrome.debugger.attach({ tabId }, PROTOCOL);
+      if (!attached.has(tabId)) {
+        await chrome.debugger.attach({ tabId }, PROTOCOL);
+        attached.add(tabId);
+      }
       const { frameTree } = await send(tabId)("Page.getFrameTree");
       shares = { ...shares, [tabId]: { ...shares[tabId], mode: "full", frameId: frameTree.frame.id } };
       await enable(tabId);
     } else {
       shares = { ...shares, [tabId]: { ...shares[tabId], mode: "light" } };
-      await chrome.debugger.detach({ tabId }).catch(() => {});
+      await detachIfIdle(tabId);
       await captureLightly(tabId, share.origin, false);
     }
   } catch (error) {
@@ -535,8 +591,10 @@ async function restore() {
     try {
       // the debugger is still attached when the worker alone was stopped;
       // a light share's scripts stay registered
-      if (share.mode === "full") await send(share.tabId)("Page.enable");
-      else await registerCapture(share.origin);
+      if (share.mode === "full") {
+        await send(share.tabId)("Page.enable");
+        attached.add(share.tabId);
+      } else await registerCapture(share.origin);
     } catch {
       const { [share.tabId]: _gone, ...left } = shares;
       shares = left;

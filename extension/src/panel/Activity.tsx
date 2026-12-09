@@ -22,8 +22,7 @@ export function ActivityList({ entries }: { entries: Activity[] }) {
           <li key={`${entry.at}-${i}`} className={entry.error ? "is-failed" : ""} title={entry.error}>
             <span className="activity-time muted">{clock(entry.at)}</span>
             <code className="activity-command">
-              {entry.command}
-              {entry.detail ? ` ${entry.detail}` : ""}
+              {entry.label ?? (entry.detail ? `${entry.command} ${entry.detail}` : entry.command)}
             </code>
             {entry.count > 1 ? <span className="activity-count muted">× {entry.count}</span> : null}
             {entry.error ? <span className="activity-error">failed</span> : null}

@@ -6796,6 +6796,166 @@ fn browser_storage_prints_cookies_web_storage_and_indexeddb() {
 }
 
 #[test]
+fn browser_actions_and_wait_send_params_and_print_results() {
+    let sent = Arc::new(Mutex::new(Vec::<serde_json::Value>::new()));
+    let seen = sent.clone();
+    let server = MockServer::start(Box::new(move |_, _, body| {
+        let asked: serde_json::Value = serde_json::from_str(body).unwrap();
+        seen.lock().unwrap().push(asked.clone());
+        let answer = match asked["command"].as_str().unwrap_or("") {
+            "click" => serde_json::json!({
+                "selector": "button.delete",
+                "matches": 1,
+                "button": "left",
+                "clicks": 1,
+                "text": "Delete",
+                "dialog": { "type": "confirm", "message": "Delete item?" }
+            }),
+            "type" => serde_json::json!({
+                "selector": "input#email",
+                "length": 16,
+                "cleared": true,
+                "submitted": true
+            }),
+            "press" => serde_json::json!({ "key": "Control+k", "selector": "input.search" }),
+            "select" => serde_json::json!({
+                "selector": "select#plan",
+                "selected": [{ "value": "pro", "label": "Pro Plan", "index": 1 }]
+            }),
+            "upload" => serde_json::json!({
+                "selector": "input[type=file]",
+                "files": [{ "name": "notes.txt", "size": 5, "type": "text/plain" }]
+            }),
+            "drag" => serde_json::json!({ "source": ".card", "target": ".done", "html5": true }),
+            "dialog" => serde_json::json!({
+                "handled": true,
+                "action": asked["params"]["action"],
+                "type": "confirm",
+                "message": "Delete item?"
+            }),
+            "wait" => {
+                let matched = asked["params"]["text"].as_str() != Some("never");
+                serde_json::json!({
+                    "matched": matched,
+                    "elapsed_ms": 42,
+                    "selector": asked["params"]["selector"],
+                    "text": asked["params"]["text"],
+                    "visible": asked["params"]["visible"] == true,
+                    "gone": asked["params"]["gone"] == true,
+                })
+            }
+            _ => serde_json::json!({}),
+        };
+        (200, answer.to_string())
+    }));
+
+    let (code, stdout, stderr) = browser(
+        &server,
+        &["click", "button.delete", "--modifiers", "Shift"],
+        &[],
+    );
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        stdout,
+        "Clicked `button.delete` (\"Delete\").\n\
+         A confirm dialog opened: \"Delete item?\"\n\
+         Answer it with `pinrail browser dialog accept` or `pinrail browser dialog dismiss`.\n"
+    );
+
+    let (code, stdout, stderr) = browser(
+        &server,
+        &[
+            "type",
+            "input#email",
+            "alex@example.com",
+            "--clear",
+            "--submit",
+        ],
+        &[],
+    );
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        stdout,
+        "Typed 16 characters into `input#email` (cleared first, pressed Enter).\n"
+    );
+
+    let (code, stdout, stderr) = browser(
+        &server,
+        &["press", "Control+k", "--selector", "input.search"],
+        &[],
+    );
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(stdout, "Pressed `Control+k` on `input.search`.\n");
+
+    let (code, stdout, stderr) = browser(
+        &server,
+        &["select", "select#plan", "Pro Plan", "--by", "label"],
+        &[],
+    );
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(stdout, "Selected \"Pro Plan\" (pro) in `select#plan`.\n");
+
+    // upload resolves existing files and rejects missing paths before talking to the server
+    let dir = tempdir();
+    let file = dir.join("notes.txt");
+    std::fs::write(&file, "hello").unwrap();
+    let (code, stdout, stderr) = browser(
+        &server,
+        &["upload", "input[type=file]", file.to_str().unwrap()],
+        &[],
+    );
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        stdout,
+        "Attached 1 file to `input[type=file]`: notes.txt.\n"
+    );
+
+    let missing = dir.join("does-not-exist.txt");
+    let (code, _, stderr) = browser(
+        &server,
+        &["upload", "input[type=file]", missing.to_str().unwrap()],
+        &[],
+    );
+    assert_eq!(code, 1);
+    assert!(stderr.contains("not an existing file"), "{stderr}");
+
+    let (code, stdout, stderr) = browser(&server, &["drag", ".card", ".done", "--steps", "5"], &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(stdout, "Dragged `.card` to `.done` (HTML5 drag).\n");
+
+    let (code, stdout, stderr) = browser(&server, &["dialog", "accept"], &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(stdout, "Accepted confirm dialog (\"Delete item?\").\n");
+
+    let (code, _, stderr) = browser(&server, &["dialog", "dismiss", "--text", "nope"], &[]);
+    assert_eq!(code, 1);
+    assert!(stderr.contains("--text applies only"), "{stderr}");
+
+    let (code, stdout, stderr) = browser(&server, &["wait", ".toast", "--text", "Saved"], &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert!(
+        stdout.starts_with("Matched `.toast` containing \"Saved\" to appear in "),
+        "{stdout}"
+    );
+
+    let (code, _, stderr) = browser(&server, &["wait", "--text", "never", "--timeout", "0"], &[]);
+    assert_eq!(code, 4, "{stderr}");
+    assert!(stderr.contains("timed out"), "{stderr}");
+
+    let recorded = sent.lock().unwrap();
+    assert_eq!(
+        recorded[0]["params"]["modifiers"],
+        serde_json::json!(["Shift"])
+    );
+    assert_eq!(recorded[3]["params"]["by"], "label");
+    assert_eq!(
+        recorded[4]["params"]["files"],
+        serde_json::json!([std::path::absolute(&file).unwrap().display().to_string()])
+    );
+    assert_eq!(recorded[5]["params"]["steps"], 5);
+}
+
+#[test]
 fn browser_reload_prints_the_errors_the_page_logged() {
     let server = MockServer::start(Box::new(|_, _, body| {
         let asked: serde_json::Value = serde_json::from_str(body).unwrap();

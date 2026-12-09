@@ -133,7 +133,10 @@ export function createLink(host: LinkHost) {
   };
 
   async function answer(command: Command) {
-    const within = command.command === "reload" && command.params.wait ? RELOAD_WITHIN : COMMAND_WITHIN;
+    const within =
+      (command.command === "reload" && command.params.wait) || command.command === "wait"
+        ? RELOAD_WITHIN
+        : COMMAND_WITHIN;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<never>((_, reject) => {
       timer = setTimeout(

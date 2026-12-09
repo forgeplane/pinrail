@@ -974,18 +974,44 @@ async fn a_command_goes_to_the_extension_and_its_answer_back() {
     assert_eq!(body["error"], "not_found");
     assert_eq!(body["message"], "No element matches .gone.");
 
-    let response = command(&served, json!({ "command": "click" }))
+    let response = command(&served, json!({ "command": "swipe" }))
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
-    let response = command(
+
+    // wait is read-only and reaches the extension without actions permission
+    let asked = command(
         &served,
-        json!({ "command": "eval", "params": { "expression": "1" } }),
+        json!({ "command": "wait", "params": { "selector": ".toast", "timeout_ms": 1000 } }),
+    );
+    let sent = hear(&mut socket).await;
+    assert_eq!(sent["command"], "wait");
+    say(
+        &mut socket,
+        json!({
+            "t": "reply", "id": sent["id"], "ok": true,
+            "result": { "matched": true, "selector": ".toast", "elapsed_ms": 12 },
+        }),
     )
-    .await
-    .unwrap();
-    assert_eq!(response.status(), StatusCode::FORBIDDEN);
-    assert_eq!(json_of(response).await["error"], "actions_not_allowed");
+    .await;
+    let response = asked.await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(json_of(response).await["matched"], true);
+
+    // every page-driving action is refused until the person allows actions on the tab
+    for action in [
+        "eval", "navigate", "click", "type", "press", "select", "upload", "drag", "dialog",
+    ] {
+        let response = command(&served, json!({ "command": action, "params": {} }))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{action}");
+        assert_eq!(
+            json_of(response).await["error"],
+            "actions_not_allowed",
+            "{action}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -1206,7 +1232,7 @@ async fn shared_tabs_reach_prompt_hooks_and_status_without_noise() {
         "{note}"
     );
     assert!(
-        note.contains("Read it with `pinrail browser`: tabs, console, network, storage, dom, styles, source, screenshot, reload."),
+        note.contains("Read it with `pinrail browser`: tabs, console, network, storage, dom, styles, source, screenshot, wait, reload."),
         "{note}"
     );
 

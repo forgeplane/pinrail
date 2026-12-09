@@ -47,7 +47,7 @@ const RELOAD_WITHIN: Duration = Duration::from_secs(30);
 /// The longest a read waits for a console message, in seconds.
 const LONGEST_WAIT: u64 = 15;
 /// The commands an extension runs on a tab.
-const COMMANDS: [&str; 9] = [
+const COMMANDS: [&str; 17] = [
     "dom",
     "styles",
     "source",
@@ -55,7 +55,15 @@ const COMMANDS: [&str; 9] = [
     "screenshot",
     "body",
     "reload",
+    "wait",
     "navigate",
+    "click",
+    "type",
+    "press",
+    "select",
+    "upload",
+    "drag",
+    "dialog",
     "eval",
 ];
 /// The header that carries a screenshot's result beside its bytes.
@@ -493,8 +501,9 @@ async fn frames(
 
 /// Runs a `command` on a shared tab, through its extension, with the
 /// command's `params`: `dom`, `styles`, `source`, `storage`, `screenshot`,
-/// `body`, `reload`, `navigate` or `eval`. `tab` names a tab other than the
-/// one shared last.
+/// `body`, `reload`, `wait`, `navigate`, `click`, `type`, `press`,
+/// `select`, `upload`, `drag`, `dialog` or `eval`. `tab` names a tab other
+/// than the one shared last.
 /// `body` takes the id of a `request`, and answers its bodies.
 /// Answers the command's result as JSON. A screenshot is answered as
 /// `image/png`, with its result in the `X-Pinrail-Result` header. A
@@ -533,7 +542,11 @@ async fn command(
     let waits = command == "reload" && params["wait"] == true;
     let before = link.console_cursor(&agent, &session, tab)?;
     let requests_before = link.network_cursor(&agent, &session, tab)?;
-    let within = if waits { RELOAD_WITHIN } else { ANSWER_WITHIN };
+    let within = if waits || command == "wait" {
+        RELOAD_WITHIN
+    } else {
+        ANSWER_WITHIN
+    };
     let reply = link
         .command(&agent, &session, tab, command, params, within)
         .await?;

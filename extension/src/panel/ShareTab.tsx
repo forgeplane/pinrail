@@ -146,7 +146,8 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
       },
       {
         label: "Allow actions",
-        detail: "The agent can open pages and run JavaScript in this tab.",
+        detail:
+          "The agent can click, type, press keys, select, upload, drag, answer dialogs, open pages and run JavaScript in this tab.",
         icon: MousePointerClick,
         on: mine.actions === true,
         set: (actions) => void ask({ type: "set-actions", tabId: tab.id, session, actions }),
@@ -245,7 +246,7 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
           >
             {showActivity ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />}
             <span>
-              Read {reads}× · <code>{[latest.command, latest.detail].filter(Boolean).join(" ")}</code> ·{" "}
+              Read {reads}× · <code>{latest.label ?? [latest.command, latest.detail].filter(Boolean).join(" ")}</code> ·{" "}
               {ago(latest.at, now)}
             </span>
           </button>

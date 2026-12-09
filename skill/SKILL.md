@@ -398,8 +398,10 @@ you when a tab is shared, paused, or stopped; when the person refers to a
 page in their browser, check `pinrail browser tabs`. Read picks with
 `pinrail browser picks`, and read a shared tab's console, network requests,
 storage, elements, styles, and component source with `pinrail browser console`,
-`network`, `storage`, `dom`, `styles`, and `source`, rather than asking the
-person to copy them. See [the person's browser](references/browser.md).
+`network`, `storage`, `dom`, `styles`, `source`, and `wait`, rather than
+asking the person to copy them. When the person allows actions on a tab,
+prefer `click`, `type`, `press`, `select`, `upload`, `drag`, and `dialog`
+over `eval`. See [the person's browser](references/browser.md).
 
 ## Rules
 

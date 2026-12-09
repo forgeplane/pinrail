@@ -390,9 +390,14 @@ enum Command {
     ///     pinrail browser styles "button.save" --property color,display
     ///     pinrail browser source "button.save"
     ///     pinrail browser screenshot "button.save" --out save.png
+    ///     pinrail browser wait --text "Saved"
     ///     pinrail browser reload --wait
+    ///     pinrail browser click "button.save"
+    ///     pinrail browser type "input#email" "alex@example.com" --clear
     ///
-    /// The commands read, and do not click or type in the page. They find
+    /// By default the commands only read the page; when the person allows
+    /// actions on the tab, they can also click, type, press keys, select,
+    /// upload, drag, answer dialogs, navigate and run JavaScript. They find
     /// the agent and its session as status does, and a session reads only
     /// the tabs shared with it. When no tab is shared, ask the person to
     /// share one.

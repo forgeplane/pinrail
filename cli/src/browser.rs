@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
-use clap::{Args, Subcommand};
+use clap::{Args, Subcommand, ValueEnum};
 use serde_json::{Value, json};
 
 use crate::Output;
@@ -215,6 +215,32 @@ enum BrowserCommand {
         #[arg(long)]
         wait: bool,
     },
+    /// Wait until an element or text appears on (or disappears from) the shared tab
+    ///
+    /// Exits with 4 when --timeout runs out.
+    ///
+    ///     pinrail browser wait ".toast"
+    ///     pinrail browser wait --text "Saved" --timeout 15
+    ///     pinrail browser wait ".spinner" --gone
+    ///     pinrail browser wait "button.save" --visible
+    #[command(verbatim_doc_comment)]
+    Wait {
+        /// A CSS selector to wait for (shadow roots may be joined with >>>)
+        #[arg(required_unless_present = "text")]
+        selector: Option<String>,
+        /// Wait until the page (or the matched element) contains this text
+        #[arg(long, value_name = "TEXT")]
+        text: Option<String>,
+        /// Require the matched element to be visible
+        #[arg(long)]
+        visible: bool,
+        /// Wait until the element or text is gone (or no longer visible with --visible)
+        #[arg(long)]
+        gone: bool,
+        /// How many seconds to wait before timing out
+        #[arg(long, default_value_t = 10)]
+        timeout: u64,
+    },
     /// Open a web address in the shared tab
     ///
     /// Needs the person's permission for actions on the tab, which they
@@ -224,6 +250,125 @@ enum BrowserCommand {
         /// `url`, which is the global option of the app's address
         #[arg(value_name = "URL")]
         address: String,
+    },
+    /// Click an element in the shared tab with trusted browser input events
+    ///
+    /// Needs the person's permission for actions on the tab.
+    ///
+    ///     pinrail browser click "button.save"
+    ///     pinrail browser click ".row" --button right
+    ///     pinrail browser click "h2.title" --double
+    #[command(verbatim_doc_comment)]
+    Click {
+        /// A CSS selector (shadow roots may be joined with >>>)
+        selector: String,
+        /// Which mouse button to click
+        #[arg(long, value_enum, default_value_t = MouseButton::Left)]
+        button: MouseButton,
+        /// Double-click the element
+        #[arg(long, conflicts_with = "count")]
+        double: bool,
+        /// Click count (1 to 3)
+        #[arg(long)]
+        count: Option<u8>,
+        /// Modifier keys held during the click, separated by commas (Alt, Control, Meta, Shift)
+        #[arg(long, value_delimiter = ',')]
+        modifiers: Vec<String>,
+    },
+    /// Focus an element and type text into it with trusted keyboard events
+    ///
+    /// Needs the person's permission for actions on the tab.
+    ///
+    ///     pinrail browser type "input#email" "alex@example.com" --clear
+    ///     pinrail browser type "input.search" "notebook" --submit
+    #[command(verbatim_doc_comment)]
+    Type {
+        /// A CSS selector for the input, textarea or editable element
+        selector: String,
+        /// The text to type
+        text: String,
+        /// Clear the field's existing contents before typing
+        #[arg(long)]
+        clear: bool,
+        /// Press Enter after typing
+        #[arg(long)]
+        submit: bool,
+    },
+    /// Press a key or keyboard shortcut in the shared tab
+    ///
+    /// Needs the person's permission for actions on the tab.
+    ///
+    ///     pinrail browser press Enter
+    ///     pinrail browser press Escape
+    ///     pinrail browser press "Control+a" --selector "input#coupon"
+    #[command(verbatim_doc_comment)]
+    Press {
+        /// Key name or chord, such as Enter, Escape, Tab, ArrowDown, Shift+Tab, Control+a, Meta+k
+        key: String,
+        /// Focus this element before pressing the key
+        #[arg(long)]
+        selector: Option<String>,
+    },
+    /// Choose one or more options in a <select> element
+    ///
+    /// Needs the person's permission for actions on the tab.
+    ///
+    ///     pinrail browser select "select#plan" pro
+    ///     pinrail browser select "select#country" "United States" --by label
+    #[command(verbatim_doc_comment)]
+    Select {
+        /// A CSS selector for the <select> element
+        selector: String,
+        /// Option values, labels or zero-based indices to select
+        #[arg(required = true)]
+        values: Vec<String>,
+        /// How to match each value (default: value, then visible label)
+        #[arg(long, value_enum)]
+        by: Option<SelectBy>,
+    },
+    /// Attach local file(s) to an <input type="file"> element
+    ///
+    /// Needs the person's permission for actions on the tab.
+    ///
+    ///     pinrail browser upload "input[type=file]" ./report.pdf
+    #[command(verbatim_doc_comment)]
+    Upload {
+        /// A CSS selector for the file input element
+        selector: String,
+        /// One or more local file paths to attach
+        #[arg(required = true, value_name = "FILE")]
+        files: Vec<PathBuf>,
+    },
+    /// Drag an element onto another element with trusted pointer/drag events
+    ///
+    /// Needs the person's permission for actions on the tab.
+    ///
+    ///     pinrail browser drag ".card[data-id='1']" ".column.done"
+    #[command(verbatim_doc_comment)]
+    Drag {
+        /// A CSS selector for the element to drag
+        source: String,
+        /// A CSS selector for the drop target element
+        target: String,
+        /// Intermediate pointer steps between source and target (default: 10)
+        #[arg(long)]
+        steps: Option<u32>,
+    },
+    /// Answer an open JavaScript alert, confirm, prompt or beforeunload dialog
+    ///
+    /// Needs the person's permission for actions on the tab.
+    ///
+    ///     pinrail browser dialog accept
+    ///     pinrail browser dialog accept --text "Alice"
+    ///     pinrail browser dialog dismiss
+    #[command(verbatim_doc_comment)]
+    Dialog {
+        /// Whether to accept (OK) or dismiss (Cancel) the dialog
+        #[arg(value_enum)]
+        action: DialogAction,
+        /// Text to enter into a prompt() dialog before accepting
+        #[arg(long, value_name = "TEXT")]
+        text: Option<String>,
     },
     /// Run JavaScript in the shared tab's page and print the result as JSON
     ///
@@ -255,6 +400,57 @@ enum BrowserCommand {
         /// Only the pick with this number
         number: Option<u64>,
     },
+}
+
+#[derive(Copy, Clone, Debug, ValueEnum)]
+enum MouseButton {
+    Left,
+    Right,
+    Middle,
+}
+
+impl MouseButton {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Left => "left",
+            Self::Right => "right",
+            Self::Middle => "middle",
+        }
+    }
+}
+
+#[derive(Copy, Clone, Debug, ValueEnum)]
+enum SelectBy {
+    Auto,
+    Value,
+    Label,
+    Index,
+}
+
+impl SelectBy {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Value => "value",
+            Self::Label => "label",
+            Self::Index => "index",
+        }
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
+enum DialogAction {
+    Accept,
+    Dismiss,
+}
+
+impl DialogAction {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Accept => "accept",
+            Self::Dismiss => "dismiss",
+        }
+    }
 }
 
 /// How long a read of what the app holds may take, a read that waits for a
@@ -437,6 +633,13 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
             let params = json!({ "hard": hard, "wait": wait });
             output.data(&session.command("reload", params)?.0, reload);
         }
+        BrowserCommand::Wait {
+            selector,
+            text,
+            visible,
+            gone,
+            timeout,
+        } => return wait_in_page(&session, selector, text, visible, gone, timeout, output),
         BrowserCommand::Navigate { address } => {
             let answer = session.command("navigate", json!({ "url": address }))?.0;
             output.data(&answer, |a: &Value| {
@@ -447,6 +650,94 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
                 };
                 format!("Opened {}{loaded}.\n", text(&a["navigated"]))
             });
+        }
+        BrowserCommand::Click {
+            selector,
+            button,
+            double,
+            count,
+            modifiers,
+        } => {
+            let mut params = json!({ "selector": selector });
+            if !matches!(button, MouseButton::Left) {
+                params["button"] = json!(button.as_str());
+            }
+            if double {
+                params["double"] = json!(true);
+            } else if let Some(clicks) = count {
+                params["count"] = json!(clicks);
+            }
+            if !modifiers.is_empty() {
+                params["modifiers"] = json!(modifiers);
+            }
+            output.data(&session.command("click", params)?.0, clicked);
+        }
+        BrowserCommand::Type {
+            selector,
+            text,
+            clear,
+            submit,
+        } => {
+            let mut params = json!({ "selector": selector, "text": text });
+            if clear {
+                params["clear"] = json!(true);
+            }
+            if submit {
+                params["submit"] = json!(true);
+            }
+            output.data(&session.command("type", params)?.0, typed);
+        }
+        BrowserCommand::Press { key, selector } => {
+            let mut params = json!({ "key": key });
+            if let Some(selector) = selector {
+                params["selector"] = json!(selector);
+            }
+            output.data(&session.command("press", params)?.0, pressed);
+        }
+        BrowserCommand::Select {
+            selector,
+            values,
+            by,
+        } => {
+            let mut params = json!({ "selector": selector, "values": values });
+            if let Some(by) = by {
+                params["by"] = json!(by.as_str());
+            }
+            output.data(&session.command("select", params)?.0, selected);
+        }
+        BrowserCommand::Upload { selector, files } => {
+            let mut resolved = Vec::with_capacity(files.len());
+            for path in files {
+                let abs = std::path::absolute(&path)
+                    .with_context(|| format!("resolving {}", path.display()))?;
+                if !abs.is_file() {
+                    anyhow::bail!("{} is not an existing file", path.display());
+                }
+                resolved.push(abs.display().to_string());
+            }
+            let params = json!({ "selector": selector, "files": resolved });
+            output.data(&session.command("upload", params)?.0, uploaded);
+        }
+        BrowserCommand::Drag {
+            source,
+            target,
+            steps,
+        } => {
+            let mut params = json!({ "source": source, "target": target });
+            if let Some(steps) = steps {
+                params["steps"] = json!(steps);
+            }
+            output.data(&session.command("drag", params)?.0, dragged);
+        }
+        BrowserCommand::Dialog { action, text } => {
+            if action == DialogAction::Dismiss && text.is_some() {
+                anyhow::bail!("--text applies only when accepting a prompt dialog");
+            }
+            let mut params = json!({ "action": action.as_str() });
+            if let Some(text) = text {
+                params["text"] = json!(text);
+            }
+            output.data(&session.command("dialog", params)?.0, dialog_handled);
         }
         BrowserCommand::Eval { expression, file } => {
             let expression = match (expression, file) {
@@ -1486,6 +1777,255 @@ fn reload(answer: &Value) -> String {
         text(&answer["cursor"])
     ));
     out
+}
+
+/// Polls the page in up to 20-second chunks until the requested selector/text
+/// condition holds, or exits with 4 when `timeout` runs out.
+fn wait_in_page(
+    session: &Session,
+    selector: Option<String>,
+    text_filter: Option<String>,
+    visible: bool,
+    gone: bool,
+    timeout: u64,
+    output: Output,
+) -> Result<u8> {
+    let started = Instant::now();
+    let until = started + Duration::from_secs(timeout);
+    loop {
+        let remaining = until.saturating_duration_since(Instant::now());
+        let chunk_ms = remaining.as_millis().min(20_000) as u64;
+        let mut params = json!({ "timeout_ms": chunk_ms });
+        if let Some(sel) = &selector {
+            params["selector"] = json!(sel);
+        }
+        if let Some(t) = &text_filter {
+            params["text"] = json!(t);
+        }
+        if visible {
+            params["visible"] = json!(true);
+        }
+        if gone {
+            params["gone"] = json!(true);
+        }
+        let mut answer = session.command("wait", params)?.0;
+        answer["elapsed_ms"] = json!(started.elapsed().as_millis() as u64);
+        if answer["matched"] == true {
+            output.data(&answer, waited);
+            return Ok(0);
+        }
+        if Instant::now() >= until {
+            let what =
+                wait_target_description(selector.as_deref(), text_filter.as_deref(), visible, gone);
+            eprintln!("pinrail: timed out after {timeout}s waiting for {what}");
+            output.data(&answer, waited);
+            return Ok(crate::EXIT_TIMEOUT);
+        }
+    }
+}
+
+fn wait_target_description(
+    selector: Option<&str>,
+    text_filter: Option<&str>,
+    visible: bool,
+    gone: bool,
+) -> String {
+    let mut subject = match (selector, text_filter) {
+        (Some(sel), Some(t)) => format!("`{sel}` containing {t:?}"),
+        (Some(sel), None) => format!("`{sel}`"),
+        (None, Some(t)) => format!("text {t:?}"),
+        (None, None) => "condition".to_string(),
+    };
+    if gone {
+        if visible {
+            subject.push_str(" to become hidden");
+        } else {
+            subject.push_str(" to disappear");
+        }
+    } else if visible {
+        subject.push_str(" to be visible");
+    } else {
+        subject.push_str(" to appear");
+    }
+    subject
+}
+
+fn waited(answer: &Value) -> String {
+    let what = wait_target_description(
+        answer["selector"].as_str(),
+        answer["text"].as_str(),
+        answer["visible"] == true,
+        answer["gone"] == true,
+    );
+    let elapsed = answer["elapsed_ms"].as_u64().unwrap_or(0);
+    if answer["matched"] == true {
+        format!("Matched {what} in {elapsed} ms.\n")
+    } else {
+        format!("Timed out after {elapsed} ms waiting for {what}.\n")
+    }
+}
+
+fn dialog_notice(answer: &Value, out: &mut String) {
+    let dialog = &answer["dialog"];
+    if !dialog.is_object() {
+        return;
+    }
+    let kind = text(&dialog["type"]);
+    let kind = if kind.is_empty() { "browser" } else { kind };
+    let message = text(&dialog["message"]);
+    if message.is_empty() {
+        out.push_str(&format!("A {kind} dialog opened.\n"));
+    } else {
+        out.push_str(&format!("A {kind} dialog opened: {message:?}\n"));
+    }
+    if kind == "prompt" {
+        out.push_str(
+            "Answer it with `pinrail browser dialog accept --text \"...\"` or `pinrail browser dialog dismiss`.\n",
+        );
+    } else {
+        out.push_str(
+            "Answer it with `pinrail browser dialog accept` or `pinrail browser dialog dismiss`.\n",
+        );
+    }
+}
+
+fn clicked(answer: &Value) -> String {
+    let mut out = String::new();
+    let selector = text(&answer["selector"]);
+    if let Some(matches) = answer["matches"].as_u64().filter(|n| *n > 1) {
+        out.push_str(&format!(
+            "`{selector}` matches {matches} elements; clicked the first.\n"
+        ));
+    }
+    let verb = match (
+        text(&answer["button"]),
+        answer["clicks"].as_u64().unwrap_or(1),
+    ) {
+        ("right", _) => "Right-clicked",
+        ("middle", _) => "Middle-clicked",
+        (_, 2) => "Double-clicked",
+        (_, 3) => "Triple-clicked",
+        _ => "Clicked",
+    };
+    let label = text(&answer["text"]);
+    if label.is_empty() {
+        out.push_str(&format!("{verb} `{selector}`.\n"));
+    } else {
+        out.push_str(&format!("{verb} `{selector}` ({label:?}).\n"));
+    }
+    dialog_notice(answer, &mut out);
+    out
+}
+
+fn typed(answer: &Value) -> String {
+    let mut out = String::new();
+    let selector = text(&answer["selector"]);
+    let len = answer["length"].as_u64().unwrap_or(0) as usize;
+    let mut notes = Vec::new();
+    if answer["cleared"] == true {
+        notes.push("cleared first");
+    }
+    if answer["submitted"] == true {
+        notes.push("pressed Enter");
+    }
+    let extra = if notes.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", notes.join(", "))
+    };
+    out.push_str(&format!(
+        "Typed {} into `{selector}`{extra}.\n",
+        plural(len, "character", "characters")
+    ));
+    dialog_notice(answer, &mut out);
+    out
+}
+
+fn pressed(answer: &Value) -> String {
+    let mut out = String::new();
+    let key = text(&answer["key"]);
+    let selector = text(&answer["selector"]);
+    if selector.is_empty() {
+        out.push_str(&format!("Pressed `{key}`.\n"));
+    } else {
+        out.push_str(&format!("Pressed `{key}` on `{selector}`.\n"));
+    }
+    dialog_notice(answer, &mut out);
+    out
+}
+
+fn selected(answer: &Value) -> String {
+    let mut out = String::new();
+    let selector = text(&answer["selector"]);
+    let chosen: Vec<String> = answer["selected"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|opt| {
+            let label = text(&opt["label"]);
+            let val = text(&opt["value"]);
+            if !label.is_empty() && label != val {
+                format!("{label:?} ({val})")
+            } else {
+                format!("{val:?}")
+            }
+        })
+        .collect();
+    if chosen.is_empty() {
+        out.push_str(&format!("Cleared selection in `{selector}`.\n"));
+    } else {
+        out.push_str(&format!(
+            "Selected {} in `{selector}`.\n",
+            chosen.join(", ")
+        ));
+    }
+    dialog_notice(answer, &mut out);
+    out
+}
+
+fn uploaded(answer: &Value) -> String {
+    let selector = text(&answer["selector"]);
+    let names: Vec<&str> = answer["files"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|f| text(&f["name"]))
+        .filter(|n| !n.is_empty())
+        .collect();
+    format!(
+        "Attached {} to `{selector}`: {}.\n",
+        plural(names.len(), "file", "files"),
+        names.join(", ")
+    )
+}
+
+fn dragged(answer: &Value) -> String {
+    let source = text(&answer["source"]);
+    let target = text(&answer["target"]);
+    let mode = if answer["html5"] == true {
+        " (HTML5 drag)"
+    } else {
+        ""
+    };
+    let mut out = format!("Dragged `{source}` to `{target}`{mode}.\n");
+    dialog_notice(answer, &mut out);
+    out
+}
+
+fn dialog_handled(answer: &Value) -> String {
+    let verb = if text(&answer["action"]) == "dismiss" {
+        "Dismissed"
+    } else {
+        "Accepted"
+    };
+    let kind = text(&answer["type"]);
+    let kind = if kind.is_empty() { "browser" } else { kind };
+    let message = text(&answer["message"]);
+    if message.is_empty() {
+        format!("{verb} {kind} dialog.\n")
+    } else {
+        format!("{verb} {kind} dialog ({message:?}).\n")
+    }
 }
 
 #[cfg(test)]
