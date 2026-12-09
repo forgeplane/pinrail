@@ -992,6 +992,8 @@ export type SentPick = {
   screenshot?: string | null;
   /** the page's screenshot with the markers */
   page_screenshot?: string | null;
+  /** the browser's id of the tab the pick came from */
+  tab_id?: number;
   page?: { url: string; title: string };
   rect?: { x: number; y: number; width: number; height: number };
   /** the last check: the element's part of a new screenshot, or that its selector matches nothing */

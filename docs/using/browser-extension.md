@@ -76,7 +76,7 @@ The extension reads the page's console messages, uncaught errors and network req
 
 **Full capture**, under **Options and activity**, keeps the debugger attached while the tab is shared. The agent then also reads the messages that the browser itself logs, such as a failed request or a blocked resource, and the bodies of requests and responses. While full capture is on, Chrome shows a bar on every tab that says the extension is debugging the browser.
 
-The side panel lists each command the agent runs on the tab, and offers to send the agent a message that says the tab is shared. The session's header in the Pinrail app shows each shared tab with **Stop sharing**.
+Once a tab is shared, the agent learns about it with your next prompt or message, and the side panel lists each command the agent runs on the tab. The session's header in the Pinrail app shows each shared tab with **Stop sharing**.
 
 - **Cookies and passwords.** The values of the `Cookie`, `Set-Cookie`, `Authorization` and `Proxy-Authorization` headers are replaced with `[redacted]` before they leave the browser. Clear **Hide cookie and authorization headers** to send them. Request and response bodies are sent as they are, and what the agent reads can be sent to the provider of its model.
 - **Actions.** The agent reads the tab, and cannot change it, until you tick **Let the agent open pages and run JavaScript in this tab**. Then it can open an address in the tab and run JavaScript in its page.

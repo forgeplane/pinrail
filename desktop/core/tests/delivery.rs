@@ -708,3 +708,122 @@ async fn first_task_reaches(task: &str, last: &str) {
         assert!(argv.contains(task), "{argv:?}");
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_composer_message_carries_the_shared_tab_in_one_pinrail_block_without_double_delivery() {
+    use pinrail_core::browser_link::{Frame, VERSION};
+
+    let app = linked().await;
+    let (session, folder) = hosted(&app, "app").await;
+    report(&app, &session, "started", json!({})).await;
+
+    // attach a fake extension sharing tab 7 with this hosted session
+    let (to_core, incoming) = tokio::sync::mpsc::unbounded_channel::<Frame>();
+    let (outgoing, mut from_core) = tokio::sync::mpsc::unbounded_channel::<Frame>();
+    let from = tokio_stream::wrappers::UnboundedReceiverStream::new(incoming);
+    let to = Box::pin(futures_util::sink::unfold(
+        outgoing,
+        |outgoing, frame: Frame| async move {
+            outgoing.send(frame).map_err(|_| ())?;
+            Ok::<_, ()>(outgoing)
+        },
+    ));
+    let state = app.state.clone();
+    let served = tokio::spawn(async move { state.browser_link().serve("bx_1", from, to).await });
+    assert!(matches!(from_core.recv().await, Some(Frame::Text(_))));
+    to_core
+        .send(Frame::Text(
+            json!({
+                "t": "hello",
+                "v": VERSION,
+                "active_tab": 7,
+                "tabs": [{
+                    "tab": 7,
+                    "agent": "claude-code",
+                    "session": session,
+                    "url": "http://localhost:5190/#styles",
+                    "title": "Playground",
+                    "state": "shared",
+                    "actions": false,
+                    "capture": "light",
+                }],
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    to_core
+        .send(Frame::Text(json!({ "t": "ping" }).to_string()))
+        .unwrap();
+    assert!(matches!(from_core.recv().await, Some(Frame::Text(t)) if t.contains("pong")));
+
+    // send a side-panel composer message with browser_tab: 7
+    let (status, sent) = call(
+        &app,
+        "POST",
+        &format!("/api/v1/sessions/claude-code/{session}/messages"),
+        Some(json!({ "text": "Fix the spacing", "browser_tab": 7 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{sent}");
+    message_becomes(&app, &session, &sent["id"], |m| m["state"] == "typing").await;
+
+    // the typed text holds both the session note and the browser note inside one <pinrail> block
+    let heard = heard_text(&folder, "Fix the spacing").await;
+    let note = heard.find("<pinrail>").expect(&heard);
+    let prompt_text = heard[note..].split("\x1b[201~").next().unwrap().trim_end();
+    assert_eq!(
+        prompt_text.matches("<pinrail>").count(),
+        1,
+        "{prompt_text:?}"
+    );
+    assert_eq!(
+        prompt_text.matches("</pinrail>").count(),
+        1,
+        "{prompt_text:?}"
+    );
+    assert!(
+        prompt_text.contains(
+            "Sent from the shared tab \"Playground\" (http://localhost:5190/#styles; read only, light capture)."
+        ),
+        "{prompt_text:?}"
+    );
+    assert!(
+        prompt_text.contains("Read it with `pinrail browser`:"),
+        "{prompt_text:?}"
+    );
+
+    // when the agent's prompt hook confirms the typed message, core strips the single
+    // <pinrail> block and returns 204 (never double-delivering additional_context)
+    let agent_session = common::db(&app)
+        .session("claude-code", &session, chrono::Utc::now())
+        .unwrap()
+        .and_then(|s| s.agent_session)
+        .unwrap_or_else(|| session.clone());
+    let (status, answer) = call(
+        &app,
+        "POST",
+        &format!("/api/v1/sessions/claude-code/{agent_session}/reports"),
+        Some(json!({
+            "event": "prompt",
+            "at": chrono::Utc::now().to_rfc3339(),
+            "detail": { "prompt": prompt_text },
+            "accepts_context": true,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{answer}");
+    message_becomes(&app, &session, &sent["id"], |m| m["state"] == "delivered").await;
+
+    // the recorded turn prompt keeps only the person's text, not the <pinrail> block
+    let (_, thread) = call(
+        &app,
+        "GET",
+        &format!("/api/v1/sessions/claude-code/{session}"),
+        None,
+    )
+    .await;
+    assert_eq!(thread["turns"][0]["prompt"], "Fix the spacing");
+
+    drop(to_core);
+    let _ = served.await;
+}

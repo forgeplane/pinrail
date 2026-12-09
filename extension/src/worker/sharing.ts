@@ -34,6 +34,22 @@ let activities: Activities = {};
 /** resolves once the shared tabs are read from the session storage */
 let ready: Promise<void> = Promise.resolve();
 let listening = false;
+/** The web tab beside each open side panel, keyed by its runtime port. */
+const panelTabs = new Map<chrome.runtime.Port, number | null>();
+let lastActiveTab: number | null = null;
+
+function currentActiveTab(): number | null {
+  let active: number | null = null;
+  for (const tabId of panelTabs.values()) if (tabId !== null) active = tabId;
+  return active;
+}
+
+function syncActiveTab() {
+  const next = currentActiveTab();
+  if (next === lastActiveTab) return;
+  lastActiveTab = next;
+  link.sendActiveTab(next);
+}
 
 const link = createLink({
   async connection() {
@@ -41,6 +57,7 @@ const link = createLink({
     return { url: appUrl(port), token };
   },
   tabs: () => Object.values(shares).map(linkTab),
+  activeTab: currentActiveTab,
   run: (command) => run(command),
   opened: () => forwarder.flush(),
   flush: () => forwarder.flush(),
@@ -258,7 +275,6 @@ async function share(tabId: number, session: SharedWith, reload: boolean, full =
       redact: before?.redact ?? true,
       mode,
       frameId: before?.frameId,
-      told: false,
       sharedAt: Date.now(),
     },
   };
@@ -349,12 +365,10 @@ async function onRequest(request: ShareRequest): Promise<ShareAnswer> {
       return change(request.tabId, (share) => ({ ...share, redact: request.redact }));
     case "set-actions":
       return change(request.tabId, (share) => ({ ...share, actions: request.actions }));
-    case "set-told":
-      return change(request.tabId, (share) => ({ ...share, told: true }));
   }
 }
 
-const REQUESTS = ["share-tab", "stop-sharing", "share-moved-tab", "set-redact", "set-actions", "set-told", "set-mode"];
+const REQUESTS = ["share-tab", "stop-sharing", "share-moved-tab", "set-redact", "set-actions", "set-mode"];
 
 /** Turns full capture of a shared tab on, with the debugger attached all the time, or off. */
 async function setMode(tabId: number, full: boolean): Promise<ShareAnswer> {
@@ -459,6 +473,19 @@ export function watchSharing() {
     if (sender.id !== chrome.runtime.id || !REQUESTS.includes(message?.type)) return false;
     void onRequest(message).then(reply, (error: unknown) => reply({ ok: false, error: (error as Error).message }));
     return true;
+  });
+  chrome.runtime.onConnect.addListener((port) => {
+    if (port.name !== "panel" || port.sender?.id !== chrome.runtime.id) return;
+    panelTabs.set(port, null);
+    port.onMessage.addListener((message: { type?: string; tabId?: number | null }) => {
+      if (message?.type !== "active-tab") return;
+      panelTabs.set(port, typeof message.tabId === "number" ? message.tabId : null);
+      syncActiveTab();
+    });
+    port.onDisconnect.addListener(() => {
+      panelTabs.delete(port);
+      syncActiveTab();
+    });
   });
   chrome.tabs.onRemoved.addListener((tabId) => void forget(tabId));
   chrome.tabs.onUpdated.addListener((tabId, changed, tab) => {

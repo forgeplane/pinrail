@@ -9,28 +9,48 @@ import type { Pick, Rect } from "../shared/pick";
 /** The most a message carries, the core's limit for a queued message. */
 export const MESSAGE_MAX = 4000;
 
-/** The host and path of a page, as the message names it. */
+/** The host, path, query and fragment of a page, as the message names it. */
 function shortUrl(url: string): string {
   try {
     const u = new URL(url);
-    return `${u.origin}${u.pathname}${u.search}`;
+    return `${u.origin}${u.pathname}${u.search}${u.hash}`;
   } catch {
     return url;
   }
 }
 
+function pageLine(pick: Pick, shared: boolean): string {
+  const url = shortUrl(pick.page.url);
+  const title = pick.page.title.trim();
+  const size = `${pick.viewport.width}×${pick.viewport.height}`;
+  const where = title ? `"${title}" (${url}, ${size})` : `${url} (${size})`;
+  const note = shared ? "" : " The tab is not shared, so only the picks describe it.";
+  return `Picked on ${where}.${note}`;
+}
+
 /**
  * The message for a batch: the person's text with the picks in it as
- * their tags, then the page, the screenshot's path on a line of its own,
+ * their tags, then each distinct page (with title, full URL, viewport and
+ * whether its tab is shared), the screenshot's path on a line of its own,
  * which the app's thread shows as an image, and where the agent reads the
  * rest of each pick.
  */
-export function feedbackMessage(text: string, batch: Batched[], screenshot: string | null): string {
-  const first = batch[0]?.pick;
-  const page = first
-    ? `Feedback on ${shortUrl(first.page.url)} (${first.viewport.width}×${first.viewport.height}).`
-    : "";
-  const tail = [page, screenshot, "Details and per-element screenshots: pinrail browser picks"]
+export function feedbackMessage(
+  text: string,
+  batch: Batched[],
+  screenshot: string | null,
+  sharedTabs: ReadonlySet<number> = new Set(),
+): string {
+  const pages: string[] = [];
+  const seen = new Set<string>();
+  for (const { pick } of batch) {
+    const key = `${pick.tab_id ?? ""}\0${pick.page.url}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const shared = pick.tab_id !== undefined && sharedTabs.has(pick.tab_id);
+    pages.push(pageLine(pick, shared));
+  }
+  const tail = [...pages, screenshot, "Details and per-element screenshots: pinrail browser picks"]
     .filter(Boolean)
     .join("\n");
   const message = [text.trim(), tail].filter(Boolean).join("\n\n");

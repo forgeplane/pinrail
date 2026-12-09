@@ -73,6 +73,26 @@ const SEND_WITHIN: Duration = Duration::from_secs(10);
 /// The most characters of a tab's address and title.
 const MAX_URL: usize = 2_048;
 const MAX_TITLE: usize = 200;
+/// How many message-to-tab associations are kept in memory.
+const MAX_MESSAGE_TABS: usize = 256;
+
+/// What an agent was last told about one shared tab.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToldTab {
+    pub tab: i64,
+    pub url: String,
+    pub title: String,
+    pub paused: bool,
+    pub actions: bool,
+    pub full: bool,
+}
+
+/// What a session was last told about its shared tabs.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ToldBrowser {
+    pub tabs: Vec<ToldTab>,
+    pub introduced: bool,
+}
 
 /// The close codes of the link.
 pub mod close {
@@ -257,6 +277,17 @@ impl Tab {
     fn summary(&self) -> Value {
         json!({ "id": self.id(), "url": self.url, "title": self.title })
     }
+
+    fn snapshot(&self) -> ToldTab {
+        ToldTab {
+            tab: self.tab,
+            url: self.url.clone(),
+            title: self.title.clone(),
+            paused: self.paused,
+            actions: self.actions,
+            full: self.full,
+        }
+    }
 }
 
 /// An extension's open link.
@@ -280,7 +311,14 @@ struct Inner {
     /// its origin, and when it expires.
     tickets: HashMap<String, (String, String, Instant)>,
     links: HashMap<String, Connected>,
+    /// The tab currently beside each connected extension's open side panel.
+    active_tabs: HashMap<String, i64>,
     tabs: Vec<Tab>,
+    /// Optional active browser tab sent with a side-panel message, by
+    /// message id, kept in memory only.
+    message_tabs: VecDeque<(i64, i64)>,
+    /// What each `(agent, session)` was last told about its shared tabs.
+    told: HashMap<(String, String), ToldBrowser>,
     pending: HashMap<u64, Pending>,
     next_command: u64,
     next_link: u64,
@@ -289,14 +327,21 @@ struct Inner {
 impl Inner {
     /// The session's tab with this id, or the one shared last.
     fn tab(&mut self, agent: &str, session: &str, id: Option<&str>) -> Result<&mut Tab, LinkError> {
+        let has_any = self
+            .tabs
+            .iter()
+            .any(|tab| tab.agent == agent && tab.session == session);
+        if !has_any {
+            // the agent is about to hear that no tab is shared
+            if let Some(told) = self.told.get_mut(&(agent.to_string(), session.to_string())) {
+                told.tabs.clear();
+            }
+            return Err(LinkError::NoSharedTab);
+        }
         let mut shared = self
             .tabs
             .iter_mut()
-            .filter(|tab| tab.agent == agent && tab.session == session)
-            .peekable();
-        if shared.peek().is_none() {
-            return Err(LinkError::NoSharedTab);
-        }
+            .filter(|tab| tab.agent == agent && tab.session == session);
         match id {
             Some(id) => shared
                 .find(|tab| tab.id() == id)
@@ -391,6 +436,9 @@ impl BrowserLink {
         }
         let (link, mut outgoing) = self.connect(extension);
         self.set_tabs(extension, &theirs["tabs"]);
+        if let Some(active) = theirs.get("active_tab") {
+            self.set_active_tab(extension, active.as_i64());
+        }
         // the result of a command whose bytes are still to come
         let mut awaited: Option<(u64, Value)> = None;
         let code = loop {
@@ -422,6 +470,9 @@ impl BrowserLink {
                                 }
                             }
                             Some("tabs") => self.set_tabs(extension, &message["tabs"]),
+                            Some("active_tab") => {
+                                self.set_active_tab(extension, message["tab"].as_i64());
+                            }
                             Some("events") => self.record(extension, &message),
                             Some("reply") => awaited = self.reply(link, message),
                             _ => {}
@@ -462,6 +513,7 @@ impl BrowserLink {
         let mut inner = self.inner();
         if inner.links.get(extension).is_some_and(|l| l.id == link) {
             inner.links.remove(extension);
+            inner.active_tabs.remove(extension);
         }
         fail_pending(&mut inner, link);
         let sessions = sessions_of(&inner, extension);
@@ -474,12 +526,124 @@ impl BrowserLink {
         self.inner().links.contains_key(extension)
     }
 
+    /// Records the tab currently beside an extension's open side panel, or
+    /// clears it when the panel closes or moves off a web page.
+    fn set_active_tab(&self, extension: &str, tab: Option<i64>) {
+        let mut inner = self.inner();
+        match tab {
+            Some(tab) => {
+                inner.active_tabs.insert(extension.to_string(), tab);
+            }
+            None => {
+                inner.active_tabs.remove(extension);
+            }
+        }
+    }
+
+    /// Remembers the active browser tab a side-panel message was sent from,
+    /// in memory only.
+    pub fn remember_message_tab(&self, message_id: i64, tab: i64) {
+        let mut inner = self.inner();
+        inner.message_tabs.retain(|(id, _)| *id != message_id);
+        inner.message_tabs.push_back((message_id, tab));
+        while inner.message_tabs.len() > MAX_MESSAGE_TABS {
+            inner.message_tabs.pop_front();
+        }
+    }
+
+    /// Reads the browser tab remembered for `message_id`, without removing it.
+    pub fn peek_message_tab(&self, message_id: i64) -> Option<i64> {
+        self.inner()
+            .message_tabs
+            .iter()
+            .find(|(id, _)| *id == message_id)
+            .map(|(_, tab)| *tab)
+    }
+
+    /// Removes and returns the browser tab remembered for `message_id`.
+    pub fn take_message_tab(&self, message_id: i64) -> Option<i64> {
+        let mut inner = self.inner();
+        let at = inner
+            .message_tabs
+            .iter()
+            .position(|(id, _)| *id == message_id)?;
+        inner.message_tabs.remove(at).map(|(_, tab)| tab)
+    }
+
+    /// Forgets what `session` was last told about its shared tabs, such as
+    /// after `/clear` or `/compact`.
+    pub fn reset_told(&self, agent: &str, session: &str) {
+        self.inner()
+            .told
+            .remove(&(agent.to_string(), session.to_string()));
+    }
+
+    /// Records `snapshot` as what `session` was last told about its shared tabs.
+    pub fn commit_told(&self, agent: &str, session: &str, snapshot: ToldBrowser) {
+        self.inner()
+            .told
+            .insert((agent.to_string(), session.to_string()), snapshot);
+    }
+
+    /// Builds the browser note for a message being delivered to `session`,
+    /// naming `browser_tab` when that tab is shared with the session plus
+    /// any stopped or paused share changes since the agent last heard.
+    pub fn note_for_message(
+        &self,
+        agent: &str,
+        session: &str,
+        browser_tab: Option<i64>,
+    ) -> Option<(String, ToldBrowser)> {
+        let inner = self.inner();
+        let current = current_tabs(&inner, agent, session);
+        let previous = inner
+            .told
+            .get(&(agent.to_string(), session.to_string()))
+            .cloned()
+            .unwrap_or_default();
+        compose_browser_note(&current, &previous, browser_tab, false)
+    }
+
+    /// Builds the browser context for a prompt hook firing on `session`,
+    /// using the side panel's active tab when it matches one of the
+    /// session's shared tabs, plus any unannounced share changes.
+    pub fn note_for_prompt(&self, agent: &str, session: &str) -> Option<(String, ToldBrowser)> {
+        let inner = self.inner();
+        let current = current_tabs(&inner, agent, session);
+        let active = inner.tabs.iter().find_map(|tab| {
+            (tab.agent == agent
+                && tab.session == session
+                && inner.active_tabs.get(&tab.extension) == Some(&tab.tab))
+            .then_some(tab.tab)
+        });
+        let previous = inner
+            .told
+            .get(&(agent.to_string(), session.to_string()))
+            .cloned()
+            .unwrap_or_default();
+        compose_browser_note(&current, &previous, active, false)
+    }
+
+    /// Builds a delta-only notice for `pinrail status`: returns `Some` only
+    /// when the session's shared tabs changed since the agent last heard.
+    pub fn notice_for_status(&self, agent: &str, session: &str) -> Option<(String, ToldBrowser)> {
+        let inner = self.inner();
+        let current = current_tabs(&inner, agent, session);
+        let previous = inner
+            .told
+            .get(&(agent.to_string(), session.to_string()))
+            .cloned()
+            .unwrap_or_default();
+        compose_browser_note(&current, &previous, None, true)
+    }
+
     /// Forgets an extension the person removed: its link is closed, and its
     /// tabs go with what they hold.
     pub fn forget_extension(&self, extension: &str) {
         let mut inner = self.inner();
         let sessions = sessions_of(&inner, extension);
         inner.tabs.retain(|tab| tab.extension != extension);
+        inner.active_tabs.remove(extension);
         if let Some(link) = inner.links.remove(extension) {
             let _ = link
                 .to_extension
@@ -666,13 +830,24 @@ impl BrowserLink {
 
     /// The tabs shared with the session, in the order they were shared.
     pub fn tabs(&self, agent: &str, session: &str) -> Vec<Value> {
-        let inner = self.inner();
-        inner
+        let mut inner = self.inner();
+        let snapshots = current_tabs(&inner, agent, session);
+        let listed: Vec<Value> = inner
             .tabs
             .iter()
             .filter(|tab| tab.agent == agent && tab.session == session)
             .map(|tab| tab.to_json(inner.links.contains_key(&tab.extension)))
-            .collect()
+            .collect();
+        // reading `pinrail browser tabs` brings the session up to date
+        let entry = inner
+            .told
+            .entry((agent.to_string(), session.to_string()))
+            .or_default();
+        if !snapshots.is_empty() {
+            entry.introduced = true;
+        }
+        entry.tabs = snapshots;
+        listed
     }
 
     /// Stops sharing a tab with the session, from the app: the tab goes
@@ -1067,6 +1242,162 @@ fn sessions_of(inner: &Inner, extension: &str) -> Vec<(String, String)> {
     sessions.sort();
     sessions.dedup();
     sessions
+}
+
+fn current_tabs(inner: &Inner, agent: &str, session: &str) -> Vec<ToldTab> {
+    inner
+        .tabs
+        .iter()
+        .filter(|tab| tab.agent == agent && tab.session == session)
+        .map(Tab::snapshot)
+        .collect()
+}
+
+fn tab_label(tab: &ToldTab) -> String {
+    if tab.title.trim().is_empty() {
+        tab.url.clone()
+    } else {
+        format!("\"{}\" ({})", tab.title, tab.url)
+    }
+}
+
+fn tab_desc(tab: &ToldTab) -> String {
+    let access = if tab.actions {
+        "actions allowed"
+    } else {
+        "read only"
+    };
+    let capture = if tab.full {
+        "full capture"
+    } else {
+        "light capture"
+    };
+    if tab.title.trim().is_empty() {
+        format!("{} ({access}, {capture})", tab.url)
+    } else {
+        format!("\"{}\" ({}; {access}, {capture})", tab.title, tab.url)
+    }
+}
+
+fn command_hint(actions: bool) -> &'static str {
+    if actions {
+        "Read or drive it with `pinrail browser`: tabs, console, network, dom, styles, source, screenshot, reload, navigate, eval."
+    } else {
+        "Read it with `pinrail browser`: tabs, console, network, dom, styles, source, screenshot, reload."
+    }
+}
+
+/// Builds the browser context note from `current` shared tabs compared against
+/// what the session was `previous`ly told. When `focus_tab` matches a shared
+/// tab and `!delta_only`, names it as the tab the prompt or message came from.
+fn compose_browser_note(
+    current: &[ToldTab],
+    previous: &ToldBrowser,
+    focus_tab: Option<i64>,
+    delta_only: bool,
+) -> Option<(String, ToldBrowser)> {
+    let mut lines = Vec::new();
+    let mut announced_active = false;
+
+    let focused = (!delta_only)
+        .then_some(focus_tab)
+        .flatten()
+        .and_then(|id| current.iter().find(|t| t.tab == id && !t.paused));
+
+    if let Some(tab) = focused {
+        if current.len() > 1 {
+            lines.push(format!(
+                "Sent from the shared tab {} {}. Pass `--tab {}` to `pinrail browser` ({} tabs are shared; run `pinrail browser tabs` to list them).",
+                tab.tab,
+                tab_desc(tab),
+                tab.tab,
+                current.len()
+            ));
+        } else {
+            lines.push(format!("Sent from the shared tab {}.", tab_desc(tab)));
+        }
+        if !previous.introduced {
+            lines.push(command_hint(tab.actions).to_string());
+        }
+        announced_active = true;
+    } else {
+        let mut added_actions = false;
+        let mut added_any = false;
+        for tab in current.iter().filter(|t| !t.paused) {
+            let same = previous.tabs.iter().any(|prev| prev == tab);
+            if same {
+                continue;
+            }
+            if current.len() > 1 {
+                lines.push(format!(
+                    "Shared tab {} {}. Pass `--tab {}` to `pinrail browser`.",
+                    tab.tab,
+                    tab_desc(tab),
+                    tab.tab
+                ));
+            } else {
+                lines.push(format!("Shared tab {}.", tab_desc(tab)));
+            }
+            added_any = true;
+            added_actions |= tab.actions;
+        }
+        if added_any {
+            if !previous.introduced {
+                lines.push(command_hint(added_actions).to_string());
+            }
+            announced_active = true;
+        }
+    }
+
+    for tab in current.iter().filter(|t| t.paused) {
+        let already_paused = previous
+            .tabs
+            .iter()
+            .any(|prev| prev.tab == tab.tab && prev.paused && prev.url == tab.url);
+        if !already_paused {
+            lines.push(format!(
+                "The shared tab moved to {}, and capture is paused until the person confirms sharing that site.",
+                tab.url
+            ));
+        }
+    }
+
+    let stopped: Vec<&ToldTab> = previous
+        .tabs
+        .iter()
+        .filter(|prev| !current.iter().any(|t| t.tab == prev.tab))
+        .collect();
+    if !stopped.is_empty() {
+        for tab in &stopped {
+            lines.push(format!(
+                "The tab {} is no longer shared with you.",
+                tab_label(tab)
+            ));
+        }
+        if current.is_empty() {
+            lines.push("No tabs are shared with this session now.".to_string());
+        } else if focused.is_none() {
+            let remaining: Vec<String> = current
+                .iter()
+                .filter(|t| !t.paused && previous.tabs.iter().any(|prev| prev == *t))
+                .map(tab_label)
+                .collect();
+            if !remaining.is_empty() {
+                lines.push(format!("Still shared: {}.", remaining.join(", ")));
+            }
+        }
+    }
+
+    if lines.is_empty() {
+        return None;
+    }
+    Some((
+        lines.join("\n"),
+        ToldBrowser {
+            tabs: current.to_vec(),
+            introduced: previous.introduced || announced_active,
+        },
+    ))
 }
 
 /// One page of a ring: the entries after the cursor that `wanted` keeps,

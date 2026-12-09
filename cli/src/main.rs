@@ -2010,13 +2010,17 @@ fn status(client: &Client, args: StatusArgs, output: Output) -> Result<u8> {
     let answer = client.status(&agent, &session, &body)?;
     output.data(&answer, |answer| {
         let stage = md::stage(answer);
+        let notice = answer["browser_notice"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .map(|s| format!("{s}\n"))
+            .unwrap_or_default();
         let messages = md::messages(&answer["messages"]);
-        let gap = if stage.is_empty() || messages.is_empty() {
-            ""
-        } else {
-            "\n"
-        };
-        format!("{stage}{gap}{messages}")
+        [stage, notice, messages]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n")
     });
     // printed, so delivered; unacknowledged, they come again with the next
     // status a minute later

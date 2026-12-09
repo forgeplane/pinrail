@@ -31,6 +31,7 @@ pub struct Runtime {
     /// The folder of the files attached to sessions, which every run may
     /// read.
     session_files: std::path::PathBuf,
+    browser_link: Arc<crate::browser_link::BrowserLink>,
     spawns: Mutex<runs::Spawns>,
     startable: Mutex<runs::Startable>,
     checking_startable: tokio::sync::Mutex<()>,
@@ -50,6 +51,7 @@ impl Runtime {
         bus: Bus,
         run_env: BTreeMap<String, String>,
         session_files: std::path::PathBuf,
+        browser_link: Arc<crate::browser_link::BrowserLink>,
     ) -> Self {
         Runtime {
             link: Mutex::new(None),
@@ -57,6 +59,7 @@ impl Runtime {
             bus,
             run_env,
             session_files,
+            browser_link,
             spawns: Mutex::default(),
             startable: Mutex::default(),
             checking_startable: tokio::sync::Mutex::new(()),

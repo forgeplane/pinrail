@@ -80,9 +80,9 @@ pub struct InstallRequest<'a> {
     pub link: bool,
 }
 
-/// Posts a hook's report to the session, within `left`, and says whether the
-/// server took it. Nothing is printed: `pinrail hook` ends quietly whatever
-/// happens. A hosted run's token goes with it, so the core knows the run.
+/// Posts a hook's report to the session, within `left`, and returns any
+/// `additional_context` the app asked the hook to inject into the turn.
+/// A hosted run's token goes with it, so the core knows the run.
 pub fn post_report(
     base: &str,
     agent: &str,
@@ -90,7 +90,7 @@ pub fn post_report(
     body: &Value,
     run_token: Option<&str>,
     left: Duration,
-) -> bool {
+) -> Option<String> {
     let config = Agent::config_builder()
         .http_status_as_error(false)
         .timeout_global(Some(left))
@@ -107,9 +107,17 @@ pub fn post_report(
     if let Some(token) = run_token {
         request = request.header("authorization", format!("Run {token}"));
     }
-    request
-        .send(body.to_string())
-        .is_ok_and(|response| response.status().is_success())
+    let mut response = request.send(body.to_string()).ok()?;
+    if response.status() != 200 {
+        return None;
+    }
+    let text = response.body_mut().read_to_string().ok()?;
+    let value: Value = serde_json::from_str(&text).ok()?;
+    value
+        .get("additional_context")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
 }
 
 impl Client {

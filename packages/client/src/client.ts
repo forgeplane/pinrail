@@ -384,11 +384,12 @@ export const api = {
   },
   /** sends the agent a message: typed into its terminal when Pinrail runs
    *  it, or with its next status; a `local_id` makes a resend the same
-   *  message */
-  sendMessage: (agent: string, id: string, text: string, localId?: string) =>
+   *  message, and `browserTab` names the tab beside the side panel */
+  sendMessage: (agent: string, id: string, text: string, localId?: string, options?: { browserTab?: number }) =>
     request<SessionMessage>("POST", `/api/v1/sessions/${seg(agent)}/${seg(id)}/messages`, {
       text,
       local_id: localId,
+      ...(options?.browserTab !== undefined ? { browser_tab: options.browserTab } : {}),
     }),
   /** records a batch of elements picked in the browser extension, for the
    *  agent to read with `pinrail browser picks` */

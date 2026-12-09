@@ -6905,3 +6905,98 @@ fn browser_console_says_what_other_extensions_logged_and_shows_it_when_asked() {
     assert!(!paths[0].contains("extensions"), "{paths:?}");
     assert!(paths[1].contains("extensions=true"), "{paths:?}");
 }
+
+#[test]
+fn a_prompt_hook_prints_additional_context_when_the_core_returns_it() {
+    let seen = Arc::new(Mutex::new(Vec::<serde_json::Value>::new()));
+    let got = seen.clone();
+    let mode = Arc::new(Mutex::new("context"));
+    let current = mode.clone();
+    let server = MockServer::start(Box::new(move |method, path, body| {
+        assert_eq!(method, "POST");
+        assert!(path.ends_with("/reports"), "{path}");
+        got.lock()
+            .unwrap()
+            .push(serde_json::from_str(body).unwrap());
+        match *current.lock().unwrap() {
+            "context" => (
+                200,
+                serde_json::json!({
+                    "additional_context": "Sent from the shared tab \"Shop\" (http://localhost:5173/; read only, light capture)."
+                })
+                .to_string(),
+            ),
+            "empty" => (204, String::new()),
+            _ => (500, r#"{"error":"internal"}"#.to_string()),
+        }
+    }));
+    let env = [
+        ("PINRAIL_URL", server.url.as_str()),
+        ("CLAUDE_CODE_SESSION_ID", HOOK_SESSION),
+    ];
+    let input = hook_input("claude-code", "prompt");
+
+    // 200 with additional_context -> prints Claude Code hookSpecificOutput JSON
+    let (code, printed, _) = hook(&["claude-code", "prompt"], &input, &env);
+    assert_eq!(code, 0);
+    let parsed: serde_json::Value = serde_json::from_str(&printed).expect(&printed);
+    assert_eq!(
+        parsed,
+        serde_json::json!({
+            "hookSpecificOutput": {
+                "hookEventName": "UserPromptSubmit",
+                "additionalContext": "Sent from the shared tab \"Shop\" (http://localhost:5173/; read only, light capture)."
+            }
+        })
+    );
+    assert_eq!(seen.lock().unwrap()[0]["accepts_context"], true);
+
+    // 204 -> prints nothing
+    *mode.lock().unwrap() = "empty";
+    let (code, printed, _) = hook(&["claude-code", "prompt"], &input, &env);
+    assert_eq!(code, 0);
+    assert_eq!(printed, "");
+
+    // server error -> still exits 0 quietly
+    *mode.lock().unwrap() = "error";
+    let (code, printed, _) = hook(&["claude-code", "prompt"], &input, &env);
+    assert_eq!(code, 0);
+    assert_eq!(printed, "");
+}
+
+#[test]
+fn status_prints_browser_notice_when_present() {
+    let server = MockServer::start(Box::new(|method, path, _| {
+        assert_eq!(method, "POST");
+        assert!(path.ends_with("/status"), "{path}");
+        (
+            200,
+            serde_json::json!({
+                "stage": { "text": "Fix spacing" },
+                "messages": [],
+                "browser_notice": "Shared tab \"Shop\" (http://localhost:5173/; read only, light capture)."
+            })
+            .to_string(),
+        )
+    }));
+    let out = pinrail()
+        .args(["status", "Checking"])
+        .env("PINRAIL_URL", &server.url)
+        .env("PINRAIL_JSON", "0")
+        .env("CLAUDECODE", "1")
+        .env("CLAUDE_CODE_SESSION_ID", "s-notice")
+        .current_dir(std::env::temp_dir())
+        .output()
+        .unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains("Shared tab \"Shop\" (http://localhost:5173/; read only, light capture)."),
+        "{stdout}"
+    );
+}

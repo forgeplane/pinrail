@@ -132,6 +132,20 @@ impl Agent for ClaudeCode {
         })
     }
 
+    /// Claude Code's `UserPromptSubmit` hook injects `additionalContext` into
+    /// the turn without echoing it in the terminal.
+    fn prompt_context(&self, note: &str) -> Option<String> {
+        Some(
+            serde_json::json!({
+                "hookSpecificOutput": {
+                    "hookEventName": "UserPromptSubmit",
+                    "additionalContext": note,
+                }
+            })
+            .to_string(),
+        )
+    }
+
     /// Claude Code's own `settings.json`, with a hook for each event that
     /// says what the session does: its start, each prompt, a permission it
     /// asks or that is refused, a notification that it waits on the person,

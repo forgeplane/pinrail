@@ -31,8 +31,10 @@ A pick needs no shared tab.
 
 ## A shared tab
 
-When the person shares a tab, the commands below read it. Without one
-they say so: ask the person to share the tab from the Pinrail side panel.
+When the person shares a tab, Pinrail notifies you with the tab's title,
+address, capture mode, and permissions (and when sharing is paused or
+stopped), and the commands below read it. Without a shared tab they say
+so: ask the person to share the tab from the Pinrail side panel.
 
 ```sh
 pinrail browser tabs

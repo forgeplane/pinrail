@@ -117,10 +117,26 @@ describe("splitFeedback", () => {
     const said =
       'Make <pinrail-pick n="1" label="figure">figure.illo</pinrail-pick> and <pinrail-pick n="2" label="h1.title">h1.title</pinrail-pick> line up';
     const details =
-      "Feedback on http://localhost:5173/shop (1280×800).\nDetails and per-element screenshots: pinrail browser picks";
+      'Picked on "Shop" (http://localhost:5173/shop#cart, 1280×800). The tab is not shared, so only the picks describe it.\nDetails and per-element screenshots: pinrail browser picks';
     expect(splitFeedback(`${said}\n\n${details}`)).toEqual({
       said,
-      feedback: { summary: "Feedback on /shop · 2 picks", body: details },
+      feedback: { summary: "Feedback on /shop#cart · 2 picks", body: details },
+    });
+  });
+
+  it("handles untitled picks and legacy Feedback on lines", () => {
+    const said = 'Fix <pinrail-pick n="1" label="button">button</pinrail-pick>';
+    const untitled =
+      "Picked on http://localhost:5173/settings (1280×800).\nDetails and per-element screenshots: pinrail browser picks";
+    expect(splitFeedback(`${said}\n\n${untitled}`)).toEqual({
+      said,
+      feedback: { summary: "Feedback on /settings · 1 pick", body: untitled },
+    });
+    const legacy =
+      "Feedback on http://localhost:5173/shop (1280×800).\nDetails and per-element screenshots: pinrail browser picks";
+    expect(splitFeedback(`${said}\n\n${legacy}`)).toEqual({
+      said,
+      feedback: { summary: "Feedback on /shop · 1 pick", body: legacy },
     });
   });
 

@@ -53,6 +53,8 @@ export type LinkHost = {
   connection(): Promise<{ url: string; token: string | null }>;
   /** The tabs shared now. */
   tabs(): LinkTab[];
+  /** The tab currently beside an open side panel, if any. */
+  activeTab?: () => number | null;
   run(command: Command): Promise<CommandResult>;
   /** The link opened: what waited can be sent. */
   opened(): void;
@@ -150,7 +152,8 @@ export function createLink(host: LinkHost) {
         const oldest = Number(message.oldest ?? message.v);
         if (VERSION > Number(message.v)) return giveUp("Update the Pinrail app to share tabs with this extension.");
         if (VERSION < oldest) return giveUp("Update the Pinrail extension to share tabs with this app.");
-        say({ t: "hello", v: VERSION, tabs: host.tabs() });
+        const activeTab = host.activeTab?.() ?? null;
+        say({ t: "hello", v: VERSION, tabs: host.tabs(), ...(activeTab !== null ? { active_tab: activeTab } : {}) });
         open = true;
         attempt = 0;
         ping = setInterval(() => say({ t: "ping" }), PING_EVERY);
@@ -239,6 +242,10 @@ export function createLink(host: LinkHost) {
     /** Tells the app which tabs are shared now. */
     sendTabs() {
       if (open) say({ t: "tabs", tabs: host.tabs() });
+    },
+    /** Tells the app which tab is beside the open side panel, or null when closed or not a web page. */
+    sendActiveTab(tab: number | null) {
+      if (open) say({ t: "active_tab", tab });
     },
     /** Forwards the events of a tab. Answers whether they were sent. */
     sendEvents(tab: number, events: { console: unknown[]; network: unknown[] }): boolean {

@@ -80,6 +80,8 @@ test("picked elements go to the agent with a message, and in full for the CLI", 
     'Make <pinrail-pick n="1" label="button.save">button.save</pinrail-pick> the primary style, and ' +
       '<pinrail-pick n="2" label="input.search">input.search</pinrail-pick> wider',
   );
+  expect(text).toContain("Picked on ");
+  expect(text).toContain("The tab is not shared, so only the picks describe it.");
   expect(text).toContain("pinrail browser picks");
   const shot = /\/[^\s"\\]+\/feedback-\d+\.png/.exec(delivered.stdout)?.[0];
   expect(!!shot).toBe(captures);
@@ -89,6 +91,7 @@ test("picked elements go to the agent with a message, and in full for the CLI", 
   const recorded = await (await fetch(`${url}/api/v1/sessions/claude-code/${agentSession}/browser/picks`)).json();
   expect(recorded.picks).toHaveLength(2);
   expect(recorded.picks[0]).toMatchObject({ number: 1, selector: "button.save" });
+  expect(typeof recorded.picks[0].tab_id).toBe("number");
 
   // the marker stays over the element, also after the page loads again
   await expect(page.locator("pinrail-markers")).toBeAttached();

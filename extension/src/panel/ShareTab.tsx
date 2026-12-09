@@ -1,10 +1,9 @@
 // Sharing the tab beside the panel with the open session: the button to
 // share it and what a shared tab lets the agent read, then, once shared, one
-// row with the site, its options as toggle buttons, the offer to tell the
-// agent and Stop sharing, then a line with what the agent read last, which
-// opens and closes the list of what it did.
+// row with the site, its options as toggle buttons and Stop sharing, then a
+// line with what the agent read last, which opens and closes the list of
+// what it did.
 
-import { api, errorMessage } from "@pinrail/client";
 import {
   ChevronDown,
   ChevronRight,
@@ -13,18 +12,16 @@ import {
   Globe,
   MousePointerClick,
   Radio,
-  Send,
   type LucideIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { originOf, type SessionRef } from "../shared/originMemory";
+import type { SessionRef } from "../shared/originMemory";
 import {
   ACTIVITY,
   LINK_PROBLEM,
   SHARES,
   rememberedShare,
   sendShare,
-  sharedMessage,
   type Activities,
   type ShareRequest,
   type SharedWith,
@@ -33,34 +30,8 @@ import {
 import { useStored } from "../shared/stored";
 import { useMinute } from "../shared/useMinute";
 import { ActivityList } from "./Activity";
+import type { ActiveTab } from "./useTab";
 import "./share.css";
-
-type Tab = { id: number; url: string; origin: string | null };
-
-/** The tab that the panel is beside, or the one `?tab=` names when the panel is open as a page. */
-function useTab(): Tab | null {
-  const [tab, setTab] = useState<Tab | null>(null);
-  useEffect(() => {
-    const named = Number(new URLSearchParams(location.search).get("tab"));
-    const read = async () => {
-      const found = named
-        ? await chrome.tabs.get(named).catch(() => undefined)
-        : (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
-      setTab(found?.id === undefined ? null : { id: found.id, url: found.url ?? "", origin: originOf(found.url) });
-    };
-    const changed = () => void read();
-    void read();
-    chrome.tabs.onActivated.addListener(changed);
-    chrome.tabs.onUpdated.addListener(changed);
-    chrome.windows.onFocusChanged.addListener(changed);
-    return () => {
-      chrome.tabs.onActivated.removeListener(changed);
-      chrome.tabs.onUpdated.removeListener(changed);
-      chrome.windows.onFocusChanged.removeListener(changed);
-    };
-  }, []);
-  return tab;
-}
 
 /** A site as the panel names it: without the scheme. */
 const site = (origin: string) => origin.replace(/^https?:\/\//, "");
@@ -85,8 +56,7 @@ function ago(at: number, now: number): string {
 /** Whether this browser can share a tab: it offers the debugger, as Chromium browsers do. */
 const canShare = (chrome.runtime.getManifest().permissions ?? []).includes("debugger");
 
-export function ShareTab({ session, name }: { session: SessionRef; name: string }) {
-  const tab = useTab();
+export function ShareTab({ session, name, tab }: { session: SessionRef; name: string; tab: ActiveTab | null }) {
   const shares = useStored<Shares>(SHARES);
   const activities = useStored<Activities>(ACTIVITY);
   const problem = useStored<string | null>(LINK_PROBLEM);
@@ -137,17 +107,6 @@ export function ShareTab({ session, name }: { session: SessionRef; name: string 
     if (await ask({ type: "share-tab", tabId: tab.id, with: shareWith, reload })) setAsking(false);
   };
 
-  const tell = () => {
-    setBusy(true);
-    api.sendMessage(share!.with.agent, share!.with.id, sharedMessage(share!.origin), crypto.randomUUID()).then(
-      () => void ask({ type: "set-told", tabId: tab.id }),
-      (e: unknown) => {
-        setBusy(false);
-        setError(errorMessage(e, "The message could not be sent."));
-      },
-    );
-  };
-
   // what went wrong here, or why the app does not take the tab
   const wrong = error ?? problem;
   const failure = wrong ? (
@@ -194,7 +153,9 @@ export function ShareTab({ session, name }: { session: SessionRef; name: string 
             title={
               paused
                 ? `This tab moved to ${site(share.movedTo ?? "another site")}. Sharing is paused.`
-                : `Sharing ${site(share.origin)} with ${mine ? "this session" : share.with.name}`
+                : mine && !reads
+                  ? `Sharing ${site(share.origin)} with this session. The agent learns about this tab with your next message.`
+                  : `Sharing ${site(share.origin)} with ${mine ? "this session" : share.with.name}`
             }
           >
             {paused ? (
@@ -246,18 +207,6 @@ export function ShareTab({ session, name }: { session: SessionRef; name: string 
               onClick={() => void start(here, false)}
             >
               Share here
-            </button>
-          ) : null}
-          {mine && !paused && !share.told ? (
-            <button
-              type="button"
-              className="button share-small"
-              disabled={busy}
-              title={`Sends the agent: ${sharedMessage(share.origin)}`}
-              onClick={tell}
-            >
-              <Send size={11} aria-hidden />
-              Tell agent
             </button>
           ) : null}
           <button

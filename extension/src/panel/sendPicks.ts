@@ -6,6 +6,7 @@
 import { api } from "@pinrail/client";
 import { send, type Batched } from "../shared/messages";
 import type { SessionRef } from "../shared/originMemory";
+import { SHARES, type Shares } from "../shared/share";
 import { annotated, cropped, feedbackMessage } from "./feedback";
 
 /** What became of the screenshot: none when the person has not allowed capturing tabs. */
@@ -18,7 +19,19 @@ export function allowCapture(): Promise<boolean> {
 
 const stamp = () => new Date().toISOString().replace(/\D/g, "").slice(0, 14);
 
-export async function sendWithPicks(session: SessionRef, text: string, batch: Batched[]) {
+async function sharedTabsFor(session: SessionRef): Promise<Set<number>> {
+  const stored = await chrome.storage.session.get(SHARES);
+  const shares = (stored[SHARES] as Shares | undefined) ?? {};
+  const ids = new Set<number>();
+  for (const share of Object.values(shares)) {
+    if (share.with.agent === session.agent && share.with.id === session.id && share.state === "shared") {
+      ids.add(share.tabId);
+    }
+  }
+  return ids;
+}
+
+export async function sendWithPicks(session: SessionRef, text: string, batch: Batched[], activeTabId?: number) {
   const { agent, id } = session;
   // without the markers of picks sent before, which this batch's replace
   const captured = await send({ type: "capture", withoutMarkers: true });
@@ -46,7 +59,18 @@ export async function sendWithPicks(session: SessionRef, text: string, batch: Ba
       number,
     })),
   );
-  const message = await api.sendMessage(agent, id, feedbackMessage(text, batch, screenshot), crypto.randomUUID());
+  const sharedTabs = await sharedTabsFor(session);
+  const pickedTabs = new Set(
+    batch.map(({ pick }) => pick.tab_id).filter((tabId): tabId is number => typeof tabId === "number"),
+  );
+  const browserTab = pickedTabs.size === 1 ? [...pickedTabs][0] : activeTabId;
+  const message = await api.sendMessage(
+    agent,
+    id,
+    feedbackMessage(text, batch, screenshot, sharedTabs),
+    crypto.randomUUID(),
+    { browserTab },
+  );
   // the markers stay on the page, for the person to check the picks again
   const url = batch[0]?.pick.page.url;
   if (url)

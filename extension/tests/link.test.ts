@@ -229,4 +229,22 @@ describe("the browser link", () => {
     socket.close(1006);
     expect(link.sendEvents(7, { console: [{ text: "b" }], network: [] })).toBe(false);
   });
+
+  it("includes the active panel tab in hello and sends updates while open", async () => {
+    let active: number | null = 7;
+    const { link, socket } = await opened({ activeTab: () => active });
+    expect(socket.sent).toEqual([{ t: "hello", v: VERSION, tabs: [tab], active_tab: 7 }]);
+    socket.sent.length = 0;
+    active = 12;
+    link.sendActiveTab(12);
+    link.sendActiveTab(null);
+    expect(socket.sent).toEqual([
+      { t: "active_tab", tab: 12 },
+      { t: "active_tab", tab: null },
+    ]);
+    socket.close(1006);
+    socket.sent.length = 0;
+    link.sendActiveTab(99);
+    expect(socket.sent).toEqual([]);
+  });
 });

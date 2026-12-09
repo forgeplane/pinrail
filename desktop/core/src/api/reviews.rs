@@ -1130,11 +1130,33 @@ async fn status(
         body.get("origin"),
         body.get("attachments"),
     )?;
-    Ok(Json(json!({
+    let message_tab = messages
+        .iter()
+        .rev()
+        .find_map(|m| state.browser_link().peek_message_tab(m.id));
+    let browser_notice = if message_tab.is_some() {
+        state
+            .browser_link()
+            .note_for_message(&agent, &id, message_tab)
+    } else {
+        state.browser_link().notice_for_status(&agent, &id)
+    }
+    .map(|(note, snapshot)| {
+        state.browser_link().commit_told(&agent, &id, snapshot);
+        for message in &messages {
+            state.browser_link().take_message_tab(message.id);
+        }
+        note
+    });
+    let mut response = json!({
         "messages": messages.iter().map(MessageRow::to_json).collect::<Vec<_>>(),
         "stage": stage.as_ref().map(OpenStage::to_json),
         "name": state.reviews().session_name(&agent, &id)?,
-    })))
+    });
+    if let Some(notice) = browser_notice {
+        response["browser_notice"] = json!(notice);
+    }
+    Ok(Json(response))
 }
 
 /// What the session's hooks report, from `pinrail hook`, naming the
@@ -1208,15 +1230,41 @@ async fn report(
     state
         .reviews()
         .report(&agent, &id, &report, keep_texts, now)?;
+    if matches!(
+        &report.event,
+        ReportEvent::Started { source: Some(s) } if s == "clear" || s == "compact"
+    ) {
+        state.browser_link().reset_told(&agent, &id);
+    }
     // a prompt confirms a message typed into the terminal, and an idle
-    // agent can take the next one
-    if let ReportEvent::Prompt {
-        prompt: Some(prompt),
-    } = &report.event
-    {
-        let _ = state.runtime().confirm(&agent, &id, prompt, report.cut);
+    // agent can take the next one; for a prompt the person typed directly
+    // into the terminal, return any browser-tab context when the hook can
+    // inject it
+    let accepts_context = body
+        .get("accepts_context")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let mut additional_context = None;
+    if let ReportEvent::Prompt { prompt } = &report.event {
+        let confirmed = match prompt {
+            Some(prompt) => state
+                .runtime()
+                .confirm(&agent, &id, prompt, report.cut)
+                .unwrap_or(false),
+            None => false,
+        };
+        if !confirmed
+            && accepts_context
+            && let Some((note, snapshot)) = state.browser_link().note_for_prompt(&agent, &id)
+        {
+            state.browser_link().commit_told(&agent, &id, snapshot);
+            additional_context = Some(note);
+        }
     }
     deliver_later(&state, &agent, &id);
+    if let Some(context) = additional_context {
+        return Ok(Json(json!({ "additional_context": context })).into_response());
+    }
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
@@ -1332,12 +1380,16 @@ async fn send_message(
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
     let text = body.get("text").and_then(Value::as_str).unwrap_or("");
     let local_id = body.get("local_id").and_then(Value::as_str);
+    let browser_tab = body.get("browser_tab").and_then(Value::as_i64);
     let from = state.reviews().acting_session(&body, "from")?;
     let route = state.runtime().message_route(&agent, &id);
     let message =
         state
             .reviews()
             .send_message(&agent, &id, text, from.as_ref(), local_id, route)?;
+    if let Some(tab) = browser_tab {
+        state.browser_link().remember_message_tab(message.id, tab);
+    }
     deliver_later(&state, &agent, &id);
     Ok((StatusCode::CREATED, Json(message.to_json())))
 }

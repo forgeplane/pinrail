@@ -24,6 +24,13 @@ pub trait Agent: Send + Sync {
     /// or the hook of another agent that runs this one's hooks.
     fn parse_hook(&self, event: &str, input: &Value, env: Env) -> Option<HookReport>;
 
+    /// Formats extra context for this agent's prompt hook to print on stdout,
+    /// so the agent receives it invisibly on that turn; `None` when the
+    /// agent's prompt hook does not support injecting context.
+    fn prompt_context(&self, _note: &str) -> Option<String> {
+        None
+    }
+
     /// What the agent itself says of the session `session` held by the
     /// process `pid`, from a file it keeps under `home` (or `env`'s
     /// configuration folder), when it keeps one. A hint: `None` whenever

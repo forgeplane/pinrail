@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTIVITY_KEPT, sharedMessage, withActivity, type Activity } from "../src/shared/share";
+import { ACTIVITY_KEPT, withActivity, type Activity } from "../src/shared/share";
 
 describe("withActivity", () => {
   it("counts a command that repeats, and adds one that differs", () => {
@@ -21,13 +21,5 @@ describe("withActivity", () => {
       list = withActivity(list, { at: i, command: "dom", detail: `#row-${i}` });
     expect(list).toHaveLength(ACTIVITY_KEPT);
     expect(list[0].detail).toBe("#row-5");
-  });
-});
-
-describe("sharedMessage", () => {
-  it("names the site and the command to start from", () => {
-    expect(sharedMessage("http://localhost:5173")).toBe(
-      "The tab http://localhost:5173 is shared with you. Run `pinrail browser --help`.",
-    );
   });
 });

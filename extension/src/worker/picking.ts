@@ -72,6 +72,7 @@ export function onPickerEvent(event: PickerEvent, sender: chrome.runtime.Message
     return;
   }
   const pick = event.pick;
+  if (sender.tab?.id !== undefined) pick.tab_id = sender.tab.id;
   // a frame of another origin knows its own address, not the page's
   if (sender.frameId && sender.tab?.url) pick.page = { url: sender.tab.url, title: sender.tab.title ?? "" };
   void withSource(pick, sender).then(async (pick) => {

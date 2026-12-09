@@ -115,6 +115,8 @@ export function messageState(message: SessionMessage): string {
   }
 }
 
+const FEEDBACK_MARKERS = ["Picked on ", "Feedback on "] as const;
+
 /** A message that carries picks: the person's own text, and the feedback
  *  the panel added, with a short summary of it, such as
  *  "Feedback on /settings · 2 picks". */
@@ -122,14 +124,21 @@ export function splitFeedback(text: string): {
   said: string;
   feedback: { summary: string; body: string } | null;
 } {
-  const at = text.startsWith("Feedback on ") ? 0 : text.indexOf("\n\nFeedback on ");
+  let at = -1;
+  for (const marker of FEEDBACK_MARKERS) {
+    const found = text.startsWith(marker) ? 0 : text.indexOf(`\n\n${marker}`);
+    if (found >= 0 && (at < 0 || found < at)) at = found;
+  }
   if (at < 0) return { said: text, feedback: null };
   const said = text.slice(0, at).trim();
   const body = text.slice(at).trim();
-  const page = /^Feedback on (\S+)/.exec(body)?.[1] ?? "";
+  const firstLine = body.split("\n", 1)[0] ?? "";
+  const page =
+    /^Picked on ".*" \(([^,\s)]+)/.exec(firstLine)?.[1] ?? /^(?:Picked|Feedback) on (\S+)/.exec(firstLine)?.[1] ?? "";
   let where = page;
   try {
-    where = new URL(page).pathname;
+    const u = new URL(page);
+    where = `${u.pathname}${u.hash}`;
   } catch {
     // not an address: as it is
   }

@@ -17,6 +17,7 @@ pub fn for_session() -> String {
          `pinrail items show WEB-42`, and claim it with \
          `pinrail items edit WEB-42 --claim` before you start working on it.\n\
          Start each task with `pinrail status --start \"<what you are doing>\"`.\n\
+         When the person refers to a browser page, check `pinrail browser tabs`.\n\
          {CLOSE}"
     )
 }
@@ -34,8 +35,32 @@ pub fn for_item(key: &str) -> String {
          on the item with `pinrail items comment {key} \"…\"` as you learn \
          things, and mark it done with `pinrail items done {key} --comment \"…\"` \
          once the person has approved the work.\n\
+         When the person refers to a browser page, check `pinrail browser tabs`.\n\
          {CLOSE}"
     )
+}
+
+/// The inner text of a note, without outer `<pinrail>` tags when present.
+fn unwrap(note: &str) -> &str {
+    note.trim()
+        .strip_prefix(OPEN)
+        .and_then(|s| s.strip_suffix(CLOSE))
+        .map(str::trim)
+        .unwrap_or_else(|| note.trim())
+}
+
+/// Joins one or more notes into a single `<pinrail>` block, ignoring empty
+/// parts, so that `without` strips them all in one pass.
+pub fn combine(parts: &[&str]) -> Option<String> {
+    let joined: Vec<&str> = parts
+        .iter()
+        .map(|part| unwrap(part))
+        .filter(|part| !part.is_empty())
+        .collect();
+    if joined.is_empty() {
+        return None;
+    }
+    Some(format!("{OPEN}\n{}\n{CLOSE}", joined.join("\n\n")))
 }
 
 /// `task` with `note` before it.
@@ -94,5 +119,19 @@ mod tests {
     fn a_note_that_is_never_closed_is_kept() {
         let prompt = "<pinrail>\nnote with no end";
         assert_eq!(without(prompt), prompt);
+    }
+
+    #[test]
+    fn combine_joins_notes_into_one_strippable_block() {
+        assert_eq!(combine(&["", "   "]), None);
+        let combined = combine(&[
+            &for_session(),
+            "Sent from the shared tab \"Shop\" (http://localhost:5173/; read only, light capture).",
+        ])
+        .unwrap();
+        assert_eq!(combined.matches(OPEN).count(), 1);
+        assert_eq!(combined.matches(CLOSE).count(), 1);
+        let prompt = before(&combined, "Fix the button");
+        assert_eq!(without(&prompt), "Fix the button");
     }
 }

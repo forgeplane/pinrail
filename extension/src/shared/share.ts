@@ -31,8 +31,6 @@ export type Share = {
   actions?: boolean;
   /** the browser's id of the tab's main frame */
   frameId?: string;
-  /** whether the person answered the offer to tell the agent */
-  told: boolean;
   sharedAt: number;
 };
 
@@ -71,8 +69,7 @@ export type ShareRequest =
   /** share the site that a paused tab moved to */
   | { type: "share-moved-tab"; tabId: number }
   | { type: "set-redact"; tabId: number; redact: boolean }
-  | { type: "set-actions"; tabId: number; actions: boolean }
-  | { type: "set-told"; tabId: number };
+  | { type: "set-actions"; tabId: number; actions: boolean };
 
 /** Whether the service worker did it, or why not. */
 export type ShareAnswer = { ok: true } | { ok: false; error: string };
@@ -88,11 +85,6 @@ export function withActivity(list: Activity[], entry: Omit<Activity, "count">): 
     return [...list.slice(0, -1), { ...last, at: entry.at, count: last.count + 1 }];
   }
   return [...list, { ...entry, count: 1 }].slice(-ACTIVITY_KEPT);
-}
-
-/** The message the panel offers to send the agent after sharing a tab. */
-export function sharedMessage(origin: string): string {
-  return `The tab ${origin} is shared with you. Run \`pinrail browser --help\`.`;
 }
 
 export async function rememberedShare(origin: string): Promise<SharedWith | null> {

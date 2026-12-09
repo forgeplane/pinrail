@@ -49,8 +49,54 @@ describe("feedbackMessage", () => {
       [
         text,
         "",
-        "Feedback on http://localhost:5173/settings?tab=plugins (1440×900).",
+        'Picked on "Settings" (http://localhost:5173/settings?tab=plugins, 1440×900). The tab is not shared, so only the picks describe it.',
         "/data/sessions/ses_1/files/feedback.png",
+        "Details and per-element screenshots: pinrail browser picks",
+      ].join("\n"),
+    );
+  });
+
+  it("keeps hash fragments and omits the unshared warning when the tab is shared", () => {
+    const hashed: Batched[] = [
+      {
+        number: 1,
+        comment: "",
+        pick: {
+          ...button,
+          tab_id: 42,
+          page: { url: "http://localhost:5190/#styles", title: "Pinrail extension playground" },
+        },
+      },
+    ];
+    expect(feedbackMessage("Fix spacing", hashed, null, new Set([42]))).toBe(
+      [
+        "Fix spacing",
+        "",
+        'Picked on "Pinrail extension playground" (http://localhost:5190/#styles, 1440×900).',
+        "Details and per-element screenshots: pinrail browser picks",
+      ].join("\n"),
+    );
+  });
+
+  it("handles untitled pages and picks from multiple tabs", () => {
+    const multi: Batched[] = [
+      {
+        number: 1,
+        comment: "",
+        pick: { ...button, tab_id: 10, page: { url: "http://localhost:5190/#one", title: "" } },
+      },
+      {
+        number: 2,
+        comment: "",
+        pick: { ...region, tab_id: 11, page: { url: "http://localhost:5190/#two", title: "Second" } },
+      },
+    ];
+    expect(feedbackMessage("Compare", multi, null, new Set([10]))).toBe(
+      [
+        "Compare",
+        "",
+        "Picked on http://localhost:5190/#one (1440×900).",
+        'Picked on "Second" (http://localhost:5190/#two, 1440×900). The tab is not shared, so only the picks describe it.',
         "Details and per-element screenshots: pinrail browser picks",
       ].join("\n"),
     );

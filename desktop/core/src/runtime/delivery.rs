@@ -228,20 +228,43 @@ impl super::Runtime {
     /// Types one message into the run's terminal, and moves it on as the
     /// host answers: `typing` until its prompt confirms it, `typed` for an
     /// agent without a prompt hook, or back to waiting with why.
-    /// The text to type for `message`: after Pinrail's note when it is the
-    /// first message typed into a run that started its agent without one,
-    /// as a start with no first task does. The message keeps the person's
-    /// words, which the agent's prompt, without the note, confirms.
-    fn with_note(&self, run: &RunRow, message: &MessageRow) -> Result<String, RunError> {
+    /// The text to type for `message`, together with any browser-tab state
+    /// snapshot to commit once typing succeeds. Combines Pinrail's session
+    /// intro note (on the first message typed into a run started without one)
+    /// and any shared-tab note into one `<pinrail>` block, so the agent's
+    /// prompt hook strips both in one pass and confirms the person's text.
+    fn with_note(
+        &self,
+        agent: &str,
+        session: &str,
+        run: &RunRow,
+        message: &MessageRow,
+    ) -> Result<(String, Option<crate::browser_link::ToldBrowser>), RunError> {
         let noted = |argv: &[String]| argv.iter().any(|a| a.contains("<pinrail>"));
-        let needs = run.kind == "start"
+        let needs_session = run.kind == "start"
             && !self.db.run_argv(&run.id)?.is_some_and(|argv| noted(&argv))
             && !self.db.typed_in_run(&run.id, message.id)?;
-        Ok(if needs {
-            crate::preamble::before(&crate::preamble::for_session(), &message.text)
-        } else {
-            message.text.clone()
-        })
+        let session_note = needs_session.then(crate::preamble::for_session);
+        let browser_tab = self.browser_link.peek_message_tab(message.id);
+        let browser = self
+            .browser_link
+            .note_for_message(agent, session, browser_tab);
+        let (browser_note, snapshot) = match browser {
+            Some((note, snapshot)) => (Some(note), Some(snapshot)),
+            None => (None, None),
+        };
+        let mut parts: Vec<&str> = Vec::new();
+        if let Some(note) = session_note.as_deref() {
+            parts.push(note);
+        }
+        if let Some(note) = browser_note.as_deref() {
+            parts.push(note);
+        }
+        let text = match crate::preamble::combine(&parts) {
+            Some(combined) => crate::preamble::before(&combined, &message.text),
+            None => message.text.clone(),
+        };
+        Ok((text, snapshot))
     }
 
     async fn type_one(
@@ -278,24 +301,30 @@ impl super::Runtime {
                 ..MessageChange::default()
             }
         }
+        let (typed_text, browser_told) = self.with_note(agent, session, run, &typing)?;
         match self
             // typed whenever the agent is idle, whatever the person did in
             // the terminal, which the host cannot read
-            .type_message(&run.id, &self.with_note(run, &typing)?, None, false)
+            .type_message(&run.id, &typed_text, None, false)
             .await
         {
-            Ok(()) if confirmed_by_hook => {}
             Ok(()) => {
-                self.move_message(
-                    agent,
-                    session,
-                    message,
-                    &["typing"],
-                    MessageChange {
-                        state: "typed",
-                        ..MessageChange::default()
-                    },
-                )?;
+                if let Some(snapshot) = browser_told {
+                    self.browser_link.commit_told(agent, session, snapshot);
+                }
+                self.browser_link.take_message_tab(message);
+                if !confirmed_by_hook {
+                    self.move_message(
+                        agent,
+                        session,
+                        message,
+                        &["typing"],
+                        MessageChange {
+                            state: "typed",
+                            ..MessageChange::default()
+                        },
+                    )?;
+                }
             }
             Err(RunError::NotTyped(why @ "not_foreground")) => {
                 self.move_message(agent, session, message, &["typing"], back(Some(why)))?;
@@ -338,14 +367,15 @@ impl super::Runtime {
     }
 
     /// Delivers the typed message of the session that the prompt its hook
-    /// reported confirms; see [`confirms`].
+    /// reported confirms; see [`confirms`]. Returns whether a typed message
+    /// was confirmed.
     pub fn confirm(
         &self,
         agent: &str,
         session: &str,
         prompt: &str,
         cut: bool,
-    ) -> Result<(), RunError> {
+    ) -> Result<bool, RunError> {
         let typed = self.db.typed_messages(agent, session)?;
         if let Some(message) = typed.iter().find(|m| confirms(prompt, &m.text, cut)) {
             self.move_message(
@@ -358,8 +388,9 @@ impl super::Runtime {
                     ..MessageChange::default()
                 },
             )?;
+            return Ok(true);
         }
-        Ok(())
+        Ok(false)
     }
 
     /// Delivers the message being typed into the session's agent, now that

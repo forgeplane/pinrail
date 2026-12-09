@@ -30,6 +30,7 @@ import { ReviewBanner } from "./ReviewBanner";
 import { SentPicks } from "./SentPicks";
 import { ShareTab } from "./ShareTab";
 import { AppLink } from "./AppLink";
+import { useActiveTab, useReportActiveTab } from "./useTab";
 
 type Detail = Awaited<ReturnType<typeof api.session>>;
 
@@ -76,6 +77,8 @@ export function SessionView({
   /** goes up with each batch sent, which loads the sent picks again */
   const [sentBatches, setSentBatches] = useState(0);
   const end = useRef<HTMLDivElement>(null);
+  const activeTab = useActiveTab();
+  useReportActiveTab(activeTab);
   const run = useLiveRun(session, changes);
   const terminal = canAttach ? (run?.terminal ?? null) : null;
   const [view, setView] = useState<"terminal" | "thread">(() =>
@@ -136,14 +139,15 @@ export function SessionView({
     const message = composer.current?.message() ?? text.trim();
     if ((!message && !batch.length) || sending) return;
     setSending(true);
+    const browserTab = activeTab?.origin ? activeTab.id : undefined;
     const sending_ = batch.length
-      ? sendWithPicks(session, message, batch).then(({ message, shot }) => {
+      ? sendWithPicks(session, message, batch, browserTab).then(({ message, shot }) => {
           void batchStore.clear();
           setCapture(shot === "needs-permission");
           setSentBatches((n) => n + 1);
           return message;
         })
-      : api.sendMessage(session.agent, session.id, message, crypto.randomUUID());
+      : api.sendMessage(session.agent, session.id, message, crypto.randomUUID(), { browserTab });
     sending_.then(
       (sent) => {
         setSending(false);
@@ -282,7 +286,7 @@ export function SessionView({
           }}
         />
       ) : null}
-      <ShareTab session={session} name={shown ? sessionName(shown) : "this session"} />
+      <ShareTab session={session} name={shown ? sessionName(shown) : "this session"} tab={activeTab} />
       {terminal && showing === "terminal" ? <SessionTerminal terminal={terminal} /> : null}
       <div className="thread" aria-label="Thread" hidden={showing === "terminal"}>
         {detail === null && !error ? <p className="muted">Loading the thread…</p> : null}

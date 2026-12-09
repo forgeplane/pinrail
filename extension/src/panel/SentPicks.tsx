@@ -145,7 +145,9 @@ function SentPickRow({ pick, session, base }: { pick: SentPick; session: Session
     const text = reply.trim();
     if (!text) return;
     void api
-      .sendMessage(session.agent, session.id, `About pick ${pick.number} (${what}): ${text}`, crypto.randomUUID())
+      .sendMessage(session.agent, session.id, `About pick ${pick.number} (${what}): ${text}`, crypto.randomUUID(), {
+        browserTab: typeof pick.tab_id === "number" ? pick.tab_id : undefined,
+      })
       .then(() => {
         setReply("");
         setSent(true);

@@ -473,8 +473,12 @@ fn picks(listed: &Value) -> String {
                 Pinrail browser extension.\n"
             .to_string();
     };
+    let tab = picks[0]["tab_id"]
+        .as_i64()
+        .map(|id| format!(", tab {id}"))
+        .unwrap_or_default();
     let mut out = format!(
-        "{} on {}:\n",
+        "{} on {}{tab}:\n",
         plural(picks.len(), "pick", "picks"),
         page(&picks[0]["page"])
     );

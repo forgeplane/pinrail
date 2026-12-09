@@ -393,11 +393,13 @@ put the payload's shape in the rule itself.
 ## The person's browser
 
 The person may send you elements they picked on a page with the Pinrail
-browser extension, or share a browser tab with your session. Read the
-picks with `pinrail browser picks`, and the shared tab's console,
-network requests, elements and styles with `pinrail browser console`,
-`network`, `dom` and `styles`, rather than asking the person to copy
-them. See [the person's browser](references/browser.md).
+browser extension, or share a browser tab with your session. Pinrail tells
+you when a tab is shared, paused, or stopped; when the person refers to a
+page in their browser, check `pinrail browser tabs`. Read picks with
+`pinrail browser picks`, and read a shared tab's console, network requests,
+elements, styles, and component source with `pinrail browser console`,
+`network`, `dom`, `styles`, and `source`, rather than asking the person to
+copy them. See [the person's browser](references/browser.md).
 
 ## Rules
 

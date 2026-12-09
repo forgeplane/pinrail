@@ -13,6 +13,8 @@ export type Frame = {
 
 /** The state of the page around a pick. */
 export type PickContext = {
+  /** The browser's id of the tab the pick came from. */
+  tab_id?: number;
   frame?: Frame;
   /** The pick's rectangle in the coordinates of its document, scrolling included. */
   rect: Rect;

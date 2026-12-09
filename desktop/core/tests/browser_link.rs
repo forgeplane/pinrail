@@ -924,3 +924,229 @@ async fn what_other_extensions_log_and_load_is_left_out_unless_asked_for() {
     let (_, all) = served.agent("abc", "network?extensions=true").await;
     assert_eq!(all["requests"].as_array().unwrap().len(), 5, "{all}");
 }
+
+#[tokio::test]
+async fn shared_tabs_reach_prompt_hooks_and_status_without_noise() {
+    let served = served().await;
+    let id = session(&served.app, "abc").await;
+    let (token, _) = pair(&served.app, CHROME, &["browser:link"]).await;
+    let ticket = served.ticket(&token).await;
+    let mut socket = served.connect(&ticket, Some(CHROME)).await;
+    assert_eq!(hear(&mut socket).await["t"], "hello");
+
+    let mut first_tab = tab(7, &id);
+    first_tab["url"] = json!("http://localhost:5173/#styles");
+    first_tab["title"] = json!("Shop");
+    say(
+        &mut socket,
+        json!({ "t": "hello", "v": VERSION, "tabs": [first_tab], "active_tab": 7 }),
+    )
+    .await;
+    say(&mut socket, json!({ "t": "ping" })).await;
+    assert_eq!(hear(&mut socket).await["t"], "pong");
+
+    async fn post_prompt(app: &App, text: &str, accepts: bool) -> (StatusCode, Value) {
+        call_as(
+            app,
+            "POST",
+            &format!("/api/v1/sessions/{AGENT}/abc/reports"),
+            Some(json!({
+                "event": "prompt",
+                "at": "2026-12-09T12:00:00Z",
+                "detail": { "prompt": text },
+                "accepts_context": accepts,
+            })),
+            &[],
+        )
+        .await
+    }
+
+    // prompt hook with accepts_context: false gets 204 and does not advance told
+    let (status, _) = post_prompt(&served.app, "First try without context support", false).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // first prompt beside the shared tab gets the full note with the command list
+    let (status, body) = post_prompt(&served.app, "Why is the button red?", true).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let note = body["additional_context"].as_str().unwrap();
+    assert!(
+        note.contains("Sent from the shared tab \"Shop\" (http://localhost:5173/#styles; read only, light capture)."),
+        "{note}"
+    );
+    assert!(
+        note.contains("Read it with `pinrail browser`: tabs, console, network, dom, styles, source, screenshot, reload."),
+        "{note}"
+    );
+
+    // second prompt beside the same shared tab gets only the 1-line note
+    let (status, body) = post_prompt(&served.app, "Now check the spacing", true).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let note = body["additional_context"].as_str().unwrap();
+    assert_eq!(
+        note,
+        "Sent from the shared tab \"Shop\" (http://localhost:5173/#styles; read only, light capture)."
+    );
+
+    // panel closes / moves off the shared tab -> nothing changed -> 204
+    say(&mut socket, json!({ "t": "active_tab", "tab": null })).await;
+    say(&mut socket, json!({ "t": "ping" })).await;
+    assert_eq!(hear(&mut socket).await["t"], "pong");
+    let (status, _) = post_prompt(&served.app, "External terminal prompt", true).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // second shared tab with actions allowed, active beside the panel -> names --tab
+    let second_tab = json!({
+        "tab": 9, "agent": AGENT, "session": id,
+        "url": "http://localhost:5173/admin", "title": "Admin",
+        "state": "shared", "actions": true, "capture": "full",
+    });
+    say(
+        &mut socket,
+        json!({ "t": "tabs", "tabs": [first_tab, second_tab] }),
+    )
+    .await;
+    say(&mut socket, json!({ "t": "active_tab", "tab": 9 })).await;
+    say(&mut socket, json!({ "t": "ping" })).await;
+    assert_eq!(hear(&mut socket).await["t"], "pong");
+    let (status, body) = post_prompt(&served.app, "Click save", true).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let note = body["additional_context"].as_str().unwrap();
+    assert!(
+        note.contains("Sent from the shared tab 9 \"Admin\" (http://localhost:5173/admin; actions allowed, full capture)."),
+        "{note}"
+    );
+    assert!(
+        note.contains("Pass `--tab 9` to `pinrail browser` (2 tabs are shared"),
+        "{note}"
+    );
+
+    // stopping tab 9 while panel is closed reports the stop and what stays shared
+    say(&mut socket, json!({ "t": "tabs", "tabs": [first_tab] })).await;
+    say(&mut socket, json!({ "t": "active_tab", "tab": null })).await;
+    say(&mut socket, json!({ "t": "ping" })).await;
+    assert_eq!(hear(&mut socket).await["t"], "pong");
+    let (status, body) = post_prompt(&served.app, "Back to shop", true).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let note = body["additional_context"].as_str().unwrap();
+    assert!(
+        note.contains(
+            "The tab \"Admin\" (http://localhost:5173/admin) is no longer shared with you."
+        ),
+        "{note}"
+    );
+    assert!(
+        note.contains("Still shared: \"Shop\" (http://localhost:5173/#styles)."),
+        "{note}"
+    );
+
+    // stopping the last tab shows up once in `pinrail status`, then clears
+    say(&mut socket, json!({ "t": "tabs", "tabs": [] })).await;
+    say(&mut socket, json!({ "t": "ping" })).await;
+    assert_eq!(hear(&mut socket).await["t"], "pong");
+    let status_path = format!("/api/v1/sessions/{AGENT}/abc/status");
+    let (status, body) = call_as(
+        &served.app,
+        "POST",
+        &status_path,
+        Some(json!({ "text": "Checking" })),
+        &[],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let notice = body["browser_notice"].as_str().unwrap();
+    assert!(
+        notice.contains(
+            "The tab \"Shop\" (http://localhost:5173/#styles) is no longer shared with you."
+        ),
+        "{notice}"
+    );
+    assert!(
+        notice.contains("No tabs are shared with this session now."),
+        "{notice}"
+    );
+    let (status, body) = call_as(
+        &served.app,
+        "POST",
+        &status_path,
+        Some(json!({ "text": "Checking again" })),
+        &[],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.get("browser_notice").is_none(), "{body}");
+
+    // sharing and stopping before any notice emits nothing
+    let brief = tab(11, &id);
+    say(&mut socket, json!({ "t": "tabs", "tabs": [brief] })).await;
+    say(&mut socket, json!({ "t": "tabs", "tabs": [] })).await;
+    say(&mut socket, json!({ "t": "ping" })).await;
+    assert_eq!(hear(&mut socket).await["t"], "pong");
+    let (status, _) = post_prompt(&served.app, "Nothing to mention", true).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // pausing a tab is reported once, and /compact resets told so the next prompt re-introduces it
+    let mut moved = tab(12, &id);
+    moved["state"] = json!("paused");
+    moved["url"] = json!("https://other.example/login");
+    say(&mut socket, json!({ "t": "tabs", "tabs": [moved] })).await;
+    say(&mut socket, json!({ "t": "ping" })).await;
+    assert_eq!(hear(&mut socket).await["t"], "pong");
+    let (status, body) = post_prompt(&served.app, "Paused?", true).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(
+        body["additional_context"]
+            .as_str()
+            .unwrap()
+            .contains("capture is paused"),
+        "{body}"
+    );
+    let (status, _) = post_prompt(&served.app, "Still paused", true).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // unpause, compact -> resets told -> full command list comes back
+    let resumed = tab(12, &id);
+    say(&mut socket, json!({ "t": "tabs", "tabs": [resumed] })).await;
+    say(&mut socket, json!({ "t": "active_tab", "tab": 12 })).await;
+    say(&mut socket, json!({ "t": "ping" })).await;
+    assert_eq!(hear(&mut socket).await["t"], "pong");
+    let (status, _) = call_as(
+        &served.app,
+        "POST",
+        &format!("/api/v1/sessions/{AGENT}/abc/reports"),
+        Some(json!({
+            "event": "started",
+            "at": "2026-12-09T12:01:00Z",
+            "source": "compact",
+        })),
+        &[],
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, body) = post_prompt(&served.app, "After compact", true).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(
+        body["additional_context"]
+            .as_str()
+            .unwrap()
+            .contains("Read it with `pinrail browser`"),
+        "{body}"
+    );
+
+    // calling `pinrail browser tabs` syncs told so `status` does not repeat the change
+    let fresh = tab(15, &id);
+    say(&mut socket, json!({ "t": "tabs", "tabs": [fresh] })).await;
+    say(&mut socket, json!({ "t": "active_tab", "tab": null })).await;
+    say(&mut socket, json!({ "t": "ping" })).await;
+    assert_eq!(hear(&mut socket).await["t"], "pong");
+    assert_eq!(served.agent("abc", "tabs").await.0, StatusCode::OK);
+    let (status, body) = call_as(
+        &served.app,
+        "POST",
+        &status_path,
+        Some(json!({ "text": "Already listed tabs" })),
+        &[],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.get("browser_notice").is_none(), "{body}");
+}

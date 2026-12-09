@@ -328,7 +328,7 @@ test("a shared tab that moves to another site is paused until the person shares 
   expect(pinrail(["browser", "dom", "h1"], { env }).code).toBe(0);
 });
 
-test("the panel offers to tell the agent about the tab, and to share a site again", async ({
+test("the agent learns about shared tabs automatically without Tell agent, and can share a site again", async ({
   context,
   extensionId,
   site,
@@ -337,25 +337,68 @@ test("the panel offers to tell the agent about the tab, and to share a site agai
   const shared = await beside(context, extensionId, worker, site, "tell");
   const { panel, env, host } = shared;
   await share(shared);
-  const offer = `The tab ${site.url} is shared with you. Run \`pinrail browser --help\`.`;
-  await expect(panel.getByRole("button", { name: "Tell agent" })).toHaveAttribute("title", `Sends the agent: ${offer}`);
+  await expect(panel.getByRole("button", { name: "Tell agent" })).toHaveCount(0);
+  await expect(
+    panel.getByTitle(`Sharing ${host} with this session. The agent learns about this tab with your next message.`),
+  ).toBeVisible();
   if (shots) {
     // the browser's debugging bar has just changed the window's size
     await panel.waitForTimeout(500);
     await panel.screenshot({ path: `${shots}/share-shared.png` });
   }
-  await panel.getByRole("button", { name: "Tell agent" }).click();
-  await expect(panel.getByTestId("sent-message")).toContainText(offer);
-  await expect(panel.getByRole("button", { name: "Tell agent" })).toHaveCount(0);
-  expect(pinrail(["status", "Reading the page"], { env }).stdout).toContain("pinrail browser --help");
 
+  // prompt hook receives the active shared tab automatically (long note first, 1-line note next)
+  const { url } = loadState();
+  const reportPrompt = async (prompt: string) => {
+    const res = await fetch(`${url}/api/v1/sessions/claude-code/${env.CLAUDE_CODE_SESSION_ID}/reports`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        event: "prompt",
+        at: new Date().toISOString(),
+        detail: { prompt },
+        accepts_context: true,
+      }),
+    });
+    return { status: res.status, body: res.status === 200 ? await res.json() : null };
+  };
+  await expect
+    .poll(async () => (await reportPrompt("Why is the price 404?")).body?.additional_context)
+    .toContain('Sent from the shared tab "Shop"');
+  const second = await reportPrompt("Check the button");
+  expect(second.status).toBe(200);
+  expect(second.body.additional_context).toContain('Sent from the shared tab "Shop"');
+  expect(second.body.additional_context).not.toContain("Read it with `pinrail browser`");
+
+  // side-panel composer keeps the thread clean while carrying tab context on delivery
+  const box = panel.getByRole("textbox", { name: "Message to the agent" });
+  await box.click();
+  await box.pressSequentially("Check the price");
+  await panel.getByRole("button", { name: "Send" }).click();
+  await expect(panel.getByTestId("sent-message")).toContainText("Check the price");
+  const delivered = pinrailJson(["status", "Reading the page"], { env });
+  expect(delivered.messages[0].text).toBe("Check the price");
+  expect(delivered.browser_notice).toContain('Sent from the shared tab "Shop"');
+
+  // stopping sharing notifies once and offers Share again
   await panel.getByRole("button", { name: "Stop sharing" }).click();
   await expect(panel.getByLabel("Share this tab")).toContainText(`Shared ${host} before`);
   await expect(panel.getByTitle(`You shared ${host} with this session before.`)).toBeVisible();
+  const stopped = pinrailJson(["status", "Still checking"], { env });
+  expect(stopped.browser_notice).toContain("is no longer shared with you.");
+  const afterStopped = pinrailJson(["status", "Quiet now"], { env });
+  expect(afterStopped.browser_notice).toBeUndefined();
   if (shots) await panel.screenshot({ path: `${shots}/share-again.png` });
+
+  // Share again re-shares and closing the panel clears active_tab so prompt hooks go quiet
   await panel.getByRole("button", { name: "Share again" }).click();
   await expect(panel.getByLabel("Shared tab")).toContainText(`${host} shared`);
   expect(pinrailJson(["browser", "tabs"], { env }).tabs).toHaveLength(1);
+  const reShared = await reportPrompt("Back on the page");
+  expect(reShared.status).toBe(200);
+  expect(reShared.body.additional_context).toContain('Sent from the shared tab "Shop"');
+  await panel.close();
+  await expect.poll(async () => (await reportPrompt("After closing panel")).status).toBe(204);
 });
 
 test("a shared tab that stays idle for minutes is still read over the same link", async ({

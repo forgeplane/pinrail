@@ -38,7 +38,7 @@ pub struct Pinrail {
     items: Items,
     notifications: crate::notifications::Notifications,
     browser: crate::browser::Browser,
-    browser_link: crate::browser_link::BrowserLink,
+    browser_link: Arc<crate::browser_link::BrowserLink>,
     attachments: Attachments,
     session_files: crate::session_files::SessionFiles,
     picks: crate::picks::Picks,
@@ -233,7 +233,10 @@ impl Pinrail {
             tracing::warn!("the notifications could not be reconciled: {error}");
         }
         let browser = crate::browser::Browser::new(db.clone(), events.bus());
-        let browser_link = crate::browser_link::BrowserLink::new(db.clone(), events.bus());
+        let browser_link = Arc::new(crate::browser_link::BrowserLink::new(
+            db.clone(),
+            events.bus(),
+        ));
         let themes = Themes::open(&config.themes_dir(), db.clone(), events.bus())?;
         let plugins = PluginService::new(
             db.clone(),
@@ -281,6 +284,7 @@ impl Pinrail {
             events.bus(),
             run_env,
             crate::session_files::root(&config.data_dir),
+            browser_link.clone(),
         );
         Ok(Self {
             config,
