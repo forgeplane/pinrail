@@ -47,7 +47,7 @@ import { NoteFiles, filesOf, useNoteFileUrl, useSaveNoteFile } from "../NoteFile
 import { ReviewIcon } from "../ReviewIcon";
 import { Tooltip } from "../Tooltip";
 import { MarkdownHtml } from "../MarkdownHtml";
-import { attachedParts } from "../../lib/attachedPaths";
+import { attachedParts } from "@pinrail/client";
 import { AttachedText } from "./AttachedText";
 import { sessionPath } from "../Thread";
 

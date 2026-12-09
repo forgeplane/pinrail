@@ -1,14 +1,7 @@
 import { describe, expect, test } from "vitest";
-import type {
-  Review,
-  SessionComment,
-  SessionItemEvent,
-  SessionMessage,
-  SessionStatus,
-  SessionTurn,
-} from "../api/types";
-import type { Run } from "../api/runtime";
-import { delegations, newestRounds, stageReviews, stages, timeline } from "./sessions";
+import type { Run } from "./runtime";
+import { delegations, messageState, newestRounds, stageReviews, stages, timeline } from "./thread";
+import type { Review, SessionComment, SessionItemEvent, SessionMessage, SessionStatus, SessionTurn } from "./types";
 
 const review = (id: string, at: string, revises: string | null = null) =>
   ({ id, created_at: at, kind: "review", revises }) as Review;
@@ -482,6 +475,29 @@ describe("a message typed into the agent's terminal", () => {
       expect(delivered(at)).toEqual(["Use the v2 endpoint."]);
   });
 
+  test("shows once when the turn's prompt was cut short", () => {
+    const long = `Review this. ${"x".repeat(100)}`;
+    const cut = { ...turn(long.slice(0, 40), "2026-11-15T10:00:01.000Z"), prompt_cut: true };
+    expect(prompts(timeline([], [], [typed(long, "2026-11-15T10:00:01.200Z")], [], [], [cut]))).toEqual([]);
+    // a prompt that is whole names the message only when it starts with it
+    const whole = turn(long.slice(0, 40), "2026-11-15T10:00:01.000Z");
+    expect(prompts(timeline([], [], [typed(long, "2026-11-15T10:00:01.200Z")], [], [], [whole]))).toEqual([
+      long.slice(0, 40),
+    ]);
+  });
+
+  test("shows once when typed into an agent that cannot confirm it, by the time it was sent", () => {
+    const unconfirmed = {
+      ...typed("Use the v2 endpoint.", "2026-11-15T10:00:01.200Z"),
+      delivered_at: null,
+      state: "typed",
+      sent_at: "2026-11-15T10:00:01.100Z",
+    } as SessionMessage;
+    const entries = timeline([], [], [unconfirmed], [], [], [turn("Use the v2 endpoint.", "2026-11-15T10:00:01.000Z")]);
+    expect(prompts(entries)).toEqual([]);
+    expect(entries.filter((e) => e.kind === "message")).toHaveLength(1);
+  });
+
   test("among many, is matched to the turn it started", () => {
     // a long session: a message a minute, each typed as a turn's prompt,
     // and one turn the person typed in the terminal
@@ -665,5 +681,14 @@ describe("delegations", () => {
       "sent",
       "stopped",
     ]);
+  });
+});
+
+describe("messageState", () => {
+  test("says where a message stands", () => {
+    const message = { id: 1, text: "", sent_by: "", sent_at: "", delivered_at: null } as SessionMessage;
+    expect(messageState({ ...message, state: "delivered" })).toBe("Delivered");
+    expect(messageState({ ...message, state: "queued", route: "queue" })).toBe("Waiting for the agent's next status");
+    expect(messageState({ ...message, state: "queued", route: "type" })).toBe("Waiting to be typed");
   });
 });

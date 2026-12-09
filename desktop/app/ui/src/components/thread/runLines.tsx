@@ -28,7 +28,7 @@ import { WaitMark } from "../WaitMark";
 import { FromAvatar, FromSession, ThreadLine } from "./messages";
 import { Link } from "react-router";
 import { sessionPath } from "../Thread";
-import { attachedParts } from "../../lib/attachedPaths";
+import { attachedParts } from "@pinrail/client";
 import { AttachedBadges, WithPicks } from "./AttachedText";
 import { watchSize } from "../../lib/watchSize";
 

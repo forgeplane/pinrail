@@ -2,7 +2,21 @@
 // field to message its agent. A question or review waiting on the person
 // opens in the app.
 
-import { api, errorMessage, runtime, splitPicks, type Session } from "@pinrail/client";
+import {
+  api,
+  errorMessage,
+  messageState,
+  runtime,
+  splitPicks,
+  entryKey,
+  timeline,
+  waitsOnAgent,
+  withoutAttachments,
+  type Session,
+  type SessionMessage,
+  type SessionStatus,
+  type ThreadEntry as Entry,
+} from "@pinrail/client";
 import { itemPrefixesVersion, renderAs } from "@pinrail/markdown";
 import {
   ArrowLeft,
@@ -18,7 +32,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SessionRef } from "../shared/originMemory";
-import { messageState, sessionName, sessionTitle, sessionWhere, thread, withoutFilePaths, type Entry } from "./model";
+import { sessionName, sessionTitle, sessionWhere } from "./model";
 import { AddItem } from "./AddItem";
 import { batchStore, useBatch } from "./batch";
 import { Composer, type ComposerHandle } from "./Composer";
@@ -124,7 +138,12 @@ export function SessionView({
     };
   }, [session.agent, session.id, changes, reloads, onLost]);
 
-  const entries = detail ? thread(detail).slice(-SHOWN) : [];
+  // the thread as the app builds it, and below it the messages that still
+  // wait on the agent
+  const entries = detail
+    ? timeline(detail.items, detail.statuses, detail.messages, [], [], detail.turns ?? []).slice(-SHOWN)
+    : [];
+  const queued = detail ? detail.messages.filter(waitsOnAgent) : [];
   // the thread opens at its newest entry, also when it is switched to from
   // the terminal, since a hidden thread does not scroll
   const threadShown = !terminal || view === "thread";
@@ -291,14 +310,17 @@ export function SessionView({
       {terminal && showing === "terminal" ? <SessionTerminal terminal={terminal} /> : null}
       <div className="thread" aria-label="Thread" hidden={showing === "terminal"}>
         {detail === null && !error ? <p className="muted">Loading the thread…</p> : null}
-        {detail && entries.length === 0 ? <p className="muted">Nothing in this session yet.</p> : null}
-        {entries.map((entry, i) => (
+        {detail && entries.length + queued.length === 0 ? <p className="muted">Nothing in this session yet.</p> : null}
+        {entries.map((entry) => (
           <ThreadEntry
-            key={`${entry.kind}-${entry.at}-${i}`}
+            key={entryKey(entry)}
             entry={entry}
             canAnswer={canAnswer}
             onAnswered={() => setReloads((n) => n + 1)}
           />
+        ))}
+        {queued.map((message) => (
+          <SentMessage key={`m-${message.id}`} message={message} />
         ))}
         <div ref={end} />
       </div>
@@ -349,10 +371,47 @@ export function SessionView({
   );
 }
 
+/** A message the person sent, without the files sent with it, such as the
+ *  screenshot sent with picks, and what became of it. */
+function SentMessage({ message }: { message: SessionMessage }) {
+  const said = withoutAttachments(message.text).trim();
+  return (
+    <div className="entry entry-message" data-testid="sent-message">
+      <div className="entry-person">{said ? <Clamped text={said} pills /> : null}</div>
+      <span className="entry-meta">{messageState(message)}</span>
+    </div>
+  );
+}
+
+/** A status the agent reported: a step, the start of a stage, its end, or
+ *  a note in Markdown. */
+function Status({ status }: { status: SessionStatus }) {
+  return (
+    <div className={`entry entry-status is-${status.kind}`}>
+      {status.kind === "done" || status.kind === "start" ? (
+        <span className="muted">{status.kind === "done" ? "Done: " : "Started: "}</span>
+      ) : null}
+      {status.kind === "note" ? <Clamped text={status.text} markdown /> : status.text}
+    </div>
+  );
+}
+
+function Reply({ text }: { text: string }) {
+  return (
+    <div className="entry entry-agent">
+      <Clamped text={text} markdown />
+    </div>
+  );
+}
+
+/** One entry of the thread. What the side panel has no room for, such as
+ *  comments on work items and the sessions an agent started, is left out:
+ *  the app shows it. */
 function ThreadEntry({ entry, canAnswer, onAnswered }: { entry: Entry; canAnswer: boolean; onAnswered: () => void }) {
   switch (entry.kind) {
-    case "prompt": {
-      const said = withoutFilePaths(entry.text);
+    case "turn": {
+      if (entry.part === "end") return entry.turn.reply ? <Reply text={entry.turn.reply} /> : null;
+      const said = withoutAttachments(entry.turn.prompt ?? "").trim();
       if (!said) return null;
       return (
         <div className="entry entry-person">
@@ -360,51 +419,47 @@ function ThreadEntry({ entry, canAnswer, onAnswered }: { entry: Entry; canAnswer
         </div>
       );
     }
-    case "reply":
-      return (
-        <div className="entry entry-agent">
-          <Clamped text={entry.text} markdown />
-        </div>
-      );
-    case "status":
-      return (
-        <div className={`entry entry-status is-${entry.status.kind}`}>
-          {entry.status.kind === "done" || entry.status.kind === "start" ? (
-            <span className="muted">{entry.status.kind === "done" ? "Done: " : "Started: "}</span>
-          ) : null}
-          {entry.status.kind === "note" ? <Clamped text={entry.status.text} markdown /> : entry.status.text}
-        </div>
-      );
-    case "message": {
-      // the screenshot sent with picks is for the agent: its path is left out
-      const said = withoutFilePaths(entry.message.text);
-      return (
-        <div className="entry entry-message" data-testid="sent-message">
-          <div className="entry-person">{said ? <Clamped text={said} pills /> : null}</div>
-          <span className="entry-meta">{messageState(entry.message)}</span>
-        </div>
-      );
+    case "turnReply": {
+      const reply = entry.turn.replies?.[entry.reply];
+      return reply ? <Reply text={reply.text} /> : null;
     }
-    case "review": {
-      const waiting = entry.review.status === "pending";
-      if (waiting && canAnswer && entry.review.kind === "question")
-        return <QuestionCard review={entry.review} onAnswered={onAnswered} />;
+    case "statuses":
+      return (
+        <>
+          {entry.statuses.map((status) => (
+            <Status key={status.id} status={status} />
+          ))}
+        </>
+      );
+    case "started":
+    case "finished":
+    case "note":
+      return <Status status={entry.status} />;
+    case "message":
+      return <SentMessage message={entry.message} />;
+    case "item": {
+      const review = entry.review;
+      const waiting = review.status === "pending";
+      if (waiting && canAnswer && review.kind === "question")
+        return <QuestionCard review={review} onAnswered={onAnswered} />;
       return (
         <div className={`entry entry-review ${waiting ? "is-waiting" : ""}`}>
           <span>
-            {entry.review.kind === "question" ? "Question" : "Review"}: {entry.review.title}
+            {review.kind === "question" ? "Question" : "Review"}: {review.title}
           </span>
           {waiting ? (
-            <AppLink className="button button-quiet" href={`pinrail://reviews/${entry.review.id}`}>
+            <AppLink className="button button-quiet" href={`pinrail://reviews/${review.id}`}>
               <ExternalLink size={13} />
               Open in Pinrail
             </AppLink>
           ) : (
-            <span className="entry-meta muted">{entry.review.status}</span>
+            <span className="entry-meta muted">{review.status}</span>
           )}
         </div>
       );
     }
+    default:
+      return null;
   }
 }
 

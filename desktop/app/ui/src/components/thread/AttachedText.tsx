@@ -3,11 +3,10 @@
 // opening it in a pop-up, and a chip for each image the agent shows as
 // [Image #N]. The elements the person picked in the browser show as pills.
 
-import { splitPicks, type PickRef } from "@pinrail/client";
+import { attachedParts, isImage, splitPicks, type AttachedFile, type PickRef } from "@pinrail/client";
 import { Image } from "lucide-react";
 import { useEffect, useState } from "react";
 import { inTauri, serverUrl } from "../../api/client";
-import { attachedParts, isImage, type AttachedFile } from "../../lib/attachedPaths";
 import { revealFile } from "../../lib/native";
 import { NoteFiles } from "../NoteFiles";
 import { RefText } from "../RefPill";
