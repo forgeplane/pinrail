@@ -37,6 +37,7 @@ import { PROTOCOL, debuggerMessage, heard, send, target, type Params } from "./d
 import { createForwarder } from "./forwarding";
 import { debuggerRefusal, runWithoutDebugger } from "./scripted";
 import { CommandError, createLink, type Command, type CommandResult, type LinkTab } from "./link";
+import { clearSpotlight, spotlightCommand } from "./spotlight";
 
 let shares: Shares = {};
 let activities: Activities = {};
@@ -130,6 +131,8 @@ async function run(command: Command): Promise<CommandResult> {
         "invalid",
         "Response bodies are kept in full capture only: the person turns it on for the tab in the Pinrail side panel.",
       );
+    // never let an earlier spotlight appear inside a screenshot
+    if (command.command === "screenshot") await clearSpotlight(command.tab);
     const answer =
       command.command === "source"
         ? await runSourceCommand(command.tab, command.params)
@@ -138,6 +141,7 @@ async function run(command: Command): Promise<CommandResult> {
           : ((await runWithoutDebugger(command.tab, command)) ??
             (await whileAttached(command.tab, () => runCommand(target(command.tab), command))));
     record(command.tab, session, done);
+    void spotlightCommand(command.tab, command, share, entry);
     return answer;
   } catch (error) {
     record(command.tab, session, { ...done, error: (error as Error).message });
@@ -379,6 +383,7 @@ async function forget(tabId: number, problem?: string) {
   if (problem) await chrome.storage.session.set({ [LINK_PROBLEM]: problem });
   link.sendTabs();
   if (Object.keys(shares).length === 0) link.stop();
+  void clearSpotlight(tabId);
   void mark(tabId, undefined);
 }
 

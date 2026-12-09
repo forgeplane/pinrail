@@ -984,3 +984,95 @@ test("a screenshot of an element shows that element when the browser is zoomed",
   expect(seen.size).toEqual(seen.expected);
   expect(seen.colors).toEqual(["0,0,255", "0,0,255", "0,0,255"]);
 });
+
+test("Follow agent outlines elements the agent reads, scrolls off-screen targets, stays out of screenshots, and toggles off", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  const shared = await beside(context, extensionId, worker, site, "follow");
+  const { page, panel, env } = shared;
+  await share(shared);
+
+  const followToggle = panel.getByRole("button", { name: "Follow agent" });
+  await expect(followToggle).toHaveAttribute("aria-pressed", "true");
+
+  // styles command outlines the target element with a descriptive label
+  expect(pinrail(["browser", "styles", "button.checkout"], { env }).code).toBe(0);
+  const spotlight = page.locator("pinrail-spotlight");
+  await expect(spotlight).toBeAttached();
+  await expect(spotlight).toHaveAttribute("aria-hidden", "true");
+  await expect(spotlight).toHaveAttribute("data-label", "Claude · reading button.checkout styles");
+  await expect(spotlight).toHaveAttribute("data-selector", "button.checkout");
+
+  // dom command updates the spotlight to the new target
+  expect(pinrail(["browser", "dom", "h1"], { env }).code).toBe(0);
+  await expect(spotlight).toHaveAttribute("data-label", "Claude · reading h1");
+  await expect(spotlight).toHaveAttribute("data-selector", "h1");
+
+  // off-screen target scrolls smoothly into view when inspected
+  await page.evaluate(() => {
+    const spacer = document.createElement("div");
+    spacer.style.height = "2400px";
+    const far = document.createElement("div");
+    far.className = "far-below";
+    far.textContent = "Target below the fold";
+    far.style.width = "160px";
+    far.style.height = "40px";
+    far.style.background = "rgb(255, 0, 0)";
+    document.body.append(spacer, far);
+    window.scrollTo(0, 0);
+  });
+  expect(pinrail(["browser", "source", "div.far-below"], { env }).code).toBe(0);
+  await expect(spotlight).toHaveAttribute("data-label", "Claude · reading div.far-below source");
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
+
+  // screenshot clears any active spotlight before capturing, then spotlights the captured element
+  const out = path.join(scratch("pinrail-follow-shot-"), "far.png");
+  expect(pinrail(["browser", "screenshot", "div.far-below", "--out", out], { env }).code).toBe(0);
+  await expect(spotlight).toHaveAttribute("data-label", "Claude · capturing div.far-below");
+  const emeraldPixels = await page.evaluate(async (png) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${png}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(image, 0, 0);
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    let hits = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      // #10b981 (16, 185, 129), the spotlight accent colour
+      if (Math.abs(data[i] - 16) < 25 && Math.abs(data[i + 1] - 185) < 25 && Math.abs(data[i + 2] - 129) < 25) hits++;
+    }
+    return hits;
+  }, fs.readFileSync(out).toString("base64"));
+  expect(emeraldPixels).toBe(0);
+
+  // eval referencing a selector highlights that element
+  await panel.getByRole("button", { name: "Allow actions" }).click();
+  await expect.poll(() => pinrailJson(["browser", "tabs"], { env }).tabs[0].actions).toBe(true);
+  expect(pinrailJson(["browser", "eval", "document.querySelector('h1').textContent"], { env }).value).toBe("Shop");
+  await expect(spotlight).toHaveAttribute("data-label", "Claude · running JS on h1");
+  await expect(spotlight).toHaveAttribute("data-selector", "h1");
+
+  // toggling Follow agent off clears the active spotlight and prevents new ones
+  await followToggle.click();
+  await expect(followToggle).toHaveAttribute("aria-pressed", "false");
+  await expect(spotlight).toHaveCount(0);
+  expect(pinrail(["browser", "styles", "button.checkout"], { env }).code).toBe(0);
+  await page.waitForTimeout(200);
+  await expect(spotlight).toHaveCount(0);
+
+  // extension options page stays synced with the sidebar toggle
+  const options = await context.newPage();
+  await options.goto(`chrome-extension://${extensionId}/options.html`);
+  const checkbox = options.locator("#follow-agent");
+  await expect(checkbox).not.toBeChecked();
+  await checkbox.check();
+  await expect(followToggle).toHaveAttribute("aria-pressed", "true");
+  expect(pinrail(["browser", "dom", "button.checkout"], { env }).code).toBe(0);
+  await expect(spotlight).toHaveAttribute("data-label", "Claude · reading button.checkout");
+});

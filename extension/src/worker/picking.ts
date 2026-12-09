@@ -2,6 +2,7 @@
 
 import type { Pick } from "../shared/pick";
 import { lookupSource, type SourceLookup } from "./source";
+import { clearSpotlight } from "./spotlight";
 import {
   BATCH,
   BATCH_MAX,
@@ -113,6 +114,7 @@ export async function captureActiveTab(withoutMarkers = false): Promise<Captured
       : Promise.resolve();
   try {
     await hide(true);
+    if (tab.id !== undefined) await clearSpotlight(tab.id);
     const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" }).finally(() => hide(false));
     return { ok: true, dataUrl, tabUrl: tab.url ?? null };
   } catch (e) {

@@ -59,6 +59,10 @@ open pages and run JavaScript in this tab** on the shared tab.
 - What the agent reads can be sent to the provider of its model.
 - The panel lists each command the agent runs on the tab. The agent
   learns about the tab with your next prompt or message.
+- While **Follow agent** is on (the default), the extension briefly
+  outlines each element the agent inspects or acts on with a label and
+  scrolls off-screen elements into view. Toggle it in the side panel or on
+  the extension's options page.
 
 A tab can be shared with several sessions. Pressing **Share this tab** in
 another session's panel adds that session, and the sessions that already

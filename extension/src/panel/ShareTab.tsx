@@ -10,6 +10,7 @@ import {
   ChevronRight,
   CircleStop,
   EyeOff,
+  Focus,
   Globe,
   MousePointerClick,
   Radio,
@@ -31,7 +32,8 @@ import {
   type SharedWith,
   type Shares,
 } from "../shared/share";
-import { useStored } from "../shared/stored";
+import { FOLLOW_AGENT, saveFollowAgent } from "../shared/spotlight";
+import { useLocalStored, useStored } from "../shared/stored";
 import { useMinute } from "../shared/useMinute";
 import { ActivityList } from "./Activity";
 import { allowSharing } from "./allowSharing";
@@ -59,6 +61,7 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
   const shares = useStored<Shares>(SHARES);
   const activities = useStored<Activities>(ACTIVITY);
   const problem = useStored<string | null>(LINK_PROBLEM);
+  const followAgent = useLocalStored<boolean>(FOLLOW_AGENT, true);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -157,6 +160,13 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
         icon: Radio,
         on: mine.full === true,
         set: (full) => void ask({ type: "set-mode", tabId: tab.id, session, full }),
+      },
+      {
+        label: "Follow agent",
+        detail: "Outlines elements in the page as the agent reads them, and scrolls off-screen elements into view.",
+        icon: Focus,
+        on: followAgent,
+        set: (follow) => void saveFollowAgent(follow),
       },
     ];
     return (

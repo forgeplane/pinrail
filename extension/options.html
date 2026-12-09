@@ -37,6 +37,13 @@
         display: grid;
         gap: 8px;
       }
+      .check {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--text);
+        cursor: pointer;
+      }
     </style>
   </head>
   <body>
@@ -51,6 +58,17 @@
       </form>
       <p class="muted">Pinrail listens on port 4747 unless you changed it in its settings.</p>
       <p id="status" role="status"></p>
+      <section id="follow" aria-labelledby="follow-title">
+        <h2 id="follow-title">Follow agent</h2>
+        <label class="check">
+          <input id="follow-agent" type="checkbox" checked />
+          Show in the page which element the agent reads
+        </label>
+        <p class="muted">
+          Outlines the element with a label and scrolls it into view while the agent runs DOM, styles, source,
+          screenshot or JavaScript commands. You can also toggle this on any shared tab in the side panel.
+        </p>
+      </section>
       <section id="microphone" aria-labelledby="microphone-title">
         <h2 id="microphone-title">Dictation</h2>
         <p class="muted">

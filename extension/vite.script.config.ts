@@ -8,6 +8,7 @@ import { devBuild } from "./devBuild";
 const SCRIPTS: Record<string, string> = {
   picker: "src/picker/index.ts",
   markers: "src/markers/index.ts",
+  spotlight: "src/spotlight/index.ts",
   "capture-page": "src/capture/page.ts",
   "capture-relay": "src/capture/relay.ts",
 };

@@ -17,6 +17,7 @@ import {
   walkPickOnActiveTab,
 } from "./picking";
 import { watchSharing } from "./sharing";
+import { watchSpotlight } from "./spotlight";
 
 chrome.runtime.onInstalled.addListener(() => {
   // Chrome's side panel; Firefox shows the panel in its sidebar instead
@@ -28,6 +29,7 @@ watchBadge();
 const sidebar = (globalThis as { browser?: { sidebarAction?: { toggle(): Promise<void> } } }).browser?.sidebarAction;
 if (sidebar) chrome.action.onClicked.addListener(() => void sidebar.toggle());
 watchMarkers();
+watchSpotlight();
 watchSharing();
 reloadOnRebuild({ page: false });
 

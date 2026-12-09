@@ -3,6 +3,7 @@
 
 import { parsePort, savePort, savedPort } from "../shared/app";
 import { send } from "../shared/messages";
+import { FOLLOW_AGENT, getFollowAgent, saveFollowAgent } from "../shared/spotlight";
 import { followTheme } from "../shared/theme";
 
 followTheme();
@@ -35,6 +36,17 @@ form.addEventListener("submit", (event) => {
 
 void savedPort().then((port) => {
   input.value = String(port);
+});
+
+const follow = document.getElementById("follow-agent") as HTMLInputElement;
+void getFollowAgent().then((on) => {
+  follow.checked = on;
+});
+follow.addEventListener("change", () => {
+  void saveFollowAgent(follow.checked);
+});
+chrome.storage.local.onChanged.addListener((changes) => {
+  if (changes[FOLLOW_AGENT]) follow.checked = changes[FOLLOW_AGENT].newValue !== false;
 });
 
 const microphone = document.getElementById("allow-microphone") as HTMLButtonElement;
