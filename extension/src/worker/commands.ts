@@ -122,6 +122,7 @@ function decode(base64: string): Uint8Array {
 
 async function screenshot({ send }: Target, params: Params): Promise<CommandResult> {
   let clip: { x: number; y: number; width: number; height: number };
+  let zoom: number;
   if (params.selector) {
     const { objectId } = await element(send, String(params.selector));
     await send("DOM.scrollIntoViewIfNeeded", { objectId }).catch(() => {});
@@ -129,10 +130,12 @@ async function screenshot({ send }: Target, params: Params): Promise<CommandResu
       throw new CommandError("invalid", `The element ${params.selector} is not shown, so it has no picture.`);
     });
     const { cssVisualViewport: view } = await send("Page.getLayoutMetrics");
+    zoom = view.zoom ?? 1;
     const [x1, y1, , , x2, y2] = model.border as number[];
     clip = { x: x1 + view.pageX, y: y1 + view.pageY, width: x2 - x1, height: y2 - y1 };
   } else {
     const { cssVisualViewport: view, cssContentSize: content } = await send("Page.getLayoutMetrics");
+    zoom = view.zoom ?? 1;
     clip = params.full_page
       ? { x: 0, y: 0, width: content.width, height: content.height }
       : { x: view.pageX, y: view.pageY, width: view.clientWidth, height: view.clientHeight };
@@ -144,7 +147,8 @@ async function screenshot({ send }: Target, params: Params): Promise<CommandResu
   for (;;) {
     const { data } = await send("Page.captureScreenshot", {
       format: "png",
-      clip: { ...clip, scale },
+      // the clip is read in the window's pixels, which the browser's zoom makes differ from the page's
+      clip: { x: clip.x * zoom, y: clip.y * zoom, width: clip.width * zoom, height: clip.height * zoom, scale },
       captureBeyondViewport: true,
     });
     const binary = decode(data);

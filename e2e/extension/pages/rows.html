@@ -1,0 +1,48 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Rows</title>
+    <style>
+      body {
+        margin: 0;
+        font: 14px sans-serif;
+      }
+      header {
+        height: 300px;
+        background: #eee;
+      }
+      ul {
+        margin: 0;
+        padding: 0 24px;
+        list-style: none;
+      }
+      li {
+        height: 86px;
+      }
+      /* a narrower list, as a page laid out for another width */
+      @container (max-width: 900px) {
+        li {
+          height: 120px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>Merge requests</header>
+    <ul>
+      <li style="background: rgb(255, 0, 0)">1</li>
+      <li style="background: rgb(0, 128, 0)">2</li>
+      <li style="background: rgb(0, 0, 255)">3</li>
+      <li style="background: rgb(255, 255, 0)">4</li>
+      <li style="background: rgb(0, 255, 255)">5</li>
+      <li style="background: rgb(255, 0, 255)">6</li>
+      <li style="background: rgb(128, 0, 0)">7</li>
+      <li style="background: rgb(0, 0, 128)">8</li>
+      <li style="background: rgb(128, 128, 0)">9</li>
+      <li style="background: rgb(0, 128, 128)">10</li>
+      <li style="background: rgb(128, 0, 128)">11</li>
+      <li style="background: rgb(64, 64, 64)">12</li>
+    </ul>
+  </body>
+</html>

@@ -805,3 +805,54 @@ test("a session started with the share toggle off leaves the tab unshared", asyn
   await expect.poll(() => started).not.toBeNull();
   expect(started.browser_tab).toBeUndefined();
 });
+
+test("a screenshot of an element shows that element when the browser is zoomed", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  await pair(worker, extensionId, ["sessions:read", "sessions:message", "browser:link"]);
+  const env = agent(`zoomed-${Date.now()}`);
+  expect(pinrail(["status", "--start", "Fix the zoomed rows"], { env }).code).toBe(0);
+  const page = await context.newPage();
+  await page.goto(`${site.url}/rows.html`);
+  const tabId = await worker.evaluate(
+    async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id,
+    page.url(),
+  );
+  const panel = await context.newPage();
+  await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
+  await panel.getByRole("button", { name: /Fix the zoomed rows/ }).click();
+  await share({ panel, host: new URL(site.url).host } as Shared);
+  // zoomed out, as a page on a Retina screen at 50% reports a pixel ratio of 1
+  await worker.evaluate(async (id) => chrome.tabs.setZoom(id!, 0.5), tabId);
+  await page.bringToFront();
+  await expect.poll(() => page.evaluate(() => devicePixelRatio)).toBe(0.5);
+
+  const out = path.join(scratch("pinrail-shot-"), "row.png");
+  expect(pinrail(["browser", "screenshot", "li:nth-child(3)", "--out", out], { env }).code).toBe(0);
+  const seen = await page.evaluate(async (png) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${png}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const drawn = canvas.getContext("2d")!;
+    drawn.drawImage(image, 0, 0);
+    const at = (x: number, y: number) =>
+      Array.from(drawn.getImageData(Math.floor(x), Math.floor(y), 1, 1).data.slice(0, 3)).join(",");
+    const { width, height } = document.querySelector("li:nth-child(3)")!.getBoundingClientRect();
+    const w = image.width;
+    const h = image.height;
+    return {
+      size: [w, h],
+      expected: [Math.round(width * devicePixelRatio), Math.round(height * devicePixelRatio)],
+      colors: [at(w / 4, h / 2), at(w / 2, h / 2), at((3 * w) / 4, h / 2)],
+    };
+  }, fs.readFileSync(out).toString("base64"));
+  // the third row, once, at its size: blue across
+  expect(seen.size).toEqual(seen.expected);
+  expect(seen.colors).toEqual(["0,0,255", "0,0,255", "0,0,255"]);
+});
