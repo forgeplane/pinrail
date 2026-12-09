@@ -6,8 +6,10 @@ import {
   api,
   errorMessage,
   messageState,
+  pickTag,
   runtime,
   sessionLabel,
+  splitPicks,
   entryKey,
   timeline,
   waitsOnAgent,
@@ -32,12 +34,14 @@ import {
   GitBranch,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { send as sendWorker } from "../shared/messages";
 import type { SessionRef } from "../shared/originMemory";
 import { sessionTip, sessionWhere } from "./model";
 import { AddItem } from "./AddItem";
 import { batchStore, useBatch } from "./batch";
 import { Composer, type ComposerHandle } from "./Composer";
 import { followMarkdownLink } from "./markdown";
+import { pickRef } from "./pills";
 import { SessionTerminal, useLiveRun } from "./SessionTerminal";
 import { allowCapture, sendWithPicks } from "./sendPicks";
 import { QuestionCard } from "./QuestionCard";
@@ -160,14 +164,26 @@ export function SessionView({
     if ((!message && !batch.length) || sending) return;
     setSending(true);
     const browserTab = activeTab?.origin ? activeTab.id : undefined;
-    const sending_ = batch.length
-      ? sendWithPicks(session, message, batch, browserTab).then(({ message, shot }) => {
-          void batchStore.clear();
-          setCapture(shot === "needs-permission");
-          setSentBatches((n) => n + 1);
-          return message;
-        })
-      : api.sendMessage(session.agent, session.id, message, crypto.randomUUID(), { browserTab });
+    const sending_ = sendWorker({ type: "flush-picks" }).then((flushed) => {
+      const activeBatch = flushed ?? batch;
+      if (!activeBatch.length) {
+        return api.sendMessage(session.agent, session.id, message, crypto.randomUUID(), { browserTab });
+      }
+      // If a pick finished capturing right as Send was pressed, include its tag even if the pill had not mounted yet
+      const present = new Set(
+        splitPicks(message)
+          .filter((part): part is Exclude<typeof part, string> => typeof part !== "string")
+          .map((part) => part.number),
+      );
+      const missing = activeBatch.filter((b) => !present.has(b.number)).map((b) => pickTag(pickRef(b.number, b.pick)));
+      const fullMessage = missing.length ? [missing.join(" "), message].filter(Boolean).join(" ") : message;
+      return sendWithPicks(session, fullMessage, activeBatch, browserTab).then(({ message: sent, shot }) => {
+        void batchStore.clear();
+        setCapture(shot === "needs-permission");
+        setSentBatches((n) => n + 1);
+        return sent;
+      });
+    });
     sending_.then(
       (sent) => {
         setSending(false);

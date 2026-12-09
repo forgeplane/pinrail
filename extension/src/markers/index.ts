@@ -51,6 +51,8 @@ class Markers {
   private frame = 0;
   private readonly observer = new MutationObserver(() => this.later());
 
+  private readonly onUpdate = () => this.later();
+
   constructor() {
     this.host.setAttribute(
       "style",
@@ -59,8 +61,27 @@ class Markers {
     const style = document.createElement("style");
     style.textContent = STYLES;
     this.root.append(style);
-    addEventListener("scroll", () => this.later(), { capture: true, passive: true });
-    addEventListener("resize", () => this.later());
+    addEventListener("scroll", this.onUpdate, { capture: true, passive: true });
+    addEventListener("resize", this.onUpdate);
+  }
+
+  /** Whether the extension that injected these markers is still connected. */
+  connected(): boolean {
+    try {
+      return Boolean(chrome.runtime?.id);
+    } catch {
+      return false;
+    }
+  }
+
+  /** Tears down listeners, observer, and host element (used after extension reload). */
+  dispose() {
+    cancelAnimationFrame(this.frame);
+    removeEventListener("scroll", this.onUpdate, true);
+    removeEventListener("resize", this.onUpdate);
+    this.observer.disconnect();
+    this.host.remove();
+    this.markers = [];
   }
 
   set(markers: Marker[]) {
@@ -87,7 +108,11 @@ class Markers {
       device_pixel_ratio: devicePixelRatio,
       picks: this.markers.map((m) => {
         const rect = this.rectOf(m);
-        return { number: m.number, rect, lost: rect === null };
+        return {
+          number: m.number,
+          rect: rect ? { x: rect.left, y: rect.top, width: rect.width, height: rect.height } : null,
+          lost: rect === null,
+        };
       }),
     };
   }
@@ -102,15 +127,34 @@ class Markers {
   }
 
   private later() {
+    if (!this.connected()) {
+      this.dispose();
+      return;
+    }
     cancelAnimationFrame(this.frame);
     this.frame = requestAnimationFrame(() => this.draw());
   }
 
   private draw() {
+    if (!this.connected()) {
+      this.dispose();
+      return;
+    }
     for (const old of this.root.querySelectorAll(".outline, .badge")) old.remove();
     for (const marker of this.markers) {
       const rect = this.rectOf(marker);
       if (!rect) continue;
+      // Do not draw off-screen markers or clamp their badges to the viewport edge
+      if (
+        rect.width <= 0 ||
+        rect.height <= 0 ||
+        rect.right <= 0 ||
+        rect.bottom <= 0 ||
+        rect.left >= innerWidth ||
+        rect.top >= innerHeight
+      ) {
+        continue;
+      }
       const outline = document.createElement("div");
       outline.className = "outline";
       Object.assign(outline.style, {
@@ -122,13 +166,18 @@ class Markers {
       const badge = document.createElement("div");
       badge.className = "badge";
       badge.textContent = String(marker.number);
-      Object.assign(badge.style, { left: `${Math.max(10, rect.left)}px`, top: `${Math.max(10, rect.top)}px` });
+      const badgeLeft = Math.max(10, Math.min(innerWidth - 10, rect.left));
+      const badgeTop = Math.max(10, Math.min(innerHeight - 10, rect.top));
+      Object.assign(badge.style, { left: `${badgeLeft}px`, top: `${badgeTop}px` });
       this.root.append(outline, badge);
     }
   }
 }
 
-if (!window.__pinrailMarkers) {
+if (!window.__pinrailMarkers || !window.__pinrailMarkers.connected()) {
+  window.__pinrailMarkers?.dispose();
+  // Remove any orphaned marker hosts left behind by an earlier load of the extension
+  for (const stale of document.querySelectorAll("pinrail-markers")) stale.remove();
   const markers = new Markers();
   window.__pinrailMarkers = markers;
   chrome.runtime.onMessage.addListener((command: MarkerCommand, sender, reply) => {

@@ -3,9 +3,12 @@
 // The rest of each pick, such as its HTML and styles, goes to the core,
 // where the agent reads it with `pinrail browser picks`.
 
-import type { Batched } from "../shared/messages";
+import type { Batched, LocatedBatch, PickPageShot } from "../shared/messages";
+import { pageKey } from "../shared/markers";
 import { pickTag, splitPicks } from "@pinrail/client";
-import type { Pick, Rect } from "../shared/pick";
+import { annotatedMarks, cropped, croppedRect, inShot, inViewport, type ShotMark } from "../shared/pickShot";
+
+export { annotatedMarks, cropped, croppedRect, inShot, inViewport, type ShotMark };
 
 /** The most a message carries, the core's limit for a queued message. */
 export const MESSAGE_MAX = 4000;
@@ -48,76 +51,51 @@ export function feedbackMessage(
   return [said, screenshot].filter(Boolean).join("\n\n");
 }
 
-/** A pick's rectangle in the screenshot's pixels, when it is in the top document. */
-export function inShot(pick: Pick, scale: number): Rect | null {
-  if (pick.frame) return null;
-  return {
-    x: (pick.rect.x - pick.scroll.x) * scale,
-    y: (pick.rect.y - pick.scroll.y) * scale,
-    width: pick.rect.width * scale,
-    height: pick.rect.height * scale,
-  };
-}
+/** Maximum age (ms) for reusing a pick-time viewport screenshot when the active tab has not moved. */
+export const REUSE_SHOT_MS = 600;
 
-async function image(dataUrl: string): Promise<ImageBitmap> {
-  return createImageBitmap(await (await fetch(dataUrl)).blob());
-}
-
-const png = (canvas: OffscreenCanvas) => canvas.convertToBlob({ type: "image/png" });
-
-/** The screenshot with each pick outlined and numbered, as the person numbered them. */
-export async function annotated(dataUrl: string, batch: Batched[]): Promise<Blob> {
-  const shot = await image(dataUrl);
-  const canvas = new OffscreenCanvas(shot.width, shot.height);
-  const g = canvas.getContext("2d")!;
-  g.drawImage(shot, 0, 0);
+/**
+ * Picks from `batch` that belong to `pageShot`'s tab/page and fall inside
+ * its captured viewport, projected into `pageShot`'s viewport coordinates.
+ */
+export function marksForPageShot(batch: Batched[], pageShot: PickPageShot): ShotMark[] {
+  const shotKey = pageKey(pageShot.url);
+  const marks: ShotMark[] = [];
   for (const { number, pick } of batch) {
-    const scale = shot.width / pick.viewport.width;
-    const r = inShot(pick, scale);
-    if (!r) continue;
-    // a white halo under the outline keeps it seen on any colour
-    g.setLineDash([]);
-    g.lineWidth = 4 * scale;
-    g.strokeStyle = "#ffffff";
-    g.strokeRect(r.x, r.y, r.width, r.height);
-    g.lineWidth = 2 * scale;
-    g.strokeStyle = "#5965cb";
-    g.setLineDash(pick.kind === "region" ? [6 * scale, 4 * scale] : []);
-    g.strokeRect(r.x, r.y, r.width, r.height);
-    const radius = 11 * scale;
-    const cx = Math.max(radius, r.x);
-    const cy = Math.max(radius, r.y);
-    g.setLineDash([]);
-    g.fillStyle = "#ffffff";
-    g.beginPath();
-    g.arc(cx, cy, radius + 1.5 * scale, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = "#5965cb";
-    g.beginPath();
-    g.arc(cx, cy, radius, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = "#ffffff";
-    g.font = `600 ${13 * scale}px system-ui, sans-serif`;
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillText(String(number), cx, cy + 0.5 * scale);
+    if (pick.frame) continue;
+    if (pageShot.tabId !== undefined && pick.tab_id !== undefined && pick.tab_id !== pageShot.tabId) continue;
+    if (pageKey(pick.page.url) !== shotKey) continue;
+    // Skip picks captured at a different viewport width, where reflow would invalidate document coordinates
+    if (pick.viewport.width !== pageShot.viewport.width) continue;
+    const rect = {
+      x: pick.rect.x - pageShot.scroll.x,
+      y: pick.rect.y - pageShot.scroll.y,
+      width: pick.rect.width,
+      height: pick.rect.height,
+    };
+    if (inViewport(rect, pageShot.viewport)) {
+      marks.push({ number, kind: pick.kind, rect });
+    }
   }
-  return png(canvas);
+  return marks;
 }
 
-/** An element's part of the screenshot, with a small margin, or null when it is off screen. */
-export async function cropped(dataUrl: string, pick: Pick): Promise<Blob | null> {
-  const shot = await image(dataUrl);
-  const scale = shot.width / pick.viewport.width;
-  const r = inShot(pick, scale);
-  if (!r) return null;
-  const margin = 8 * scale;
-  const x = Math.max(0, Math.floor(r.x - margin));
-  const y = Math.max(0, Math.floor(r.y - margin));
-  const w = Math.min(shot.width, Math.ceil(r.x + r.width + margin)) - x;
-  const h = Math.min(shot.height, Math.ceil(r.y + r.height + margin)) - y;
-  if (w <= 0 || h <= 0) return null;
-  const canvas = new OffscreenCanvas(w, h);
-  canvas.getContext("2d")!.drawImage(shot, x, y, w, h, 0, 0, w, h);
-  return png(canvas);
+/**
+ * Whether `pageShot` can be reused directly at send time instead of calling
+ * `captureVisibleTab` again within the same second (avoiding Chrome's
+ * 2-captures/second quota while preserving live coordinates).
+ */
+export function canReusePageShot(pageShot: PickPageShot, located: LocatedBatch, now = Date.now()): boolean {
+  if (now - pageShot.at > REUSE_SHOT_MS || now < pageShot.at) return false;
+  if (pageShot.tabId !== undefined && pageShot.tabId !== located.tabId) return false;
+  if (pageKey(pageShot.url) !== pageKey(located.url)) return false;
+  if (
+    pageShot.viewport.width !== located.viewport.width ||
+    pageShot.viewport.height !== located.viewport.height ||
+    Math.abs(pageShot.scroll.x - located.scroll.x) > 1 ||
+    Math.abs(pageShot.scroll.y - located.scroll.y) > 1
+  ) {
+    return false;
+  }
+  return true;
 }

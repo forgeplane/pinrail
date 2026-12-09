@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { MESSAGE_MAX, feedbackMessage, inShot } from "../src/panel/feedback";
-import type { Batched } from "../src/shared/messages";
+import {
+  MESSAGE_MAX,
+  REUSE_SHOT_MS,
+  canReusePageShot,
+  feedbackMessage,
+  inShot,
+  inViewport,
+  marksForPageShot,
+} from "../src/panel/feedback";
+import type { Batched, LocatedBatch, PickPageShot } from "../src/shared/messages";
 import type { ElementPick, RegionPick } from "../src/shared/pick";
 
 const context = {
@@ -89,5 +97,109 @@ describe("inShot", () => {
 
   it("does not place a pick inside a frame", () => {
     expect(inShot({ ...button, frame: { selector: "iframe", url: "http://x/" } }, 2)).toBeNull();
+  });
+});
+
+describe("inViewport", () => {
+  const viewport = { width: 1000, height: 800 };
+
+  it("returns true for rectangles inside or partially overlapping the viewport", () => {
+    expect(inViewport({ x: 10, y: 20, width: 100, height: 50 }, viewport)).toBe(true);
+    expect(inViewport({ x: -20, y: 780, width: 100, height: 50 }, viewport)).toBe(true);
+  });
+
+  it("returns false for rectangles completely off screen or empty", () => {
+    expect(inViewport({ x: 10, y: 800, width: 100, height: 50 }, viewport)).toBe(false);
+    expect(inViewport({ x: 10, y: -50, width: 100, height: 50 }, viewport)).toBe(false);
+    expect(inViewport({ x: 1000, y: 20, width: 100, height: 50 }, viewport)).toBe(false);
+    expect(inViewport({ x: 10, y: 20, width: 0, height: 50 }, viewport)).toBe(false);
+  });
+});
+
+describe("marksForPageShot", () => {
+  const pageShot: PickPageShot = {
+    dataUrl: "data:image/png;base64,",
+    tabId: 10,
+    url: "http://localhost:5173/settings?tab=plugins#top",
+    scroll: { x: 0, y: 500 },
+    viewport: { width: 1440, height: 900 },
+    device_pixel_ratio: 2,
+    at: 10_000,
+  };
+
+  it("projects only matching-tab, same-width, visible picks using the page shot's scroll", () => {
+    const scrolledBatch: Batched[] = [
+      // Pick 1: scrolled above the pageShot viewport (y = 300 - 500 = -200, height 31 -> off screen)
+      { number: 1, comment: "", pick: { ...button, tab_id: 10 } },
+      // Pick 2: visible in pageShot even though its own scroll was different
+      {
+        number: 2,
+        comment: "",
+        pick: { ...button, tab_id: 10, rect: { x: 40, y: 700, width: 120, height: 40 }, scroll: { x: 0, y: 300 } },
+      },
+      // Pick 3: from another tab — must be excluded
+      {
+        number: 3,
+        comment: "",
+        pick: { ...button, tab_id: 99, rect: { x: 40, y: 700, width: 120, height: 40 } },
+      },
+      // Pick 4: captured at a different viewport width (reflow) — must be excluded
+      {
+        number: 4,
+        comment: "",
+        pick: {
+          ...button,
+          tab_id: 10,
+          viewport: { width: 858, height: 900 },
+          rect: { x: 40, y: 700, width: 120, height: 40 },
+        },
+      },
+      // Pick 5: in an iframe — must be excluded
+      {
+        number: 5,
+        comment: "",
+        pick: {
+          ...button,
+          tab_id: 10,
+          rect: { x: 40, y: 700, width: 120, height: 40 },
+          frame: { selector: "iframe", url: "http://x/" },
+        },
+      },
+    ];
+    expect(marksForPageShot(scrolledBatch, pageShot)).toEqual([
+      { number: 2, kind: "element", rect: { x: 40, y: 200, width: 120, height: 40 } },
+    ]);
+  });
+});
+
+describe("canReusePageShot", () => {
+  const pageShot: PickPageShot = {
+    dataUrl: "data:image/png;base64,",
+    tabId: 10,
+    url: "http://localhost:5173/settings#a",
+    scroll: { x: 0, y: 120 },
+    viewport: { width: 1440, height: 900 },
+    device_pixel_ratio: 2,
+    at: 10_000,
+  };
+  const located: LocatedBatch = {
+    tabId: 10,
+    url: "http://localhost:5173/settings#b",
+    scroll: { x: 0, y: 120 },
+    viewport: { width: 1440, height: 900 },
+    device_pixel_ratio: 2,
+    picks: [],
+  };
+
+  it("reuses a fresh shot when tab, page, scroll, and viewport match", () => {
+    expect(canReusePageShot(pageShot, located, 10_000 + REUSE_SHOT_MS)).toBe(true);
+  });
+
+  it("rejects stale, scrolled, resized, or other-tab shots", () => {
+    expect(canReusePageShot(pageShot, located, 10_000 + REUSE_SHOT_MS + 1)).toBe(false);
+    expect(canReusePageShot(pageShot, { ...located, scroll: { x: 0, y: 200 } }, 10_100)).toBe(false);
+    expect(canReusePageShot(pageShot, { ...located, viewport: { width: 858, height: 900 } }, 10_100)).toBe(false);
+    expect(canReusePageShot(pageShot, { ...located, tabId: 11 }, 10_100)).toBe(false);
+    expect(canReusePageShot(pageShot, { ...located, url: "http://localhost:5173/other" }, 10_100)).toBe(false);
   });
 });

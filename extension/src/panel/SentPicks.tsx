@@ -6,10 +6,11 @@
 import { api, serverUrl, type SentPick } from "@pinrail/client";
 import { Check, ChevronDown, ChevronRight, Copy, RefreshCw, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
+import { pageKey } from "../shared/markers";
 import { send } from "../shared/messages";
 import type { SessionRef } from "../shared/originMemory";
 import { copyText, formatPickMarkdown } from "../shared/pickMarkdown";
-import { cropped } from "./feedback";
+import { croppedRect } from "./feedback";
 import { allowCapture } from "./sendPicks";
 
 /** A session file's address, from its path, for an image to show. */
@@ -63,15 +64,7 @@ export function SentPicks({ session, changes }: { session: SessionRef; changes: 
         if (!where) continue;
         let screenshot: string | null = null;
         if (captured.ok && where.rect) {
-          const crop = await cropped(captured.dataUrl, {
-            kind: "region",
-            elements: [],
-            rect: where.rect,
-            scroll: { x: 0, y: 0 },
-            viewport: located.viewport,
-            device_pixel_ratio: located.device_pixel_ratio,
-            page: { url: "", title: "" },
-          });
+          const crop = await croppedRect(captured.dataUrl, where.rect, located.viewport);
           if (crop) {
             const file = new File([crop], `pick-${when}-${pick.number}-again.png`, { type: "image/png" });
             screenshot = (await api.saveSessionFile(session.agent, session.id, file)).path;
@@ -93,8 +86,15 @@ export function SentPicks({ session, changes }: { session: SessionRef; changes: 
   };
 
   const clear = () => {
-    const url = picks[0]?.page?.url;
-    if (url) void send({ type: "clear-markers", url });
+    const seen = new Set<string>();
+    for (const pick of picks) {
+      const url = pick.page?.url;
+      if (!url) continue;
+      const key = pageKey(url);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      void send({ type: "clear-markers", url });
+    }
     setPicks([]);
   };
 

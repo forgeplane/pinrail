@@ -4,7 +4,7 @@
 // whether the bar over the panel lists them.
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { BATCH, type Batched } from "../shared/messages";
+import { BATCH, PICK_PAGE_SHOT, type Batched } from "../shared/messages";
 
 async function read(): Promise<Batched[]> {
   return ((await chrome.storage.session.get(BATCH))[BATCH] as Batched[] | undefined) ?? [];
@@ -17,8 +17,22 @@ async function write(batch: Batched[]) {
 export const batchStore = {
   comment: async (number: number, comment: string) =>
     write((await read()).map((b) => (b.number === number ? { ...b, comment } : b))),
-  remove: async (number: number) => write((await read()).filter((b) => b.number !== number)),
-  clear: () => write([]),
+  remove: async (number: number) => {
+    const current = await read();
+    const removed = current.filter((b) => b.number === number);
+    const kept = current.filter((b) => b.number !== number);
+    await write(kept);
+    const drop = removed.map((b) => b.cropKey).filter((k): k is string => !!k);
+    if (kept.length === 0) drop.push(PICK_PAGE_SHOT);
+    if (drop.length) await chrome.storage.session.remove(drop);
+  },
+  clear: async () => {
+    const current = await read();
+    await write([]);
+    const drop = current.map((b) => b.cropKey).filter((k): k is string => !!k);
+    drop.push(PICK_PAGE_SHOT);
+    await chrome.storage.session.remove(drop);
+  },
 };
 
 /** The batch, as it changes. */

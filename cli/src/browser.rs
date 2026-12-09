@@ -791,22 +791,41 @@ fn evaluated(answer: &Value) -> String {
     )
 }
 
-/// The picks the person sent, each in full.
+/// The picks the person sent, each in full, grouped by page when they span several tabs or pages.
 fn picks(listed: &Value) -> String {
     let Some(picks) = listed["picks"].as_array().filter(|p| !p.is_empty()) else {
         return "The person has sent no picks to this session. They pick elements with the \
                 Pinrail browser extension.\n"
             .to_string();
     };
-    let tab = picks[0]["tab_id"]
-        .as_i64()
-        .map(|id| format!(", tab {id}"))
-        .unwrap_or_default();
-    let mut out = format!(
-        "{} on {}{tab}:\n",
-        plural(picks.len(), "pick", "picks"),
-        page(&picks[0]["page"])
-    );
+    type PageKey<'a> = (&'a str, Option<i64>);
+    let mut groups: Vec<(PageKey<'_>, Vec<&Value>)> = Vec::new();
+    for pick in picks {
+        let key = (text(&pick["page"]["url"]), pick["tab_id"].as_i64());
+        if let Some((_, list)) = groups.iter_mut().find(|(k, _)| *k == key) {
+            list.push(pick);
+        } else {
+            groups.push((key, vec![pick]));
+        }
+    }
+    let multi_page = groups.len() > 1;
+    let mut out = if multi_page {
+        format!(
+            "{} across {}:\n",
+            plural(picks.len(), "pick", "picks"),
+            plural(groups.len(), "page", "pages")
+        )
+    } else {
+        let tab = picks[0]["tab_id"]
+            .as_i64()
+            .map(|id| format!(", tab {id}"))
+            .unwrap_or_default();
+        format!(
+            "{} on {}{tab}:\n",
+            plural(picks.len(), "pick", "picks"),
+            page(&picks[0]["page"])
+        )
+    };
     if let Some(dropped) = listed["dropped"].as_u64().filter(|n| *n > 0) {
         out.push_str(&format!(
             "{dropped} older picks were dropped: Pinrail keeps the last 50 of a session.\n"
@@ -821,94 +840,100 @@ fn picks(listed: &Value) -> String {
             r["y"].as_f64().unwrap_or(0.0).round()
         )
     };
-    for pick in picks {
-        out.push('\n');
-        let number = pick["number"].as_u64().unwrap_or(0);
-        if pick["kind"] == "region" {
-            let around: Vec<&str> = pick["elements"]
-                .as_array()
-                .map(|e| e.iter().map(|e| text(&e["selector"])).collect())
-                .unwrap_or_default();
-            out.push_str(&format!("{number}. Region {}", size(&pick["rect"])));
-            if !around.is_empty() {
-                out.push_str(&format!(", around {}", around.join(", ")));
-            }
+    for ((_, tab_id), group) in groups {
+        if multi_page {
+            let tab = tab_id.map(|id| format!(", tab {id}")).unwrap_or_default();
+            out.push_str(&format!("\nOn {}{tab}:\n", page(&group[0]["page"])));
+        }
+        for pick in group {
             out.push('\n');
-        } else {
-            out.push_str(&format!("{number}. {}\n", text(&pick["selector"])));
-        }
-        let line = |out: &mut String, label: &str, value: String| {
-            if !value.is_empty() {
-                out.push_str(&format!("   {label}{value}\n"));
-            }
-        };
-        line(
-            &mut out,
-            "The person said: ",
-            text(&pick["comment"]).to_string(),
-        );
-        if pick["kind"] == "element" {
-            let classes: Vec<&str> = pick["classes"]
-                .as_array()
-                .map(|c| c.iter().map(text).collect())
-                .unwrap_or_default();
-            let mut tag = format!("<{}", text(&pick["tag"]));
-            if !classes.is_empty() {
-                tag.push_str(&format!(" class=\"{}\"", classes.join(" ")));
-            }
-            tag.push('>');
-            if !text(&pick["text"]).is_empty() {
-                tag.push_str(&format!(" \"{}\"", text(&pick["text"])));
-            }
-            line(&mut out, "", format!("{tag}, {}", size(&pick["rect"])));
-            let c = &pick["component"];
-            if c.is_object() {
-                let names: Vec<&str> = c["names"]
+            let number = pick["number"].as_u64().unwrap_or(0);
+            if pick["kind"] == "region" {
+                let around: Vec<&str> = pick["elements"]
                     .as_array()
-                    .map(|n| n.iter().map(text).collect())
+                    .map(|e| e.iter().map(|e| text(&e["selector"])).collect())
                     .unwrap_or_default();
-                let mut what = names.join(" in ");
-                if let Some(file) = c["file"].as_str() {
-                    let mut place = file.to_string();
-                    if let Some(l) = c["line"].as_u64() {
-                        place.push_str(&format!(":{l}"));
-                        if let Some(col) = c["column"].as_u64() {
-                            place.push_str(&format!(":{col}"));
-                        }
-                    }
-                    what = if what.is_empty() {
-                        place
-                    } else {
-                        format!("{what}, {place}")
-                    };
+                out.push_str(&format!("{number}. Region {}", size(&pick["rect"])));
+                if !around.is_empty() {
+                    out.push_str(&format!(", around {}", around.join(", ")));
                 }
-                line(&mut out, "Component: ", what);
+                out.push('\n');
+            } else {
+                out.push_str(&format!("{number}. {}\n", text(&pick["selector"])));
             }
-            let styles: Vec<String> = pick["styles"]
-                .as_object()
-                .map(|s| s.iter().map(|(k, v)| format!("{k}: {}", text(v))).collect())
-                .unwrap_or_default();
-            line(&mut out, "Styles: ", styles.join("; "));
-            line(&mut out, "HTML: ", text(&pick["html"]).to_string());
-        }
-        line(
-            &mut out,
-            "Screenshot as sent: ",
-            text(&pick["screenshot"]).to_string(),
-        );
-        let checked = &pick["checked"];
-        if checked["lost"] == true {
+            let line = |out: &mut String, label: &str, value: String| {
+                if !value.is_empty() {
+                    out.push_str(&format!("   {label}{value}\n"));
+                }
+            };
             line(
                 &mut out,
-                "Checked again: ",
-                "the selector matches nothing on the page".to_string(),
+                "The person said: ",
+                text(&pick["comment"]).to_string(),
             );
-        } else {
+            if pick["kind"] == "element" {
+                let classes: Vec<&str> = pick["classes"]
+                    .as_array()
+                    .map(|c| c.iter().map(text).collect())
+                    .unwrap_or_default();
+                let mut tag = format!("<{}", text(&pick["tag"]));
+                if !classes.is_empty() {
+                    tag.push_str(&format!(" class=\"{}\"", classes.join(" ")));
+                }
+                tag.push('>');
+                if !text(&pick["text"]).is_empty() {
+                    tag.push_str(&format!(" \"{}\"", text(&pick["text"])));
+                }
+                line(&mut out, "", format!("{tag}, {}", size(&pick["rect"])));
+                let c = &pick["component"];
+                if c.is_object() {
+                    let names: Vec<&str> = c["names"]
+                        .as_array()
+                        .map(|n| n.iter().map(text).collect())
+                        .unwrap_or_default();
+                    let mut what = names.join(" in ");
+                    if let Some(file) = c["file"].as_str() {
+                        let mut place = file.to_string();
+                        if let Some(l) = c["line"].as_u64() {
+                            place.push_str(&format!(":{l}"));
+                            if let Some(col) = c["column"].as_u64() {
+                                place.push_str(&format!(":{col}"));
+                            }
+                        }
+                        what = if what.is_empty() {
+                            place
+                        } else {
+                            format!("{what}, {place}")
+                        };
+                    }
+                    line(&mut out, "Component: ", what);
+                }
+                let styles: Vec<String> = pick["styles"]
+                    .as_object()
+                    .map(|s| s.iter().map(|(k, v)| format!("{k}: {}", text(v))).collect())
+                    .unwrap_or_default();
+                line(&mut out, "Styles: ", styles.join("; "));
+                line(&mut out, "HTML: ", text(&pick["html"]).to_string());
+            }
             line(
                 &mut out,
-                "Checked again: ",
-                text(&checked["screenshot"]).to_string(),
+                "Screenshot as sent: ",
+                text(&pick["screenshot"]).to_string(),
             );
+            let checked = &pick["checked"];
+            if checked["lost"] == true {
+                line(
+                    &mut out,
+                    "Checked again: ",
+                    "the selector matches nothing on the page".to_string(),
+                );
+            } else {
+                line(
+                    &mut out,
+                    "Checked again: ",
+                    text(&checked["screenshot"]).to_string(),
+                );
+            }
         }
     }
     out.push_str(

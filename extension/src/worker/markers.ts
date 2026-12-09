@@ -23,21 +23,26 @@ async function activeTab() {
   return tab;
 }
 
-/** Keeps the markers of `url`'s page, and draws them if the active tab shows it. */
+/** All open tabs whose visible URL matches `key`. */
+async function tabsFor(key: string) {
+  const tabs = await chrome.tabs.query({});
+  return tabs.filter((tab) => tab.id !== undefined && tab.url && pageKey(tab.url) === key);
+}
+
+/** Keeps the markers of `url`'s page, and draws them on every open tab showing it. */
 export async function showMarkers(url: string, markers: Marker[]) {
   const key = pageKey(url);
   await chrome.storage.session.set({ [MARKERS]: { ...(await all()), [key]: markers } });
-  const tab = await activeTab();
-  if (tab?.id !== undefined && tab.url && pageKey(tab.url) === key) await draw(tab.id, markers);
+  for (const tab of await tabsFor(key)) await draw(tab.id!, markers);
 }
 
-/** Removes the markers of `url`'s page. */
+/** Removes the markers of `url`'s page from storage and every open tab showing it. */
 export async function clearMarkers(url: string) {
+  const key = pageKey(url);
   const kept = await all();
-  delete kept[pageKey(url)];
+  delete kept[key];
   await chrome.storage.session.set({ [MARKERS]: kept });
-  const tab = await activeTab();
-  if (tab?.id !== undefined && tab.url && pageKey(tab.url) === pageKey(url)) await draw(tab.id, []);
+  for (const tab of await tabsFor(key)) await draw(tab.id!, []);
 }
 
 /** Where the active tab's markers' picks are now, or null when it has none. */

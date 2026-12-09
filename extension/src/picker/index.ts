@@ -99,7 +99,12 @@ class Picker {
       if (command.type === "stop-picking") this.stop();
       else if (command.type === "pick-marked") this.pickMarked();
       else if (command.type === "walk") this.walk(command.to);
-      else if (command.type === "copy-hovered") {
+      else if (command.type === "hide-overlay") {
+        this.overlay.setHidden(command.hidden);
+        // answered after two frames so a screenshot taken next leaves the overlay out
+        requestAnimationFrame(() => requestAnimationFrame(() => reply(true)));
+        return true;
+      } else if (command.type === "copy-hovered") {
         void this.copyHovered().then(reply);
         return true;
       }
@@ -338,8 +343,11 @@ class Picker {
         return;
       }
       this.send({ type: "picked", pick });
-      this.redraw();
-      if (!more) this.endAfterClick();
+      if (more) this.redraw();
+      else {
+        this.overlay.hide();
+        this.endAfterClick();
+      }
     } else if (drag && this.current) {
       const pick = elementPick(this.current, this.page(), this.frame(this.current.ownerDocument));
       if (copy) {

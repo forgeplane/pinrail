@@ -3,7 +3,29 @@
 
 import type { Probe } from "./app";
 import type { Located, Marker } from "./markers";
-import type { Pick } from "./pick";
+import type { Pick, Rect } from "./pick";
+
+/** A batched pick sent to the worker to locate on the active tab at send time. */
+export type BatchLocateQuery = {
+  number: number;
+  kind: Pick["kind"];
+  selector: string | null;
+  rect: Rect;
+  viewportWidth: number;
+  frame?: boolean;
+  tabId?: number;
+  url: string;
+};
+
+/** Live viewport coordinates of a batch's picks on the active tab at send time. */
+export type LocatedBatch = {
+  tabId: number;
+  url: string;
+  viewport: { width: number; height: number };
+  scroll: { x: number; y: number };
+  device_pixel_ratio: number;
+  picks: { number: number; kind: Pick["kind"]; rect: Rect }[];
+};
 
 /** What the extension's pages ask of the service worker. */
 export type Request =
@@ -17,6 +39,8 @@ export type Request =
   /** enriches a pick with its framework source and formats it as Markdown for clipboard copy */
   | { type: "copy-pick"; pick: Pick }
   | { type: "capture"; withoutMarkers?: boolean }
+  | { type: "flush-picks" }
+  | { type: "locate-batch"; picks: BatchLocateQuery[] }
   | { type: "show-markers"; url: string; markers: Marker[] }
   | { type: "clear-markers"; url: string }
   | { type: "locate-markers" }
@@ -40,9 +64,13 @@ export type Response<R extends Request> = R extends { type: "probe" }
       ? CopiedPick
       : R extends { type: "capture" }
         ? Captured
-        : R extends { type: "locate-markers" }
-          ? Located | null
-          : void;
+        : R extends { type: "flush-picks" }
+          ? Batched[] | null
+          : R extends { type: "locate-batch" }
+            ? LocatedBatch | null
+            : R extends { type: "locate-markers" }
+              ? Located | null
+              : void;
 
 /** What the picker tells the service worker. */
 export type PickerEvent = { type: "picked"; pick: Pick } | { type: "picking-ended" };
@@ -65,7 +93,8 @@ export type PickerCommand =
   | { type: "stop-picking" }
   | { type: "pick-marked" }
   | { type: "walk"; to: "parent" | "child" }
-  | { type: "copy-hovered" };
+  | { type: "copy-hovered" }
+  | { type: "hide-overlay"; hidden: boolean };
 
 /** The key in the extension's session storage that holds the tab being picked on, or null. */
 export const PICKING = "picking";
@@ -76,8 +105,34 @@ export const LAST_PICK = "lastPick";
 /** The key that holds the batch of picks not sent yet, numbered from 1. */
 export const BATCH = "batch";
 
+/** Prefix for per-pick cropped PNG data URLs kept in session storage until sent or removed. */
+export const PICK_CROP_PREFIX = "pickCrop:";
+
+/** Key for the most recent pick-time viewport screenshot, reused or used as fallback at send time. */
+export const PICK_PAGE_SHOT = "pickPageShot";
+
+/** Full-viewport PNG captured when a pick was made, with its tab, scroll and viewport metadata. */
+export type PickPageShot = {
+  dataUrl: string;
+  tabId?: number;
+  url: string;
+  scroll: { x: number; y: number };
+  viewport: { width: number; height: number };
+  device_pixel_ratio: number;
+  at: number;
+};
+
+/** Stored per-pick crop in session storage: PNG data URL on success, or why capture failed. */
+export type StoredPickCrop = string | { error: "needs-permission" | "failed" };
+
 /** A pick in the batch, with its number and the person's comment. */
-export type Batched = { number: number; comment: string; pick: Pick };
+export type Batched = {
+  number: number;
+  comment: string;
+  pick: Pick;
+  /** Session-storage key for the PNG crop captured when this pick was made. */
+  cropKey?: string;
+};
 
 /** The most picks a batch holds. */
 export const BATCH_MAX = 12;

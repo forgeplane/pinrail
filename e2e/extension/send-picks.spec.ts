@@ -383,6 +383,254 @@ test.describe("with the permission to capture tabs", () => {
     const overflow = await thread.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
     expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
   });
+
+  test("per-pick crops match the element as picked even after scrolling away before sending", async ({
+    context,
+    worker,
+    extensionId,
+    site,
+  }) => {
+    const agentSession = `scroll-crops-${Date.now()}`;
+    const env = { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: agentSession };
+    expect(pinrail(["status", "--start", "Check scrolled pick crops"], { env }).code).toBe(0);
+    const panel = await pairedPanel(context, worker, extensionId, SCOPES);
+    await panel.getByRole("button", { name: /Check scrolled pick crops/ }).click();
+
+    const page = await context.newPage();
+    await page.goto(`${site.url}/picker.html`);
+    // Build three distinctly coloured sections far apart vertically so scrolling hides earlier picks
+    await page.evaluate(() => {
+      document.body.innerHTML = `
+        <div id="top-red" style="position:absolute;left:40px;top:40px;width:240px;height:100px;background:#dc2626;"></div>
+        <div id="mid-green" style="position:absolute;left:40px;top:1400px;width:240px;height:100px;background:#16a34a;"></div>
+        <div id="bot-blue" style="position:absolute;left:40px;top:2800px;width:240px;height:100px;background:#2563eb;"></div>
+        <div style="height:4000px;"></div>
+      `;
+    });
+    await page.bringToFront();
+
+    const box = panel.getByRole("textbox", { name: "Message to the agent" });
+    const pick = async (selector: string) => {
+      await panel.getByRole("button", { name: "Pick", exact: true }).click();
+      await expect(page.locator("pinrail-picker")).toBeAttached();
+      await page.locator(selector).click();
+      await expect(page.locator("pinrail-picker")).not.toBeAttached();
+    };
+
+    // Pick red near top
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await pick("#top-red");
+    await expect(box.getByLabel(/Pick 1:/)).toBeVisible();
+
+    // Scroll to green in the middle and pick it
+    await page.evaluate(() => window.scrollTo(0, 1340));
+    await pick("#mid-green");
+    await expect(box.getByLabel(/Pick 2:/)).toBeVisible();
+
+    // Scroll far down to blue distractor so both picks are off screen, then send
+    await page.evaluate(() => window.scrollTo(0, 2740));
+    await panel.getByRole("button", { name: "Send the message" }).click();
+    await expect(box).toHaveText("");
+
+    const { url } = loadState();
+    const recorded = await (await fetch(`${url}/api/v1/sessions/claude-code/${agentSession}/browser/picks`)).json();
+    expect(recorded.picks).toHaveLength(2);
+    const crop1Path: string = recorded.picks[0].screenshot;
+    const crop2Path: string = recorded.picks[1].screenshot;
+    const pageShotPath: string = recorded.picks[1].page_screenshot;
+    expect(crop1Path).toBeTruthy();
+    expect(crop2Path).toBeTruthy();
+    expect(pageShotPath).toBeTruthy();
+
+    const dominant = async (filePath: string) =>
+      panel.evaluate(async (b64) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${b64}`;
+        await img.decode();
+        const canvas = new OffscreenCanvas(img.width, img.height);
+        const ctx = canvas.getContext("2d")!;
+        ctx.drawImage(img, 0, 0);
+        const { data } = ctx.getImageData(0, 0, img.width, img.height);
+        let red = 0;
+        let green = 0;
+        let blue = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          if (r > 180 && g < 80 && b < 80) red += 1;
+          else if (g > 130 && r < 80 && b < 110) green += 1;
+          else if (b > 180 && r < 80 && g < 130) blue += 1;
+        }
+        return { red, green, blue };
+      }, fs.readFileSync(filePath).toString("base64"));
+
+    // Pick 1's Sent crop must show red, Pick 2's must show green, and the fallback overview shows green (not the off-screen blue)
+    const c1 = await dominant(crop1Path);
+    const c2 = await dominant(crop2Path);
+    const overview = await dominant(pageShotPath);
+    expect(c1.red).toBeGreaterThan(5000);
+    expect(c1.green).toBe(0);
+    expect(c1.blue).toBe(0);
+    expect(c2.green).toBeGreaterThan(5000);
+    expect(c2.red).toBe(0);
+    expect(c2.blue).toBe(0);
+    expect(overview.green).toBeGreaterThan(5000);
+    expect(overview.blue).toBe(0);
+
+    // Sent picks sidebar renders both crop images
+    const sent = panel.getByRole("region", { name: "Sent picks" });
+    await sent.getByRole("button", { name: /Sent picks/ }).click();
+    await expect(sent.getByRole("img", { name: "Pick 1 as sent" })).toBeVisible();
+    await expect(sent.getByRole("img", { name: "Pick 2 as sent" })).toBeVisible();
+
+    // Off-screen markers must not clamp a stray purple badge to the top edge of the viewport
+    await expect(page.locator("pinrail-markers")).toBeAttached();
+    const pageShot = await page.screenshot();
+    const strayBadges = await panel.evaluate(async (b64) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64}`;
+      await img.decode();
+      const canvas = new OffscreenCanvas(img.width, img.height);
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(img, 0, 0);
+      const { data } = ctx.getImageData(0, 0, Math.min(200, img.width), Math.min(80, img.height));
+      let accent = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (Math.abs(data[i] - 0x59) < 24 && Math.abs(data[i + 1] - 0x65) < 24 && Math.abs(data[i + 2] - 0xcb) < 24) {
+          accent += 1;
+        }
+      }
+      return accent;
+    }, pageShot.toString("base64"));
+    expect(strayBadges).toBe(0);
+  });
+
+  test("picks from two tabs keep their own crops, send-time outlines, markers, and CLI grouping", async ({
+    context,
+    worker,
+    extensionId,
+    site,
+  }) => {
+    const agentSession = `multi-tab-${Date.now()}`;
+    const env = { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: agentSession };
+    expect(pinrail(["status", "--start", "Compare two pages"], { env }).code).toBe(0);
+    const panel = await pairedPanel(context, worker, extensionId, SCOPES);
+    await panel.getByRole("button", { name: /Compare two pages/ }).click();
+
+    const pageA = await context.newPage();
+    await pageA.goto(`${site.url}/picker.html`);
+    await pageA.evaluate(() => {
+      document.title = "Page Alpha";
+      document.body.innerHTML = `<div id="alpha-box" style="position:absolute;left:30px;top:30px;width:220px;height:90px;background:#dc2626;">Alpha</div>`;
+    });
+
+    const pageB = await context.newPage();
+    await pageB.goto(`${site.other}/picker.html`);
+    await pageB.evaluate(() => {
+      document.title = "Page Beta";
+      document.body.innerHTML = `<div id="beta-box" style="position:absolute;left:30px;top:240px;width:220px;height:90px;background:#16a34a;">Beta</div>`;
+    });
+
+    const box = panel.getByRole("textbox", { name: "Message to the agent" });
+
+    // Pick on Tab A
+    await pageA.bringToFront();
+    await panel.getByRole("button", { name: "Pick", exact: true }).click();
+    await expect(pageA.locator("pinrail-picker")).toBeAttached();
+    await pageA.locator("#alpha-box").click();
+    await expect(pageA.locator("pinrail-picker")).not.toBeAttached();
+    await expect(box.getByLabel(/Pick 1:/)).toBeVisible();
+
+    // Switch to Tab B and pick there
+    await pageB.bringToFront();
+    await panel.getByRole("button", { name: "Pick", exact: true }).click();
+    await expect(pageB.locator("pinrail-picker")).toBeAttached();
+    await pageB.locator("#beta-box").click();
+    await expect(pageB.locator("pinrail-picker")).not.toBeAttached();
+    await expect(box.getByLabel(/Pick 2:/)).toBeVisible();
+
+    // Send while Tab B is active
+    await pageB.bringToFront();
+    await panel.getByRole("button", { name: "Send the message" }).click();
+    await expect(box).toHaveText("");
+
+    const { url } = loadState();
+    const recorded = await (await fetch(`${url}/api/v1/sessions/claude-code/${agentSession}/browser/picks`)).json();
+    expect(recorded.picks).toHaveLength(2);
+    expect(recorded.picks[0].page.url).toContain(site.url);
+    expect(recorded.picks[1].page.url).toContain(site.other);
+
+    // Check pixel colours of crops and check that feedback screenshot on Tab B does NOT outline Tab A's region (top=30)
+    const pixelStats = async (
+      filePath: string,
+      region?: { x: number; y: number; w: number; h: number; pageWidth: number },
+    ) =>
+      panel.evaluate(
+        async ({ b64, region }) => {
+          const img = new Image();
+          img.src = `data:image/png;base64,${b64}`;
+          await img.decode();
+          const canvas = new OffscreenCanvas(img.width, img.height);
+          const ctx = canvas.getContext("2d")!;
+          ctx.drawImage(img, 0, 0);
+          let sx = 0;
+          let sy = 0;
+          let sw = img.width;
+          let sh = img.height;
+          if (region) {
+            const scale = img.width / region.pageWidth;
+            sx = Math.max(0, Math.floor((region.x - 4) * scale));
+            sy = Math.max(0, Math.floor((region.y - 4) * scale));
+            sw = Math.min(img.width - sx, Math.ceil((region.w + 8) * scale));
+            sh = Math.min(img.height - sy, Math.ceil((region.h + 8) * scale));
+          }
+          const { data } = ctx.getImageData(sx, sy, sw, sh);
+          let red = 0;
+          let green = 0;
+          let accent = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            const r = data[i];
+            const g = data[i + 1];
+            const b = data[i + 2];
+            if (r > 180 && g < 80 && b < 80) red += 1;
+            if (g > 130 && r < 80 && b < 110) green += 1;
+            if (Math.abs(r - 0x59) < 24 && Math.abs(g - 0x65) < 24 && Math.abs(b - 0xcb) < 24) accent += 1;
+          }
+          return { red, green, accent };
+        },
+        { b64: fs.readFileSync(filePath).toString("base64"), region },
+      );
+
+    const cropA = await pixelStats(recorded.picks[0].screenshot);
+    const cropB = await pixelStats(recorded.picks[1].screenshot);
+    expect(cropA.red).toBeGreaterThan(5000);
+    expect(cropA.green).toBe(0);
+    expect(cropB.green).toBeGreaterThan(5000);
+    expect(cropB.red).toBe(0);
+
+    // Tab B's feedback screenshot outlines #beta-box (top=240) and NOT #alpha-box's position (top=30)
+    const pageWidth = await pageB.evaluate(() => innerWidth);
+    const atAlphaSpot = await pixelStats(recorded.picks[1].page_screenshot, { x: 30, y: 30, w: 220, h: 90, pageWidth });
+    const atBetaSpot = await pixelStats(recorded.picks[1].page_screenshot, { x: 30, y: 240, w: 220, h: 90, pageWidth });
+    expect(atAlphaSpot.accent).toBe(0);
+    expect(atBetaSpot.accent).toBeGreaterThan(100);
+
+    // Markers appear on BOTH tabs and Clear markers removes them from BOTH tabs
+    await expect(pageA.locator("pinrail-markers")).toBeAttached();
+    await expect(pageB.locator("pinrail-markers")).toBeAttached();
+    const sent = panel.getByRole("region", { name: "Sent picks" });
+    await sent.getByRole("button", { name: "Clear markers" }).click();
+    await expect(pageA.locator("pinrail-markers")).not.toBeAttached();
+    await expect(pageB.locator("pinrail-markers")).not.toBeAttached();
+
+    // CLI groups picks across the two pages
+    const cliOut = pinrail(["browser", "picks", "--markdown"], { env });
+    expect(cliOut.code).toBe(0);
+    expect(cliOut.stdout).toContain("2 picks across 2 pages:");
+    expect(cliOut.stdout).toContain("On Page Alpha");
+    expect(cliOut.stdout).toContain("On Page Beta");
+  });
 });
 
 test("while picking, the arrow keys walk the pick even with the caret in the message box", async ({

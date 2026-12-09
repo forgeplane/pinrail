@@ -10,7 +10,9 @@ import { clearMarkers, locateMarkers, showMarkers, watchMarkers } from "./marker
 import {
   captureActiveTab,
   copyHoveredOnActiveTab,
+  flushPendingPicks,
   formatCopiedPick,
+  locateBatchOnActiveTab,
   onPickerEvent,
   pickInspected,
   startPicking,
@@ -59,6 +61,12 @@ chrome.runtime.onMessage.addListener((message: Request | PickerEvent, sender, re
       return true;
     case "pick-inspected":
       void pickInspected(message.tabId).then(reply);
+      return true;
+    case "flush-picks":
+      void flushPendingPicks().then(reply);
+      return true;
+    case "locate-batch":
+      void locateBatchOnActiveTab(message.picks).then(reply);
       return true;
     case "locate-markers":
       void locateMarkers().then(reply);

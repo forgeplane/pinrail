@@ -99,8 +99,14 @@ export class Overlay {
 
   /** Adds the overlay to the page, above everything else in it. */
   show() {
+    this.host.style.removeProperty("visibility");
     this.document.documentElement.append(this.host);
     this.raise(null);
+  }
+
+  /** Temporarily hides the overlay for a clean screenshot, or shows it again. */
+  setHidden(hidden: boolean) {
+    this.host.style.setProperty("visibility", hidden ? "hidden" : "visible", "important");
   }
 
   remove() {

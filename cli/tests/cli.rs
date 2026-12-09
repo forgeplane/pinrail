@@ -7040,6 +7040,60 @@ fn browser_picks_prints_the_last_batch_with_comments_components_and_screenshots(
 }
 
 #[test]
+fn browser_picks_groups_picks_by_page_when_they_span_several_tabs() {
+    let server = MockServer::start(Box::new(|_, _, _| {
+        let picks = serde_json::json!({ "dropped": 0, "picks": [
+            { "id": "pk_1", "batch": 1, "number": 1, "kind": "element", "tab_id": 10,
+              "selector": "button.save", "tag": "button", "classes": ["save"], "text": "Save",
+              "rect": { "x": 10, "y": 20, "width": 80, "height": 30 },
+              "styles": {}, "html": "<button class=\"save\">Save</button>",
+              "page": { "url": "http://localhost:5173/settings", "title": "Settings" },
+              "screenshot": "/files/pick-1.png" },
+            { "id": "pk_2", "batch": 1, "number": 2, "kind": "element", "tab_id": 22,
+              "selector": "button.pay", "tag": "button", "classes": ["pay"], "text": "Pay",
+              "rect": { "x": 40, "y": 50, "width": 90, "height": 32 },
+              "styles": {}, "html": "<button class=\"pay\">Pay</button>",
+              "page": { "url": "http://localhost:5173/checkout", "title": "Checkout" },
+              "screenshot": "/files/pick-2.png" },
+            { "id": "pk_3", "batch": 1, "number": 3, "kind": "element", "tab_id": 10,
+              "selector": "input.search", "tag": "input", "classes": ["search"], "text": "",
+              "rect": { "x": 10, "y": 80, "width": 200, "height": 28 },
+              "styles": {}, "html": "<input class=\"search\">",
+              "page": { "url": "http://localhost:5173/settings", "title": "Settings" },
+              "screenshot": "/files/pick-3.png" },
+        ] });
+        (200, picks.to_string())
+    }));
+    let (code, stdout, stderr) = browser(&server, &["picks"], &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        stdout,
+        "3 picks across 2 pages:\n\
+         \n\
+         On Settings (http://localhost:5173/settings), tab 10:\n\
+         \n\
+         1. button.save\n\
+         \x20  <button class=\"save\"> \"Save\", 80×30 at (10, 20)\n\
+         \x20  HTML: <button class=\"save\">Save</button>\n\
+         \x20  Screenshot as sent: /files/pick-1.png\n\
+         \n\
+         3. input.search\n\
+         \x20  <input class=\"search\">, 200×28 at (10, 80)\n\
+         \x20  HTML: <input class=\"search\">\n\
+         \x20  Screenshot as sent: /files/pick-3.png\n\
+         \n\
+         On Checkout (http://localhost:5173/checkout), tab 22:\n\
+         \n\
+         2. button.pay\n\
+         \x20  <button class=\"pay\"> \"Pay\", 90×32 at (40, 50)\n\
+         \x20  HTML: <button class=\"pay\">Pay</button>\n\
+         \x20  Screenshot as sent: /files/pick-2.png\n\
+         \n\
+         The person may have changed the page since: pinrail browser dom <selector> shows it now.\n"
+    );
+}
+
+#[test]
 fn browser_picks_says_when_the_person_sent_none() {
     let server = MockServer::start(Box::new(|_, _, _| {
         (200, r#"{"picks":[],"dropped":0}"#.to_string())
