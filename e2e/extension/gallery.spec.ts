@@ -143,15 +143,24 @@ for (const scheme of ["light", "dark"] as const) {
       const page = await context.newPage();
       await page.goto(`${site.url}/shop.html`);
       await page.bringToFront();
+      // each pick puts its pill in the message, where the person writes around it
+      const box = panel.getByRole("textbox", { name: "Message to the agent" });
+      const type = async (text: string) => {
+        await box.click();
+        await box.press("End");
+        await box.pressSequentially(text);
+      };
+      await type("Use the brand colour on");
       await panel.getByRole("button", { name: "Pick" }).click();
       await page.locator("button.checkout").hover();
       await page.screenshot({ path: `${gallery}/${scheme}-06-picker-overlay.png` });
       await page.locator("button.checkout").click();
+      await expect(box.getByLabel(/^Pick 1:/)).toBeVisible();
+      await type("and make");
+      await panel.getByRole("button", { name: "Pick" }).click();
       await page.locator("h1").click();
-      await page.keyboard.press("Escape");
-      await panel.getByRole("textbox", { name: "Comment on pick 1" }).fill("Use the brand colour");
-      await panel.getByRole("textbox", { name: "Comment on pick 2" }).fill("Make the title larger");
-      await panel.getByRole("textbox", { name: "Message to the agent" }).fill("Two fixes on the shop page.");
+      await expect(box.getByLabel(/^Pick 2:/)).toBeVisible();
+      await type("larger.");
       await shot(panel, "07-picks");
       await panel.getByRole("button", { name: "Send" }).click();
       await expect(panel.getByRole("region", { name: "Sent picks" })).toBeVisible();
@@ -161,7 +170,9 @@ for (const scheme of ["light", "dark"] as const) {
       });
       await page.screenshot({ path: `${gallery}/${scheme}-08-markers.png` });
       await panel.getByRole("region", { name: "Sent picks" }).getByRole("button", { name: "Check again" }).click();
-      await expect(panel.getByRole("img", { name: "Pick 1 now" })).toBeVisible();
+      // the pictures need Chrome's capture permission, which only EXTENSION_CAPTURES builds hold
+      if (process.env.EXTENSION_CAPTURES) await expect(panel.getByRole("img", { name: "Pick 1 now" })).toBeVisible();
+      else await expect(panel.getByTestId("sent-pick").first()).toBeVisible();
       await shot(panel, "09-sent-picks");
 
       // sharing the tab
