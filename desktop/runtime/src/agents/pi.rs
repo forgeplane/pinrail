@@ -37,6 +37,12 @@ impl Agent for Pi {
         )
     }
 
+    /// Pinrail's extension for Pi reads what the prompt's hook prints, and
+    /// adds it to the turn as a message for the model only.
+    fn prompt_context(&self, note: &str) -> Option<String> {
+        Some(note.to_string())
+    }
+
     fn parse_hook(&self, event: &str, input: &Value, _env: Env) -> Option<HookReport> {
         let session = text(input, "session_id")?;
         let mut detail = Detail {

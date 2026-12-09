@@ -78,6 +78,8 @@ The extension reads the page's console messages, uncaught errors and network req
 
 Once a tab is shared, the agent learns about it with your next prompt or message, and the side panel lists each command the agent runs on the tab. The session's header in the Pinrail app shows each shared tab with **Stop sharing**.
 
+A message you send from the side panel beside a shared tab always tells the agent which tab it comes from. A prompt you type in the agent's terminal does so only for agents whose prompt hook can add context to the turn: Claude Code, Codex, Antigravity and Pi. The hooks of Copilot CLI, Cursor, Grok and OpenCode cannot, so with these agents, send your first message about the tab from the side panel. Any agent also finds shared tabs with `pinrail browser tabs`, and learns that a share stopped the next time it runs `pinrail status`.
+
 - **Cookies and passwords.** The values of the `Cookie`, `Set-Cookie`, `Authorization` and `Proxy-Authorization` headers are replaced with `[redacted]` before they leave the browser. Clear **Hide cookie and authorization headers** to send them. Request and response bodies are sent as they are, and what the agent reads can be sent to the provider of its model.
 - **Actions.** The agent reads the tab, and cannot change it, until you tick **Let the agent open pages and run JavaScript in this tab**. Then it can open an address in the tab and run JavaScript in its page.
 - **Another site.** When a shared tab moves to another site, sharing pauses until you share that site. On a site you shared before, the panel offers **Share again** with the same session.

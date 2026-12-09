@@ -93,6 +93,18 @@ impl Agent for Antigravity {
         vec![home.join(".gemini/config/skills/pinrail/SKILL.md")]
     }
 
+    /// agy's `PreInvocation` hook adds a system message to the conversation
+    /// with `injectSteps`. It stays in the conversation, so the note is
+    /// sent only when the shared tabs changed.
+    fn prompt_context(&self, note: &str) -> Option<String> {
+        Some(
+            serde_json::json!({
+                "injectSteps": [{ "systemMessage": { "systemMessage": note, "metadata": {} } }]
+            })
+            .to_string(),
+        )
+    }
+
     /// A hook named `pinrail` in agy's global hooks file,
     /// `~/.gemini/config/hooks.json`, beside the person's own: for the
     /// start of a conversation, each model call, each tool call that ends,

@@ -2,7 +2,9 @@
 // and removed when it is removed: Pinrail rewrites this file, so
 // add your own extensions beside it instead of editing it. It reports the
 // session's state to Pinrail by running `pinrail hook pi <event>` with JSON
-// on its input, as the hooks of other agents do.
+// on its input, as the hooks of other agents do. What the hook prints for a
+// prompt, such as the tab the person shared, goes to the model as a hidden
+// message when the turn starts.
 import { spawn, spawnSync } from "node:child_process";
 
 const cli = process.env.PINRAIL_CLI || "pinrail";
@@ -28,21 +30,34 @@ interface PiEvent {
   title?: string;
   aborted?: boolean;
   messages?: Message[];
+  messageType?: string;
+}
+/** What a turn's start may add: a message for the model, hidden from the person. */
+interface TurnStart {
+  message: { customType: string; content: string; display: boolean };
 }
 interface Pi {
-  on(event: string, handler: (event: PiEvent, ctx: Context) => void): void;
+  on(event: string, handler: (event: PiEvent, ctx: Context) => void | Promise<TurnStart | undefined>): void;
+}
+
+/** How long the start of a turn waits for what the prompt's hook prints. */
+const NOTE_WITHIN = 1500;
+
+/** The JSON a hook reads on its input. */
+function bodyOf(ctx: Context, fields: Record<string, unknown>): string {
+  return JSON.stringify({
+    session_id: ctx.sessionManager.getSessionId(),
+    transcript_path: ctx.sessionManager.getSessionFile() ?? null,
+    cwd: ctx.cwd,
+    // Pi runs as node: the hook takes the agent's process from here
+    pid: process.pid,
+    ...fields,
+  });
 }
 
 export default function (pi: Pi) {
   const report = (event: string, ctx: Context, fields: Record<string, unknown> = {}, sync = false) => {
-    const body = JSON.stringify({
-      session_id: ctx.sessionManager.getSessionId(),
-      transcript_path: ctx.sessionManager.getSessionFile() ?? null,
-      cwd: ctx.cwd,
-      // Pi runs as node: the hook takes the agent's process from here
-      pid: process.pid,
-      ...fields,
-    });
+    const body = bodyOf(ctx, fields);
     if (sync) {
       // Pi exits right after session_shutdown, before an async child reads
       try {
@@ -68,11 +83,45 @@ export default function (pi: Pi) {
       // a report Pinrail misses must never stop Pi
     }
   };
+  /** Reports like `report`, and gives what the hook printed, or nothing after NOTE_WITHIN. */
+  const printed = (event: string, ctx: Context, fields: Record<string, unknown>): Promise<string> =>
+    new Promise((resolve) => {
+      const body = bodyOf(ctx, fields);
+      let out = "";
+      const timer = setTimeout(() => resolve(""), NOTE_WITHIN);
+      const done = (text: string) => {
+        clearTimeout(timer);
+        resolve(text);
+      };
+      try {
+        const child = spawn(cli, ["hook", "pi", event], { stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
+        child.on("error", () => done(""));
+        child.stdin.on("error", () => {});
+        child.stdout.on("data", (chunk: Buffer) => (out += chunk.toString()));
+        child.on("close", () => done(out));
+        child.stdin.end(body);
+      } catch {
+        // a report Pinrail misses must never stop Pi
+        done("");
+      }
+    });
   // the turn's reply and how it ended, from its last assistant message
   let last: Record<string, unknown> = {};
   pi.on("session_start", (e, ctx) => report("session-start", ctx, { reason: e.reason }));
+  // what the hook of the last prompt prints, read when its turn starts
+  let note: Promise<string> | null = null;
   pi.on("input", (e, ctx) => {
-    if (e.source !== "extension") report("prompt", ctx, { prompt: e.text, streaming: e.streamingBehavior ?? null });
+    if (e.source === "extension") return;
+    const fields = { prompt: e.text, streaming: e.streamingBehavior ?? null };
+    if (e.streamingBehavior) report("prompt", ctx, fields);
+    else note = printed("prompt", ctx, fields);
+  });
+  pi.on("before_agent_start", async (e) => {
+    const waiting = note;
+    note = null;
+    if (!waiting || e.messageType !== "user") return undefined;
+    const text = (await waiting).trim();
+    return text ? { message: { customType: "pinrail", content: text, display: false } } : undefined;
   });
   pi.on("tool_execution_start", (e, ctx) => report("tool", ctx, { tool_name: e.toolName }));
   pi.on("ui_prompt_start", (e, ctx) => report("waiting", ctx, { kind: e.kind, title: e.title }));

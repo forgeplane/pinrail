@@ -691,11 +691,11 @@ fn codex_s_hooks_go_beside_the_person_s_in_its_hooks_file() {
         json!({
             "type": "command",
             "command": format!("{COMMAND_PREFIX} codex prompt"),
-            "timeout": 2,
-            "async": true
+            "timeout": 2
         })
     );
-    // Codex cannot run the end of a session in the background
+    // the prompt's hook runs in the foreground, so that Codex reads what
+    // it prints, and Codex cannot run the end of a session in the background
     assert_eq!(
         hooks["hooks"]["SessionEnd"][0]["hooks"][0].get("async"),
         None
@@ -753,4 +753,34 @@ fn codex_s_rule_for_the_pinrail_command_goes_in_its_rules_folder() {
         (k == "CODEX_HOME").then(|| "/work/codex".to_string())
     });
     assert_eq!(moved[0].path, Path::new("/work/codex/rules/pinrail.rules"));
+}
+
+#[test]
+fn a_prompt_hook_prints_the_note_as_each_agent_takes_context() {
+    let note = "Sent from the shared tab \"Shop\".";
+    let json = |agent: &str| -> Value {
+        serde_json::from_str(&adapter(agent).unwrap().prompt_context(note).unwrap()).unwrap()
+    };
+    let hook_output = json!({
+        "hookSpecificOutput": { "hookEventName": "UserPromptSubmit", "additionalContext": note }
+    });
+    assert_eq!(json("claude-code"), hook_output);
+    assert_eq!(json("codex"), hook_output);
+    assert_eq!(
+        json("antigravity"),
+        json!({ "injectSteps": [{ "systemMessage": { "systemMessage": note, "metadata": {} } }] })
+    );
+    // Pinrail's extension for Pi reads the note as it is
+    assert_eq!(
+        adapter("pi").unwrap().prompt_context(note).as_deref(),
+        Some(note)
+    );
+    // these agents' prompt hooks cannot add to the turn
+    for agent in ["copilot", "cursor", "grok", "opencode"] {
+        assert_eq!(
+            adapter(agent).unwrap().prompt_context(note),
+            None,
+            "{agent}"
+        );
+    }
 }

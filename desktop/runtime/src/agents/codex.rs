@@ -87,13 +87,28 @@ impl Agent for Codex {
         })
     }
 
+    /// Codex's `UserPromptSubmit` hook adds `additionalContext` to the
+    /// turn as context for the model.
+    fn prompt_context(&self, note: &str) -> Option<String> {
+        Some(
+            serde_json::json!({
+                "hookSpecificOutput": {
+                    "hookEventName": "UserPromptSubmit",
+                    "additionalContext": note,
+                }
+            })
+            .to_string(),
+        )
+    }
+
     /// Pinrail's groups in Codex's hooks file, `~/.codex/hooks.json` (or
     /// `$CODEX_HOME/hooks.json`), beside the person's: for the start of a
     /// session, each prompt, each finished tool call, a permission, an
     /// interrupt, and the end of each turn and of the session. Codex runs
     /// them without waiting, except at the end of the session, which it
-    /// cannot run in the background. Codex runs no hook until the person
-    /// has trusted it.
+    /// cannot run in the background, and each prompt, whose hook adds
+    /// Pinrail's note to the turn. Codex runs no hook until the person has
+    /// trusted it.
     fn integration(&self, home: &Path, env: Env) -> Option<Integration> {
         let entry = |event, hook| HookEntry::new("codex", event, None, hook);
         Some(Integration {
@@ -102,7 +117,7 @@ impl Agent for Codex {
             layout: Layout::Settings,
             entries: vec![
                 entry("SessionStart", "session-start").in_background(),
-                entry("UserPromptSubmit", "prompt").in_background(),
+                entry("UserPromptSubmit", "prompt"),
                 entry("PostToolUse", "tool").in_background(),
                 entry("PermissionRequest", "permission").in_background(),
                 entry("Interrupt", "interrupt").in_background(),

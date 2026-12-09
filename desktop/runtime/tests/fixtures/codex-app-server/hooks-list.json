@@ -110,7 +110,7 @@
             "eventName": "userPromptSubmit",
             "handlerType": "command",
             "command": "\"${PINRAIL_CLI:-pinrail}\" hook codex prompt",
-            "async": true,
+            "async": false,
             "matcher": null,
             "timeoutSec": 2,
             "statusMessage": null,
