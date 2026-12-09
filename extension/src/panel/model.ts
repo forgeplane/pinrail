@@ -74,6 +74,35 @@ export type Entry =
   | { kind: "message"; at: string; message: SessionMessage }
   | { kind: "review"; at: string; review: Review };
 
+/** How far apart a turn's start and a typed message's delivery can be when they are the same prompt. */
+const TYPED_PROMPT_WITHIN_MS = 10_000;
+
+/** Text normalized for comparing a typed message against the turn prompt it became. */
+const comparable = (text: string) =>
+  withoutFilePaths(text.replace(/\r\n?/g, "\n"))
+    .replace(/\[Image #\d+\]/g, "")
+    .trim();
+
+/** Whether a turn's prompt duplicates a message the person sent from Pinrail
+ *  and typed into the terminal: the thread shows it once, as the message. */
+function isDuplicateTypedPrompt(turn: SessionTurn, messages: SessionMessage[]): boolean {
+  if (!turn.prompt) return false;
+  const prompt = comparable(turn.prompt);
+  const started = Date.parse(turn.started_at);
+  return messages.some((message) => {
+    if (message.route !== "type") return false;
+    const delivered =
+      message.delivered_at ?? (message.state === "typed" || message.state === "delivered" ? message.sent_at : null);
+    if (!delivered) return false;
+    const at = Date.parse(delivered);
+    if (!Number.isNaN(started) && !Number.isNaN(at) && Math.abs(at - started) > TYPED_PROMPT_WITHIN_MS) return false;
+    const sent = comparable(message.text);
+    return sent
+      ? prompt.startsWith(sent) || (turn.prompt_cut && sent.startsWith(prompt))
+      : !prompt && !!message.text.trim();
+  });
+}
+
 /** A session's thread, oldest first: the person's prompts and messages, the
  *  agent's replies and statuses, and its questions and reviews. */
 export function thread(detail: {
@@ -84,7 +113,9 @@ export function thread(detail: {
 }): Entry[] {
   const entries: Entry[] = [];
   for (const turn of detail.turns ?? []) {
-    if (turn.prompt) entries.push({ kind: "prompt", at: turn.started_at, text: turn.prompt });
+    if (turn.prompt && !isDuplicateTypedPrompt(turn, detail.messages)) {
+      entries.push({ kind: "prompt", at: turn.started_at, text: turn.prompt });
+    }
     const replies = turn.replies?.length
       ? turn.replies
       : turn.reply
@@ -93,7 +124,9 @@ export function thread(detail: {
     for (const reply of replies) entries.push({ kind: "reply", at: reply.at, text: reply.text });
   }
   for (const status of detail.statuses) entries.push({ kind: "status", at: status.at, status });
-  for (const message of detail.messages) entries.push({ kind: "message", at: message.sent_at, message });
+  for (const message of detail.messages) {
+    entries.push({ kind: "message", at: message.delivered_at ?? message.sent_at, message });
+  }
   for (const review of detail.items) entries.push({ kind: "review", at: review.created_at, review });
   return entries.sort((a, b) => a.at.localeCompare(b.at));
 }
@@ -114,12 +147,14 @@ export function messageState(message: SessionMessage): string {
   }
 }
 
-/** A message without the lines that are paths of files in a session's
- *  folder, such as the screenshot sent with picks. */
+/** A message or prompt without the `<pinrail>` note and without lines that
+ *  are paths of files in a session's folder, such as the screenshot sent
+ *  with picks. */
 export function withoutFilePaths(text: string): string {
   return text
+    .replace(/<pinrail>[\s\S]*?<\/pinrail>\s*/g, "")
     .split("\n")
-    .filter((line) => !/^\S*\/sessions\/[^/\s]+\/[^/\s]+\/files\/[^/\s]+$/.test(line.trim()))
+    .filter((line) => !/^'?\S*\/sessions\/[^/\s]+\/[^/\s]+\/files\/[^/\s]+?'?$/.test(line.trim()))
     .join("\n")
     .trim();
 }

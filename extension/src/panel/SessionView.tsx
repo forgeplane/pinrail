@@ -350,12 +350,15 @@ export function SessionView({
 
 function ThreadEntry({ entry, canAnswer, onAnswered }: { entry: Entry; canAnswer: boolean; onAnswered: () => void }) {
   switch (entry.kind) {
-    case "prompt":
+    case "prompt": {
+      const said = withoutFilePaths(entry.text);
+      if (!said) return null;
       return (
         <div className="entry entry-person">
-          <Clamped text={entry.text} />
+          <Clamped text={said} pills />
         </div>
       );
+    }
     case "reply":
       return (
         <div className="entry entry-agent">

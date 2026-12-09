@@ -340,6 +340,49 @@ test.describe("with the permission to capture tabs", () => {
     expect(copiedSent).toContain("## `button.save`");
     expect(copiedSent).toContain("- **Component:** `SaveButton` — `/src/SaveButton.tsx:12:5` (react)");
   });
+
+  test("recorded prompts render picks as pills, hide the Pinrail note and paths, and never overflow horizontally", async ({
+    context,
+    worker,
+    extensionId,
+  }) => {
+    const agentSession = `thread-pills-${Date.now()}`;
+    const env = { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: agentSession };
+    expect(pinrail(["status", "--start", "Check thread pills"], { env }).code).toBe(0);
+
+    const { url } = loadState();
+    const prompt = [
+      "<pinrail>",
+      "Each <pinrail-pick> in this message is an element the person picked in the browser.",
+      "</pinrail>",
+      "",
+      '<pinrail-pick n="1" label="span.label" tab="272102819" url="http://localhost:4870/">div.tile:nth-of-type(7) > span.label</pinrail-pick> Check wrapping on https://example.com/very/long/unbroken/path/that/should/wrap/cleanly/without/horizontal/scrollbars',
+      "",
+      `/Users/test/.local/share/pinrail/sessions/claude-code/${agentSession}/files/feedback-20261209193854.png`,
+    ].join("\n");
+
+    const posted = await fetch(`${url}/api/v1/sessions/claude-code/${agentSession}/reports`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ event: "prompt", at: new Date().toISOString(), detail: { prompt } }),
+    });
+    expect(posted.ok).toBe(true);
+
+    const panel = await pairedPanel(context, worker, extensionId, SCOPES);
+    await panel.setViewportSize({ width: 340, height: 700 });
+    await panel.getByRole("button", { name: /Check thread pills/ }).click();
+
+    const thread = panel.getByLabel("Thread");
+    await expect(thread.getByLabel("Pick 1: span.label")).toBeVisible();
+    await expect(thread).toContainText("Check wrapping on");
+    await expect(thread).not.toContainText("<pinrail-pick");
+    await expect(thread).not.toContainText("Each <pinrail-pick>");
+    await expect(thread).not.toContainText("feedback-20261209193854.png");
+
+    // Thread wraps long unbroken tokens cleanly without introducing horizontal scrollbars
+    const overflow = await thread.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
+    expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
+  });
 });
 
 test("while picking, the arrow keys walk the pick even with the caret in the message box", async ({

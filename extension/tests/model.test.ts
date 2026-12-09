@@ -110,12 +110,67 @@ describe("thread", () => {
     expect(messageState({ ...message, state: "queued", route: "queue" })).toBe("Waiting for the agent's next status");
     expect(messageState({ ...message, state: "queued", route: "type" })).toBe("Waiting to be typed");
   });
+
+  it("hides a turn prompt when it duplicates a typed Pinrail message", () => {
+    const entries = thread({
+      turns: [
+        {
+          turn: 1,
+          agent_turn: null,
+          started_at: "2026-12-09T19:38:55Z",
+          ended_at: "2026-12-09T19:39:00Z",
+          end_kind: "done",
+          prompt:
+            '<pinrail>\nEach <pinrail-pick>...\n</pinrail>\n\n<pinrail-pick n="1" label="span.label">span.label</pinrail-pick> test\n\n/Users/me/sessions/ag/ses_1/files/feedback-1.png',
+          prompt_cut: false,
+          reply: "Got it.",
+          reply_cut: false,
+        },
+        {
+          turn: 2,
+          agent_turn: null,
+          started_at: "2026-12-09T19:40:00Z",
+          ended_at: null,
+          end_kind: null,
+          prompt: "Typed directly in terminal",
+          prompt_cut: false,
+          reply: null,
+          reply_cut: false,
+        },
+      ],
+      statuses: [],
+      messages: [
+        {
+          id: 1,
+          text: '<pinrail-pick n="1" label="span.label">span.label</pinrail-pick> test\n\n/Users/me/sessions/ag/ses_1/files/feedback-1.png',
+          sent_by: "person",
+          sent_at: "2026-12-09T19:38:54Z",
+          delivered_at: "2026-12-09T19:38:55Z",
+          state: "delivered",
+          route: "type",
+        } as SessionMessage,
+      ],
+      items: [],
+    });
+    expect(entries.map((e) => e.kind)).toEqual(["message", "reply", "prompt"]);
+  });
 });
 
 describe("withoutFilePaths", () => {
-  it("leaves out the screenshot sent with picks, and keeps other text", () => {
-    const text = "Fix this\n\n/Users/you/.local/share/pinrail/sessions/claude-code/ses_1/files/feedback-1.png";
-    expect(withoutFilePaths(text)).toBe("Fix this");
+  it("leaves out the Pinrail note and session screenshot paths, keeping picks and prose", () => {
+    const text = [
+      "<pinrail>",
+      "Each <pinrail-pick> in this message is an element the person picked in the browser.",
+      "</pinrail>",
+      "",
+      '<pinrail-pick n="1" label="span.label" tab="42" url="http://localhost:4870/">div.tile > span.label</pinrail-pick> Fix this',
+      "",
+      "/Users/you/.local/share/pinrail/sessions/claude-code/ses_1/files/feedback-1.png",
+      "'/Users/you/.local/share/pinrail/sessions/claude-code/ses_1/files/feedback-2.png'",
+    ].join("\n");
+    expect(withoutFilePaths(text)).toBe(
+      '<pinrail-pick n="1" label="span.label" tab="42" url="http://localhost:4870/">div.tile > span.label</pinrail-pick> Fix this',
+    );
     expect(withoutFilePaths("See /tmp/a.png")).toBe("See /tmp/a.png");
   });
 });
