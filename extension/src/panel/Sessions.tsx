@@ -7,7 +7,7 @@ import { AgentIcon } from "@pinrail/agent-icons";
 import { ChevronDown, ChevronRight, GitBranch, Globe, Info, MessagesSquare, Plus, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { activeOrigin, rememberSession, rememberedSession, type SessionRef } from "../shared/originMemory";
-import { SHARES, type Shares } from "../shared/share";
+import { SHARES, sessionKey, type Shares } from "../shared/share";
 import { useStored } from "../shared/stored";
 import { useMinute } from "../shared/useMinute";
 import { groupSessions, needingYou, sessionAge, sessionName, sessionTitle, sessionWhere, waitingOn } from "./model";
@@ -61,8 +61,10 @@ export function Sessions({
   /** the sites shared with each session, by `<agent>/<id>` */
   const sharedTabs = new Map<string, string[]>();
   for (const share of Object.values(shares ?? {})) {
-    const key = `${share.with.agent}/${share.with.id}`;
-    sharedTabs.set(key, [...(sharedTabs.get(key) ?? []), share.origin.replace(/^https?:\/\//, "")]);
+    for (const session of share.sessions) {
+      const key = sessionKey(session);
+      sharedTabs.set(key, [...(sharedTabs.get(key) ?? []), share.origin.replace(/^https?:\/\//, "")]);
+    }
   }
 
   const load = useCallback(

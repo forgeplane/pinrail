@@ -35,12 +35,13 @@ class Socket {
 
 const tab = {
   tab: 7,
-  agent: "claude-code",
-  session: "ses_1",
+  sessions: [
+    { agent: "claude-code", session: "ses_1", actions: false, redact: true },
+    { agent: "claude-code", session: "ses_2", actions: true, redact: false },
+  ],
   url: "http://localhost:5173/",
   title: "Shop",
   state: "shared" as const,
-  actions: false,
   capture: "light" as const,
 };
 
@@ -179,11 +180,21 @@ describe("the browser link", () => {
       flush: () => flushed.push("events"),
     });
     socket.sent.length = 0;
-    socket.say({ t: "command", id: 1, tab: 7, command: "dom", params: { selector: "form" } });
+    socket.say({
+      t: "command",
+      id: 1,
+      tab: 7,
+      agent: "claude-code",
+      session: "ses_2",
+      command: "dom",
+      params: { selector: "form" },
+    });
     socket.say({ t: "command", id: 2, tab: 7, command: "screenshot", params: {} });
     socket.say({ t: "command", id: 3, tab: 7, command: "styles", params: { selector: ".gone" } });
     await settle();
     expect(ran.map((command) => command.command)).toEqual(["dom", "screenshot", "styles"]);
+    // the session the command is for, whose options the worker checks
+    expect(ran[0]).toMatchObject({ agent: "claude-code", session: "ses_2" });
     expect(socket.sent).toEqual([
       { t: "reply", id: 1, ok: true, result: { root: {} } },
       { t: "reply", id: 2, ok: true, result: { width: 10 }, binary: true },
@@ -204,20 +215,35 @@ describe("the browser link", () => {
     ]);
   });
 
-  it("passes on what the app says of a tab", async () => {
+  it("passes on what the app says of a tab, for the session it names", async () => {
     const heard: unknown[] = [];
     const { socket } = await opened({
-      unshare: (tab) => heard.push(["unshare", tab]),
-      activity: (tab, command, detail) => heard.push(["activity", tab, command, detail]),
-      refused: (tab, message) => heard.push(["refused", tab, message]),
+      unshare: (tab, session) => heard.push(["unshare", tab, session]),
+      activity: (tab, session, command, detail) => heard.push(["activity", tab, session, command, detail]),
+      refused: (tab, session, message) => heard.push(["refused", tab, session, message]),
     });
-    socket.say({ t: "activity", tab: 7, command: "console", detail: "--level error" });
-    socket.say({ t: "refused", tab: 9, message: "4 tabs are already shared with this session." });
-    socket.say({ t: "unshare", tab: 7 });
+    const ses1 = { agent: "claude-code", id: "ses_1" };
+    const ses2 = { agent: "claude-code", id: "ses_2" };
+    socket.say({
+      t: "activity",
+      tab: 7,
+      agent: "claude-code",
+      session: "ses_1",
+      command: "console",
+      detail: "--level error",
+    });
+    socket.say({
+      t: "refused",
+      tab: 9,
+      agent: "claude-code",
+      session: "ses_2",
+      message: "4 tabs are already shared with this session.",
+    });
+    socket.say({ t: "unshare", tab: 7, agent: "claude-code", session: "ses_2" });
     expect(heard).toEqual([
-      ["activity", 7, "console", "--level error"],
-      ["refused", 9, "4 tabs are already shared with this session."],
-      ["unshare", 7],
+      ["activity", 7, ses1, "console", "--level error"],
+      ["refused", 9, ses2, "4 tabs are already shared with this session."],
+      ["unshare", 7, ses2],
     ]);
   });
 

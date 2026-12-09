@@ -2,6 +2,11 @@
 //! core while it shares tabs, the tabs shared with each session, and what
 //! the core holds of them.
 //!
+//! A tab can be shared with several sessions. What the core holds of it is
+//! the tab's, read by each of its sessions; each session has its own
+//! options, whether its agent may change the page and whether cookie and
+//! authorization headers are hidden from it.
+//!
 //! The extension opens the link with a ticket, since a browser cannot set
 //! `Authorization` on a WebSocket. Messages are JSON with a `t` field. Each
 //! side first says `hello` with the protocol version `v`. The extension
@@ -13,10 +18,14 @@
 //!   `binary` is true, as for a screenshot;
 //! - `ping` every 20 seconds, which the core answers with `pong`.
 //!
-//! The core sends `command` with an `id`, `refused` for a tab it does not
-//! take, `unshare` when the person stops sharing a tab in the app, and
-//! `activity` for each read an agent makes from the core's buffers, so the
-//! extension can list what the agent did.
+//! Each tab of `tabs` lists its `sessions`, each with its `agent`, its
+//! `session`, `actions` and `redact`.
+//!
+//! The core sends `command` with an `id`, `refused` for a session it does
+//! not take a tab for, `unshare` when the person stops sharing a tab with a
+//! session in the app, and `activity` for each read an agent makes from the
+//! core's buffers, so the extension can list what the agent did. Each names
+//! the session it is for by its `agent` and `session`.
 //!
 //! Console messages and network requests are kept per tab in memory, up to
 //! a limit, oldest dropped first. They are never written to the database
@@ -227,21 +236,47 @@ impl Ring {
     }
 }
 
-/// A tab an extension shares with a session.
+/// The headers whose values are hidden from a session that asks for it.
+const SECRET_HEADERS: [&str; 4] = [
+    "cookie",
+    "set-cookie",
+    "authorization",
+    "proxy-authorization",
+];
+/// What a hidden header's value reads.
+const REDACTED: &str = "[redacted]";
+
+/// A session a tab is shared with, and its options.
+#[derive(Debug, Clone)]
+struct Reader {
+    agent: String,
+    /// The session, by Pinrail's id.
+    session: String,
+    /// Whether the session's agent may change the page.
+    actions: bool,
+    /// Whether cookie and authorization headers are hidden from the
+    /// session's agent.
+    redact: bool,
+}
+
+impl Reader {
+    fn is(&self, agent: &str, session: &str) -> bool {
+        self.agent == agent && self.session == session
+    }
+}
+
+/// A tab an extension shares with one or more sessions.
 #[derive(Debug)]
 struct Tab {
     extension: String,
     /// The browser's own id of the tab.
     tab: i64,
-    agent: String,
-    /// The session, by Pinrail's id.
-    session: String,
+    /// The sessions the tab is shared with, in the order they joined.
+    readers: Vec<Reader>,
     url: String,
     title: String,
     /// The tab moved to another site, and waits for the person.
     paused: bool,
-    /// Whether the agent may change the page.
-    actions: bool,
     /// Whether the extension keeps the browser's debugger attached, for the
     /// browser's own messages and response bodies.
     full: bool,
@@ -260,13 +295,27 @@ impl Tab {
         self.tab.to_string()
     }
 
-    fn to_json(&self, connected: bool) -> Value {
+    /// The session's entry, if the tab is shared with it.
+    fn reader(&self, agent: &str, session: &str) -> Option<&Reader> {
+        self.readers.iter().find(|r| r.is(agent, session))
+    }
+
+    fn is_shared_with(&self, agent: &str, session: &str) -> bool {
+        self.reader(agent, session).is_some()
+    }
+
+    /// Whether the session's agent may change the page.
+    fn allows_actions(&self, agent: &str, session: &str) -> bool {
+        self.reader(agent, session).is_some_and(|r| r.actions)
+    }
+
+    fn to_json(&self, connected: bool, agent: &str, session: &str) -> Value {
         json!({
             "id": self.id(),
             "url": self.url,
             "title": self.title,
             "state": if self.paused { "paused" } else { "shared" },
-            "actions": self.actions,
+            "actions": self.allows_actions(agent, session),
             "capture": if self.full { "full" } else { "light" },
             "connected": connected,
             "shared_at": iso(self.shared_at),
@@ -280,13 +329,14 @@ impl Tab {
         json!({ "id": self.id(), "url": self.url, "title": self.title })
     }
 
-    fn snapshot(&self) -> ToldTab {
+    /// The tab as the session knows it.
+    fn snapshot(&self, agent: &str, session: &str) -> ToldTab {
         ToldTab {
             tab: self.tab,
             url: self.url.clone(),
             title: self.title.clone(),
             paused: self.paused,
-            actions: self.actions,
+            actions: self.allows_actions(agent, session),
             full: self.full,
         }
     }
@@ -332,7 +382,7 @@ impl Inner {
         let has_any = self
             .tabs
             .iter()
-            .any(|tab| tab.agent == agent && tab.session == session);
+            .any(|tab| tab.is_shared_with(agent, session));
         if !has_any {
             // the agent is about to hear that no tab is shared
             if let Some(told) = self.told.get_mut(&(agent.to_string(), session.to_string())) {
@@ -343,7 +393,7 @@ impl Inner {
         let mut shared = self
             .tabs
             .iter_mut()
-            .filter(|tab| tab.agent == agent && tab.session == session);
+            .filter(|tab| tab.is_shared_with(agent, session));
         match id {
             Some(id) => shared
                 .find(|tab| tab.id() == id)
@@ -613,8 +663,7 @@ impl BrowserLink {
         let inner = self.inner();
         let current = current_tabs(&inner, agent, session);
         let active = inner.tabs.iter().find_map(|tab| {
-            (tab.agent == agent
-                && tab.session == session
+            (tab.is_shared_with(agent, session)
                 && inner.active_tabs.get(&tab.extension) == Some(&tab.tab))
             .then_some(tab.tab)
         });
@@ -658,8 +707,9 @@ impl BrowserLink {
 
     /// Takes the list of the tabs an extension shares: a new tab starts
     /// empty, a tab no longer listed goes with what it holds, and a tab
-    /// that stays keeps it. A tab is refused when its session is unknown
-    /// or already has four.
+    /// that stays keeps it while any of its sessions stays. A tab whose
+    /// sessions are all new starts again, empty. A session
+    /// is refused a tab when it is unknown or already has four.
     fn set_tabs(&self, extension: &str, tabs: &Value) {
         let listed: Vec<&Value> = tabs
             .as_array()
@@ -673,22 +723,67 @@ impl BrowserLink {
             let Some(tab) = shared["tab"].as_i64() else {
                 continue;
             };
-            let text = |key: &str, most: usize| -> String {
-                shared[key]
-                    .as_str()
-                    .unwrap_or("")
-                    .chars()
-                    .take(most)
-                    .collect()
+            let text = |value: &Value, most: usize| -> String {
+                value.as_str().unwrap_or("").chars().take(most).collect()
             };
-            let (agent, session) = (text("agent", 200), text("session", 200));
             let at = inner
                 .tabs
                 .iter()
                 .position(|t| t.extension == extension && t.tab == tab);
-            // a tab moved to another session starts again, empty
+            let mut readers: Vec<Reader> = Vec::new();
+            for listed in shared["sessions"].as_array().into_iter().flatten() {
+                let reader = Reader {
+                    agent: text(&listed["agent"], 200),
+                    session: text(&listed["session"], 200),
+                    actions: listed["actions"] == true,
+                    // hidden unless the person shows them
+                    redact: listed["redact"] != false,
+                };
+                if readers.iter().any(|r| r.is(&reader.agent, &reader.session)) {
+                    continue;
+                }
+                let joined = at.is_none_or(|at| {
+                    !inner.tabs[at].is_shared_with(&reader.agent, &reader.session)
+                });
+                if joined {
+                    let refusal = if !self
+                        .db
+                        .has_session(&reader.agent, &reader.session)
+                        .unwrap_or(false)
+                    {
+                        Some("Pinrail does not know this session.".to_string())
+                    } else if inner
+                        .tabs
+                        .iter()
+                        .filter(|t| t.is_shared_with(&reader.agent, &reader.session))
+                        .count()
+                        >= MAX_TABS
+                    {
+                        Some(format!(
+                            "{MAX_TABS} tabs are already shared with this session."
+                        ))
+                    } else {
+                        None
+                    };
+                    if let Some(message) = refusal {
+                        refused.push((tab, reader.agent, reader.session, message));
+                        continue;
+                    }
+                }
+                changed.push((reader.agent.clone(), reader.session.clone()));
+                readers.push(reader);
+            }
+            if readers.is_empty() {
+                continue;
+            }
+            // a tab none of whose sessions stay, such as one moved to another
+            // site and shared again with another session, starts again, empty
             let at = match at {
-                Some(at) if inner.tabs[at].agent != agent || inner.tabs[at].session != session => {
+                Some(at)
+                    if !readers
+                        .iter()
+                        .any(|r| inner.tabs[at].is_shared_with(&r.agent, &r.session)) =>
+                {
                     inner.tabs.remove(at);
                     None
                 }
@@ -697,32 +792,13 @@ impl BrowserLink {
             let at = match at {
                 Some(at) => at,
                 None => {
-                    let known = self.db.has_session(&agent, &session).unwrap_or(false);
-                    let held = inner
-                        .tabs
-                        .iter()
-                        .filter(|t| t.agent == agent && t.session == session)
-                        .count();
-                    if !known {
-                        refused.push((tab, "Pinrail does not know this session.".to_string()));
-                        continue;
-                    }
-                    if held >= MAX_TABS {
-                        refused.push((
-                            tab,
-                            format!("{MAX_TABS} tabs are already shared with this session."),
-                        ));
-                        continue;
-                    }
                     inner.tabs.push(Tab {
                         extension: extension.to_string(),
                         tab,
-                        agent: agent.clone(),
-                        session: session.clone(),
+                        readers: Vec::new(),
                         url: String::new(),
                         title: String::new(),
                         paused: false,
-                        actions: false,
                         full: false,
                         shared_at: Utc::now(),
                         console: Ring::default(),
@@ -734,20 +810,21 @@ impl BrowserLink {
                 }
             };
             let held = &mut inner.tabs[at];
-            held.url = text("url", MAX_URL);
-            held.title = text("title", MAX_TITLE);
+            held.readers = readers;
+            held.url = text(&shared["url"], MAX_URL);
+            held.title = text(&shared["title"], MAX_TITLE);
             held.paused = shared["state"] == "paused";
-            held.actions = shared["actions"] == true;
             held.full = shared["capture"] == "full";
             kept.push(tab);
-            changed.push((agent, session));
         }
         inner
             .tabs
             .retain(|tab| tab.extension != extension || kept.contains(&tab.tab));
         if let Some(link) = inner.links.get(extension) {
-            for (tab, message) in refused {
-                let refusal = json!({ "t": "refused", "tab": tab, "message": message });
+            for (tab, agent, session, message) in refused {
+                let refusal = json!({
+                    "t": "refused", "tab": tab, "agent": agent, "session": session, "message": message,
+                });
                 let _ = link.to_extension.send(Frame::Text(refusal.to_string()));
             }
         }
@@ -837,8 +914,8 @@ impl BrowserLink {
         let listed: Vec<Value> = inner
             .tabs
             .iter()
-            .filter(|tab| tab.agent == agent && tab.session == session)
-            .map(|tab| tab.to_json(inner.links.contains_key(&tab.extension)))
+            .filter(|tab| tab.is_shared_with(agent, session))
+            .map(|tab| tab.to_json(inner.links.contains_key(&tab.extension), agent, session))
             .collect();
         // reading `pinrail browser tabs` brings the session up to date
         let entry = inner
@@ -852,17 +929,18 @@ impl BrowserLink {
         listed
     }
 
-    /// Stops sharing a tab with the session, from the app: the tab goes
-    /// with what it holds, and its extension is told to stop capturing.
+    /// Stops sharing a tab with the session, from the app, and tells its
+    /// extension. The tab's other sessions keep it; with the last one, the
+    /// tab goes with what it holds.
     pub fn stop_sharing(&self, agent: &str, session: &str, id: &str) -> Result<(), LinkError> {
         let mut inner = self.inner();
         let tab = inner.tab(agent, session, Some(id))?;
+        tab.readers.retain(|r| !r.is(agent, session));
         let (extension, number) = (tab.extension.clone(), tab.tab);
-        inner
-            .tabs
-            .retain(|t| !(t.extension == extension && t.tab == number));
+        inner.tabs.retain(|t| !t.readers.is_empty());
         if let Some(link) = inner.links.get(&extension) {
-            let unshare = json!({ "t": "unshare", "tab": number });
+            let unshare =
+                json!({ "t": "unshare", "tab": number, "agent": agent, "session": session });
             let _ = link.to_extension.send(Frame::Text(unshare.to_string()));
         }
         drop(inner);
@@ -915,7 +993,14 @@ impl BrowserLink {
         listing["tab"] = tab.summary();
         let (extension, number) = (tab.extension.clone(), tab.tab);
         if let Some(what) = what {
-            self.tell(&inner, &extension, number, "console", what);
+            self.tell(
+                &inner,
+                &extension,
+                number,
+                (agent, session),
+                "console",
+                what,
+            );
         }
         Ok(listing)
     }
@@ -958,7 +1043,14 @@ impl BrowserLink {
                 let (extension, number) = (held.extension.clone(), held.tab);
                 if !told {
                     let what = format!("--wait-for {text}");
-                    self.tell(&inner, &extension, number, "console", &what);
+                    self.tell(
+                        &inner,
+                        &extension,
+                        number,
+                        (agent, session),
+                        "console",
+                        &what,
+                    );
                     told = true;
                 }
                 (last, summary)
@@ -1051,13 +1143,21 @@ impl BrowserLink {
             .remove("entries");
         let (extension, number) = (tab.extension.clone(), tab.tab);
         if let Some(what) = what {
-            self.tell(&inner, &extension, number, "network", what);
+            self.tell(
+                &inner,
+                &extension,
+                number,
+                (agent, session),
+                "network",
+                what,
+            );
         }
         Ok(listing)
     }
 
     /// One request of a tab in full, with its headers as the extension
-    /// sent them.
+    /// sent them, and the values of cookie and authorization headers hidden
+    /// when the session hides them.
     pub fn request(
         &self,
         agent: &str,
@@ -1075,9 +1175,14 @@ impl BrowserLink {
             .cloned()
             .ok_or_else(|| Error::NotFound(format!("request {id}")))?;
         let mut found = found;
+        if tab.reader(agent, session).is_some_and(|r| r.redact) {
+            for headers in ["request_headers", "response_headers"] {
+                redact_headers(&mut found[headers]);
+            }
+        }
         found["tab"] = tab.summary();
         let (extension, number) = (tab.extension.clone(), tab.tab);
-        self.tell(&inner, &extension, number, "request", id);
+        self.tell(&inner, &extension, number, (agent, session), "request", id);
         Ok(found)
     }
 
@@ -1124,7 +1229,7 @@ impl BrowserLink {
         listing["capture"] = json!(if tab.full { "full" } else { "light" });
         listing["tab"] = tab.summary();
         let (extension, number) = (tab.extension.clone(), tab.tab);
-        self.tell(&inner, &extension, number, "frames", what);
+        self.tell(&inner, &extension, number, (agent, session), "frames", what);
         Ok(listing)
     }
 
@@ -1145,7 +1250,7 @@ impl BrowserLink {
             if held.paused {
                 return Err(LinkError::Paused);
             }
-            if matches!(command, "navigate" | "eval") && !held.actions {
+            if matches!(command, "navigate" | "eval") && !held.allows_actions(agent, session) {
                 return Err(LinkError::ActionsNotAllowed);
             }
             let (extension, number) = (held.extension.clone(), held.tab);
@@ -1155,7 +1260,8 @@ impl BrowserLink {
                 return Err(LinkError::Offline);
             };
             let sent = json!({
-                "t": "command", "id": id, "tab": number, "command": command, "params": params,
+                "t": "command", "id": id, "tab": number, "agent": agent, "session": session,
+                "command": command, "params": params,
             });
             if link
                 .to_extension
@@ -1179,12 +1285,21 @@ impl BrowserLink {
         }
     }
 
-    /// Tells the tab's extension what an agent read from the core, for the
-    /// list the person sees.
-    fn tell(&self, inner: &Inner, extension: &str, tab: i64, command: &str, detail: &str) {
+    /// Tells the tab's extension what the agent of a session read from the
+    /// core, for the list the person sees in that session's panel.
+    fn tell(
+        &self,
+        inner: &Inner,
+        extension: &str,
+        tab: i64,
+        (agent, session): (&str, &str),
+        command: &str,
+        detail: &str,
+    ) {
         if let Some(link) = inner.links.get(extension) {
             let activity = json!({
-                "t": "activity", "tab": tab, "command": command, "detail": detail,
+                "t": "activity", "tab": tab, "agent": agent, "session": session,
+                "command": command, "detail": detail,
             });
             let _ = link.to_extension.send(Frame::Text(activity.to_string()));
         }
@@ -1239,7 +1354,8 @@ fn sessions_of(inner: &Inner, extension: &str) -> Vec<(String, String)> {
         .tabs
         .iter()
         .filter(|tab| tab.extension == extension)
-        .map(|tab| (tab.agent.clone(), tab.session.clone()))
+        .flat_map(|tab| &tab.readers)
+        .map(|reader| (reader.agent.clone(), reader.session.clone()))
         .collect();
     sessions.sort();
     sessions.dedup();
@@ -1250,8 +1366,8 @@ fn current_tabs(inner: &Inner, agent: &str, session: &str) -> Vec<ToldTab> {
     inner
         .tabs
         .iter()
-        .filter(|tab| tab.agent == agent && tab.session == session)
-        .map(Tab::snapshot)
+        .filter(|tab| tab.is_shared_with(agent, session))
+        .map(|tab| tab.snapshot(agent, session))
         .collect()
 }
 
@@ -1533,6 +1649,15 @@ fn failed(request: &Value) -> bool {
     request.get("failed").is_some() || request["status"].as_u64().is_some_and(|s| s >= 400)
 }
 
+/// Hides the values of cookie and authorization headers.
+fn redact_headers(headers: &mut Value) {
+    for (name, value) in headers.as_object_mut().into_iter().flatten() {
+        if SECRET_HEADERS.contains(&name.to_lowercase().as_str()) {
+            *value = json!(REDACTED);
+        }
+    }
+}
+
 /// A request as a listing gives it: without its headers.
 fn without_details(request: &Value) -> Value {
     let mut request = request.clone();
@@ -1708,7 +1833,7 @@ mod tests {
         assert_eq!(ends.hear().await["t"], "hello");
         let id = session(&link);
         ends.say(json!({ "t": "hello", "v": VERSION, "tabs": [
-            { "tab": 7, "agent": "claude-code", "session": id, "url": "http://localhost:5173/" },
+            { "tab": 7, "sessions": [{ "agent": "claude-code", "session": id }], "url": "http://localhost:5173/" },
         ] }));
         // five minutes with nothing but a ping every 20 seconds
         for _ in 0..15 {
@@ -1756,7 +1881,7 @@ mod tests {
         ends.hear().await;
         let id = session(&link);
         ends.say(json!({ "t": "hello", "v": VERSION, "tabs": [
-            { "tab": 7, "agent": "claude-code", "session": id, "url": "http://localhost:5173/" },
+            { "tab": 7, "sessions": [{ "agent": "claude-code", "session": id }], "url": "http://localhost:5173/" },
         ] }));
         let console: Vec<Value> = (1..=MAX_CONSOLE + 5)
             .map(|n| json!({ "level": "log", "text": format!("message {n}") }))
@@ -1808,7 +1933,7 @@ mod tests {
         ends.hear().await;
         let id = session(&link);
         ends.say(json!({ "t": "hello", "v": VERSION, "tabs": [
-            { "tab": 7, "agent": "claude-code", "session": id, "url": "http://localhost:5173/" },
+            { "tab": 7, "sessions": [{ "agent": "claude-code", "session": id }], "url": "http://localhost:5173/" },
         ] }));
         let mut network = vec![
             json!({ "key": "s", "url": "ws://localhost:5173/live", "method": "GET", "type": "websocket" }),

@@ -6,7 +6,7 @@
 import { api } from "@pinrail/client";
 import { send, type Batched } from "../shared/messages";
 import type { SessionRef } from "../shared/originMemory";
-import { SHARES, type Shares } from "../shared/share";
+import { SHARES, sessionOf, type Shares } from "../shared/share";
 import { annotated, cropped, feedbackMessage } from "./feedback";
 
 /** What became of the screenshot: none when the person has not allowed capturing tabs. */
@@ -24,7 +24,7 @@ async function sharedTabsFor(session: SessionRef): Promise<Set<number>> {
   const shares = (stored[SHARES] as Shares | undefined) ?? {};
   const ids = new Set<number>();
   for (const share of Object.values(shares)) {
-    if (share.with.agent === session.agent && share.with.id === session.id && share.state === "shared") {
+    if (sessionOf(share, session) && share.state === "shared") {
       ids.add(share.tabId);
     }
   }

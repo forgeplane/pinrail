@@ -739,12 +739,10 @@ async fn a_composer_message_carries_the_shared_tab_in_one_pinrail_block_without_
                 "active_tab": 7,
                 "tabs": [{
                     "tab": 7,
-                    "agent": "claude-code",
-                    "session": session,
+                    "sessions": [{ "agent": "claude-code", "session": session, "actions": false, "redact": true }],
                     "url": "http://localhost:5190/#styles",
                     "title": "Playground",
                     "state": "shared",
-                    "actions": false,
                     "capture": "light",
                 }],
             })

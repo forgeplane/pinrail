@@ -1,23 +1,32 @@
 // Sharing tabs with sessions. The worker attaches the browser's debugger
 // to a shared tab, forwards its console and network events to the Pinrail
 // app over the browser link, and answers the app's commands on the tab.
-// Sharing ends when the person stops it in the panel or in the app, closes
-// the tab, or dismisses the browser's debugging bar. A shared tab that
-// moves to another site is paused until the person confirms it.
+// A tab can be shared with several sessions, each with its own options.
+// Stopping in a session's panel or in the app ends sharing with that
+// session alone; closing the tab or dismissing the browser's debugging bar
+// ends it for all of them. A shared tab that moves to another site is
+// paused until the person confirms it.
 
 import { appUrl } from "../shared/app";
 import { savedConnection } from "../shared/connection";
-import { originOf } from "../shared/originMemory";
+import { originOf, type SessionRef } from "../shared/originMemory";
 import {
   ACTIVITY,
   LINK_PROBLEM,
   SHARES,
+  otherSessions,
+  redacts,
   rememberShare,
+  sameSession,
+  sessionKey,
+  sessionOf,
+  wantedMode,
   withActivity,
   type Activities,
   type Share,
   type ShareAnswer,
   type ShareRequest,
+  type ShareSession,
   type SharedWith,
   type Shares,
 } from "../shared/share";
@@ -61,9 +70,9 @@ const link = createLink({
   run: (command) => run(command),
   opened: () => forwarder.flush(),
   flush: () => forwarder.flush(),
-  unshare: (tab) => void stop(tab),
-  activity: (tab, command, detail) => record(tab, { command, detail }),
-  refused: (tab, message) => void stop(tab, message),
+  unshare: (tab, session) => void leave(tab, session),
+  activity: (tab, session, command, detail) => record(tab, session, { command, detail }),
+  refused: (tab, session, message) => void leave(tab, session, message),
   problem: (message) => void chrome.storage.session.set({ [LINK_PROBLEM]: message }),
 });
 
@@ -72,38 +81,48 @@ const forwarder = createForwarder((tabId, events) => link.sendEvents(tabId, even
 function linkTab(share: Share): LinkTab {
   return {
     tab: share.tabId,
-    agent: share.with.agent,
-    session: share.with.id,
+    sessions: share.sessions.map((s) => ({
+      agent: s.agent,
+      session: s.id,
+      actions: s.actions === true,
+      redact: s.redact,
+    })),
     url: share.url,
     title: share.title,
     state: share.state,
-    actions: share.actions === true,
     capture: share.mode === "full" ? "full" : "light",
   };
 }
+
+const NOT_SHARED: ShareAnswer = { ok: false, error: "This tab is not shared with this session." };
 
 async function save() {
   await chrome.storage.session.set({ [SHARES]: shares });
 }
 
-/** Adds to the list of what the agent did with a tab. */
-function record(tabId: number, entry: { command: string; detail: string; error?: string }) {
-  if (!shares[tabId]) return;
-  activities = { ...activities, [tabId]: withActivity(activities[tabId] ?? [], { at: Date.now(), ...entry }) };
+/** Adds to the list of what a session's agent did with a tab. */
+function record(tabId: number, session: SessionRef, entry: { command: string; detail: string; error?: string }) {
+  if (!sessionOf(shares[tabId], session)) return;
+  const lists = activities[tabId] ?? {};
+  const key = sessionKey(session);
+  const list = withActivity(lists[key] ?? [], { at: Date.now(), ...entry });
+  activities = { ...activities, [tabId]: { ...lists, [key]: list } };
   void chrome.storage.session.set({ [ACTIVITY]: activities });
 }
 
-/** The commands that act on the page, which the person allows per tab. */
+/** The commands that act on the page, which the person allows per session. */
 const ACTIONS = ["navigate", "eval"];
 
 /** Runs a command of the app on a shared tab, and lists it for the person. */
 async function run(command: Command): Promise<CommandResult> {
   await ready;
   const done = { command: command.command, detail: describe(command) };
+  const session = { agent: command.agent, id: command.session };
   try {
-    if (!shares[command.tab]) throw new CommandError("not_found", "This tab is no longer shared.");
+    const entry = sessionOf(shares[command.tab], session);
+    if (!entry) throw new CommandError("not_found", "This tab is no longer shared with this session.");
     // the core checks this too; the extension does not take the core's word for it
-    if (ACTIONS.includes(command.command) && !shares[command.tab].actions)
+    if (ACTIONS.includes(command.command) && !entry.actions)
       throw new CommandError("actions_not_allowed", "The person has not allowed actions on this tab.");
     const share = shares[command.tab];
     if (share.mode !== "full" && command.command === "body")
@@ -118,10 +137,10 @@ async function run(command: Command): Promise<CommandResult> {
           ? await runCommand(target(command.tab), command)
           : ((await runWithoutDebugger(command.tab, command)) ??
             (await whileAttached(command.tab, () => runCommand(target(command.tab), command))));
-    record(command.tab, done);
+    record(command.tab, session, done);
     return answer;
   } catch (error) {
-    record(command.tab, { ...done, error: (error as Error).message });
+    record(command.tab, session, { ...done, error: (error as Error).message });
     // what the debugger refused is said in its own words
     if (error instanceof CommandError) throw error;
     const what = `pinrail browser ${command.command}`;
@@ -224,7 +243,7 @@ async function mark(tabId: number, share: Share | undefined) {
     if (share) await chrome.action.setBadgeBackgroundColor({ tabId, color: "#1f7a3a" });
     await chrome.action.setTitle({
       tabId,
-      title: share ? `Pinrail: this tab is shared with ${share.with.name}` : "Pinrail",
+      title: share ? `Pinrail: this tab is shared with ${share.sessions.map((s) => s.name).join(", ")}` : "Pinrail",
     });
   } catch {
     // the tab is gone
@@ -240,7 +259,13 @@ async function enable(tabId: number) {
   await to("Runtime.enable");
 }
 
-async function share(tabId: number, session: SharedWith, reload: boolean, full = false): Promise<ShareAnswer> {
+/**
+ * Shares a tab with a session, beside the sessions it is shared with
+ * already. A paused tab is on a site that its sessions did not agree to,
+ * so sharing it again is for this session alone. A session the tab is
+ * shared with keeps its options.
+ */
+async function share(tabId: number, session: SharedWith, reload: boolean, full?: boolean): Promise<ShareAnswer> {
   listen();
   if (!chrome.debugger) return { ok: false, error: "Allow Pinrail to use the debugger to share a tab." };
   const tab = await chrome.tabs.get(tabId).catch(() => undefined);
@@ -254,7 +279,19 @@ async function share(tabId: number, session: SharedWith, reload: boolean, full =
     return { ok: false, error: (problem as string | null) ?? "The Pinrail app could not be reached." };
   }
   const before = shares[tabId];
-  const mode = before?.mode ?? (full ? "full" : "light");
+  const listsBefore = activities[tabId];
+  const kept =
+    before?.state === "paused" ? before.sessions.filter((s) => sameSession(s, session)) : (before?.sessions ?? []);
+  const known = kept.find((s) => sameSession(s, session));
+  const entry: ShareSession = {
+    agent: session.agent,
+    id: session.id,
+    name: session.name,
+    redact: known?.redact ?? true,
+    actions: known?.actions,
+    full: full ?? known?.full ?? false,
+  };
+  const mode = before?.mode ?? (entry.full ? "full" : "light");
   if (!before && mode === "full") {
     try {
       await chrome.debugger.attach({ tabId }, PROTOCOL);
@@ -263,29 +300,34 @@ async function share(tabId: number, session: SharedWith, reload: boolean, full =
       return { ok: false, error: await refusedFullCapture(tabId, error) };
     }
   }
+  const sessions = known ? kept.map((s) => (sameSession(s, session) ? entry : s)) : [...kept, entry];
   shares = {
     ...shares,
     [tabId]: {
       tabId,
-      with: session,
+      sessions,
       origin,
       url: tab.url ?? "",
       title: tab.title ?? "",
       state: "shared",
-      redact: before?.redact ?? true,
       mode,
       frameId: before?.frameId,
-      sharedAt: Date.now(),
+      sharedAt: before?.sharedAt ?? Date.now(),
     },
   };
-  activities = { ...activities, [tabId]: [] };
+  // the lists of the sessions that stay, and a new one for a session that joins
+  const lists = Object.fromEntries(
+    Object.entries(activities[tabId] ?? {}).filter(([key]) => sessions.some((s) => sessionKey(s) === key)),
+  );
+  activities = { ...activities, [tabId]: known ? lists : { ...lists, [sessionKey(session)]: [] } };
   await Promise.all([save(), chrome.storage.session.set({ [ACTIVITY]: activities })]);
   link.sendTabs();
   void mark(tabId, shares[tabId]);
   void rememberShare(origin, session);
   try {
     if (mode === "light") {
-      if (!before) await captureLightly(tabId, origin, reload);
+      // the capture scripts of a new site, in the tab now or from its reload
+      if (!before || before.state === "paused") await captureLightly(tabId, origin, reload);
       else if (reload) await chrome.tabs.reload(tabId);
     } else {
       if (!before) {
@@ -297,8 +339,23 @@ async function share(tabId: number, session: SharedWith, reload: boolean, full =
       if (reload) await send(tabId)("Page.reload");
     }
   } catch (error) {
-    await stop(tabId);
+    if (before) {
+      // the tab goes back to how it was shared, with all its sessions
+      shares = { ...shares, [tabId]: before };
+      activities = { ...activities, [tabId]: listsBefore ?? {} };
+      await Promise.all([save(), chrome.storage.session.set({ [ACTIVITY]: activities })]);
+      link.sendTabs();
+      void mark(tabId, before);
+    } else await stop(tabId);
     return { ok: false, error: `The browser did not let Pinrail read this tab: ${debuggerMessage(error)}` };
+  }
+  // the capture that the tab's sessions ask for now, such as full capture for the session that joined
+  if (wantedMode(shares[tabId]) !== mode) {
+    const answer = await applyMode(tabId);
+    if (!answer.ok) shares = { ...shares, [tabId]: withSession(shares[tabId], session, { full: false }) };
+    await save();
+    link.sendTabs();
+    return answer;
   }
   return { ok: true };
 }
@@ -325,12 +382,34 @@ async function forget(tabId: number, problem?: string) {
   void mark(tabId, undefined);
 }
 
-/** Stops sharing a tab: the debugger lets go of it. */
+/** Stops sharing a tab with all its sessions: the debugger lets go of it. */
 async function stop(tabId: number, problem?: string) {
   await ready;
   if (!shares[tabId]) return;
   await chrome.debugger?.detach({ tabId }).catch(() => {});
   await forget(tabId, problem);
+}
+
+/** Stops sharing a tab with one session. The tab's capture stops with its last session. */
+async function leave(tabId: number, session: SessionRef, problem?: string) {
+  await ready;
+  const share = shares[tabId];
+  if (!sessionOf(share, session)) return;
+  if (share.sessions.length === 1) return stop(tabId, problem);
+  shares = { ...shares, [tabId]: { ...share, sessions: otherSessions(share, session) } };
+  const { [sessionKey(session)]: _list, ...lists } = activities[tabId] ?? {};
+  activities = { ...activities, [tabId]: lists };
+  // full capture ends with the last session that asked for it
+  await applyMode(tabId);
+  await chrome.storage.session.set({ [SHARES]: shares, [ACTIVITY]: activities });
+  if (problem) await chrome.storage.session.set({ [LINK_PROBLEM]: problem });
+  link.sendTabs();
+  void mark(tabId, shares[tabId]);
+}
+
+/** The tab with the options of one of its sessions changed. */
+function withSession(share: Share, session: SessionRef, changes: Partial<ShareSession>): Share {
+  return { ...share, sessions: share.sessions.map((s) => (sameSession(s, session) ? { ...s, ...changes } : s)) };
 }
 
 async function change(tabId: number, with_: (share: Share) => Share): Promise<ShareAnswer> {
@@ -342,55 +421,68 @@ async function change(tabId: number, with_: (share: Share) => Share): Promise<Sh
   return { ok: true };
 }
 
+/** Changes the options of one of a tab's sessions. */
+function changeSession(tabId: number, session: SessionRef, changes: Partial<ShareSession>): Promise<ShareAnswer> {
+  if (!sessionOf(shares[tabId], session)) return Promise.resolve(NOT_SHARED);
+  return change(tabId, (share) => withSession(share, session, changes));
+}
+
 async function onRequest(request: ShareRequest): Promise<ShareAnswer> {
   await ready;
   switch (request.type) {
     case "share-tab":
       return share(request.tabId, request.with, request.reload, request.full);
     case "set-mode":
-      return setMode(request.tabId, request.full);
+      return setMode(request.tabId, request.session, request.full);
     case "stop-sharing":
-      await stop(request.tabId);
+      await leave(request.tabId, request.session);
       return { ok: true };
     case "share-moved-tab": {
-      const answer = await change(request.tabId, ({ movedTo: site, ...share }) => {
-        if (site) void rememberShare(site, share.with);
-        return { ...share, origin: site ?? share.origin, state: "shared" };
-      });
-      const moved = shares[request.tabId];
-      if (answer.ok && moved?.mode !== "full") await captureLightly(request.tabId, moved.origin, false).catch(() => {});
-      return answer;
+      // the session confirms the site the tab moved to, for itself
+      const entry = sessionOf(shares[request.tabId], request.session);
+      return entry ? share(request.tabId, entry, false) : NOT_SHARED;
     }
     case "set-redact":
-      return change(request.tabId, (share) => ({ ...share, redact: request.redact }));
+      return changeSession(request.tabId, request.session, { redact: request.redact });
     case "set-actions":
-      return change(request.tabId, (share) => ({ ...share, actions: request.actions }));
+      return changeSession(request.tabId, request.session, { actions: request.actions });
   }
 }
 
 const REQUESTS = ["share-tab", "stop-sharing", "share-moved-tab", "set-redact", "set-actions", "set-mode"];
 
-/** Turns full capture of a shared tab on, with the debugger attached all the time, or off. */
-async function setMode(tabId: number, full: boolean): Promise<ShareAnswer> {
+/** Sets whether a session asks for full capture of a tab, which is on while any of its sessions asks. */
+async function setMode(tabId: number, session: SessionRef, full: boolean): Promise<ShareAnswer> {
+  const entry = sessionOf(shares[tabId], session);
+  if (!entry) return NOT_SHARED;
+  shares = { ...shares, [tabId]: withSession(shares[tabId], session, { full }) };
+  const answer = await applyMode(tabId);
+  if (!answer.ok) shares = { ...shares, [tabId]: withSession(shares[tabId], session, { full: entry.full }) };
+  await save();
+  link.sendTabs();
+  return answer;
+}
+
+/** Turns full capture of a shared tab on, with the debugger attached all the time, or off, as its sessions ask. */
+async function applyMode(tabId: number): Promise<ShareAnswer> {
   const share = shares[tabId];
-  if (!share) return { ok: false, error: "This tab is not shared." };
+  if (!share) return { ok: true };
+  const full = wantedMode(share) === "full";
   if ((share.mode === "full") === full) return { ok: true };
   try {
     if (full) {
       await chrome.debugger.attach({ tabId }, PROTOCOL);
       const { frameTree } = await send(tabId)("Page.getFrameTree");
-      shares = { ...shares, [tabId]: { ...share, mode: "full", frameId: frameTree.frame.id } };
+      shares = { ...shares, [tabId]: { ...shares[tabId], mode: "full", frameId: frameTree.frame.id } };
       await enable(tabId);
     } else {
-      shares = { ...shares, [tabId]: { ...share, mode: "light" } };
+      shares = { ...shares, [tabId]: { ...shares[tabId], mode: "light" } };
       await chrome.debugger.detach({ tabId }).catch(() => {});
       await captureLightly(tabId, share.origin, false);
     }
   } catch (error) {
     return { ok: false, error: await refusedFullCapture(tabId, error) };
   }
-  await save();
-  link.sendTabs();
   return { ok: true };
 }
 
@@ -457,7 +549,7 @@ export function watchSharing() {
       if (!share || share.mode === "full" || share.state !== "shared") return null;
       // the request for the next page, when it is of another site, is that site's
       if (request.type === "main_frame" && originOf(request.url) !== share.origin) return null;
-      return { redact: share.redact };
+      return { redact: redacts(share) };
     },
     (tabId, update) => {
       const share = shares[tabId];

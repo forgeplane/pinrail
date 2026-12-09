@@ -54,16 +54,25 @@ open pages and run JavaScript in this tab** on the shared tab.
 - The values of the `Cookie`, `Set-Cookie`, `Authorization` and
   `Proxy-Authorization` headers are replaced with `[redacted]` before they
   leave the browser. Clear **Hide cookie and authorization headers** on a
-  shared tab to send them. Request and response bodies are not changed.
+  shared tab to show them to the session's agent. Request and response
+  bodies are not changed.
 - What the agent reads can be sent to the provider of its model.
-- The panel lists each command the agent runs on the tab, and offers to
-  send the agent a message that says the tab is shared.
+- The panel lists each command the agent runs on the tab. The agent
+  learns about the tab with your next prompt or message.
 
-Sharing ends when you press **Stop sharing** in the panel or in the
-session's header in the Pinrail app, close the tab, or dismiss the
-browser's debugging bar. When a shared tab moves to another site, sharing
-pauses until you share that site. On a site you shared before, the panel
-offers **Share again** with the same session.
+A tab can be shared with several sessions. Pressing **Share this tab** in
+another session's panel adds that session, and the sessions that already
+have the tab keep it. Each session has its own options, and its panel
+lists only the commands of its own agent. Full capture is on while any of
+the tab's sessions has it on.
+
+**Stop sharing**, in the panel or in the session's header in the Pinrail
+app, stops sharing the tab with that session only. Sharing ends for all
+the tab's sessions when you close the tab or dismiss the browser's
+debugging bar. When a shared tab moves to another site, sharing pauses
+until you share that site, and then continues with the session that shared
+it. On a site you shared before, **Share this tab** shares it at once,
+without asking again.
 
 Pinrail keeps the last 2,000 console messages and 1,000 requests of each
 shared tab in memory, and at most four tabs for each session. It discards

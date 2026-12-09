@@ -64,7 +64,12 @@ test("a tab shared with a session shows in its header until the person stops sha
   const height = await page.locator(".thread-head").evaluate((el) => el.getBoundingClientRect().height);
 
   const token = await pair(request);
-  const tab = { tab: 7, agent: "claude-code", session: id, url: "http://localhost:5173/cart", title: "Shop" };
+  const tab = {
+    tab: 7,
+    sessions: [{ agent: "claude-code", session: id, actions: false, redact: true }],
+    url: "http://localhost:5173/cart",
+    title: "Shop",
+  };
   const { socket, heard } = await link(request, token, [{ ...tab, state: "shared" }]);
   try {
     const chips = page.getByTestId("shared-tabs");
@@ -82,7 +87,7 @@ test("a tab shared with a session shows in its header until the person stops sha
     await page.getByRole("button", { name: "Stop sharing example.com" }).click();
     await expect(chips).toHaveCount(0);
     // the extension is told to let go of the tab
-    await expect.poll(() => heard).toContainEqual({ t: "unshare", tab: 7 });
+    await expect.poll(() => heard).toContainEqual({ t: "unshare", tab: 7, agent: "claude-code", session: id });
   } finally {
     socket.close();
   }

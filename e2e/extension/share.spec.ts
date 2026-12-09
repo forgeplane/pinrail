@@ -147,8 +147,137 @@ test("an agent reads the console and the network of a tab shared with its sessio
   expect(pinrail(["browser", "console"], { env: other }).code).toBe(2);
 
   await panel.getByRole("button", { name: "Stop sharing" }).click();
-  await expect(panel.getByRole("button", { name: "Share again" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Share this tab" })).toBeVisible();
   expect(pinrailJson(["browser", "tabs"], { env }).tabs).toEqual([]);
+});
+
+test("a tab shared with two sessions stays shared with one when the other stops", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  const first = await beside(context, extensionId, worker, site, "first");
+  const { page, panel, env, host } = first;
+  await share(first);
+  await expect(page.locator("#result")).toHaveText("Prices: 404");
+
+  // a second session opens beside the same tab, which it does not have yet
+  const second = agent(`second-${Date.now()}`);
+  expect(pinrail(["status", "--start", "Fix the second checkout"], { env: second }).code).toBe(0);
+  const tabId = await worker.evaluate(
+    async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id,
+    page.url(),
+  );
+  const other = await context.newPage();
+  await other.setViewportSize({ width: 400, height: 720 });
+  await other.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
+  await other.getByRole("button", { name: /Fix the second checkout/ }).click();
+  const unshared = other.getByLabel("Share this tab");
+  await expect(unshared).toContainText("also shared with 1 other session");
+  expect(pinrailJson(["browser", "tabs"], { env: second }).tabs).toEqual([]);
+
+  // the site was shared before, so it is added to this session at once; the first keeps it
+  await other.getByRole("button", { name: "Share this tab" }).click();
+  await expect(other.getByLabel("Shared tab")).toContainText(`${host} shared`);
+  await expect(other.getByLabel("Shared tab")).toContainText("also shared with 1 other session");
+  await expect(panel.getByLabel("Shared tab")).toContainText("also shared with 1 other session");
+  if (shots) await other.screenshot({ path: `${shots}/share-two-sessions.png` });
+  expect(pinrailJson(["browser", "tabs"], { env: second }).tabs).toHaveLength(1);
+  expect(pinrailJson(["browser", "tabs"], { env }).tabs).toHaveLength(1);
+
+  // the options are each session's own
+  const allow = other.getByRole("button", { name: "Allow actions" });
+  await allow.click();
+  await expect(allow).toHaveAttribute("aria-pressed", "true");
+  await expect(panel.getByRole("button", { name: "Allow actions" })).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(() => pinrailJson(["browser", "tabs"], { env: second }).tabs[0].actions).toBe(true);
+  expect(pinrailJson(["browser", "tabs"], { env }).tabs[0].actions).toBe(false);
+  expect(pinrailJson(["browser", "eval", "document.title"], { env: second }).value).toBe("Shop");
+  expect(pinrail(["browser", "eval", "document.title"], { env }).stderr).toContain("actions");
+
+  const show = other.getByRole("button", { name: "Hide cookie and authorization headers" });
+  await show.click();
+  await expect(show).toHaveAttribute("aria-pressed", "false");
+  // the request of the reload, after what the first session read before it
+  const since = pinrailJson(["browser", "network"], { env }).cursor;
+  await page.reload();
+  await expect(page.locator("#result")).toHaveText("Prices: 404");
+  const latest = () =>
+    pinrailJson(["browser", "network", "--grep", "prices.json", "--since", since], { env }).requests.at(-1);
+  await expect.poll(() => latest()?.status).toBe(404);
+  const prices = latest().id;
+  const headers = (env: NodeJS.ProcessEnv) =>
+    pinrailJson(["browser", "request", prices, "--headers"], { env }).request_headers.Authorization;
+  expect(headers(second)).toBe("Bearer secret-of-the-page");
+  expect(headers(env)).toBe("[redacted]");
+
+  // each panel lists what its own agent did
+  await expect(other.getByRole("button", { name: /^Read \d+×/ })).toContainText("request");
+  await other.getByRole("button", { name: /^Read \d+×/ }).click();
+  await expect(other.getByRole("list", { name: "What the agent did" })).toContainText("eval");
+  await panel.getByRole("button", { name: /^Read \d+×/ }).click();
+  await expect(panel.getByRole("list", { name: "What the agent did" })).toContainText("network --grep");
+  await expect(panel.getByRole("list", { name: "What the agent did" })).not.toContainText("eval");
+
+  // the first session stops: the second keeps the tab and reads on
+  await panel.getByRole("button", { name: "Stop sharing" }).click();
+  await expect(panel.getByLabel("Share this tab")).toContainText("also shared with 1 other session");
+  await expect(other.getByLabel("Shared tab")).not.toContainText("also shared");
+  expect(pinrailJson(["status", "Still checking"], { env }).browser_notice).toContain("is no longer shared with you.");
+  expect(pinrailJson(["browser", "tabs"], { env }).tabs).toEqual([]);
+  expect(pinrailJson(["browser", "tabs"], { env: second }).tabs).toHaveLength(1);
+  await page.evaluate(() => console.log("after the first session stopped"));
+  const read = pinrailJson(["browser", "console", "--wait-for", "after the first session stopped"], { env: second });
+  expect(read.matched).toBe(true);
+  expect(pinrail(["browser", "dom", "h1", "--markdown"], { env: second }).stdout).toBe('h1 "Shop"\n');
+});
+
+test("a paused tab stays shared with all its sessions when sharing the new site fails", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  const first = await beside(context, extensionId, worker, site, "rollback");
+  const { page, panel, env } = first;
+  await share(first);
+  const second = agent(`rollback-second-${Date.now()}`);
+  expect(pinrail(["status", "--start", "Check the moved rollback"], { env: second }).code).toBe(0);
+  const tabId = await worker.evaluate(
+    async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id,
+    page.url(),
+  );
+  const other = await context.newPage();
+  await other.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
+  await other.getByRole("button", { name: /Check the moved rollback/ }).click();
+  await other.getByRole("button", { name: "Share this tab" }).click();
+  await expect(other.getByLabel("Shared tab")).toContainText("also shared with 1 other session");
+
+  await page.locator("#elsewhere").click();
+  const moved = new URL(site.other).host;
+  await expect(panel.getByLabel("Shared tab")).toContainText(`Paused · moved to ${moved}`);
+  // the browser refuses to run the capture scripts in the new site's page, once
+  await worker.evaluate(() => {
+    const real = chrome.scripting.executeScript.bind(chrome.scripting);
+    chrome.scripting.executeScript = ((..._args: Parameters<typeof real>) => {
+      chrome.scripting.executeScript = real;
+      return Promise.reject(new Error("refused for the test"));
+    }) as typeof real;
+  });
+  await panel.getByRole("button", { name: "Share", exact: true }).click();
+  await expect(panel.getByRole("alert")).toContainText("refused for the test");
+  // both sessions still have the paused tab
+  await expect(panel.getByLabel("Shared tab")).toContainText(`Paused · moved to ${moved}`);
+  await expect(other.getByLabel("Shared tab")).toContainText(`Paused · moved to ${moved}`);
+  expect(pinrailJson(["browser", "tabs"], { env }).tabs[0].state).toBe("paused");
+  expect(pinrailJson(["browser", "tabs"], { env: second }).tabs[0].state).toBe("paused");
+
+  // sharing it again works, for the first session alone
+  await panel.getByRole("button", { name: "Share", exact: true }).click();
+  await expect(panel.getByLabel("Shared tab")).toContainText(`${moved} shared`);
+  expect(pinrailJson(["browser", "tabs"], { env }).tabs[0].state).toBe("shared");
+  await expect.poll(() => pinrailJson(["browser", "tabs"], { env: second }).tabs).toEqual([]);
 });
 
 test("an agent reads the elements and styles of a shared tab, pictures it and reloads it", async ({
@@ -378,18 +507,17 @@ test("the agent learns about shared tabs automatically without Tell agent, and c
   expect(delivered.messages[0].text).toBe("Check the price");
   expect(delivered.browser_notice).toBeUndefined();
 
-  // stopping sharing notifies once and offers Share again
+  // stopping sharing notifies once and offers to share the tab
   await panel.getByRole("button", { name: "Stop sharing" }).click();
-  await expect(panel.getByLabel("Share this tab")).toContainText(`Shared ${host} before`);
-  await expect(panel.getByTitle(`You shared ${host} with this session before.`)).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Share this tab" })).toBeVisible();
   const stopped = pinrailJson(["status", "Still checking"], { env });
   expect(stopped.browser_notice).toContain("is no longer shared with you.");
   const afterStopped = pinrailJson(["status", "Quiet now"], { env });
   expect(afterStopped.browser_notice).toBeUndefined();
   if (shots) await panel.screenshot({ path: `${shots}/share-again.png` });
 
-  // Share again re-shares and closing the panel clears active_tab so prompt hooks go quiet
-  await panel.getByRole("button", { name: "Share again" }).click();
+  // a site shared before shares at once, and closing the panel clears active_tab so prompt hooks go quiet
+  await panel.getByRole("button", { name: "Share this tab" }).click();
   await expect(panel.getByLabel("Shared tab")).toContainText(`${host} shared`);
   await expect
     .poll(async () => (await reportPrompt("Back on the page")).body?.additional_context)

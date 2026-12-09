@@ -1,6 +1,7 @@
-// Sharing a tab with a session: what the extension keeps of each shared
-// tab, the list of what the agent did with it, and what the side panel
-// asks of the service worker. The shared tabs and the lists live in the
+// Sharing a tab with sessions: what the extension keeps of each shared
+// tab, the list of what each session's agent did with it, and what the
+// side panel asks of the service worker. A tab can be shared with several
+// sessions at once, each with its own options. The shared tabs and the lists live in the
 // extension's session storage, so they outlast a restart of the service
 // worker and end with the browser.
 
@@ -9,10 +10,20 @@ import type { SessionRef } from "./originMemory";
 /** A session, with the name the panel shows for it. */
 export type SharedWith = SessionRef & { name: string };
 
-/** A tab that the person shares with a session. */
+/** A session a tab is shared with, and the options the person chose for it. */
+export type ShareSession = SharedWith & {
+  /** whether cookie and authorization headers are hidden from this session's agent */
+  redact: boolean;
+  /** whether this session's agent may navigate the tab and run JavaScript in it; off until the person turns it on */
+  actions?: boolean;
+  /** whether this session asks for full capture */
+  full?: boolean;
+};
+
+/** A tab that the person shares with one or more sessions. */
 export type Share = {
   tabId: number;
-  with: SharedWith;
+  sessions: ShareSession[];
   /** the site the person agreed to share, such as `http://localhost:5173` */
   origin: string;
   url: string;
@@ -21,14 +32,11 @@ export type Share = {
   state: "shared" | "paused";
   /** the site the tab moved to, while it is paused */
   movedTo?: string;
-  /** whether cookie and authorization headers are hidden from the agent */
-  redact: boolean;
   /** light, the default, reads the tab without keeping the browser's debugger
    *  attached, so Chrome shows no debugging bar; full keeps it attached, for
-   *  the browser's own warnings and response bodies */
+   *  the browser's own warnings and response bodies, while any of the tab's
+   *  sessions asks for it */
   mode?: "light" | "full";
-  /** whether the agent may navigate the tab and run JavaScript in it; off until the person turns it on */
-  actions?: boolean;
   /** the browser's id of the tab's main frame */
   frameId?: string;
   sharedAt: number;
@@ -59,17 +67,19 @@ export const SHARED_ORIGINS = "sharedOrigins";
 export const ACTIVITY_KEPT = 50;
 
 export type Shares = Record<number, Share>;
-export type Activities = Record<number, Activity[]>;
+/** What each session's agent did with each tab: by tab, then by {@link sessionKey}. */
+export type Activities = Record<number, Record<string, Activity[]>>;
 
-/** What the side panel asks of the service worker about sharing. */
+/** What the side panel asks of the service worker about sharing. Each request
+ *  but `share-tab` acts for one session of the tab. */
 export type ShareRequest =
   | { type: "share-tab"; tabId: number; with: SharedWith; reload: boolean; full?: boolean }
-  | { type: "set-mode"; tabId: number; full: boolean }
-  | { type: "stop-sharing"; tabId: number }
+  | { type: "set-mode"; tabId: number; session: SessionRef; full: boolean }
+  | { type: "stop-sharing"; tabId: number; session: SessionRef }
   /** share the site that a paused tab moved to */
-  | { type: "share-moved-tab"; tabId: number }
-  | { type: "set-redact"; tabId: number; redact: boolean }
-  | { type: "set-actions"; tabId: number; actions: boolean };
+  | { type: "share-moved-tab"; tabId: number; session: SessionRef }
+  | { type: "set-redact"; tabId: number; session: SessionRef; redact: boolean }
+  | { type: "set-actions"; tabId: number; session: SessionRef; actions: boolean };
 
 /** Whether the service worker did it, or why not. */
 export type ShareAnswer = { ok: true } | { ok: false; error: string };
@@ -77,6 +87,29 @@ export type ShareAnswer = { ok: true } | { ok: false; error: string };
 export function sendShare(request: ShareRequest): Promise<ShareAnswer> {
   return chrome.runtime.sendMessage(request);
 }
+
+/** A session as the activity lists are keyed: `<agent>/<id>`. */
+export const sessionKey = (session: SessionRef) => `${session.agent}/${session.id}`;
+
+export const sameSession = (a: SessionRef, b: SessionRef) => a.agent === b.agent && a.id === b.id;
+
+/** The tab's entry for the session, if the tab is shared with it. */
+export function sessionOf(share: Share | undefined, session: SessionRef): ShareSession | undefined {
+  return share?.sessions.find((s) => sameSession(s, session));
+}
+
+/** The tab's other sessions than this one. */
+export function otherSessions(share: Share | undefined, session: SessionRef): ShareSession[] {
+  return share?.sessions.filter((s) => !sameSession(s, session)) ?? [];
+}
+
+/** Whether the extension hides cookie and authorization headers before they
+ *  leave the browser: when every session of the tab hides them. The app
+ *  hides them from each session that asks, whatever reaches it. */
+export const redacts = (share: Share) => share.sessions.every((s) => s.redact);
+
+/** The tab's capture: full while any of its sessions asks for it. */
+export const wantedMode = (share: Share): "light" | "full" => (share.sessions.some((s) => s.full) ? "full" : "light");
 
 /** The list with one more entry: a repeat of the last one is counted, not added. */
 export function withActivity(list: Activity[], entry: Omit<Activity, "count">): Activity[] {

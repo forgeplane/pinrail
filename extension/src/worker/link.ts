@@ -18,21 +18,39 @@ export const RELOAD_WITHIN = 28_000;
 /** How long to wait before opening the link again, by attempt. */
 const RETRY_AFTER = [1_000, 2_000, 5_000, 15_000];
 
+/** A session a tab is shared with, as the app is told of it. */
+export type LinkSession = {
+  agent: string;
+  session: string;
+  /** whether the session's agent may change the page */
+  actions: boolean;
+  /** whether cookie and authorization headers are hidden from the session's agent */
+  redact: boolean;
+};
+
 /** A shared tab, as the app is told of it. */
 export type LinkTab = {
   tab: number;
-  agent: string;
-  session: string;
+  sessions: LinkSession[];
   url: string;
   title: string;
   state: "shared" | "paused";
-  actions: boolean;
   /** light reads the page without the debugger attached; full keeps it attached */
   capture: "light" | "full";
 };
 
-/** A command of the app on a shared tab. */
-export type Command = { id: number; tab: number; command: string; params: Record<string, unknown> };
+/** A session as the app names it in what it sends. */
+export type LinkSessionRef = { agent: string; id: string };
+
+/** A command of the app on a shared tab, for one of the tab's sessions. */
+export type Command = {
+  id: number;
+  tab: number;
+  agent: string;
+  session: string;
+  command: string;
+  params: Record<string, unknown>;
+};
 
 /** A command's answer, and the bytes that follow it, such as a screenshot's. */
 export type CommandResult = { result: unknown; binary?: Uint8Array };
@@ -60,12 +78,12 @@ export type LinkHost = {
   opened(): void;
   /** Sends the events that wait, before a command's answer. */
   flush(): void;
-  /** The person stopped sharing the tab in the app. */
-  unshare(tab: number): void;
-  /** The agent read the tab's console or network from the app. */
-  activity(tab: number, command: string, detail: string): void;
-  /** The app does not take the tab, and says why. */
-  refused(tab: number, message: string): void;
+  /** The person stopped sharing the tab with the session in the app. */
+  unshare(tab: number, session: LinkSessionRef): void;
+  /** The session's agent read the tab's console or network from the app. */
+  activity(tab: number, session: LinkSessionRef, command: string, detail: string): void;
+  /** The app does not take the tab for the session, and says why. */
+  refused(tab: number, session: LinkSessionRef, message: string): void;
   /** Why the link is down for good, or `null` once it is open. */
   problem(message: string | null): void;
   fetch?: typeof fetch;
@@ -147,6 +165,7 @@ export function createLink(host: LinkHost) {
     } catch {
       return;
     }
+    const session = { agent: String(message.agent ?? ""), id: String(message.session ?? "") };
     switch (message.t) {
       case "hello": {
         const oldest = Number(message.oldest ?? message.v);
@@ -166,13 +185,13 @@ export function createLink(host: LinkHost) {
         void answer(message as unknown as Command);
         return;
       case "unshare":
-        host.unshare(Number(message.tab));
+        host.unshare(Number(message.tab), session);
         return;
       case "activity":
-        host.activity(Number(message.tab), String(message.command), String(message.detail ?? ""));
+        host.activity(Number(message.tab), session, String(message.command), String(message.detail ?? ""));
         return;
       case "refused":
-        host.refused(Number(message.tab), String(message.message));
+        host.refused(Number(message.tab), session, String(message.message));
         return;
     }
   }

@@ -1,8 +1,9 @@
 // Sharing the tab beside the panel with the open session: the button to
 // share it and what a shared tab lets the agent read, then, once shared, one
-// row with the site, its options as toggle buttons and Stop sharing, then a
-// line with what the agent read last, which opens and closes the list of
-// what it did.
+// row with the site, this session's options as toggle buttons and Stop
+// sharing, then a line with what this session's agent read last, which
+// opens and closes the list of what it did. A tab can be shared with other
+// sessions too, which the row mentions.
 
 import {
   ChevronDown,
@@ -20,8 +21,11 @@ import {
   ACTIVITY,
   LINK_PROBLEM,
   SHARES,
+  otherSessions,
   rememberedShare,
   sendShare,
+  sessionKey,
+  sessionOf,
   type Activities,
   type ShareRequest,
   type SharedWith,
@@ -64,7 +68,10 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
 
   const origin = tab?.origin ?? null;
   const share = tab ? shares?.[tab.id] : undefined;
-  const isShared = Boolean(share);
+  // the tab as this session has it, and the other sessions it is shared with
+  const mine = sessionOf(share, session);
+  const others = otherSessions(share, session);
+  const isShared = Boolean(mine);
   // read again when sharing ends, since sharing is what the extension remembers
   useEffect(() => {
     let gone = false;
@@ -95,6 +102,13 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
     if (await ask({ type: "share-tab", tabId: tab.id, with: shareWith, reload })) setAsking(false);
   };
 
+  // the site a paused tab moved to, with its access asked for while the click still counts
+  const shareMoved = async (movedTo: string) => {
+    const refused = await allowSharing(movedTo);
+    if (refused) return setError(refused);
+    await ask({ type: "share-moved-tab", tabId: tab.id, session });
+  };
+
   // what went wrong here, or why the app does not take the tab
   const wrong = error ?? problem;
   const failure = wrong ? (
@@ -103,10 +117,20 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
     </p>
   ) : null;
 
-  if (share) {
-    const mine = share.with.agent === session.agent && share.with.id === session.id;
+  // the other sessions the tab is shared with, as a hint; sharing a paused tab
+  // replaces them rather than joining them, so it has none
+  const alsoShared =
+    others.length && share?.state === "shared" ? (
+      <span className="muted" title={`Also shared with ${others.map((s) => `“${s.name}”`).join(", ")}`}>
+        {" "}
+        · also shared with {others.length} other {others.length === 1 ? "session" : "sessions"}
+      </span>
+    ) : null;
+
+  if (share && mine) {
     const paused = share.state === "paused";
-    const entries = activities?.[tab.id] ?? [];
+    const movedTo = share.movedTo;
+    const entries = activities?.[tab.id]?.[sessionKey(session)] ?? [];
     const reads = entries.reduce((sum, entry) => sum + entry.count, 0);
     const latest = entries.at(-1);
     const toggles: Toggle[] = [
@@ -114,22 +138,25 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
         label: "Hide cookie and authorization headers",
         detail: "The agent sees the other headers of each request.",
         icon: EyeOff,
-        on: share.redact,
-        set: (redact) => void ask({ type: "set-redact", tabId: tab.id, redact }),
+        on: mine.redact,
+        set: (redact) => void ask({ type: "set-redact", tabId: tab.id, session, redact }),
       },
       {
         label: "Allow actions",
         detail: "The agent can open pages and run JavaScript in this tab.",
         icon: MousePointerClick,
-        on: share.actions === true,
-        set: (actions) => void ask({ type: "set-actions", tabId: tab.id, actions }),
+        on: mine.actions === true,
+        set: (actions) => void ask({ type: "set-actions", tabId: tab.id, session, actions }),
       },
       {
         label: "Full capture",
-        detail: "Adds the browser's warnings and the response bodies. Chrome shows its debugging bar while it is on.",
+        detail:
+          !mine.full && share.mode === "full"
+            ? "Adds the browser's warnings and the response bodies. It is on for this tab because another session turned it on."
+            : "Adds the browser's warnings and the response bodies. Chrome shows its debugging bar while it is on.",
         icon: Radio,
-        on: share.mode === "full",
-        set: (full) => void ask({ type: "set-mode", tabId: tab.id, full }),
+        on: mine.full === true,
+        set: (full) => void ask({ type: "set-mode", tabId: tab.id, session, full }),
       },
     ];
     return (
@@ -141,9 +168,9 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
             title={
               paused
                 ? `This tab moved to ${site(share.movedTo ?? "another site")}. Sharing is paused.`
-                : mine && !reads
+                : !reads
                   ? `Sharing ${site(share.origin)} with this session. The agent learns about this tab with your next message.`
-                  : `Sharing ${site(share.origin)} with ${mine ? "this session" : share.with.name}`
+                  : `Sharing ${site(share.origin)} with this session`
             }
           >
             {paused ? (
@@ -153,7 +180,8 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
             ) : (
               <>
                 <strong>{site(share.origin)}</strong>
-                {mine ? <span className="muted"> shared</span> : null}
+                <span className="muted"> shared</span>
+                {alsoShared}
               </>
             )}
           </span>
@@ -175,26 +203,15 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
               ))}
             </span>
           )}
-          {paused && share.movedTo ? (
+          {paused && movedTo ? (
             <button
               type="button"
               className="button button-primary share-small"
               disabled={busy}
-              title={`Share ${site(share.movedTo)} with this session`}
-              onClick={() => void ask({ type: "share-moved-tab", tabId: tab.id })}
+              title={`Share ${site(movedTo)} with this session`}
+              onClick={() => void shareMoved(movedTo)}
             >
               Share
-            </button>
-          ) : null}
-          {!mine && !paused ? (
-            <button
-              type="button"
-              className="button share-small"
-              disabled={busy}
-              title="Share this tab with this session instead"
-              onClick={() => void start(here, false)}
-            >
-              Share here
             </button>
           ) : null}
           <button
@@ -203,17 +220,12 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
             aria-label="Stop sharing"
             title="Stop sharing"
             disabled={busy}
-            onClick={() => void ask({ type: "stop-sharing", tabId: tab.id })}
+            onClick={() => void ask({ type: "stop-sharing", tabId: tab.id, session })}
           >
             <CircleStop size={15} aria-hidden />
           </button>
         </div>
-        {!mine && !paused ? (
-          <p className="share-last">
-            Shared with {share.with.name}
-            {latest ? ` · Read ${reads}× · ${ago(latest.at, now)}` : ""}
-          </p>
-        ) : latest && !paused ? (
+        {latest && !paused ? (
           <button
             type="button"
             className="share-last"
@@ -229,7 +241,7 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
           </button>
         ) : null}
         {failure}
-        {showActivity && mine && !paused ? <ActivityList entries={entries} /> : null}
+        {showActivity && !paused ? <ActivityList entries={entries} /> : null}
       </section>
     );
   }
@@ -266,7 +278,6 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
     );
   }
 
-  const again = before && before.agent === session.agent && before.id === session.id;
   // sharing reads the tab through the browser's debugger, which Firefox has not
   if (!canShare)
     return (
@@ -280,31 +291,20 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
     <section className="share" aria-label="Share this tab">
       <div className="share-row">
         <Globe size={14} className="share-icon" aria-hidden />
-        <span
-          className="share-what"
-          title={
-            before
-              ? `You shared ${site(origin)} with ${again ? "this session" : before.name} before.`
-              : `The agent can read ${site(origin)} when you share this tab.`
-          }
-        >
-          {before ? <>Shared {site(origin)} before</> : site(origin)}
+        <span className="share-what" title={`The agent can read ${site(origin)} when you share this tab.`}>
+          {site(origin)}
+          {alsoShared}
         </span>
-        {before ? (
-          <button
-            type="button"
-            className="button button-primary"
-            disabled={busy}
-            onClick={() => void start(before, true)}
-          >
-            Share again
-          </button>
-        ) : null}
-        {!again ? (
-          <button type="button" className="button" disabled={busy} onClick={() => setAsking(true)}>
-            Share this tab
-          </button>
-        ) : null}
+        {/* a site shared before was already explained, so it shares at once,
+            without a reload that could lose what the page holds */}
+        <button
+          type="button"
+          className="button"
+          disabled={busy}
+          onClick={() => (before ? void start(here, false) : setAsking(true))}
+        >
+          Share this tab
+        </button>
       </div>
       {failure}
     </section>

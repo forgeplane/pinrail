@@ -78,13 +78,15 @@ The extension reads the page's console messages, uncaught errors and network req
 
 Once a tab is shared, the agent learns about it with your next prompt or message, and the side panel lists each command the agent runs on the tab. The session's header in the Pinrail app shows each shared tab with **Stop sharing**.
 
+You can share one tab with several sessions. Open another session beside the tab and click **Share this tab**: the tab is added to that session, and the sessions that already have it keep it. The panel notes how many other sessions the tab is shared with. Each session has its own options below, and its panel lists only the commands of its own agent. Full capture is on while any of the tab's sessions has it on.
+
 A message you send from the side panel beside a shared tab always tells the agent which tab it comes from. A prompt you type in the agent's terminal does so only for agents whose prompt hook can add context to the turn: Claude Code, Codex, Antigravity and Pi. The hooks of Copilot CLI, Cursor, Grok and OpenCode cannot, so with these agents, send your first message about the tab from the side panel. Any agent also finds shared tabs with `pinrail browser tabs`, and learns that a share stopped the next time it runs `pinrail status`.
 
-- **Cookies and passwords.** The values of the `Cookie`, `Set-Cookie`, `Authorization` and `Proxy-Authorization` headers are replaced with `[redacted]` before they leave the browser. Clear **Hide cookie and authorization headers** to send them. Request and response bodies are sent as they are, and what the agent reads can be sent to the provider of its model.
-- **Actions.** The agent reads the tab, and cannot change it, until you tick **Let the agent open pages and run JavaScript in this tab**. Then it can open an address in the tab and run JavaScript in its page.
-- **Another site.** When a shared tab moves to another site, sharing pauses until you share that site. On a site you shared before, the panel offers **Share again** with the same session.
+- **Cookies and passwords.** The values of the `Cookie`, `Set-Cookie`, `Authorization` and `Proxy-Authorization` headers are replaced with `[redacted]` before they leave the browser. Clear **Hide cookie and authorization headers** to show them to the session's agent. When a tab's other sessions still hide them, Pinrail replaces the values for those sessions. Request and response bodies are sent as they are, and what the agent reads can be sent to the provider of its model.
+- **Actions.** The agent reads the tab, and cannot change it, until you tick **Let the agent open pages and run JavaScript in this tab** in its session's panel. Then it can open an address in the tab and run JavaScript in its page.
+- **Another site.** When a shared tab moves to another site, sharing pauses for all its sessions until you share that site. Sharing the new site from a session's panel shares it with that session only, and the tab's other sessions stop sharing it. On a site you shared before, **Share this tab** shares it at once, without asking again.
 
-Sharing ends when you click **Stop sharing** or close the tab. With full capture, it also ends when you dismiss Chrome's debugging bar. Pinrail keeps the last 2,000 console messages and 1,000 requests of each shared tab in memory, at most four tabs for each session, and discards them when sharing ends and when the app quits.
+**Stop sharing** stops sharing the tab with that session only, and the tab's other sessions keep it. Sharing ends for all of them when you close the tab, and with full capture, when you dismiss Chrome's debugging bar. Pinrail keeps the last 2,000 console messages and 1,000 requests of each shared tab in memory, at most four tabs for each session, and discards them when sharing ends and when the app quits.
 
 ## Questions
 

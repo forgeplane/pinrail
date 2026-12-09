@@ -4,7 +4,7 @@
 
 import { capture, type ConsoleEntry, type NetworkUpdate } from "../shared/capture";
 import { originOf } from "../shared/originMemory";
-import type { Share } from "../shared/share";
+import { redacts, type Share } from "../shared/share";
 import type { Params } from "./debuggee";
 
 /** How long events wait to be sent together, in milliseconds. */
@@ -48,7 +48,7 @@ export function createForwarder(sendEvents: (tabId: number, events: Events) => b
       }
       if (params.requestId && held.has(params.requestId)) return;
 
-      const captured = capture(method, params, share.redact);
+      const captured = capture(method, params, redacts(share));
       if (!captured) return;
       const events = waiting.get(share.tabId) ?? { console: [], network: [] };
       events.console.push(...(captured.console ?? []));
