@@ -19,6 +19,8 @@ const MAX_SCREENSHOT = 4 * 1024 * 1024;
 const LOAD_WITHIN = 25_000;
 /** How long after the load the page's errors may still arrive. */
 const SETTLE = 300;
+/** How long a screenshot waits for the page to draw its latest change, in milliseconds. */
+const DRAWN_WITHIN = 2_000;
 /** How long JavaScript in the page may run, in milliseconds. */
 const EVAL_WITHIN = 10_000;
 
@@ -149,10 +151,21 @@ function decode(base64: string): Uint8Array {
   return bytes;
 }
 
+/** Runs in the page: resolves once it has drawn a frame after this call,
+ *  or after `within` milliseconds. */
+function drawn(within: number): Promise<void> {
+  return new Promise((done) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => done()));
+    setTimeout(done, within);
+  });
+}
+
 /** Pictures what the tab shows, or answers null when Chrome cannot: the tab is not in front, or the picture is too large. */
 async function screenshot(tabId: number): Promise<CommandResult | null> {
   const tab = await chrome.tabs.get(tabId);
   if (!tab.active) return null;
+  // the capture is of the last frame drawn: let the page draw its latest change first
+  await inPage(tabId, drawn, [DRAWN_WITHIN]);
   const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" }).catch(() => null);
   if (!dataUrl) return null;
   const binary = decode(dataUrl.slice(dataUrl.indexOf(",") + 1));

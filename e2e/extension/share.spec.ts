@@ -1587,3 +1587,56 @@ test("screenshots of a page at several widths and in each color scheme", async (
     width: 390,
   });
 });
+
+test("a screenshot right after a change to the page shows the change", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  await pair(worker, extensionId, ["sessions:read", "sessions:message", "browser:link"]);
+  const name = `Try a colour ${Date.now()}`;
+  const env = agent(`repaint-${Date.now()}`);
+  expect(pinrail(["status", "--start", name], { env }).code).toBe(0);
+  const page = await context.newPage();
+  await page.goto(`${site.url}/themes.html`);
+  const tabId = await worker.evaluate(
+    async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id,
+    page.url(),
+  );
+  const panel = await context.newPage();
+  await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
+  await panel.getByRole("button", { name: new RegExp(name) }).click();
+  await share({ panel, host: new URL(site.url).host } as Shared);
+  await panel.getByRole("button", { name: "Allow actions" }).click();
+  await expect.poll(() => pinrailJson(["browser", "tabs"], { env }).tabs[0].actions).toBe(true);
+  await page.bringToFront();
+
+  const dir = scratch("pinrail-repaint-");
+  const colors = ["255,0,0", "0,128,0", "0,0,255", "255,255,0", "0,255,255"];
+  const pngs: string[] = [];
+  for (const [i, color] of colors.entries()) {
+    // the page stays busy for a moment after the change, as a large page does
+    const busy = "setTimeout(() => { const end = Date.now() + 400; while (Date.now() < end); })";
+    pinrailJson(["browser", "eval", `document.body.style.background = "rgb(${color})"; ${busy}`], { env });
+    const out = path.join(dir, `${i}.png`);
+    pinrailJson(["browser", "screenshot", "--out", out], { env });
+    pngs.push(fs.readFileSync(out).toString("base64"));
+  }
+  const seen = await page.evaluate(async (pngs) => {
+    const out = [];
+    for (const png of pngs) {
+      const image = new Image();
+      image.src = `data:image/png;base64,${png}`;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const drawn = canvas.getContext("2d")!;
+      drawn.drawImage(image, 0, 0);
+      out.push(Array.from(drawn.getImageData(10, 10, 1, 1).data.slice(0, 3)).join(","));
+    }
+    return out;
+  }, pngs);
+  expect(seen).toEqual(colors);
+});
