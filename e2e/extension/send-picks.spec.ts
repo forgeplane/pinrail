@@ -33,10 +33,15 @@ test("picked elements go to the agent with a message, and in full for the CLI", 
     await page.locator(selector).click();
     await expect(page.locator("pinrail-picker")).not.toBeAttached();
   };
+  /** Puts the caret at the end of the message, which may wrap: End alone ends the line clicked. */
+  const toEnd = async () => {
+    const { width, height } = (await box.boundingBox())!;
+    await box.click({ position: { x: width - 4, y: height - 4 } });
+    await box.press("End");
+  };
   /** Types at the end of the message. */
   const type = async (text: string) => {
-    await box.click();
-    await box.press("End");
+    await toEnd();
     await box.pressSequentially(text);
   };
 
@@ -49,8 +54,7 @@ test("picked elements go to the agent with a message, and in full for the CLI", 
   // a pill deleted from the message takes its pick with it
   await pick("div.filters");
   await expect(box.getByLabel(/^Pick 3:/)).toBeVisible();
-  await box.click();
-  await panel.keyboard.press("End");
+  await toEnd();
   await panel.keyboard.press("Backspace");
   await panel.keyboard.press("Backspace");
   await expect(box.getByLabel(/^Pick 3:/)).toHaveCount(0);
