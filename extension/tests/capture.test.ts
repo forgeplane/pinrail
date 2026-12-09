@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  MAX_FRAME_TEXT,
   MAX_MESSAGE,
   MAX_STACK,
   REDACTED,
@@ -266,6 +267,33 @@ describe("capture", () => {
     expect(
       capture("Page.frameNavigated", { frame: { id: "B", parentId: "A", url: "http://ads.test/" } }, true),
     ).toBeNull();
+  });
+
+  it("keeps a WebSocket message's text, cut at the limit, and the size of binary data", () => {
+    const sent = capture(
+      "Network.webSocketFrameSent",
+      { requestId: "9", response: { opcode: 1, payloadData: '{"op":"join"}' } },
+      true,
+    );
+    expect(sent?.network?.[0]).toMatchObject({
+      key: "9",
+      count: { frames_sent: 1 },
+      frame: { direction: "sent", opcode: 1, text: '{"op":"join"}', length: 13 },
+    });
+    const long = "x".repeat(MAX_FRAME_TEXT + 10);
+    const received = capture(
+      "Network.webSocketFrameReceived",
+      { requestId: "9", response: { opcode: 1, payloadData: long } },
+      true,
+    );
+    expect(received?.network?.[0].frame).toMatchObject({ direction: "received", length: MAX_FRAME_TEXT + 10 });
+    expect((received?.network?.[0].frame as { text: string }).text).toHaveLength(MAX_FRAME_TEXT);
+    const binary = capture(
+      "Network.webSocketFrameReceived",
+      { requestId: "9", response: { opcode: 2, payloadData: "AAECAw==" } },
+      true,
+    );
+    expect(binary?.network?.[0].frame).toMatchObject({ opcode: 2, bytes: 4 });
   });
 
   it("forwards nothing of the events it has no use for", () => {

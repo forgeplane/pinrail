@@ -11,6 +11,7 @@ import { expect, test } from "./fixtures";
 // the light capture reads the shared site through its access, granted here as the person would
 test.use({ granted: ["<all_urls>"] });
 import { pair } from "./pairing";
+import { socketServer } from "./socketServer";
 
 const agent = (id: string) => ({ CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: id });
 const shots = process.env.PANEL_SHOTS;
@@ -244,6 +245,50 @@ test("an agent reads the elements and styles of a shared tab, pictures it and re
   const prices = pinrailJson(["browser", "network", "--grep", "prices.json"], { env }).requests.at(-1);
   const read = pinrailJson(["browser", "request", prices.id, "--body"], { env });
   expect(read.response_body).toEqual({ text: "", cut: false, length: 0 });
+});
+
+test("in full capture, an agent reads the messages of the page's WebSocket", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  // the server answers a join with a message that is not valid JSON
+  const server = await socketServer((message) => (message.includes("join") ? '{"price": 12,' : "{}"));
+  try {
+    const shared = await beside(context, extensionId, worker, site, "socket");
+    const { page, panel, env } = shared;
+    await share(shared);
+    const full = panel.getByRole("button", { name: "Full capture" });
+    await full.click();
+    await expect.poll(() => pinrailJson(["browser", "tabs"], { env }).tabs[0].capture).toBe("full");
+
+    await page.evaluate(
+      (url) =>
+        new Promise<void>((resolve) => {
+          const socket = new WebSocket(url);
+          socket.onopen = () => socket.send(JSON.stringify({ op: "join", room: "prices" }));
+          socket.onmessage = () => resolve();
+        }),
+      server.url,
+    );
+    // the events reach the app a moment after the page saw them
+    const listed = () => pinrailJson(["browser", "network", "--grep", "/live"], { env }).requests.at(-1);
+    await expect.poll(listed).toMatchObject({ type: "websocket", frames_sent: 1, frames_received: 1 });
+    const socket = listed();
+    const read = pinrailJson(["browser", "frames", socket.id], { env });
+    expect(read.frames).toMatchObject([
+      { direction: "sent", opcode: 1, text: '{"op":"join","room":"prices"}' },
+      { direction: "received", opcode: 1, text: '{"price": 12,' },
+    ]);
+    const printed = pinrail(["browser", "frames", socket.id, "--markdown"], { env }).stdout;
+    expect(printed).toContain("received  ");
+    expect(printed).toContain('{"price": 12,');
+    expect(printed).toContain(`Next: pinrail browser frames ${socket.id} --since ${read.cursor}`);
+    expect(pinrailJson(["browser", "frames", socket.id, "--since", read.cursor], { env }).frames).toEqual([]);
+  } finally {
+    server.close();
+  }
 });
 
 test("a shared tab that moves to another site is paused until the person shares that site", async ({

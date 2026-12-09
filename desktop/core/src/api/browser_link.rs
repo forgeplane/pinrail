@@ -82,6 +82,10 @@ pub fn routes() -> Router<ApiState> {
             get(request),
         )
         .route(
+            "/api/v1/sessions/{agent}/{id}/browser/network/{request}/frames",
+            get(frames),
+        )
+        .route(
             "/api/v1/sessions/{agent}/{id}/browser/commands",
             post(command),
         )
@@ -455,6 +459,35 @@ async fn request(
         .browser_link()
         .request(&agent, &session, tab, &request)?;
     Ok(Json(found).into_response())
+}
+
+/// The frames of a shared tab's WebSocket as `frames`, oldest first, each
+/// with its `direction`, `at`, `opcode`, and its `text` or the `bytes` of
+/// binary data, with `limit`, `after` and `tab` as for the console. Only
+/// full capture keeps frames, which `capture` says.
+async fn frames(
+    State(state): State<Arc<Pinrail>>,
+    Path((agent, id, request)): Path<(String, String, String)>,
+    Query(params): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+) -> Result<Response, LinkError> {
+    let session = session(&state, &headers, &agent, &id)?;
+    let tab = params.get("tab").map(String::as_str);
+    let what = [request.clone(), options(&params, &[("after", "--since")])]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let listed = state.browser_link().frames(
+        &agent,
+        &session,
+        tab,
+        &request,
+        cursor(&params)?,
+        limit(&params),
+        &what,
+    )?;
+    Ok(Json(listed).into_response())
 }
 
 /// Runs a `command` on a shared tab, through its extension, with the

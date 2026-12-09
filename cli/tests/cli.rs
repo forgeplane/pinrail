@@ -6768,6 +6768,58 @@ fn browser_eval_prints_the_value_as_json_or_what_the_page_threw() {
 }
 
 #[test]
+fn browser_frames_prints_a_sockets_messages_and_the_next_cursor() {
+    let server = MockServer::start(Box::new(|_, path, _| {
+        assert!(
+            path.contains("/browser/network/r_4/frames?") && path.contains("after=f_10"),
+            "{path}"
+        );
+        let listed = serde_json::json!({
+            "tab": { "id": "7", "url": "http://localhost:5190/live", "title": "Live" },
+            "request": { "id": "r_4", "url": "ws://localhost:5190/socket", "type": "websocket" },
+            "capture": "full",
+            "frames": [
+                { "seq": 11, "direction": "sent", "at": 0, "opcode": 1, "text": "{\"op\":\"join\"}" },
+                { "seq": 12, "direction": "received", "at": 0, "opcode": 1, "text": "{\"price\": 12," },
+                { "seq": 13, "direction": "received", "at": 0, "opcode": 2, "bytes": 2048 },
+            ],
+            "cursor": "f_13", "more": false, "earlier": 0, "dropped": 0,
+        });
+        (200, listed.to_string())
+    }));
+    let (code, stdout, stderr) = browser(&server, &["frames", "r_4", "--since", "f_10"], &[]);
+    assert_eq!(code, 0, "{stderr}");
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(lines[0], "3 messages of r_4 ws://localhost:5190/socket:");
+    assert!(
+        lines[1].starts_with("- 11  sent    ") && lines[1].ends_with("  {\"op\":\"join\"}"),
+        "{stdout}"
+    );
+    assert!(
+        lines[2].starts_with("- 12  received") && lines[2].ends_with("  {\"price\": 12,"),
+        "{stdout}"
+    );
+    assert!(lines[3].ends_with("  binary data, 2.0 kB"), "{stdout}");
+    assert_eq!(lines[4], "Next: pinrail browser frames r_4 --since f_13");
+}
+
+#[test]
+fn browser_frames_says_that_light_capture_keeps_no_messages() {
+    let server = MockServer::start(Box::new(|_, _, _| {
+        let listed = serde_json::json!({
+            "tab": { "id": "7", "url": "http://localhost:5190/live", "title": "Live" },
+            "request": { "id": "r_4", "url": "ws://localhost:5190/socket", "type": "websocket" },
+            "capture": "light",
+            "frames": [], "cursor": "f_0", "more": false, "earlier": 0, "dropped": 0,
+        });
+        (200, listed.to_string())
+    }));
+    let (code, stdout, _) = browser(&server, &["frames", "r_4"], &[]);
+    assert_eq!(code, 0);
+    assert!(stdout.contains("in full capture only"), "{stdout}");
+}
+
+#[test]
 fn browser_eval_reads_the_script_from_a_file_or_stdin() {
     let server = MockServer::start(Box::new(|_, _, body| {
         let asked: serde_json::Value = serde_json::from_str(body).unwrap();

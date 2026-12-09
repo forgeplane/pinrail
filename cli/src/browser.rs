@@ -107,6 +107,26 @@ enum BrowserCommand {
         #[arg(long)]
         body: bool,
     },
+    /// Print the messages a WebSocket sent and received, oldest first
+    ///
+    /// Takes the socket's id from `pinrail browser network`. Pinrail keeps
+    /// the last 200 messages of each socket, and the first 4 KB of each
+    /// message's text, while the person has full capture on for the tab.
+    /// The output ends with the cursor for the next call:
+    ///
+    ///     pinrail browser network --grep ws
+    ///     pinrail browser frames r_12
+    #[command(verbatim_doc_comment)]
+    Frames {
+        /// The socket's id from `pinrail browser network`, such as r_12
+        id: String,
+        /// Only the messages after this cursor
+        #[arg(long, value_name = "CURSOR")]
+        since: Option<String>,
+        /// How many messages to print, at most 500
+        #[arg(long, default_value_t = 50)]
+        limit: usize,
+    },
     /// Print an outline of the page's elements
     ///
     /// The outline starts at `body`, or at the first element the selector
@@ -334,6 +354,12 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
                 }
             }
             output.data(&request, self::request);
+        }
+        BrowserCommand::Frames { id, since, limit } => {
+            let path = format!("network/{}/frames", crate::api::segment(&id));
+            let mut query = vec![("limit", limit.to_string())];
+            query.extend(since.map(|since| ("after", since)));
+            output.data(&session.get(&path, query, READ_WITHIN)?, frames);
         }
         BrowserCommand::Dom {
             selector,
@@ -949,6 +975,76 @@ fn request(request: &Value) -> String {
     out.push_str(&headers("Response headers", &request["response_headers"]));
     out.push_str(&body("Request body", &request["request_body"]));
     out.push_str(&body("Response body", &request["response_body"]));
+    out
+}
+
+/// A WebSocket's messages, a line each: its number, direction, time and
+/// text, or the size of binary data.
+fn frames(listed: &Value) -> String {
+    let frames = listed["frames"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    let socket = &listed["request"];
+    let name = format!("{} {}", text(&socket["id"]), text(&socket["url"]));
+    let mut out = if frames.is_empty() {
+        format!("No messages of {name}.\n")
+    } else {
+        format!(
+            "{} of {name}:\n",
+            plural(frames.len(), "message", "messages")
+        )
+    };
+    if frames.is_empty() && listed["capture"] == "light" {
+        out.push_str(
+            "Pinrail keeps a WebSocket's messages in full capture only: the person turns it on for the tab in the Pinrail side panel.\n",
+        );
+    }
+    out.push_str(&left_out(listed, "messages", "200"));
+    for frame in frames {
+        let direction = if frame["direction"] == "sent" {
+            "sent    "
+        } else {
+            "received"
+        };
+        let at = frame["at"]
+            .as_i64()
+            .and_then(chrono::DateTime::from_timestamp_millis)
+            .map(|at| {
+                at.with_timezone(&chrono::Local)
+                    .format("%H:%M:%S%.3f")
+                    .to_string()
+            })
+            .unwrap_or_default();
+        let content = match frame["text"].as_str() {
+            Some(said) => {
+                let mut said = said.replace('\n', "\n    ");
+                if frame["cut"] == true {
+                    said.push_str(&format!(
+                        " … (the first 4 KB of {} characters)",
+                        frame["length"].as_u64().unwrap_or(0)
+                    ));
+                }
+                said
+            }
+            None => format!(
+                "binary data, {}",
+                size(frame["bytes"].as_u64().unwrap_or(0))
+            ),
+        };
+        out.push_str(&format!(
+            "- {}  {direction}  {at}  {content}\n",
+            frame["seq"]
+        ));
+    }
+    if listed["more"] == true {
+        out.push_str("More messages follow.\n");
+    }
+    out.push_str(&format!(
+        "Next: pinrail browser frames {} --since {}\n",
+        text(&socket["id"]),
+        text(&listed["cursor"])
+    ));
     out
 }
 

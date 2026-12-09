@@ -24,7 +24,7 @@
 //! its extension is removed, and when the core quits. They stay while the
 //! link is down, so an agent can read them without the browser.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -47,6 +47,10 @@ pub const OLDEST_VERSION: u64 = 1;
 pub const MAX_CONSOLE: usize = 2_000;
 /// How many network requests a tab keeps.
 pub const MAX_NETWORK: usize = 1_000;
+/// The most WebSocket frames a tab keeps of one socket.
+pub const MAX_FRAMES: usize = 200;
+/// The most bytes of a WebSocket message's text that are kept.
+pub const MAX_FRAME_TEXT: usize = 4 * 1024;
 /// The most bytes of one console message.
 pub const MAX_MESSAGE: usize = 8 * 1024;
 /// The most frames of a stack trace.
@@ -222,6 +226,9 @@ struct Tab {
     shared_at: DateTime<Utc>,
     console: Ring,
     network: Ring,
+    /// The last frames of each WebSocket, by the request's key, in full
+    /// capture.
+    frames: HashMap<String, Ring>,
     /// The number of the next request, as `r_<n>`.
     next_request: u64,
 }
@@ -554,6 +561,7 @@ impl BrowserLink {
                         shared_at: Utc::now(),
                         console: Ring::default(),
                         network: Ring::default(),
+                        frames: HashMap::new(),
                         next_request: 0,
                     });
                     inner.tabs.len() - 1
@@ -883,6 +891,53 @@ impl BrowserLink {
         Ok(found)
     }
 
+    /// The frames of one of a tab's WebSockets after the cursor `after`, at
+    /// most `limit`, with the socket as a listing gives it, the cursor to
+    /// read on from as `f_<n>`, and the tab's `capture`: only full capture
+    /// keeps frames.
+    #[allow(clippy::too_many_arguments)]
+    pub fn frames(
+        &self,
+        agent: &str,
+        session: &str,
+        tab: Option<&str>,
+        id: &str,
+        after: Option<u64>,
+        limit: usize,
+        what: &str,
+    ) -> Result<Value, LinkError> {
+        let mut inner = self.inner();
+        let tab = inner.tab(agent, session, tab)?;
+        let socket = tab
+            .network
+            .entries
+            .iter()
+            .find(|request| request["id"] == id)
+            .ok_or_else(|| Error::NotFound(format!("request {id}")))?;
+        if socket["type"] != "websocket" {
+            return Err(Error::invalid("/request", format!("{id} is not a WebSocket")).into());
+        }
+        let empty = Ring::default();
+        let ring = socket["key"]
+            .as_str()
+            .and_then(|key| tab.frames.get(key))
+            .unwrap_or(&empty);
+        let mut listing = page(ring, after, limit, |_| true);
+        listing["cursor"] = json!(format!("f_{}", listing["cursor"]));
+        let frames = listing["entries"].take();
+        listing["frames"] = frames;
+        listing
+            .as_object_mut()
+            .expect("an object")
+            .remove("entries");
+        listing["request"] = without_details(socket);
+        listing["capture"] = json!(if tab.full { "full" } else { "light" });
+        listing["tab"] = tab.summary();
+        let (extension, number) = (tab.extension.clone(), tab.tab);
+        self.tell(&inner, &extension, number, "frames", what);
+        Ok(listing)
+    }
+
     /// Sends a command to the extension that shares the tab and waits for
     /// its answer, for `timeout` at most. `params` are the command's own.
     pub async fn command(
@@ -1130,11 +1185,28 @@ fn record_request(tab: &mut Tab, update: &Value) {
         .entries
         .iter()
         .rposition(|request| request["key"] == key);
+    if let Some(frame) = sent.get("frame") {
+        tab.frames
+            .entry(key.to_string())
+            .or_default()
+            .push(socket_frame(frame), MAX_FRAMES);
+    }
     let Some(at) = at else {
         tab.next_request += 1;
         let mut request = json!({ "id": format!("r_{}", tab.next_request), "key": key });
         merge(&mut request, sent);
+        let full = tab.network.entries.len() >= MAX_NETWORK;
         tab.network.push(request, MAX_NETWORK);
+        // the frames of a socket the tab no longer holds go with it
+        if full && !tab.frames.is_empty() {
+            let held: HashSet<&str> = tab
+                .network
+                .entries
+                .iter()
+                .filter_map(|request| request["key"].as_str())
+                .collect();
+            tab.frames.retain(|key, _| held.contains(key.as_str()));
+        }
         return;
     };
     tab.network.last += 1;
@@ -1143,13 +1215,35 @@ fn record_request(tab: &mut Tab, update: &Value) {
     merge(request, sent);
 }
 
+/// A WebSocket frame as the core keeps it: what the extension sent, with
+/// its text within the limit.
+fn socket_frame(sent: &Value) -> Value {
+    let mut frame = json!({
+        "direction": sent["direction"],
+        "at": sent["at"],
+        "opcode": sent["opcode"],
+    });
+    if let Some(text) = sent["text"].as_str() {
+        let (kept, cut_short) = cut(text, MAX_FRAME_TEXT);
+        frame["text"] = json!(kept);
+        let length = sent["length"].as_u64().unwrap_or(text.len() as u64);
+        if cut_short || length > kept.len() as u64 {
+            frame["cut"] = json!(true);
+            frame["length"] = json!(length);
+        }
+    } else if let Some(bytes) = sent["bytes"].as_u64() {
+        frame["bytes"] = json!(bytes);
+    }
+    frame
+}
+
 /// Merges an update into a request. `redirect` is added to the request's
 /// `redirects`, `count` adds to the named counters, and `ended` gives the
 /// request its `duration_ms` from when it started.
 fn merge(request: &mut Value, update: &Map<String, Value>) {
     for (key, value) in update {
         match key.as_str() {
-            "key" | "id" | "seq" => {}
+            "key" | "id" | "seq" | "frame" => {}
             "redirect" => {
                 let redirects = &mut request["redirects"];
                 if !redirects.is_array() {
@@ -1329,6 +1423,56 @@ mod tests {
             link.tabs("claude-code", &id)[0]["network"]["entries"],
             MAX_NETWORK
         );
+    }
+
+    #[tokio::test]
+    async fn a_websocket_keeps_its_last_frames_with_their_text_cut_at_the_limit() {
+        let (_dir, link) = link();
+        let mut ends = open(&link, "bx_1");
+        ends.hear().await;
+        let id = session(&link);
+        ends.say(json!({ "t": "hello", "v": VERSION, "tabs": [
+            { "tab": 7, "agent": "claude-code", "session": id, "url": "http://localhost:5173/" },
+        ] }));
+        let mut network = vec![
+            json!({ "key": "s", "url": "ws://localhost:5173/live", "method": "GET", "type": "websocket" }),
+            json!({ "key": "f", "url": "http://localhost:5173/app.js", "method": "GET", "type": "script" }),
+        ];
+        for n in 1..=MAX_FRAMES + 2 {
+            let text = if n == MAX_FRAMES + 2 {
+                "x".repeat(MAX_FRAME_TEXT + 1)
+            } else {
+                format!("{{\"n\":{n}}}")
+            };
+            network.push(json!({ "key": "s", "count": { "frames_received": 1 },
+                "frame": { "direction": "received", "at": n, "opcode": 1, "text": text, "length": text.len() } }));
+        }
+        ends.say(json!({ "t": "events", "tab": 7, "network": network }));
+        ends.say(json!({ "t": "ping" }));
+        assert_eq!(ends.hear().await["t"], "pong");
+
+        let listed = link
+            .frames("claude-code", &id, None, "r_1", None, MAX_LIMIT, "")
+            .unwrap();
+        assert_eq!(listed["request"]["frames_received"], MAX_FRAMES + 2);
+        assert_eq!(listed["dropped"], 2);
+        let frames = listed["frames"].as_array().unwrap();
+        assert_eq!(frames.len(), MAX_FRAMES);
+        assert_eq!(frames[0]["text"], "{\"n\":3}");
+        let last = &frames[MAX_FRAMES - 1];
+        assert_eq!(last["text"].as_str().unwrap().len(), MAX_FRAME_TEXT);
+        assert_eq!(last["cut"], true);
+        assert_eq!(last["length"], MAX_FRAME_TEXT + 1);
+        assert_eq!(listed["cursor"], format!("f_{}", MAX_FRAMES + 2));
+        // a cursor reads on from a frame
+        let after = Some(MAX_FRAMES as u64);
+        let listed = link
+            .frames("claude-code", &id, None, "r_1", after, 0, "")
+            .unwrap();
+        assert_eq!(listed["frames"].as_array().unwrap().len(), 2);
+        // a request that is not a socket has no frames
+        let refused = link.frames("claude-code", &id, None, "r_2", None, 0, "");
+        assert!(refused.is_err());
     }
 
     #[test]

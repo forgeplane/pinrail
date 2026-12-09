@@ -197,6 +197,20 @@ function marker(kind: "navigation" | "load", url: string): Captured {
   };
 }
 
+/** The most characters of a WebSocket message that are kept. */
+export const MAX_FRAME_TEXT = 4096;
+
+/** A WebSocket frame: its direction, its opcode, and its text cut at the limit, or the size of binary data. */
+function socketFrame(direction: "sent" | "received", frame: { opcode?: number; payloadData?: string } | undefined) {
+  const opcode = frame?.opcode ?? 1;
+  const data = frame?.payloadData ?? "";
+  const at = Date.now();
+  // binary data comes as base64
+  if (opcode !== 1)
+    return { direction, at, opcode, bytes: Math.floor((data.length * 3) / 4) - (data.match(/=*$/)?.[0].length ?? 0) };
+  return { direction, at, opcode, text: data.slice(0, MAX_FRAME_TEXT), length: data.length };
+}
+
 /**
  * What to forward of one event of the debugger protocol from a shared tab,
  * if anything. `redact` hides cookie and authorization headers.
@@ -281,9 +295,9 @@ export function capture(method: string, params: Params, redact: boolean): Captur
         ],
       };
     case "Network.webSocketFrameSent":
-      return { network: [{ key, count: { frames_sent: 1 } }] };
+      return { network: [{ key, count: { frames_sent: 1 }, frame: socketFrame("sent", params.response) }] };
     case "Network.webSocketFrameReceived":
-      return { network: [{ key, count: { frames_received: 1 } }] };
+      return { network: [{ key, count: { frames_received: 1 }, frame: socketFrame("received", params.response) }] };
     case "Network.webSocketFrameError":
       return { network: [{ key, failed: params.errorMessage }] };
     case "Network.webSocketClosed":
