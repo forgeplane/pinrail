@@ -8,7 +8,7 @@
 // paused until the person confirms it.
 
 import { activityLabel } from "../shared/actions";
-import { ACTIONS, resultSize } from "../shared/activityRows";
+import { ACTIONS, keptResult, resultSize, RESULTS, withResult, type Results } from "../shared/activityRows";
 import { appUrl } from "../shared/app";
 import { savedConnection } from "../shared/connection";
 import { originOf, type SessionRef } from "../shared/originMemory";
@@ -140,6 +140,17 @@ function record(tabId: number, session: SessionRef, entry: Omit<Activity, "at" |
   void chrome.storage.session.set({ [ACTIVITY]: activities });
 }
 
+let results: Results | null = null;
+
+/** Keeps the start of a script's result for the person, and answers the id it is kept under. */
+async function keepResult(tabId: number, result: unknown): Promise<string> {
+  results ??= ((await chrome.storage.session.get(RESULTS))[RESULTS] as Results | undefined) ?? {};
+  const id = `${tabId}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+  results = withResult(results, id, keptResult(result));
+  await chrome.storage.session.set({ [RESULTS]: results });
+  return id;
+}
+
 /** Tabs that currently have `chrome.debugger` attached by this worker. */
 const attached = new Set<number>();
 /** Open JavaScript dialogs (`alert`/`confirm`/`prompt`) keyed by tab id. */
@@ -162,6 +173,7 @@ function listed(command: Pick<Command, "command" | "params" | "title">) {
     detail: label ? "" : describe(command as Command),
     ...(label ? { label } : {}),
     ...(command.title ? { title: command.title } : {}),
+    ...(command.command === "eval" ? { script: String(command.params.expression ?? "") } : {}),
   };
 }
 
@@ -211,7 +223,13 @@ async function run(command: Command): Promise<CommandResult> {
                 : ((await runWithoutDebugger(command.tab, command)) ??
                   (await whileAttached(command.tab, () => runCommand(target(command.tab), command, dialogs))));
     const size = resultSize(command.command, answer.result);
-    record(command.tab, session, { ...done, ms: Date.now() - started, ...(size ? { size } : {}) });
+    const result = command.command === "eval" ? await keepResult(command.tab, answer.result) : undefined;
+    record(command.tab, session, {
+      ...done,
+      ms: Date.now() - started,
+      ...(size ? { size } : {}),
+      ...(result ? { result } : {}),
+    });
     if (!openDialogs.has(command.tab)) void spotlightCommand(command.tab, command, share, entry);
     return answer;
   } catch (error) {

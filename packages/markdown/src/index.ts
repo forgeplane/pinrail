@@ -5,3 +5,4 @@ import "./markdown.css";
 
 export * from "./markdown";
 export { diffRows, stepDiff } from "./diffView";
+export { highlight } from "./highlight";

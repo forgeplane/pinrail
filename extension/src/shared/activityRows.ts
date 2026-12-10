@@ -23,6 +23,8 @@ export type ActivityRow = {
   why: string | null;
   /** the result's size and how long it took, such as `9 items · 120 ms` */
   meta: string | null;
+  /** the script of an eval, which the row opens into */
+  script: string | null;
 };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -54,6 +56,7 @@ export function activitySummary(entries: Activity[]): { text: string; warn?: boo
 /** The script of an eval entry, from its options. */
 function scriptOf(entry: Activity): string | null {
   if (entry.command !== "eval") return null;
+  if (entry.script !== undefined) return entry.script;
   return entry.detail.startsWith("--expression ") ? entry.detail.slice("--expression ".length) : entry.detail;
 }
 
@@ -86,6 +89,7 @@ export function activityRow(entry: Activity): ActivityRow {
     command: title === command ? null : command,
     why: entry.error ?? null,
     meta: meta || null,
+    script,
   };
 }
 
@@ -102,4 +106,41 @@ export function resultSize(command: string, result: unknown): string | undefined
   if (command === "eval" || command === "dom" || command === "styles" || command === "storage")
     return bytes(JSON.stringify(r).length);
   return undefined;
+}
+
+/** The most of a script's result the extension keeps for the person. */
+export const RESULT_BYTES = 64 * 1024;
+/** How many scripts' results the extension keeps, the newest first. */
+export const RESULTS_KEPT = 40;
+/** Where the kept results are stored, by the id their entry names. */
+export const RESULTS = "results";
+
+export type KeptResult = { text: string; cut: boolean; threw?: boolean };
+export type Results = Record<string, KeptResult>;
+
+/** What the person can read of a script's result: its value as JSON, or what it threw. */
+export function keptResult(result: unknown): KeptResult {
+  const r = (result ?? {}) as Record<string, unknown>;
+  const threw = typeof r.threw === "string";
+  const text = threw
+    ? (r.threw as string)
+    : "value" in r
+      ? (JSON.stringify(r.value) ?? "undefined")
+      : typeof r.json === "string"
+        ? r.json
+        : JSON.stringify(r);
+  return { text: text.slice(0, RESULT_BYTES), cut: text.length > RESULT_BYTES, ...(threw ? { threw } : {}) };
+}
+
+/** Adds a result, and drops the oldest beyond those kept. */
+export function withResult(results: Results, id: string, kept: KeptResult): Results {
+  const ids = Object.keys(results).filter((known) => known !== id);
+  const keep = ids.slice(Math.max(0, ids.length - RESULTS_KEPT + 1));
+  return { ...Object.fromEntries(keep.map((known) => [known, results[known]])), [id]: kept };
+}
+
+/** The start of a result, on one line. */
+export function resultPreview(kept: KeptResult): string {
+  const line = kept.text.replace(/\s+/g, " ");
+  return line.length > 200 ? `${line.slice(0, 200)}…` : line;
 }

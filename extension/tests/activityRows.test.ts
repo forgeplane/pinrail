@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { activityRow, activitySummary, resultSize } from "../src/shared/activityRows";
+import {
+  activityRow,
+  activitySummary,
+  keptResult,
+  RESULT_BYTES,
+  resultPreview,
+  RESULTS_KEPT,
+  resultSize,
+  withResult,
+  type Results,
+} from "../src/shared/activityRows";
 import type { Activity } from "../src/shared/share";
 
 const entry = (over: Partial<Activity>): Activity => ({ at: 1, command: "dom", detail: "", count: 1, ...over });
@@ -86,5 +96,44 @@ describe("resultSize", () => {
     expect(resultSize("dom", { html: "x".repeat(4300) })).toBe("4.2 KB");
     expect(resultSize("screenshot", { width: 800, height: 600 })).toBe("800 × 600");
     expect(resultSize("click", { clicked: true })).toBeUndefined();
+  });
+});
+
+describe("keptResult", () => {
+  it("keeps a script's value as JSON, its error as text, and cuts it at 64 KB", () => {
+    expect(keptResult({ type: "object", value: [{ a: 1 }] })).toEqual({ text: '[{"a":1}]', cut: false });
+    expect(keptResult({ threw: "ReferenceError: missing is not defined" })).toEqual({
+      text: "ReferenceError: missing is not defined",
+      cut: false,
+      threw: true,
+    });
+    const long = keptResult({ type: "string", value: "x".repeat(RESULT_BYTES + 10) });
+    expect(long.cut).toBe(true);
+    expect(long.text).toHaveLength(RESULT_BYTES);
+  });
+});
+
+describe("withResult", () => {
+  it("keeps the newest results only", () => {
+    let results: Results = {};
+    for (let i = 0; i < RESULTS_KEPT + 2; i++) results = withResult(results, `r${i}`, { text: String(i), cut: false });
+    expect(Object.keys(results)).toHaveLength(RESULTS_KEPT);
+    expect(results.r0).toBeUndefined();
+    expect(results[`r${RESULTS_KEPT + 1}`]).toEqual({ text: String(RESULTS_KEPT + 1), cut: false });
+  });
+});
+
+describe("resultPreview", () => {
+  it("shows the start of a result on one line", () => {
+    expect(resultPreview({ text: '["a","b"]', cut: false })).toBe('["a","b"]');
+    expect(resultPreview({ text: "y".repeat(500), cut: false })).toBe(`${"y".repeat(200)}…`);
+  });
+});
+
+describe("a script's row", () => {
+  it("takes the script from the entry, without the other options", () => {
+    expect(
+      activityRow(entry({ command: "eval", detail: "--expression a\nb --full", script: "a\nb", title: "Count" })),
+    ).toMatchObject({ command: "eval · 2 lines", script: "a\nb" });
   });
 });

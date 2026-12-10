@@ -1921,5 +1921,22 @@ test("the panel lists a command by the title the agent gave it, and the action t
   await expect(activity.getByRole("listitem").first()).toContainText("eval · 2 lines");
   await expect(activity.getByRole("listitem").first()).toContainText(/\d+ items? · \d+ ms/);
   await expect(panel.getByTitle("Hide what the agent did")).toContainText("Ran 1 script · read 1× · 1 refused");
+
+  // the script's row opens into its code and the start of its result
+  const opener = activity.getByRole("button", { name: "List the items" });
+  await opener.click();
+  await expect(opener).toHaveAttribute("aria-expanded", "true");
+  await expect(activity.getByLabel("Script")).toContainText("document.querySelectorAll('li')");
+  await expect(activity.getByLabel("Script").locator(".hljs-keyword").first()).toHaveText("const");
+  const preview = await activity.getByLabel("Result").innerText();
+  expect(preview).toMatch(/^\[".*"\]$/);
+  // the result opens whole, laid out, in a tab of its own
+  const [opened] = await Promise.all([
+    context.waitForEvent("page"),
+    activity.getByRole("button", { name: "Open the result" }).click(),
+  ]);
+  await expect(opened.locator("body")).toContainText(JSON.parse(preview)[0]);
+  expect(await opened.locator("body").innerText()).toContain('[\n  "');
+  await opened.close();
   if (process.env.PANEL_SHOTS) await panel.screenshot({ path: `${process.env.PANEL_SHOTS}/activity-rows.png` });
 });

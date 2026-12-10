@@ -66,6 +66,10 @@ export type Activity = {
   size?: string;
   /** how long it took, in milliseconds */
   ms?: number;
+  /** the script of an eval */
+  script?: string;
+  /** the id its result is kept under, for a script */
+  result?: string;
   /** how many times in a row */
   count: number;
   /** why it failed, when it did */
@@ -155,7 +159,10 @@ export function withActivity(list: Activity[], entry: Omit<Activity, "count">): 
     last.error === entry.error
   ) {
     // the newest of the repeats says how big its result was and how long it took
-    return [...list.slice(0, -1), { ...last, at: entry.at, size: entry.size, ms: entry.ms, count: last.count + 1 }];
+    return [
+      ...list.slice(0, -1),
+      { ...last, at: entry.at, size: entry.size, ms: entry.ms, result: entry.result, count: last.count + 1 },
+    ];
   }
   return [...list, { ...entry, count: 1 }].slice(-ACTIVITY_KEPT);
 }

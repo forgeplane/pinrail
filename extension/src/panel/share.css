@@ -300,6 +300,77 @@ button.share-last:hover {
   white-space: nowrap;
 }
 
+button.activity-title {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+button.activity-title:hover {
+  text-decoration: underline;
+}
+
+/* a script opened from its row */
+.activity-script {
+  display: grid;
+  grid-column: 2 / 4;
+  gap: 5px;
+  margin: 4px 0 3px;
+  min-width: 0;
+}
+
+.activity-script pre {
+  margin: 0;
+  max-height: 220px;
+  overflow: auto;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  font: var(--text-2xs) / 1.5 var(--mono);
+  white-space: pre;
+}
+
+.activity-result {
+  margin: 0;
+  overflow: hidden;
+  color: var(--dim);
+  font: var(--text-2xs) var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activity-result.is-threw {
+  color: var(--danger);
+}
+
+.activity-script-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.activity-script-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-2xs);
+  cursor: pointer;
+}
+
+.activity-script-actions button:hover {
+  background: var(--bg-hover);
+}
+
 .activity-command {
   color: var(--faint);
   font: var(--text-2xs) var(--mono);
