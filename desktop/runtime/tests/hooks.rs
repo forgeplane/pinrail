@@ -994,3 +994,46 @@ fn opencode_reports_each_event_of_its_session_through_pinrail_s_plugin() {
         Some(HookEvent::Ended)
     );
 }
+
+/// The prompt hook's input for `prompt`, with a transcript whose last line
+/// is `entry`.
+fn prompt_with_transcript(prompt: &str, entry: Value) -> (tempfile::TempDir, Option<HookReport>) {
+    let dir = tempfile::tempdir().unwrap();
+    let transcript = dir.path().join("session.jsonl");
+    std::fs::write(&transcript, format!("{entry}\n")).unwrap();
+    let input = serde_json::json!({
+        "session_id": CLAUDE_SESSION, "hook_event_name": "UserPromptSubmit", "prompt": prompt,
+        "transcript_path": transcript, "cwd": "/Users/maya/code/acme",
+    });
+    let report = adapter("claude-code")
+        .unwrap()
+        .parse_hook("prompt", &input, &|k| {
+            (k == "CLAUDE_CODE_SESSION_ID").then(|| CLAUDE_SESSION.to_string())
+        });
+    (dir, report)
+}
+
+#[test]
+fn a_prompt_claude_code_scheduled_for_itself_is_work_not_the_person_s_prompt() {
+    // a reminder the agent set, which wakes it with the reminder's text
+    let reminder = "Check the test run in background task b0okjhrkv, then submit the review.";
+    let (_dir, report) = prompt_with_transcript(
+        reminder,
+        serde_json::json!({"type": "user", "promptId": "e83d2b60", "isMeta": true,
+            "promptSource": "system", "turnOrigin": "scheduled", "isSidechain": false,
+            "message": {"role": "user", "content": reminder}}),
+    );
+    assert_eq!(report.map(|r| r.event), Some(HookEvent::Working));
+
+    // the person's own prompt stays theirs
+    let typed = "Check what I did";
+    let (_dir, report) = prompt_with_transcript(
+        typed,
+        serde_json::json!({"type": "user", "promptId": "ac418a36", "origin": {"kind": "human"},
+            "promptSource": "typed", "isSidechain": false,
+            "message": {"role": "user", "content": typed}}),
+    );
+    let report = report.unwrap();
+    assert_eq!(report.event, HookEvent::Prompt);
+    assert_eq!(report.detail.prompt.as_deref(), Some(typed));
+}

@@ -76,6 +76,7 @@ impl Agent for ClaudeCode {
                 if prompt
                     .as_deref()
                     .is_some_and(|p| OWN_PROMPTS.iter().any(|own| p.starts_with(own)))
+                    || written_for_itself(input, prompt.as_deref())
                 {
                     HookEvent::Working
                 } else {
@@ -274,6 +275,36 @@ impl Agent for ClaudeCode {
     fn transcript_turn(&self, transcript: &Path) -> Option<TranscriptTurn> {
         last_turn(&tail(transcript, TRANSCRIPT_TAIL)?)
     }
+}
+
+/// The most of a transcript's end read for the line of a prompt the hook
+/// reports, which Claude Code writes just before it runs the hook.
+const PROMPT_TAIL: u64 = 256 * 1024;
+
+/// Whether the prompt the hook reports is one Claude Code wrote for itself,
+/// such as the text of a reminder the agent scheduled, which starts a turn
+/// as the person's prompt does. Its line in the transcript is marked as
+/// meta, or as the system's or a schedule's; a prompt without such a mark
+/// stays the person's.
+fn written_for_itself(input: &Value, prompt: Option<&str>) -> bool {
+    let (Some(path), Some(prompt)) = (text(input, "transcript_path"), prompt) else {
+        return false;
+    };
+    let Some(lines) = tail(Path::new(&path), PROMPT_TAIL) else {
+        return false;
+    };
+    let Some(entry) = lines
+        .lines()
+        .rev()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .find(|e| e["type"] == "user" && e.get("promptId").is_some() && e["isSidechain"] != true)
+    else {
+        return false;
+    };
+    words(&entry["message"]["content"]).is_some_and(|w| w.trim() == prompt.trim())
+        && (entry["isMeta"] == true
+            || entry["promptSource"] == "system"
+            || entry["turnOrigin"] == "scheduled")
 }
 
 /// The most of a transcript's end read for its latest turn: the reply is
