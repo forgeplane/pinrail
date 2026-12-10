@@ -8,6 +8,7 @@
 // paused until the person confirms it.
 
 import { activityLabel } from "../shared/actions";
+import { ACTIONS, resultSize } from "../shared/activityRows";
 import { appUrl } from "../shared/app";
 import { savedConnection } from "../shared/connection";
 import { originOf, type SessionRef } from "../shared/originMemory";
@@ -23,6 +24,7 @@ import {
   sessionOf,
   wantedMode,
   withActivity,
+  type Activity,
   type Activities,
   type Share,
   type ShareAnswer,
@@ -97,7 +99,7 @@ const link = createLink({
   flush: () => forwarder.flush(),
   unshare: (tab, session, close) => void (close ? closeOrLeave(tab, session) : leave(tab, session)),
   activity: (tab, session, command, detail) => record(tab, session, { command, detail }),
-  refusedCommand: (tab, session, command, error) => record(tab, session, { ...listed(command), error }),
+  refusedCommand: (tab, session, command, error) => record(tab, session, { ...listed(command), error, refused: true }),
   refused: (tab, session, message) => void leave(tab, session, message),
   problem: (message) => void chrome.storage.session.set({ [LINK_PROBLEM]: message }),
 });
@@ -129,11 +131,7 @@ async function save() {
 }
 
 /** Adds to the list of what a session's agent did with a tab. */
-function record(
-  tabId: number,
-  session: SessionRef,
-  entry: { command: string; detail: string; label?: string; title?: string; error?: string },
-) {
+function record(tabId: number, session: SessionRef, entry: Omit<Activity, "at" | "count">) {
   if (!sessionOf(shares[tabId], session)) return;
   const lists = activities[tabId] ?? {};
   const key = sessionKey(session);
@@ -141,9 +139,6 @@ function record(
   activities = { ...activities, [tabId]: { ...lists, [key]: list } };
   void chrome.storage.session.set({ [ACTIVITY]: activities });
 }
-
-/** The commands that act on the page, which the person allows per session. */
-const ACTIONS = ["navigate", "eval", "click", "type", "press", "select", "upload", "drag", "dialog"];
 
 /** Tabs that currently have `chrome.debugger` attached by this worker. */
 const attached = new Set<number>();
@@ -176,6 +171,7 @@ async function run(command: Command): Promise<CommandResult> {
   if (command.command === "open") return openOwnTab(command);
   const done = listed(command);
   const session = { agent: command.agent, id: command.session };
+  const started = Date.now();
   try {
     const entry = sessionOf(shares[command.tab], session);
     if (!entry) throw new CommandError("not_found", "This tab is no longer shared with this session.");
@@ -214,11 +210,17 @@ async function run(command: Command): Promise<CommandResult> {
                 ? await runCommand(target(command.tab), command, dialogs)
                 : ((await runWithoutDebugger(command.tab, command)) ??
                   (await whileAttached(command.tab, () => runCommand(target(command.tab), command, dialogs))));
-    record(command.tab, session, done);
+    const size = resultSize(command.command, answer.result);
+    record(command.tab, session, { ...done, ms: Date.now() - started, ...(size ? { size } : {}) });
     if (!openDialogs.has(command.tab)) void spotlightCommand(command.tab, command, share, entry);
     return answer;
   } catch (error) {
-    record(command.tab, session, { ...done, error: (error as Error).message });
+    const refused = error instanceof CommandError && error.kind === "actions_not_allowed";
+    record(command.tab, session, {
+      ...done,
+      error: refused ? "Refused: actions are not allowed on this tab" : (error as Error).message,
+      ...(refused ? { refused } : {}),
+    });
     // what the debugger refused is said in its own words
     if (error instanceof CommandError) throw error;
     const what = `pinrail browser ${command.command}`;

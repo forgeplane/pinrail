@@ -5,6 +5,7 @@
 // opens and closes the list of what it did. A tab can be shared with other
 // sessions too, which the row mentions.
 
+import { activitySummary } from "../shared/activityRows";
 import {
   ChevronDown,
   ChevronRight,
@@ -168,6 +169,7 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
     const movedTo = share.movedTo;
     const entries = activities?.[tab.id]?.[sessionKey(session)] ?? [];
     const reads = entries.reduce((sum, entry) => sum + entry.count, 0);
+    const summary = activitySummary(entries);
     const latest = entries.at(-1);
     const toggles: Toggle[] = [
       {
@@ -281,9 +283,13 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
           >
             {showActivity ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />}
             <span>
-              Read {reads}× ·{" "}
-              <code>{latest.title ?? latest.label ?? [latest.command, latest.detail].filter(Boolean).join(" ")}</code> ·{" "}
-              {ago(latest.at, now)}
+              {summary.map((part, i) => (
+                <span key={i} className={part.warn ? "share-last-warn" : undefined}>
+                  {i ? " · " : ""}
+                  {part.text}
+                </span>
+              ))}{" "}
+              · {ago(latest.at, now)}
             </span>
           </button>
         ) : null}

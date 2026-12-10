@@ -102,7 +102,7 @@ test("an agent reads the console and the network of a tab shared with its sessio
   expect(markdown).toMatch(/Next: pinrail browser network --since n_\d+/);
 
   // the panel lists what the agent ran, the latest first
-  await panel.getByRole("button", { name: /^Read \d+×/ }).click();
+  await panel.getByTitle("Show what the agent did").click();
   const activity = panel.getByRole("list", { name: "What the agent did" });
   await expect(activity.getByRole("listitem")).toContainText([
     "network --failed",
@@ -203,15 +203,15 @@ test("a tab shared with two sessions stays shared with one when the other stops"
   expect(headers(env)).toBe("[redacted]");
 
   // each panel lists what its own agent did
-  await expect(other.getByRole("button", { name: /^Read \d+×/ })).toContainText("request");
-  await other.getByRole("button", { name: /^Read \d+×/ }).click();
+  await expect(other.getByTitle("Show what the agent did")).toContainText("Ran 1 script · read");
+  await other.getByTitle("Show what the agent did").click();
   await expect(other.getByRole("list", { name: "What the agent did" })).toContainText("eval");
-  await panel.getByRole("button", { name: /^Read \d+×/ }).click();
+  await panel.getByTitle("Show what the agent did").click();
   const own = panel.getByRole("list", { name: "What the agent did" });
   await expect(own).toContainText("network --grep");
   // its own eval, refused, and not the other session's, which ran
   await expect(own.getByRole("listitem").filter({ hasText: "eval" })).toHaveCount(1);
-  await expect(own.getByRole("listitem").filter({ hasText: "eval" })).toContainText("failed");
+  await expect(own.getByRole("listitem").filter({ hasText: "eval" })).toContainText("Refused");
 
   // the first session stops: the second keeps the tab and reads on
   await panel.getByRole("button", { name: "Stop sharing" }).click();
@@ -638,7 +638,7 @@ test("the agent opens pages and runs JavaScript in a tab only once the person al
   const opened = await pinrailWhileLoading(["browser", "navigate", `${site.url}/shop.html?step=2`], env);
   expect(opened.navigated).toBe(`${site.url}/shop.html?step=2`);
   await expect(page).toHaveURL(/step=2/);
-  await panel.getByRole("button", { name: /^Read \d+×/ }).click();
+  await panel.getByTitle("Show what the agent did").click();
   await expect(panel.getByLabel("Shared tab")).toContainText("navigate");
 });
 
@@ -1542,7 +1542,7 @@ test("structured actions click, type, press, select, upload, drag, dialog and wa
     .toBe(false);
 
   // Verify side panel activity log shows auditable labels and never leaks password or upload directory
-  await panel.getByRole("button", { name: /^Read \d+×/ }).click();
+  await panel.getByTitle("Show what the agent did").click();
   const showAll = panel.getByRole("button", { name: /^Show all/ });
   if (await showAll.isVisible()) await showAll.click();
   const activityText = await panel.getByRole("list", { name: "What the agent did" }).innerText();
@@ -1904,8 +1904,22 @@ test("the panel lists a command by the title the agent gave it, and the action t
   // actions are not allowed on the tab, so the app refuses the script
   expect(pinrail(["browser", "eval", "document.title", "--title", "Count the rows"], { env }).code).not.toBe(0);
 
-  await panel.getByRole("button", { name: /^Read \d+×/ }).click();
+  await panel.getByTitle("Show what the agent did").click();
   const activity = panel.getByRole("list", { name: "What the agent did" });
   await expect(activity.getByRole("listitem")).toContainText(["Count the rows", "Read the heading"]);
-  await expect(activity.getByRole("listitem").first()).toContainText("failed");
+  // the refusal says why, and the heading counts it apart
+  await expect(activity.getByRole("listitem").first()).toContainText("Refused: actions are not allowed on this tab");
+  await expect(activity.getByRole("listitem").last()).toContainText("dom h1");
+  await expect(panel.getByTitle("Hide what the agent did")).toContainText("Read 1× · 1 refused");
+
+  // once actions are allowed, the script runs and is counted as one
+  await panel.getByRole("button", { name: "Allow actions" }).click();
+  await expect(panel.getByRole("button", { name: "Allow actions" })).toHaveAttribute("aria-pressed", "true");
+  const script = "const rows = [...document.querySelectorAll('li')];\nrows.map((row) => row.textContent);";
+  expect(pinrail(["browser", "eval", script, "--title", "List the items"], { env }).code).toBe(0);
+  await expect(activity.getByRole("listitem").first()).toContainText("List the items");
+  await expect(activity.getByRole("listitem").first()).toContainText("eval · 2 lines");
+  await expect(activity.getByRole("listitem").first()).toContainText(/\d+ items? · \d+ ms/);
+  await expect(panel.getByTitle("Hide what the agent did")).toContainText("Ran 1 script · read 1× · 1 refused");
+  if (process.env.PANEL_SHOTS) await panel.screenshot({ path: `${process.env.PANEL_SHOTS}/activity-rows.png` });
 });

@@ -188,6 +188,10 @@ button.share-last:hover {
   white-space: nowrap;
 }
 
+.share-last-warn {
+  color: var(--danger);
+}
+
 .share-last code {
   color: var(--text);
   font-size: 11px;
@@ -198,11 +202,6 @@ button.share-last:hover {
   gap: 4px;
   padding: 2px 7px;
   font-size: var(--text-xs);
-}
-
-.activity .is-failed .activity-command,
-.activity .is-failed .activity-error {
-  color: var(--danger);
 }
 
 .activity {
@@ -233,39 +232,77 @@ button.share-last:hover {
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 2px;
+  gap: 1px;
   width: 100%;
 }
 
-.activity li {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
+/* a command: its icon, its title and size, and the command under them */
+.activity-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: 0 7px;
+  align-items: center;
+  padding: 3px 5px;
+  border-radius: var(--radius-md);
 }
 
-.activity-time {
-  flex: none;
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
+.activity-row:hover {
+  background: var(--bg-hover);
 }
 
-.activity-command {
-  min-width: 0;
+.activity-icon {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-hover);
+  color: var(--dim);
+}
+
+.activity-row.is-action .activity-icon {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+
+.activity-row.is-refused .activity-icon,
+.activity-row.is-failed .activity-icon {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+}
+
+.activity-title {
+  overflow: hidden;
   color: var(--text);
-  font-size: 11px;
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activity-row.is-refused .activity-title,
+.activity-row.is-failed .activity-title,
+.activity-why {
+  color: var(--danger);
+}
+
+.activity-meta {
+  color: var(--faint);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.activity-command,
+.activity-why {
+  grid-column: 2 / 4;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.activity-count {
-  flex: none;
-}
-
-.activity-error {
-  flex: none;
-  color: var(--error);
+.activity-command {
+  color: var(--faint);
+  font: var(--text-2xs) var(--mono);
 }
 
 .activity-empty {

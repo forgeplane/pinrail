@@ -60,6 +60,12 @@ export type Activity = {
   label?: string;
   /** what the agent said the command does, with --title */
   title?: string;
+  /** whether the app or the extension refused it, as actions were not allowed */
+  refused?: boolean;
+  /** how big its result was, such as `9 items` */
+  size?: string;
+  /** how long it took, in milliseconds */
+  ms?: number;
   /** how many times in a row */
   count: number;
   /** why it failed, when it did */
@@ -148,7 +154,8 @@ export function withActivity(list: Activity[], entry: Omit<Activity, "count">): 
     last.title === entry.title &&
     last.error === entry.error
   ) {
-    return [...list.slice(0, -1), { ...last, at: entry.at, count: last.count + 1 }];
+    // the newest of the repeats says how big its result was and how long it took
+    return [...list.slice(0, -1), { ...last, at: entry.at, size: entry.size, ms: entry.ms, count: last.count + 1 }];
   }
   return [...list, { ...entry, count: 1 }].slice(-ACTIVITY_KEPT);
 }
