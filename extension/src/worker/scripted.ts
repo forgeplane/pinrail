@@ -7,12 +7,9 @@
 
 import { outline, type DomNode } from "../shared/outline";
 import type { Params } from "./debuggee";
+import { fit, MAX_SAVED, MAX_SHOWN, saved } from "./fit";
 import { CommandError, type Command, type CommandResult } from "./link";
 
-/** The most characters of an element's HTML in one answer. */
-const MAX_HTML = 64 * 1024;
-/** The most an evaluation's result may be, as JSON. */
-const MAX_RESULT = 64 * 1024;
 /** The most bytes of a screenshot; a larger one is scaled down by the debugger. */
 const MAX_SCREENSHOT = 4 * 1024 * 1024;
 /** How long a reload or a new page has to load, in milliseconds. */
@@ -110,7 +107,12 @@ async function dom(tabId: number, params: Params): Promise<CommandResult> {
   const selector: string = params.selector || "body";
   const parts = selector.split(">>>").map((part) => part.trim());
   const depth = Math.max(1, Math.min(Number(params.depth) || 4, 20));
-  const found = await inPage(tabId, readElement, [parts, Boolean(params.html), depth, MAX_HTML]);
+  const found = await inPage(tabId, readElement, [
+    parts,
+    Boolean(params.html),
+    depth,
+    params.full ? MAX_SAVED : MAX_SHOWN,
+  ]);
   if (!found.ok) {
     if (found.error === "invalid")
       throw new CommandError("invalid", `${JSON.stringify(selector)} is not a valid selector.`);
@@ -119,7 +121,8 @@ async function dom(tabId: number, params: Params): Promise<CommandResult> {
   const about = { selector, matches: found.matches };
   if (params.html) {
     const { html, length } = found.value as { html: string; length: number };
-    return { result: { ...about, html, cut: length > MAX_HTML, length } };
+    const kept = fit(html, Boolean(params.full));
+    return { result: { ...about, html: kept, cut: kept.length < length, length } };
   }
   return { result: { ...about, depth, ...outline(found.value as DomNode) } };
 }
@@ -137,10 +140,11 @@ async function evaluate(tabId: number, params: Params): Promise<CommandResult | 
     () => clearTimeout(timer),
   );
   if ("csp" in answer) return null;
-  if ("threw" in answer) return { result: { threw: answer.threw.slice(0, MAX_RESULT) } };
-  if (answer.json !== undefined && answer.json.length > MAX_RESULT)
-    return { result: { type: answer.type, cut: true, json: answer.json.slice(0, MAX_RESULT) } };
+  if ("threw" in answer) return { result: { threw: fit(answer.threw, false) } };
   const value = answer.json === undefined ? undefined : JSON.parse(answer.json);
+  if (params.full) return { result: saved(answer.type, value, answer.json, answer.description) };
+  if (answer.json !== undefined && answer.json.length > MAX_SHOWN)
+    return { result: { type: answer.type, cut: true, json: fit(answer.json, false) } };
   return { result: { type: answer.type, value: value ?? answer.description ?? null } };
 }
 

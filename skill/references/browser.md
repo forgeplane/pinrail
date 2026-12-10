@@ -70,6 +70,7 @@ pinrail browser frames 21
 pinrail browser storage
 pinrail browser storage --kind cookies,local --grep auth
 pinrail browser dom "form.settings" --depth 3
+pinrail browser dom main --html --out page.html
 pinrail browser styles "button.save" --property color,display
 pinrail browser source "button.save"
 pinrail browser screenshot "button.save" --out save.png
@@ -84,6 +85,9 @@ pinrail browser replay
   contains the text, as after a rebuild.
 - `reload --wait` reloads the page and prints the errors it logged and
   the requests that failed while it loaded. Use it after a change to check that the page is clean.
+- `dom <selector> --html` prints the first 64 KB of an element's HTML.
+  With `--out <file>`, it saves all of the HTML to the file instead, so
+  that you can search a large page there.
 - `source <selector>` prints the framework component and source file
   that rendered an element in a development build (React, Vue, Svelte,
   Astro, Phoenix LiveView, or `data-source` attributes), without needing
@@ -159,7 +163,9 @@ cat probe.js | pinrail browser eval -
   `dismiss`.
 - For `eval`, a script of several lines goes in a file, or on stdin with
   `-`, which avoids quoting it for the shell. It prints the value of its
-  last statement, and a promise is awaited.
+  last statement, and a promise is awaited. A value over 64 KB is cut;
+  `--out <file>` saves all of it to the file, a string as it is and any
+  other value as JSON.
 
 Without the person's permission they are refused: ask the person to
 allow actions in the side panel only when you need them.

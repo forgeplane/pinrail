@@ -590,6 +590,37 @@ test("a shared tab that stays idle for minutes is still read over the same link"
   expect(pinrail(["browser", "dom", "h1", "--markdown"], { env }).stdout).toBe('h1 "Shop"\n');
 });
 
+/**
+ * Checks that dom --html and eval print the first 64 KB of a large page,
+ * and save all of it with --out.
+ */
+async function savesAll(page: Page, env: NodeJS.ProcessEnv) {
+  const length = await page.evaluate(() => {
+    const big = document.createElement("section");
+    big.id = "big";
+    big.textContent = "Ünïcode row. ".repeat(20_000);
+    document.body.append(big);
+    return big.outerHTML.length;
+  });
+  expect(length).toBeGreaterThan(200_000);
+  const printed = pinrailJson(["browser", "dom", "#big", "--html"], { env });
+  expect(printed).toMatchObject({ cut: true, length });
+  expect(printed.html).toHaveLength(64 * 1024);
+  const dir = scratch("pinrail-out-");
+  const html = path.join(dir, "big.html");
+  expect(pinrailJson(["browser", "dom", "#big", "--html", "--out", html], { env })).toMatchObject({
+    path: html,
+    cut: false,
+    length,
+  });
+  expect(fs.readFileSync(html, "utf8")).toBe(await page.locator("#big").evaluate((big) => big.outerHTML));
+  const text = path.join(dir, "big.txt");
+  const value = pinrailJson(["browser", "eval", "document.getElementById('big').textContent", "--out", text], { env });
+  expect(value).toMatchObject({ type: "string", path: text, cut: false });
+  expect(fs.readFileSync(text, "utf8")).toBe("Ünïcode row. ".repeat(20_000));
+  await page.evaluate(() => document.getElementById("big")?.remove());
+}
+
 test("the agent opens pages and runs JavaScript in a tab only once the person allows it", async ({
   context,
   extensionId,
@@ -612,6 +643,7 @@ test("the agent opens pages and runs JavaScript in a tab only once the person al
   expect(pinrailJson(["browser", "eval", "document.querySelector('h1').textContent"], { env }).value).toBe("Shop");
   expect(pinrailJson(["browser", "eval", "Promise.resolve(1 + 2)"], { env }).value).toBe(3);
   expect(pinrailJson(["browser", "eval", "missing.thing"], { env }).threw).toContain("ReferenceError");
+  await savesAll(page, env);
 
   const opened = await pinrailWhileLoading(["browser", "navigate", `${site.url}/shop.html?step=2`], env);
   expect(opened.navigated).toBe(`${site.url}/shop.html?step=2`);
@@ -851,6 +883,7 @@ test.describe("with another extension's frame on the page", () => {
     const script = path.join(scratch("pinrail-eval-"), "count.js");
     fs.writeFileSync(script, 'const items = document.querySelectorAll("ul.items li");\nitems.length;\n');
     expect(pinrailJson(["browser", "eval", "--file", script], { env }).value).toBe(2);
+    await savesAll(page, env);
     const opened = await pinrailWhileLoading(["browser", "navigate", `${site.url}/shop.html?step=2`], env);
     expect(opened).toMatchObject({ navigated: `${site.url}/shop.html?step=2`, loaded: true });
     await expect(page).toHaveURL(/step=2/);

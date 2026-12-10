@@ -24,10 +24,9 @@ import {
   uploadFiles,
   type DialogContext,
 } from "./actions";
+import { fit, MAX_SHOWN, saved } from "./fit";
 import { lookupInPage } from "./source";
 
-/** The most characters of an element's HTML in one answer. */
-const MAX_HTML = 64 * 1024;
 /** The most characters of a body in one answer. */
 const MAX_BODY = 256 * 1024;
 /** The most bytes of a screenshot, past which it is scaled down. */
@@ -75,7 +74,8 @@ async function dom({ send }: Target, params: Params): Promise<CommandResult> {
   if (params.html) {
     const { outerHTML } = await send("DOM.getOuterHTML", { objectId });
     const html = String(outerHTML);
-    return { result: { ...about, html: html.slice(0, MAX_HTML), cut: html.length > MAX_HTML, length: html.length } };
+    const kept = fit(html, Boolean(params.full));
+    return { result: { ...about, html: kept, cut: kept.length < html.length, length: html.length } };
   }
   if (params.a11y) {
     const { node } = await send("DOM.describeNode", { objectId });
@@ -231,9 +231,6 @@ async function navigate({ send, waitFor }: Target, params: Params): Promise<Comm
   return { result: { navigated: url, loaded: await loaded } };
 }
 
-/** The most an evaluation's result may be, as JSON. */
-const MAX_RESULT = 64 * 1024;
-
 /** Evaluates JavaScript in the page, awaiting a promise, and answers its value as JSON. */
 async function evaluate({ send }: Target, params: Params): Promise<CommandResult> {
   const answer = await send("Runtime.evaluate", {
@@ -246,12 +243,13 @@ async function evaluate({ send }: Target, params: Params): Promise<CommandResult
   });
   if (answer.exceptionDetails) {
     const thrown = answer.exceptionDetails.exception?.description ?? answer.exceptionDetails.text;
-    return { result: { threw: String(thrown).slice(0, MAX_RESULT) } };
+    return { result: { threw: fit(String(thrown), false) } };
   }
   const value = answer.result?.value;
   const json = value === undefined ? undefined : JSON.stringify(value);
-  if (json !== undefined && json.length > MAX_RESULT)
-    return { result: { type: answer.result.type, cut: true, json: json.slice(0, MAX_RESULT) } };
+  if (params.full) return { result: saved(answer.result?.type, value, json, answer.result?.description) };
+  if (json !== undefined && json.length > MAX_SHOWN)
+    return { result: { type: answer.result.type, cut: true, json: fit(json, false) } };
   return { result: { type: answer.result?.type, value: value ?? answer.result?.description ?? null } };
 }
 

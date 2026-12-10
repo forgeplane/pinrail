@@ -150,6 +150,10 @@ enum BrowserCommand {
         /// Print the accessibility tree instead of the outline
         #[arg(long)]
         a11y: bool,
+        /// With --html, save all of the HTML to this file instead of
+        /// printing its first 64 KB
+        #[arg(long, value_name = "PATH", requires = "html")]
+        out: Option<PathBuf>,
     },
     /// Print an element's computed styles and the CSS rules that match it
     ///
@@ -427,6 +431,10 @@ enum BrowserCommand {
         /// Read the script from this file
         #[arg(long, value_name = "PATH")]
         file: Option<std::path::PathBuf>,
+        /// Save all of the value to this file instead of printing its first
+        /// 64 KB: a string as it is, and any other value as JSON
+        #[arg(long, value_name = "PATH")]
+        out: Option<PathBuf>,
     },
     /// Print the elements the person picked on a page and sent you
     ///
@@ -658,10 +666,21 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
             depth,
             html,
             a11y,
+            out,
         } => {
-            let params =
+            let mut params =
                 json!({ "selector": selector, "depth": depth, "html": html, "a11y": a11y });
-            output.data(&session.command("dom", params)?.0, dom);
+            let Some(out) = out else {
+                output.data(&session.command("dom", params)?.0, dom);
+                return Ok(0);
+            };
+            params["full"] = json!(true);
+            let mut answer = session.command("dom", params)?.0;
+            let html = answer["html"].take();
+            save(&mut answer, text(&html), out)?;
+            output.data(&answer, |answer| {
+                matched(answer) + &saved(answer, "The HTML")
+            });
         }
         BrowserCommand::Styles { selector, property } => {
             let mut params = json!({ "selector": selector });
@@ -913,7 +932,11 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
             }
             output.data(&session.command("dialog", params)?.0, dialog_handled);
         }
-        BrowserCommand::Eval { expression, file } => {
+        BrowserCommand::Eval {
+            expression,
+            file,
+            out,
+        } => {
             let expression = match (expression, file) {
                 (_, Some(path)) => std::fs::read_to_string(&path)
                     .with_context(|| format!("reading {}", path.display()))?,
@@ -923,10 +946,20 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
                 (Some(text), None) => text,
                 (None, None) => unreachable!("clap requires the expression or --file"),
             };
-            let answer = session
-                .command("eval", json!({ "expression": expression }))?
-                .0;
-            output.data(&answer, evaluated);
+            let mut params = json!({ "expression": expression });
+            let Some(out) = out else {
+                output.data(&session.command("eval", params)?.0, evaluated);
+                return Ok(0);
+            };
+            params["full"] = json!(true);
+            let mut answer = session.command("eval", params)?.0;
+            if answer.get("threw").is_some() {
+                output.data(&answer, evaluated);
+                return Ok(0);
+            }
+            let value = answer["text"].take();
+            save(&mut answer, text(&value), out)?;
+            output.data(&answer, |answer| saved(answer, "The value"));
         }
         BrowserCommand::Recording { number } => {
             let query = number
@@ -1012,13 +1045,41 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
     Ok(0)
 }
 
+/// Writes `content` to the file `out`, and adds its absolute path to the
+/// answer.
+fn save(answer: &mut Value, content: &str, out: PathBuf) -> Result<()> {
+    std::fs::write(&out, content).with_context(|| format!("writing {}", out.display()))?;
+    let path = std::path::absolute(&out).unwrap_or(out);
+    answer["path"] = json!(path.display().to_string());
+    answer["saved"] = json!(content.chars().count());
+    Ok(())
+}
+
+/// Where `what` was saved, and how much of it when it was cut.
+fn saved(answer: &Value, what: &str) -> String {
+    let path = text(&answer["path"]);
+    let length = answer["length"].as_u64().unwrap_or(0);
+    if answer["cut"] == true {
+        let kept = answer["saved"].as_u64().unwrap_or(0);
+        format!(
+            "{what} has {length} characters, too many for one answer: the first {kept} are \
+             saved to {path}.\n"
+        )
+    } else {
+        format!("{what} is saved to {path} ({length} characters).\n")
+    }
+}
+
 /// What an evaluation gave: its value as JSON, or what it threw.
 fn evaluated(answer: &Value) -> String {
     if let Some(thrown) = answer["threw"].as_str() {
         return format!("The expression threw:\n{thrown}\n");
     }
     if answer["cut"] == true {
-        return format!("{}… (cut at 64 KB)\n", text(&answer["json"]));
+        return format!(
+            "{}… (cut at 64 KB; save all of it with --out)\n",
+            text(&answer["json"])
+        );
     }
     format!(
         "{}\n",
@@ -1719,7 +1780,8 @@ fn dom(answer: &Value) -> String {
         out.push('\n');
         if answer["cut"] == true {
             out.push_str(&format!(
-                "The HTML is cut at 64 KB of {} characters. Ask for an element inside it.\n",
+                "The HTML is cut at 64 KB of {} characters. Ask for an element inside it, or save \
+                 all of it with --out.\n",
                 answer["length"].as_u64().unwrap_or(0)
             ));
         }

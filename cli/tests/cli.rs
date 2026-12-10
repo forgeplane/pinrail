@@ -7530,3 +7530,47 @@ fn browser_recording_prints_the_steps_with_the_errors_of_the_shared_tab() {
         "{stdout}"
     );
 }
+
+#[test]
+fn browser_dom_and_eval_save_all_of_the_html_or_value_to_a_file_with_out() {
+    let server = MockServer::start(Box::new(|_, _, body| {
+        let asked: serde_json::Value = serde_json::from_str(body).unwrap();
+        // the extension sends all of it only when asked to
+        assert_eq!(asked["params"]["full"], true, "{asked}");
+        let answer = if asked["command"] == "dom" {
+            serde_json::json!({ "selector": "main", "matches": 1, "html": "<main>öffnen</main>",
+                "cut": false, "length": 19 })
+        } else {
+            serde_json::json!({ "type": "object", "text": "{\"items\":", "cut": true, "length": 9000000 })
+        };
+        (200, answer.to_string())
+    }));
+    let dir = std::env::temp_dir().join(format!("saved-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let page = dir.join("page.html");
+    let args = ["dom", "main", "--html", "--out", page.to_str().unwrap()];
+    let (code, stdout, stderr) = browser(&server, &args, &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        std::fs::read_to_string(&page).unwrap(),
+        "<main>öffnen</main>"
+    );
+    assert_eq!(
+        stdout,
+        format!("The HTML is saved to {} (19 characters).\n", page.display())
+    );
+
+    let value = dir.join("value.json");
+    let args = ["eval", "cart()", "--out", value.to_str().unwrap()];
+    let (code, stdout, stderr) = browser(&server, &args, &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(std::fs::read_to_string(&value).unwrap(), "{\"items\":");
+    assert_eq!(
+        stdout,
+        format!(
+            "The value has 9000000 characters, too many for one answer: the first 9 are saved to {}.\n",
+            value.display()
+        )
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
