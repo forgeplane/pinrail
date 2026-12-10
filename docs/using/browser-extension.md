@@ -97,6 +97,18 @@ A message you send from the side panel beside a shared tab always tells the agen
 
 **Stop sharing** stops sharing the tab with that session only, and the tab's other sessions keep it. Sharing ends for all of them when you close the tab, and with full capture, when you dismiss Chrome's debugging bar. Pinrail keeps the last 2,000 console messages and 1,000 requests of each shared tab in memory, at most four tabs for each session, and discards them when sharing ends and when the app quits.
 
+## Let agents open tabs
+
+An agent can also open a page in a tab of its own, to check its work in the browser without asking you to share a tab. Turn on **Let agents open tabs** in **Settings › Browser** in the app. The setting is off by default, and the browser must be connected.
+
+The agent opens a tab with `pinrail browser open <url>`. The tab opens in the background, in a tab group named after the agent's session, and is shared with that session with actions allowed. The extension reads the tab with light capture when it has access to the site, and with full capture otherwise, since Chrome asks for a site's access only after a click of yours. The agent can turn full capture on and off in its own tabs with `pinrail browser capture`.
+
+The tab is a tab of your browser, so the agent's pages are signed in to your accounts, as yours are.
+
+- **In the side panel.** Beside a session, **Tabs the agent opened** lists the session's tabs. Click one to go to it, or click its **X** to close it.
+- **In the app.** The session's header shows each of these tabs with a bot icon and **Close**, which closes the tab.
+- **When they close.** The agent closes its tabs with `pinrail browser close` when it is done. They also close when you archive or delete the session. To keep a tab, drag it out of the session's tab group. It then counts as a tab you share with the session: it stays open when the session ends, and only its sharing stops.
+
 ## Questions
 
 When an agent asks a question and the browser may answer questions, the question shows in the session's thread with its choices, the agent's recommendation and its context. Choose your answers and click **Answer**. A question you leave blank is sent as unanswered. **Open in Pinrail** opens the question in the app.

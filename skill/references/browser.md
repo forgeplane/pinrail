@@ -184,6 +184,37 @@ cat probe.js | pinrail browser eval -
 Without the person's permission they are refused: ask the person to
 allow actions in the side panel only when you need them.
 
+### A tab of your own
+
+When the person has turned on **Let agents open tabs** in Pinrail's
+settings, you can open a page in a tab of your own, to check your work
+in the browser without asking the person to share a tab:
+
+```sh
+pinrail browser open http://localhost:5173/settings
+pinrail browser click "button.save" --tab 1234
+pinrail browser capture full --tab 1234
+pinrail browser close --tab 1234
+```
+
+- `open` opens the page in a new tab in the background, in a tab group
+  named after your session, and prints the tab's id. The tab is shared
+  with your session with actions allowed: pass `--tab <id>` to the other
+  commands.
+- The tab uses light capture when Pinrail has access to the site, and
+  full capture otherwise. `capture full` turns full capture on, for
+  `request --body`, `frames` and `HttpOnly` cookies, and `capture light`
+  turns it off again. Turn it on only while you need it, since Chrome
+  shows its debugging bar while it is on.
+- The tab is in the person's browser, signed in to their accounts. Open
+  only the pages your task needs, and do not change their accounts'
+  data without asking.
+- Close each tab with `close` when you are done with it. The tabs of your
+  session also close when the session ends. `close` refuses the tabs the
+  person shared.
+- If `open` says that agents may not open tabs, ask the person to share
+  a tab instead, or to turn on the setting.
+
 ### A step only the person can do
 
 Leave signing in, a two-factor code, a CAPTCHA and a payment to the
