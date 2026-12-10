@@ -41,7 +41,7 @@ The first time you open Pinrail, it shows a welcome screen that sets Pinrail up 
 ![The welcome screen. It shows the four agents found on this computer, each with a tick, beside Pinrail and you. Under them are the Set up Pinrail button and the Add more plugins button.](screenshot:setup-welcome "The welcome screen, with the agents found on this computer.")
 
 1. **Check the agents.** The screen shows the agents that Pinrail found on your computer. Click one to leave it out. You can connect an agent later in [Settings › Agents](/docs/using/settings/#agents).
-2. **Choose the plugins, if you like.** Pinrail installs the two plugins it recommends, List and Feedback. **Add more plugins** lists the others. Each plugin is one kind of review that an agent can ask you for.
+2. **Choose the plugins, if you like.** Pinrail installs the four plugins it recommends: Code review, Markdown review, Action list and Feedback. **Add more plugins** lists the others. Each plugin is one kind of review that an agent can ask you for.
 3. **Click Set up Pinrail.** Pinrail then does the rest by itself, and shows each step with its result:
    - it installs the `pinrail` command;
    - it connects each agent you kept, which adds Pinrail's skill and its hooks to the agent;

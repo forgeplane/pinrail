@@ -3,11 +3,11 @@ title: Markdown review
 description: "A Markdown document an agent wrote, such as a plan, a spec or a README, read with its diagrams and commented on section by section before the agent goes on."
 sidebar:
   badge:
-    text: Optional
-    variant: default
+    text: Recommended
+    variant: success
 ---
 
-<div class="pr-badges"><span class="pr-badge optional">Optional</span><span class="pr-badge plain">plugin: markdown</span></div>
+<div class="pr-badges"><span class="pr-badge recommended">Recommended</span><span class="pr-badge plain">plugin: markdown</span></div>
 
 The Markdown review plugin shows a document an agent wrote, such as a plan, a design document, a README or release notes, and lets you comment on it before the agent goes on. You read it rendered, with its Mermaid diagrams, or as its source with line numbers. Each comment asks for a change or asks the agent a question, and goes back as lines of the document, so the agent knows exactly what it is about.
 

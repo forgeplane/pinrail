@@ -3,11 +3,11 @@ title: Code review
 description: "The diff of a change and the comments an agent proposes to post on it, reviewed line by line before anything reaches the pull request."
 sidebar:
   badge:
-    text: Optional
-    variant: default
+    text: Recommended
+    variant: success
 ---
 
-<div class="pr-badges"><span class="pr-badge optional">Optional</span><span class="pr-badge plain">plugin: code-review</span></div>
+<div class="pr-badges"><span class="pr-badge recommended">Recommended</span><span class="pr-badge plain">plugin: code-review</span></div>
 
 The code review plugin puts a reviewing agent's comments in front of you before they reach a pull or merge request. You see the diff, with each proposed comment on the line it is about, and decide which ones are worth posting. Your notes improve the ones you keep and explain the ones you reject, so the agent's next review is better than its last.
 

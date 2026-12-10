@@ -24,7 +24,7 @@ pub const PUBLISHER: &str = "forgeplane";
 const REPOSITORY: &str = "https://github.com/forgeplane/pinrail";
 
 /// The plugins the setup wizard selects.
-const RECOMMENDED: &[&str] = &["list", "feedback"];
+const RECOMMENDED: &[&str] = &["list", "feedback", "code-review", "markdown"];
 
 /// One plugin a catalog offers, with the files an install stores.
 #[derive(Debug, Clone)]
@@ -292,7 +292,7 @@ mod tests {
     }
 
     #[test]
-    fn the_app_carries_its_official_plugins_and_recommends_list_and_feedback() {
+    fn the_app_carries_its_official_plugins_and_recommends_default_plugins() {
         let catalog = Catalog::builtin();
         let rows: Vec<Value> = catalog.entries().iter().map(Entry::to_json).collect();
         // every plugin folder the app carries, by name
@@ -310,7 +310,10 @@ mod tests {
             assert_eq!(row["official"], true);
             assert_eq!(
                 row["recommended"],
-                row["name"] == "list" || row["name"] == "feedback"
+                matches!(
+                    row["name"].as_str(),
+                    Some("list" | "feedback" | "code-review" | "markdown")
+                )
             );
             assert!(row["icon"].as_str().unwrap().starts_with("<svg"));
             assert!(row["use_when"].is_string());

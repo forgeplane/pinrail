@@ -20,7 +20,7 @@ sequenceDiagram
 
 - Pinrail is running. See [Install](/docs/getting-started/install/).
 - Your agent is connected. The setup connects the agents it finds, and so does **Connect** in [Settings › Agents](/docs/using/settings/#agents).
-- The [List](/docs/plugins/list/) plugin is installed. The setup installs it, and `pinrail plugins install list` installs it later.
+- The [Code review](/docs/plugins/code-review/) plugin is installed. The setup installs it, and `pinrail plugins install code-review` installs it later.
 
 ## 1. Ask your agent
 
@@ -33,20 +33,20 @@ The setup's last screen starts the agent for you.
 3. Click **Start** on this request, or write your own in the field under the requests:
 
    ```txt wrap
-   Ask me through Pinrail which TODOs in this repository to tackle first.
+   Review my uncommitted changes or last commit, and send your comments through Pinrail.
    ```
 
 Pinrail starts the agent in that folder with the request as its first prompt, and opens its [session](/docs/using/sessions/), where you can watch the agent work in its terminal.
 
 If you closed the setup, start the agent from the **New session** page with the same request, or give the request to an agent in your own terminal.
 
-The agent finds the TODOs, puts them in a list review, and submits it with the `pinrail` command. Then it waits for your decision.
+The agent reads the diff, attaches its findings to the lines they are about, and submits a code review with the `pinrail` command. Then it waits for your decision.
 
 ## 2. Decide
 
 Pinrail notifies you, and the review waits in your inbox, under **Waiting on you**. It also shows in the agent's session. Open it:
 
-- **Accept** the TODOs you want done first, and add a note to one of them, such as "and add a test for it".
+- **Accept** the findings you want the agent to act on, and add a note to one of them, such as "and add a test for it".
 - **Reject** one, with a reason.
 - Press **Hand over**, or <kbd>⌘↵</kbd>.
 
@@ -56,7 +56,7 @@ Leave an item without a verdict to see what happens: the app asks you to confirm
 
 ## 3. The agent carries on
 
-Your decision reaches the agent as soon as you hand it over. The agent starts on the TODOs you accepted, follows your notes, and leaves the rejected ones alone.
+Your decision reaches the agent as soon as you hand it over. The agent acts on the findings you accepted, follows your notes, and leaves the rejected ones alone.
 
 If you **discard** the review instead, with the *Discard* button at the right of its header, the agent is told to stop the work the review was about, and is given your reason.
 
@@ -66,12 +66,12 @@ Each official plugin is a different kind of review. Give your agent one of these
 
 | Plugin | Request |
 |---|---|
-| [Feedback](/docs/plugins/feedback/) | Ask me through Pinrail what you need to know before the next task. |
-| [Code review](/docs/plugins/code-review/) | Review my last commit, and send me your comments on my changes through Pinrail. |
-| [Markdown](/docs/plugins/markdown/) | Plan the next change, and ask me through Pinrail to review the plan. |
+| [Markdown](/docs/plugins/markdown/) | Read this repository, propose one improvement, and send the plan through Pinrail to review. |
+| [Feedback](/docs/plugins/feedback/) | Look at this project and ask me through Pinrail what to work on next. |
+| [List](/docs/plugins/list/) | Find cleanup tasks or quick wins in this repository, and ask me through Pinrail which to tackle. |
 | [Image](/docs/plugins/image/) | Make three versions of an icon for this project, and ask me through Pinrail which to keep. |
 
-Install a plugin first if the setup did not: `pinrail plugins install feedback`, for example.
+Install a plugin first if the setup did not: `pinrail plugins install image`, for example.
 
 ## Ask your agent for ideas
 

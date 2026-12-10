@@ -23,10 +23,10 @@ import { startFolders, type StartFolder } from "./startFolders";
  *  screen offers them. The skill that connecting an agent adds tells it
  *  how to submit. */
 const REQUESTS: [plugin: string, request: string][] = [
-  ["list", "Ask me through Pinrail which TODOs in this repository to tackle first."],
-  ["feedback", "Ask me through Pinrail what you need to know before the next task."],
-  ["code-review", "Review my last commit, and send me your comments through Pinrail."],
-  ["markdown", "Plan the next change, and ask me through Pinrail to review the plan."],
+  ["code-review", "Review my uncommitted changes or last commit, and send your comments through Pinrail."],
+  ["markdown", "Read this repository, propose one improvement, and send the plan through Pinrail to review."],
+  ["feedback", "Look at this project and ask me through Pinrail what to work on next."],
+  ["list", "Find cleanup tasks or quick wins in this repository, and ask me through Pinrail which to tackle."],
   ["image", "Make three versions of an icon for this project, and ask me through Pinrail which to keep."],
 ];
 /** How many requests the screen has room for. */

@@ -60,13 +60,13 @@ test("the plugins view adds a plugin to the ones the setup installs", async ({ p
     await page.goto("/");
     const setup = await openSetup(page);
     const summary = setup.getByTestId("setup-summary");
-    await expect(summary).toContainText("adds the Action list and Feedback plugins");
+    await expect(summary).toContainText("adds 4 plugins");
 
     await setup.getByRole("button", { name: "Add more plugins" }).click();
     await expect(setup.getByRole("heading", { name: "Add more plugins" })).toBeVisible();
     const plugin = (name: string) => setup.getByTestId(`setup-plugin-${name}`);
     // the recommended ones are included and stay so
-    for (const name of ["list", "feedback"]) {
+    for (const name of ["list", "feedback", "code-review", "markdown"]) {
       await expect(plugin(name)).toContainText("Included");
       await expect(plugin(name)).toHaveAttribute("aria-pressed", "true");
       await expect(plugin(name)).toBeDisabled();
@@ -86,20 +86,26 @@ test("the plugins view adds a plugin to the ones the setup installs", async ({ p
     // a plugin picked and then left with Back is not added
     await plugin("notes").click();
     await setup.getByRole("button", { name: "Back", exact: true }).click();
-    await expect(summary).toContainText("adds the Action list and Feedback plugins");
+    await expect(summary).toContainText("adds 4 plugins");
 
     await setup.getByRole("button", { name: "Add more plugins" }).click();
     await plugin("notes").click();
     await expect(plugin("notes")).toHaveAttribute("aria-pressed", "true");
     await setup.getByRole("button", { name: "Add 1 plugin", exact: true }).click();
-    await expect(summary).toContainText("adds the Action list, Feedback and Notes plugins");
+    await expect(summary).toContainText("adds 5 plugins");
 
     // the setup installs what was picked, and goes on when Continue is pressed
     await setup.getByRole("button", { name: "Set up Pinrail" }).click();
     await expect(setup.getByRole("heading", { name: "Pinrail is set up" })).toBeVisible();
     await setup.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(setup.getByRole("heading", { name: "Pinrail is ready" })).toBeVisible();
-    expect((await installed(page)).map((p) => p.name).sort()).toEqual(["feedback", "list", "notes"]);
+    expect((await installed(page)).map((p) => p.name).sort()).toEqual([
+      "code-review",
+      "feedback",
+      "list",
+      "markdown",
+      "notes",
+    ]);
     await setup.getByRole("button", { name: "Done", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "Set up Pinrail" })).toHaveCount(0);
   });
@@ -551,13 +557,14 @@ test("a request on the last screen starts a session of the first agent, and ends
     // folder used last
     await expect(setup.getByRole("button", { name: /^Agent:/ })).toHaveAccessibleName("Agent: Claude Code");
     await expect(setup.getByRole("button", { name: /^Folder:/ })).toHaveAccessibleName("Folder: /work/api");
-    // a request for each plugin the setup installed
-    await expect(setup.getByTestId("setup-request-list")).toContainText("which TODOs in this repository");
-    await expect(setup.getByTestId("setup-request-feedback")).toContainText("what you need to know");
+    // a request for each plugin the setup installed (up to three fit)
+    await expect(setup.getByTestId("setup-request-code-review")).toContainText("uncommitted changes or last commit");
+    await expect(setup.getByTestId("setup-request-markdown")).toContainText("propose one improvement");
+    await expect(setup.getByTestId("setup-request-feedback")).toContainText("what to work on next");
     await expect(setup.getByRole("note")).toContainText("under Waiting on you");
 
     await setup
-      .getByTestId("setup-request-list")
+      .getByTestId("setup-request-code-review")
       .getByRole("button", { name: /^Start/ })
       .click();
     await expect(page.getByRole("dialog", { name: "Set up Pinrail" })).toHaveCount(0);
@@ -565,7 +572,7 @@ test("a request on the last screen starts a session of the first agent, and ends
     expect(started[0]).toMatchObject({
       agent: "claude-code",
       folder: "/work/api",
-      task: "Ask me through Pinrail which TODOs in this repository to tackle first.",
+      task: "Review my uncommitted changes or last commit, and send your comments through Pinrail.",
     });
     // the new session takes the setup's place
     await expect(page).toHaveURL(new RegExp(`#/sessions/claude-code/${session.id}`));
@@ -650,11 +657,11 @@ test("a start that fails says why, and the setup stays open", async ({ page }) =
     const { started } = await runtime(page, { refuse: { error: "folder_missing", message: "no such folder" } });
     const setup = await atLastScreen(page);
     await setup
-      .getByTestId("setup-request-list")
+      .getByTestId("setup-request-code-review")
       .getByRole("button", { name: /^Start/ })
       .click();
     await expect(setup.getByRole("alert")).toHaveText("The folder no longer exists.");
-    await expect(setup.getByTestId("setup-request-list").getByRole("button", { name: /^Start/ })).toBeEnabled();
+    await expect(setup.getByTestId("setup-request-code-review").getByRole("button", { name: /^Start/ })).toBeEnabled();
     expect(started).toHaveLength(0);
   });
 });
@@ -668,7 +675,7 @@ test("when Pinrail can start none of the connected agents, the requests are ther
     await setup.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(setup.getByRole("heading", { name: "Pinrail is ready", exact: true })).toBeVisible();
     await expect(setup).toContainText("Paste one of these requests into your agent to try it.");
-    const request = setup.getByTestId("setup-request-list");
+    const request = setup.getByTestId("setup-request-code-review");
     await expect(request.getByRole("button", { name: "Copy" })).toBeVisible();
     await expect(setup.getByRole("button", { name: /^Start/ })).toHaveCount(0);
     await expect(setup.getByRole("textbox")).toHaveCount(0);

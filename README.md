@@ -159,13 +159,13 @@ which you can turn off.
    agent in your own terminal for something, in your own words:
 
    ```txt
-   Ask me through Pinrail which TODOs in this repository to tackle first.
+   Review my uncommitted changes or last commit, and send your comments through Pinrail.
    ```
 
-   Or ask it where Pinrail would help in your project:
+   Or ask it to draft a plan for you to review:
 
    ```txt
-   Look at this project and suggest where you should ask me through Pinrail before you act.
+   Read this repository, propose one improvement, and send the plan through Pinrail to review.
    ```
 
 [Your first review](https://pinrail.dev/docs/getting-started/first-review/)
