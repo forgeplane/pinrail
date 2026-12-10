@@ -369,8 +369,10 @@ test("an agent reads the elements and styles of a shared tab, pictures it and re
     .poll(() => pinrailJson(["browser", "console", "--level", "error"], { env }).entries.map((e: any) => e.text))
     .toContainEqual(expect.stringContaining("404 (Not Found)"));
   const prices = pinrailJson(["browser", "network", "--grep", "prices.json"], { env }).requests.at(-1);
-  const read = pinrailJson(["browser", "request", prices.id, "--body"], { env });
-  expect(read.response_body).toEqual({ text: "", cut: false, length: 0 });
+  // the browser gives the body once the response has finished loading
+  await expect
+    .poll(() => pinrailJson(["browser", "request", prices.id, "--body"], { env }).response_body)
+    .toEqual({ text: "", cut: false, length: 0 });
 });
 
 test("in full capture, an agent reads the messages of the page's WebSocket", async ({
