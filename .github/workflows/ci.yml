@@ -419,6 +419,9 @@ jobs:
       # check that a release removes What's new notes the app no longer ships
       - name: What's new pruning
         run: node --test scripts/whats-new.test.mjs
+      # check that a published release renders Casks/pinrail.rb cleanly
+      - name: Homebrew cask rendering
+        run: node --test scripts/homebrew-cask.test.mjs
       # with the packages of the plugins that have a build, which some tests
       # import and a cached view/ leaves uninstalled
       - name: Plugin tests

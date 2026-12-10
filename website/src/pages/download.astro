@@ -45,11 +45,15 @@ import { downloads, releases, repo } from "../components/index/content";
       </section>
 
       <section class="dl-systems" aria-label="Every download">
-        <article class="dl-card">
+        <article class="dl-card" data-download-card="macos">
           <h2><AppleIcon size={22} />macOS</h2>
           <p class="dl-needs">macOS 13 or later · Apple silicon and Intel, one app</p>
           <a class="primary big" href={downloads.mac}>pinrail-app-universal.dmg</a>
           <p>Open it and drag Pinrail to Applications. Signed and notarized by Apple.</p>
+          <dl class="dl-commands">
+            <dt>Homebrew (also links the <code>pinrail</code> command)</dt>
+            <dd><code>brew install --cask forgeplane/tap/pinrail</code></dd>
+          </dl>
         </article>
 
         <article class="dl-card" data-download-card="linux">

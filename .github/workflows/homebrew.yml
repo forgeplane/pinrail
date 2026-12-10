@@ -1,0 +1,93 @@
+# Updates Casks/pinrail.rb in forgeplane/homebrew-tap whenever a stable app
+# release is published, or when triggered by hand from the Actions tab.
+#
+# release.yml creates a draft release on a v<version> tag, which is published
+# by hand after a smoke test; running here on `release: published` guarantees
+# the tap never points at an unpublished draft or prerelease.
+#
+# Needs the repository secret HOMEBREW_TAP_TOKEN: a fine-grained PAT with
+# Contents: Read and write scoped to forgeplane/homebrew-tap.
+name: homebrew
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish to forgeplane/homebrew-tap (for example v0.7.0)"
+        required: true
+        type: string
+
+concurrency:
+  group: homebrew
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  update-tap:
+    # an app release, v<version>, and not the SDK's sdk-v<version> or a prerelease
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || (startsWith(github.event.release.tag_name, 'v') && !github.event.release.prerelease)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+      - name: Render Casks/pinrail.rb from the published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          case "$TAG" in
+            v[0-9]*.[0-9]*.[0-9]*) ;;
+            *)
+              echo "homebrew: tag must look like v<major>.<minor>.<patch>, got $TAG" >&2
+              exit 1
+              ;;
+          esac
+          gh release download "$TAG" --repo "$REPO" --pattern SHA256SUMS --output SHA256SUMS
+          node scripts/homebrew-cask.mjs "$TAG" --checksums SHA256SUMS > pinrail.rb
+      - name: Push Casks/pinrail.rb to forgeplane/homebrew-tap
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAP_REPO: forgeplane/homebrew-tap
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "homebrew: HOMEBREW_TAP_TOKEN secret is not set" >&2
+            exit 1
+          fi
+          version="${TAG#v}"
+          encoded=$(base64 -w 0 pinrail.rb)
+          existing_sha=""
+          existing_content=""
+          if meta=$(gh api "repos/$TAP_REPO/contents/Casks/pinrail.rb" 2>/dev/null); then
+            existing_sha=$(printf '%s' "$meta" | jq -r '.sha // empty')
+            existing_content=$(printf '%s' "$meta" | jq -r '.content // empty' | tr -d '\n')
+          fi
+          if [ "$existing_content" = "$encoded" ]; then
+            echo "$TAP_REPO is already at $version"
+            exit 0
+          fi
+          args=(
+            -X PUT
+            -f "message=Update pinrail to $version"
+            -f "content=$encoded"
+            -f "branch=main"
+          )
+          if [ -n "$existing_sha" ]; then
+            args+=(-f "sha=$existing_sha")
+          fi
+          gh api "repos/$TAP_REPO/contents/Casks/pinrail.rb" "${args[@]}" > /dev/null
+          echo "Updated $TAP_REPO Casks/pinrail.rb to $version"

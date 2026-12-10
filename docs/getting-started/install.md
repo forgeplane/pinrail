@@ -21,7 +21,7 @@ Download it from [the download page](/download/), which has every system and for
 
 | System | Download |
 |---|---|
-| macOS 13 or later | [pinrail-app-universal.dmg](https://github.com/forgeplane/pinrail/releases/latest/download/pinrail-app-universal.dmg). Open it and drag Pinrail to Applications. |
+| macOS 13 or later | Install with Homebrew (`brew install --cask forgeplane/tap/pinrail`), or download [pinrail-app-universal.dmg](https://github.com/forgeplane/pinrail/releases/latest/download/pinrail-app-universal.dmg), open it and drag Pinrail to Applications. |
 | Linux, x86-64 | [AppImage](https://github.com/forgeplane/pinrail/releases/latest/download/pinrail-app-amd64.AppImage) for any distribution (`chmod +x` it, then run it), [.deb](https://github.com/forgeplane/pinrail/releases/latest/download/pinrail-app-amd64.deb) (`sudo apt install ./pinrail-app-amd64.deb`) or [.rpm](https://github.com/forgeplane/pinrail/releases/latest/download/pinrail-app-x86_64.rpm) (`sudo dnf install ./pinrail-app-x86_64.rpm`). |
 | Linux, ARM64 | [AppImage](https://github.com/forgeplane/pinrail/releases/latest/download/pinrail-app-aarch64.AppImage), [.deb](https://github.com/forgeplane/pinrail/releases/latest/download/pinrail-app-arm64.deb) (`sudo apt install ./pinrail-app-arm64.deb`) or [.rpm](https://github.com/forgeplane/pinrail/releases/latest/download/pinrail-app-aarch64.rpm) (`sudo dnf install ./pinrail-app-aarch64.rpm`). |
 | Windows 10 or 11 | [pinrail-app-x64.exe](https://github.com/forgeplane/pinrail/releases/latest/download/pinrail-app-x64.exe), or on ARM64 [pinrail-app-arm64.exe](https://github.com/forgeplane/pinrail/releases/latest/download/pinrail-app-arm64.exe). Run it: it installs Pinrail for your account alone, with no administrator rights. The installer is not signed yet, so SmartScreen asks first: choose *More info*, then *Run anyway*. |
@@ -61,7 +61,7 @@ Agents and scripts reach Pinrail with the `pinrail` command, which the setup ins
 
 | You installed | Where the command is |
 |---|---|
-| The macOS app | `~/.local/bin/pinrail`, a link to the command inside the app. It updates with the app. |
+| The macOS app | `~/.local/bin/pinrail`, a link to the command inside the app. It updates with the app. Installing with Homebrew also links `pinrail` into Homebrew's `bin` directory, which is already on your `PATH`. |
 | The AppImage | `~/.local/bin/pinrail`, a copy that Pinrail updates the next time it starts. |
 | The `.deb` or `.rpm` | `/usr/bin/pinrail`. The package installs it. |
 | The Windows app | `~\.local\bin\pinrail.exe`, a copy that Pinrail updates the next time it starts. The setup adds the folder to your user `PATH`. |
@@ -131,7 +131,7 @@ An empty list means that the command found the app. If the command cannot reach 
 
 1. In *Settings › Agents*, click **Remove** on each connected agent. This takes Pinrail's skill and hooks out of the agent's own folders.
 2. Quit Pinrail with **Stop agents and quit**. With no agent left and the app closed, the terminal host stops by itself within ten minutes. It leaves no `launchd` job and no `systemd` unit behind. On Windows the uninstaller stops the host, and the agents that still run in it, in the next step.
-3. Remove the app: drag it out of Applications on macOS, delete the AppImage, remove the `.deb` or `.rpm` package with your package manager, or on Windows uninstall Pinrail in *Settings › Apps*. The Windows uninstaller closes the app, stops the terminal host, and removes `~\.local\bin\pinrail.exe`. It takes `~\.local\bin` out of your user `PATH` if Pinrail added it and nothing else is left in the folder. An update does none of this.
+3. Remove the app: on macOS run `brew uninstall --cask forgeplane/tap/pinrail` (add `--zap` to also remove Pinrail's local data directory, caches and preferences) or drag Pinrail out of Applications; on Linux delete the AppImage or remove the `.deb` or `.rpm` package with your package manager; on Windows uninstall Pinrail in *Settings › Apps*. The Windows uninstaller closes the app, stops the terminal host, and removes `~\.local\bin\pinrail.exe`. It takes `~\.local\bin` out of your user `PATH` if Pinrail added it and nothing else is left in the folder. An update does none of this.
 4. Delete the data directory, `~/.local/share/pinrail` by default, or `%LOCALAPPDATA%\dev.pinrail.desktop` on Windows, where the uninstaller's *Delete the application data* box does it for you. It holds your sessions, work items, reviews and settings, and the copies of the terminal host.
 5. Delete `~/.local/bin/pinrail`, unless the package installed the command, and the line that adds `~/.local/bin` to your `PATH` if the setup added it to your shell's profile. On Windows the uninstaller has done this. If other programs keep their commands in `~\.local\bin`, the folder stays on your user `PATH`; you can take it out in *Settings › System › About › Advanced system settings › Environment Variables*.
 

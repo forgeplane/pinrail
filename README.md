@@ -141,9 +141,17 @@ which you can turn off.
 
 ## Getting started
 
-1. **Install the app** from the [download page](https://pinrail.dev/download/)
-   or the [latest release](https://github.com/forgeplane/pinrail/releases/latest).
-   On macOS, it is signed and notarized.
+1. **Install the app** on macOS with Homebrew:
+
+   ```sh
+   brew install --cask forgeplane/tap/pinrail
+   ```
+
+   Or download an installer for macOS, Linux or Windows from the
+   [download page](https://pinrail.dev/download/) or the
+   [latest release](https://github.com/forgeplane/pinrail/releases/latest).
+   On macOS, the app is signed and notarized, and the Homebrew cask also
+   links the `pinrail` command on your `PATH`.
 2. **Click Set up Pinrail** on the welcome screen that opens the first
    time. Pinrail installs the `pinrail` command, connects the agents it
    finds on your computer, and installs the recommended plugins.
