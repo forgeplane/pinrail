@@ -350,3 +350,60 @@ describe("Livewire", () => {
     });
   });
 });
+
+describe("Rails", () => {
+  /** A page as Rails renders it with annotate_rendered_view_with_filenames. */
+  const page =
+    "<!-- BEGIN app/views/pages/index.html.erb\n-->" +
+    '<main class="page"><h1 class="title">Title</h1>' +
+    "<!-- BEGIN app/views/pages/_intro.html.erb\n-->" +
+    '<p class="intro">Intro</p>' +
+    "<!-- END app/views/pages/_intro.html.erb -->" +
+    "<!-- BEGIN app/components/counter_component.html.erb\n-->" +
+    '<div class="counter"><button class="add">Add</button></div>' +
+    "<!-- END app/components/counter_component.html.erb -->" +
+    "</main><!-- END app/views/pages/index.html.erb -->";
+
+  it("names the templates and components around an element, nearest first, with the file of the nearest", () => {
+    document.body.innerHTML = page;
+    expect(readSource("button.add")).toEqual({
+      framework: "rails",
+      names: ["CounterComponent", "pages/index"],
+      file: "app/components/counter_component.html.erb",
+      line: null,
+      column: null,
+    });
+    expect(readSource("p.intro")).toMatchObject({ names: ["pages/_intro", "pages/index"] });
+    // a partial that ended before the element is not around it
+    expect(readSource("h1.title")).toMatchObject({ names: ["pages/index"], file: "app/views/pages/index.html.erb" });
+  });
+
+  it("names a partial once when a swap put a new copy inside the old comments", () => {
+    const partial = "app/views/pages/_counter.html.erb";
+    document.body.innerHTML =
+      `<!-- BEGIN ${partial} --><!-- BEGIN ${partial} -->` +
+      `<div class="counter"><button class="add">Add</button></div><!-- END ${partial} --><!-- END ${partial} -->`;
+    expect(readSource("button.add")).toMatchObject({ names: ["pages/_counter"] });
+  });
+
+  it("keeps each level of a partial that renders itself", () => {
+    const partial = "app/views/comments/_comment.html.erb";
+    document.body.innerHTML =
+      `<!-- BEGIN ${partial} --><div class="comment">Parent` +
+      `<!-- BEGIN ${partial} --><div class="comment"><button class="reply">Reply</button></div><!-- END ${partial} -->` +
+      `</div><!-- END ${partial} -->`;
+    expect(readSource("button.reply")).toMatchObject({ names: ["comments/_comment", "comments/_comment"] });
+  });
+
+  it("reads the same comments from another server's templates", () => {
+    document.body.innerHTML =
+      '<!-- BEGIN shop/templates/shop/_counter.html --><div class="counter"><button class="add">Add</button></div><!-- END shop/templates/shop/_counter.html -->';
+    expect(readSource("button.add")).toEqual({
+      framework: "template",
+      names: ["shop/_counter"],
+      file: "shop/templates/shop/_counter.html",
+      line: null,
+      column: null,
+    });
+  });
+});

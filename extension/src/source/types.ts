@@ -3,7 +3,7 @@
 /** Where a page element comes from. */
 export type Source = {
   /** react, preact, vue, svelte, angular, qwik, solid, lit, custom element,
-   *  phoenix, livewire, astro or attribute */
+   *  phoenix, rails, template, livewire, astro or attribute */
   framework: string;
   /** the components around the element, nearest first */
   names: string[];

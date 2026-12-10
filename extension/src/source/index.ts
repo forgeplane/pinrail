@@ -13,6 +13,7 @@ import { customElementsSource } from "./customElements";
 import { livewire } from "./livewire";
 import { phoenix } from "./phoenix";
 import { preact } from "./preact";
+import { rails } from "./rails";
 import { react } from "./react";
 import { svelte } from "./svelte";
 import type { Detector, SourceLookup } from "./types";
@@ -31,6 +32,7 @@ const DETECTORS: Detector[] = [
   svelte,
   angular,
   phoenix,
+  rails,
   livewire,
   attributes,
   customElementsSource,
