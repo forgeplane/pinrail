@@ -168,6 +168,7 @@ async function run(command: Command): Promise<CommandResult> {
   try {
     const entry = sessionOf(shares[command.tab], session);
     if (!entry) throw new CommandError("not_found", "This tab is no longer shared with this session.");
+    if (command.command === "capture") return await setOwnCapture(command, entry);
     if (command.command === "close") {
       if (!entry.own)
         throw new CommandError(
@@ -235,15 +236,28 @@ async function checkAgentTabs() {
   else link.stop();
 }
 
-/** Waits until a new tab has a web page's address, which it has once the browser starts loading it. */
-async function addressed(tabId: number): Promise<chrome.tabs.Tab> {
+/**
+ * A new tab's address and title, once the browser starts loading its page.
+ * Chrome shows them only on a site the extension has access to; elsewhere
+ * the debugger reads them, once the page has loaded. Answers whether the
+ * extension has the site's access.
+ */
+async function addressed(tabId: number): Promise<{ url: string; title: string; access: boolean }> {
   const until = Date.now() + 10_000;
   for (;;) {
     const tab = await chrome.tabs.get(tabId);
-    if (originOf(tab.url)) return tab;
-    if (Date.now() > until) throw new CommandError("browser_failed", "The new tab did not start loading the page.");
+    if (originOf(tab.url)) return { url: tab.url as string, title: tab.title ?? "", access: true };
+    if (tab.status === "complete" || Date.now() > until) break;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
+  if (!attached.has(tabId)) {
+    await chrome.debugger.attach({ tabId }, PROTOCOL);
+    attached.add(tabId);
+  }
+  const { targetInfo } = await send(tabId)("Target.getTargetInfo");
+  if (!originOf(targetInfo?.url))
+    throw new CommandError("browser_failed", "The new tab did not start loading the page.");
+  return { url: targetInfo.url, title: targetInfo.title ?? "", access: false };
 }
 
 /** Puts a tab in the tab group of its session's own tabs, which is made on the first. */
@@ -258,11 +272,17 @@ async function groupOwnTab(tabId: number, session: SharedWith) {
   await chrome.storage.session.set({ [GROUPS]: { ...groups, [key]: groupId } });
 }
 
+/** Whether the extension may add its scripts to the site's pages, which light capture needs. */
+const hasSiteAccess = (origin: string) =>
+  chrome.permissions.contains({ origins: [sitePattern(origin)] }).catch(() => false);
+
 /**
  * Opens a tab of the session's own, in the background, in its session's
- * tab group, and shares it with the session in full capture with actions
- * allowed. The page loads again once shared, so that its console and
- * requests are read from the start.
+ * tab group, and shares it with the session with actions allowed. Light
+ * capture reads it when the extension has the site's access; full capture
+ * otherwise, since only a click of the person's can ask for that access.
+ * The page loads again once shared, so that its console and requests are
+ * read from the start.
  */
 async function openOwnTab(command: Command): Promise<CommandResult> {
   const url = String(command.params.url ?? "");
@@ -271,16 +291,36 @@ async function openOwnTab(command: Command): Promise<CommandResult> {
   const created = await chrome.tabs.create({ url, active: false });
   const tabId = created.id as number;
   try {
-    await addressed(tabId);
+    const { url: at, title, access } = await addressed(tabId);
     await groupOwnTab(tabId, session);
-    const shared = await share(tabId, session, true, true);
+    const full = !access || !(await hasSiteAccess(originOf(at) as string));
+    const shared = await share(tabId, session, true, full, access ? undefined : { url: at, title });
     if (!shared.ok) throw new CommandError("browser_failed", shared.error);
     await changeSession(tabId, session, { actions: true, own: true });
   } catch (error) {
     await chrome.tabs.remove(tabId).catch(() => {});
     throw error;
   }
-  return { result: { tab: tabId, url } };
+  return { result: { tab: tabId, url, capture: shares[tabId]?.mode === "full" ? "full" : "light" } };
+}
+
+/** Turns full capture of one of the session's own tabs on or off, as its agent asks. */
+async function setOwnCapture(command: Command, entry: ShareSession): Promise<CommandResult> {
+  if (!entry.own)
+    throw new CommandError(
+      "invalid",
+      "This tab is the person's, who turns full capture on in the side panel. You change it only in the tabs you opened.",
+    );
+  const full = command.params.full === true;
+  const share = shares[command.tab];
+  if (!full && !(await hasSiteAccess(share.origin)))
+    throw new CommandError(
+      "invalid",
+      `Light capture needs Pinrail's access to ${share.origin}, which it does not have. Ask the person to allow the site from the Pinrail side panel, or keep full capture.`,
+    );
+  const answer = await setMode(command.tab, { agent: command.agent, id: command.session }, full);
+  if (!answer.ok) throw new CommandError("browser_failed", answer.error);
+  return { result: { tab: command.tab, capture: shares[command.tab]?.mode === "full" ? "full" : "light" } };
 }
 
 /** Why the debugger could not be attached for full capture. */
@@ -422,10 +462,17 @@ async function enable(tabId: number) {
  * so sharing it again is for this session alone. A session the tab is
  * shared with keeps its options.
  */
-async function share(tabId: number, session: SharedWith, reload: boolean, full?: boolean): Promise<ShareAnswer> {
+async function share(
+  tabId: number,
+  session: SharedWith,
+  reload: boolean,
+  full?: boolean,
+  /** the tab's address and title, when Chrome hides them for want of the site's access */
+  seen?: { url: string; title: string },
+): Promise<ShareAnswer> {
   listen();
   if (!chrome.debugger) return { ok: false, error: "Allow Pinrail to use the debugger to share a tab." };
-  const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+  const tab = seen ?? (await chrome.tabs.get(tabId).catch(() => undefined));
   const origin = originOf(tab?.url);
   if (!tab || !origin) return { ok: false, error: "Pinrail can share web pages only." };
   await chrome.storage.session.set({ [LINK_PROBLEM]: null });

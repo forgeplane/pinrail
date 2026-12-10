@@ -47,9 +47,10 @@ const RELOAD_WITHIN: Duration = Duration::from_secs(30);
 /// The longest a read waits for a console message, in seconds.
 const LONGEST_WAIT: u64 = 15;
 /// The commands an extension runs on a tab.
-const COMMANDS: [&str; 20] = [
+const COMMANDS: [&str; 21] = [
     "open",
     "close",
+    "capture",
     "dom",
     "styles",
     "source",
@@ -541,7 +542,8 @@ async fn frames(
 /// `select`, `upload`, `drag`, `dialog` or `eval`. `tab` names a tab other
 /// than the one shared last. `open` opens a tab of the session's own at
 /// the `url` of its params, when the person lets agents open tabs, and
-/// answers its id; `close` closes one of those tabs.
+/// answers its id; `close` closes one of those tabs, and `capture` turns
+/// their full capture on or off, with `full` in its params.
 /// `body` takes the id of a `request`, and answers its bodies.
 /// Answers the command's result as JSON. A screenshot is answered as
 /// `image/png`, with its result in the `X-Pinrail-Result` header. A

@@ -24,6 +24,15 @@ pub struct BrowserArgs {
     command: BrowserCommand,
 }
 
+/// How a tab you opened is read.
+#[derive(clap::ValueEnum, Clone, Copy, Debug)]
+enum CaptureMode {
+    /// through the browser's debugger, with the bodies of requests
+    Full,
+    /// through scripts in the page, without the debugger
+    Light,
+}
+
 #[derive(Subcommand, Debug)]
 enum BrowserCommand {
     /// List the tabs shared with this session
@@ -303,6 +312,17 @@ enum BrowserCommand {
     },
     /// Close a tab you opened with pinrail browser open
     Close,
+    /// Turn full capture on or off in a tab you opened
+    ///
+    /// A tab you open uses light capture when Pinrail has access to its
+    /// site, and full capture otherwise. Full capture keeps the bodies of
+    /// requests and responses, for pinrail browser request --body, and
+    /// shows Chrome's debugging bar while it is on: turn it on only while
+    /// you need it.
+    Capture {
+        /// full or light
+        mode: CaptureMode,
+    },
     /// Open a web address in the shared tab
     ///
     /// Needs the person's permission for actions on the tab, which they
@@ -852,10 +872,22 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
             output.data(&answer, |a: &Value| {
                 format!(
                     "Opened tab {tab} at {url}. It is shared with this session, with actions \
-                     allowed: pass --tab {tab} to the other commands, and close it with \
-                     pinrail browser close --tab {tab} when you are done.\n",
+                     allowed and {capture} capture: pass --tab {tab} to the other commands, and \
+                     close it with pinrail browser close --tab {tab} when you are done.\n",
                     tab = a["tab"],
                     url = text(&a["url"]),
+                    capture = text(&a["capture"]),
+                )
+            });
+        }
+        BrowserCommand::Capture { mode } => {
+            let full = matches!(mode, CaptureMode::Full);
+            let answer = session.command("capture", json!({ "full": full }))?.0;
+            output.data(&answer, |a: &Value| {
+                format!(
+                    "Tab {} now uses {} capture.\n",
+                    a["tab"],
+                    text(&a["capture"])
                 )
             });
         }

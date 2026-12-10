@@ -7576,13 +7576,17 @@ fn browser_dom_and_eval_save_all_of_the_html_or_value_to_a_file_with_out() {
 }
 
 #[test]
-fn browser_open_prints_the_new_tab_to_pass_with_tab_and_close_closes_it() {
+fn browser_open_prints_the_new_tab_and_capture_and_close_act_on_it() {
     let server = MockServer::start(Box::new(|_, _, body| {
         let asked: serde_json::Value = serde_json::from_str(body).unwrap();
         let answer = match asked["command"].as_str() {
             Some("open") => {
                 assert_eq!(asked["params"]["url"], "http://localhost:5173/");
-                serde_json::json!({ "tab": 12, "url": "http://localhost:5173/" })
+                serde_json::json!({ "tab": 12, "url": "http://localhost:5173/", "capture": "light" })
+            }
+            Some("capture") => {
+                assert_eq!(asked["params"]["full"], true);
+                serde_json::json!({ "tab": 12, "capture": "full" })
             }
             _ => {
                 assert_eq!(asked["tab"], "12");
@@ -7596,9 +7600,12 @@ fn browser_open_prints_the_new_tab_to_pass_with_tab_and_close_closes_it() {
     assert_eq!(
         stdout,
         "Opened tab 12 at http://localhost:5173/. It is shared with this session, with actions \
-         allowed: pass --tab 12 to the other commands, and close it with pinrail browser close \
-         --tab 12 when you are done.\n"
+         allowed and light capture: pass --tab 12 to the other commands, and close it with \
+         pinrail browser close --tab 12 when you are done.\n"
     );
+    let (code, stdout, stderr) = browser(&server, &["capture", "full", "--tab", "12"], &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(stdout, "Tab 12 now uses full capture.\n");
     let (code, stdout, stderr) = browser(&server, &["close", "--tab", "12"], &[]);
     assert_eq!(code, 0, "{stderr}");
     assert_eq!(stdout, "Closed tab 12.\n");

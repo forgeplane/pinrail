@@ -71,7 +71,12 @@ export const test = base.extend<Fixtures>({
     const context = await chromium.launchPersistentContext("", {
       channel: "chromium",
       colorScheme: scheme,
-      args: [`--disable-extensions-except=${loaded}`, `--load-extension=${loaded}`],
+      // shop.test is a site the extension has no access to, served by the test pages
+      args: [
+        `--disable-extensions-except=${loaded}`,
+        `--load-extension=${loaded}`,
+        "--host-resolver-rules=MAP shop.test 127.0.0.1",
+      ],
     });
     await use(context);
     await context.close();

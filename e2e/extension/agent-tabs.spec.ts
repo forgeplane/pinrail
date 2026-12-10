@@ -57,7 +57,8 @@ test("an agent opens a tab of its own in the session's tab group, acts in it and
 
   // shared with the session with actions allowed, and read from its first load
   const listed = pinrailJson(["browser", "tabs"], { env }).tabs;
-  expect(listed).toEqual([expect.objectContaining({ id: tab, actions: true })]);
+  // light capture, as the extension has the site's access
+  expect(listed).toEqual([expect.objectContaining({ id: tab, actions: true, capture: "light" })]);
   expect(pinrailJson(["browser", "eval", "document.title", "--tab", tab], { env }).value).toBe("Shop");
   await expect
     .poll(() => pinrailJson(["browser", "network", "--failed", "--tab", tab], { env }).requests.length)
@@ -160,4 +161,44 @@ test("the side panel lists the tabs the session's agent opened, and Close closes
   expect(await worker.evaluate(async (id) => (await chrome.tabs.get(id).catch(() => null)) === null, opened!.tab)).toBe(
     true,
   );
+});
+
+test("an agent's tab uses light capture where Pinrail has the site's access, and the agent turns full capture on and off", async ({
+  extensionId,
+  site,
+  worker,
+}) => {
+  await pair(worker, extensionId, ["sessions:read", "sessions:message", "browser:link"]);
+  const env = agent(`agent-tabs-capture-${Date.now()}`);
+  expect(pinrail(["status", "--start", "Read the shop's responses"], { env }).code).toBe(0);
+  await letAgentsOpenTabs(true);
+  await worker.evaluate(() => chrome.alarms.create("check-now", { when: Date.now() }));
+  let local: { tab: number; capture: string } | undefined;
+  await expect
+    .poll(
+      async () =>
+        (local = await pinrailWhileLoading(["browser", "open", `${site.url}/shop.html`], env).catch(() => undefined)),
+      { timeout: 15_000 },
+    )
+    .toBeDefined();
+  expect(local!.capture).toBe("light");
+  const tab = String(local!.tab);
+  const capture = () =>
+    pinrailJson(["browser", "tabs"], { env }).tabs.find((t: { id: string }) => t.id === tab).capture;
+  expect(pinrailJson(["browser", "capture", "full", "--tab", tab], { env }).capture).toBe("full");
+  expect(capture()).toBe("full");
+  expect(pinrailJson(["browser", "capture", "light", "--tab", tab], { env }).capture).toBe("light");
+  expect(capture()).toBe("light");
+
+  // a site Pinrail has no access to opens with full capture, which stays
+  const port = new URL(site.url).port;
+  const other = await pinrailWhileLoading(["browser", "open", `http://shop.test:${port}/shop.html`], env);
+  expect(other.capture).toBe("full");
+  expect(pinrailJson(["browser", "eval", "document.title", "--tab", String(other.tab)], { env }).value).toBe("Shop");
+  expect(
+    pinrailJson(["browser", "tabs"], { env }).tabs.find((t: { id: string }) => t.id === String(other.tab)).url,
+  ).toBe(`http://shop.test:${port}/shop.html`);
+  const refused = pinrail(["browser", "capture", "light", "--tab", String(other.tab)], { env });
+  expect(refused.code).toBe(2);
+  expect(refused.stderr).toContain("Light capture needs Pinrail's access to http://shop.test");
 });
