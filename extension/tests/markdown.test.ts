@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // An agent's Markdown in the side panel, and what a click on its links does.
-import { renderAs } from "@pinrail/markdown";
+import { renderAs, setItemPrefixes } from "@pinrail/markdown";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { followMarkdownLink } from "../src/panel/markdown";
 
@@ -8,6 +8,7 @@ const tabs = { create: vi.fn(), query: vi.fn(async () => [{ id: 7 }]), update: v
 
 beforeEach(() => vi.stubGlobal("chrome", { tabs }));
 afterEach(() => {
+  setItemPrefixes([]);
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -34,6 +35,17 @@ test("a review's id opens the review in the app, and a web link a new tab", asyn
   );
   click(box.querySelector('a[href^="https:"]')!);
   expect(tabs.create).toHaveBeenCalledWith({ url: "https://example.com/docs" });
+});
+
+test("a work item's key opens the item in the app", async () => {
+  setItemPrefixes(["PIN"]);
+  const box = rendered("Depends on PIN-42 and `PIN-43`.");
+  const links = [...box.querySelectorAll("a[data-item]")];
+  expect(links.map((el) => el.textContent)).toEqual(["PIN-42", "PIN-43"]);
+  click(links[0]);
+  await vi.waitFor(() => expect(tabs.update).toHaveBeenCalledWith(7, { url: "pinrail://items/PIN-42" }));
+  click(links[1]);
+  await vi.waitFor(() => expect(tabs.update).toHaveBeenCalledWith(7, { url: "pinrail://items/PIN-43" }));
 });
 
 test("a link to a file on this machine shows its name and opens nothing", () => {

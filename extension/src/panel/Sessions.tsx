@@ -4,6 +4,7 @@
 
 import { age, api, sessionLabel, subscribe, waitingOn, type Session } from "@pinrail/client";
 import { AgentIcon } from "@pinrail/agent-icons";
+import { setItemPrefixes } from "@pinrail/markdown";
 import { ChevronDown, ChevronRight, GitBranch, Globe, Info, MessagesSquare, Plus, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { activeOrigin, rememberSession, rememberedSession, type SessionRef } from "../shared/originMemory";
@@ -110,11 +111,42 @@ export function Sessions({
     });
   }, [load]);
 
+  const loadPrefixes = useCallback(
+    () =>
+      api
+        .projects()
+        .then((listing) => {
+          const known = [...listing.projects.flatMap((p) => p.repos), ...listing.loose]
+            .map((r) => r.prefix)
+            .filter((p): p is string => !!p);
+          knownPrefixes.current = new Set(known);
+          setItemPrefixes(known);
+        })
+        .catch(() => {}),
+    [],
+  );
+  const knownPrefixes = useRef(new Set<string>());
+
+  useEffect(() => {
+    void loadPrefixes();
+  }, [loadPrefixes]);
+
   // the app's events: a change to sessions loads them again, at most every half second
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const close = subscribe({
       onNotice: (notice) => {
+        if (
+          notice.kind === "resync" ||
+          notice.kind === "projects_changed" ||
+          notice.kind === "repository_deleted" ||
+          notice.kind === "prefix_changed"
+        ) {
+          void loadPrefixes();
+        } else if (notice.subject?.kind === "item") {
+          const prefix = notice.subject.key.replace(/-\d+$/, "");
+          if (!knownPrefixes.current.has(prefix)) void loadPrefixes();
+        }
         if (!notice.kind.startsWith("session") && !notice.kind.startsWith("run") && notice.review_id === null) return;
         clearTimeout(timer);
         timer = setTimeout(() => {
@@ -127,7 +159,7 @@ export function Sessions({
       clearTimeout(timer);
       close();
     };
-  }, [load]);
+  }, [load, loadPrefixes]);
 
   const choose = (session: Session) => {
     const ref = { agent: session.agent, id: session.id };

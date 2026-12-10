@@ -237,7 +237,19 @@ pub fn open_next(app: &AppHandle) {
     });
 }
 
-/// Where `pinrail://reviews/<id>` and the HTTP URL the CLI prints lead.
+fn is_item_key(key: &str) -> bool {
+    let Some((prefix, num)) = key.split_once('-') else {
+        return false;
+    };
+    (2..=5).contains(&prefix.len())
+        && prefix.bytes().all(|b| b.is_ascii_uppercase())
+        && (1..=9).contains(&num.len())
+        && !num.starts_with('0')
+        && num.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// Where `pinrail://reviews/<id>`, `pinrail://items/<key>` and the HTTP URL
+/// the CLI prints lead.
 pub fn route_for_url(url: &str) -> Option<String> {
     let (scheme, rest) = url.split_once("://")?;
     let path = if scheme == "pinrail" {
@@ -246,10 +258,10 @@ pub fn route_for_url(url: &str) -> Option<String> {
         rest.split_once('/').map(|(_, path)| path).unwrap_or("")
     };
     let path = path.split(['?', '#']).next().unwrap_or("");
-    let mut parts = path.trim_matches('/').split('/');
-    match (parts.next(), parts.next()) {
+    let mut parts = path.trim_start_matches('/').split('/');
+    match (parts.next(), parts.next(), parts.next()) {
         // the core's id alphabet only, since the shell puts the id into API paths
-        (Some("reviews"), Some(id))
+        (Some("reviews"), Some(id), None)
             if !id.is_empty()
                 && id
                     .bytes()
@@ -257,9 +269,11 @@ pub fn route_for_url(url: &str) -> Option<String> {
         {
             Some(format!("/reviews/{id}"))
         }
-        (Some("") | Some("inbox") | None, _) => Some("/".to_string()),
-        (Some("history"), _) => Some("/history".to_string()),
-        (Some("plugins"), _) => Some("/plugins".to_string()),
+        (Some("items"), Some(key), None) if is_item_key(key) => Some(format!("/items?open={key}")),
+        (Some("items"), None, None) => Some("/items".to_string()),
+        (Some("") | Some("inbox") | None, _, _) => Some("/".to_string()),
+        (Some("history"), _, _) => Some("/history".to_string()),
+        (Some("plugins"), _, _) => Some("/plugins".to_string()),
         _ => None,
     }
 }
@@ -974,6 +988,20 @@ mod tests {
             "pinrail://reviews/%2e%2e",
             "pinrail://reviews/r_1%2Fviewed",
             "pinrail://reviews/a.b",
+        ] {
+            assert_eq!(route_for_url(bad), None, "{bad}");
+        }
+        assert_eq!(
+            route_for_url("pinrail://items/PIN-42"),
+            Some("/items?open=PIN-42".to_string())
+        );
+        assert_eq!(route_for_url("pinrail://items"), Some("/items".to_string()));
+        assert_eq!(route_for_url("pinrail://items/"), None);
+        for bad in [
+            "pinrail://items/..",
+            "pinrail://items/PIN-0",
+            "pinrail://items/pin-42",
+            "pinrail://items/PIN-42/extra",
         ] {
             assert_eq!(route_for_url(bad), None, "{bad}");
         }

@@ -19,7 +19,7 @@ import {
   type SessionStatus,
   type ThreadEntry as Entry,
 } from "@pinrail/client";
-import { itemPrefixesVersion, renderAs } from "@pinrail/markdown";
+import { itemPrefixesVersion, onItemPrefixes, renderAs } from "@pinrail/markdown";
 import { PickText } from "@pinrail/thread";
 import {
   ArrowLeft,
@@ -33,7 +33,7 @@ import {
   TriangleAlert,
   GitBranch,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { send as sendWorker } from "../shared/messages";
 import type { SessionRef } from "../shared/originMemory";
 import { sendShare } from "../shared/share";
@@ -507,7 +507,8 @@ function ThreadEntry({ entry, canAnswer, onAnswered }: { entry: Entry; canAnswer
 /** Long text cut to a few lines, with Show more. An agent's text is Markdown. */
 function Clamped({ text, markdown = false, pills = false }: { text: string; markdown?: boolean; pills?: boolean }) {
   const [open, setOpen] = useState(false);
-  const html = useMemo(() => (markdown ? renderAs("note", text, itemPrefixesVersion()) : null), [markdown, text]);
+  const prefixes = useSyncExternalStore(onItemPrefixes, itemPrefixesVersion);
+  const html = useMemo(() => (markdown ? renderAs("note", text, prefixes) : null), [markdown, text, prefixes]);
   const long = text.length > 480 || text.split("\n").length > 8;
   const folded = long && !open;
   return (
