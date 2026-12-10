@@ -225,3 +225,76 @@ describe("Angular", () => {
     expect(readSource("button.add")).toBeNull();
   });
 });
+
+describe("Preact", () => {
+  it("names the components around an element, with where the element and the nearest component are written", () => {
+    document.body.innerHTML = '<div id="app"><main><button data-picked class="add">Add</button></main></div>';
+    function Counter() {}
+    function App() {}
+    const at = (lineNumber: number) => ({ fileName: "/app/src/app.tsx", lineNumber, columnNumber: 5 });
+    const button = { type: "button", __e: document.querySelector("button"), __k: [], __source: at(8) };
+    const counter = { type: Counter, __k: [button], __source: at(17) };
+    const main = { type: "main", __e: document.querySelector("main"), __k: [counter], __source: at(15) };
+    const app = { type: App, __k: [main] };
+    Object.assign(button, { __: counter });
+    Object.assign(counter, { __: main });
+    // the node a render starts from is a Fragment, whose name a build shortens
+    function $() {}
+    const root = { type: $, __k: [app] };
+    Object.assign(main, { __: app });
+    Object.assign(app, { __: root });
+    Object.assign(document.querySelector("#app")!, { __k: root });
+    expect(readSource("button.add")).toEqual({
+      framework: "preact",
+      names: ["Counter", "App"],
+      file: "/app/src/app.tsx",
+      line: 8,
+      column: 5,
+      caller: { file: "/app/src/app.tsx", line: 17 },
+    });
+  });
+});
+
+describe("SolidJS", () => {
+  afterEach(() => delete (window as unknown as { SolidDevtools$$?: unknown }).SolidDevtools$$);
+
+  it("reads where the element is written from the devtools locator's attribute", () => {
+    (window as unknown as { SolidDevtools$$: unknown }).SolidDevtools$$ = {};
+    element(
+      '<div data-source-loc="src/App.tsx:6:6"><button data-picked class="add" data-source-loc="src/App.tsx:8:8">Add</button></div>',
+    );
+    expect(readSource("button.add")).toEqual({
+      framework: "solid",
+      names: [],
+      file: "src/App.tsx",
+      line: 8,
+      column: 8,
+    });
+  });
+
+  it("names the attribute alone when the page does not say which framework added it", () => {
+    element('<span data-picked class="count" data-source-loc="src/Count.tsx:3:4">0</span>');
+    expect(readSource("span.count")).toMatchObject({ framework: "attribute", file: "src/Count.tsx", line: 3 });
+  });
+});
+
+describe("Qwik", () => {
+  it("reads where the element is written, and names the component from a handler's symbol", () => {
+    element(
+      '<div class="counter" data-qwik-inspector="/src/components/counter.tsx:6:5">' +
+        '<span class="count" data-qwik-inspector="/src/components/counter.tsx:7:7">0</span>' +
+        '<button data-picked class="add" data-qwik-inspector="/src/components/counter.tsx:8:7" ' +
+        'on:click="/src/components/counter.tsx_Counter_component_div_button_onClick_Z.js#Counter_component_div_button_onClick_Z[0]">Add</button></div>',
+    );
+    expect(readSource("button.add")).toEqual({
+      framework: "qwik",
+      names: ["Counter"],
+      file: "/src/components/counter.tsx",
+      line: 8,
+      column: 7,
+    });
+    // the handler of another element in the component names it too
+    expect(readSource("span.count")).toMatchObject({ framework: "qwik", names: ["Counter"], line: 7 });
+    expect(readSource("div.counter")).toMatchObject({ framework: "qwik", names: ["Counter"], line: 6 });
+  });
+});

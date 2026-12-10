@@ -105,8 +105,9 @@ pinrail browser replay
   With `--out <file>`, it saves all of the HTML to the file instead, so
   that you can search a large page there.
 - `source <selector>` prints the framework component and source file
-  that rendered an element in a development build (React, Vue, Svelte,
-  Angular, Astro, Phoenix LiveView, or `data-source` attributes), without needing
+  that rendered an element in a development build (React, Preact, Vue,
+  Svelte, Angular, Qwik, SolidJS with the `solid-devtools` locator, Astro,
+  Phoenix LiveView, or `data-source` attributes), without needing
   a pick first. For a LiveView component, it also prints the template
   line that uses it.
 - `screenshot --out <file>` saves a PNG of the page or of one element,

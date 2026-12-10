@@ -196,8 +196,9 @@ enum BrowserCommand {
     /// Print the component and source file that rendered an element
     ///
     /// Reads the framework metadata a development build attaches to the
-    /// element (React, Vue, Svelte, Angular, Astro, Phoenix LiveView, or
-    /// `data-source` attributes). For a LiveView component, it also prints
+    /// element (React, Preact, Vue, Svelte, Angular, Qwik, SolidJS with
+    /// the solid-devtools locator, Astro, Phoenix LiveView, or `data-source`
+    /// attributes). For a LiveView component, it also prints
     /// the template line that uses it.
     Source {
         /// A CSS selector. A selector from a pick may join shadow roots

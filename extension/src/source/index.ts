@@ -10,6 +10,7 @@
 import { angular } from "./angular";
 import { attributes } from "./attributes";
 import { phoenix } from "./phoenix";
+import { preact } from "./preact";
 import { react } from "./react";
 import { svelte } from "./svelte";
 import type { Detector, SourceLookup } from "./types";
@@ -21,7 +22,7 @@ export type { Source, SourceLookup } from "./types";
  *  elements from JavaScript first, which can be islands in a page a server
  *  rendered, then the comments and attributes server templates and builds
  *  add. */
-const DETECTORS: Detector[] = [react, vue, svelte, angular, phoenix, attributes];
+const DETECTORS: Detector[] = [react, preact, vue, svelte, angular, phoenix, attributes];
 
 /** Finds the element `selector` names (shadow roots joined with `>>>`) and
  *  reads its framework source, or reports whether the selector was invalid

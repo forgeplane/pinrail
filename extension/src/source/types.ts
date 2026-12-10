@@ -2,7 +2,7 @@
 
 /** Where a page element comes from. */
 export type Source = {
-  /** react, vue, svelte, angular, phoenix, astro or attribute */
+  /** react, preact, vue, svelte, angular, phoenix, astro or attribute */
   framework: string;
   /** the components around the element, nearest first */
   names: string[];
