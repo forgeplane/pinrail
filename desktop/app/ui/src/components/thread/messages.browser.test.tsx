@@ -106,3 +106,12 @@ test("a message from the person names no session", async () => {
   await expect.element(page.getByText("Run the tests")).toBeVisible();
   expect(document.querySelector(".thread-message-from, .thread-message-avatar")).toBeNull();
 });
+
+test("a waiting message shows the elements picked in the browser as pills", async () => {
+  const text =
+    'Make this wider <pinrail-pick n="1" label="div#kpis" tab="7" url="http://localhost:5173/">main > div#kpis</pinrail-pick>';
+  await render(<MessageQueue messages={[message({ text })]} session={session} onChanged={() => {}} />);
+  const line = page.getByTestId("waiting-message");
+  await expect.element(line.getByLabelText("Pick 1: div#kpis")).toBeVisible();
+  await expect.element(line).not.toHaveTextContent("<pinrail-pick");
+});

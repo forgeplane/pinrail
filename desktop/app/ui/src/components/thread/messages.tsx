@@ -2,6 +2,7 @@
 // what its agent did to work items, its comments and notes, the cards of
 // the reviews it sent, and the person's messages.
 
+import { PickText } from "@pinrail/thread";
 import {
   Activity,
   ArrowUp,
@@ -608,7 +609,7 @@ function QueuedText({ text }: { text: string }) {
   const files = parts.files.length;
   return (
     <span className="message-queue-text">
-      {parts.text}
+      <PickText text={parts.text} />
       {files ? (
         <span className="message-queue-files" aria-label={files === 1 ? "1 file" : `${files} files`}>
           <Paperclip size={12} aria-hidden />
@@ -679,7 +680,9 @@ function Queue({ messages, session, onChanged }: QueueProps) {
               side="top"
               label={
                 <span className="message-queue-tip">
-                  <span className="message-queue-tip-text">{message.text}</span>
+                  <span className="message-queue-tip-text">
+                    <PickText text={attachedParts(message.text).text} />
+                  </span>
                   <span className={`message-queue-tip-state ${warn ? "is-warning" : ""}`}>
                     {icon}
                     {text}

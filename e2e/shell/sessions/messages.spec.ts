@@ -4,6 +4,7 @@
 // runs, typed into its terminal, with each state shown and the buttons that
 // go with it. A message joins the thread where the agent received it.
 
+import path from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "../fixtures";
 import { core, expectBoxText, sessionId } from "../helpers";
 
@@ -224,6 +225,31 @@ test.describe("an agent Pinrail runs", () => {
     await page.goto(`/#/sessions/claude-code/${await sessionId(page.request, "claude-code", session)}?view=summary`);
     await expect(page.getByRole("textbox", { name: "Message to the agent" })).toBeEnabled();
     await expect(page.getByText("Sends to the agent's terminal as your prompt.")).toBeVisible();
+  });
+
+  test("a waiting message shows an element picked in the browser as a pill, on one line", async ({ page }) => {
+    const session = fresh();
+    await report(page.request, session, "Reading the callers");
+    await hosted(page, session, [
+      {
+        text: 'Make the cards wider <pinrail-pick n="1" label="div#kpis" tab="7" url="http://localhost:5173/system/triggers">main > div#kpis</pinrail-pick> and keep them on one row',
+        state: "queued",
+        held: "working",
+      },
+    ]);
+    await page.goto(`/#/sessions/claude-code/${await sessionId(page.request, "claude-code", session)}`);
+    const line = waiting(page);
+    await expect(line.getByLabel("Pick 1: div#kpis")).toBeVisible();
+    await expect(line).not.toContainText("<pinrail-pick");
+    const [body, text] = [
+      await line.locator(".message-queue-body").boundingBox(),
+      await line.locator(".message-queue-text").boundingBox(),
+    ];
+    expect(text!.height).toBeLessThanOrEqual(body!.height);
+    if (process.env.PINRAIL_SHOTS)
+      await page
+        .locator(".thread-composer")
+        .screenshot({ path: path.join(process.env.PINRAIL_SHOTS, "queued-pick.png") });
   });
 
   test("each message shows its state", async ({ page }) => {
