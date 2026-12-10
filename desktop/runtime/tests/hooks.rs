@@ -452,6 +452,36 @@ fn antigravity_s_reply_is_the_last_response_of_its_transcript() {
 }
 
 #[test]
+fn antigravity_woken_by_a_finished_background_task_starts_a_turn_without_the_persons_last_prompt() {
+    let fixture = |name: &str| {
+        format!(
+            "{}/tests/fixtures/hooks/antigravity/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        )
+    };
+    let parse = |transcript: &str| {
+        let mut first = input("antigravity", "first-invocation");
+        first["transcriptPath"] = Value::from(fixture(transcript));
+        adapter("antigravity")
+            .unwrap()
+            .parse_hook("invocation", &first, &|k| {
+                (k == "ANTIGRAVITY_CONVERSATION_ID").then(|| AGY_CONVERSATION.to_string())
+            })
+            .unwrap()
+    };
+    // agy repeats the last prompt in a turn that a system message started
+    let woken = parse("transcript_woken.jsonl");
+    assert_eq!(woken.event, HookEvent::Prompt);
+    assert_eq!(woken.detail.prompt, None);
+    // a turn the person started keeps their prompt
+    let prompted = parse("transcript_full.jsonl");
+    assert_eq!(
+        prompted.detail.prompt.as_deref(),
+        Some("Say hello in one word.\nThen say bye.")
+    );
+}
+
+#[test]
 fn only_the_conversation_s_own_hooks_report() {
     assert!(parse_in("antigravity", "stop", "stop-canceled", &[]).is_none());
     assert!(

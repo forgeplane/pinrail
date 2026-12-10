@@ -47,9 +47,18 @@ impl Agent for Antigravity {
             "session-start" => HookEvent::Started {
                 source: StartSource::Startup,
             },
-            // each model call; the first of a turn carries its prompt
+            // each model call; the first of a turn carries its prompt,
+            // except in a turn that a system message started, such as a
+            // background task's end, where agy repeats the last prompt
             "invocation" if input.get("invocationNum")?.as_i64()? == 0 => {
-                detail.prompt = text(input, "lastUserInput");
+                let prompt = text(input, "lastUserInput");
+                let woken = match (&detail.transcript_path, &prompt) {
+                    (Some(path), Some(prompt)) => woken_after(Path::new(path), prompt),
+                    _ => false,
+                };
+                if !woken {
+                    detail.prompt = prompt;
+                }
                 HookEvent::Prompt
             }
             "invocation" | "tool-done" => HookEvent::Working,
@@ -179,20 +188,60 @@ impl Agent for Antigravity {
     }
 }
 
-/// The agent's last message, from the transcript agy keeps: the content of
-/// the last `PLANNER_RESPONSE` step that has any. The file is
-/// undocumented, so anything unexpected gives no reply.
-fn reply(transcript: &Path) -> Option<String> {
+/// The steps at the transcript's end, newest first.
+fn last_steps(transcript: &Path) -> Option<Vec<Value>> {
     let mut file = std::fs::File::open(transcript).ok()?;
     let length = file.metadata().ok()?.len();
     file.seek(SeekFrom::Start(length.saturating_sub(TRANSCRIPT_TAIL)))
         .ok()?;
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes).ok()?;
-    String::from_utf8_lossy(&bytes)
-        .lines()
-        .rev()
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+    Some(
+        String::from_utf8_lossy(&bytes)
+            .lines()
+            .rev()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .collect(),
+    )
+}
+
+/// Whether a system message started the turn after the person's `prompt`:
+/// the transcript's newest input is a system message, and the person's
+/// newest one is `prompt`. A prompt the transcript does not hold yet is
+/// the person's.
+fn woken_after(transcript: &Path, prompt: &str) -> bool {
+    let Some(steps) = last_steps(transcript) else {
+        return false;
+    };
+    let kind = |step: &Value| step.get("type").and_then(Value::as_str).map(str::to_owned);
+    let mut inputs = steps
+        .iter()
+        .filter(|step| matches!(kind(step).as_deref(), Some("USER_INPUT" | "SYSTEM_MESSAGE")));
+    if inputs.next().and_then(kind).as_deref() != Some("SYSTEM_MESSAGE") {
+        return false;
+    }
+    steps
+        .iter()
+        .find(|step| kind(step).as_deref() == Some("USER_INPUT"))
+        .and_then(|step| text(step, "content"))
+        .is_some_and(|content| request(&content) == prompt)
+}
+
+/// The person's words in a user input step, which newer agy wraps in
+/// `<USER_REQUEST>` with metadata after it.
+fn request(content: &str) -> &str {
+    content
+        .split_once("<USER_REQUEST>\n")
+        .and_then(|(_, rest)| rest.split_once("\n</USER_REQUEST>"))
+        .map_or(content, |(said, _)| said)
+}
+
+/// The agent's last message, from the transcript agy keeps: the content of
+/// the last `PLANNER_RESPONSE` step that has any. The file is
+/// undocumented, so anything unexpected gives no reply.
+fn reply(transcript: &Path) -> Option<String> {
+    last_steps(transcript)?
+        .into_iter()
         .filter(|step| step.get("type").and_then(Value::as_str) == Some("PLANNER_RESPONSE"))
         .find_map(|step| text(&step, "content"))
 }
