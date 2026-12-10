@@ -994,8 +994,10 @@ impl BrowserLink {
         inner.tabs.retain(|t| !t.readers.is_empty());
         for (extension, number) in unshared {
             if let Some(link) = inner.links.get(&extension) {
-                let unshare =
-                    json!({ "t": "unshare", "tab": number, "agent": agent, "session": session });
+                // the extension closes the tabs the session's agent opened
+                let unshare = json!({
+                    "t": "unshare", "tab": number, "agent": agent, "session": session, "ended": true,
+                });
                 let _ = link.to_extension.send(Frame::Text(unshare.to_string()));
             }
         }

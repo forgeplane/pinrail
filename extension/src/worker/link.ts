@@ -82,7 +82,8 @@ export type LinkHost = {
   /** Sends the events that wait, before a command's answer. */
   flush(): void;
   /** The person stopped sharing the tab with the session in the app. */
-  unshare(tab: number, session: LinkSessionRef): void;
+  /** The app stopped sharing a tab with a session; `ended` when the session was archived or deleted. */
+  unshare(tab: number, session: LinkSessionRef, ended: boolean): void;
   /** The session's agent read the tab's console or network from the app. */
   activity(tab: number, session: LinkSessionRef, command: string, detail: string): void;
   /** The app does not take the tab for the session, and says why. */
@@ -191,7 +192,7 @@ export function createLink(host: LinkHost) {
         void answer(message as unknown as Command);
         return;
       case "unshare":
-        host.unshare(Number(message.tab), session);
+        host.unshare(Number(message.tab), session, message.ended === true);
         return;
       case "activity":
         host.activity(Number(message.tab), session, String(message.command), String(message.detail ?? ""));

@@ -77,3 +77,45 @@ test("an agent opens a tab of its own in the session's tab group, acts in it and
     .toBe(true);
   expect(pinrailJson(["browser", "tabs"], { env }).tabs.map((t: { id: string }) => t.id)).toEqual([String(second.tab)]);
 });
+
+test("a session's own tabs close when it is archived, except one the person moved out of its group", async ({
+  extensionId,
+  site,
+  worker,
+}) => {
+  await pair(worker, extensionId, ["sessions:read", "sessions:message", "browser:link"]);
+  const id = `agent-tabs-end-${Date.now()}`;
+  const env = agent(id);
+  expect(pinrail(["status", "--start", "Test the themes page"], { env }).code).toBe(0);
+  await letAgentsOpenTabs(true);
+  await worker.evaluate(() => chrome.alarms.create("check-now", { when: Date.now() }));
+  let kept: { tab: number } | undefined;
+  await expect
+    .poll(
+      async () =>
+        (kept = await pinrailWhileLoading(["browser", "open", `${site.url}/shop.html`], env).catch(() => undefined)),
+      { timeout: 15_000 },
+    )
+    .toBeDefined();
+  const closed = await pinrailWhileLoading(["browser", "open", `${site.url}/themes.html`], env);
+
+  // the person drags the first out of the group: it is theirs now
+  await worker.evaluate((tab) => chrome.tabs.ungroup(tab), kept!.tab);
+  await expect
+    .poll(() => pinrail(["browser", "close", "--tab", String(kept!.tab)], { env }).stderr)
+    .toContain("This tab is the person's");
+
+  // the person archives the session in the app, which names it by Pinrail's id
+  const person = { Authorization: `Bearer ${personToken}` };
+  const { sessions } = await (await fetch(`${loadState().url}/api/v1/sessions`, { headers: person })).json();
+  const session = sessions.find((s: { agent_session: string | null }) => s.agent_session === id);
+  const archived = await fetch(`${loadState().url}/api/v1/sessions/claude-code/${session.id}/archive`, {
+    method: "PUT",
+    headers: person,
+  });
+  expect(archived.status).toBe(204);
+  const open = (tab: number) =>
+    worker.evaluate(async (id) => (await chrome.tabs.get(id).catch(() => null)) !== null, tab);
+  await expect.poll(() => open(closed.tab)).toBe(false);
+  expect(await open(kept!.tab)).toBe(true);
+});

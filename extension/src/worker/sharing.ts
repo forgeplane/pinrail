@@ -95,7 +95,7 @@ const link = createLink({
   run: (command) => run(command),
   opened: () => forwarder.flush(),
   flush: () => forwarder.flush(),
-  unshare: (tab, session) => void leave(tab, session),
+  unshare: (tab, session, ended) => void (ended ? endSession(tab, session) : leave(tab, session)),
   activity: (tab, session, command, detail) => record(tab, session, { command, detail }),
   refused: (tab, session, message) => void leave(tab, session, message),
   problem: (message) => void chrome.storage.session.set({ [LINK_PROBLEM]: message }),
@@ -572,6 +572,26 @@ async function leave(tabId: number, session: SessionRef, problem?: string) {
   void mark(tabId, shares[tabId]);
 }
 
+/** A session ended: a tab its agent opened closes, and any other tab stops being shared with it. */
+async function endSession(tabId: number, session: SessionRef) {
+  await ready;
+  if (sessionOf(shares[tabId], session)?.own) await chrome.tabs.remove(tabId).catch(() => {});
+  else await leave(tabId, session);
+}
+
+/**
+ * The person moved a tab out of the tab group of its session's own tabs:
+ * it becomes theirs, so it stays open, and shared, when the session ends.
+ */
+async function onRegrouped(tabId: number, groupId: number) {
+  await ready;
+  const share = shares[tabId];
+  if (!share?.sessions.some((s) => s.own)) return;
+  const groups = ((await chrome.storage.session.get(GROUPS))[GROUPS] ?? {}) as Record<string, number>;
+  for (const session of share.sessions)
+    if (session.own && groups[sessionKey(session)] !== groupId) await changeSession(tabId, session, { own: false });
+}
+
 /** The tab with the options of one of its sessions changed. */
 function withSession(share: Share, session: SessionRef, changes: Partial<ShareSession>): Share {
   return { ...share, sessions: share.sessions.map((s) => (sameSession(s, session) ? { ...s, ...changes } : s)) };
@@ -860,6 +880,7 @@ export function watchSharing() {
     void forget(tabId);
   });
   chrome.tabs.onUpdated.addListener((tabId, changed, tab) => {
+    if (changed.groupId !== undefined) void onRegrouped(tabId, changed.groupId);
     if (changed.url !== undefined) void ready.then(() => onMoved(tabId, changed.url!));
     // a recorded tab's page changes, including those a single-page app makes
     if (changed.url !== undefined)

@@ -1479,7 +1479,7 @@ async fn a_recorded_tab_is_named_as_recorded_and_replayed_without_actions() {
 }
 
 #[tokio::test]
-async fn archiving_or_deleting_a_session_stops_sharing_its_tabs() {
+async fn archiving_or_deleting_a_session_stops_sharing_its_tabs_and_says_it_ended() {
     let served = served().await;
     let (token, _) = pair(&served.app, CHROME, &["browser:link"]).await;
     let id = session(&served.app, "abc").await;
@@ -1501,8 +1501,8 @@ async fn archiving_or_deleting_a_session_stops_sharing_its_tabs() {
     assert_eq!(
         heard,
         vec![
-            json!({ "t": "unshare", "tab": 7, "agent": AGENT, "session": id }),
-            json!({ "t": "unshare", "tab": 8, "agent": AGENT, "session": id }),
+            json!({ "t": "unshare", "tab": 7, "agent": AGENT, "session": id, "ended": true }),
+            json!({ "t": "unshare", "tab": 8, "agent": AGENT, "session": id, "ended": true }),
         ]
     );
     // the tab's other session keeps it
@@ -1519,7 +1519,7 @@ async fn archiving_or_deleting_a_session_stops_sharing_its_tabs() {
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
     assert_eq!(
         hear(&mut socket).await,
-        json!({ "t": "unshare", "tab": 7, "agent": AGENT, "session": other })
+        json!({ "t": "unshare", "tab": 7, "agent": AGENT, "session": other, "ended": true })
     );
     assert_eq!(served.agent("xyz", "tabs").await.1["tabs"], json!([]));
 }
