@@ -1557,3 +1557,65 @@ async fn a_tab_is_refused_for_an_archived_session() {
     );
     assert_eq!(served.agent("abc", "tabs").await.1["tabs"], json!([]));
 }
+
+#[tokio::test]
+async fn an_agent_opens_a_tab_of_its_own_only_when_the_person_lets_agents_open_tabs() {
+    let served = served().await;
+    let (token, _) = pair(&served.app, CHROME, &["browser:link"]).await;
+    let id = session(&served.app, "abc").await;
+    let bearer = format!("Bearer {token}");
+    let from = [("origin", CHROME), ("authorization", bearer.as_str())];
+    let open = json!({ "command": "open", "params": { "url": "http://localhost:5173/" } });
+
+    // off by default: the agent hears how to ask for it, and the extension
+    // keeps no link open for it
+    let (_, wanted) = call_as(
+        &served.app,
+        "GET",
+        "/api/v1/browser/link/wanted",
+        None,
+        &from,
+    )
+    .await;
+    assert_eq!(wanted, json!({ "agent_tabs": false }));
+    let mut socket = served.link(&token, json!([])).await;
+    let response = command(&served, open.clone()).await.unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    let refused = json_of(response).await;
+    assert_eq!(refused["error"], "agent_tabs_off", "{refused}");
+
+    let on = json!({ "browser": { "agent_tabs": true } });
+    let (status, _) = call(&served.app, "PATCH", "/api/v1/settings", Some(on)).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, wanted) = call_as(
+        &served.app,
+        "GET",
+        "/api/v1/browser/link/wanted",
+        None,
+        &from,
+    )
+    .await;
+    assert_eq!(wanted, json!({ "agent_tabs": true }));
+
+    // the extension opens it with no tab shared, and answers the new tab's id
+    let asked = command(&served, open);
+    let sent = hear(&mut socket).await;
+    assert_eq!(sent["command"], "open");
+    assert_eq!(sent["tab"], Value::Null);
+    assert_eq!(sent["session"], id);
+    assert_eq!(sent["params"]["url"], "http://localhost:5173/");
+    assert!(sent["params"]["name"].is_string(), "{sent}");
+    say(
+        &mut socket,
+        json!({ "t": "reply", "id": sent["id"], "ok": true, "result": { "tab": 12, "url": "http://localhost:5173/" } }),
+    )
+    .await;
+    let response = asked.await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(json_of(response).await["tab"], 12);
+
+    // only a web page
+    let file = json!({ "command": "open", "params": { "url": "file:///etc/passwd" } });
+    let response = command(&served, file).await.unwrap();
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+}

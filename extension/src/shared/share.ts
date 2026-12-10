@@ -18,6 +18,8 @@ export type ShareSession = SharedWith & {
   actions?: boolean;
   /** whether this session asks for full capture */
   full?: boolean;
+  /** whether this session's agent opened the tab itself, with `pinrail browser open` */
+  own?: boolean;
 };
 
 /** A tab that the person shares with one or more sessions. */

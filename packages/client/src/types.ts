@@ -771,6 +771,8 @@ export type ServerSettings = {
   history: { keep_days: number | null };
   /** look for a new version at start and every few hours */
   updates?: { check: boolean };
+  /** let agents open tabs of their own in the person's browser */
+  browser?: { agent_tabs: boolean };
   /** update the connected agents when the app starts, and each agent's
    *  arguments for every start */
   agents?: { auto_update: boolean; args?: Record<string, string> };

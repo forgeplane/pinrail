@@ -1,17 +1,21 @@
-// Settings › Browser: the browser extensions paired with Pinrail, what each
-// may do and when it was last used, and Remove, which stops its access.
+// Settings › Browser: whether agents may open tabs of their own, and the
+// browser extensions paired with Pinrail, what each may do and when it was
+// last used, and Remove, which stops its access.
 
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { BrowserExtension } from "../../api/types";
 import { scopeLabel } from "../../lib/browserScopes";
 import { useNoticeCount } from "../../state/live";
+import { useSettings } from "../../state/settings";
+import { Toggle } from "./controls";
 import { SettingsGroup, SettingsPage, SettingsRow } from "./layout";
 
 export function BrowserSection() {
   const [extensions, setExtensions] = useState<BrowserExtension[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const changes = useNoticeCount((notice) => notice.kind === "browser_extensions_changed");
+  const { settings, update } = useSettings();
 
   useEffect(() => {
     let gone = false;
@@ -43,6 +47,18 @@ export function BrowserSection() {
           {error}
         </p>
       ) : null}
+      <SettingsGroup caption="Agents">
+        <SettingsRow
+          label="Let agents open tabs"
+          description="Agents can open tabs of their own in your browser to test pages, without using the tabs you share. Each session's tabs are kept in a tab group named after it."
+        >
+          <Toggle
+            label="Let agents open tabs"
+            checked={settings.browser.agent_tabs}
+            onChange={(on) => update({ browser: { agent_tabs: on } })}
+          />
+        </SettingsRow>
+      </SettingsGroup>
       <SettingsGroup caption="Connected browsers">
         {extensions?.length === 0 ? (
           <SettingsRow

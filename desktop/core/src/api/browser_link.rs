@@ -36,7 +36,7 @@ use super::guard::{self, Paired, Person, refuse};
 use super::parse_body;
 use crate::Pinrail;
 use crate::browser_link::{
-    ConsoleQuery, Frame, LinkError, MAX_FROM_EXTENSION, MAX_LIMIT, NetworkQuery, close,
+    AGENT_TABS, ConsoleQuery, Frame, LinkError, MAX_FROM_EXTENSION, MAX_LIMIT, NetworkQuery, close,
 };
 use crate::error::Error;
 
@@ -47,7 +47,9 @@ const RELOAD_WITHIN: Duration = Duration::from_secs(30);
 /// The longest a read waits for a console message, in seconds.
 const LONGEST_WAIT: u64 = 15;
 /// The commands an extension runs on a tab.
-const COMMANDS: [&str; 18] = [
+const COMMANDS: [&str; 20] = [
+    "open",
+    "close",
     "dom",
     "styles",
     "source",
@@ -74,6 +76,7 @@ pub fn routes() -> Router<ApiState> {
     Router::new()
         .route("/api/v1/browser/link/tickets", post(ticket))
         .route("/api/v1/browser/link", get(link))
+        .route("/api/v1/browser/link/wanted", get(wanted))
         .route("/api/v1/sessions/{agent}/{id}/browser/tabs", get(tabs))
         .route(
             "/api/v1/sessions/{agent}/{id}/browser/tabs/{tab}",
@@ -109,6 +112,21 @@ impl IntoResponse for LinkError {
                 "browser_offline".to_string(),
                 "The browser extension that shares the tab is not connected to Pinrail. \
                  Ask the person to open the browser."
+                    .to_string(),
+            ),
+            LinkError::NoBrowser => (
+                StatusCode::CONFLICT,
+                "browser_offline".to_string(),
+                "No browser with the Pinrail extension is connected to Pinrail. Ask the person \
+                 to open their browser."
+                    .to_string(),
+            ),
+            LinkError::AgentTabsOff => (
+                StatusCode::FORBIDDEN,
+                "agent_tabs_off".to_string(),
+                "The person has not let agents open tabs of their own. Ask them to turn on \
+                 \"Let agents open tabs\" on the Browser page of Pinrail's settings, or to share \
+                 a tab with this session from the Pinrail side panel."
                     .to_string(),
             ),
             LinkError::NoSharedTab => (
@@ -176,6 +194,17 @@ async fn ticket(
         Json(json!({ "ticket": ticket, "expires_in": expires_in })),
     )
         .into_response()
+}
+
+/// Whether the paired extension keeps its link open while it shares no
+/// tab: `agent_tabs` is true when the person lets agents open tabs of
+/// their own, which they ask for over the link.
+async fn wanted(
+    State(state): State<Arc<Pinrail>>,
+    Paired(_, _): Paired<guard::BrowserLink>,
+) -> Json<Value> {
+    let on = state.settings().value(AGENT_TABS) == true;
+    Json(json!({ "agent_tabs": on }))
 }
 
 /// Upgrades to the link with `ticket`. A socket that may not open it is
@@ -504,7 +533,9 @@ async fn frames(
 /// command's `params`: `dom`, `styles`, `source`, `storage`, `screenshot`,
 /// `body`, `reload`, `wait`, `navigate`, `click`, `type`, `press`,
 /// `select`, `upload`, `drag`, `dialog` or `eval`. `tab` names a tab other
-/// than the one shared last.
+/// than the one shared last. `open` opens a tab of the session's own at
+/// the `url` of its params, when the person lets agents open tabs, and
+/// answers its id; `close` closes one of those tabs.
 /// `body` takes the id of a `request`, and answers its bodies.
 /// Answers the command's result as JSON. A screenshot is answered as
 /// `image/png`, with its result in the `X-Pinrail-Result` header. A
@@ -532,6 +563,25 @@ async fn command(
         params => params.clone(),
     };
     let link = state.browser_link();
+    if command == "open" {
+        if state.settings().value(AGENT_TABS) != true {
+            return Err(LinkError::AgentTabsOff);
+        }
+        let Some(url) = params["url"]
+            .as_str()
+            .filter(|url| url.starts_with("http://") || url.starts_with("https://"))
+        else {
+            return Err(Error::invalid("/params/url", "must be an http or https address").into());
+        };
+        let name = state
+            .reviews()
+            .session_label(&agent, &session)?
+            .unwrap_or_else(|| "Pinrail".to_string());
+        let reply = link
+            .open_tab(&agent, &session, &name, url, RELOAD_WITHIN)
+            .await?;
+        return Ok(Json(reply.result).into_response());
+    }
     // the extension knows a request by the browser's id for it
     let params = if command == "body" {
         let id = params["request"].as_str().unwrap_or("");

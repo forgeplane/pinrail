@@ -1,5 +1,5 @@
-// Settings › Browser against the fake core: the paired browsers, and
-// removing one.
+// Settings › Browser against the fake core: the switch that lets agents
+// open tabs, the paired browsers, and removing one.
 import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { BrowserExtension, Notice } from "../../api/types";
@@ -54,4 +54,16 @@ test("loads again when a browser is paired", async () => {
   core.answer("browserExtensions", { extensions: [chrome] });
   core.notice({ event_id: 9, kind: "browser_extensions_changed" } as unknown as Notice);
   await expect.element(page.getByText("Chrome on macOS")).toBeVisible();
+});
+
+test("Let agents open tabs is off until the person turns it on, which saves it", async () => {
+  core.answer("browserExtensions", { extensions: [chrome] });
+  core.answer("settings", { port: 4747, plugins: {} });
+  core.answer("patchSettings", {});
+  await render(<BrowserSection />);
+  const toggle = page.getByRole("switch", { name: "Let agents open tabs" });
+  await expect.element(toggle).not.toBeChecked();
+  await userEvent.click(toggle);
+  await expect.poll(() => core.calls("patchSettings").at(-1)).toEqual([{ browser: { agent_tabs: true } }]);
+  await expect.element(toggle).toBeChecked();
 });

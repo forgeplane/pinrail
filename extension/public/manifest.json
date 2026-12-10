@@ -20,7 +20,7 @@
       "32": "icons/icon-32.png"
     }
   },
-  "permissions": ["activeTab", "alarms", "debugger", "scripting", "sidePanel", "storage", "webRequest"],
+  "permissions": ["activeTab", "alarms", "debugger", "scripting", "sidePanel", "storage", "tabGroups", "webRequest"],
   "commands": {
     "pick": {
       "suggested_key": {

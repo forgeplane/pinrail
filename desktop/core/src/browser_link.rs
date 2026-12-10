@@ -125,11 +125,19 @@ pub enum Frame {
     Close(u16, &'static str),
 }
 
+/// The setting that lets agents open tabs of their own in the person's
+/// browser.
+pub const AGENT_TABS: &str = "/browser/agent_tabs";
+
 /// Why a read or a command was not answered.
 #[derive(Debug)]
 pub enum LinkError {
     /// The extension that shares the tab is not connected.
     Offline,
+    /// No browser extension is connected, to open a tab in.
+    NoBrowser,
+    /// The person has not let agents open tabs of their own.
+    AgentTabsOff,
     /// No tab is shared with the session.
     NoSharedTab,
     /// The session shares tabs, and none has this id.
@@ -1291,7 +1299,7 @@ impl BrowserLink {
         params: Value,
         timeout: Duration,
     ) -> Result<Reply, LinkError> {
-        let (id, answered) = {
+        let (extension, number) = {
             let mut inner = self.inner();
             let held = inner.tab(agent, session, tab)?;
             if held.paused {
@@ -1312,14 +1320,84 @@ impl BrowserLink {
             {
                 return Err(LinkError::ActionsNotAllowed);
             }
-            let (extension, number) = (held.extension.clone(), held.tab);
+            (held.extension.clone(), held.tab)
+        };
+        self.send_command(
+            &extension,
+            json!(number),
+            (agent, session),
+            command,
+            params,
+            timeout,
+        )
+        .await
+    }
+
+    /// Opens a tab of the session's own at `url`, in the browser that shares
+    /// a tab with the session, or else in the one whose side panel is open,
+    /// or else in any connected one. The extension shares the new tab with
+    /// the session, and answers its id. `name` is the session's, for the
+    /// tab group the extension puts its tabs in.
+    pub async fn open_tab(
+        &self,
+        agent: &str,
+        session: &str,
+        name: &str,
+        url: &str,
+        timeout: Duration,
+    ) -> Result<Reply, LinkError> {
+        let extension = {
+            let inner = self.inner();
+            let sharing = inner
+                .tabs
+                .iter()
+                .rev()
+                .filter(|tab| tab.is_shared_with(agent, session))
+                .map(|tab| &tab.extension)
+                .find(|extension| inner.links.contains_key(*extension));
+            let beside = inner
+                .active_tabs
+                .keys()
+                .find(|extension| inner.links.contains_key(*extension));
+            let mut any: Vec<&String> = inner.links.keys().collect();
+            any.sort();
+            let Some(extension) = sharing.or(beside).or(any.first().copied()) else {
+                return Err(LinkError::NoBrowser);
+            };
+            extension.clone()
+        };
+        let params = json!({ "url": url, "name": name });
+        self.send_command(
+            &extension,
+            Value::Null,
+            (agent, session),
+            "open",
+            params,
+            timeout,
+        )
+        .await
+    }
+
+    /// Sends a command to the extension, for its tab `tab` or for none, and
+    /// waits for its answer.
+    async fn send_command(
+        &self,
+        extension: &str,
+        tab: Value,
+        (agent, session): (&str, &str),
+        command: &str,
+        params: Value,
+        timeout: Duration,
+    ) -> Result<Reply, LinkError> {
+        let (id, answered) = {
+            let mut inner = self.inner();
             inner.next_command += 1;
             let id = inner.next_command;
-            let Some(link) = inner.links.get(&extension) else {
+            let Some(link) = inner.links.get(extension) else {
                 return Err(LinkError::Offline);
             };
             let sent = json!({
-                "t": "command", "id": id, "tab": number, "agent": agent, "session": session,
+                "t": "command", "id": id, "tab": tab, "agent": agent, "session": session,
                 "command": command, "params": params,
             });
             if link

@@ -64,6 +64,13 @@ let listening = false;
 /** The web tab beside each open side panel, keyed by its runtime port. */
 const panelTabs = new Map<chrome.runtime.Port, number | null>();
 let lastActiveTab: number | null = null;
+/** Whether the person lets agents open tabs of their own, as the app said last. The link stays open for it. */
+let agentTabs = false;
+/** The tab group of each session's own tabs, by session. */
+const GROUPS = "agentTabGroups";
+
+/** Whether the link should be open: while a tab is shared, or agents may open tabs. */
+const linkWanted = () => Object.keys(shares).length > 0 || agentTabs;
 
 function currentActiveTab(): number | null {
   let active: number | null = null;
@@ -153,12 +160,22 @@ function dialogContext(tabId: number): DialogContext {
 /** Runs a command of the app on a shared tab, and lists it for the person. */
 async function run(command: Command): Promise<CommandResult> {
   await ready;
+  if (command.command === "open") return openOwnTab(command);
   const label = activityLabel(command.command, command.params);
   const done = { command: command.command, detail: label ? "" : describe(command), ...(label ? { label } : {}) };
   const session = { agent: command.agent, id: command.session };
   try {
     const entry = sessionOf(shares[command.tab], session);
     if (!entry) throw new CommandError("not_found", "This tab is no longer shared with this session.");
+    if (command.command === "close") {
+      if (!entry.own)
+        throw new CommandError(
+          "invalid",
+          "This tab is the person's. Close only the tabs you opened with pinrail browser open.",
+        );
+      await chrome.tabs.remove(command.tab);
+      return { result: { tab: command.tab } };
+    }
     // the core checks this too; the extension does not take the core's word for it
     if (ACTIONS.includes(command.command) && !entry.actions)
       throw new CommandError("actions_not_allowed", "The person has not allowed actions on this tab.");
@@ -195,6 +212,74 @@ async function run(command: Command): Promise<CommandResult> {
     const said = debuggerMessage(error);
     throw new CommandError("browser_failed", (await debuggerRefusal(command.tab, said, what)) ?? said);
   }
+}
+
+/** Asks the app whether agents may open tabs of their own, and opens or closes the link to match. */
+async function checkAgentTabs() {
+  const { port, token } = await savedConnection();
+  if (!token) agentTabs = false;
+  else {
+    try {
+      const response = await fetch(`${appUrl(port)}/api/v1/browser/link/wanted`, {
+        headers: { authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) return;
+      agentTabs = ((await response.json()) as { agent_tabs?: boolean }).agent_tabs === true;
+    } catch {
+      // the app is closed: the link tries again on its own
+      return;
+    }
+  }
+  if (linkWanted()) void link.start();
+  else link.stop();
+}
+
+/** Waits until a new tab has a web page's address, which it has once the browser starts loading it. */
+async function addressed(tabId: number): Promise<chrome.tabs.Tab> {
+  const until = Date.now() + 10_000;
+  for (;;) {
+    const tab = await chrome.tabs.get(tabId);
+    if (originOf(tab.url)) return tab;
+    if (Date.now() > until) throw new CommandError("browser_failed", "The new tab did not start loading the page.");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+/** Puts a tab in the tab group of its session's own tabs, which is made on the first. */
+async function groupOwnTab(tabId: number, session: SharedWith) {
+  if (!chrome.tabGroups) return;
+  const groups = ((await chrome.storage.session.get(GROUPS))[GROUPS] ?? {}) as Record<string, number>;
+  const key = sessionKey(session);
+  const known = groups[key];
+  const exists = known !== undefined && (await chrome.tabGroups.get(known).catch(() => null)) !== null;
+  const groupId = await chrome.tabs.group(exists ? { groupId: known, tabIds: [tabId] } : { tabIds: [tabId] });
+  if (!exists) await chrome.tabGroups.update(groupId, { title: session.name, color: "purple" });
+  await chrome.storage.session.set({ [GROUPS]: { ...groups, [key]: groupId } });
+}
+
+/**
+ * Opens a tab of the session's own, in the background, in its session's
+ * tab group, and shares it with the session in full capture with actions
+ * allowed. The page loads again once shared, so that its console and
+ * requests are read from the start.
+ */
+async function openOwnTab(command: Command): Promise<CommandResult> {
+  const url = String(command.params.url ?? "");
+  if (!originOf(url)) throw new CommandError("invalid", "Pinrail opens web pages only.");
+  const session: SharedWith = { agent: command.agent, id: command.session, name: String(command.params.name ?? "") };
+  const created = await chrome.tabs.create({ url, active: false });
+  const tabId = created.id as number;
+  try {
+    await addressed(tabId);
+    await groupOwnTab(tabId, session);
+    const shared = await share(tabId, session, true, true);
+    if (!shared.ok) throw new CommandError("browser_failed", shared.error);
+    await changeSession(tabId, session, { actions: true, own: true });
+  } catch (error) {
+    await chrome.tabs.remove(tabId).catch(() => {});
+    throw error;
+  }
+  return { result: { tab: tabId, url } };
 }
 
 /** Why the debugger could not be attached for full capture. */
@@ -345,7 +430,7 @@ async function share(tabId: number, session: SharedWith, reload: boolean, full?:
   await chrome.storage.session.set({ [LINK_PROBLEM]: null });
   // the app takes the tab before the first event of it
   if (!(await link.start())) {
-    if (Object.keys(shares).length === 0) link.stop();
+    if (!linkWanted()) link.stop();
     const { [LINK_PROBLEM]: problem } = await chrome.storage.session.get(LINK_PROBLEM);
     return { ok: false, error: (problem as string | null) ?? "The Pinrail app could not be reached." };
   }
@@ -370,7 +455,7 @@ async function share(tabId: number, session: SharedWith, reload: boolean, full?:
         attached.add(tabId);
       }
     } catch (error) {
-      if (Object.keys(shares).length === 0) link.stop();
+      if (!linkWanted()) link.stop();
       return { ok: false, error: await refusedFullCapture(tabId, error) };
     }
   }
@@ -455,7 +540,7 @@ async function forget(tabId: number, problem?: string) {
   }
   if (problem) await chrome.storage.session.set({ [LINK_PROBLEM]: problem });
   link.sendTabs();
-  if (Object.keys(shares).length === 0) link.stop();
+  if (!linkWanted()) link.stop();
   void clearSpotlight(tabId);
   void mark(tabId, undefined);
 }
@@ -713,6 +798,7 @@ async function restore() {
   }
   await save();
   if (Object.keys(shares).length > 0) void link.start();
+  void checkAgentTabs();
 }
 
 /** Starts sharing in the worker: its messages, and the tabs it follows. */
@@ -794,6 +880,7 @@ export function watchSharing() {
   chrome.alarms.onAlarm.addListener(() => {
     void ready.then(() => {
       if (Object.keys(shares).length > 0) void link.start();
+      void checkAgentTabs();
     });
   });
 }

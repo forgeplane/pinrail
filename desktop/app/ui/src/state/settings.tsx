@@ -128,6 +128,8 @@ export type Settings = {
   history: { keep_days: number | null };
   /** look for a new version at start and every few hours */
   updates: { check: boolean };
+  /** let agents open tabs of their own in the person's browser */
+  browser: { agent_tabs: boolean };
   /** update the connected agents when the app starts, and the arguments
    *  each agent gets on every start, as a line */
   agents: { auto_update: boolean; args: Record<string, string> };
@@ -174,6 +176,7 @@ type Patch = {
   port?: number;
   history?: Partial<Settings["history"]>;
   updates?: Partial<Settings["updates"]>;
+  browser?: Partial<Settings["browser"]>;
   /** an agent's arguments set to null are cleared */
   agents?: { auto_update?: boolean; args?: Record<string, string | null> };
   welcome?: Partial<Settings["welcome"]>;
@@ -225,6 +228,7 @@ type Served = Pick<
   | "port"
   | "history"
   | "updates"
+  | "browser"
   | "agents"
   | "welcome"
   | "whats_new"
@@ -281,6 +285,7 @@ export const fromServer = (s: ServerSettings): Served => ({
   port: s.port,
   history: { keep_days: s.history?.keep_days ?? null },
   updates: { check: s.updates?.check ?? true },
+  browser: { agent_tabs: s.browser?.agent_tabs ?? false },
   agents: { auto_update: s.agents?.auto_update ?? true, args: s.agents?.args ?? {} },
   welcome: { seen: s.welcome?.seen ?? false },
   whats_new: { seen: s.whats_new?.seen ?? null },
@@ -354,6 +359,7 @@ export function mergeSettings(base: Served, patch: Patch): Served {
     port: patch.port ?? base.port,
     history: { ...base.history, ...patch.history },
     updates: { ...base.updates, ...patch.updates },
+    browser: { ...base.browser, ...patch.browser },
     agents: {
       auto_update: patch.agents?.auto_update ?? base.agents.auto_update,
       args: mergeArgs(base.agents.args, patch.agents?.args),
@@ -386,6 +392,7 @@ export function patchBody(patch: Patch): Record<string, unknown> {
   if (patch.port !== undefined) body.port = patch.port;
   if (patch.history) body.history = patch.history;
   if (patch.updates) body.updates = patch.updates;
+  if (patch.browser) body.browser = patch.browser;
   if (patch.agents) body.agents = patch.agents;
   if (patch.welcome) body.welcome = patch.welcome;
   if (patch.whats_new) body.whats_new = patch.whats_new;
@@ -436,6 +443,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     port: 4747,
     history: { keep_days: null },
     updates: { check: true },
+    browser: { agent_tabs: false },
     agents: { auto_update: true, args: {} },
     welcome: { seen: false },
     whats_new: { seen: null },

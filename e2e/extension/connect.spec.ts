@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { root, loadState } from "../helpers/state";
+import { root, loadState, personToken } from "../helpers/state";
 import { expect, test } from "./fixtures";
 
 test("the extension's id is fixed by the key in its manifest", async ({ extensionId }) => {
@@ -40,6 +40,12 @@ test("the side panel says when the app does not answer", async ({ context, exten
 // exempts the extension's requests to its host permissions from CORS.
 test("the service worker's JSON requests to the app are not held to CORS", async ({ worker }) => {
   const { url } = loadState();
+  // the extension is not paired, whatever an earlier test paired
+  const person = { Authorization: `Bearer ${personToken}` };
+  const listed = await fetch(`${url}/api/v1/browser/extensions`, { headers: person });
+  const { extensions } = (await listed.json()) as { extensions: { id: string }[] };
+  for (const { id } of extensions)
+    await fetch(`${url}/api/v1/browser/extensions/${id}`, { method: "DELETE", headers: person });
   const answer = await worker.evaluate(async (url) => {
     const response = await fetch(`${url}/api/v1/reviews`, {
       method: "POST",

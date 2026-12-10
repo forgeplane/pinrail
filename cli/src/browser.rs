@@ -289,6 +289,20 @@ enum BrowserCommand {
         #[arg(long, default_value_t = 10)]
         timeout: u64,
     },
+    /// Open a tab of your own in the person's browser
+    ///
+    /// The tab opens in the background, in a tab group named after this
+    /// session, and is shared with this session with actions allowed. It
+    /// prints the tab's id: pass it with --tab to the other commands. Needs
+    /// the person to let agents open tabs, on the Browser page of Pinrail's
+    /// settings.
+    Open {
+        /// The address, such as http://localhost:5173/
+        #[arg(value_name = "URL")]
+        address: String,
+    },
+    /// Close a tab you opened with pinrail browser open
+    Close,
     /// Open a web address in the shared tab
     ///
     /// Needs the person's permission for actions on the tab, which they
@@ -833,6 +847,22 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
             gone,
             timeout,
         } => return wait_in_page(&session, selector, text, visible, gone, timeout, output),
+        BrowserCommand::Open { address } => {
+            let answer = session.command("open", json!({ "url": address }))?.0;
+            output.data(&answer, |a: &Value| {
+                format!(
+                    "Opened tab {tab} at {url}. It is shared with this session, with actions \
+                     allowed: pass --tab {tab} to the other commands, and close it with \
+                     pinrail browser close --tab {tab} when you are done.\n",
+                    tab = a["tab"],
+                    url = text(&a["url"]),
+                )
+            });
+        }
+        BrowserCommand::Close => {
+            let answer = session.command("close", json!({}))?.0;
+            output.data(&answer, |a: &Value| format!("Closed tab {}.\n", a["tab"]));
+        }
         BrowserCommand::Navigate { address } => {
             let answer = session.command("navigate", json!({ "url": address }))?.0;
             output.data(&answer, |a: &Value| {

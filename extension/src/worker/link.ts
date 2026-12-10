@@ -47,6 +47,7 @@ export type LinkSessionRef = { agent: string; id: string };
 /** A command of the app on a shared tab, for one of the tab's sessions. */
 export type Command = {
   id: number;
+  /** the shared tab it is for; null for `open`, which opens a tab */
   tab: number;
   agent: string;
   session: string;
@@ -136,7 +137,7 @@ export function createLink(host: LinkHost) {
 
   async function answer(command: Command) {
     const within =
-      (command.command === "reload" && command.params.wait) || command.command === "wait"
+      (command.command === "reload" && command.params.wait) || command.command === "wait" || command.command === "open"
         ? RELOAD_WITHIN
         : COMMAND_WITHIN;
     let timer: ReturnType<typeof setTimeout> | undefined;

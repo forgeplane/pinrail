@@ -394,6 +394,12 @@ const LEAVES: &[Leaf] = &[
         "Update the `pinrail` skill and the hooks of every connected agent when Pinrail starts, after an update of Pinrail changed them.",
     ),
     (
+        "/browser/agent_tabs",
+        Kind::Bool,
+        || json!(false),
+        "Let agents open tabs of their own in your browser, through the Pinrail extension, to test pages without using the tabs you share.",
+    ),
+    (
         "/runtime/cli_control",
         Kind::Bool,
         || json!(false),

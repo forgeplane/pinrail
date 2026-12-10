@@ -1,4 +1,4 @@
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { execFile, spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -133,4 +133,18 @@ export function submitListReview(title: string, extra: string[] = [], env: NodeJ
 
 export function reviewUrl(id: string): string {
   return `${loadState().url}/reviews/${id}`;
+}
+
+/**
+ * Runs the CLI without blocking the test, and parses its JSON. A page
+ * loads only while Playwright can answer the browser, so a command that
+ * waits for a load cannot hold up the test's process as `pinrail` does.
+ */
+export function pinrailWhileLoading(args: string[], env: NodeJS.ProcessEnv): Promise<any> {
+  return new Promise((resolve, reject) => {
+    execFile(loadState().cli, args, { cwd: os.tmpdir(), env: { ...cliEnv(), ...env } }, (error, stdout, stderr) => {
+      if (error) reject(new Error(`pinrail ${args.join(" ")} failed: ${stderr}`));
+      else resolve(JSON.parse(stdout));
+    });
+  });
 }

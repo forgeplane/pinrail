@@ -1,0 +1,79 @@
+// An agent's own tabs: with the setting on, `pinrail browser open` opens a
+// tab in the person's browser, in a tab group named after the session,
+// shared with the session with actions allowed, and `close` closes it.
+import { pinrail, pinrailJson, pinrailWhileLoading } from "../helpers/pinrail";
+import { loadState, personToken } from "../helpers/state";
+import { expect, test } from "./fixtures";
+import { pair } from "./pairing";
+
+const agent = (id: string) => ({ CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: id });
+
+/** Turns the setting that lets agents open tabs on or off, as the person does in Settings. */
+async function letAgentsOpenTabs(on: boolean) {
+  const response = await fetch(`${loadState().url}/api/v1/settings`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${personToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ browser: { agent_tabs: on } }),
+  });
+  expect(response.ok).toBe(true);
+}
+
+test.afterEach(() => letAgentsOpenTabs(false));
+
+test("an agent opens a tab of its own in the session's tab group, acts in it and closes it", async ({
+  extensionId,
+  site,
+  worker,
+}) => {
+  await pair(worker, extensionId, ["sessions:read", "sessions:message", "browser:link"]);
+  const env = agent(`agent-tabs-${Date.now()}`);
+  expect(pinrail(["status", "--start", "Test the shop page"], { env }).code).toBe(0);
+  const url = `${site.url}/shop.html`;
+
+  // off until the person turns it on, and the error says where
+  const refused = pinrail(["browser", "open", url], { env });
+  expect(refused.code).toBe(2);
+  expect(refused.stderr).toContain("Let agents open tabs");
+
+  await letAgentsOpenTabs(true);
+  // the extension checks the setting with each alarm; this one fires at once
+  await worker.evaluate(() => chrome.alarms.create("check-now", { when: Date.now() }));
+  // the link opens a moment after the alarm
+  let opened: { tab: number; url: string } | undefined;
+  await expect
+    .poll(async () => (opened = await pinrailWhileLoading(["browser", "open", url], env).catch(() => undefined)), {
+      timeout: 15_000,
+    })
+    .toBeDefined();
+  const tab = String(opened!.tab);
+
+  // in the background, in a group named after the session
+  const placed = await worker.evaluate(async (id) => {
+    const tab = await chrome.tabs.get(id);
+    const group = tab.groupId === -1 ? null : await chrome.tabGroups.get(tab.groupId);
+    return { active: tab.active, group: group?.title };
+  }, opened!.tab);
+  expect(placed).toEqual({ active: false, group: "Test the shop page" });
+
+  // shared with the session with actions allowed, and read from its first load
+  const listed = pinrailJson(["browser", "tabs"], { env }).tabs;
+  expect(listed).toEqual([expect.objectContaining({ id: tab, actions: true })]);
+  expect(pinrailJson(["browser", "eval", "document.title", "--tab", tab], { env }).value).toBe("Shop");
+  await expect
+    .poll(() => pinrailJson(["browser", "network", "--failed", "--tab", tab], { env }).requests.length)
+    .toBeGreaterThan(0);
+
+  // a second tab goes into the same group
+  const second = await pinrailWhileLoading(["browser", "open", `${site.url}/themes.html`], env);
+  const groups = await worker.evaluate(
+    async (ids) => (await Promise.all(ids.map((id) => chrome.tabs.get(id)))).map((t) => t.groupId),
+    [opened!.tab, second.tab],
+  );
+  expect(groups[0]).toBe(groups[1]);
+
+  expect(pinrail(["browser", "close", "--tab", tab], { env }).code).toBe(0);
+  await expect
+    .poll(() => worker.evaluate(async (id) => (await chrome.tabs.get(id).catch(() => null)) === null, opened!.tab))
+    .toBe(true);
+  expect(pinrailJson(["browser", "tabs"], { env }).tabs.map((t: { id: string }) => t.id)).toEqual([String(second.tab)]);
+});
