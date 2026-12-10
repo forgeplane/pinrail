@@ -263,6 +263,15 @@ pinrail items cancel PIN-43 --comment "A duplicate of PIN-42."
   already report it, or a closed one may say how it was fixed. If an item
   already covers it, comment on that item instead of adding another.
   `pinrail items add` lists the items most like the new one: check them.
+- **Attach the files that show the problem**, such as a screenshot or a
+  log, with `--attach` on `items add`, `items edit` and `items comment`.
+  Show an image in place in the description or comment with
+  `![the error](attachment:error.png)`:
+
+  ```sh
+  pinrail items add "Fix the empty cart page" --attach shot.png=empty-cart.png \
+    --body "The cart shows no items after a reload. ![the page](attachment:empty-cart.png)"
+  ```
 - **Record a plan of several steps as a breakdown.** Write the steps to a
   JSON file and add them in one request with `pinrail items add --file`.
   Give each step a `ref`, and list in `depends_on` the steps it needs
