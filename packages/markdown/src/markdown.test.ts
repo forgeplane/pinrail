@@ -95,30 +95,41 @@ describe("renderLinks", () => {
 });
 
 describe("review ids", () => {
-  test("a review's id links to the review, and stays as written in code", () => {
+  test("a review's id links in text and lone inline code, and stays as written in commands and fences", () => {
     setItemPrefixes([]);
-    const html = renderMarkdown("Read r_01M95JC1DSDFWZSDR00000004T, not `r_01M95CRT8XDFWZSDR00000004H`.");
+    const html = renderMarkdown(
+      "Read r_01M95JC1DSDFWZSDR00000004T and `r_01M95CRT8XDFWZSDR00000004H`, not `pinrail show r_01M95CRT8XDFWZSDR00000004K`.\n\n```\nr_01M95CRT8XDFWZSDR00000004M\n```\n",
+    );
     expect(html).toContain(
       '<a href="#/reviews/r_01M95JC1DSDFWZSDR00000004T" class="review-ref" data-review="r_01M95JC1DSDFWZSDR00000004T">',
     );
-    expect(html).not.toContain('data-review="r_01M95CRT8XDFWZSDR00000004H"');
+    expect(html).toContain(
+      '<a href="#/reviews/r_01M95CRT8XDFWZSDR00000004H" class="review-ref" data-review="r_01M95CRT8XDFWZSDR00000004H">',
+    );
+    expect(html).not.toContain('data-review="r_01M95CRT8XDFWZSDR00000004K"');
+    expect(html).not.toContain('data-review="r_01M95CRT8XDFWZSDR00000004M"');
   });
 });
 
 describe("work item keys", () => {
   test("a key whose prefix is a repository's links to the item", () => {
     setItemPrefixes(["PIN", "PP"]);
-    const html = renderMarkdown("Depends on PIN-42 and PP-7, not ZZ-1 or PIN-0.");
+    const html = renderMarkdown("Depends on PIN-42, `PIN-43` and PP-7, not ZZ-1, `ZZ-2` or PIN-0.");
     expect(html).toContain('<a href="#/items?open=PIN-42" class="item-ref" data-item="PIN-42">PIN-42</a>');
+    expect(html).toContain('<a href="#/items?open=PIN-43" class="item-ref" data-item="PIN-43">PIN-43</a>');
     expect(html).toContain('<a href="#/items?open=PP-7" class="item-ref" data-item="PP-7">PP-7</a>');
     expect(html).toContain("ZZ-1");
+    expect(html).toContain("<code>ZZ-2</code>");
     expect(html).not.toContain('data-item="ZZ-1"');
+    expect(html).not.toContain('data-item="ZZ-2"');
     expect(html).not.toContain('data-item="PIN-0"');
   });
 
-  test("a key in code or in a link stays as written", () => {
+  test("a key in code commands, fences or links stays as written", () => {
     setItemPrefixes(["PIN"]);
-    const html = renderMarkdown("`PIN-1` and [see PIN-2](https://example.com)\n\n```\nPIN-3\n```\n");
+    const html = renderMarkdown(
+      "`pinrail items show PIN-1`, [see PIN-2](https://example.com) and [`PIN-4`](https://example.com)\n\n```\nPIN-3\n```\n",
+    );
     expect(html).not.toContain("data-item");
   });
 

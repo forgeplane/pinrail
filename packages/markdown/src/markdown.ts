@@ -56,14 +56,15 @@ function fileLinks(markdown: typeof md) {
   };
 }
 
-// A work item's key, such as PIN-42, in plain text becomes a link to the
-// item when its prefix is a repository's, and a review's id, such as
-// r_01M95JC1DSDFWZSDR00000004T, a link to the review; in code and in links
-// they stay as written.
+// A work item's key, such as PIN-42, in plain text or alone in inline code
+// becomes a link to the item when its prefix is a repository's, and a review's
+// id, such as r_01M95JC1DSDFWZSDR00000004T, a link to the review; in code
+// commands, fenced blocks and links they stay as written.
 let prefixes = new Set<string>();
 let prefixVersion = 0;
 const prefixListeners = new Set<() => void>();
 const KEY = /\b([A-Z]{2,5})-([1-9][0-9]{0,8})\b|\br_[0-9A-Z]{26}\b/g;
+const SOLO_KEY = /^(?:([A-Z]{2,5})-([1-9][0-9]{0,8})|r_[0-9A-Z]{26})$/;
 
 /** The repositories' key prefixes the app knows, for the links to items. */
 export function setItemPrefixes(next: string[]) {
@@ -100,6 +101,22 @@ fileLinks(md);
 type Rules = (typeof md)["core"]["ruler"];
 function linkKeys(rules: Rules) {
   rules.push("item_keys", (state) => {
+    const keyLink = (id: string, review: boolean) => {
+      const open = new state.Token("link_open", "a", 1);
+      if (review) {
+        open.attrSet("href", `#/reviews/${id}`);
+        open.attrSet("class", "review-ref");
+        open.attrSet("data-review", id);
+      } else {
+        open.attrSet("href", `#/items?open=${id}`);
+        open.attrSet("class", "item-ref");
+        open.attrSet("data-item", id);
+      }
+      const text = new state.Token("text", "", 0);
+      text.content = id;
+      return [open, text, new state.Token("link_close", "a", -1)];
+    };
+
     for (const block of state.tokens) {
       if (block.type !== "inline" || !block.children) continue;
       const out: typeof block.children = [];
@@ -107,7 +124,21 @@ function linkKeys(rules: Rules) {
       for (const token of block.children) {
         if (token.type === "link_open") inLink++;
         if (token.type === "link_close") inLink--;
-        if (token.type !== "text" || inLink > 0) {
+        if (inLink > 0) {
+          out.push(token);
+          continue;
+        }
+        if (token.type === "code_inline") {
+          const match = SOLO_KEY.exec(token.content.trim());
+          const review = match ? !match[1] : false;
+          if (match && (review || prefixes.has(match[1]))) {
+            out.push(...keyLink(match[0], review));
+          } else {
+            out.push(token);
+          }
+          continue;
+        }
+        if (token.type !== "text") {
           out.push(token);
           continue;
         }
@@ -121,19 +152,7 @@ function linkKeys(rules: Rules) {
             before.content = token.content.slice(at, start);
             out.push(before);
           }
-          const open = new state.Token("link_open", "a", 1);
-          if (review) {
-            open.attrSet("href", `#/reviews/${match[0]}`);
-            open.attrSet("class", "review-ref");
-            open.attrSet("data-review", match[0]);
-          } else {
-            open.attrSet("href", `#/items?open=${match[0]}`);
-            open.attrSet("class", "item-ref");
-            open.attrSet("data-item", match[0]);
-          }
-          const text = new state.Token("text", "", 0);
-          text.content = match[0];
-          out.push(open, text, new state.Token("link_close", "a", -1));
+          out.push(...keyLink(match[0], review));
           at = start + match[0].length;
         }
         if (at === 0) out.push(token);
