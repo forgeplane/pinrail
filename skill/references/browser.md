@@ -107,7 +107,8 @@ pinrail browser replay
 - `source <selector>` prints the framework component and source file
   that rendered an element in a development build (React, Preact, Vue,
   Svelte, Angular, Qwik, SolidJS with the `solid-devtools` locator, Astro,
-  Phoenix LiveView, or `data-source` attributes), without needing
+  Phoenix LiveView, or `data-source` attributes), or the component alone
+  for Lit and other custom elements and Laravel Livewire, without needing
   a pick first. For a LiveView component, it also prints the template
   line that uses it.
 - `screenshot --out <file>` saves a PNG of the page or of one element,

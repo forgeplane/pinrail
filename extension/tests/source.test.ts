@@ -298,3 +298,55 @@ describe("Qwik", () => {
     expect(readSource("div.counter")).toMatchObject({ framework: "qwik", names: ["Counter"], line: 6 });
   });
 });
+
+describe("Custom elements and Lit", () => {
+  it("names the custom elements around an element, across shadow roots, nearest first", () => {
+    class ShopApp extends HTMLElement {}
+    class AddButton extends HTMLElement {
+      // a Lit element keeps its render root, and Lit says its version on the page
+      renderRoot = this.shadowRoot;
+    }
+    customElements.define("shop-app", ShopApp);
+    customElements.define("add-button", AddButton);
+    (window as unknown as { litElementVersions: string[] }).litElementVersions = ["4.2.2"];
+    document.body.innerHTML = "<shop-app></shop-app>";
+    const app = document.querySelector("shop-app")!.attachShadow({ mode: "open" });
+    app.innerHTML = "<main><add-button></add-button></main>";
+    const add = app.querySelector("add-button")!.attachShadow({ mode: "open" });
+    add.innerHTML = '<button class="add">Add</button>';
+    expect(readSource("shop-app >>> add-button >>> button.add")).toEqual({
+      framework: "lit",
+      names: ["AddButton", "ShopApp"],
+      file: null,
+      line: null,
+      column: null,
+    });
+    // a custom element is its own component
+    expect(readSource("shop-app >>> add-button")).toMatchObject({ names: ["AddButton", "ShopApp"] });
+    expect(readSource("shop-app >>> main")).toMatchObject({ framework: "custom element", names: ["ShopApp"] });
+    delete (window as unknown as { litElementVersions?: unknown }).litElementVersions;
+  });
+
+  it("finds nothing for an element outside every custom element", () => {
+    element('<button data-picked class="plain">Plain</button>');
+    expect(readSource("button.plain")).toBeNull();
+  });
+});
+
+describe("Livewire", () => {
+  it("names the Livewire components around an element, nearest first", () => {
+    const snapshot = JSON.stringify({ data: {}, memo: { id: "b", name: "cart.counter" } }).replace(/"/g, "&quot;");
+    element(
+      '<div wire:id="a" wire:name="cart"><div wire:id="b" wire:snapshot="' +
+        snapshot +
+        '"><button data-picked class="add" wire:click="increment">Add</button></div></div>',
+    );
+    expect(readSource("button.add")).toEqual({
+      framework: "livewire",
+      names: ["cart.counter", "cart"],
+      file: null,
+      line: null,
+      column: null,
+    });
+  });
+});

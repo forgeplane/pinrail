@@ -198,8 +198,9 @@ enum BrowserCommand {
     /// Reads the framework metadata a development build attaches to the
     /// element (React, Preact, Vue, Svelte, Angular, Qwik, SolidJS with
     /// the solid-devtools locator, Astro, Phoenix LiveView, or `data-source`
-    /// attributes). For a LiveView component, it also prints
-    /// the template line that uses it.
+    /// attributes), or names the component without a file (Lit and other
+    /// custom elements, Laravel Livewire). For a LiveView component, it
+    /// also prints the template line that uses it.
     Source {
         /// A CSS selector. A selector from a pick may join shadow roots
         /// with >>>

@@ -9,6 +9,8 @@
 
 import { angular } from "./angular";
 import { attributes } from "./attributes";
+import { customElementsSource } from "./customElements";
+import { livewire } from "./livewire";
 import { phoenix } from "./phoenix";
 import { preact } from "./preact";
 import { react } from "./react";
@@ -22,7 +24,17 @@ export type { Source, SourceLookup } from "./types";
  *  elements from JavaScript first, which can be islands in a page a server
  *  rendered, then the comments and attributes server templates and builds
  *  add. */
-const DETECTORS: Detector[] = [react, preact, vue, svelte, angular, phoenix, attributes];
+const DETECTORS: Detector[] = [
+  react,
+  preact,
+  vue,
+  svelte,
+  angular,
+  phoenix,
+  livewire,
+  attributes,
+  customElementsSource,
+];
 
 /** Finds the element `selector` names (shadow roots joined with `>>>`) and
  *  reads its framework source, or reports whether the selector was invalid
