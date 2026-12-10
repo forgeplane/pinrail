@@ -65,7 +65,7 @@ pub const MAX_MESSAGE: usize = 8 * 1024;
 /// The most frames of a stack trace.
 pub const MAX_STACK: usize = 20;
 /// How many tabs can be shared with one session.
-pub const MAX_TABS: usize = 4;
+pub const MAX_TABS: usize = 10;
 /// How many entries a listing gives unless asked otherwise, and at most.
 pub const DEFAULT_LIMIT: usize = 50;
 pub const MAX_LIMIT: usize = 500;

@@ -95,7 +95,7 @@ A message you send from the side panel beside a shared tab always tells the agen
 - **Follow agent.** While the agent reads elements, styles, component sources, screenshots, or acts on an element, the extension outlines that element in the page with a small label and scrolls off-screen elements into view. Turn **Follow agent** off from the **Settings** menu in the side panel or on the extension's options page to hide these highlights.
 - **Another site.** When a shared tab moves to another site, sharing pauses for all its sessions until you share that site. Sharing the new site from a session's panel shares it with that session only, and the tab's other sessions stop sharing it. On a site you shared before, **Share this tab** shares it at once, without asking again.
 
-**Stop sharing** stops sharing the tab with that session only, and the tab's other sessions keep it. Sharing ends for all of them when you close the tab, and with full capture, when you dismiss Chrome's debugging bar. Pinrail keeps the last 2,000 console messages and 1,000 requests of each shared tab in memory, at most four tabs for each session, and discards them when sharing ends and when the app quits.
+**Stop sharing** stops sharing the tab with that session only, and the tab's other sessions keep it. Sharing ends for all of them when you close the tab, and with full capture, when you dismiss Chrome's debugging bar. Pinrail keeps the last 2,000 console messages and 1,000 requests of each shared tab in memory, at most ten tabs for each session, and discards them when sharing ends and when the app quits.
 
 ## Let agents open tabs
 

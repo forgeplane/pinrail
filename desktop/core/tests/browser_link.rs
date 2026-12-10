@@ -372,7 +372,7 @@ async fn a_tab_is_refused_for_an_unknown_session_and_past_four_in_a_session() {
         refused[0]["message"]
             .as_str()
             .unwrap()
-            .contains("4 tabs are already shared")
+            .contains(&format!("{MAX_TABS} tabs are already shared"))
     );
     assert_eq!(refused[1]["tab"], 99);
     assert_eq!(refused[1]["session"], "s_unknown");
