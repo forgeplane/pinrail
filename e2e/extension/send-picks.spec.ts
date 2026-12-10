@@ -26,12 +26,17 @@ test("picked elements go to the agent with a message, and in full for the CLI", 
   await page.goto(`${site.url}/picker.html`);
   await page.bringToFront();
   const box = panel.getByRole("textbox", { name: "Message to the agent" });
-  /** Picks the element in the page, which puts its pill at the caret. */
+  /** Picks the element in the page, which puts its pill at the caret. The
+   *  pill can come a moment after the click, while the screenshot is taken,
+   *  and goes where the caret is then: so the next words wait for it. */
+  let picked = 0;
   const pick = async (selector: string) => {
     await panel.getByRole("button", { name: "Pick" }).click();
     await expect(page.locator("pinrail-picker")).toBeAttached();
     await page.locator(selector).click();
     await expect(page.locator("pinrail-picker")).not.toBeAttached();
+    picked += 1;
+    await expect(box.getByLabel(new RegExp(`^Pick ${picked}:`))).toBeVisible();
   };
   /** Puts the caret at the end of the message, which may wrap: End alone ends the line clicked. */
   const toEnd = async () => {
