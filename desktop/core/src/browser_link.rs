@@ -422,6 +422,14 @@ impl Inner {
     }
 }
 
+/// A command for the extension: its name, its params, and the title the
+/// agent gave it.
+struct Asked<'a> {
+    command: &'a str,
+    params: Value,
+    title: Option<&'a str>,
+}
+
 /// The links of the paired extensions and the tabs they share.
 #[derive(Debug)]
 pub struct BrowserLink {
@@ -1310,11 +1318,11 @@ impl BrowserLink {
     /// its answer, for `timeout` at most. `params` are the command's own.
     pub async fn command(
         &self,
-        agent: &str,
-        session: &str,
+        (agent, session): (&str, &str),
         tab: Option<&str>,
         command: &str,
         params: Value,
+        title: Option<&str>,
         timeout: Duration,
     ) -> Result<Reply, LinkError> {
         let (extension, number) = {
@@ -1336,6 +1344,17 @@ impl BrowserLink {
                     | "dialog"
             ) && !held.allows_actions(agent, session)
             {
+                let (extension, number) = (held.extension.clone(), held.tab);
+                // the person's list shows what the agent was refused
+                if let Some(link) = inner.links.get(&extension) {
+                    let refused = json!({
+                        "t": "activity", "tab": number, "agent": agent, "session": session,
+                        "command": command, "params": params, "title": title,
+                        "error": "Refused: actions are not allowed on this tab",
+                        "refused": true,
+                    });
+                    let _ = link.to_extension.send(Frame::Text(refused.to_string()));
+                }
                 return Err(LinkError::ActionsNotAllowed);
             }
             (held.extension.clone(), held.tab)
@@ -1344,8 +1363,11 @@ impl BrowserLink {
             &extension,
             json!(number),
             (agent, session),
-            command,
-            params,
+            Asked {
+                command,
+                params,
+                title,
+            },
             timeout,
         )
         .await
@@ -1389,8 +1411,11 @@ impl BrowserLink {
             &extension,
             Value::Null,
             (agent, session),
-            "open",
-            params,
+            Asked {
+                command: "open",
+                params,
+                title: None,
+            },
             timeout,
         )
         .await
@@ -1403,8 +1428,11 @@ impl BrowserLink {
         extension: &str,
         tab: Value,
         (agent, session): (&str, &str),
-        command: &str,
-        params: Value,
+        Asked {
+            command,
+            params,
+            title,
+        }: Asked<'_>,
         timeout: Duration,
     ) -> Result<Reply, LinkError> {
         let (id, answered) = {
@@ -1414,10 +1442,13 @@ impl BrowserLink {
             let Some(link) = inner.links.get(extension) else {
                 return Err(LinkError::Offline);
             };
-            let sent = json!({
+            let mut sent = json!({
                 "t": "command", "id": id, "tab": tab, "agent": agent, "session": session,
                 "command": command, "params": params,
             });
+            if let Some(title) = title {
+                sent["title"] = json!(title);
+            }
             if link
                 .to_extension
                 .send(Frame::Text(sent.to_string()))
@@ -2008,11 +2039,11 @@ mod tests {
             let (link, id) = (link.clone(), id.clone());
             async move {
                 link.command(
-                    "claude-code",
-                    &id,
+                    ("claude-code", &id),
                     None,
                     "dom",
                     json!({}),
+                    None,
                     Duration::from_secs(10),
                 )
                 .await

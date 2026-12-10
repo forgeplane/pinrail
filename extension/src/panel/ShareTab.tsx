@@ -281,7 +281,8 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
           >
             {showActivity ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />}
             <span>
-              Read {reads}× · <code>{latest.label ?? [latest.command, latest.detail].filter(Boolean).join(" ")}</code> ·{" "}
+              Read {reads}× ·{" "}
+              <code>{latest.title ?? latest.label ?? [latest.command, latest.detail].filter(Boolean).join(" ")}</code> ·{" "}
               {ago(latest.at, now)}
             </span>
           </button>

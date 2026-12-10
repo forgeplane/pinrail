@@ -55,6 +55,8 @@ export type Command = {
   session: string;
   command: string;
   params: Record<string, unknown>;
+  /** what the agent says the command does, with --title */
+  title?: string;
 };
 
 /** A command's answer, and the bytes that follow it, such as a screenshot's. */
@@ -88,6 +90,13 @@ export type LinkHost = {
   unshare(tab: number, session: LinkSessionRef, close: boolean): void;
   /** The session's agent read the tab's console or network from the app. */
   activity(tab: number, session: LinkSessionRef, command: string, detail: string): void;
+  /** a command the app refused before it reached the extension */
+  refusedCommand(
+    tab: number,
+    session: LinkSessionRef,
+    command: Pick<Command, "command" | "params" | "title">,
+    error: string,
+  ): void;
   /** The app does not take the tab for the session, and says why. */
   refused(tab: number, session: LinkSessionRef, message: string): void;
   /** Why the link is down for good, or `null` once it is open. */
@@ -197,6 +206,17 @@ export function createLink(host: LinkHost) {
         host.unshare(Number(message.tab), session, message.close === true);
         return;
       case "activity":
+        if (message.refused === true) {
+          const title = typeof message.title === "string" ? message.title : undefined;
+          const params = (message.params ?? {}) as Record<string, unknown>;
+          host.refusedCommand(
+            Number(message.tab),
+            session,
+            { command: String(message.command), params, ...(title ? { title } : {}) },
+            String(message.error ?? "Refused"),
+          );
+          return;
+        }
         host.activity(Number(message.tab), session, String(message.command), String(message.detail ?? ""));
         return;
       case "refused":

@@ -481,6 +481,12 @@ async fn a_tab_shared_with_two_sessions_is_read_by_each_with_its_own_options() {
     .await
     .unwrap();
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    // the refusal goes to the first session's list
+    let told = hear(&mut socket).await;
+    assert_eq!(
+        (&told["t"], told["refused"] == true),
+        (&json!("activity"), true)
+    );
     let asked = command_of(
         &served,
         "xyz",
@@ -1041,6 +1047,50 @@ async fn a_command_goes_to_the_extension_and_its_answer_back() {
             "{action}"
         );
     }
+}
+
+#[tokio::test]
+async fn a_commands_title_reaches_the_extension_and_a_refused_action_is_listed_there() {
+    let served = served().await;
+    let (mut socket, _, _) = captured(&served).await;
+    let asked = command(
+        &served,
+        json!({ "command": "dom", "params": { "selector": "ul" }, "title": "  Read the list  " }),
+    );
+    let sent = hear(&mut socket).await;
+    assert_eq!(sent["title"], "Read the list");
+    say(
+        &mut socket,
+        json!({ "t": "reply", "id": sent["id"], "ok": true, "result": {} }),
+    )
+    .await;
+    assert_eq!(asked.await.unwrap().status(), StatusCode::OK);
+
+    // a command without a title sends none
+    let asked = command(&served, json!({ "command": "dom", "params": {} }));
+    let sent = hear(&mut socket).await;
+    assert!(sent.get("title").is_none());
+    say(
+        &mut socket,
+        json!({ "t": "reply", "id": sent["id"], "ok": true, "result": {} }),
+    )
+    .await;
+    asked.await.unwrap();
+
+    // the core refuses an action without asking the extension, and tells it
+    let response = command(
+        &served,
+        json!({ "command": "eval", "params": { "expression": "1" }, "title": "Count the rows" }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    let told = hear(&mut socket).await;
+    assert_eq!(told["t"], "activity");
+    assert_eq!(told["command"], "eval");
+    assert_eq!(told["params"]["expression"], "1");
+    assert_eq!(told["title"], "Count the rows");
+    assert_eq!(told["refused"], true);
 }
 
 #[tokio::test]

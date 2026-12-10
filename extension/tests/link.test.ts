@@ -58,6 +58,7 @@ function host(over: Partial<LinkHost> = {}) {
     unshare: () => {},
     activity: () => {},
     refused: () => {},
+    refusedCommand: () => {},
     problem: (message) => problems.push(message),
     fetch: (async (url: string, init: RequestInit) => {
       tickets.push({ url, authorization: (init.headers as Record<string, string>).authorization });
@@ -222,6 +223,7 @@ describe("the browser link", () => {
       unshare: (tab, session) => heard.push(["unshare", tab, session]),
       activity: (tab, session, command, detail) => heard.push(["activity", tab, session, command, detail]),
       refused: (tab, session, message) => heard.push(["refused", tab, session, message]),
+      refusedCommand: (tab, session, command, error) => heard.push(["refusedCommand", tab, session, command, error]),
     });
     const ses1 = { agent: "claude-code", id: "ses_1" };
     const ses2 = { agent: "claude-code", id: "ses_2" };
@@ -241,10 +243,29 @@ describe("the browser link", () => {
       message: "4 tabs are already shared with this session.",
     });
     socket.say({ t: "unshare", tab: 7, agent: "claude-code", session: "ses_2" });
+    // an action the app refused, with its title
+    socket.say({
+      t: "activity",
+      tab: 7,
+      agent: "claude-code",
+      session: "ses_1",
+      command: "eval",
+      params: { expression: "1" },
+      title: "Count the rows",
+      error: "Refused: actions are not allowed on this tab",
+      refused: true,
+    });
     expect(heard).toEqual([
       ["activity", 7, ses1, "console", "--level error"],
       ["refused", 9, ses2, "4 tabs are already shared with this session."],
       ["unshare", 7, ses2],
+      [
+        "refusedCommand",
+        7,
+        ses1,
+        { command: "eval", params: { expression: "1" }, title: "Count the rows" },
+        "Refused: actions are not allowed on this tab",
+      ],
     ]);
   });
 

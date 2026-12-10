@@ -47,6 +47,9 @@ const RELOAD_WITHIN: Duration = Duration::from_secs(30);
 /// The longest a read waits for a console message, in seconds.
 const LONGEST_WAIT: u64 = 15;
 /// The commands an extension runs on a tab.
+/// The most of a command's title kept for the person's list.
+const TITLE_CHARS: usize = 120;
+
 const COMMANDS: [&str; 21] = [
     "open",
     "close",
@@ -566,6 +569,12 @@ async fn command(
         .into());
     }
     let tab = body["tab"].as_str();
+    // what the agent says the command does, for the person's list
+    let title: Option<String> = body["title"]
+        .as_str()
+        .map(|title| title.trim().chars().take(TITLE_CHARS).collect())
+        .filter(|title: &String| !title.is_empty());
+    let title = title.as_deref();
     let params = match &body["params"] {
         Value::Null => json!({}),
         params => params.clone(),
@@ -607,7 +616,7 @@ async fn command(
         ANSWER_WITHIN
     };
     let reply = link
-        .command(&agent, &session, tab, command, params, within)
+        .command((&agent, &session), tab, command, params, title, within)
         .await?;
     let mut result = reply.result;
     if waits {

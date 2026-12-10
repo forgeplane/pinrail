@@ -207,8 +207,11 @@ test("a tab shared with two sessions stays shared with one when the other stops"
   await other.getByRole("button", { name: /^Read \d+×/ }).click();
   await expect(other.getByRole("list", { name: "What the agent did" })).toContainText("eval");
   await panel.getByRole("button", { name: /^Read \d+×/ }).click();
-  await expect(panel.getByRole("list", { name: "What the agent did" })).toContainText("network --grep");
-  await expect(panel.getByRole("list", { name: "What the agent did" })).not.toContainText("eval");
+  const own = panel.getByRole("list", { name: "What the agent did" });
+  await expect(own).toContainText("network --grep");
+  // its own eval, refused, and not the other session's, which ran
+  await expect(own.getByRole("listitem").filter({ hasText: "eval" })).toHaveCount(1);
+  await expect(own.getByRole("listitem").filter({ hasText: "eval" })).toContainText("failed");
 
   // the first session stops: the second keeps the tab and reads on
   await panel.getByRole("button", { name: "Stop sharing" }).click();
@@ -1884,4 +1887,23 @@ test("the Record button adds a recording of a tab to the message, which the agen
   const text = pinrail(["browser", "recording", "1", "--markdown"], { env }).stdout;
   expect(text).toContain('Clicked `button.save` "Save changes"');
   expect(text).toContain("The tab is not shared with this session");
+});
+
+test("the panel lists a command by the title the agent gave it, and the action the app refused", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  const shared = await beside(context, extensionId, worker, site, "titled");
+  const { panel, env } = shared;
+  await share(shared);
+  expect(pinrail(["browser", "dom", "h1", "--title", "Read the heading"], { env }).code).toBe(0);
+  // actions are not allowed on the tab, so the app refuses the script
+  expect(pinrail(["browser", "eval", "document.title", "--title", "Count the rows"], { env }).code).not.toBe(0);
+
+  await panel.getByRole("button", { name: /^Read \d+×/ }).click();
+  const activity = panel.getByRole("list", { name: "What the agent did" });
+  await expect(activity.getByRole("listitem")).toContainText(["Count the rows", "Read the heading"]);
+  await expect(activity.getByRole("listitem").first()).toContainText("failed");
 });

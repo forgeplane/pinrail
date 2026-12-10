@@ -58,6 +58,8 @@ export type Activity = {
   detail: string;
   /** human-readable audit summary for structured actions, such as `Clicked button.save` */
   label?: string;
+  /** what the agent said the command does, with --title */
+  title?: string;
   /** how many times in a row */
   count: number;
   /** why it failed, when it did */
@@ -143,6 +145,7 @@ export function withActivity(list: Activity[], entry: Omit<Activity, "count">): 
     last.command === entry.command &&
     last.detail === entry.detail &&
     last.label === entry.label &&
+    last.title === entry.title &&
     last.error === entry.error
   ) {
     return [...list.slice(0, -1), { ...last, at: entry.at, count: last.count + 1 }];

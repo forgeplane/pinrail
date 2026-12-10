@@ -132,6 +132,10 @@ pinrail browser replay
   needs recording, which the person turns on for the tab in the side
   panel; the tab's note says when it is on.
 - With several shared tabs, name one with `--tab <id>`.
+- Pass `--title "<what it does>"` to a command that runs in the tab, such
+  as `eval`, `dom`, `click` or `screenshot`, for example `--title "List the
+  open merge requests"`. The person sees the title in the side panel's
+  list of what you did, instead of the command.
 - `console` and `network` leave out what the browser's other extensions
   log and load, and say how many entries they left out. `--extensions`
   shows them.

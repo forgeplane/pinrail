@@ -20,6 +20,11 @@ pub struct BrowserArgs {
     /// are shared with the session. The default is the tab shared last
     #[arg(long, global = true, value_name = "ID")]
     tab: Option<String>,
+    /// What the command does, in a few words, such as "List the open merge
+    /// requests". The person sees it in the side panel's list of what you
+    /// did in the tab, for the commands that run in the tab
+    #[arg(long, global = true, value_name = "TEXT")]
+    title: Option<String>,
     #[command(subcommand)]
     command: BrowserCommand,
 }
@@ -582,6 +587,7 @@ struct Session<'a> {
     agent: String,
     id: String,
     tab: Option<String>,
+    title: Option<String>,
 }
 
 impl Session<'_> {
@@ -607,6 +613,9 @@ impl Session<'_> {
         if let Some(tab) = &self.tab {
             body["tab"] = json!(tab);
         }
+        if let Some(title) = &self.title {
+            body["title"] = json!(title);
+        }
         self.client
             .browser_command(&self.agent, &self.id, &body, COMMAND_WITHIN)
     }
@@ -624,6 +633,7 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
         agent: agent::detect().unwrap_or_else(|| "pinrail-cli".to_string()),
         id,
         tab: args.tab,
+        title: args.title,
     };
     match args.command {
         BrowserCommand::Tabs => {

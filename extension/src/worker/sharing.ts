@@ -97,6 +97,7 @@ const link = createLink({
   flush: () => forwarder.flush(),
   unshare: (tab, session, close) => void (close ? closeOrLeave(tab, session) : leave(tab, session)),
   activity: (tab, session, command, detail) => record(tab, session, { command, detail }),
+  refusedCommand: (tab, session, command, error) => record(tab, session, { ...listed(command), error }),
   refused: (tab, session, message) => void leave(tab, session, message),
   problem: (message) => void chrome.storage.session.set({ [LINK_PROBLEM]: message }),
 });
@@ -131,7 +132,7 @@ async function save() {
 function record(
   tabId: number,
   session: SessionRef,
-  entry: { command: string; detail: string; label?: string; error?: string },
+  entry: { command: string; detail: string; label?: string; title?: string; error?: string },
 ) {
   if (!sessionOf(shares[tabId], session)) return;
   const lists = activities[tabId] ?? {};
@@ -158,12 +159,22 @@ function dialogContext(tabId: number): DialogContext {
   };
 }
 
+/** A command as the person's list shows it: its title, and the action's label or its options. */
+function listed(command: Pick<Command, "command" | "params" | "title">) {
+  const label = activityLabel(command.command, command.params);
+  return {
+    command: command.command,
+    detail: label ? "" : describe(command as Command),
+    ...(label ? { label } : {}),
+    ...(command.title ? { title: command.title } : {}),
+  };
+}
+
 /** Runs a command of the app on a shared tab, and lists it for the person. */
 async function run(command: Command): Promise<CommandResult> {
   await ready;
   if (command.command === "open") return openOwnTab(command);
-  const label = activityLabel(command.command, command.params);
-  const done = { command: command.command, detail: label ? "" : describe(command), ...(label ? { label } : {}) };
+  const done = listed(command);
   const session = { agent: command.agent, id: command.session };
   try {
     const entry = sessionOf(shares[command.tab], session);
