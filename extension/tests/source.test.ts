@@ -183,3 +183,45 @@ describe("Phoenix and LiveView", () => {
     expect(readSource("button.save")).toBeNull();
   });
 });
+
+describe("Angular", () => {
+  /** A component instance as Angular's development build makes one. */
+  function component(className: string, filePath: string, lineNumber: number, host: Element) {
+    class Instance {
+      static ɵcmp = { debugInfo: { className, filePath, lineNumber } };
+    }
+    return Object.assign(new Instance(), { host });
+  }
+
+  afterEach(() => delete (window as unknown as { ng?: unknown }).ng);
+
+  it("names the owning components, nearest first, with the file and line of the nearest", () => {
+    document.body.innerHTML =
+      '<app-root><main><app-counter><button data-picked class="add">Add</button></app-counter></main></app-root>';
+    const app = component("App", "src/app/app.ts", 11, document.querySelector("app-root")!);
+    const counter = component("Counter", "src/app/counter.ts", 8, document.querySelector("app-counter")!);
+    const owners = new Map<Element, unknown>([
+      [document.querySelector("button")!, counter],
+      [document.querySelector("app-counter")!, app],
+    ]);
+    (window as unknown as { ng: unknown }).ng = {
+      getComponent: (e: Element) => [app, counter].find((c) => c.host === e) ?? null,
+      getOwningComponent: (e: Element) => owners.get(e) ?? null,
+      getHostElement: (c: { host: Element }) => c.host,
+    };
+    expect(readSource("button.add")).toEqual({
+      framework: "angular",
+      names: ["Counter", "App"],
+      file: "src/app/counter.ts",
+      line: 8,
+      column: null,
+    });
+    // a component's host element is that component's own
+    expect(readSource("app-counter")).toMatchObject({ names: ["Counter", "App"], file: "src/app/counter.ts" });
+  });
+
+  it("finds nothing without Angular's debugging API, as in a production build", () => {
+    element('<button data-picked class="add">Add</button>', { __ngContext__: 3 });
+    expect(readSource("button.add")).toBeNull();
+  });
+});

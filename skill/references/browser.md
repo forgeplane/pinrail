@@ -106,7 +106,7 @@ pinrail browser replay
   that you can search a large page there.
 - `source <selector>` prints the framework component and source file
   that rendered an element in a development build (React, Vue, Svelte,
-  Astro, Phoenix LiveView, or `data-source` attributes), without needing
+  Angular, Astro, Phoenix LiveView, or `data-source` attributes), without needing
   a pick first. For a LiveView component, it also prints the template
   line that uses it.
 - `screenshot --out <file>` saves a PNG of the page or of one element,

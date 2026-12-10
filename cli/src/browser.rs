@@ -196,7 +196,7 @@ enum BrowserCommand {
     /// Print the component and source file that rendered an element
     ///
     /// Reads the framework metadata a development build attaches to the
-    /// element (React, Vue, Svelte, Astro, Phoenix LiveView, or
+    /// element (React, Vue, Svelte, Angular, Astro, Phoenix LiveView, or
     /// `data-source` attributes). For a LiveView component, it also prints
     /// the template line that uses it.
     Source {
