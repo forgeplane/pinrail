@@ -20,6 +20,8 @@ export type ShareSession = SharedWith & {
   full?: boolean;
   /** whether this session's agent opened the tab itself, with `pinrail browser open` */
   own?: boolean;
+  /** when the tab was shared with this session */
+  sharedAt?: number;
 };
 
 /** A tab that the person shares with one or more sessions. */
@@ -107,6 +109,17 @@ export const sameSession = (a: SessionRef, b: SessionRef) => a.agent === b.agent
 /** The tab's entry for the session, if the tab is shared with it. */
 export function sessionOf(share: Share | undefined, session: SessionRef): ShareSession | undefined {
   return share?.sessions.find((s) => sameSession(s, session));
+}
+
+/**
+ * The session the panel moves to beside a tab, while it shows `open`: the
+ * one the tab was shared with last, or null when the tab is shared with
+ * `open` or with no session.
+ */
+export function sessionToFollow(share: Share | undefined, open: SessionRef): SessionRef | null {
+  if (!share?.sessions.length || sessionOf(share, open)) return null;
+  const last = share.sessions.reduce((a, b) => ((b.sharedAt ?? 0) > (a.sharedAt ?? 0) ? b : a));
+  return { agent: last.agent, id: last.id };
 }
 
 /** The tab's other sessions than this one. */

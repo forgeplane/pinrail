@@ -7,12 +7,13 @@ import { AgentIcon } from "@pinrail/agent-icons";
 import { ChevronDown, ChevronRight, GitBranch, Globe, Info, MessagesSquare, Plus, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { activeOrigin, rememberSession, rememberedSession, type SessionRef } from "../shared/originMemory";
-import { SHARES, sessionKey, type Shares } from "../shared/share";
+import { SHARES, sessionKey, sessionToFollow, type Shares } from "../shared/share";
 import { useStored } from "../shared/stored";
 import { useMinute } from "../shared/useMinute";
 import { groupSessions, needingYou, sessionTip, sessionWhere } from "./model";
 import { NewSession } from "./NewSession";
 import { SessionView } from "./SessionView";
+import { useActiveTab } from "./useTab";
 
 /** Which sessions the list shows: all, those of one group, or those with a shared tab. */
 type Filter = "all" | "needs_you" | "working" | "finished" | "idle" | "shared";
@@ -57,6 +58,15 @@ export function Sessions({
   const [filter, setFilter] = useState<Filter>("all");
   const [folded, setFolded] = useState<Set<string>>(() => new Set(["stopped"]));
   const shares = useStored<Shares>(SHARES);
+  const sharesNow = useRef(shares);
+  sharesNow.current = shares;
+  const activeTab = useActiveTab()?.id ?? null;
+
+  // going to a tab shared with other sessions opens the one it was shared with last
+  useEffect(() => {
+    if (activeTab === null) return;
+    setOpen((was) => (was && sessionToFollow(sharesNow.current?.[activeTab], was)) || was);
+  }, [activeTab]);
   const now = useMinute();
   /** the sites shared with each session, by `<agent>/<id>` */
   const sharedTabs = new Map<string, string[]>();

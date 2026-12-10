@@ -4,6 +4,7 @@ import {
   otherSessions,
   redacts,
   sessionOf,
+  sessionToFollow,
   wantedMode,
   withActivity,
   type Activity,
@@ -68,5 +69,47 @@ describe("a tab shared with several sessions", () => {
     expect(wantedMode(share({}, {}))).toBe("light");
     expect(wantedMode(share({}, { full: true }))).toBe("full");
     expect(wantedMode(share({ full: false }))).toBe("light");
+  });
+});
+
+describe("sessionToFollow", () => {
+  const share = (sessions: { id: string; sharedAt?: number }[]): Share => ({
+    tabId: 7,
+    sessions: sessions.map((s) => ({ agent: "claude-code", name: s.id, redact: true, ...s })),
+    origin: "http://localhost:5173",
+    url: "http://localhost:5173/",
+    title: "Shop",
+    state: "shared",
+    sharedAt: 1,
+  });
+  const open = { agent: "claude-code", id: "a" };
+
+  it("keeps the open session when the tab is shared with it", () => {
+    expect(
+      sessionToFollow(
+        share([
+          { id: "b", sharedAt: 9 },
+          { id: "a", sharedAt: 1 },
+        ]),
+        open,
+      ),
+    ).toBeNull();
+  });
+
+  it("follows the session the tab was shared with last", () => {
+    expect(
+      sessionToFollow(
+        share([
+          { id: "b", sharedAt: 5 },
+          { id: "c", sharedAt: 9 },
+          { id: "d", sharedAt: 2 },
+        ]),
+        open,
+      ),
+    ).toEqual({ agent: "claude-code", id: "c" });
+  });
+
+  it("stays for a tab shared with no session", () => {
+    expect(sessionToFollow(undefined, open)).toBeNull();
   });
 });

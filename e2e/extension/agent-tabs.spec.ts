@@ -202,3 +202,53 @@ test("an agent's tab uses light capture where Pinrail has the site's access, and
   expect(refused.code).toBe(2);
   expect(refused.stderr).toContain("Light capture needs Pinrail's access to http://shop.test");
 });
+
+test("the side panel opens the session of a shared tab the person goes to, while it shows a session", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  await pair(worker, extensionId, ["sessions:read", "sessions:message", "browser:link"]);
+  const run = Date.now();
+  const first = agent(`follow-a-${run}`);
+  const second = agent(`follow-b-${run}`);
+  expect(pinrail(["status", "--start", "Follow the shop tab"], { env: first }).code).toBe(0);
+  expect(pinrail(["status", "--start", "Follow the themes tab"], { env: second }).code).toBe(0);
+  await letAgentsOpenTabs(true);
+  await worker.evaluate(() => chrome.alarms.create("check-now", { when: Date.now() }));
+  const open = (url: string, env: Record<string, string>) =>
+    expect
+      .poll(() => pinrailWhileLoading(["browser", "open", url], env).catch(() => undefined), { timeout: 15_000 })
+      .toBeDefined();
+  await open(`${site.url}/shop.html`, first);
+  await open(`${site.url}/themes.html`, second);
+  const pageAt = (path: string) => context.pages().find((p) => p.url().endsWith(path))!;
+  await expect.poll(() => context.pages().filter((p) => p.url().startsWith(site.url)).length).toBe(2);
+
+  // the panel beside the active tab, as Chrome's side panel is
+  const panel = await context.newPage();
+  await panel.goto(`chrome-extension://${extensionId}/panel.html`);
+  await panel.getByRole("button", { name: /Follow the shop tab/ }).click();
+  const title = panel.locator("h2.session-name");
+  await expect(title).toHaveText("Follow the shop tab");
+
+  await pageAt("/themes.html").bringToFront();
+  await expect(title).toHaveText("Follow the themes tab");
+  await pageAt("/shop.html").bringToFront();
+  await expect(title).toHaveText("Follow the shop tab");
+
+  // a tab shared with no session leaves the panel as it is
+  const unshared = await context.newPage();
+  await unshared.goto(`${site.url}/themes.html?unshared`);
+  await unshared.bringToFront();
+  await panel.waitForTimeout(500);
+  await expect(title).toHaveText("Follow the shop tab");
+
+  // the session list stays
+  await panel.bringToFront();
+  await panel.getByRole("button", { name: "All sessions" }).click();
+  await pageAt("/themes.html").bringToFront();
+  await panel.waitForTimeout(500);
+  await expect(title).toHaveCount(0);
+});

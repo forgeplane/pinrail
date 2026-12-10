@@ -494,6 +494,7 @@ async function share(
     redact: known?.redact ?? true,
     actions: known?.actions,
     full: full ?? known?.full ?? false,
+    sharedAt: known?.sharedAt ?? Date.now(),
   };
   const mode = before?.mode ?? (entry.full ? "full" : "light");
   if (!before && mode === "full") {
