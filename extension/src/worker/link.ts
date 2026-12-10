@@ -26,6 +26,8 @@ export type LinkSession = {
   actions: boolean;
   /** whether cookie and authorization headers are hidden from the session's agent */
   redact: boolean;
+  /** whether the session's agent opened the tab, with `pinrail browser open` */
+  own: boolean;
 };
 
 /** A shared tab, as the app is told of it. */
@@ -82,8 +84,8 @@ export type LinkHost = {
   /** Sends the events that wait, before a command's answer. */
   flush(): void;
   /** The person stopped sharing the tab with the session in the app. */
-  /** The app stopped sharing a tab with a session; `ended` when the session was archived or deleted. */
-  unshare(tab: number, session: LinkSessionRef, ended: boolean): void;
+  /** The app stopped sharing a tab with a session; with `close`, a tab the session's agent opened closes. */
+  unshare(tab: number, session: LinkSessionRef, close: boolean): void;
   /** The session's agent read the tab's console or network from the app. */
   activity(tab: number, session: LinkSessionRef, command: string, detail: string): void;
   /** The app does not take the tab for the session, and says why. */
@@ -192,7 +194,7 @@ export function createLink(host: LinkHost) {
         void answer(message as unknown as Command);
         return;
       case "unshare":
-        host.unshare(Number(message.tab), session, message.ended === true);
+        host.unshare(Number(message.tab), session, message.close === true);
         return;
       case "activity":
         host.activity(Number(message.tab), session, String(message.command), String(message.detail ?? ""));

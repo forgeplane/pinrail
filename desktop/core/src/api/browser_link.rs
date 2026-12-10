@@ -362,17 +362,23 @@ async fn tabs(
 }
 
 /// Stops sharing a tab with the session, as the person does in the app.
-/// Answers 204.
+/// With `close=true`, the extension closes the tab when the session's agent
+/// opened it. Answers 204.
 async fn stop_sharing(
     _person: Person,
     State(state): State<Arc<Pinrail>>,
     Path((agent, id, tab)): Path<(String, String, String)>,
+    Query(query): Query<HashMap<String, String>>,
 ) -> Result<StatusCode, LinkError> {
     let session = state
         .browser_link()
         .session(&agent, &id)?
         .ok_or(LinkError::NoSharedTab)?;
-    state.browser_link().stop_sharing(&agent, &session, &tab)?;
+    // `close` closes a tab the session's agent opened
+    let close = query.get("close").is_some_and(|close| close == "true");
+    state
+        .browser_link()
+        .stop_sharing(&agent, &session, &tab, close)?;
     Ok(StatusCode::NO_CONTENT)
 }
 

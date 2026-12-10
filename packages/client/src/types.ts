@@ -456,6 +456,8 @@ export type SharedTab = {
   state: "shared" | "paused";
   /** whether the agent may change the page */
   actions: boolean;
+  /** whether the agent opened the tab, with `pinrail browser open` */
+  own?: boolean;
   /** whether the extension that shares it is connected */
   connected: boolean;
   shared_at: string;

@@ -562,6 +562,35 @@ async fn the_person_stops_sharing_a_tab_from_the_app() {
     assert_eq!(status, StatusCode::CONFLICT);
 }
 
+#[tokio::test]
+async fn the_person_closes_a_tab_the_agent_opened_from_the_app() {
+    let served = served().await;
+    let (token, _) = pair(&served.app, CHROME, &["browser:link"]).await;
+    let id = session(&served.app, "abc").await;
+    let mut own = tab(7, &id);
+    own["sessions"][0]["own"] = json!(true);
+    let mut socket = served.link(&token, json!([own, tab(8, &id)])).await;
+
+    // the app tells the agent's own tab from the person's
+    let listed = format!("/api/v1/sessions/{AGENT}/{id}/browser/tabs");
+    let (_, tabs) = call(&served.app, "GET", &listed, None).await;
+    let owned: Vec<(&str, bool)> = tabs["tabs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| (t["id"].as_str().unwrap(), t["own"] == true))
+        .collect();
+    assert_eq!(owned, vec![("7", true), ("8", false)]);
+
+    let path = format!("/api/v1/sessions/{AGENT}/{id}/browser/tabs/7?close=true");
+    let (status, body) = call(&served.app, "DELETE", &path, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(
+        hear(&mut socket).await,
+        json!({ "t": "unshare", "tab": 7, "agent": AGENT, "session": id, "close": true })
+    );
+}
+
 /// What the extension forwards of a page that logs, throws and fails a
 /// request.
 fn events() -> Value {
@@ -1479,7 +1508,7 @@ async fn a_recorded_tab_is_named_as_recorded_and_replayed_without_actions() {
 }
 
 #[tokio::test]
-async fn archiving_or_deleting_a_session_stops_sharing_its_tabs_and_says_it_ended() {
+async fn archiving_or_deleting_a_session_stops_sharing_its_tabs_and_closes_the_agents_own() {
     let served = served().await;
     let (token, _) = pair(&served.app, CHROME, &["browser:link"]).await;
     let id = session(&served.app, "abc").await;
@@ -1501,8 +1530,8 @@ async fn archiving_or_deleting_a_session_stops_sharing_its_tabs_and_says_it_ende
     assert_eq!(
         heard,
         vec![
-            json!({ "t": "unshare", "tab": 7, "agent": AGENT, "session": id, "ended": true }),
-            json!({ "t": "unshare", "tab": 8, "agent": AGENT, "session": id, "ended": true }),
+            json!({ "t": "unshare", "tab": 7, "agent": AGENT, "session": id, "close": true }),
+            json!({ "t": "unshare", "tab": 8, "agent": AGENT, "session": id, "close": true }),
         ]
     );
     // the tab's other session keeps it
@@ -1519,7 +1548,7 @@ async fn archiving_or_deleting_a_session_stops_sharing_its_tabs_and_says_it_ende
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
     assert_eq!(
         hear(&mut socket).await,
-        json!({ "t": "unshare", "tab": 7, "agent": AGENT, "session": other, "ended": true })
+        json!({ "t": "unshare", "tab": 7, "agent": AGENT, "session": other, "close": true })
     );
     assert_eq!(served.agent("xyz", "tabs").await.1["tabs"], json!([]));
 }

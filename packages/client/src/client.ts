@@ -506,9 +506,12 @@ export const api = {
   /** the browser tabs shared with a session */
   sharedTabs: (agent: string, id: string) =>
     request<{ tabs: SharedTab[] }>("GET", `/api/v1/sessions/${seg(agent)}/${seg(id)}/browser/tabs`),
-  /** stops sharing a browser tab with a session */
-  stopSharingTab: (agent: string, id: string, tab: string) =>
-    request<void>("DELETE", `/api/v1/sessions/${seg(agent)}/${seg(id)}/browser/tabs/${seg(tab)}`),
+  /** stops sharing a browser tab with a session; with `close`, closes a tab the session's agent opened */
+  stopSharingTab: (agent: string, id: string, tab: string, { close = false } = {}) =>
+    request<void>(
+      "DELETE",
+      `/api/v1/sessions/${seg(agent)}/${seg(id)}/browser/tabs/${seg(tab)}${close ? "?close=true" : ""}`,
+    ),
   /** pairs the extension that asked, with the scopes the person grants */
   approvePairing: (id: string, scopes: string[]) =>
     request<BrowserExtension>("POST", `/api/v1/browser/pairings/${seg(id)}/approve`, { scopes }),

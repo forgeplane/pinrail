@@ -95,7 +95,7 @@ const link = createLink({
   run: (command) => run(command),
   opened: () => forwarder.flush(),
   flush: () => forwarder.flush(),
-  unshare: (tab, session, ended) => void (ended ? endSession(tab, session) : leave(tab, session)),
+  unshare: (tab, session, close) => void (close ? closeOrLeave(tab, session) : leave(tab, session)),
   activity: (tab, session, command, detail) => record(tab, session, { command, detail }),
   refused: (tab, session, message) => void leave(tab, session, message),
   problem: (message) => void chrome.storage.session.set({ [LINK_PROBLEM]: message }),
@@ -111,6 +111,7 @@ function linkTab(share: Share): LinkTab {
       session: s.id,
       actions: s.actions === true,
       redact: s.redact,
+      own: s.own === true,
     })),
     url: share.url,
     title: share.title,
@@ -572,8 +573,8 @@ async function leave(tabId: number, session: SessionRef, problem?: string) {
   void mark(tabId, shares[tabId]);
 }
 
-/** A session ended: a tab its agent opened closes, and any other tab stops being shared with it. */
-async function endSession(tabId: number, session: SessionRef) {
+/** A tab the session's agent opened closes; any other tab stops being shared with the session. */
+async function closeOrLeave(tabId: number, session: SessionRef) {
   await ready;
   if (sessionOf(shares[tabId], session)?.own) await chrome.tabs.remove(tabId).catch(() => {});
   else await leave(tabId, session);

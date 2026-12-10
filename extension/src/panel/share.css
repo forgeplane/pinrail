@@ -271,3 +271,45 @@ button.share-last:hover {
 .activity-empty {
   margin: 0;
 }
+
+/* the tabs the session's agent opened, under the shared tab's row */
+.agent-tabs {
+  gap: 4px;
+  padding: 7px 12px;
+}
+
+.agent-tabs ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-tabs-caption {
+  color: var(--dim);
+  font-size: var(--text-xs);
+}
+
+.agent-tab {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.agent-tab:hover {
+  text-decoration: underline;
+}
+
+.agent-tab[aria-current="page"] {
+  font-weight: 600;
+}

@@ -267,6 +267,9 @@ struct Reader {
     /// Whether cookie and authorization headers are hidden from the
     /// session's agent.
     redact: bool,
+    /// Whether the session's agent opened the tab, with `pinrail browser
+    /// open`.
+    own: bool,
 }
 
 impl Reader {
@@ -329,6 +332,7 @@ impl Tab {
             "title": self.title,
             "state": if self.paused { "paused" } else { "shared" },
             "actions": self.allows_actions(agent, session),
+            "own": self.reader(agent, session).is_some_and(|r| r.own),
             "capture": if self.full { "full" } else { "light" },
             "recording": self.recording,
             "connected": connected,
@@ -759,6 +763,7 @@ impl BrowserLink {
                     actions: listed["actions"] == true,
                     // hidden unless the person shows them
                     redact: listed["redact"] != false,
+                    own: listed["own"] == true,
                 };
                 if readers.iter().any(|r| r.is(&reader.agent, &reader.session)) {
                     continue;
@@ -961,15 +966,26 @@ impl BrowserLink {
     /// Stops sharing a tab with the session, from the app, and tells its
     /// extension. The tab's other sessions keep it; with the last one, the
     /// tab goes with what it holds.
-    pub fn stop_sharing(&self, agent: &str, session: &str, id: &str) -> Result<(), LinkError> {
+    /// Stops sharing a tab with a session, and with `close`, closes it when
+    /// the session's agent opened it.
+    pub fn stop_sharing(
+        &self,
+        agent: &str,
+        session: &str,
+        id: &str,
+        close: bool,
+    ) -> Result<(), LinkError> {
         let mut inner = self.inner();
         let tab = inner.tab(agent, session, Some(id))?;
         tab.readers.retain(|r| !r.is(agent, session));
         let (extension, number) = (tab.extension.clone(), tab.tab);
         inner.tabs.retain(|t| !t.readers.is_empty());
         if let Some(link) = inner.links.get(&extension) {
-            let unshare =
+            let mut unshare =
                 json!({ "t": "unshare", "tab": number, "agent": agent, "session": session });
+            if close {
+                unshare["close"] = json!(true);
+            }
             let _ = link.to_extension.send(Frame::Text(unshare.to_string()));
         }
         drop(inner);
@@ -996,7 +1012,7 @@ impl BrowserLink {
             if let Some(link) = inner.links.get(&extension) {
                 // the extension closes the tabs the session's agent opened
                 let unshare = json!({
-                    "t": "unshare", "tab": number, "agent": agent, "session": session, "ended": true,
+                    "t": "unshare", "tab": number, "agent": agent, "session": session, "close": true,
                 });
                 let _ = link.to_extension.send(Frame::Text(unshare.to_string()));
             }

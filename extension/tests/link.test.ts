@@ -36,8 +36,8 @@ class Socket {
 const tab = {
   tab: 7,
   sessions: [
-    { agent: "claude-code", session: "ses_1", actions: false, redact: true },
-    { agent: "claude-code", session: "ses_2", actions: true, redact: false },
+    { agent: "claude-code", session: "ses_1", actions: false, redact: true, own: false },
+    { agent: "claude-code", session: "ses_2", actions: true, redact: false, own: false },
   ],
   url: "http://localhost:5173/",
   title: "Shop",

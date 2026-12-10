@@ -48,6 +48,7 @@ import { allowCapture, sendWithPicks } from "./sendPicks";
 import { QuestionCard } from "./QuestionCard";
 import { ReviewBanner } from "./ReviewBanner";
 import { SentPicks } from "./SentPicks";
+import { AgentTabs } from "./AgentTabs";
 import { ShareTab } from "./ShareTab";
 import { AppLink } from "./AppLink";
 import { dropDrafts, useDrafts } from "./Record";
@@ -336,6 +337,7 @@ export function SessionView({
         />
       ) : null}
       <ShareTab session={session} name={shown ? sessionLabel(shown) : "this session"} tab={activeTab} />
+      <AgentTabs session={session} tab={activeTab} />
       {terminal && showing === "terminal" ? <SessionTerminal terminal={terminal} /> : null}
       <div className="thread" aria-label="Thread" hidden={showing === "terminal"}>
         {detail === null && !error ? <p className="muted">Loading the thread…</p> : null}

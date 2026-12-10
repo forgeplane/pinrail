@@ -119,3 +119,45 @@ test("a session's own tabs close when it is archived, except one the person move
   await expect.poll(() => open(closed.tab)).toBe(false);
   expect(await open(kept!.tab)).toBe(true);
 });
+
+test("the side panel lists the tabs the session's agent opened, and Close closes one", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  await pair(worker, extensionId, ["sessions:read", "sessions:message", "browser:link"]);
+  const env = agent(`agent-tabs-panel-${Date.now()}`);
+  expect(pinrail(["status", "--start", "Check the shop's prices"], { env }).code).toBe(0);
+  await letAgentsOpenTabs(true);
+  await worker.evaluate(() => chrome.alarms.create("check-now", { when: Date.now() }));
+  let opened: { tab: number } | undefined;
+  await expect
+    .poll(
+      async () =>
+        (opened = await pinrailWhileLoading(["browser", "open", `${site.url}/shop.html`], env).catch(() => undefined)),
+      { timeout: 15_000 },
+    )
+    .toBeDefined();
+
+  // the panel beside a page of the person's
+  const page = await context.newPage();
+  await page.goto(`${site.url}/themes.html`);
+  const tabId = await worker.evaluate(
+    async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id,
+    page.url(),
+  );
+  const panel = await context.newPage();
+  await panel.setViewportSize({ width: 400, height: 720 });
+  await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
+  await panel.getByRole("button", { name: /Check the shop's prices/ }).click();
+
+  const list = panel.getByRole("region", { name: "The agent's tabs" });
+  await expect(list.getByRole("button", { name: "Shop", exact: true })).toBeVisible();
+  if (process.env.PANEL_SHOTS) await panel.screenshot({ path: `${process.env.PANEL_SHOTS}/agent-tabs.png` });
+  await list.getByRole("button", { name: "Close Shop" }).click();
+  await expect(list).toHaveCount(0);
+  expect(await worker.evaluate(async (id) => (await chrome.tabs.get(id).catch(() => null)) === null, opened!.tab)).toBe(
+    true,
+  );
+});
