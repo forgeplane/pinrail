@@ -51,6 +51,20 @@ the tab is shared with you, the console errors and failed requests of
 the time are printed between the steps. To reproduce what the person
 did, repeat the steps with `pinrail browser click`, `type` and `press`.
 
+When the person asks for a test from a recording, write it with the
+project's end-to-end framework, such as Playwright:
+
+- Find each element by its role and the label the step prints, such as
+  `getByRole("button", { name: "Save" })`, rather than by the recorded
+  CSS selector. Use the selector only when the element has no label.
+- A password, email or other private field is recorded with the number
+  of characters typed, not the text. Use test values of your own there.
+- Check what the person's message says should happen, and what the
+  screenshots after the last steps show. If the message does not say what
+  the test should check, ask the person.
+- Run the test, and make sure it fails where the person's message
+  describes a bug that is not fixed yet.
+
 A pick needs no shared tab.
 
 ## A shared tab
