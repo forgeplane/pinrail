@@ -42,6 +42,7 @@ pub struct Pinrail {
     attachments: Attachments,
     session_files: crate::session_files::SessionFiles,
     picks: crate::picks::Picks,
+    recordings: crate::recordings::Recordings,
     bundles: Bundles,
     telemetry: Arc<Telemetry>,
     runtime: crate::runtime::Runtime,
@@ -111,6 +112,11 @@ impl Pinrail {
     /// The elements picked in the browser extension, per session.
     pub fn picks(&self) -> &crate::picks::Picks {
         &self.picks
+    }
+
+    /// What the person recorded in the browser extension, per session.
+    pub fn recordings(&self) -> &crate::recordings::Recordings {
+        &self.recordings
     }
 
     /// Settings reads and changes share validation, persistence and notifications.
@@ -301,6 +307,7 @@ impl Pinrail {
             attachments,
             session_files,
             picks,
+            recordings: crate::recordings::Recordings::default(),
             bundles,
             telemetry,
             runtime,

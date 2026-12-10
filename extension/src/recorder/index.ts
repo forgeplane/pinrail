@@ -4,15 +4,15 @@
 // and it stops when the worker tells it to.
 
 import { selectorFor } from "../picker/selector";
-import { clickTarget, isTextField, labelOf, typedStep, type Step } from "../shared/recording";
+import { changesPage, clickTarget, isTextField, labelOf, typedStep, type Step } from "../shared/recording";
 
 const scope = globalThis as typeof globalThis & { pinrailRecorder?: () => void };
 
 if (!scope.pinrailRecorder) {
-  const send = (step: Omit<Step, "at" | "url">) => {
+  const send = (step: Omit<Step, "at" | "url">, shootFirst = false) => {
     try {
       chrome.runtime
-        .sendMessage({ type: "recorded-step", step: { ...step, at: Date.now(), url: location.href } })
+        .sendMessage({ type: "recorded-step", step: { ...step, at: Date.now(), url: location.href }, shootFirst })
         .catch(() => {});
     } catch {
       // the extension was reloaded or removed
@@ -30,7 +30,7 @@ if (!scope.pinrailRecorder) {
     const target = clickTarget(element);
     // a click into a text field shows as the typing that follows
     if (isTextField(target)) return;
-    send({ kind: "click", selector: selectorFor(target), label: labelOf(target) });
+    send({ kind: "click", selector: selectorFor(target), label: labelOf(target) }, changesPage(target));
   };
   /** The value of each field as its last step recorded it, so that Enter and the change after it make one step. */
   const typed = new WeakMap<Element, string>();

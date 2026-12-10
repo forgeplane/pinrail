@@ -64,6 +64,12 @@ After you send picks, their numbers stay on the page, over their elements, also 
 
 The extension adds a Pinrail pane to the Elements panel of DevTools. The pane shows the element selected in the Elements panel, with its size and its React component, and **Add to picks** adds it to your picks. This picks elements that are hard to click on the page, such as hidden ones. The picks go with your next message from the side panel.
 
+## Record what you do
+
+**Record**, beside **Pick** in the side panel's header, records your clicks, the text you type, the keys you press and the page changes in the tab beside the panel, with a screenshot after each. A click on a link or a button also gets a screenshot from just before it, which shows what you clicked. Click **Stop** when you are done. The recording goes into the message box as a pill, and you write around it what the agent should do with it, such as "fix this bug", "do the same for every row" or "this felt slow". The agent reads the recording with `pinrail browser recording`. When the tab is shared with the session, the agent also reads the console errors and failed requests of the time. Only the length of what you type in a password, email or payment field is kept.
+
+The first recording on a site asks for access to it, as sharing does. The tab does not need to be shared.
+
 ## Share a tab
 
 Share the tab you are developing with a session, and its agent reads the tab's console messages, network requests, storage, elements, styles and screenshots itself, with `pinrail browser`, instead of asking you to copy them.

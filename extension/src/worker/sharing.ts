@@ -32,7 +32,7 @@ import {
   type Shares,
 } from "../shared/share";
 import type { ConsoleEntry } from "../shared/capture";
-import type { Step } from "../shared/recording";
+import { RECORD_REQUESTS, RECORDING_NOW, type RecordingNow, type RecordRequest, type Step } from "../shared/recording";
 import type { DialogContext, OpenDialog } from "./actions";
 import { describe, runCommand, runSourceCommand } from "./commands";
 import { injectCapture, registerCapture, sitePattern, unregisterCapture, watchRequests } from "./light";
@@ -41,7 +41,18 @@ import { createForwarder } from "./forwarding";
 import { debuggerRefusal, runWithoutDebugger } from "./scripted";
 import { CommandError, createLink, type Command, type CommandResult, type LinkTab } from "./link";
 import { clearSpotlight, spotlightCommand } from "./spotlight";
-import { markSent, recordStep, runReplayCommand, startRecording, stopRecording } from "./recording";
+import {
+  draftSteps,
+  dropDrafts,
+  markSent,
+  pruneDrafts,
+  recordStep,
+  runReplayCommand,
+  startButtonRecording,
+  startRecording,
+  stopButtonRecording,
+  stopRecording,
+} from "./recording";
 import { runStorageCommand } from "./storage";
 import { runWaitCommand } from "./wait";
 
@@ -434,7 +445,9 @@ async function forget(tabId: number, problem?: string) {
   forwarder.forget(tabId);
   await chrome.storage.session.set({ [SHARES]: shares, [ACTIVITY]: activities });
   const gone = _gone as Share;
-  if (gone.recording) await stopRecording(tabId, gone.origin, siteRecordedBesides(tabId, gone.origin));
+  // the Record button's recording of the tab goes on
+  if (gone.recording && buttonNow?.tabId !== tabId)
+    await stopRecording(tabId, gone.origin, siteRecordedBesides(tabId, gone.origin));
   if (gone.mode !== "full") {
     const pattern = sitePattern(gone.origin);
     const used = Object.values(shares).some((s) => s.mode !== "full" && sitePattern(s.origin) === pattern);
@@ -536,9 +549,54 @@ const REQUESTS = [
   "mark-sent",
 ];
 
+/** The tab the Record button records, kept in step with the extension's session storage. */
+let buttonNow: RecordingNow | null = null;
+
 /** Whether another recorded tab is of the same site as this one, and so needs the site's recorder script. */
 const siteRecordedBesides = (tabId: number, origin: string) =>
-  Object.values(shares).some((s) => s.tabId !== tabId && s.recording && sitePattern(s.origin) === sitePattern(origin));
+  Object.values(shares).some(
+    (s) => s.tabId !== tabId && s.recording && sitePattern(s.origin) === sitePattern(origin),
+  ) ||
+  (buttonNow !== null && buttonNow.tabId !== tabId && sitePattern(buttonNow.origin) === sitePattern(origin));
+
+/** Whether the recorder records the tab: its toggle is on, or the Record button records it. */
+const isRecorded = (tabId: number) => {
+  const share = shares[tabId];
+  return (share?.recording === true && share.state === "shared") || buttonNow?.tabId === tabId;
+};
+
+/** What the side panel's Record button asks of the worker. */
+async function onRecordRequest(request: RecordRequest): Promise<unknown> {
+  switch (request.type) {
+    case "start-button-recording": {
+      if (buttonNow) return { ok: false, error: "Pinrail is already recording a tab." };
+      try {
+        await startButtonRecording(request.tab);
+      } catch (error) {
+        await chrome.storage.session.remove(RECORDING_NOW);
+        return { ok: false, error: `The browser did not let Pinrail record this tab: ${(error as Error).message}` };
+      }
+      buttonNow = (await chrome.storage.session.get(RECORDING_NOW))[RECORDING_NOW] as RecordingNow;
+      return { ok: true };
+    }
+    case "stop-button-recording": {
+      const draft = await stopButtonRecording(
+        (tabId) => shares[tabId]?.recording === true,
+        (tabId, origin) => {
+          buttonNow = null;
+          return siteRecordedBesides(tabId, origin);
+        },
+      );
+      buttonNow = null;
+      return draft;
+    }
+    case "draft-steps":
+      return draftSteps(request.id);
+    case "drop-drafts":
+      await dropDrafts(request.ids);
+      return { ok: true };
+  }
+}
 
 /** Turns recording a shared tab on or off. Turning it off forgets what was recorded. */
 async function setRecording(tabId: number, recording: boolean): Promise<ShareAnswer> {
@@ -547,7 +605,9 @@ async function setRecording(tabId: number, recording: boolean): Promise<ShareAns
   if ((share.recording === true) === recording) return { ok: true };
   try {
     if (recording) await startRecording(tabId, share.origin);
-    else await stopRecording(tabId, share.origin, siteRecordedBesides(tabId, share.origin));
+    // the Record button's recording of the tab goes on
+    else if (buttonNow?.tabId !== tabId)
+      await stopRecording(tabId, share.origin, siteRecordedBesides(tabId, share.origin));
   } catch (error) {
     return { ok: false, error: `The browser did not let Pinrail record this tab: ${(error as Error).message}` };
   }
@@ -555,11 +615,9 @@ async function setRecording(tabId: number, recording: boolean): Promise<ShareAns
 }
 
 /** A step the recorder sent from a recorded tab's page. */
-function onRecordedStep(tabId: number | undefined, frameId: number | undefined, step: Step) {
+function onRecordedStep(tabId: number | undefined, frameId: number | undefined, step: Step, shootFirst: boolean) {
   if (tabId === undefined || frameId !== 0) return;
-  const share = shares[tabId];
-  if (!share?.recording || share.state !== "shared") return;
-  void recordStep(tabId, step);
+  if (isRecorded(tabId)) void recordStep(tabId, step, shootFirst);
 }
 
 /** Sets whether a session asks for full capture of a tab, which is on while any of its sessions asks. */
@@ -634,8 +692,11 @@ async function onMoved(tabId: number, url: string) {
 
 /** Reads the shared tabs a stopped worker left, and takes them up again. */
 async function restore() {
-  const stored = await chrome.storage.session.get([SHARES, ACTIVITY]);
+  const stored = await chrome.storage.session.get([SHARES, ACTIVITY, RECORDING_NOW]);
   shares = (stored[SHARES] as Shares | undefined) ?? {};
+  buttonNow = (stored[RECORDING_NOW] as RecordingNow | undefined) ?? null;
+  // the drafts' list goes with the browser's session, and their steps would stay
+  void pruneDrafts().catch(() => {});
   activities = (stored[ACTIVITY] as Activities | undefined) ?? {};
   for (const share of Object.values(shares)) {
     try {
@@ -677,10 +738,17 @@ export function watchSharing() {
     void ready.then(() => onPageConsole(sender.tab?.id, sender.frameId, message.entries ?? []));
     return false;
   });
-  chrome.runtime.onMessage.addListener((message: { type?: string; step?: Step }, sender) => {
+  chrome.runtime.onMessage.addListener((message: { type?: string; step?: Step; shootFirst?: boolean }, sender) => {
     if (sender.id !== chrome.runtime.id || message?.type !== "recorded-step" || !message.step) return false;
-    void ready.then(() => onRecordedStep(sender.tab?.id, sender.frameId, message.step!));
+    void ready.then(() => onRecordedStep(sender.tab?.id, sender.frameId, message.step!, message.shootFirst === true));
     return false;
+  });
+  chrome.runtime.onMessage.addListener((message: RecordRequest, sender, reply) => {
+    if (sender.id !== chrome.runtime.id || !RECORD_REQUESTS.includes(message?.type)) return false;
+    void ready
+      .then(() => onRecordRequest(message))
+      .then(reply, (error: unknown) => reply({ ok: false, error: (error as Error).message }));
+    return true;
   });
   chrome.runtime.onMessage.addListener((message: ShareRequest, sender, reply) => {
     if (sender.id !== chrome.runtime.id || !REQUESTS.includes(message?.type)) return false;
@@ -700,14 +768,18 @@ export function watchSharing() {
       syncActiveTab();
     });
   });
-  chrome.tabs.onRemoved.addListener((tabId) => void forget(tabId));
+  chrome.tabs.onRemoved.addListener((tabId) => {
+    // a recording of a closed tab ends with what it holds
+    if (buttonNow?.tabId === tabId) void onRecordRequest({ type: "stop-button-recording" });
+    void forget(tabId);
+  });
   chrome.tabs.onUpdated.addListener((tabId, changed, tab) => {
     if (changed.url !== undefined) void ready.then(() => onMoved(tabId, changed.url!));
     // a recorded tab's page changes, including those a single-page app makes
     if (changed.url !== undefined)
       void ready.then(() => {
-        const share = shares[tabId];
-        if (share?.recording && share.state === "shared" && originOf(changed.url!) === share.origin)
+        const origin = shares[tabId]?.origin ?? (buttonNow?.tabId === tabId ? buttonNow.origin : null);
+        if (isRecorded(tabId) && originOf(changed.url!) === origin)
           void recordStep(tabId, { at: Date.now(), kind: "navigation", url: changed.url! });
       });
     // the app shows the page's address and title beside the session

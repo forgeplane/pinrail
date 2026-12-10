@@ -8,6 +8,8 @@
 // was picked, so that the person writes about the picks around them.
 // Deleting a pill removes its pick. What is typed or pasted stays plain
 // text, and the message is that text with each pill as its pick's tag.
+// A recording made with the Record button goes in as a pill too, written
+// as a placeholder that the send replaces with the recording's tag.
 //
 // After a pick the page has the keyboard, which a side panel cannot take
 // back, so the picker passes on what the person types and the field takes
@@ -19,6 +21,7 @@ import { pickPillElement } from "@pinrail/thread";
 import { ArrowUp, Mic } from "lucide-react";
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { Batched, TypingEvent } from "../shared/messages";
+import { draftLabel, type Draft } from "../shared/recording";
 import { useMessageBox } from "./batch";
 import { pickRef } from "./pills";
 import { allowMicrophone, canDictate, listen } from "./speech";
@@ -39,6 +42,10 @@ type Props = {
   picks: Batched[];
   /** a pill was deleted from the text */
   onRemovePick: (number: number) => void;
+  /** the recordings not sent yet, which show as pills */
+  recordings: Draft[];
+  /** a recording's pill was deleted from the text */
+  onRemoveRecording: (id: string) => void;
   /** the text without the pills, as it changes */
   onChange: (text: string) => void;
   onSubmit: () => void;
@@ -51,6 +58,28 @@ type Props = {
 /** The pill's pick number, if the node is a pill. */
 const pillOf = (node: Node) =>
   node instanceof HTMLElement && node.dataset.pill !== undefined ? Number(node.dataset.pill) : null;
+
+/** The draft's id, if the node is a recording's pill. */
+const recordingOf = (node: Node) =>
+  node instanceof HTMLElement && node.dataset.recording !== undefined ? node.dataset.recording : null;
+
+/** Where a recording's pill stands in the message until the send replaces it with the recording's tag. */
+export const draftPlaceholder = (id: string) => `<pinrail-recording draft="${id}"></pinrail-recording>`;
+
+/** A recording's pill, with a red dot where a pick has its number. */
+function recordingPill(draft: Draft): HTMLSpanElement {
+  const pill = pickPillElement({
+    number: 0,
+    label: draftLabel(draft),
+    selector: `Recorded on ${draft.page.title || draft.page.url}. It is sent with the message.`,
+    recording: true,
+  });
+  pill.dataset.recording = draft.id;
+  // a dot without a number; the character keeps the pill on the text's baseline
+  pill.querySelector("i")!.textContent = "\u200b";
+  pill.setAttribute("aria-label", `Recording: ${draftLabel(draft)}`);
+  return pill;
+}
 
 /** Types `text` at the collapsed `range`, and moves the range after it. */
 function insertAt(range: Range, text: string) {
@@ -93,24 +122,26 @@ function deleteBefore(range: Range) {
 }
 
 /** The field's content as text, with each pill written by `pill`. */
-function serialize(node: Node, pill: (number: number) => string): string {
+function serialize(node: Node, pill: (number: number) => string, recording: (id: string) => string = () => ""): string {
   let out = "";
   node.childNodes.forEach((child) => {
     const number = pillOf(child);
+    const draft = recordingOf(child);
     if (number !== null) out += pill(number);
+    else if (draft !== null) out += recording(draft);
     else if (child.nodeType === Node.TEXT_NODE) out += (child as Text).data;
     else if (child.nodeName === "BR") out += "\n";
     else {
       // a line the browser wrapped in a block of its own
       if (child.nodeName === "DIV" && out && !out.endsWith("\n")) out += "\n";
-      out += serialize(child, pill);
+      out += serialize(child, pill, recording);
     }
   });
   return out;
 }
 
 export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
-  { placeholder, picks, onRemovePick, onChange, onSubmit, canSend, onNotice },
+  { placeholder, picks, onRemovePick, recordings, onRemoveRecording, onChange, onSubmit, canSend, onNotice },
   ref,
 ) {
   useMessageBox();
@@ -130,11 +161,19 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   const typingFromPage = useRef(false);
   /** whether the field has shown its first picks, which are not new */
   const started = useRef(false);
-  const latest = useRef({ picks, onRemovePick, onChange, onSubmit, canSend });
-  latest.current = { picks, onRemovePick, onChange, onSubmit, canSend };
+  /** the recordings whose pills the field shows, by id */
+  const shownRecordings = useRef(new Set<string>());
+  const latest = useRef({ picks, onRemovePick, onRemoveRecording, onChange, onSubmit, canSend });
+  latest.current = { picks, onRemovePick, onRemoveRecording, onChange, onSubmit, canSend };
 
   const pillsIn = () =>
     new Set([...field.current!.querySelectorAll<HTMLElement>("[data-pill]")].map((pill) => Number(pill.dataset.pill)));
+  const recordingsIn = () =>
+    new Set(
+      [...field.current!.querySelectorAll<HTMLElement>("[data-recording]")].map((pill) => pill.dataset.recording!),
+    );
+  /** how many pills of either kind the field holds */
+  const pillCount = () => pillsIn().size + recordingsIn().size;
 
   const changed = () => {
     const el = field.current!;
@@ -146,8 +185,14 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
       shown.current.delete(number);
       latest.current.onRemovePick(number);
     }
-    setEmpty(!text && present.size === 0);
-    setSize(text.length + present.size);
+    const recorded = recordingsIn();
+    for (const id of [...shownRecordings.current]) {
+      if (recorded.has(id)) continue;
+      shownRecordings.current.delete(id);
+      latest.current.onRemoveRecording(id);
+    }
+    setEmpty(!text && present.size + recorded.size === 0);
+    setSize(text.length + present.size + recorded.size);
     latest.current.onChange(text);
   };
 
@@ -259,39 +304,76 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
       if (shown.current.has(number)) continue;
       shown.current.add(number);
       added = true;
-      const range = caret.current && el.contains(caret.current.startContainer) ? caret.current : document.createRange();
-      if (range !== caret.current) {
-        range.selectNodeContents(el);
-        range.collapse(false);
-      }
-      // a space on each side, unless one is there already
-      const at = range.startContainer;
-      const before =
-        at.nodeType === Node.TEXT_NODE
-          ? (at as Text).data.slice(0, range.startOffset)
-          : (at.childNodes[range.startOffset - 1]?.textContent ?? "");
-      const nodes: Node[] = [];
-      if (before && !/\s$/.test(before)) nodes.push(document.createTextNode(" "));
-      nodes.push(pickPillElement(pickRef(number, pick)));
-      const after = document.createTextNode(" ");
-      nodes.push(after);
-      for (const node of nodes.reverse()) range.insertNode(node);
-      const next = document.createRange();
-      next.setStart(after, 1);
-      next.collapse(true);
-      caret.current = next;
+      insertPill(pickPillElement(pickRef(number, pick)));
     }
-    if (added && (started.current || document.activeElement === el)) {
+    if (added) focusAfterPill();
+    started.current = true;
+    drawCaret();
+    const text = serialize(el, () => "").trim();
+    setEmpty(!text && pillCount() === 0);
+    setSize(text.length + pillCount());
+    // the helpers read the field through refs
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [picks]);
+
+  // a new recording goes in as a pill, as a pick does
+  useEffect(() => {
+    const el = field.current!;
+    const wanted = new Set(recordings.map((draft) => draft.id));
+    for (const pill of el.querySelectorAll<HTMLElement>("[data-recording]")) {
+      if (!wanted.has(pill.dataset.recording!)) pill.remove();
+    }
+    for (const id of [...shownRecordings.current]) if (!wanted.has(id)) shownRecordings.current.delete(id);
+    let added = false;
+    for (const draft of recordings) {
+      if (shownRecordings.current.has(draft.id)) continue;
+      shownRecordings.current.add(draft.id);
+      added = true;
+      insertPill(recordingPill(draft));
+    }
+    if (added) focusAfterPill();
+    const text = serialize(el, () => "").trim();
+    setEmpty(!text && pillCount() === 0);
+    setSize(text.length + pillCount());
+    // the helpers read the field through refs
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recordings]);
+
+  /** Puts a pill at the caret, or at the end, with a space on each side. */
+  const insertPill = (pill: HTMLElement) => {
+    const el = field.current!;
+    const range = caret.current && el.contains(caret.current.startContainer) ? caret.current : document.createRange();
+    if (range !== caret.current) {
+      range.selectNodeContents(el);
+      range.collapse(false);
+    }
+    // a space on each side, unless one is there already
+    const at = range.startContainer;
+    const before =
+      at.nodeType === Node.TEXT_NODE
+        ? (at as Text).data.slice(0, range.startOffset)
+        : (at.childNodes[range.startOffset - 1]?.textContent ?? "");
+    const nodes: Node[] = [];
+    if (before && !/\s$/.test(before)) nodes.push(document.createTextNode(" "));
+    nodes.push(pill);
+    const after = document.createTextNode(" ");
+    nodes.push(after);
+    for (const node of nodes.reverse()) range.insertNode(node);
+    const next = document.createRange();
+    next.setStart(after, 1);
+    next.collapse(true);
+    caret.current = next;
+  };
+
+  /** Gives the field the focus with the caret after the new pill, so that the person writes about it. */
+  const focusAfterPill = () => {
+    const el = field.current!;
+    if (started.current || document.activeElement === el) {
       el.focus();
       getSelection()?.removeAllRanges();
       getSelection()?.addRange(caret.current!.cloneRange());
     }
-    started.current = true;
-    drawCaret();
-    const text = serialize(el, () => "").trim();
-    setEmpty(!text && pillsIn().size === 0);
-    setSize(text.length + pillsIn().size);
-  }, [picks]);
+  };
 
   // wide once the text no longer fits on one line, and narrow again only
   // when it is emptied, so the buttons do not jump back and forth
@@ -304,14 +386,19 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   useImperativeHandle(ref, () => ({
     message() {
       const refs = new Map(latest.current.picks.map((b) => [b.number, pickRef(b.number, b.pick)]));
-      return serialize(field.current!, (number) => {
-        const ref = refs.get(number);
-        return ref ? pickTag(ref) : "";
-      }).trim();
+      return serialize(
+        field.current!,
+        (number) => {
+          const ref = refs.get(number);
+          return ref ? pickTag(ref) : "";
+        },
+        draftPlaceholder,
+      ).trim();
     },
     clear() {
       field.current!.replaceChildren();
       shown.current.clear();
+      shownRecordings.current.clear();
       caret.current = null;
       setEmpty(true);
       latest.current.onChange("");

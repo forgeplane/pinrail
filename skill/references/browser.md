@@ -30,6 +30,27 @@ styles and HTML, and the path of its screenshot, which you can open. A
 pick is a snapshot of the moment the person picked it: read the element
 as it is now with `pinrail browser dom <selector>`.
 
+## Recordings
+
+A message may also hold a recording the person made with the Record
+button of the side panel, as a tag such as `<pinrail-recording n="1"
+label="5 steps · 40 s" url="http://localhost:5173/">pinrail browser
+recording 1</pinrail-recording>`. The person's words around it say what
+to do with it, such as fixing a bug the recording shows, doing the same
+task for other rows, or finding why a step is slow. Read it:
+
+```sh
+pinrail browser recording
+pinrail browser recording 1
+```
+
+It prints each click, text typed, key pressed and page change by time,
+with the path of a screenshot taken after it, which you can open. A
+click on a link or a button also has a screenshot from before it. When
+the tab is shared with you, the console errors and failed requests of
+the time are printed between the steps. To reproduce what the person
+did, repeat the steps with `pinrail browser click`, `type` and `press`.
+
 A pick needs no shared tab.
 
 ## A shared tab
@@ -87,7 +108,7 @@ pinrail browser replay
   and token-like storage entries are replaced with `[redacted]`.
 - `replay` prints what the person did in the tab: each click, text typed,
   key pressed and page change, with the path of a screenshot taken after
-  it, and the console errors and failed requests in between. It reads the
+  it, and one from before each click on a link or a button, and the console errors and failed requests in between. It reads the
   two minutes before the person's last message from the side panel, or
   `--last 3m`. Use it when the person asks you to check what happened. It
   needs recording, which the person turns on for the tab in the side

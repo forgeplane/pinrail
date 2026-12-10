@@ -34,3 +34,13 @@
   font-style: normal;
   text-align: center;
 }
+
+/* a recording the person made with the Record button */
+.pick-pill.is-recording {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+  font-family: var(--font);
+}
+
+.pick-pill.is-recording i {
+  background: var(--danger);
+}

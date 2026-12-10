@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { pickTag, splitPicks } from "./picks";
+import { pickTag, recordingTag, splitPicks } from "./picks";
 
 describe("pickTag", () => {
   test("writes the selector as the body, readable as it is", () => {
@@ -41,5 +41,21 @@ describe("the page of a pick", () => {
       '<pinrail-pick n="2" label="li" tab="12" url="http://localhost:4321/?q=&quot;a&quot;">ul > li</pinrail-pick>',
     );
     expect(splitPicks(`See ${tag}`)).toEqual(["See ", ref]);
+  });
+});
+
+describe("recordings in a message", () => {
+  test("are split out as pills beside the picks, and read back as written", () => {
+    const recording = { number: 2, label: "12 steps · 40 s", url: "http://localhost:5173/?a=1&b=2", tab: 7 };
+    const pick = { number: 1, label: "button", selector: "button.save" };
+    const text = `Fix ${recordingTag(recording)} after ${pickTag(pick)} please`;
+    expect(text).toContain("pinrail browser recording 2");
+    expect(splitPicks(text)).toEqual([
+      "Fix ",
+      { ...recording, recording: true, selector: "pinrail browser recording 2" },
+      " after ",
+      pick,
+      " please",
+    ]);
   });
 });

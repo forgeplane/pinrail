@@ -7,14 +7,17 @@ import { splitPicks, type PickRef } from "@pinrail/client";
 import { Tooltip } from "@pinrail/terminal/ui/Tooltip";
 import type { ReactNode } from "react";
 
-const label = (pick: PickRef) => `Pick ${pick.number}: ${pick.label}`;
+const label = (pick: PickRef) =>
+  pick.recording ? `Recording ${pick.number}: ${pick.label}` : `Pick ${pick.number}: ${pick.label}`;
+/** What the pill shows after its number: a recording says what it is. */
+const shown = (pick: PickRef) => (pick.recording ? `Recording · ${pick.label}` : pick.label);
 
 export function PickPill({ pick }: { pick: PickRef }) {
   return (
     <Tooltip label={pick.selector} side="top">
-      <span className="pick-pill" aria-label={label(pick)} tabIndex={0}>
+      <span className={`pick-pill${pick.recording ? " is-recording" : ""}`} aria-label={label(pick)} tabIndex={0}>
         <i aria-hidden>{pick.number}</i>
-        {pick.label}
+        {shown(pick)}
       </span>
     </Tooltip>
   );
@@ -33,7 +36,11 @@ export function PickText({
   return (
     <>
       {splitPicks(text).map((part, i) =>
-        typeof part === "string" ? renderText(part, i) : <PickPill key={`${part.number}-${i}`} pick={part} />,
+        typeof part === "string" ? (
+          renderText(part, i)
+        ) : (
+          <PickPill key={`${part.recording ? "r" : "p"}${part.number}-${i}`} pick={part} />
+        ),
       )}
     </>
   );
@@ -43,14 +50,14 @@ export function PickText({
  *  cannot be focused apart from the text, so its selector is its title. */
 export function pickPillElement(pick: PickRef): HTMLSpanElement {
   const pill = document.createElement("span");
-  pill.className = "pick-pill";
+  pill.className = pick.recording ? "pick-pill is-recording" : "pick-pill";
   pill.contentEditable = "false";
-  pill.dataset.pill = String(pick.number);
+  if (!pick.recording) pill.dataset.pill = String(pick.number);
   pill.title = pick.selector;
   const number = document.createElement("i");
   number.textContent = String(pick.number);
   number.setAttribute("aria-hidden", "true");
-  pill.append(number, pick.label);
+  pill.append(number, shown(pick));
   pill.setAttribute("aria-label", label(pick));
   return pill;
 }

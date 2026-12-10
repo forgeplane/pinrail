@@ -1732,3 +1732,126 @@ test("a recorded tab's steps before the person's message are replayed with their
   await expect(record).toHaveAttribute("aria-pressed", "false");
   expect(pinrail(["browser", "replay"], { env }).code).toBe(2);
 });
+
+test("the Record button adds a recording of a tab to the message, which the agent reads", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  await pair(worker, extensionId, ["sessions:read", "sessions:message", "sessions:files", "browser:link"]);
+  const name = `Fix what I recorded ${Date.now()}`;
+  const env = agent(`recording-${Date.now()}`);
+  expect(pinrail(["status", "--start", name], { env }).code).toBe(0);
+  const page = await context.newPage();
+  await page.goto(`${site.url}/picker.html`);
+  const tabId = await worker.evaluate(
+    async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id,
+    page.url(),
+  );
+  const panel = await context.newPage();
+  await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
+  await panel.getByRole("button", { name: new RegExp(name) }).click();
+
+  // the screenshots of a recording that was never sent, left after Chrome restarted
+  const drafts = () =>
+    worker.evaluate(
+      () =>
+        new Promise<string[]>((resolve, reject) => {
+          const opened = indexedDB.open("pinrail-recording", 2);
+          opened.onsuccess = () => {
+            const listed = opened.result.transaction("drafts").objectStore("drafts").getAllKeys();
+            listed.onsuccess = () => resolve(listed.result.map(String));
+            listed.onerror = () => reject(listed.error);
+          };
+          opened.onerror = () => reject(opened.error);
+        }),
+    );
+  await worker.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const opened = indexedDB.open("pinrail-recording", 2);
+        opened.onupgradeneeded = () => {
+          const steps = opened.result.createObjectStore("steps", { keyPath: "id", autoIncrement: true });
+          steps.createIndex("tab", ["tabId", "at"]);
+          opened.result.createObjectStore("drafts", { keyPath: "id" });
+        };
+        opened.onsuccess = () => {
+          const transaction = opened.result.transaction("drafts", "readwrite");
+          transaction.objectStore("drafts").put({ id: "left-behind", steps: [] });
+          transaction.oncomplete = () => resolve();
+          transaction.onerror = () => reject(transaction.error);
+        };
+      }),
+  );
+
+  // the tab is not shared
+  const record = panel.getByRole("button", { name: "Record", exact: true });
+  await record.click();
+  const stop = panel.getByRole("button", { name: "Stop", exact: true });
+  await expect(stop).toHaveAttribute("aria-pressed", "true");
+  if (shots) await panel.screenshot({ path: `${shots}/record-button.png` });
+
+  await page.bringToFront();
+  await page.locator("input.search").fill("red shoes");
+  await page.locator("input.search").press("Enter");
+  await page.locator("button.save").click();
+  // at a person's pace: Chrome takes two screenshots a second at most
+  await page.waitForTimeout(700);
+  await page.evaluate(() => {
+    const link = document.createElement("a");
+    link.href = "/themes.html";
+    link.textContent = "Themes";
+    document.body.prepend(link);
+  });
+  await page.getByRole("link", { name: "Themes" }).click();
+  await page.waitForURL(/themes\.html/);
+  await page.waitForTimeout(1_500);
+
+  await panel.bringToFront();
+  await stop.click();
+  await expect(record).toHaveAttribute("aria-pressed", "false");
+  // only the new recording's screenshots are kept
+  await expect.poll(drafts).toHaveLength(1);
+  expect(await drafts()).not.toContain("left-behind");
+  const box = panel.getByRole("textbox", { name: "Message to the agent" });
+  const pill = box.getByLabel(/^Recording: 5 steps · \d+ s$/);
+  await expect(pill).toBeVisible();
+  // what the person does after the recording is not part of it
+  await page.bringToFront();
+  await page.locator("body").click();
+  await panel.bringToFront();
+  await box.click();
+  await box.press("End");
+  await box.pressSequentially("Saving fails");
+  if (shots) await panel.screenshot({ path: `${shots}/record-pill.png` });
+  await panel.getByRole("button", { name: "Send" }).click();
+  await expect(box).toHaveText("");
+  await expect.poll(drafts).toEqual([]);
+  await expect(panel.getByLabel(/^Recording 1: 5 steps/)).toBeVisible();
+  if (shots) await panel.screenshot({ path: `${shots}/record-sent.png` });
+
+  const recording = pinrailJson(["browser", "recording"], { env });
+  expect(recording.number).toBe(1);
+  expect(
+    recording.steps.map((step: any) => [step.kind, step.selector ?? step.key ?? null, step.text ?? step.label ?? null]),
+  ).toEqual([
+    ["type", "input.search", "red shoes"],
+    ["press", "input.search", null],
+    ["click", "button.save", "Save changes"],
+    ["click", "a", "Themes"],
+    ["navigation", null, null],
+  ]);
+  // each screenshot is a file of the session
+  for (const step of recording.steps.slice(2)) {
+    expect(fs.readFileSync(step.shot).subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
+  }
+  // a click on a button or a link also has the page as it was before it
+  for (const step of recording.steps.slice(2, 4)) {
+    expect(fs.readFileSync(step.before).subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
+  }
+  expect(recording.steps[0].before ?? null).toBeNull();
+  const text = pinrail(["browser", "recording", "1", "--markdown"], { env }).stdout;
+  expect(text).toContain('Clicked `button.save` "Save changes"');
+  expect(text).toContain("The tab is not shared with this session");
+});

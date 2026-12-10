@@ -24,6 +24,7 @@ mod plugins;
 mod presence;
 mod projects;
 mod questions;
+mod recordings;
 mod repos;
 mod runs;
 mod runs_api;

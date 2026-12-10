@@ -4,7 +4,17 @@
 // moment the person last sent a message from the side panel. Nothing
 // leaves the browser until the agent runs `pinrail browser replay`.
 
-import { KEPT_FOR, REPLAYED, replayWindow, type Step } from "../shared/recording";
+import {
+  KEPT_FOR,
+  RECORDED,
+  RECORDING_NOW,
+  REPLAYED,
+  replayWindow,
+  type Draft,
+  type DraftSteps,
+  type RecordingNow,
+  type Step,
+} from "../shared/recording";
 import { sitePattern } from "./light";
 import { CommandError, type CommandResult } from "./link";
 
@@ -19,16 +29,21 @@ const MAX_SHOTS = 6 * 1024 * 1024;
 /** The key in the extension's session storage: when the person last sent a message, by tab. */
 const SENT = "recordingSent";
 
-type Kept = Step & { id?: number; tabId: number; shot?: Blob };
+/** A step as kept: its screenshot after it, and for a click on a link or a button the one before it. */
+type Kept = Step & { id?: number; tabId: number; shot?: Blob; before?: Blob };
 
 let opened: Promise<IDBDatabase> | null = null;
 
 function database(): Promise<IDBDatabase> {
   opened ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open("pinrail-recording", 1);
-    request.onupgradeneeded = () => {
-      const steps = request.result.createObjectStore("steps", { keyPath: "id", autoIncrement: true });
-      steps.createIndex("tab", ["tabId", "at"]);
+    const request = indexedDB.open("pinrail-recording", 2);
+    request.onupgradeneeded = (event) => {
+      if (event.oldVersion < 1) {
+        const steps = request.result.createObjectStore("steps", { keyPath: "id", autoIncrement: true });
+        steps.createIndex("tab", ["tabId", "at"]);
+      }
+      // the steps of the Record button's recordings not sent yet, by draft
+      if (event.oldVersion < 2) request.result.createObjectStore("drafts", { keyPath: "id" });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => {
@@ -93,6 +108,8 @@ async function attachShot(id: number, shot: Blob) {
 }
 
 let lastShot = 0;
+/** The last screenshot taken, of which tab. */
+let latest: { tabId: number; shot: Blob } | null = null;
 /** The steps of each tab waiting for a screenshot, and the timer that takes it. */
 const waiting = new Map<number, { ids: number[]; timer: ReturnType<typeof setTimeout> }>();
 
@@ -113,8 +130,15 @@ function shootLater(tabId: number, id: number) {
   waiting.set(tabId, { ids: [id], timer });
 }
 
-/** A screenshot of what the tab shows, scaled down, or null when the tab is not in front. */
-async function capture(tabId: number): Promise<Blob | null> {
+/** A screenshot of what the tab shows, scaled down, or null when the tab is
+ *  not in front. It waits until Chrome takes another, unless `now`, when
+ *  it is null if it cannot be taken at once. */
+async function capture(tabId: number, now = false): Promise<Blob | null> {
+  const wait = lastShot + SHOT_EVERY - Date.now();
+  if (wait > 0) {
+    if (now) return null;
+    await new Promise((later) => setTimeout(later, wait));
+  }
   const tab = await chrome.tabs.get(tabId);
   if (!tab.active) return null;
   lastShot = Date.now();
@@ -123,7 +147,9 @@ async function capture(tabId: number): Promise<Blob | null> {
   const scale = Math.min(1, SHOT_WIDTH / bitmap.width);
   const canvas = new OffscreenCanvas(Math.round(bitmap.width * scale), Math.round(bitmap.height * scale));
   canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  return canvas.convertToBlob({ type: "image/jpeg", quality: 0.7 });
+  const shot = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.7 });
+  latest = { tabId, shot };
+  return shot;
 }
 
 async function shoot(tabId: number, ids: number[]) {
@@ -138,11 +164,128 @@ async function shoot(tabId: number, ids: number[]) {
   if (shot) for (const id of ids) await attachShot(id, shot);
 }
 
-/** Keeps a step of a recorded tab and takes its screenshot. */
-export async function recordStep(tabId: number, step: Step) {
-  const id = await keep({ ...step, tabId });
+/** Keeps a step of a recorded tab and takes its screenshot. The steps of
+ *  the last five minutes are kept, and all those of a recording the Record
+ *  button makes. */
+export async function recordStep(tabId: number, step: Step, shootFirst = false) {
+  // the page as it was, taken before a link or button can change it
+  // too soon after the last screenshot, that one shows the page as it was
+  const before = shootFirst
+    ? ((await capture(tabId, true).catch(() => null)) ?? (latest?.tabId === tabId ? latest.shot : null))
+    : null;
+  // it also shows the page after the steps still waiting for a screenshot
+  const pending = waiting.get(tabId);
+  if (before && pending) {
+    clearTimeout(pending.timer);
+    waiting.delete(tabId);
+    for (const earlier of pending.ids) await attachShot(earlier, before);
+  }
+  const id = await keep({ ...step, tabId, ...(before ? { before } : {}) });
   shootLater(tabId, id);
-  await drop(tabId, Date.now() - KEPT_FOR);
+  const now = await recordingNow();
+  const since = now?.tabId === tabId ? Math.min(now.startedAt, Date.now() - KEPT_FOR) : Date.now() - KEPT_FOR;
+  await drop(tabId, since);
+}
+
+/** The tab the Record button records, if any. */
+export async function recordingNow(): Promise<RecordingNow | null> {
+  return ((await chrome.storage.session.get(RECORDING_NOW))[RECORDING_NOW] as RecordingNow | undefined) ?? null;
+}
+
+/** Takes the screenshot a tab's last steps wait for, now. */
+async function shootNow(tabId: number) {
+  const pending = waiting.get(tabId);
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  waiting.delete(tabId);
+  await shoot(tabId, pending.ids);
+}
+
+/** Starts the Record button's recording of a tab. */
+export async function startButtonRecording(tab: Omit<RecordingNow, "startedAt">) {
+  const now: RecordingNow = { ...tab, startedAt: Date.now() };
+  await chrome.storage.session.set({ [RECORDING_NOW]: now });
+  await startRecording(tab.tabId, tab.origin);
+}
+
+/** Stops the Record button's recording and keeps its steps as a draft for
+ *  the message box. The recorder stays while `stillRecorded`, as when the
+ *  tab's Record what happens toggle is on. Answers the draft, or null when
+ *  nothing was recorded. */
+export async function stopButtonRecording(
+  stillRecorded: (tabId: number) => boolean,
+  siteRecordedBesides: (tabId: number, origin: string) => boolean,
+): Promise<Draft | null> {
+  const now = await recordingNow();
+  if (!now) return null;
+  await chrome.storage.session.remove(RECORDING_NOW);
+  await shootNow(now.tabId).catch(() => {});
+  const endedAt = Date.now();
+  const steps = await stepsOf(now.tabId, now.startedAt, endedAt);
+  if (!stillRecorded(now.tabId)) await stopRecording(now.tabId, now.origin, siteRecordedBesides(now.tabId, now.origin));
+  if (!steps.length) return null;
+  const tab = await chrome.tabs.get(now.tabId).catch(() => null);
+  const draft: Draft = {
+    id: crypto.randomUUID(),
+    tabId: now.tabId,
+    page: { url: tab?.url ?? now.url, title: tab?.title ?? now.title },
+    startedAt: now.startedAt,
+    endedAt,
+    steps: steps.length,
+  };
+  const db = await database();
+  const transaction = db.transaction("drafts", "readwrite");
+  transaction.objectStore("drafts").put({
+    id: draft.id,
+    steps: steps.map(({ id: _id, tabId: _tab, ...step }) => step),
+  });
+  await done(transaction);
+  const drafts = ((await chrome.storage.session.get(RECORDED))[RECORDED] as Draft[] | undefined) ?? [];
+  await chrome.storage.session.set({ [RECORDED]: [...drafts, draft] });
+  await pruneDrafts();
+  return draft;
+}
+
+/** Removes the steps of drafts that are no longer listed, as after Chrome
+ *  restarted: the list is gone with the browser's session, and IndexedDB
+ *  keeps the steps. */
+export async function pruneDrafts() {
+  const listed = new Set(
+    (((await chrome.storage.session.get(RECORDED))[RECORDED] as Draft[] | undefined) ?? []).map((d) => d.id),
+  );
+  const db = await database();
+  const transaction = db.transaction("drafts", "readwrite");
+  const keys = transaction.objectStore("drafts").getAllKeys();
+  keys.onsuccess = () => {
+    for (const key of keys.result) if (!listed.has(String(key))) transaction.objectStore("drafts").delete(key);
+  };
+  await done(transaction);
+}
+
+/** A draft's steps, each screenshot as base64, for the panel to send. */
+export async function draftSteps(id: string): Promise<DraftSteps> {
+  const db = await database();
+  const request = db.transaction("drafts").objectStore("drafts").get(id);
+  type Saved = Step & { shot?: Blob; before?: Blob };
+  const kept = await new Promise<{ steps: Saved[] } | undefined>((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result as { steps: Saved[] } | undefined);
+    request.onerror = () => reject(request.error);
+  });
+  const encoded = async (blob?: Blob) => (blob ? base64(new Uint8Array(await blob.arrayBuffer())) : null);
+  const steps: DraftSteps = [];
+  for (const { shot, before, ...step } of kept?.steps ?? [])
+    steps.push({ ...step, shot: await encoded(shot), before: await encoded(before) });
+  return steps;
+}
+
+/** Forgets drafts, once sent or removed from the message. */
+export async function dropDrafts(ids: string[]) {
+  const db = await database();
+  const transaction = db.transaction("drafts", "readwrite");
+  for (const id of ids) transaction.objectStore("drafts").delete(id);
+  await done(transaction);
+  const drafts = ((await chrome.storage.session.get(RECORDED))[RECORDED] as Draft[] | undefined) ?? [];
+  await chrome.storage.session.set({ [RECORDED]: drafts.filter((d) => !ids.includes(d.id)) });
 }
 
 /** The match pattern's id of the recorder script of a site. */
@@ -213,11 +356,21 @@ export async function runReplayCommand(
   // the screenshots of the newest steps, while they fit
   let room = MAX_SHOTS;
   const shots = new Map<number, string>();
+  const befores = new Map<number, string>();
   for (const step of [...kept].reverse()) {
-    if (!step.shot || step.shot.size > room) continue;
-    room -= step.shot.size;
-    shots.set(step.id!, base64(new Uint8Array(await step.shot.arrayBuffer())));
+    for (const [blob, into] of [
+      [step.shot, shots],
+      [step.before, befores],
+    ] as const) {
+      if (!blob || blob.size > room) continue;
+      room -= blob.size;
+      into.set(step.id!, base64(new Uint8Array(await blob.arrayBuffer())));
+    }
   }
-  const steps = kept.map(({ id, tabId: _tab, shot: _shot, ...step }) => ({ ...step, shot: shots.get(id!) ?? null }));
+  const steps = kept.map(({ id, tabId: _tab, shot: _shot, before: _before, ...step }) => ({
+    ...step,
+    shot: shots.get(id!) ?? null,
+    before: befores.get(id!) ?? null,
+  }));
   return { result: { ...span, steps } };
 }

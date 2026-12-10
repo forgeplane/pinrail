@@ -238,6 +238,18 @@ enum BrowserCommand {
         #[arg(long, value_name = "PATH")]
         out: Option<PathBuf>,
     },
+    /// Print what the person recorded in a tab and sent you
+    ///
+    /// The person records a tab with the Record button of the Pinrail side
+    /// panel and sends the recording with a message, which names it by its
+    /// number. This prints its steps by time, each with the path of its
+    /// screenshot. When the tab is shared with this session, the console
+    /// errors and failed requests of the time are printed between them. The
+    /// last recording is printed, or the one with the number given.
+    Recording {
+        /// The recording's number, as the message names it
+        number: Option<u64>,
+    },
     /// Reload the shared tab
     Reload {
         /// Reload without the browser's cache
@@ -915,6 +927,67 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
                 .command("eval", json!({ "expression": expression }))?
                 .0;
             output.data(&answer, evaluated);
+        }
+        BrowserCommand::Recording { number } => {
+            let query = number
+                .map(|n| vec![("number", n.to_string())])
+                .unwrap_or_default();
+            // a recording is the session's, whatever tab is shared
+            let mut recording = session.client.browser_get(
+                &session.agent,
+                &session.id,
+                "recordings",
+                &query,
+                READ_WITHIN,
+            )?;
+            let tab = vec![("tab", recording["tab_id"].to_string())];
+            let read = |rest: &str, mut query: Vec<(&'static str, String)>| {
+                query.extend(tab.clone());
+                session
+                    .client
+                    .browser_get(&session.agent, &session.id, rest, &query, READ_WITHIN)
+                    .ok()
+            };
+            let console = read(
+                "console",
+                vec![
+                    ("limit", "500".to_string()),
+                    ("level", "error,warn".to_string()),
+                ],
+            );
+            let failed = read(
+                "network",
+                vec![("limit", "500".to_string()), ("failed", "true".to_string())],
+            );
+            if let (Some(console), Some(failed)) = (console, failed) {
+                let (from, to) = (
+                    recording["started_at"].as_i64().unwrap_or(0),
+                    recording["ended_at"].as_i64().unwrap_or(i64::MAX),
+                );
+                let within = |entry: &&Value| {
+                    entry["at"]
+                        .as_i64()
+                        .is_some_and(|at| at >= from && at <= to)
+                };
+                let pick = |listed: &Value, key: &str| -> Vec<Value> {
+                    listed[key]
+                        .as_array()
+                        .map(|all| all.iter().filter(within).cloned().collect())
+                        .unwrap_or_default()
+                };
+                recording["console"] = json!(pick(&console, "entries"));
+                recording["requests"] = json!(
+                    pick(&failed, "requests")
+                        .into_iter()
+                        .filter(|r| r.get("marker").is_none())
+                        .collect::<Vec<_>>()
+                );
+                recording["tab"] = console["tab"].clone();
+                recording["shared"] = json!(true);
+            } else {
+                recording["tab"] = recording["page"].clone();
+            }
+            output.data(&recording, recording_text);
         }
         BrowserCommand::Picks { all, number } => {
             let query = if all {
@@ -1981,7 +2054,10 @@ fn save_shots(replay: &mut Value, out: Option<PathBuf>) -> Result<()> {
     let Some(steps) = replay["steps"].as_array_mut() else {
         return Ok(());
     };
-    if !steps.iter().any(|step| step["shot"].is_string()) {
+    if !steps
+        .iter()
+        .any(|step| step["shot"].is_string() || step["before"].is_string())
+    {
         return Ok(());
     }
     let folder = match out {
@@ -1994,15 +2070,22 @@ fn save_shots(replay: &mut Value, out: Option<PathBuf>) -> Result<()> {
     std::fs::create_dir_all(&folder)
         .with_context(|| format!("could not create {}", folder.display()))?;
     for (number, step) in steps.iter_mut().enumerate() {
-        let Some(encoded) = step["shot"].as_str() else {
-            continue;
-        };
-        let bytes =
-            from_base64(encoded).context("the extension sent a screenshot that is not base64")?;
-        let path = folder.join(format!("{:02}-{}.jpg", number + 1, text(&step["kind"])));
-        std::fs::write(&path, bytes)
-            .with_context(|| format!("could not write {}", path.display()))?;
-        step["shot"] = json!(path.display().to_string());
+        // the screenshot after the step, and the one before a click on a link or a button
+        for (key, suffix) in [("shot", ""), ("before", "-before")] {
+            let Some(encoded) = step[key].as_str() else {
+                continue;
+            };
+            let bytes = from_base64(encoded)
+                .context("the extension sent a screenshot that is not base64")?;
+            let path = folder.join(format!(
+                "{:02}-{}{suffix}.jpg",
+                number + 1,
+                text(&step["kind"])
+            ));
+            std::fs::write(&path, bytes)
+                .with_context(|| format!("could not write {}", path.display()))?;
+            step[key] = json!(path.display().to_string());
+        }
     }
     Ok(())
 }
@@ -2095,12 +2178,60 @@ fn replay_text(replay: &Value) -> String {
     } else {
         format!("from {from} to {to}")
     };
-    // the steps, console messages and failed requests, by time
+    let steps = replay["steps"].as_array().map_or(0, Vec::len);
+    let mut out = if steps == 0 {
+        format!("The person did nothing in the shared tab {when}.\n")
+    } else {
+        format!("What the person did in the shared tab {when}:\n")
+    };
+    out.push_str(&timeline(replay, tab));
+    if steps > 0 {
+        out.push_str(
+            "Read a request in full with `pinrail browser request <id>`, and the whole console with `pinrail browser console`.\n",
+        );
+    }
+    out
+}
+
+/// A recording the person sent: its steps, and the console errors and
+/// failed requests between them when the tab is shared.
+fn recording_text(recording: &Value) -> String {
+    let page = &recording["page"];
+    let mut out = format!(
+        "Recording {}: what the person did in the tab \"{}\" ({}) from {} to {}:\n",
+        recording["number"],
+        text(&page["title"]),
+        text(&page["url"]),
+        clock_of(&recording["started_at"]),
+        clock_of(&recording["ended_at"]),
+    );
+    if recording["steps"].as_array().is_none_or(Vec::is_empty) {
+        out.push_str("The person did nothing in the tab.\n");
+    }
+    out.push_str(&timeline(recording, &recording["tab"]));
+    out.push_str(if recording["shared"] == true {
+        "Read a request in full with `pinrail browser request <id>`, and the whole console with `pinrail browser console`.\n"
+    } else {
+        "The tab is not shared with this session, so the recording has no console messages or requests.\n"
+    });
+    out
+}
+
+/// The steps, console messages and failed requests of a replay or a
+/// recording, a line each by time.
+fn timeline(replay: &Value, tab: &Value) -> String {
     let mut lines: Vec<(i64, String)> = Vec::new();
     for step in replay["steps"].as_array().into_iter().flatten() {
         let mut line = format!("{}  {}\n", clock_of(&step["at"]), step_text(step, tab));
-        if let Some(shot) = step["shot"].as_str() {
-            line.push_str(&format!("          Screenshot: {shot}\n"));
+        match (step["before"].as_str(), step["shot"].as_str()) {
+            (Some(before), after) => {
+                line.push_str(&format!("          Screenshot before: {before}\n"));
+                if let Some(after) = after {
+                    line.push_str(&format!("          Screenshot after: {after}\n"));
+                }
+            }
+            (None, Some(shot)) => line.push_str(&format!("          Screenshot: {shot}\n")),
+            (None, None) => {}
         }
         lines.push((step["at"].as_i64().unwrap_or(0), line));
     }
@@ -2138,21 +2269,7 @@ fn replay_text(replay: &Value) -> String {
         ));
     }
     lines.sort_by_key(|(at, _)| *at);
-    let steps = replay["steps"].as_array().map_or(0, Vec::len);
-    let mut out = if steps == 0 {
-        format!("The person did nothing in the shared tab {when}.\n")
-    } else {
-        format!("What the person did in the shared tab {when}:\n")
-    };
-    for (_, line) in lines {
-        out.push_str(&line);
-    }
-    if steps > 0 {
-        out.push_str(
-            "Read a request in full with `pinrail browser request <id>`, and the whole console with `pinrail browser console`.\n",
-        );
-    }
-    out
+    lines.into_iter().map(|(_, line)| line).collect()
 }
 
 fn reload(answer: &Value) -> String {

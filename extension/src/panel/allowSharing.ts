@@ -2,7 +2,7 @@
 // still counts.
 
 /** The match pattern of a site's pages, on any port, which the light capture needs to read. */
-const sitePattern = (origin: string) => {
+export const sitePattern = (origin: string) => {
   const { protocol, hostname } = new URL(origin);
   return `${protocol}//${hostname}/*`;
 };

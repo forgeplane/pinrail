@@ -5,7 +5,7 @@
 
 import type { Batched, LocatedBatch, PickPageShot } from "../shared/messages";
 import { pageKey } from "../shared/markers";
-import { pickTag, splitPicks } from "@pinrail/client";
+import { pickTag, recordingTag, splitPicks } from "@pinrail/client";
 import { annotatedMarks, cropped, croppedRect, inShot, inViewport, type ShotMark } from "../shared/pickShot";
 
 export { annotatedMarks, cropped, croppedRect, inShot, inViewport, type ShotMark };
@@ -39,6 +39,7 @@ export function feedbackMessage(
   const tagged = splitPicks(text.trim())
     .map((part) => {
       if (typeof part === "string") return part;
+      if (part.recording) return recordingTag(part);
       const pick = picks.get(part.number);
       if (!pick) return pickTag(part);
       const shared = pick.tab_id !== undefined && sharedTabs.has(pick.tab_id);

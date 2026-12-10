@@ -62,6 +62,15 @@ describe("feedbackMessage", () => {
     );
   });
 
+  it("keeps a recording's tag beside the picks", () => {
+    const recording =
+      '<pinrail-recording n="1" label="5 steps · 2 s" url="http://localhost:5173/">pinrail browser recording 1</pinrail-recording>';
+    const text = `Make <pinrail-pick n="1" label="button.save">form.settings > button.save</pinrail-pick> work, see ${recording}`;
+    expect(feedbackMessage(text, batch, null)).toBe(
+      `Make <pinrail-pick n="1" label="button.save" url="http://localhost:5173/settings?tab=plugins">form.settings > button.save</pinrail-pick> work, see ${recording}`,
+    );
+  });
+
   it("names the tab of a pick when the tab is shared", () => {
     const shared: Batched[] = [
       {

@@ -50,6 +50,8 @@ import { ReviewBanner } from "./ReviewBanner";
 import { SentPicks } from "./SentPicks";
 import { ShareTab } from "./ShareTab";
 import { AppLink } from "./AppLink";
+import { dropDrafts, useDrafts } from "./Record";
+import { withRecordings } from "./sendRecordings";
 import { useActiveTab, useReportActiveTab } from "./useTab";
 
 type Detail = Awaited<ReturnType<typeof api.session>>;
@@ -92,6 +94,7 @@ export function SessionView({
   const [notice, setNotice] = useState<{ text: string; action?: { label: string; run: () => void } } | null>(null);
   const [sending, setSending] = useState(false);
   const batch = useBatch();
+  const drafts = useDrafts();
   /** the last picks went without a screenshot, for want of the permission */
   const [capture, setCapture] = useState(false);
   /** goes up with each batch sent, which loads the sent picks again */
@@ -167,28 +170,35 @@ export function SessionView({
     const browserTab = activeTab?.origin ? activeTab.id : undefined;
     // the recordings of the session's tabs are read up to this moment
     void sendShare({ type: "mark-sent", session }).catch(() => {});
-    const sending_ = sendWorker({ type: "flush-picks" }).then((flushed) => {
-      const activeBatch = flushed ?? batch;
-      if (!activeBatch.length) {
-        return api.sendMessage(session.agent, session.id, message, crypto.randomUUID(), { browserTab });
-      }
-      // If a pick finished capturing right as Send was pressed, include its tag even if the pill had not mounted yet
-      const present = new Set(
-        splitPicks(message)
-          .filter((part): part is Exclude<typeof part, string> => typeof part !== "string")
-          .map((part) => part.number),
-      );
-      const missing = activeBatch.filter((b) => !present.has(b.number)).map((b) => pickTag(pickRef(b.number, b.pick)));
-      const fullMessage = missing.length ? [missing.join(" "), message].filter(Boolean).join(" ") : message;
-      return sendWithPicks(session, fullMessage, activeBatch, browserTab).then(({ message: sent, shot }) => {
-        void batchStore.clear();
-        setCapture(shot === "needs-permission");
-        setSentBatches((n) => n + 1);
-        return sent;
+    let recorded: string[] = [];
+    const sending_ = withRecordings(session, message).then(({ message, sent }) => {
+      recorded = sent;
+      return sendWorker({ type: "flush-picks" }).then((flushed) => {
+        const activeBatch = flushed ?? batch;
+        if (!activeBatch.length) {
+          return api.sendMessage(session.agent, session.id, message, crypto.randomUUID(), { browserTab });
+        }
+        // If a pick finished capturing right as Send was pressed, include its tag even if the pill had not mounted yet
+        const present = new Set(
+          splitPicks(message)
+            .filter((part): part is Exclude<typeof part, string> => typeof part !== "string" && !part.recording)
+            .map((part) => part.number),
+        );
+        const missing = activeBatch
+          .filter((b) => !present.has(b.number))
+          .map((b) => pickTag(pickRef(b.number, b.pick)));
+        const fullMessage = missing.length ? [missing.join(" "), message].filter(Boolean).join(" ") : message;
+        return sendWithPicks(session, fullMessage, activeBatch, browserTab).then(({ message: sent, shot }) => {
+          void batchStore.clear();
+          setCapture(shot === "needs-permission");
+          setSentBatches((n) => n + 1);
+          return sent;
+        });
       });
     });
     sending_.then(
       (sent) => {
+        if (recorded.length) void dropDrafts(recorded);
         setSending(false);
         composer.current?.clear();
         setDetail((d) => (d ? { ...d, messages: [...d.messages, sent] } : d));
@@ -380,9 +390,11 @@ export function SessionView({
           placeholder="Message the agent"
           picks={batch}
           onRemovePick={(number) => void batchStore.remove(number)}
+          recordings={drafts}
+          onRemoveRecording={(id) => void dropDrafts([id])}
           onChange={setText}
           onSubmit={send}
-          canSend={(!!text.trim() || !!batch.length) && !sending}
+          canSend={(!!text.trim() || !!batch.length || !!drafts.length) && !sending}
           onNotice={setNotice}
         />
       </div>

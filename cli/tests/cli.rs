@@ -7389,7 +7389,7 @@ fn browser_replay_prints_the_steps_with_the_errors_and_failed_requests_between_t
                     { "at": at(10), "kind": "type", "selector": "input#email", "label": "Email",
                       "text": "alex@example.com", "chars": 16, "url": "http://localhost:5173/", "shot": null },
                     { "at": at(12), "kind": "click", "selector": "button.save", "label": "Save",
-                      "url": "http://localhost:5173/", "shot": "/9j/4A==" },
+                      "url": "http://localhost:5173/", "shot": "/9j/4A==", "before": "/9j/4A==" },
                     { "at": at(20), "kind": "type", "selector": "input#password", "label": "Password",
                       "chars": 9, "url": "http://localhost:5173/", "shot": null },
                 ],
@@ -7431,18 +7431,25 @@ fn browser_replay_prints_the_steps_with_the_errors_and_failed_requests_between_t
     assert_eq!(code, 0, "{stderr}");
     let shot = folder.join("02-click.jpg");
     assert_eq!(std::fs::read(&shot).unwrap(), vec![0xff, 0xd8, 0xff, 0xe0]);
+    let before = folder.join("02-click-before.jpg");
+    assert_eq!(
+        std::fs::read(&before).unwrap(),
+        vec![0xff, 0xd8, 0xff, 0xe0]
+    );
     assert_eq!(
         stdout,
         format!(
             "What the person did in the shared tab from 12:00:00 to 12:01:30, before the person's last message from the side panel:\n\
              12:00:10  Typed \"alex@example.com\" into `input#email` \"Email\"\n\
              12:00:12  Clicked `button.save` \"Save\"\n\
-             \x20         Screenshot: {}\n\
+             \x20         Screenshot before: {}\n\
+             \x20         Screenshot after: {}\n\
              12:00:12  Request r_4 POST /api/save answered 500\n\
              12:00:13  Console error: TypeError: user is undefined\n\
              12:00:14  Request r_5 GET /account failed: net::ERR_ABORTED\n\
              12:00:20  Typed 9 characters into `input#password` \"Password\"\n\
              Read a request in full with `pinrail browser request <id>`, and the whole console with `pinrail browser console`.\n",
+            before.display(),
             shot.display()
         )
     );
@@ -7451,4 +7458,75 @@ fn browser_replay_prints_the_steps_with_the_errors_and_failed_requests_between_t
     let (code, _, stderr) = browser(&server, &["replay", "--last", "10m"], &[]);
     assert_eq!(code, 1, "{stderr}");
     assert!(stderr.contains("5 minutes at most"), "{stderr}");
+}
+
+#[test]
+fn browser_recording_prints_the_steps_with_the_errors_of_the_shared_tab() {
+    // 2026-12-10 12:00:00 UTC, and the seconds after it
+    let at = |second: i64| 1_796_904_000_000 + second * 1000;
+    let recording = serde_json::json!({
+        "number": 2, "tab_id": 7, "started_at": at(0), "ended_at": at(40),
+        "page": { "url": "http://localhost:5173/", "title": "Shop" },
+        "steps": [
+            { "at": at(10), "kind": "click", "selector": "button.save", "label": "Save",
+              "url": "http://localhost:5173/", "shot": "/files/rec-2-01-click.jpg",
+              "before": "/files/rec-2-01-click-before.jpg" },
+        ],
+    });
+    let shared = recording.clone();
+    let server = MockServer::start(Box::new(move |_method, path, _body| {
+        if path.contains("/browser/recordings") {
+            assert!(path.ends_with("/browser/recordings?number=2"), "{path}");
+            return (200, shared.to_string());
+        }
+        assert!(path.contains("tab=7"), "{path}");
+        if path.contains("/browser/console?") {
+            let listed = serde_json::json!({
+                "tab": { "id": "7", "url": "http://localhost:5173/", "title": "Shop" },
+                "entries": [
+                    { "at": at(11), "kind": "console", "level": "error", "text": "TypeError: user is undefined" },
+                    { "at": at(50), "kind": "console", "level": "error", "text": "After the recording" },
+                ],
+            });
+            return (200, listed.to_string());
+        }
+        let listed = serde_json::json!({
+            "tab": { "id": "7", "url": "http://localhost:5173/", "title": "Shop" },
+            "requests": [
+                { "id": "r_4", "at": at(10), "method": "POST", "url": "http://localhost:5173/api/save",
+                  "status": 500, "type": "fetch" },
+            ],
+        });
+        (200, listed.to_string())
+    }));
+    let (code, stdout, stderr) = browser(&server, &["recording", "2"], &[("TZ", "UTC")]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        stdout,
+        "Recording 2: what the person did in the tab \"Shop\" (http://localhost:5173/) from 12:00:00 to 12:00:40:\n\
+         12:00:10  Clicked `button.save` \"Save\"\n\
+         \x20         Screenshot before: /files/rec-2-01-click-before.jpg\n\
+         \x20         Screenshot after: /files/rec-2-01-click.jpg\n\
+         12:00:10  Request r_4 POST /api/save answered 500\n\
+         12:00:11  Console error: TypeError: user is undefined\n\
+         Read a request in full with `pinrail browser request <id>`, and the whole console with `pinrail browser console`.\n"
+    );
+
+    // a tab not shared with the session has no console messages or requests to add
+    let server = MockServer::start(Box::new(move |_method, path, _body| {
+        if path.contains("/browser/recordings") {
+            return (200, recording.to_string());
+        }
+        (409, serde_json::json!({ "error": { "code": "no_shared_tab", "message": "No tab is shared" } }).to_string())
+    }));
+    let (code, stdout, stderr) = browser(&server, &["recording"], &[("TZ", "UTC")]);
+    assert_eq!(code, 0, "{stderr}");
+    assert!(
+        stdout.contains("12:00:10  Clicked `button.save` \"Save\"\n"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.ends_with("The tab is not shared with this session, so the recording has no console messages or requests.\n"),
+        "{stdout}"
+    );
 }

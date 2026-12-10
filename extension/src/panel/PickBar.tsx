@@ -9,6 +9,8 @@ import { PICKING, send } from "../shared/messages";
 import type { Pick } from "../shared/pick";
 import { copyText } from "../shared/pickMarkdown";
 import { batchStore, useBatch, useMessageBoxOpen } from "./batch";
+import { draftLabel } from "../shared/recording";
+import { dropDrafts, useDrafts } from "./Record";
 import { pickRef } from "./pills";
 
 /** The pick's selector, or a region's size and the elements it is around. */
@@ -80,15 +82,33 @@ export function PickButton({ onClick }: { onClick: () => void }) {
  */
 export function PickBar({ error }: { error: string | null }) {
   const batch = useBatch();
+  const drafts = useDrafts();
   const inBox = useMessageBoxOpen();
   const shown = batch.length > 0 && !inBox;
-  if (!error && !shown) return null;
+  const recordings = drafts.length > 0 && !inBox;
+  if (!error && !shown && !recordings) return null;
   return (
     <div className="pick-bar">
       {error ? (
         <p className="error" role="alert">
           {error}
         </p>
+      ) : null}
+      {recordings ? (
+        <div className="pick-bar-head">
+          <span>
+            {drafts.length === 1 ? `1 recording (${draftLabel(drafts[0])})` : `${drafts.length} recordings`}. Open a
+            session to send {drafts.length === 1 ? "it" : "them"} with a message.
+          </span>
+          <button
+            type="button"
+            className="button button-quiet"
+            onClick={() => void dropDrafts(drafts.map((d) => d.id))}
+          >
+            <Trash2 size={13} />
+            Clear
+          </button>
+        </div>
       ) : null}
       {shown ? (
         <>

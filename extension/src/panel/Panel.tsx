@@ -8,6 +8,7 @@ import { probe } from "../shared/app";
 import { connectClient, saveToken, savedConnection, type Connection } from "../shared/connection";
 import { Connect } from "./Connect";
 import { PickBar, PickButton, usePicking } from "./PickBar";
+import { RecordButton, useRecording } from "./Record";
 import { RefreshCw, Unplug } from "lucide-react";
 import { Sessions } from "./Sessions";
 import { SettingsMenu } from "./SettingsMenu";
@@ -22,6 +23,7 @@ type State =
 export function Panel() {
   const [state, setState] = useState<State>({ kind: "checking" });
   const picking = usePicking();
+  const recording = useRecording();
 
   const check = useCallback(async () => {
     const connection = await savedConnection();
@@ -76,10 +78,11 @@ export function Panel() {
           {status.label}
         </span>
         {state.kind !== "offline" ? <PickButton onClick={picking.start} /> : null}
+        {state.kind !== "offline" ? <RecordButton recording={recording.recording} onClick={recording.toggle} /> : null}
         <ThemeToggle />
         <SettingsMenu />
       </header>
-      <PickBar error={picking.error} />
+      <PickBar error={picking.error ?? recording.error} />
       {state.kind === "offline" ? (
         <div className="empty-state">
           <Unplug size={28} />

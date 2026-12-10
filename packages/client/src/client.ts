@@ -399,6 +399,12 @@ export const api = {
       `/api/v1/sessions/${seg(agent)}/${seg(id)}/browser/picks`,
       { picks },
     ),
+  /** records what the person recorded with the Record button, which the
+   *  agent reads by the number this answers */
+  recordRecording: (agent: string, id: string, recording: object) =>
+    request<{ number: number }>("POST", `/api/v1/sessions/${seg(agent)}/${seg(id)}/browser/recordings`, {
+      recording,
+    }),
   /** the last batch of picks sent to the session, or with `all` every pick it keeps */
   picks: (agent: string, id: string, all = false) =>
     request<{ picks: SentPick[]; dropped: number }>(
