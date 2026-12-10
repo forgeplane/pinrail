@@ -78,7 +78,7 @@ test("picked elements go to the agent with a message, and in full for the CLI", 
   // cannot give; EXTENSION_CAPTURES runs a build that holds it
   const captures = !!process.env.EXTENSION_CAPTURES;
   if (!captures) await expect(panel.getByRole("status").filter({ hasText: "without a screenshot" })).toBeVisible();
-  const message = panel.getByTestId("sent-message");
+  const message = panel.getByTestId("waiting-message");
   await expect(message.getByLabel("Pick 1: button.save")).toBeVisible();
   await expect(message.getByLabel("Pick 2: input.search")).toBeVisible();
   if (shots) await panel.screenshot({ path: `${shots}/panel-picks-sent.png` });

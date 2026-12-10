@@ -19,7 +19,7 @@
 import { pickTag } from "@pinrail/client";
 import { pickPillElement } from "@pinrail/thread";
 import { ArrowUp, Mic } from "lucide-react";
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Batched, TypingEvent } from "../shared/messages";
 import { draftLabel, type Draft } from "../shared/recording";
 import { useMessageBox } from "./batch";
@@ -38,6 +38,8 @@ type Notice = { text: string; action?: { label: string; run: () => void } };
 
 type Props = {
   placeholder: string;
+  /** what the box shows above its text, such as the messages that wait for the agent */
+  above?: ReactNode;
   /** the picks not sent yet, which show as pills */
   picks: Batched[];
   /** a pill was deleted from the text */
@@ -141,7 +143,7 @@ function serialize(node: Node, pill: (number: number) => string, recording: (id:
 }
 
 export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
-  { placeholder, picks, onRemovePick, recordings, onRemoveRecording, onChange, onSubmit, canSend, onNotice },
+  { placeholder, above, picks, onRemovePick, recordings, onRemoveRecording, onChange, onSubmit, canSend, onNotice },
   ref,
 ) {
   useMessageBox();
@@ -446,6 +448,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
 
   return (
     <div className={`compose ${wide ? "is-wide" : ""}`}>
+      {above}
       <div
         ref={field}
         className="compose-field"

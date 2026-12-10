@@ -127,6 +127,33 @@ export const waitsOnAgent = (message: SessionMessage) => {
   return state !== "delivered" && state !== "typed";
 };
 
+/** When a waiting message goes to the agent, in a few words, beside it in
+ *  the queue: with its next status, after the turn it works on, once it is
+ *  idle, or what is happening to it now. */
+export function waitsUntil(message: SessionMessage): string {
+  switch (message.state ?? "queued") {
+    case "claimed":
+      return "being handed over";
+    case "typing":
+      return "being typed";
+    case "unconfirmed":
+      return "not confirmed";
+    default:
+      switch (message.held) {
+        case "starting":
+          return "once it has started";
+        case "working":
+          return "after this turn";
+        case "needs_input":
+          return "once it is answered";
+        case "not_foreground":
+          return "once its terminal is back";
+        default:
+          return message.route === "type" ? "when it is idle" : "with its next status";
+      }
+  }
+}
+
 /** What became of a message the person sent, in a few words. */
 export function messageState(message: SessionMessage): string {
   switch (message.state) {

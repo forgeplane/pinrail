@@ -492,7 +492,7 @@ test("the agent learns about shared tabs automatically without Tell agent, and c
   await box.click();
   await box.pressSequentially("Check the price");
   await panel.getByRole("button", { name: "Send" }).click();
-  await expect(panel.getByTestId("sent-message")).toContainText("Check the price");
+  await expect(panel.getByTestId("waiting-message")).toContainText("Check the price");
   const delivered = pinrailJson(["status", "Reading the page"], { env });
   expect(delivered.messages[0].text).toBe("Check the price");
   expect(delivered.browser_notice).toBeUndefined();

@@ -106,3 +106,28 @@ test("a browser not granted terminals shows the thread alone", async ({ context,
   await expect(panel.getByLabel("Thread")).toContainText("Tidy the footer");
   await expect(panel.getByRole("tab", { name: "Terminal" })).toHaveCount(0);
 });
+
+test("a message waiting for the agent shows above the message box, beside the terminal and the thread", async ({
+  context,
+  worker,
+  extensionId,
+}) => {
+  const session = await startedSession("Fix the signup form");
+  const panel = await pairedPanel(context, worker, extensionId, [...BASE, "terminals:attach"], async (page) => {
+    await standInRun(page, session);
+  });
+  await panel.getByRole("button", { name: /Fix the signup form/ }).click();
+  await expect(panel.getByRole("tab", { name: "Terminal" })).toHaveAttribute("aria-selected", "true");
+  await panel.getByRole("textbox", { name: "Message to the agent" }).fill("Check the email field too");
+  await panel.getByRole("button", { name: "Send" }).click();
+
+  const waiting = panel.getByRole("list", { name: "Messages waiting for the agent" });
+  await expect(waiting.getByText("Check the email field too")).toBeVisible();
+  if (shots) await panel.screenshot({ path: `${shots}/panel-queued.png` });
+  await panel.getByRole("tab", { name: "Thread" }).click();
+  await expect(waiting.getByText("Check the email field too")).toBeVisible();
+
+  // deleted while it waits
+  await waiting.getByRole("button", { name: "Delete the message" }).click();
+  await expect(waiting).toHaveCount(0);
+});

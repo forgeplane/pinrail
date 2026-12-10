@@ -48,7 +48,7 @@ import { NoteFiles, filesOf, useNoteFileUrl, useSaveNoteFile } from "../NoteFile
 import { ReviewIcon } from "../ReviewIcon";
 import { Tooltip } from "../Tooltip";
 import { MarkdownHtml } from "../MarkdownHtml";
-import { attachedParts } from "@pinrail/client";
+import { attachedParts, waitsUntil } from "@pinrail/client";
 import { AttachedText } from "./AttachedText";
 import { sessionPath } from "../Thread";
 
@@ -701,7 +701,7 @@ function Queue({ messages, session, onChanged }: QueueProps) {
               </span>
             </Tooltip>
             <span className="message-queue-when" data-testid="message-when">
-              {waitsUntil(message, state)}
+              {waitsUntil(message)}
             </span>
             {state === "unconfirmed" ? (
               <>
@@ -760,33 +760,6 @@ function Queue({ messages, session, onChanged }: QueueProps) {
 /** How long a message waits for the agent to start before the person can
  *  type it. */
 const START_WAIT_MS = 60_000;
-
-/** When a waiting message goes to the agent, in a few words, beside it in
- *  the queue: with its next status, after the turn it works on, once it is
- *  idle, or what is happening to it now. */
-function waitsUntil(message: SessionMessage, state: NonNullable<SessionMessage["state"]>): string {
-  switch (state) {
-    case "claimed":
-      return "being handed over";
-    case "typing":
-      return "being typed";
-    case "unconfirmed":
-      return "not confirmed";
-    default:
-      switch (message.held) {
-        case "starting":
-          return "once it has started";
-        case "working":
-          return "after this turn";
-        case "needs_input":
-          return "once it is answered";
-        case "not_foreground":
-          return "once its terminal is back";
-        default:
-          return message.route === "type" ? "when it is idle" : "with its next status";
-      }
-  }
-}
 
 /** What a message's state line says, with its icon, and whether it warns. */
 function messageState(

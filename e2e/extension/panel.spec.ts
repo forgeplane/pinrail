@@ -41,12 +41,16 @@ test("the side panel pairs once approved in the app, and messages an agent", asy
   await expect(panel.getByRole("heading", { level: 2 })).toBeVisible();
   await panel.getByRole("textbox", { name: "Message to the agent" }).fill("Make the header sticky");
   await panel.getByRole("button", { name: "Send" }).click();
-  await expect(panel.getByTestId("sent-message")).toContainText("Make the header sticky");
-  await expect(panel.getByTestId("sent-message")).toContainText("Waiting for the agent's next status");
+  // it waits above the message box until the agent receives it
+  const waiting = panel.getByTestId("waiting-message");
+  await expect(waiting).toContainText("Make the header sticky");
+  await expect(waiting).toContainText("with its next status");
 
   // the agent's next status delivers the message, and the panel says so
   const status = pinrail(["status", "Reading the header"], { env: agent(sessionId) });
   expect(status.stdout).toContain("Make the header sticky");
+  await expect(waiting).toHaveCount(0);
+  await expect(panel.getByTestId("sent-message")).toContainText("Make the header sticky");
   await expect(panel.getByTestId("sent-message")).toContainText("Delivered");
   if (shots) await panel.screenshot({ path: `${shots}/panel-session.png` });
 
@@ -69,7 +73,7 @@ test("the side panel pairs once approved in the app, and messages an agent", asy
   await expect(panel.locator(".compose")).toHaveClass(/is-wide/);
   if (shots) await panel.screenshot({ path: `${shots}/panel-compose.png` });
   await panel.keyboard.press("Enter");
-  await expect(panel.getByTestId("sent-message").last()).toContainText("Keep the logo\nand drop the border");
+  await expect(panel.getByTestId("waiting-message")).toContainText("Keep the logo\nand drop the border");
   await expect(box).toHaveText("");
   await expect(panel.locator(".compose")).not.toHaveClass(/is-wide/);
 });

@@ -807,6 +807,69 @@ html body {
   padding: 6px 12px 12px;
 }
 
+/* the messages that wait for the agent, a line each at the top of the
+   message box, as the app shows them */
+.message-queue {
+  display: flex;
+  flex: 1 0 100%;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0 0 2px;
+  padding: 0;
+  list-style: none;
+}
+.message-queue-line {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 2px 0 4px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+.message-queue-line:hover {
+  background: var(--bg-hover);
+}
+.message-queue-line > svg {
+  flex: none;
+  color: var(--sev-major);
+}
+.message-queue-line.is-warning > svg,
+.message-queue-line.is-warning .message-queue-when {
+  color: var(--danger);
+}
+.message-queue-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.message-queue-when {
+  flex: none;
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+.message-queue-delete {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--dim);
+  cursor: pointer;
+}
+.message-queue-delete:hover,
+.message-queue-delete:focus-visible {
+  background: var(--bg-raised);
+  color: var(--text);
+}
+
 /* the message box, as the app draws it: the text, then the dictation and
    send buttons at its end, or on a row under the text once it is wide */
 .compose {

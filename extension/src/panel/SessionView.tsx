@@ -41,6 +41,7 @@ import { sessionTip, sessionWhere } from "./model";
 import { AddItem } from "./AddItem";
 import { batchStore, useBatch } from "./batch";
 import { Composer, type ComposerHandle } from "./Composer";
+import { MessageQueue } from "./MessageQueue";
 import { followMarkdownLink } from "./markdown";
 import { pickRef } from "./pills";
 import { SessionTerminal, useLiveRun } from "./SessionTerminal";
@@ -147,8 +148,8 @@ export function SessionView({
     };
   }, [session.agent, session.id, changes, reloads, onLost]);
 
-  // the thread as the app builds it, and below it the messages that still
-  // wait on the agent
+  // the thread as the app builds it, and the messages that still wait on
+  // the agent, above the message box
   const entries = detail
     ? timeline(detail.items, detail.statuses, detail.messages, [], [], detail.turns ?? []).slice(-SHOWN)
     : [];
@@ -341,7 +342,7 @@ export function SessionView({
       {terminal && showing === "terminal" ? <SessionTerminal terminal={terminal} /> : null}
       <div className="thread" aria-label="Thread" hidden={showing === "terminal"}>
         {detail === null && !error ? <p className="muted">Loading the thread…</p> : null}
-        {detail && entries.length + queued.length === 0 ? <p className="muted">Nothing in this session yet.</p> : null}
+        {detail && entries.length === 0 ? <p className="muted">Nothing in this session yet.</p> : null}
         {entries.map((entry) => (
           <ThreadEntry
             key={entryKey(entry)}
@@ -349,9 +350,6 @@ export function SessionView({
             canAnswer={canAnswer}
             onAnswered={() => setReloads((n) => n + 1)}
           />
-        ))}
-        {queued.map((message) => (
-          <SentMessage key={`m-${message.id}`} message={message} />
         ))}
         <div ref={end} />
       </div>
@@ -389,6 +387,16 @@ export function SessionView({
       <div className="composer">
         <Composer
           ref={composer}
+          above={
+            <MessageQueue
+              messages={queued}
+              session={session}
+              onChanged={() => setReloads((n) => n + 1)}
+              onError={(e, failed) => {
+                if (!onLost(e)) setError(failed);
+              }}
+            />
+          }
           placeholder="Message the agent"
           picks={batch}
           onRemovePick={(number) => void batchStore.remove(number)}
