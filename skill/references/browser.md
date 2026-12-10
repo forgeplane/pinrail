@@ -184,6 +184,20 @@ cat probe.js | pinrail browser eval -
 Without the person's permission they are refused: ask the person to
 allow actions in the side panel only when you need them.
 
+### A step only the person can do
+
+Leave signing in, a two-factor code, a CAPTCHA and a payment to the
+person, as well as any step you cannot do. Ask them to do it in the tab,
+and wait for the answer:
+
+```sh
+pinrail ask "Sign in to the shop in the shared tab, then answer Done." --choice Done
+```
+
+The person can answer in the side panel or in the app. Then check the
+page with `pinrail browser dom` or `screenshot` before you go on, since
+the page may not be where you left it.
+
 ### Trying a change on the page
 
 When the person asks to see a change before you edit the code, such as
