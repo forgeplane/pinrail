@@ -151,10 +151,7 @@ async function screenshot(target: Target, params: Params): Promise<CommandResult
     if (scheme !== null) {
       await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
     }
-    await send("Runtime.evaluate", {
-      expression: `new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); setTimeout(done, ${RELAYOUT_WITHIN}); })`,
-      awaitPromise: true,
-    });
+    await relayout(send);
     const taken = await capture(target, params);
     taken.result = { ...(taken.result as object), screen_width: width, scheme };
     return taken;
@@ -281,7 +278,38 @@ export function describe(command: Command): string {
   return [selector ?? request, ...flags].filter(Boolean).join(" ");
 }
 
-function command(target: Target, { command, params }: Command, dialogs: DialogContext): Promise<CommandResult> {
+/** The commands that read the page at another screen width when asked. */
+const AT_WIDTH = ["dom", "styles", "eval"];
+
+/** Waits until the page has laid itself out again, or a short while in a background tab. */
+async function relayout(send: Target["send"]) {
+  await send("Runtime.evaluate", {
+    expression: `new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); setTimeout(done, ${RELAYOUT_WITHIN}); })`,
+    awaitPromise: true,
+  });
+}
+
+/** Runs a read with the page laid out at a screen width, and puts the tab back as it was after. */
+async function atWidth(target: Target, width: number, run: () => Promise<CommandResult>): Promise<CommandResult> {
+  const { send } = target;
+  try {
+    await send("Emulation.setDeviceMetricsOverride", { width, height: 0, deviceScaleFactor: 0, mobile: false });
+    await relayout(send);
+    const answer = await run();
+    return { ...answer, result: { ...(answer.result as object), screen_width: width } };
+  } finally {
+    await send("Emulation.clearDeviceMetricsOverride").catch(() => {});
+  }
+}
+
+function command(target: Target, asked: Command, dialogs: DialogContext): Promise<CommandResult> {
+  const width = Number(asked.params.width);
+  if (AT_WIDTH.includes(asked.command) && asked.params.width != null && width > 0)
+    return atWidth(target, width, () => commandNow(target, asked, dialogs));
+  return commandNow(target, asked, dialogs);
+}
+
+function commandNow(target: Target, { command, params }: Command, dialogs: DialogContext): Promise<CommandResult> {
   switch (command) {
     case "dom":
       return dom(target, params);

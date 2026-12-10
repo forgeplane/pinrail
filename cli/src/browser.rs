@@ -168,6 +168,11 @@ enum BrowserCommand {
         /// printing its first 64 KB
         #[arg(long, value_name = "PATH", requires = "html")]
         out: Option<PathBuf>,
+        /// Read the page as it lays out at this screen width, in CSS pixels
+        /// or as phone (390), tablet (768) or desktop (1280). The tab goes
+        /// back as it was after
+        #[arg(long, value_name = "WIDTH", value_parser = screen_width)]
+        width: Option<u32>,
     },
     /// Print an element's computed styles and the CSS rules that match it
     ///
@@ -182,6 +187,11 @@ enum BrowserCommand {
         /// Only these properties, separated by commas, such as color,display
         #[arg(long, value_delimiter = ',')]
         property: Vec<String>,
+        /// Read the page as it lays out at this screen width, in CSS pixels
+        /// or as phone (390), tablet (768) or desktop (1280). The tab goes
+        /// back as it was after
+        #[arg(long, value_name = "WIDTH", value_parser = screen_width)]
+        width: Option<u32>,
     },
     /// Print the component and source file that rendered an element
     ///
@@ -508,6 +518,11 @@ enum BrowserCommand {
         /// 64 KB: a string as it is, and any other value as JSON
         #[arg(long, value_name = "PATH")]
         out: Option<PathBuf>,
+        /// Read the page as it lays out at this screen width, in CSS pixels
+        /// or as phone (390), tablet (768) or desktop (1280). The tab goes
+        /// back as it was after
+        #[arg(long, value_name = "WIDTH", value_parser = screen_width)]
+        width: Option<u32>,
     },
     /// Print the elements the person picked on a page and sent you
     ///
@@ -539,6 +554,14 @@ impl ColorScheme {
             Self::Light => "light",
             Self::Dark => "dark",
         }
+    }
+}
+
+/// The width a command read the page at, when it was asked for one.
+fn at_width(answer: &Value) -> String {
+    match answer["screen_width"].as_u64() {
+        Some(width) => format!("At {width} px wide:\n"),
+        None => String::new(),
     }
 }
 
@@ -751,11 +774,17 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
             html,
             a11y,
             out,
+            width,
         } => {
             let mut params =
                 json!({ "selector": selector, "depth": depth, "html": html, "a11y": a11y });
+            if let Some(width) = width {
+                params["width"] = json!(width);
+            }
             let Some(out) = out else {
-                output.data(&session.command("dom", params)?.0, dom);
+                output.data(&session.command("dom", params)?.0, |answer| {
+                    at_width(answer) + &dom(answer)
+                });
                 return Ok(0);
             };
             params["full"] = json!(true);
@@ -766,12 +795,21 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
                 matched(answer) + &saved(answer, "The HTML")
             });
         }
-        BrowserCommand::Styles { selector, property } => {
+        BrowserCommand::Styles {
+            selector,
+            property,
+            width,
+        } => {
             let mut params = json!({ "selector": selector });
             if !property.is_empty() {
                 params["properties"] = json!(property);
             }
-            output.data(&session.command("styles", params)?.0, styles);
+            if let Some(width) = width {
+                params["width"] = json!(width);
+            }
+            output.data(&session.command("styles", params)?.0, |answer| {
+                at_width(answer) + &styles(answer)
+            });
         }
         BrowserCommand::Replay { last, out } => {
             let mut params = json!({});
@@ -1068,6 +1106,7 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
             expression,
             file,
             out,
+            width,
         } => {
             let expression = match (expression, file) {
                 (_, Some(path)) => std::fs::read_to_string(&path)
@@ -1079,8 +1118,13 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
                 (None, None) => unreachable!("clap requires the expression or --file"),
             };
             let mut params = json!({ "expression": expression });
+            if let Some(width) = width {
+                params["width"] = json!(width);
+            }
             let Some(out) = out else {
-                output.data(&session.command("eval", params)?.0, evaluated);
+                output.data(&session.command("eval", params)?.0, |answer| {
+                    at_width(answer) + &evaluated(answer)
+                });
                 return Ok(0);
             };
             params["full"] = json!(true);

@@ -220,6 +220,8 @@ async function navigate(tabId: number, params: Params): Promise<CommandResult> {
 
 /** Runs a command on a light share's tab without the debugger, or answers null when it needs the debugger. */
 export async function runWithoutDebugger(tabId: number, { command, params }: Command): Promise<CommandResult | null> {
+  // another screen width is emulated through the debugger
+  if (params.width != null) return null;
   switch (command) {
     case "dom":
       return params.a11y ? null : dom(tabId, params);

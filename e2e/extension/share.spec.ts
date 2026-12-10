@@ -2005,3 +2005,45 @@ test("an agent scrolls the shared tab without actions, and hovers an element onc
   await panel.getByRole("button", { name: /^Show all/ }).click();
   await expect(activity).toContainText("scroll #far");
 });
+
+test("an agent reads the page at another screen width, and the tab goes back as it was", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  const shared = await beside(context, extensionId, worker, site, "widths");
+  const { page, panel, env } = shared;
+  const reloaded = page.waitForEvent("load");
+  await share(shared);
+  await reloaded;
+  const before = await page.evaluate(() => innerWidth);
+  await page.evaluate(() => {
+    const style = document.createElement("style");
+    style.textContent = "#wide { width: 600px } @media (max-width: 500px) { #wide { display: none } }";
+    document.head.append(style);
+    const wide = Object.assign(document.createElement("button"), { id: "wide", textContent: "Only on wide screens" });
+    document.body.append(wide);
+  });
+  await panel.getByRole("button", { name: "Allow actions" }).click();
+  await expect.poll(() => pinrailJson(["browser", "tabs"], { env }).tabs[0].actions).toBe(true);
+
+  const width = "[innerWidth, getComputedStyle(document.querySelector('#wide')).display]";
+  expect(pinrailJson(["browser", "eval", width, "--width", "phone"], { env }).value).toEqual([390, "none"]);
+  expect(pinrailJson(["browser", "eval", width], { env }).value).toEqual([before, "inline-block"]);
+
+  const styles = pinrailJson(["browser", "styles", "#wide", "--property", "display", "--width", "390"], { env });
+  expect(styles.computed.display).toBe("none");
+  expect(pinrail(["browser", "styles", "#wide", "--width", "390", "--markdown"], { env }).stdout).toContain(
+    "At 390 px wide",
+  );
+
+  const narrow = pinrail(["browser", "dom", "--a11y", "--width", "390", "--markdown"], { env }).stdout;
+  expect(narrow).toContain("At 390 px wide");
+  expect(narrow).not.toContain("Only on wide screens");
+  expect(pinrail(["browser", "dom", "--a11y", "--markdown"], { env }).stdout).toContain("Only on wide screens");
+
+  // the person's tab is as it was
+  expect(await page.evaluate(() => innerWidth)).toBe(before);
+  await expect(page.locator("#wide")).toBeVisible();
+});

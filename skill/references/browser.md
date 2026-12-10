@@ -114,6 +114,10 @@ pinrail browser replay
   widths in CSS pixels) and `--scheme light,dark` take one screenshot for
   each width and scheme, into the folder `--out` names, to check a
   responsive layout or a dark theme. The tab goes back as it was after.
+- `dom`, `styles` and `eval` take `--width <px|phone|tablet|desktop>`
+  too, to read the page as it lays out at that width, such as which
+  elements a media query hides or how wide a column is. The tab goes back
+  as it was after. `eval --width` needs actions allowed, as `eval` does.
 - `wait <selector>` and `wait --text <text>` wait until an element or
   text appears on the page (`--visible` requires it to be visible;
   `--gone` waits for it to disappear), exiting with `4` when `--timeout`
