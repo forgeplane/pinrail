@@ -76,7 +76,9 @@ export default async function globalSetup() {
   // timeout (tests/serve-pipes.spec.ts).
   const output = path.join(run, "serve.out");
   const fd = fs.openSync(output, "w");
-  const serve = spawnSync(cli, ["serve"], { env: cliEnv(state), stdio: ["ignore", fd, fd], timeout: 120_000 });
+  // the browser link's pings and endings go to core.log, for a failure of a shared tab
+  const env = { ...cliEnv(state), PINRAIL_LOG: process.env.PINRAIL_LOG ?? "info,pinrail_core::browser_link=trace" };
+  const serve = spawnSync(cli, ["serve"], { env, stdio: ["ignore", fd, fd], timeout: 120_000 });
   fs.closeSync(fd);
   if (serve.error || serve.status !== 0) {
     throw new Error(`pinrail serve failed (${serve.error ?? serve.status}):\n${fs.readFileSync(output, "utf8")}`);

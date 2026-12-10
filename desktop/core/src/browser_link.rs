@@ -523,8 +523,10 @@ impl BrowserLink {
                         };
                         match message["t"].as_str() {
                             Some("ping") => {
+                                tracing::trace!("link {link} of {extension}: ping");
                                 let pong = Frame::Text(json!({ "t": "pong" }).to_string());
                                 if send(&mut to, pong).await.is_err() {
+                                    tracing::debug!("link {link} of {extension}: the pong could not be sent");
                                     break None;
                                 }
                             }
@@ -540,6 +542,10 @@ impl BrowserLink {
                 }
             }
         };
+        tracing::debug!(
+            "link {link} of {extension} ended: {}",
+            code.map_or("closed by the extension or replaced", |(_, reason)| reason)
+        );
         if let Some((code, reason)) = code {
             let _ = send(&mut to, Frame::Close(code, reason)).await;
         }
