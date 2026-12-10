@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
+import { stayAwake } from "./awake";
 import { cliEnv, root, saveState, stateDir, type State } from "./state";
 
 function freePort(): Promise<number> {
@@ -53,6 +54,7 @@ function pruneRuns(keep = 3) {
 }
 
 export default async function globalSetup() {
+  stayAwake();
   const cli = buildCli();
   const desktopBin = buildDesktop();
   const port = await freePort();

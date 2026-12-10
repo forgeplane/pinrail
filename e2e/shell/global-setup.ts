@@ -13,6 +13,7 @@ import type { FullConfig } from "@playwright/test";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { stayAwake } from "../helpers/awake";
 import { asPerson, corePortOf, personToken, shellOrigin } from "./helpers";
 
 const root = path.resolve(__dirname, "..", "..");
@@ -78,6 +79,7 @@ async function prepare(core: string) {
 }
 
 export default async function globalSetup(config: FullConfig) {
+  stayAwake();
   if (!process.env.SHELL_BUILT) {
     run("cargo", ["build", "-q", "-p", "pinrail-desktop"], path.join(root, "desktop"));
     run("cargo", ["build", "-q"], path.join(root, "cli"));
