@@ -1940,3 +1940,68 @@ test("the panel lists a command by the title the agent gave it, and the action t
   await opened.close();
   if (process.env.PANEL_SHOTS) await panel.screenshot({ path: `${process.env.PANEL_SHOTS}/activity-rows.png` });
 });
+
+test("an agent scrolls the shared tab without actions, and hovers an element once they are allowed", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  const shared = await beside(context, extensionId, worker, site, "pointer");
+  const { page, panel, env } = shared;
+  // sharing reloads the tab: the elements go in once it has loaded again
+  const reloaded = page.waitForEvent("load");
+  await share(shared);
+  await reloaded;
+  await page.evaluate(() => {
+    const style = document.createElement("style");
+    style.textContent = "#menu:hover { background: rgb(255, 0, 0); } #tip { display: none; }";
+    document.head.append(style);
+    const menu = Object.assign(document.createElement("div"), { id: "menu", textContent: "Menu" });
+    const tip = Object.assign(document.createElement("div"), { id: "tip", textContent: "Opened" });
+    menu.addEventListener("mouseenter", () => (tip.style.display = "block"));
+    const spacer = Object.assign(document.createElement("div"), { style: "height: 3000px" });
+    const far = Object.assign(document.createElement("p"), { id: "far", textContent: "The end" });
+    document.body.append(menu, tip, spacer, far);
+  });
+
+  // scrolling only moves the view, so it needs no permission for actions
+  const into = pinrailJson(["browser", "scroll", "#far"], { env });
+  expect(into).toMatchObject({ selector: "#far", matches: 1 });
+  expect(into.y).toBeGreaterThan(2000);
+  expect(await page.evaluate(() => Math.round(window.scrollY))).toBe(into.y);
+  expect(await page.evaluate(() => document.querySelector("#far")!.getBoundingClientRect().top)).toBeLessThan(
+    await page.evaluate(() => innerHeight),
+  );
+  expect(pinrailJson(["browser", "scroll", "--to", "top"], { env }).y).toBe(0);
+  expect(pinrailJson(["browser", "scroll", "--by", "500"], { env }).y).toBe(500);
+  expect(pinrailJson(["browser", "scroll", "--to", "bottom"], { env }).y).toBe(
+    await page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
+  );
+  const missing = pinrail(["browser", "scroll", "#nowhere"], { env });
+  expect(missing.code).not.toBe(0);
+  expect(missing.stderr).toContain("No element matches #nowhere");
+
+  // hovering is an action
+  expect(pinrail(["browser", "hover", "#menu"], { env }).stderr).toContain("actions");
+  await panel.getByRole("button", { name: "Allow actions" }).click();
+  await expect.poll(() => pinrailJson(["browser", "tabs"], { env }).tabs[0].actions).toBe(true);
+  const hovered = pinrailJson(["browser", "hover", "#menu"], { env });
+  expect(hovered).toMatchObject({ selector: "#menu", matches: 1, tag: "div", text: "Menu" });
+  await expect(page.locator("#tip")).toBeVisible();
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector("#menu")!).backgroundColor)).toBe(
+    "rgb(255, 0, 0)",
+  );
+  expect(pinrail(["browser", "hover", "#menu", "--markdown"], { env }).stdout).toContain(
+    `Hovered over \`#menu\` ("Menu").`,
+  );
+  expect(pinrail(["browser", "scroll", "--to", "top", "--markdown"], { env }).stdout).toContain(
+    "The page is scrolled to 0 of",
+  );
+
+  await panel.getByTitle("Show what the agent did").click();
+  const activity = panel.getByRole("list", { name: "What the agent did" });
+  await expect(activity).toContainText("Hovered over #menu");
+  await panel.getByRole("button", { name: /^Show all/ }).click();
+  await expect(activity).toContainText("scroll #far");
+});

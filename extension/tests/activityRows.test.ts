@@ -96,6 +96,8 @@ describe("resultSize", () => {
     expect(resultSize("dom", { html: "x".repeat(4300) })).toBe("4.2 KB");
     expect(resultSize("screenshot", { width: 800, height: 600 })).toBe("800 × 600");
     expect(resultSize("click", { clicked: true })).toBeUndefined();
+    // an action's answer names the element, which is no result to measure
+    expect(resultSize("hover", { selector: "#menu", text: "Menu" })).toBeUndefined();
   });
 });
 

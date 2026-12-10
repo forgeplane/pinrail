@@ -6,7 +6,7 @@
 import type { Activity } from "./share";
 
 /** The commands that act on the page, which the person allows per session. */
-export const ACTIONS = ["navigate", "eval", "click", "type", "press", "select", "upload", "drag", "dialog"];
+export const ACTIONS = ["navigate", "eval", "click", "hover", "type", "press", "select", "upload", "drag", "dialog"];
 
 /** Options the CLI sends at their default values, which say nothing. */
 const DEFAULTS: Record<string, string[]> = { dom: ["--depth 4"] };
@@ -100,6 +100,8 @@ export function resultSize(command: string, result: unknown): string | undefined
   if (!result || typeof result !== "object") return undefined;
   const r = result as Record<string, unknown>;
   if (command === "screenshot" && typeof r.width === "number") return `${r.width} × ${r.height}`;
+  // an action answers what it acted on, which is no result to measure
+  if (ACTIONS.includes(command) && command !== "eval") return undefined;
   if (Array.isArray(r.value)) return plural(r.value.length, "item", "items");
   for (const key of ["html", "markdown", "text"])
     if (typeof r[key] === "string") return bytes((r[key] as string).length);

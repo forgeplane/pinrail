@@ -89,6 +89,8 @@ pinrail browser styles "button.save" --property color,display
 pinrail browser source "button.save"
 pinrail browser screenshot "button.save" --out save.png
 pinrail browser wait ".toast" --text "Saved" --timeout 15
+pinrail browser scroll "#comments"
+pinrail browser scroll --by 800
 pinrail browser reload --wait
 pinrail browser replay
 ```
@@ -116,6 +118,12 @@ pinrail browser replay
   text appears on the page (`--visible` requires it to be visible;
   `--gone` waits for it to disappear), exiting with `4` when `--timeout`
   runs out. `wait` is read-only and works without actions permission.
+- `scroll <selector>` scrolls an element into view, `scroll --by <px>`
+  scrolls the page down (or up, when negative), and `scroll --to top` or
+  `--to bottom` scrolls to an end. With a selector and `--by` or `--to`,
+  it scrolls inside that scrollable element. It prints the new position,
+  and works without actions permission. Scroll before a screenshot of
+  something below the fold, or to make a page load more content.
 - `frames <id>` prints the messages a WebSocket from `network` sent and
   received, oldest first: the last 200 of each socket, with the first
   4 KB of each message's text.
@@ -159,6 +167,7 @@ entries in the person's side panel.
 ```sh
 pinrail browser click "button.save"
 pinrail browser click ".row" --button right
+pinrail browser hover "nav .account"
 pinrail browser type "input#email" "alex@example.com" --clear --submit
 pinrail browser press Enter
 pinrail browser press "Control+k"
@@ -174,6 +183,9 @@ pinrail browser eval --file probe.js
 cat probe.js | pinrail browser eval -
 ```
 
+- `hover` moves the pointer over an element, which opens menus and
+  tooltips that appear under the pointer and applies `:hover` styles.
+  The pointer stays there until another command moves it.
 - When `click`, `type`, `press`, `select`, or `drag` triggers a
   JavaScript `alert`, `confirm`, or `prompt` dialog, the command returns
   immediately with the dialog's type and message so you can answer it

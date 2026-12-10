@@ -50,7 +50,7 @@ const LONGEST_WAIT: u64 = 15;
 /// The most of a command's title kept for the person's list.
 const TITLE_CHARS: usize = 120;
 
-const COMMANDS: [&str; 21] = [
+const COMMANDS: [&str; 23] = [
     "open",
     "close",
     "capture",
@@ -63,8 +63,10 @@ const COMMANDS: [&str; 21] = [
     "body",
     "reload",
     "wait",
+    "scroll",
     "navigate",
     "click",
+    "hover",
     "type",
     "press",
     "select",

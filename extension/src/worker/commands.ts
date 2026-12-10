@@ -16,6 +16,7 @@ import type { Params, Send, Target } from "./debuggee";
 import { CommandError, type Command, type CommandResult } from "./link";
 import {
   click,
+  hover,
   dragElement,
   handleDialog,
   pressKey,
@@ -296,6 +297,8 @@ function command(target: Target, { command, params }: Command, dialogs: DialogCo
       return navigate(target, params);
     case "click":
       return click(target, element, params);
+    case "hover":
+      return hover(target, element, params);
     case "type":
       return typeText(target, element, params);
     case "press":

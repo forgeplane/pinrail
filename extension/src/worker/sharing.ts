@@ -7,6 +7,7 @@
 // ends it for all of them. A shared tab that moves to another site is
 // paused until the person confirms it.
 
+import { runScrollCommand } from "./scroll";
 import { activityLabel } from "../shared/actions";
 import { ACTIONS, keptResult, resultSize, RESULTS, withResult, type Results } from "../shared/activityRows";
 import { appUrl } from "../shared/app";
@@ -218,10 +219,12 @@ async function run(command: Command): Promise<CommandResult> {
             ? await runStorageCommand(command.tab, share.url, command.params, entry.redact, share.mode === "full")
             : command.command === "wait"
               ? await runWaitCommand(command.tab, command.params)
-              : share.mode === "full"
-                ? await runCommand(target(command.tab), command, dialogs)
-                : ((await runWithoutDebugger(command.tab, command)) ??
-                  (await whileAttached(command.tab, () => runCommand(target(command.tab), command, dialogs))));
+              : command.command === "scroll"
+                ? await runScrollCommand(command.tab, command.params)
+                : share.mode === "full"
+                  ? await runCommand(target(command.tab), command, dialogs)
+                  : ((await runWithoutDebugger(command.tab, command)) ??
+                    (await whileAttached(command.tab, () => runCommand(target(command.tab), command, dialogs))));
     const size = resultSize(command.command, answer.result);
     const result = command.command === "eval" ? await keepResult(command.tab, answer.result) : undefined;
     record(command.tab, session, {

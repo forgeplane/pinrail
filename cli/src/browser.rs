@@ -303,6 +303,28 @@ enum BrowserCommand {
         #[arg(long, default_value_t = 10)]
         timeout: u64,
     },
+    /// Scroll the shared tab, to an element, by an amount, or to an end
+    ///
+    /// Scrolling only moves the view, so it needs no permission for
+    /// actions. It prints the new scroll position.
+    ///
+    ///     pinrail browser scroll "#comments"
+    ///     pinrail browser scroll --by 800
+    ///     pinrail browser scroll --to bottom
+    ///     pinrail browser scroll ".feed" --by 600
+    #[command(verbatim_doc_comment)]
+    Scroll {
+        /// An element to scroll into view, or with --by or --to, the
+        /// scrollable element to scroll (shadow roots may be joined with >>>)
+        #[arg(required_unless_present_any = ["by", "to"])]
+        selector: Option<String>,
+        /// Scroll by this many CSS pixels, down, or up when negative
+        #[arg(long, allow_hyphen_values = true, conflicts_with = "to")]
+        by: Option<i64>,
+        /// Scroll to the top or the bottom
+        #[arg(long, value_enum)]
+        to: Option<ScrollEnd>,
+    },
     /// Open a tab of your own in the person's browser
     ///
     /// The tab opens in the background, in a tab group named after this
@@ -361,6 +383,18 @@ enum BrowserCommand {
         /// Modifier keys held during the click, separated by commas (Alt, Control, Meta, Shift)
         #[arg(long, value_delimiter = ',')]
         modifiers: Vec<String>,
+    },
+    /// Move the pointer over an element with trusted browser input events
+    ///
+    /// Opens menus and tooltips that appear under the pointer, and applies
+    /// :hover styles. The pointer stays there until another command moves
+    /// it. Needs the person's permission for actions on the tab.
+    ///
+    ///     pinrail browser hover "nav .account"
+    #[command(verbatim_doc_comment)]
+    Hover {
+        /// A CSS selector (shadow roots may be joined with >>>)
+        selector: String,
     },
     /// Focus an element and type text into it with trusted keyboard events
     ///
@@ -522,6 +556,12 @@ fn screen_width(value: &str) -> Result<u32, String> {
             ),
         },
     }
+}
+
+#[derive(Copy, Clone, Debug, ValueEnum)]
+enum ScrollEnd {
+    Top,
+    Bottom,
 }
 
 #[derive(Copy, Clone, Debug, ValueEnum)]
@@ -936,6 +976,26 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
                 params["modifiers"] = json!(modifiers);
             }
             output.data(&session.command("click", params)?.0, clicked);
+        }
+        BrowserCommand::Hover { selector } => {
+            let params = json!({ "selector": selector });
+            output.data(&session.command("hover", params)?.0, hovered);
+        }
+        BrowserCommand::Scroll { selector, by, to } => {
+            let mut params = json!({});
+            if let Some(selector) = selector {
+                params["selector"] = json!(selector);
+            }
+            if let Some(by) = by {
+                params["by"] = json!(by);
+            }
+            if let Some(to) = to {
+                params["to"] = json!(match to {
+                    ScrollEnd::Top => "top",
+                    ScrollEnd::Bottom => "bottom",
+                });
+            }
+            output.data(&session.command("scroll", params)?.0, scrolled);
         }
         BrowserCommand::Type {
             selector,
@@ -2579,6 +2639,48 @@ fn clicked(answer: &Value) -> String {
         out.push_str(&format!("{verb} `{selector}` ({label:?}).\n"));
     }
     dialog_notice(answer, &mut out);
+    out
+}
+
+fn hovered(answer: &Value) -> String {
+    let mut out = String::new();
+    let selector = text(&answer["selector"]);
+    if let Some(matches) = answer["matches"].as_u64().filter(|n| *n > 1) {
+        out.push_str(&format!(
+            "`{selector}` matches {matches} elements; hovered over the first.\n"
+        ));
+    }
+    let label = text(&answer["text"]);
+    if label.is_empty() {
+        out.push_str(&format!("Hovered over `{selector}`.\n"));
+    } else {
+        out.push_str(&format!("Hovered over `{selector}` ({label:?}).\n"));
+    }
+    out
+}
+
+fn scrolled(answer: &Value) -> String {
+    let mut out = String::new();
+    let selector = answer["selector"].as_str();
+    if let (Some(selector), Some(matches)) =
+        (selector, answer["matches"].as_u64().filter(|n| *n > 1))
+    {
+        out.push_str(&format!(
+            "`{selector}` matches {matches} elements; scrolled the first.\n"
+        ));
+    }
+    let what = match (selector, answer["scrolled"].as_str()) {
+        (Some(selector), Some("element")) => format!("`{selector}` is scrolled"),
+        (Some(selector), _) => format!("Scrolled `{selector}` into view; the page is scrolled"),
+        (None, _) => "The page is scrolled".to_string(),
+    };
+    let y = answer["y"].as_i64().unwrap_or(0);
+    let max = answer["max_y"].as_i64().unwrap_or(0);
+    out.push_str(&format!("{what} to {y} of {max} px."));
+    if let Some(x) = answer["x"].as_i64().filter(|x| *x != 0) {
+        out.push_str(&format!(" Across: {x} px."));
+    }
+    out.push('\n');
     out
 }
 

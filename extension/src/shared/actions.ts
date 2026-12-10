@@ -54,6 +54,8 @@ export function activityLabel(command: string, params: Record<string, unknown>):
         files.length === 1 ? clip(files[0], 28) : `${files.length} ${files.length === 1 ? "file" : "files"}`;
       return `Uploaded ${shown} to ${sel}`;
     }
+    case "hover":
+      return `Hovered over ${clip(String(params.selector ?? ""))}`;
     case "drag": {
       const src = clip(String(params.source ?? ""), 28);
       const dst = clip(String(params.target ?? ""), 28);

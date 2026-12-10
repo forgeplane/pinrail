@@ -1035,7 +1035,7 @@ async fn a_command_goes_to_the_extension_and_its_answer_back() {
 
     // every page-driving action is refused until the person allows actions on the tab
     for action in [
-        "eval", "navigate", "click", "type", "press", "select", "upload", "drag", "dialog",
+        "eval", "navigate", "click", "hover", "type", "press", "select", "upload", "drag", "dialog",
     ] {
         let response = command(&served, json!({ "command": action, "params": {} }))
             .await

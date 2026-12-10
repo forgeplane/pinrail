@@ -1336,6 +1336,7 @@ impl BrowserLink {
                 "navigate"
                     | "eval"
                     | "click"
+                    | "hover"
                     | "type"
                     | "press"
                     | "select"

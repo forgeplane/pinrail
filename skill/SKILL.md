@@ -410,8 +410,9 @@ recording with `pinrail browser recording`, and read a shared tab's
 console, network requests, storage, elements, styles, and component
 source with `pinrail browser console`, `network`, `storage`, `dom`,
 `styles`, `source`, and `wait`, rather than asking the person to copy
-them. When the person allows actions on a tab, prefer `click`, `type`,
-`press`, `select`, `upload`, `drag`, and `dialog` over `eval`. When the
+them, and scroll it with `scroll`. When the person allows actions on a
+tab, prefer `click`, `hover`, `type`, `press`, `select`, `upload`,
+`drag`, and `dialog` over `eval`. When the
 person lets agents open tabs, open a page in a tab of your own with
 `pinrail browser open <url>`, and close it with `pinrail browser close`
 when you are done. See [the person's browser](references/browser.md).

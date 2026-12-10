@@ -208,6 +208,21 @@ export async function click(target: Target, find: ElementFinder, params: Params)
   };
 }
 
+/** Moves the pointer over an element with a trusted mouse event, for menus, tooltips and :hover styles. */
+export async function hover(target: Target, find: ElementFinder, params: Params): Promise<CommandResult> {
+  const selector = String(params.selector ?? "").trim();
+  if (!selector) throw new CommandError("invalid", "Name the element to hover over with a selector.");
+  const { objectId, matches } = await find(target.send, selector);
+  const box = await locateBox(target.send, objectId);
+  if (!box.visible) {
+    throw new CommandError("invalid", `The element ${selector} is not visible, so the pointer cannot reach it.`);
+  }
+  const x = Math.round(box.x * 10) / 10;
+  const y = Math.round(box.y * 10) / 10;
+  await target.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  return { result: { selector, matches, tag: box.tag, text: box.text, x: Math.round(box.x), y: Math.round(box.y) } };
+}
+
 /** Max characters dispatched key-by-key; longer strings use trusted `Input.insertText` for speed. */
 const KEY_BY_KEY_MAX = 200;
 

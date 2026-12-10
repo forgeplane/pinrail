@@ -143,6 +143,16 @@ export function spotlightFor(
         selector: WHOLE_PAGE.test(raw) ? null : raw,
       };
     }
+    case "hover": {
+      const raw = typeof params.selector === "string" ? params.selector.trim() : "";
+      if (!raw) return null;
+      return { label: `${who} · hovering over ${truncate(raw, 40)}`, selector: WHOLE_PAGE.test(raw) ? null : raw };
+    }
+    case "scroll": {
+      const raw = typeof params.selector === "string" ? params.selector.trim() : "";
+      if (!raw || WHOLE_PAGE.test(raw)) return null;
+      return { label: `${who} · scrolling to ${truncate(raw, 40)}`, selector: raw };
+    }
     case "type": {
       const raw = typeof params.selector === "string" ? params.selector.trim() : "";
       if (!raw) return null;
