@@ -3,7 +3,7 @@
 // its path at the end of the message.
 
 import { FileText, Image, LoaderCircle, X } from "lucide-react";
-import { useCallback, useEffect, useState, type ClipboardEvent, type DragEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
 import { api, errorMessage } from "../../api/client";
 import { readStored, writeStored } from "../../lib/storage";
 import { quotePath } from "../../lib/shell";
@@ -68,6 +68,23 @@ export function useMessageFiles(store: FileStore, onError: (message: string) => 
     writeStored(state.key, kept.length ? JSON.stringify(kept) : null, { session: true });
   }, [state]);
 
+  // a picture holds memory until it is revoked: once its file leaves the
+  // list, by removal, a failed upload or a change of session, and when the
+  // message box goes away
+  const previews = useRef(new Set<string>());
+  useEffect(() => {
+    const shown = new Set(state.files.flatMap((f) => (f.preview ? [f.preview] : [])));
+    for (const url of previews.current) if (!shown.has(url)) URL.revokeObjectURL(url);
+    previews.current = shown;
+  }, [state.files]);
+  useEffect(
+    () => () => {
+      for (const url of previews.current) URL.revokeObjectURL(url);
+      previews.current = new Set();
+    },
+    [],
+  );
+
   const update = useCallback(
     (change: (files: MessageFile[]) => MessageFile[]) =>
       setState((s) => (s.key === key ? { key, files: change(s.files) } : s)),
@@ -101,15 +118,9 @@ export function useMessageFiles(store: FileStore, onError: (message: string) => 
     [save, update, onError],
   );
 
-  const remove = (gone: MessageFile) => {
-    if (gone.preview) URL.revokeObjectURL(gone.preview);
-    update((current) => current.filter((f) => f.key !== gone.key));
-  };
+  const remove = (gone: MessageFile) => update((current) => current.filter((f) => f.key !== gone.key));
 
-  const clear = () => {
-    for (const f of files) if (f.preview) URL.revokeObjectURL(f.preview);
-    update(() => []);
-  };
+  const clear = () => update(() => []);
 
   /** what to give the field's container, so a paste or a drop attaches */
   const handlers = {
