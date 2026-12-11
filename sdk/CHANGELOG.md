@@ -4,6 +4,13 @@ The package's version is the SDK's, and its major is the protocol's:
 `1.x` speaks protocol 1, served by the app at `/sdk/v1`. A breaking
 change to the protocol is a new major and a new path.
 
+## [Unreleased]
+
+### Fixed
+
+- A host whose view's page loads again while a decision is on its way
+  no longer sends the new page the old hand-over's outcome.
+
 ## [1.5.2]
 
 ### Fixed

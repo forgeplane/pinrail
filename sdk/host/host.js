@@ -117,6 +117,9 @@ export function createHost(options) {
   // the review became read-only while the view's decision was on its way:
   // the hand-over's outcome says what the view is told
   let endedMeanwhile = false;
+  // counts the reloads of the view's page: a hand-over that answers after
+  // one has nothing to tell the new page
+  let page = 0;
   let wasReadonly = readonly();
   // the latest search of the find bar: only its answers count
   let finding = 0;
@@ -306,6 +309,7 @@ export function createHost(options) {
     const data = msg.data;
     if (!handOver || readonly() || handingOver) return;
     handingOver = true;
+    const from = page;
     let result;
     try {
       result = await handOver(data);
@@ -317,6 +321,7 @@ export function createHost(options) {
     } finally {
       handingOver = false;
     }
+    if (from !== page) return;
     const ended = endedMeanwhile;
     endedMeanwhile = false;
     if (result && result.ok) {
@@ -469,6 +474,8 @@ export function createHost(options) {
       left = false;
       loads = 0;
       handedOver = false;
+      endedMeanwhile = false;
+      page += 1;
     },
     dispose() {
       endDictation(true);
