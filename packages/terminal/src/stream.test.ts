@@ -269,6 +269,21 @@ describe("TerminalStream", () => {
     expect(url.searchParams.get("ticket")).toBe("ticket-2");
   });
 
+  test("a snapshot cut off by a drop is not restored on the next connection", async () => {
+    const { view, sockets, stream } = setup();
+    stream.start();
+    await flush();
+    sockets[0].json({ t: "hello", v: 1, role: "observer", cols: 80, rows: 24 });
+    sockets[0].json({ t: "snapshot_begin", format: "vt", cols: 80, rows: 24, cut: 0 });
+    sockets[0].binary(0x02, bytes("half a scr"));
+    sockets[0].drop(4010, "host offline");
+    await flush();
+    sockets[1].json({ t: "hello", v: 1, role: "observer", cols: 80, rows: 24 });
+    sockets[1].json({ t: "snapshot_end" });
+    await flush();
+    expect(view.restored).toEqual([]);
+  });
+
   test("backs off while reconnecting fails, and starts again after a hello", async () => {
     const { sockets, waits, stream } = setup();
     stream.start();

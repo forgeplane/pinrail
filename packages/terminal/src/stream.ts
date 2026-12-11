@@ -201,6 +201,8 @@ export class TerminalStream {
   private closed(socket: SocketLike, event: { code: number; reason?: string }) {
     if (this.socket !== socket) return;
     this.socket = null;
+    // a snapshot the connection did not finish is not restored later
+    this.snapshot = null;
     if (this.stopped) return;
     if (FINAL.has(event.code)) {
       this.stopped = true;
