@@ -2,7 +2,7 @@
 // Waiting on you, and one that finished a turn is an update.
 
 import { expect, test, type APIRequestContext, type Page } from "../fixtures";
-import { clearInbox, core } from "../helpers";
+import { clearInbox, core, sessionId, settingsSection } from "../helpers";
 
 let n = 0;
 const fresh = () => `s-agents-${Date.now()}-${++n}`;
@@ -54,4 +54,77 @@ test("an agent waiting in its terminal waits on you, a finished one is an update
   await expect(asks).toHaveClass(/is-focused/);
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("thread").getByTestId("presence-chip")).toHaveText("Needs you · Bash permission");
+});
+
+test("a session muted with its bell leaves the inbox until it is unmuted", async ({ page }) => {
+  await clearInbox(page.request);
+  const session = fresh();
+  const run = Date.now();
+  const title = `Agents: muted ${run}`;
+  const other = fresh();
+  const finish = () => post(page.request, session, "reports", { event: "turn_ended", end: "done", detail: {} });
+  await started(page.request, session, title);
+  await finish();
+  await page.goto("/#/");
+  await expect(row(page, "Updates", title)).toHaveCount(1);
+
+  await row(page, "Updates", title).click();
+  const bell = page.getByTestId("thread").getByRole("button", { name: "Mute notifications" });
+  await bell.click();
+  await expect(page.getByText("Notifications are muted")).toBeVisible();
+  const unmute = page.getByTestId("thread").getByRole("button", { name: "Unmute notifications" });
+  await expect(unmute).toHaveAttribute("aria-pressed", "true");
+
+  // another finished turn does not bring it back
+  await post(page.request, session, "reports", { event: "prompt", detail: { prompt: "Again" } });
+  await finish();
+  await started(page.request, other, `Agents: not muted ${run}`);
+  await post(page.request, other, "reports", { event: "turn_ended", end: "done", detail: {} });
+  await page.goto("/#/");
+  await expect(row(page, "Updates", `Agents: not muted ${run}`)).toHaveCount(1);
+  await expect(row(page, "Updates", title)).toHaveCount(0);
+
+  await page.goto(`/#/sessions/claude-code/${await sessionId(page.request, "claude-code", session)}`);
+  await page.getByTestId("thread").getByRole("button", { name: "Unmute notifications" }).click();
+  await expect(page.getByText("Notifications are on again")).toBeVisible();
+  await post(page.request, session, "reports", { event: "prompt", detail: { prompt: "Once more" } });
+  await finish();
+  await page.goto("/#/");
+  await expect(row(page, "Updates", title)).toHaveCount(1);
+});
+
+test("with On return, the read updates are marked done when the person comes back to the inbox", async ({ page }) => {
+  await clearInbox(page.request);
+  const run = Date.now();
+  const read = `Agents: read ${run}`;
+  const unread = `Agents: unread ${run}`;
+  for (const title of [read, unread]) {
+    const session = fresh();
+    await started(page.request, session, title);
+    await post(page.request, session, "reports", { event: "turn_ended", end: "done", detail: {} });
+  }
+  try {
+    await page.goto("/#/");
+    await page.keyboard.press("ControlOrMeta+,");
+    await settingsSection(page, "General").click();
+    await page
+      .getByRole("radiogroup", { name: "Mark read updates as done" })
+      .getByRole("radio", { name: "On return" })
+      .click();
+    await expect(page.getByText("Read updates are marked done when you return to the inbox.")).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // the setting changes nothing on the inbox already open
+    await row(page, "Updates", read).click();
+    await expect(row(page, "Updates", read)).toHaveClass(/is-read/);
+    await page.keyboard.press("Escape");
+    await expect(row(page, "Updates", read)).toHaveCount(1);
+
+    await page.goto("/#/sessions");
+    await page.goto("/#/");
+    await expect(row(page, "Updates", unread)).toHaveCount(1);
+    await expect(row(page, "Updates", read)).toHaveCount(0);
+  } finally {
+    await page.request.patch(`${core}/api/v1/settings`, { data: { inbox: { done_read: "week" } } });
+  }
 });
