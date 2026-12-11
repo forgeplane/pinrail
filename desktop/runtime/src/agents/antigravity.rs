@@ -3,13 +3,15 @@
 //! its first prompt rather than at launch, and carry no reply, which its
 //! transcript holds. Checked live against agy 1.5.12.
 
+use std::collections::HashSet;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 use serde_json::Value;
 
 use crate::agent::{
-    Agent, Env, PASTE_AND_ENTER, StartPlan, StartRequest, SubmitPlan, resumable_id, spec,
+    Agent, BlockedCheck, Env, PASTE_AND_ENTER, StartPlan, StartRequest, SubmitPlan, resumable_id,
+    spec,
 };
 use crate::hooks::{Detail, HookEvent, HookReport, StartSource, TurnEnd, text};
 use crate::integration::{HookEntry, Integration, Kind, Layout};
@@ -186,6 +188,36 @@ impl Agent for Antigravity {
     fn prompt_may_start_session(&self) -> bool {
         true
     }
+
+    /// Antigravity CLI emits OSC 7501 `blocked:kind=permission:msg=Approve plan`
+    /// whenever an unreviewed `userFacing` Markdown artifact exists in the
+    /// conversation's brain folder, even if `RequestFeedback` was `false` or
+    /// the artifact is from an earlier turn and the TUI is sitting idle at a
+    /// normal `>` prompt. Cross-check against the latest turn in the
+    /// transcript so only genuine plan approvals show as needing permission.
+    fn check_blocked(
+        &self,
+        kind: &str,
+        summary: Option<&str>,
+        transcript: Option<&Path>,
+    ) -> BlockedCheck {
+        if kind != "permission"
+            || !summary.is_some_and(|s| s.trim().eq_ignore_ascii_case("approve plan"))
+        {
+            return BlockedCheck::Waiting;
+        }
+        let Some(steps) = transcript.and_then(last_steps).filter(|s| !s.is_empty()) else {
+            return BlockedCheck::Waiting;
+        };
+        if awaiting_plan_approval(&steps) {
+            return BlockedCheck::Waiting;
+        }
+        if is_final_reply(&steps[0]) {
+            BlockedCheck::TurnDone
+        } else {
+            BlockedCheck::Ignore
+        }
+    }
 }
 
 /// The steps at the transcript's end, newest first.
@@ -244,6 +276,121 @@ fn reply(transcript: &Path) -> Option<String> {
         .into_iter()
         .filter(|step| step.get("type").and_then(Value::as_str) == Some("PLANNER_RESPONSE"))
         .find_map(|step| text(&step, "content"))
+}
+
+/// Whether the latest user turn in `steps` (newest first, up to the newest
+/// `USER_INPUT`) actually asked the person to approve a plan or artifact.
+fn awaiting_plan_approval(steps: &[Value]) -> bool {
+    let mut seen_artifacts: HashSet<String> = HashSet::new();
+    for step in steps {
+        if step.get("type").and_then(Value::as_str) == Some("USER_INPUT") {
+            break;
+        }
+        if let Some(status) = step.get("status").and_then(Value::as_str)
+            && matches!(
+                status.to_ascii_uppercase().as_str(),
+                "WAITING" | "PENDING" | "WAITING_FOR_USER" | "BLOCKED"
+            )
+        {
+            return true;
+        }
+        let Some(calls) = step.get("tool_calls").and_then(Value::as_array) else {
+            continue;
+        };
+        for call in calls.iter().rev() {
+            let Some(name) = call.get("name").and_then(Value::as_str) else {
+                continue;
+            };
+            let args = call.get("args");
+            match name {
+                "exit_plan_mode" | "ExitPlanMode" => return true,
+                "notify_user"
+                    if args.is_some_and(|a| {
+                        bool_arg(a, "BlockedOnUser") || bool_arg(a, "blockedOnUser")
+                    }) =>
+                {
+                    return true;
+                }
+                "write_file" | "edit_file" => {
+                    let Some(meta) = args.and_then(|a| a.get("ArtifactMetadata")) else {
+                        continue;
+                    };
+                    // Only the newest write/edit to each artifact path in this
+                    // turn decides whether feedback is still requested on it.
+                    if let Some(path) = args.and_then(|a| a.get("Path")).and_then(unquote_arg)
+                        && !seen_artifacts.insert(path)
+                    {
+                        continue;
+                    }
+                    if artifact_requests_feedback(meta) {
+                        return true;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    false
+}
+
+/// Whether `step` is a completed final assistant reply (no tool calls).
+fn is_final_reply(step: &Value) -> bool {
+    let has_tool_calls = step
+        .get("tool_calls")
+        .and_then(Value::as_array)
+        .is_some_and(|calls| !calls.is_empty());
+    step.get("type").and_then(Value::as_str) == Some("PLANNER_RESPONSE")
+        && step
+            .get("status")
+            .and_then(Value::as_str)
+            .is_some_and(|s| s.eq_ignore_ascii_case("DONE"))
+        && !has_tool_calls
+        && text(step, "content").is_some()
+}
+
+/// Whether a tool call's `ArtifactMetadata` (object or JSON-encoded string,
+/// as agy writes in `transcript.jsonl`) has `RequestFeedback: true`.
+fn artifact_requests_feedback(meta: &Value) -> bool {
+    let check_obj = |obj: &Value| {
+        obj.get("RequestFeedback")
+            .or_else(|| obj.get("requestFeedback"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    };
+    match meta {
+        Value::Object(_) => check_obj(meta),
+        Value::String(raw) => match serde_json::from_str::<Value>(raw) {
+            Ok(parsed) => check_obj(&parsed),
+            // Compact transcripts can truncate a long Summary field; agy
+            // serializes RequestFeedback first, so check the prefix as fallback.
+            Err(_) => {
+                let compact: String = raw.chars().filter(|c| !c.is_whitespace()).collect();
+                compact.contains("\"RequestFeedback\":true")
+                    || compact.contains("\"requestFeedback\":true")
+            }
+        },
+        _ => false,
+    }
+}
+
+fn bool_arg(args: &Value, key: &str) -> bool {
+    match args.get(key) {
+        Some(Value::Bool(b)) => *b,
+        Some(Value::String(s)) => s.trim().eq_ignore_ascii_case("true"),
+        _ => false,
+    }
+}
+
+fn unquote_arg(value: &Value) -> Option<String> {
+    let raw = value.as_str()?;
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    match serde_json::from_str::<String>(trimmed) {
+        Ok(unquoted) if !unquoted.is_empty() => Some(unquoted),
+        _ => Some(trimmed.to_string()),
+    }
 }
 
 #[cfg(test)]
@@ -328,5 +475,122 @@ mod tests {
         Antigravity.disconnect(home, &env, &no_shell).unwrap();
 
         assert!(!old.exists());
+    }
+
+    fn write_transcript(lines: &[&str]) -> tempfile::NamedTempFile {
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        use std::io::Write;
+        for line in lines {
+            writeln!(file, "{line}").unwrap();
+        }
+        file.flush().unwrap();
+        file
+    }
+
+    #[test]
+    fn approve_plan_with_non_blocking_artifact_returns_turn_done() {
+        let file = write_transcript(&[
+            r#"{"step_index":1,"type":"USER_INPUT","status":"DONE","content":"Write script"}"#,
+            r#"{"step_index":2,"type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"write_file","args":{"ArtifactMetadata":"{\"RequestFeedback\":false,\"Summary\":\"Script\",\"UserFacing\":true}","Path":"\"/brain/script.md\""}}]}"#,
+            r#"{"step_index":3,"type":"GENERIC","status":"DONE","content":"Created file."}"#,
+            r#"{"step_index":4,"type":"PLANNER_RESPONSE","status":"DONE","content":"All set."}"#,
+        ]);
+        assert_eq!(
+            Antigravity.check_blocked("permission", Some("Approve plan"), Some(file.path())),
+            BlockedCheck::TurnDone
+        );
+    }
+
+    #[test]
+    fn approve_plan_mid_turn_with_non_blocking_artifact_is_ignored() {
+        let file = write_transcript(&[
+            r#"{"step_index":1,"type":"USER_INPUT","status":"DONE","content":"Write script"}"#,
+            r#"{"step_index":2,"type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"write_file","args":{"ArtifactMetadata":"{\"RequestFeedback\":false,\"Summary\":\"Script\",\"UserFacing\":true}","Path":"\"/brain/script.md\""}}]}"#,
+            r#"{"step_index":3,"type":"GENERIC","status":"DONE","content":"Created file."}"#,
+        ]);
+        assert_eq!(
+            Antigravity.check_blocked("permission", Some("Approve plan"), Some(file.path())),
+            BlockedCheck::Ignore
+        );
+    }
+
+    #[test]
+    fn approve_plan_with_request_feedback_true_stays_waiting() {
+        let file = write_transcript(&[
+            r#"{"step_index":1,"type":"USER_INPUT","status":"DONE","content":"Plan refactor"}"#,
+            r#"{"step_index":2,"type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"write_file","args":{"ArtifactMetadata":"{\"RequestFeedback\":true,\"Summary\":\"Plan\",\"UserFacing\":true}","Path":"\"/brain/implementation_plan.md\""}}]}"#,
+            r#"{"step_index":3,"type":"GENERIC","status":"DONE","content":"Created file."}"#,
+            r#"{"step_index":4,"type":"PLANNER_RESPONSE","status":"DONE","content":"Please review the plan."}"#,
+        ]);
+        assert_eq!(
+            Antigravity.check_blocked("permission", Some("Approve plan"), Some(file.path())),
+            BlockedCheck::Waiting
+        );
+    }
+
+    #[test]
+    fn approve_plan_with_truncated_request_feedback_true_stays_waiting() {
+        let file = write_transcript(&[
+            r#"{"step_index":1,"type":"USER_INPUT","status":"DONE","content":"Plan refactor"}"#,
+            r#"{"step_index":2,"type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"write_file","args":{"ArtifactMetadata":"{\"RequestFeedback\":true,\"Summary\":\"Very long truncated...","Path":"\"/brain/implementation_plan.md\""}}]}"#,
+            r#"{"step_index":3,"type":"PLANNER_RESPONSE","status":"DONE","content":"Please review."}"#,
+        ]);
+        assert_eq!(
+            Antigravity.check_blocked("permission", Some("Approve plan"), Some(file.path())),
+            BlockedCheck::Waiting
+        );
+    }
+
+    #[test]
+    fn approve_plan_ignores_stale_request_feedback_from_earlier_turn() {
+        let file = write_transcript(&[
+            r#"{"step_index":1,"type":"USER_INPUT","status":"DONE","content":"Plan refactor"}"#,
+            r#"{"step_index":2,"type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"write_file","args":{"ArtifactMetadata":"{\"RequestFeedback\":true,\"Summary\":\"Plan\",\"UserFacing\":true}","Path":"\"/brain/implementation_plan.md\""}}]}"#,
+            r#"{"step_index":3,"type":"PLANNER_RESPONSE","status":"DONE","content":"Please review."}"#,
+            r#"{"step_index":4,"type":"USER_INPUT","status":"DONE","content":"Looks good, go ahead"}"#,
+            r#"{"step_index":5,"type":"PLANNER_RESPONSE","status":"DONE","content":"Done."}"#,
+        ]);
+        assert_eq!(
+            Antigravity.check_blocked("permission", Some("Approve plan"), Some(file.path())),
+            BlockedCheck::TurnDone
+        );
+    }
+
+    #[test]
+    fn approve_plan_uses_latest_write_for_same_artifact_in_same_turn() {
+        let file = write_transcript(&[
+            r#"{"step_index":1,"type":"USER_INPUT","status":"DONE","content":"Draft plan"}"#,
+            r#"{"step_index":2,"type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"write_file","args":{"ArtifactMetadata":"{\"RequestFeedback\":true,\"Summary\":\"Plan\",\"UserFacing\":true}","Path":"\"/brain/plan.md\""}}]}"#,
+            r#"{"step_index":3,"type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"edit_file","args":{"ArtifactMetadata":"{\"RequestFeedback\":false,\"Summary\":\"Updated\",\"UserFacing\":true}","Path":"\"/brain/plan.md\""}}]}"#,
+            r#"{"step_index":4,"type":"PLANNER_RESPONSE","status":"DONE","content":"Updated."}"#,
+        ]);
+        assert_eq!(
+            Antigravity.check_blocked("permission", Some("Approve plan"), Some(file.path())),
+            BlockedCheck::TurnDone
+        );
+    }
+
+    #[test]
+    fn non_plan_permissions_and_missing_transcripts_stay_waiting() {
+        let file = write_transcript(&[
+            r#"{"step_index":1,"type":"USER_INPUT","status":"DONE","content":"Run tests"}"#,
+            r#"{"step_index":2,"type":"PLANNER_RESPONSE","status":"DONE","content":"All green."}"#,
+        ]);
+        assert_eq!(
+            Antigravity.check_blocked(
+                "permission",
+                Some("Allow command: rm -rf"),
+                Some(file.path())
+            ),
+            BlockedCheck::Waiting
+        );
+        assert_eq!(
+            Antigravity.check_blocked("question", Some("Approve plan"), Some(file.path())),
+            BlockedCheck::Waiting
+        );
+        assert_eq!(
+            Antigravity.check_blocked("permission", Some("Approve plan"), None),
+            BlockedCheck::Waiting
+        );
     }
 }

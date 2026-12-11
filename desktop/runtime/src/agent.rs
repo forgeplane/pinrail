@@ -320,6 +320,18 @@ pub trait Agent: Send + Sync {
         None
     }
 
+    /// Checks a terminal's OSC 7501 `blocked` record (`kind` and `summary`)
+    /// against the session's `transcript`, when known. By default every
+    /// `blocked` record means the agent is waiting for input.
+    fn check_blocked(
+        &self,
+        _kind: &str,
+        _summary: Option<&str>,
+        _transcript: Option<&Path>,
+    ) -> BlockedCheck {
+        BlockedCheck::Waiting
+    }
+
     /// Whether the agent can start a new session in the same process without
     /// a session start, so that a prompt under a new id is the first sign
     /// of it, as Cursor's /clear is. The run then moves to that session.
@@ -379,6 +391,18 @@ pub fn with_read_folder(agent: &dyn Agent, mut argv: Vec<String>, folder: &str) 
         argv.splice(1..1, args);
     }
     argv
+}
+
+/// How a terminal's OSC 7501 `blocked` record is interpreted after checking
+/// the agent's transcript.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockedCheck {
+    /// The agent genuinely waits for input.
+    Waiting,
+    /// The record is non-blocking noise while the turn is still in progress.
+    Ignore,
+    /// The record was emitted at the end of a turn with no pending approval.
+    TurnDone,
 }
 
 /// The latest turn of an agent's transcript.

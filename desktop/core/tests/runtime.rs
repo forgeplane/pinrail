@@ -1171,6 +1171,317 @@ async fn a_lasting_auth_wait_shows_as_needing_the_person_after_the_grace_window(
     assert!(notice.waiting);
 }
 
+fn hook_with_transcript(
+    app: &Pinrail,
+    (agent, session): &(String, String),
+    event: pinrail_core::db::ReportEvent,
+    transcript: &std::path::Path,
+) {
+    let now = chrono::Utc::now();
+    let report = pinrail_core::db::Report {
+        event,
+        at: now,
+        process: None,
+        origin: Default::default(),
+        transcript_path: Some(transcript.to_string_lossy().into_owned()),
+        agent_turn: None,
+        cut: false,
+        source: pinrail_core::db::Source::Hook,
+    };
+    app.reviews()
+        .report(agent, session, &report, true, now)
+        .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn antigravity_approve_plan_after_non_blocking_artifact_leaves_session_idle() {
+    use pinrail_core::db::ReportEvent;
+    let setup = Setup::new();
+    setup.turn_on().await;
+    let folder = setup.folder("app");
+    std::fs::write(folder.join("records"), "").unwrap();
+    let run = setup
+        .app
+        .runtime()
+        .start(&start("antigravity", &folder))
+        .await
+        .unwrap();
+    file(folder.join("token")).await;
+    let session = run.session.clone().unwrap();
+    let db = setup.db();
+
+    let transcript = folder.join("transcript.jsonl");
+    std::fs::write(
+        &transcript,
+        concat!(
+            r#"{"step_index":1,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"Write the video script"}"#,
+            "\n",
+            r#"{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"write_file","args":{"ArtifactMetadata":"{\"RequestFeedback\":false,\"Summary\":\"Video script\",\"UserFacing\":true}","Path":"\"/brain/script.md\""}}]}"#,
+            "\n",
+            r#"{"step_index":3,"source":"MODEL","type":"GENERIC","status":"DONE","content":"Created file."}"#,
+            "\n",
+            r#"{"step_index":4,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"Done writing the script."}"#,
+            "\n",
+        ),
+    )
+    .unwrap();
+
+    common::record(&folder, "state=idle:app=antigravity").await;
+    presence_becomes(&db, &session, |p| p.state == "idle").await;
+
+    hook_with_transcript(
+        &setup.app,
+        &session,
+        ReportEvent::Prompt {
+            prompt: Some("Write the video script".into()),
+        },
+        &transcript,
+    );
+    common::record(&folder, "state=working:app=antigravity").await;
+    presence_becomes(&db, &session, |p| p.state == "working").await;
+
+    hook_with_transcript(
+        &setup.app,
+        &session,
+        ReportEvent::TurnEnded {
+            end: "done".into(),
+            reply: Some("Done writing the script.".into()),
+        },
+        &transcript,
+    );
+    let ended = presence_becomes(&db, &session, |p| p.state == "idle").await;
+    setup
+        .app
+        .reviews()
+        .set_seen(&session.0, &session.1, true)
+        .unwrap();
+
+    // Antigravity emits OSC 7501 blocked:permission:"Approve plan" when idle
+    // with an unreviewed userFacing artifact even though RequestFeedback was false.
+    common::record(
+        &folder,
+        "state=blocked:kind=permission:app=antigravity:msg=QXBwcm92ZSBwbGFu",
+    )
+    .await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    let presence = db.presence(&session.0, &session.1).unwrap().unwrap();
+    assert_eq!(presence.state, "idle");
+    assert_eq!(presence.wait_kind, None);
+    assert_eq!(presence.wait_summary, None);
+    assert_eq!(presence.finished_at, ended.finished_at);
+    let notice = db
+        .notification_of(
+            0,
+            Some(&pinrail_core::db::EventSubject::Session(session.1.clone())),
+        )
+        .unwrap();
+    assert!(
+        notice
+            .as_ref()
+            .is_none_or(|n| n.reason != "input_requested" && !n.waiting),
+        "no waiting input_requested notification should be created: {notice:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn antigravity_approve_plan_before_stop_hook_ends_non_blocking_turn_cleanly() {
+    use pinrail_core::db::ReportEvent;
+    let setup = Setup::new();
+    setup.turn_on().await;
+    let folder = setup.folder("app");
+    std::fs::write(folder.join("records"), "").unwrap();
+    let run = setup
+        .app
+        .runtime()
+        .start(&start("antigravity", &folder))
+        .await
+        .unwrap();
+    file(folder.join("token")).await;
+    let session = run.session.clone().unwrap();
+    let db = setup.db();
+
+    let transcript = folder.join("transcript.jsonl");
+    std::fs::write(
+        &transcript,
+        concat!(
+            r#"{"step_index":1,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"Write script"}"#,
+            "\n",
+            r#"{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"write_file","args":{"ArtifactMetadata":"{\"RequestFeedback\":false,\"Summary\":\"Script\",\"UserFacing\":true}","Path":"\"/brain/script.md\""}}]}"#,
+            "\n",
+            r#"{"step_index":3,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"Finished."}"#,
+            "\n",
+        ),
+    )
+    .unwrap();
+
+    common::record(&folder, "state=idle:app=antigravity").await;
+    presence_becomes(&db, &session, |p| p.state == "idle").await;
+
+    hook_with_transcript(
+        &setup.app,
+        &session,
+        ReportEvent::Prompt {
+            prompt: Some("Write script".into()),
+        },
+        &transcript,
+    );
+    common::record(&folder, "state=working:app=antigravity").await;
+    presence_becomes(&db, &session, |p| p.state == "working").await;
+
+    // OSC 7501 arrives before Stop hook (or Stop hook was dropped): session
+    // finishes cleanly as idle instead of blocking on "Approve plan".
+    common::record(
+        &folder,
+        "state=blocked:kind=permission:app=antigravity:msg=QXBwcm92ZSBwbGFu",
+    )
+    .await;
+    let idle = presence_becomes(&db, &session, |p| p.state == "idle").await;
+    assert_eq!(idle.wait_kind, None);
+    assert!(idle.finished_at.is_some());
+
+    // When the Stop hook arrives with the reply, it still attaches to the turn.
+    hook_with_transcript(
+        &setup.app,
+        &session,
+        ReportEvent::TurnEnded {
+            end: "done".into(),
+            reply: Some("Finished.".into()),
+        },
+        &transcript,
+    );
+    let turns = db.turns(&session.0, &session.1).unwrap();
+    assert_eq!(turns.last().and_then(|t| t.reply()), Some("Finished."));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn antigravity_approve_plan_for_request_feedback_artifact_shows_as_needing_input() {
+    use pinrail_core::db::ReportEvent;
+    let setup = Setup::new();
+    setup.turn_on().await;
+    let folder = setup.folder("app");
+    std::fs::write(folder.join("records"), "").unwrap();
+    let run = setup
+        .app
+        .runtime()
+        .start(&start("antigravity", &folder))
+        .await
+        .unwrap();
+    file(folder.join("token")).await;
+    let session = run.session.clone().unwrap();
+    let db = setup.db();
+
+    let transcript = folder.join("transcript.jsonl");
+    std::fs::write(
+        &transcript,
+        concat!(
+            r#"{"step_index":1,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"Make a plan"}"#,
+            "\n",
+            r#"{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"write_file","args":{"ArtifactMetadata":"{\"RequestFeedback\":true,\"Summary\":\"Implementation plan\",\"UserFacing\":true}","Path":"\"/brain/implementation_plan.md\""}}]}"#,
+            "\n",
+            r#"{"step_index":3,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"Please approve the plan."}"#,
+            "\n",
+        ),
+    )
+    .unwrap();
+
+    common::record(&folder, "state=idle:app=antigravity").await;
+    presence_becomes(&db, &session, |p| p.state == "idle").await;
+
+    hook_with_transcript(
+        &setup.app,
+        &session,
+        ReportEvent::Prompt {
+            prompt: Some("Make a plan".into()),
+        },
+        &transcript,
+    );
+    common::record(&folder, "state=working:app=antigravity").await;
+    presence_becomes(&db, &session, |p| p.state == "working").await;
+
+    common::record(
+        &folder,
+        "state=blocked:kind=permission:app=antigravity:msg=QXBwcm92ZSBwbGFu",
+    )
+    .await;
+    let waiting = presence_becomes(&db, &session, |p| p.state == "needs_input").await;
+    assert_eq!(waiting.wait_kind.as_deref(), Some("permission"));
+    assert_eq!(waiting.wait_summary.as_deref(), Some("Approve plan"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn antigravity_stale_request_feedback_from_earlier_turn_does_not_block_later_turn() {
+    use pinrail_core::db::ReportEvent;
+    let setup = Setup::new();
+    setup.turn_on().await;
+    let folder = setup.folder("app");
+    std::fs::write(folder.join("records"), "").unwrap();
+    let run = setup
+        .app
+        .runtime()
+        .start(&start("antigravity", &folder))
+        .await
+        .unwrap();
+    file(folder.join("token")).await;
+    let session = run.session.clone().unwrap();
+    let db = setup.db();
+
+    let transcript = folder.join("transcript.jsonl");
+    std::fs::write(
+        &transcript,
+        concat!(
+            r#"{"step_index":1,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"Make a plan"}"#,
+            "\n",
+            r#"{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"write_file","args":{"ArtifactMetadata":"{\"RequestFeedback\":true,\"Summary\":\"Plan\",\"UserFacing\":true}","Path":"\"/brain/implementation_plan.md\""}}]}"#,
+            "\n",
+            r#"{"step_index":3,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"Please approve."}"#,
+            "\n",
+            r#"{"step_index":4,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"Approved, implement it"}"#,
+            "\n",
+            r#"{"step_index":5,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"Implemented."}"#,
+            "\n",
+        ),
+    )
+    .unwrap();
+
+    common::record(&folder, "state=idle:app=antigravity").await;
+    presence_becomes(&db, &session, |p| p.state == "idle").await;
+
+    hook_with_transcript(
+        &setup.app,
+        &session,
+        ReportEvent::Prompt {
+            prompt: Some("Approved, implement it".into()),
+        },
+        &transcript,
+    );
+    common::record(&folder, "state=working:app=antigravity").await;
+    presence_becomes(&db, &session, |p| p.state == "working").await;
+
+    hook_with_transcript(
+        &setup.app,
+        &session,
+        ReportEvent::TurnEnded {
+            end: "done".into(),
+            reply: Some("Implemented.".into()),
+        },
+        &transcript,
+    );
+    presence_becomes(&db, &session, |p| p.state == "idle").await;
+
+    common::record(
+        &folder,
+        "state=blocked:kind=permission:app=antigravity:msg=QXBwcm92ZSBwbGFu",
+    )
+    .await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    let presence = db.presence(&session.0, &session.1).unwrap().unwrap();
+    assert_eq!(presence.state, "idle");
+    assert_eq!(presence.wait_kind, None);
+    assert_eq!(presence.wait_summary, None);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn cursor_asking_a_permission_in_its_notification_shows_as_waiting() {
     let setup = Setup::new();

@@ -791,7 +791,7 @@ impl super::Runtime {
             .as_str()
             .filter(|m| !m.is_empty())
             .map(|m| m.chars().take(200).collect::<String>());
-        let event = match params["state"].as_str() {
+        let mut event = match params["state"].as_str() {
             Some("working") => ReportEvent::Working,
             Some("blocked") => ReportEvent::NeedsInput {
                 kind: match params["kind"].as_str() {
@@ -827,6 +827,47 @@ impl super::Runtime {
         let Some((agent, session)) = run.session else {
             return Ok(None);
         };
+        if let ReportEvent::NeedsInput {
+            ref kind,
+            ref summary,
+            ..
+        } = event
+            && let Some(adapter) = pinrail_runtime::adapter(&agent)
+        {
+            let latest = self.db.latest_turn(&agent, &session)?;
+            let fallback_transcript = match latest.as_ref().and_then(|t| t.transcript.as_deref()) {
+                Some(_) => None,
+                None => self.db.transcript_path(&agent, &session)?,
+            };
+            let transcript = latest
+                .as_ref()
+                .and_then(|t| t.transcript.as_deref())
+                .or(fallback_transcript.as_deref())
+                .map(std::path::Path::new);
+            match adapter.check_blocked(kind, summary.as_deref(), transcript) {
+                pinrail_runtime::BlockedCheck::Waiting => {}
+                pinrail_runtime::BlockedCheck::Ignore => return Ok(None),
+                pinrail_runtime::BlockedCheck::TurnDone => {
+                    if latest.as_ref().is_some_and(|t| !t.ended) {
+                        event = ReportEvent::TurnEnded {
+                            end: "done".to_string(),
+                            reply: None,
+                        };
+                    } else if self
+                        .db
+                        .presence(&agent, &session)?
+                        .is_some_and(|p| p.state == "idle")
+                    {
+                        return Ok(None);
+                    } else {
+                        event = ReportEvent::TurnEnded {
+                            end: "interrupted".to_string(),
+                            reply: None,
+                        };
+                    }
+                }
+            }
+        }
         let report = crate::db::Report {
             event,
             at: now,

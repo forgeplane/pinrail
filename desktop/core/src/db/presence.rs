@@ -601,6 +601,19 @@ impl Db {
         read_presence(&self.read(), agent, id)
     }
 
+    /// The agent's own transcript path for the session, when a hook gave it.
+    pub fn transcript_path(&self, agent: &str, id: &str) -> rusqlite::Result<Option<String>> {
+        Ok(self
+            .read()
+            .query_row(
+                "SELECT transcript_path FROM sessions WHERE agent = ?1 AND id = ?2",
+                params![agent, id],
+                |r| r.get::<_, Option<String>>(0),
+            )
+            .optional()?
+            .flatten())
+    }
+
     /// The session's turns, oldest first, with their texts.
     /// The session's latest turn, with the agent's transcript of the
     /// session when a hook gave it. `None` for a session with no turn.
