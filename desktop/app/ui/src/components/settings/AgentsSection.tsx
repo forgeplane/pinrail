@@ -68,12 +68,15 @@ export const where = (skill: string) => short(skill).replace(/[\\/]SKILL\.md$/, 
 export function useAgents(open: boolean) {
   const [agents, setAgents] = useState<AgentStatus[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<{ id: string | null; message: string } | null>(null);
+  // why the agents could not be looked at, and why each agent could not
+  // be connected or removed, kept until that agent is tried again
+  const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   const check = useCallback(() => {
     invoke<AgentStatus[]>("agents_status")
       .then(setAgents)
-      .catch((e) => setError({ id: null, message: String(e) }));
+      .catch((e) => setError(String(e)));
   }, []);
 
   useEffect(() => {
@@ -87,10 +90,11 @@ export function useAgents(open: boolean) {
     async (command: "connect_agent" | "disconnect_agent", id: string) => {
       setBusy(id);
       setError(null);
+      setErrors(({ [id]: _, ...others }) => others);
       try {
         setAgents(await invoke<AgentStatus[]>(command, { id }));
       } catch (e) {
-        setError({ id, message: String(e) });
+        setErrors((all) => ({ ...all, [id]: String(e) }));
         // part of it may be done even so, such as hooks that could not be
         // trusted
         check();
@@ -101,7 +105,7 @@ export function useAgents(open: boolean) {
     [check],
   );
 
-  return { agents, busy, error, act, check };
+  return { agents, busy, error, errors, act, check };
 }
 
 /** What an agent's hooks, extension or plugin is called in a sentence. */
@@ -380,7 +384,7 @@ function AnotherAgent() {
 }
 
 export function AgentsSection({ open }: { open: boolean }) {
-  const { agents, busy, error, act, check } = useAgents(open);
+  const { agents, busy, error, errors, act, check } = useAgents(open);
   const { settings, update } = useSettings();
   const [updating, setUpdating] = useState(false);
   const [showMissing, setShowMissing] = useState(false);
@@ -426,7 +430,7 @@ export function AgentsSection({ open }: { open: boolean }) {
           </div>
         ) : !agents ? (
           <div className="settings-card">
-            <SettingsRow label="Agents" description={error?.message ?? "Looking for agents…"} />
+            <SettingsRow label="Agents" description={error ?? "Looking for agents…"} />
           </div>
         ) : (
           <>
@@ -457,7 +461,7 @@ export function AgentsSection({ open }: { open: boolean }) {
                         agent={agent}
                         usesSkillOf={readsSkillOf(agent, agents)}
                         busy={busy === agent.id}
-                        error={error && error.id === agent.id ? error.message : null}
+                        error={errors[agent.id] ?? null}
                         act={act}
                         onArgs={check}
                       />
@@ -485,7 +489,7 @@ export function AgentsSection({ open }: { open: boolean }) {
                         agent={agent}
                         usesSkillOf={readsSkillOf(agent, agents)}
                         busy={busy === agent.id}
-                        error={error && error.id === agent.id ? error.message : null}
+                        error={errors[agent.id] ?? null}
                         act={act}
                         onArgs={check}
                       />

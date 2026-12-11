@@ -7,14 +7,20 @@ import { core } from "../../testing/core";
 import { cleanup, render } from "../../testing/render";
 import { AgentsSection, type AgentStatus } from "./AgentsSection";
 
-const native = vi.hoisted(() => ({ agents: [] as unknown[], calls: [] as string[] }));
+const native = vi.hoisted(() => ({
+  agents: [] as unknown[],
+  calls: [] as string[],
+  refuse: new Map<string, string>(),
+}));
 vi.mock("../../api/client", async (real) => ({
   ...(await import("../../testing/core")).fakeClient(await real()),
   inTauri: () => true,
 }));
 vi.mock("@tauri-apps/api/core", () => ({
-  invoke: async (command: string) => {
+  invoke: async (command: string, args?: { id?: string }) => {
     native.calls.push(command);
+    const refusal = command === "connect_agent" && args?.id ? native.refuse.get(args.id) : undefined;
+    if (refusal) throw refusal;
     return native.agents;
   },
 }));
@@ -23,6 +29,7 @@ afterEach(() => {
   cleanup();
   core.reset();
   native.calls = [];
+  native.refuse.clear();
 });
 
 const agent = (fields: Partial<AgentStatus>): AgentStatus => ({
@@ -141,4 +148,14 @@ test("an agent Pinrail does not start has no settings, and one not connected has
   // Remove is a button, as Connect is
   await expect.element(page.getByTestId("agent-kiro").getByRole("button", { name: "Remove" })).toBeVisible();
   await expect.element(page.getByTestId("agent-codex").getByRole("button", { name: "Connect" })).toBeVisible();
+});
+
+test("Update all shows the error of every agent it could not update", async () => {
+  const outdated = (id: string, name: string) => agent({ id, name, state: "outdated", skill_state: "outdated" });
+  await open([outdated("claude-code", "Claude Code"), outdated("codex", "Codex"), outdated("opencode", "OpenCode")]);
+  native.refuse.set("claude-code", "The skill folder is read-only.");
+  native.refuse.set("codex", "The hooks file is not valid JSON.");
+  await userEvent.click(page.getByRole("button", { name: "Update all 3" }));
+  await expect.element(page.getByText("The hooks file is not valid JSON.")).toBeVisible();
+  await expect.element(page.getByText("The skill folder is read-only.")).toBeVisible();
 });

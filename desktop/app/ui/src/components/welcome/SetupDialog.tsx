@@ -130,7 +130,7 @@ export function SetupDialog({ onClose }: { onClose: () => void }) {
     ? "The desktop app finds your agents and connects them."
     : found
       ? null
-      : (error?.message ?? "Looking for agents…");
+      : (error ?? "Looking for agents…");
 
   return (
     // the setup holds every key itself, Esc included, and stays open on a
