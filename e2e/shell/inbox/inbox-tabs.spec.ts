@@ -2,7 +2,7 @@
 // filter bar.
 
 import { expect, test } from "../fixtures";
-import { clearInbox, core, createReview, decide, shownIn, toggleFilter } from "../helpers";
+import { checkIn, clearInbox, core, createReview, decide, shownIn, toggleFilter } from "../helpers";
 
 const approved = { decisions: [{ id: 1, action: "accept" }], undecided: [] };
 const tab = (page: import("@playwright/test").Page, name: string) =>
@@ -89,4 +89,45 @@ test("the tabs count what the filters keep, and the title says how much of the w
   await page.getByLabel("Search inbox").fill("again");
   await expect(tab(page, "Waiting on you")).toContainText("1");
   await expect(page.getByTestId("inbox-total")).toHaveText("1 of 2");
+});
+
+test("the Kind and Plugin filters keep their kinds of update, and Clear filters shows them all", async ({ page }) => {
+  await clearInbox(page.request);
+  const run = Date.now();
+  await createReview(page.request, { title: `Filters: review ${run}` });
+  const asked = await page.request.post(`${core}/api/v1/reviews`, {
+    data: {
+      kind: "question",
+      title: `Filters: question ${run}`,
+      requested_by: "spec",
+      origin: { repo: "acme/api" },
+      payload: { questions: [{ id: "q1", question: "Ship it?", answer: "yes-no" }] },
+    },
+  });
+  expect(asked.status(), await asked.text()).toBe(201);
+  await page.goto("/#/");
+  const rows = page.getByTestId("review-row").filter({ hasText: `${run}` });
+  await expect(rows).toHaveCount(2);
+
+  await checkIn(page, "Kind", "Questions");
+  await expect(rows).toHaveText([new RegExp(`Filters: question ${run}`)]);
+  await expect(page.getByTestId("filter-chip")).toHaveText(["Kind: Questions"]);
+  await expect(page).toHaveURL(/kind=question_asked/);
+
+  // a second kind adds to the first
+  await checkIn(page, "Kind", "Reviews");
+  await expect(rows).toHaveCount(2);
+
+  await page.goto("/#/");
+  await checkIn(page, "Plugin", "list");
+  await expect(rows).toHaveText([new RegExp(`Filters: review ${run}`)]);
+
+  // with nothing left, the empty list offers to clear the filters
+  await checkIn(page, "Kind", "Questions");
+  await expect(rows).toHaveCount(0);
+  await expect(page.getByText("No matching notifications")).toBeVisible();
+  await expect(page.getByTestId("filter-chip")).toHaveText(["Kind: Questions", "Plugin: list"]);
+  await page.locator(".chrome-button", { hasText: "Clear filters" }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(page.getByTestId("filter-chip")).toHaveCount(0);
 });
