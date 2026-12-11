@@ -417,7 +417,7 @@ async fn follow(app: Arc<Pinrail>, link: pinrail_host::link::HostLink) {
                 }
             }
             _ = messages.tick() => {
-                if let Err(error) = app.runtime().sweep_messages() {
+                if let Err(error) = app.runtime().sweep_messages().await {
                     tracing::warn!("sweeping the messages failed: {error}");
                 }
             }

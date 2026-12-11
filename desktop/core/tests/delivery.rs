@@ -181,16 +181,18 @@ async fn a_message_with_picks_is_typed_with_a_note_on_reading_them() {
     let app = linked().await;
     let (session, folder) = hosted(&app, "app").await;
     report(&app, &session, "started", json!({})).await;
-    // the first message is typed with the session's note
-    send(&app, &session, "Hello.").await;
-    let heard = heard_text(&folder, "Hello.").await;
+    // the first message is typed with the session's note, which the
+    // prompt hook reports without
+    let first = send(&app, &session, "Hello.").await;
+    heard_text(&folder, "Hello.").await;
     report(
         &app,
         &session,
         "prompt",
-        json!({"detail": {"prompt": heard.trim_end()}}),
+        json!({"detail": {"prompt": "Hello."}}),
     )
     .await;
+    message_becomes(&app, &session, &first["id"], |m| m["state"] == "delivered").await;
     report(&app, &session, "turn_ended", json!({"end": "done"})).await;
     std::fs::remove_file(folder.join("heard")).unwrap();
 
@@ -319,6 +321,68 @@ async fn a_message_waits_while_the_agent_works_and_is_typed_once_it_is_idle() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_second_message_waits_until_the_first_is_confirmed() {
+    let app = linked().await;
+    let (session, folder) = hosted(&app, "app").await;
+    report(&app, &session, "started", json!({})).await;
+    let first = send(&app, &session, "Use the v2 endpoint.").await;
+    message_becomes(&app, &session, &first["id"], |m| m["state"] == "typing").await;
+    heard_text(&folder, "Use the v2 endpoint.").await;
+
+    // sent before the agent's prompt hook confirmed the first
+    let second = send(&app, &session, "Also check the logout.").await;
+    let held = message_becomes(&app, &session, &second["id"], |m| m["held"] == "working").await;
+    assert_eq!(held["state"], "queued");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let heard = std::fs::read_to_string(folder.join("heard")).unwrap();
+    assert!(!heard.contains("Also check the logout."), "{heard:?}");
+
+    // the first is confirmed and its turn ends: the second is typed
+    report(
+        &app,
+        &session,
+        "prompt",
+        json!({"detail": {"prompt": "Use the v2 endpoint."}}),
+    )
+    .await;
+    message_becomes(&app, &session, &first["id"], |m| m["state"] == "delivered").await;
+    report(&app, &session, "turn_ended", json!({"end": "done"})).await;
+    heard_text(&folder, "Also check the logout.").await;
+    message_becomes(&app, &session, &second["id"], |m| m["state"] == "typing").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_waiting_on_one_that_goes_unconfirmed_is_typed() {
+    let app = linked().await;
+    let (session, folder) = hosted(&app, "app").await;
+    report(&app, &session, "started", json!({})).await;
+    let first = send(&app, &session, "Use the v2 endpoint.").await;
+    message_becomes(&app, &session, &first["id"], |m| m["state"] == "typing").await;
+    heard_text(&folder, "Use the v2 endpoint.").await;
+    let second = send(&app, &session, "Also check the logout.").await;
+    message_becomes(&app, &session, &second["id"], |m| m["held"] == "working").await;
+
+    // no confirmation of the first within 10 seconds
+    let db = rusqlite::Connection::open(app.state.config().db_path()).unwrap();
+    db.execute(
+        "UPDATE session_messages SET typed_at = ?1 WHERE id = ?2",
+        rusqlite::params![
+            (chrono::Utc::now() - chrono::Duration::seconds(11))
+                .format("%Y-%m-%dT%H:%M:%S%.6fZ")
+                .to_string(),
+            first["id"].as_i64().unwrap()
+        ],
+    )
+    .unwrap();
+    app.state.runtime().sweep_messages().await.unwrap();
+    message_becomes(&app, &session, &first["id"], |m| {
+        m["state"] == "unconfirmed"
+    })
+    .await;
+    message_becomes(&app, &session, &second["id"], |m| m["state"] == "typing").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn an_unconfirmed_message_is_retried_only_by_the_person() {
     let app = linked().await;
     let (session, folder) = hosted(&app, "app").await;
@@ -335,7 +399,7 @@ async fn an_unconfirmed_message_is_retried_only_by_the_person() {
             .to_string()],
     )
     .unwrap();
-    app.state.runtime().sweep_messages().unwrap();
+    app.state.runtime().sweep_messages().await.unwrap();
     message_becomes(&app, &session, &sent["id"], |m| m["state"] == "unconfirmed").await;
 
     heard_text(&folder, "Use the v2 endpoint.").await;
@@ -372,7 +436,7 @@ async fn unconfirmed_after_its_run_ended() -> (App, String, Value) {
             .to_string()],
     )
     .unwrap();
-    app.state.runtime().sweep_messages().unwrap();
+    app.state.runtime().sweep_messages().await.unwrap();
     message_becomes(&app, &session, &sent["id"], |m| m["state"] == "unconfirmed").await;
     app.state
         .runtime()
@@ -458,7 +522,7 @@ async fn a_message_held_for_half_an_hour_goes_to_the_queue() {
             .to_string()],
     )
     .unwrap();
-    app.state.runtime().sweep_messages().unwrap();
+    app.state.runtime().sweep_messages().await.unwrap();
     let queued = message_becomes(&app, &session, &sent["id"], |m| m["route"] == "queue").await;
     assert_eq!(queued["state"], "queued");
     assert_eq!(queued["held"], Value::Null);

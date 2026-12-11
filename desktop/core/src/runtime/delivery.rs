@@ -182,6 +182,9 @@ impl super::Runtime {
             Some("working") => Some("working"),
             Some("needs_input") => Some("needs_input"),
             Some("stopped") => return to_queue(self),
+            // a message typed a moment ago starts a turn once its prompt
+            // is confirmed, though the agent has not reported work yet
+            _ if self.db.typing(agent, session)? => Some("working"),
             _ => None,
         };
         if let Some(why) = hold {
@@ -426,8 +429,9 @@ impl super::Runtime {
     }
 
     /// Shows a typed message that no prompt confirmed within 10 seconds as
-    /// unconfirmed, and sends one that waited 30 minutes to the Queue.
-    pub fn sweep_messages(&self) -> Result<(), RunError> {
+    /// unconfirmed, and types the next one waiting for its session; sends
+    /// one that waited 30 minutes to the Queue.
+    pub async fn sweep_messages(&self) -> Result<(), RunError> {
         let now = Utc::now();
         let (unconfirmed, overdue) = self
             .db
@@ -443,6 +447,9 @@ impl super::Runtime {
                     ..MessageChange::default()
                 },
             )?;
+            if let Err(error) = self.deliver(&agent, &session).await {
+                tracing::warn!("typing the next message failed: {error}");
+            }
         }
         for (agent, session, message) in overdue {
             self.to_queue(&agent, &session, message)?;

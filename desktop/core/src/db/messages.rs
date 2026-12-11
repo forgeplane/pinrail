@@ -323,6 +323,17 @@ impl Db {
             .collect()
     }
 
+    /// Whether a message to the session has been typed and waits for its
+    /// prompt to confirm it.
+    pub fn typing(&self, agent: &str, id: &str) -> rusqlite::Result<bool> {
+        self.read().query_row(
+            "SELECT EXISTS (SELECT 1 FROM session_messages
+             WHERE agent = ?1 AND session = ?2 AND state = 'typing')",
+            params![agent, id],
+            |r| r.get(0),
+        )
+    }
+
     /// One of the session's messages.
     pub fn message(
         &self,
