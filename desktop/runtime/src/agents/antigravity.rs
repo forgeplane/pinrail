@@ -325,7 +325,7 @@ mod tests {
             std::fs::write(file, bytes).unwrap();
         }
 
-        Antigravity.disconnect(home, &env).unwrap();
+        Antigravity.disconnect(home, &env, &no_shell).unwrap();
 
         assert!(!old.exists());
     }

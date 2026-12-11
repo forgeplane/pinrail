@@ -409,7 +409,7 @@ pub fn refresh_plugins(home: &Path, skill: &Skill) -> Vec<&'static str> {
 /// nothing else is in it, and Pinrail's hooks, extension or plugin. A skill
 /// of the person's own stays, and so does a file Pinrail cannot read.
 pub fn disconnect(home: &Path, id: &str) -> Result<(), String> {
-    find(id)?.disconnect(home, &env)
+    find(id)?.disconnect(home, &env, &|line| in_login_shell(home, line))
 }
 
 impl From<SkillState> for State {

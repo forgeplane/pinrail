@@ -147,6 +147,15 @@ impl Agent for Codex {
         super::codex_trust::trust(plan, shell("codex app-server"))
     }
 
+    /// Through Codex's app server, as for trusting them.
+    fn untrust_hooks(
+        &self,
+        plan: &Integration,
+        shell: &dyn Fn(&str) -> std::process::Command,
+    ) -> Result<usize, String> {
+        super::codex_trust::untrust(plan, shell("codex app-server"))
+    }
+
     /// `codex --no-daemon [extra args] [task]`. Without the daemon, the
     /// session, its hooks and its tool commands run in the terminal's own
     /// process, so they see the run's environment. Codex chooses the
@@ -245,8 +254,8 @@ mod tests {
             super::super::codex_trust::fake_app_server(&out)
         };
         connects_and_removes(&Codex, &case, &shell);
-        // once for each connect
-        assert_eq!(started.get(), 2);
+        // once for each connect, and once to remove its trust
+        assert_eq!(started.get(), 3);
     }
 
     /// Codex's app server as the fake answers it, keeping what it was
@@ -285,7 +294,7 @@ mod tests {
             crate::connection::SkillState::Connected
         );
 
-        Codex.disconnect(home, &env).unwrap();
+        Codex.disconnect(home, &env, &app_server).unwrap();
         assert!(!rule.exists());
     }
 
@@ -303,7 +312,7 @@ mod tests {
         };
         assert!(Codex.connect(home, &env, &skill, &no_shell).is_err());
         assert_eq!(fs::read_to_string(&rule).unwrap(), theirs);
-        Codex.disconnect(home, &env).unwrap();
+        Codex.disconnect(home, &env, &app_server).unwrap();
         assert_eq!(fs::read_to_string(&rule).unwrap(), theirs);
     }
 }

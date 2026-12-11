@@ -378,7 +378,7 @@ pub(crate) mod testing {
         connect(agent, home, shell).unwrap();
         present();
 
-        agent.disconnect(home, &env).unwrap();
+        agent.disconnect(home, &env, shell).unwrap();
         assert_skill_absent(agent, home);
         if plan.is_some() {
             assert_reporting_absent(agent, home);

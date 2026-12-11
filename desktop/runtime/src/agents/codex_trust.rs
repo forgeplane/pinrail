@@ -3,7 +3,8 @@
 //! review screen at its start otherwise. Pinrail asks Codex's own app
 //! server for the hooks and their hashes, and writes the hash of each of
 //! its own handlers, exactly as it installed them, so that no other hook
-//! is trusted on the person's behalf.
+//! is trusted on the person's behalf. Removing the hooks removes those
+//! entries again.
 
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -12,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value, json};
 
-use crate::integration::{HookEntry, Integration, TIMEOUT_SECONDS};
+use crate::integration::{COMMAND_PREFIX, HookEntry, Integration, TIMEOUT_SECONDS};
 
 /// How long the app server has for the whole exchange, its start through
 /// the login shell included.
@@ -21,20 +22,85 @@ const WITHIN: Duration = Duration::from_secs(20);
 /// Trusts Pinrail's handlers in `plan`'s file that Codex does not trust
 /// yet, through the app server that `command` starts, and returns how many
 /// it trusted.
-pub(crate) fn trust(plan: &Integration, mut command: Command) -> Result<usize, String> {
+pub(crate) fn trust(plan: &Integration, command: Command) -> Result<usize, String> {
+    with_server(command, |server| {
+        let hashes = untrusted(&server.hooks(plan)?, plan);
+        if hashes.is_empty() {
+            return Ok(0);
+        }
+        let count = hashes.len();
+        server.call(
+            "config/batchWrite",
+            json!({
+                "edits": [{"keyPath": "hooks.state", "mergeStrategy": "upsert", "value": hashes}],
+                "reloadUserConfig": true
+            }),
+        )?;
+        Ok(count)
+    })
+}
+
+/// Removes the entries of `hooks.state` in the person's `config.toml` that
+/// trust Pinrail's handlers in `plan`'s file, of this version or another,
+/// through the app server that `command` starts, and returns how many it
+/// removed. It runs before the handlers are removed, while Codex still
+/// lists them.
+pub(crate) fn untrust(plan: &Integration, command: Command) -> Result<usize, String> {
+    with_server(command, |server| {
+        let ours = pinrail_keys(&server.hooks(plan)?, plan);
+        if ours.is_empty() {
+            return Ok(0);
+        }
+        let config = server.call("config/read", json!({"includeLayers": true}))?;
+        let Some(user) = config["layers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|layer| layer["name"]["type"] == "user")
+        else {
+            return Ok(0);
+        };
+        let Some(mut state) = user["config"]["hooks"]["state"].as_object().cloned() else {
+            return Ok(0);
+        };
+        let before = state.len();
+        state.retain(|key, _| !ours.contains(key));
+        let count = before - state.len();
+        if count == 0 {
+            return Ok(0);
+        }
+        // the whole table, in place of the one read, unless it has changed
+        server.call(
+            "config/batchWrite",
+            json!({
+                "edits": [{"keyPath": "hooks.state", "mergeStrategy": "replace", "value": state}],
+                "expectedVersion": user["version"],
+                "reloadUserConfig": true
+            }),
+        )?;
+        Ok(count)
+    })
+}
+
+/// Starts the app server with `command`, initializes it, runs `talk` with
+/// it, and stops it.
+fn with_server(
+    mut command: Command,
+    talk: impl FnOnce(&mut Server) -> Result<usize, String>,
+) -> Result<usize, String> {
     let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| format!("Codex's app server did not start: {e}"))?;
-    let result = exchange(&mut child, plan);
+    let result = initialize(&mut child).and_then(|mut server| talk(&mut server));
     let _ = child.kill();
     let _ = child.wait();
     result
 }
 
-fn exchange(child: &mut Child, plan: &Integration) -> Result<usize, String> {
+fn initialize(child: &mut Child) -> Result<Server, String> {
     let stdin = child.stdin.take().expect("stdin is piped");
     let stdout = child.stdout.take().expect("stdout is piped");
     let (lines, received) = channel();
@@ -57,21 +123,35 @@ fn exchange(child: &mut Child, plan: &Integration) -> Result<usize, String> {
         json!({"clientInfo": {"name": "pinrail", "version": env!("CARGO_PKG_VERSION")}}),
     )?;
     server.notify("initialized")?;
-    let folder = plan.file.parent().unwrap_or(&plan.file);
-    let listed = server.call("hooks/list", json!({"cwds": [folder]}))?;
-    let hashes = untrusted(&listed, plan);
-    if hashes.is_empty() {
-        return Ok(0);
-    }
-    let count = hashes.len();
-    server.call(
-        "config/batchWrite",
-        json!({
-            "edits": [{"keyPath": "hooks.state", "mergeStrategy": "upsert", "value": hashes}],
-            "reloadUserConfig": true
-        }),
-    )?;
-    Ok(count)
+    Ok(server)
+}
+
+/// The hooks in `plan`'s file, as Codex lists them.
+fn in_file<'a>(listed: &'a Value, plan: &Integration) -> impl Iterator<Item = &'a Value> {
+    let file = plan.file.to_string_lossy().into_owned();
+    listed["data"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|entry| entry["hooks"].as_array().into_iter().flatten())
+        .filter(move |hook| {
+            hook["sourcePath"]
+                .as_str()
+                .is_some_and(|path| same_path(path, &file))
+        })
+}
+
+/// The keys Codex gives Pinrail's handlers in `plan`'s file, in the result
+/// of `hooks/list`, of this version or another.
+fn pinrail_keys(listed: &Value, plan: &Integration) -> Vec<String> {
+    in_file(listed, plan)
+        .filter(|hook| {
+            hook["command"]
+                .as_str()
+                .is_some_and(|c| c.starts_with(COMMAND_PREFIX))
+        })
+        .filter_map(|hook| hook["key"].as_str().map(str::to_string))
+        .collect()
 }
 
 /// Pinrail's handlers in `plan`'s file that Codex does not trust, in the
@@ -79,17 +159,7 @@ fn exchange(child: &mut Child, plan: &Integration) -> Result<usize, String> {
 /// each key with `{"trusted_hash": <Codex's hash>}`. A handler counts only
 /// when it is exactly as Pinrail installed it.
 pub(crate) fn untrusted(listed: &Value, plan: &Integration) -> Map<String, Value> {
-    let file = plan.file.to_string_lossy();
-    listed["data"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .flat_map(|entry| entry["hooks"].as_array().into_iter().flatten())
-        .filter(|hook| {
-            hook["sourcePath"]
-                .as_str()
-                .is_some_and(|path| same_path(path, &file))
-        })
+    in_file(listed, plan)
         .filter(|hook| matches!(hook["trustStatus"].as_str(), Some("untrusted" | "modified")))
         .filter(|hook| plan.entries.iter().any(|entry| as_installed(hook, entry)))
         .filter_map(|hook| {
@@ -151,6 +221,12 @@ struct Server {
 }
 
 impl Server {
+    /// The result of `hooks/list` for the folder of `plan`'s file.
+    fn hooks(&mut self, plan: &Integration) -> Result<Value, String> {
+        let folder = plan.file.parent().unwrap_or(&plan.file);
+        self.call("hooks/list", json!({"cwds": [folder]}))
+    }
+
     fn send(&mut self, message: Value) -> Result<(), String> {
         writeln!(self.stdin, "{message}")
             .and_then(|()| self.stdin.flush())
@@ -220,6 +296,10 @@ process.stdin.on("data", (chunk) => {
       const list = JSON.parse(fs.readFileSync(process.env.LIST, "utf8"));
       list.id = Number(id);
       console.log(JSON.stringify(list));
+    }
+    if (line.includes('"method":"config/read"')) {
+      const config = process.env.CONFIG ? fs.readFileSync(process.env.CONFIG, "utf8") : '{"layers":[]}';
+      console.log(`{"id":${id},"result":${config}}`);
     }
     if (line.includes('"method":"config/batchWrite"')) {
       fs.writeFileSync(process.env.OUT, line + "\n");
@@ -391,6 +471,54 @@ mod tests {
         assert_eq!(edit["keyPath"], "hooks.state");
         assert_eq!(edit["mergeStrategy"], "upsert");
         assert_eq!(edit["value"], Value::Object(untrusted(&listed(), &plan())));
+    }
+
+    #[test]
+    fn untrust_removes_only_pinrail_s_entries_through_its_app_server() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("write.json");
+        let list = dir.path().join("hooks-list.json");
+        std::fs::write(&list, fixture()).unwrap();
+        // Codex trusts the person's own hook and two of Pinrail's
+        let config = dir.path().join("config.json");
+        let theirs = json!({"trusted_hash": "sha256:theirs"});
+        let state = json!({
+            key("session_start:0:0"): theirs,
+            key("session_start:1:0"): {"trusted_hash": "sha256:ours"},
+            key("stop:0:0"): {"trusted_hash": "sha256:ours"},
+            "/elsewhere/hooks.json:stop:0:0": theirs,
+        });
+        let layers = json!({"layers": [
+            {"name": {"type": "system", "file": "/etc/codex/config.toml"}, "version": "sha256:system", "config": {}},
+            {"name": {"type": "user", "file": "/Users/you/.codex/config.toml"}, "version": "sha256:user",
+             "config": {"model": "o3", "hooks": {"state": state}}},
+        ]});
+        std::fs::write(&config, layers.to_string()).unwrap();
+        let mut server = fake_app_server(&out);
+        server.env("LIST", &list).env("CONFIG", &config);
+        assert_eq!(untrust(&plan(), server), Ok(2));
+        let written: Value = serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
+        let params = &written["params"];
+        assert_eq!(params["expectedVersion"], "sha256:user");
+        let edit = &params["edits"][0];
+        assert_eq!(edit["keyPath"], "hooks.state");
+        assert_eq!(edit["mergeStrategy"], "replace");
+        assert_eq!(
+            edit["value"],
+            json!({key("session_start:0:0"): theirs, "/elsewhere/hooks.json:stop:0:0": theirs})
+        );
+    }
+
+    #[test]
+    fn untrust_writes_nothing_when_codex_trusts_none_of_pinrail_s_hooks() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("write.json");
+        let list = dir.path().join("hooks-list.json");
+        std::fs::write(&list, fixture()).unwrap();
+        let mut server = fake_app_server(&out);
+        server.env("LIST", &list);
+        assert_eq!(untrust(&plan(), server), Ok(0));
+        assert!(!out.exists());
     }
 
     #[test]

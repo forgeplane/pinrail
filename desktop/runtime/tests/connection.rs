@@ -135,7 +135,7 @@ fn a_pinrail_skill_of_the_person_s_own_stays_and_connecting_adds_only_the_hooks(
     assert_eq!(fs::read_to_string(dir.join("SKILL.md")).unwrap(), theirs);
     assert_eq!(hooks(), HookState::Current);
 
-    cursor.disconnect(home.path(), &env).unwrap();
+    cursor.disconnect(home.path(), &env, &no_shell).unwrap();
     assert_eq!(fs::read_to_string(dir.join("SKILL.md")).unwrap(), theirs);
     assert_eq!(hooks(), HookState::Absent);
 }
@@ -190,7 +190,7 @@ fn a_hooks_file_pinrail_cannot_read_is_left_alone_and_the_skill_still_added() {
         claude.reporting_state(home.path(), &env),
         Some(HookState::Unreadable)
     );
-    claude.disconnect(home.path(), &env).unwrap();
+    claude.disconnect(home.path(), &env, &no_shell).unwrap();
     assert_eq!(fs::read_to_string(&settings).unwrap(), "{ not json");
     assert_eq!(state(home.path(), "claude-code", "abc"), SkillState::Absent);
 }
@@ -213,7 +213,7 @@ fn removing_keeps_files_of_the_person_s_own_beside_the_skill() {
         .unwrap();
     let dir = home.path().join(".claude/skills/pinrail");
     fs::write(dir.join("notes.md"), "mine").unwrap();
-    claude.disconnect(home.path(), &env).unwrap();
+    claude.disconnect(home.path(), &env, &no_shell).unwrap();
     assert!(!dir.join("SKILL.md").exists());
     assert!(!dir.join("references").exists());
     assert!(dir.join("notes.md").exists());
@@ -244,7 +244,7 @@ fn an_agent_counts_as_connected_with_pinrail_s_skill_or_hooks_of_any_version() {
         .connect(home.path(), &env, &older, &no_shell)
         .unwrap();
     assert!(connected());
-    cursor.disconnect(home.path(), &env).unwrap();
+    cursor.disconnect(home.path(), &env, &no_shell).unwrap();
     assert!(!connected());
 
     // the person's own skill alone is not a connection, with hooks it is

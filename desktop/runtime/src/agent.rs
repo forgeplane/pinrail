@@ -67,6 +67,17 @@ pub trait Agent: Send + Sync {
         Ok(0)
     }
 
+    /// Removes the agent's trust in Pinrail's hooks in `plan`'s file, before
+    /// they are removed, and returns how many entries it removed. `shell`
+    /// is as for [`Agent::trust_hooks`].
+    fn untrust_hooks(
+        &self,
+        _plan: &crate::integration::Integration,
+        _shell: Shell,
+    ) -> Result<usize, String> {
+        Ok(0)
+    }
+
     /// The agent's configuration folder under `home`, or where a variable
     /// in `env` moved it, as the agent's own hooks follow it; `None` for an
     /// agent that takes no skill.
@@ -223,10 +234,11 @@ pub trait Agent: Send + Sync {
     }
 
     /// Removes what connecting the agent added: the skill and the files
-    /// that go with it, and the hooks, extension or plugin. A skill of the
-    /// person's own stays, and so does a file of theirs at the path of one
-    /// of Pinrail's, or a hooks file Pinrail cannot read.
-    fn disconnect(&self, home: &Path, env: Env) -> Result<(), String> {
+    /// that go with it, the hooks, extension or plugin, and the agent's
+    /// trust in them. A skill of the person's own stays, and so does a file
+    /// of theirs at the path of one of Pinrail's, or a hooks file Pinrail
+    /// cannot read. `shell` runs the agent's program to remove its trust.
+    fn disconnect(&self, home: &Path, env: Env, shell: Shell) -> Result<(), String> {
         if let Some(path) = self.skill_path(home, env)
             && fs_text(&path).is_none_or(|text| crate::connection::managed(&text))
         {
@@ -248,6 +260,8 @@ pub trait Agent: Send + Sync {
                 HookState::Absent | HookState::Unreadable
             )
         {
+            // a trust entry left behind trusts nothing once the hook is gone
+            let _ = self.untrust_hooks(&plan, shell);
             crate::integration::apply(&plan, false)?;
         }
         Ok(())
