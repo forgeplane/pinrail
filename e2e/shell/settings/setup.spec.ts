@@ -303,6 +303,10 @@ async function native(
           case "plugin:dialog|open":
             return pickFolder;
           case "add_cli_to_path":
+            if (failOnce.includes(command) && !state.failed.has(command)) {
+              state.failed.add(command);
+              throw "cannot write ~/.zshrc: permission denied";
+            }
             // a new terminal reads the file, so it finds the command
             state.onPath = true;
             return cli();
@@ -462,6 +466,30 @@ test("Add it to the shell's file puts the command on the PATH, and says to open 
     expect((await app.calls()).filter((c) => c === "add_cli_to_path")).toHaveLength(1);
     await setup.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(setup.getByRole("heading", { name: "Pinrail is ready" })).toBeVisible();
+  });
+});
+
+test("adding the command to the shell's file says why it failed, and can be tried again", async ({ page }) => {
+  await restoring(page, async () => {
+    const app = await native(page, {
+      agents: [agent("codex", "Codex", true, "absent")],
+      onPath: false,
+      failOnce: ["add_cli_to_path"],
+    });
+    const setup = await openSetup(page);
+    await setup.getByRole("button", { name: "Set up Pinrail" }).click();
+    const command = setup.getByTestId("setup-step-command");
+    const add = command.getByRole("button", { name: "Add it to ~/.zshrc" });
+    await add.click();
+    await expect(command).toContainText("cannot write ~/.zshrc: permission denied");
+    await expect(command).not.toContainText("Added to ~/.zshrc");
+    await expect(setup.getByRole("heading", { name: "Pinrail is set up" })).toHaveCount(0);
+
+    await add.click();
+    await expect(command).toContainText("Added to ~/.zshrc");
+    await expect(command).not.toContainText("permission denied");
+    await expect(setup.getByRole("heading", { name: "Pinrail is set up" })).toBeVisible();
+    expect((await app.calls()).filter((c) => c === "add_cli_to_path")).toHaveLength(2);
   });
 });
 
