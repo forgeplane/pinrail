@@ -368,10 +368,13 @@ test("an agent reads the elements and styles of a shared tab, pictures it and re
   await expect
     .poll(() => pinrailJson(["browser", "console", "--level", "error"], { env }).entries.map((e: any) => e.text))
     .toContainEqual(expect.stringContaining("404 (Not Found)"));
-  const prices = pinrailJson(["browser", "network", "--grep", "prices.json"], { env }).requests.at(-1);
-  // the browser gives the body once the response has finished loading
+  // the browser gives the body once the response has finished loading, of
+  // the request after the reload, which can be listed a moment after its error
   await expect
-    .poll(() => pinrailJson(["browser", "request", prices.id, "--body"], { env }).response_body)
+    .poll(() => {
+      const prices = pinrailJson(["browser", "network", "--grep", "prices.json"], { env }).requests.at(-1);
+      return pinrailJson(["browser", "request", prices.id, "--body"], { env }).response_body;
+    })
     .toEqual({ text: "", cut: false, length: 0 });
 });
 
@@ -1951,14 +1954,30 @@ test("the Record button adds a recording of a tab to the message, which the agen
   });
   await page.getByRole("link", { name: "Themes" }).click();
   await page.waitForURL(/themes\.html/);
+  // the recorder has the new page, which a busy computer can be slow to tell it
+  await expect
+    .poll(() =>
+      worker.evaluate(
+        () =>
+          new Promise<string[]>((resolve, reject) => {
+            const opened = indexedDB.open("pinrail-recording", 2);
+            opened.onsuccess = () => {
+              const listed = opened.result.transaction("steps").objectStore("steps").getAll();
+              listed.onsuccess = () => resolve(listed.result.map((step: { kind: string }) => step.kind));
+              listed.onerror = () => reject(listed.error);
+            };
+            opened.onerror = () => reject(opened.error);
+          }),
+      ),
+    )
+    .toContain("navigation");
   await page.waitForTimeout(1_500);
 
   await panel.bringToFront();
   await stop.click();
   await expect(record).toHaveAttribute("aria-pressed", "false");
-  // only the new recording's screenshots are kept
-  await expect.poll(drafts).toHaveLength(1);
-  expect(await drafts()).not.toContain("left-behind");
+  // only the new recording's screenshots are kept, once they are saved
+  await expect.poll(drafts).toEqual([expect.not.stringMatching(/^left-behind$/)]);
   const box = panel.getByRole("textbox", { name: "Message to the agent" });
   const pill = box.getByLabel(/^Recording: 5 steps · \d+ s$/);
   await expect(pill).toBeVisible();
@@ -2029,7 +2048,8 @@ test("the panel lists a command by the title the agent gave it, and the action t
   expect(pinrail(["browser", "eval", script, "--title", "List the items"], { env }).code).toBe(0);
   await expect(activity.getByRole("listitem").first()).toContainText("List the items");
   await expect(activity.getByRole("listitem").first()).toContainText("eval · 2 lines");
-  await expect(activity.getByRole("listitem").first()).toContainText(/\d+ items? · \d+ ms/);
+  // how long the command took, which a busy computer can make a second or more
+  await expect(activity.getByRole("listitem").first()).toContainText(/\d+ items? · (\d+ ms|\d+\.\d s)/);
   await expect(panel.getByTitle("Hide what the agent did")).toContainText("Ran 1 script · read 1× · 1 refused");
 
   // the script's row opens into its code and the start of its result

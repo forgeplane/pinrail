@@ -100,11 +100,17 @@ test("a session's own tabs close when it is archived, except one the person move
     .toBeDefined();
   const closed = await pinrailWhileLoading(["browser", "open", `${site.url}/themes.html`], env);
 
-  // the person drags the first out of the group: it is theirs now
+  // the person drags the first out of the group: it is theirs now, once
+  // the extension has seen it move, and the agent cannot close it
   await worker.evaluate((tab) => chrome.tabs.ungroup(tab), kept!.tab);
   await expect
-    .poll(() => pinrail(["browser", "close", "--tab", String(kept!.tab)], { env }).stderr)
-    .toContain("This tab is the person's");
+    .poll(
+      () => pinrailJson(["browser", "tabs"], { env }).tabs.find((t: { id: string }) => t.id === String(kept!.tab))?.own,
+    )
+    .toBe(false);
+  expect(pinrail(["browser", "close", "--tab", String(kept!.tab)], { env }).stderr).toContain(
+    "This tab is the person's",
+  );
 
   // the person archives the session in the app, which names it by Pinrail's id
   const person = { Authorization: `Bearer ${personToken}` };
