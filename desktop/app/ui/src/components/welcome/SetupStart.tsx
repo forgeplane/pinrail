@@ -115,7 +115,11 @@ export function SetupStart({
     if (!agent || starting) return;
     setError(null);
     // with no folder yet, the request asks for one first
-    const where = folder ?? (inTauri() ? await askFolder() : null);
+    if (!folder && !inTauri()) {
+      setError("Choose a folder for the agent in the desktop app.");
+      return;
+    }
+    const where = folder ?? (await askFolder());
     if (!where) return;
     setStarting(task);
     try {
