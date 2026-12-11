@@ -248,6 +248,40 @@ fn a_file_pinrail_created_gets_no_backup_of_pinrail_s_hooks() {
 }
 
 #[test]
+fn removing_deletes_a_hooks_file_pinrail_created_and_left_empty() {
+    for plan in [plan(), grok_plan(), copilot_plan(), agy_plan()] {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("hooks").join("pinrail.json");
+        let plan = Integration {
+            file: file.clone(),
+            ..plan
+        };
+        apply(&plan, true).unwrap();
+        assert_eq!(apply(&plan, false).unwrap(), HookState::Absent);
+        assert!(
+            !file.exists(),
+            "{}",
+            std::fs::read_to_string(&file).unwrap()
+        );
+        let left: Vec<_> = std::fs::read_dir(dir.path().join("hooks"))
+            .unwrap()
+            .collect();
+        assert!(left.is_empty(), "{left:?}");
+    }
+    // a file of the person's, though empty, stays
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("settings.json");
+    std::fs::write(&file, "{}").unwrap();
+    let plan = Integration {
+        file: file.clone(),
+        ..plan()
+    };
+    apply(&plan, true).unwrap();
+    apply(&plan, false).unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "{}\n");
+}
+
+#[test]
 fn a_file_that_does_not_parse_is_never_written() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("settings.json");

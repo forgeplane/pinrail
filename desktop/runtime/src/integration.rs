@@ -423,7 +423,8 @@ pub fn file_state(plan: &Integration) -> HookState {
 /// returns the state the file is left in. A file Pinrail cannot edit
 /// safely is left alone. The first time Pinrail adds its hooks to a file
 /// of the person's, it keeps the original beside it as
-/// `<file>.pinrail-backup`.
+/// `<file>.pinrail-backup`. A file Pinrail created is deleted once
+/// removing its hooks leaves it empty.
 pub fn apply(plan: &Integration, installed: bool) -> Result<HookState, String> {
     let shown = plan.file.display();
     if let Layout::File { text, marker } = plan.layout {
@@ -444,7 +445,13 @@ pub fn apply(plan: &Integration, installed: bool) -> Result<HookState, String> {
     } else {
         remove(&mut settings, plan);
     }
-    if settings != before {
+    let empty = match plan.layout {
+        Layout::Flat => json!({"version": 1}),
+        _ => json!({}),
+    };
+    if !installed && settings == empty && settings != before {
+        delete_created(&plan.file)?;
+    } else if settings != before {
         let original = state(Some(&before), plan) == HookState::Absent;
         write(&plan.file, &settings, original)?;
     }
@@ -634,6 +641,22 @@ fn backup_of(file: &std::path::Path) -> PathBuf {
     let mut backup = file.as_os_str().to_owned();
     backup.push(".pinrail-backup");
     PathBuf::from(backup)
+}
+
+/// Deletes a settings file that removing Pinrail's hooks left empty, when
+/// Pinrail created it: one with no backup of the person's original.
+/// Otherwise writes it empty.
+fn delete_created(file: &std::path::Path) -> Result<(), String> {
+    let real = std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
+    if backup_of(&real).exists() {
+        return write(file, &json!({}), false);
+    }
+    match std::fs::remove_file(&real) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(format!("removing {}: {e}", real.display()))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Writes `settings` to `file` through a temporary file beside it, which
