@@ -895,3 +895,37 @@ test("after a pick, Backspace in the page removes its pill from the box", async 
     .poll(() => worker.evaluate(async () => ((await chrome.storage.session.get("batch")).batch ?? []).length))
     .toBe(0);
 });
+
+test("Backspace removes a recording's pill that starts the message", async ({ context, worker, extensionId, site }) => {
+  const agentSession = `recording-first-${Date.now()}`;
+  const env = { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: agentSession };
+  expect(pinrail(["status", "--start", "Recording first"], { env }).code).toBe(0);
+  const panel = await pairedPanel(context, worker, extensionId, SCOPES);
+  await panel.getByRole("button", { name: /Recording first/ }).click();
+  const box = panel.getByRole("textbox", { name: "Message to the agent" });
+  await worker.evaluate(
+    (url) =>
+      chrome.storage.session.set({
+        recorded: [
+          {
+            id: "first",
+            tabId: 1,
+            page: { url, title: "Settings" },
+            startedAt: Date.now() - 4000,
+            endedAt: Date.now(),
+            steps: 2,
+          },
+        ],
+      }),
+    `${site.url}/picker.html`,
+  );
+  const pill = box.getByLabel(/^Recording: 2 steps/);
+  await expect(pill).toBeVisible();
+  await box.click();
+  await box.press("End");
+  await box.press("Backspace");
+  await expect(pill).toHaveCount(0);
+  await expect
+    .poll(() => worker.evaluate(async () => ((await chrome.storage.session.get("recorded")).recorded ?? []).length))
+    .toBe(0);
+});

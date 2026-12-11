@@ -115,6 +115,24 @@ function insertAt(range: Range, text: string) {
 }
 
 /** Deletes the character or the pill before the collapsed `range`. */
+/**
+ * Deletes the pill before the caret together with the space after it, when
+ * the caret is right after that space, and answers whether it did. The space
+ * alone would be deleted without anything changing on screen.
+ */
+function deletePillWithSpace(range: Range): boolean {
+  const at = range.startContainer;
+  if (!range.collapsed || at.nodeType !== Node.TEXT_NODE || range.startOffset !== 1) return false;
+  const text = at as Text;
+  const pill = text.previousSibling;
+  if (text.data[0] !== " " || !(pill instanceof HTMLElement) || !pill.classList.contains("pick-pill")) return false;
+  text.deleteData(0, 1);
+  pill.remove();
+  range.setStart(text, 0);
+  range.collapse(true);
+  return true;
+}
+
 function deleteBefore(range: Range) {
   const at = range.startContainer;
   if (at.nodeType === Node.TEXT_NODE && range.startOffset > 0) {
@@ -122,16 +140,7 @@ function deleteBefore(range: Range) {
     const offset = range.startOffset;
     // a character outside the basic plane is two code units
     const width = /[\uDC00-\uDFFF]/.test(text.data[offset - 1]) && offset > 1 ? 2 : 1;
-    // the space the box puts after a pill goes with the pill: alone, it
-    // would be deleted without anything changing on screen
-    const pill = text.previousSibling;
-    if (offset === 1 && text.data[0] === " " && pill?.nodeType === Node.ELEMENT_NODE && pill.nodeName !== "BR") {
-      text.deleteData(0, 1);
-      pill.parentNode?.removeChild(pill);
-      range.setStart(text, 0);
-      range.collapse(true);
-      return;
-    }
+    if (deletePillWithSpace(range)) return;
     // the range is live: it moves back with the deleted character
     text.deleteData(offset - width, width);
     range.setStart(text, offset - width);
@@ -541,7 +550,16 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
         onInput={changed}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
-          if (event.key === "Enter" && !event.shiftKey) {
+          const selection = getSelection();
+          if (event.key === "Backspace" && selection?.rangeCount && !event.altKey && !event.metaKey && !event.ctrlKey) {
+            const range = selection.getRangeAt(0).cloneRange();
+            if (deletePillWithSpace(range)) {
+              event.preventDefault();
+              selection.removeAllRanges();
+              selection.addRange(range);
+              changed();
+            }
+          } else if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();
             if (canSend) onSubmit();
           } else if (event.key === "Escape" && stopListening.current) {
