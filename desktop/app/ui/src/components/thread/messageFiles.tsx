@@ -46,20 +46,22 @@ export function withPaths(text: string, files: MessageFile[]): string {
   return body ? `${body}\n\n${paths.join("\n")}` : paths.join("\n");
 }
 
+/** The saved files kept under `key`. */
+function storedFiles(key: string): MessageFile[] {
+  try {
+    const files = JSON.parse(readStored(key, { session: true }) ?? "[]") as MessageFile[];
+    return Array.isArray(files) ? files.filter((f) => f.path) : [];
+  } catch {
+    return [];
+  }
+}
+
 /** The files of the message `store` keeps, which outlive a visit to
  *  another page until the message is sent. */
 export function useMessageFiles(store: FileStore, onError: (message: string) => void) {
   const { key, save } = store;
-  const stored = (): MessageFile[] => {
-    try {
-      const files = JSON.parse(readStored(key, { session: true }) ?? "[]") as MessageFile[];
-      return Array.isArray(files) ? files.filter((f) => f.path) : [];
-    } catch {
-      return [];
-    }
-  };
-  const [state, setState] = useState(() => ({ key, files: stored() }));
-  if (state.key !== key) setState({ key, files: stored() });
+  const [state, setState] = useState(() => ({ key, files: storedFiles(key) }));
+  if (state.key !== key) setState({ key, files: storedFiles(key) });
   const files = state.key === key ? state.files : [];
 
   // what is saved is kept, without the pictures, which do not outlive the window
@@ -85,6 +87,17 @@ export function useMessageFiles(store: FileStore, onError: (message: string) => 
     [],
   );
 
+  // the files whose upload has not answered, and are still wanted
+  const uploading = useRef(new Set<string>());
+  // the files shown now, by their key, or none once the message box is gone
+  const shown = useRef<string | null>(null);
+  useEffect(() => {
+    shown.current = state.key;
+    return () => {
+      shown.current = null;
+    };
+  }, [state.key]);
+
   const update = useCallback(
     (change: (files: MessageFile[]) => MessageFile[]) =>
       setState((s) => (s.key === key ? { key, files: change(s.files) } : s)),
@@ -103,24 +116,42 @@ export function useMessageFiles(store: FileStore, onError: (message: string) => 
           preview: file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined,
         };
         update((current) => [...current, added]);
+        uploading.current.add(added.key);
         save(file)
-          .then((saved) =>
+          .then((saved) => {
+            // removed while it uploaded
+            if (!uploading.current.delete(added.key)) return;
+            const done = { key: added.key, name: saved.name, type: added.type, path: saved.path };
+            // the session was left meanwhile: the file is kept for its return
+            if (shown.current !== key) {
+              writeStored(key, JSON.stringify([...storedFiles(key), done]), { session: true });
+              return;
+            }
             update((current) =>
-              current.map((f) => (f.key === added.key ? { ...f, name: saved.name, path: saved.path } : f)),
-            ),
-          )
+              current.some((f) => f.key === added.key)
+                ? current.map((f) => (f.key === added.key ? { ...f, name: saved.name, path: saved.path } : f))
+                : [...current, done],
+            );
+          })
           .catch((error) => {
+            if (!uploading.current.delete(added.key)) return;
             update((current) => current.filter((f) => f.key !== added.key));
             onError(errorMessage(error, `${added.name} could not be attached.`));
           });
       }
     },
-    [save, update, onError],
+    [key, save, update, onError],
   );
 
-  const remove = (gone: MessageFile) => update((current) => current.filter((f) => f.key !== gone.key));
+  const remove = (gone: MessageFile) => {
+    uploading.current.delete(gone.key);
+    update((current) => current.filter((f) => f.key !== gone.key));
+  };
 
-  const clear = () => update(() => []);
+  const clear = () => {
+    uploading.current.clear();
+    update(() => []);
+  };
 
   /** what to give the field's container, so a paste or a drop attaches */
   const handlers = {
