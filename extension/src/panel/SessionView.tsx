@@ -22,6 +22,7 @@ import { PickText } from "@pinrail/thread";
 import {
   ArrowLeft,
   Check,
+  Crosshair,
   ExternalLink,
   ListPlus,
   MessagesSquare,
@@ -44,7 +45,9 @@ import { allowCapture } from "./sendPicks";
 import { sendComposed } from "./sendComposed";
 import { QuestionCard } from "./QuestionCard";
 import { ReviewBanner } from "./ReviewBanner";
-import { SentPicks } from "./SentPicks";
+import { PicksView } from "./PicksView";
+import { SentPill } from "./SentPill";
+import { SentPillContext, batchesOf, useSentPicks, type PillContext } from "./sentPicks";
 import { AgentTabs } from "./AgentTabs";
 import { ShareTab } from "./ShareTab";
 import { AppLink } from "./AppLink";
@@ -52,6 +55,10 @@ import { dropDrafts, useDrafts } from "./Record";
 import { useActiveTab, useReportActiveTab } from "./useTab";
 
 type Detail = Awaited<ReturnType<typeof api.session>>;
+
+type View = "terminal" | "thread" | "picks";
+
+const VIEW_LABEL: Record<View, string> = { terminal: "Terminal", thread: "Thread", picks: "Picks" };
 
 /** How many entries of the thread the panel shows, the latest. */
 const SHOWN = 60;
@@ -101,10 +108,18 @@ export function SessionView({
   useReportActiveTab(activeTab);
   const run = useLiveRun(session, changes);
   const terminal = canAttach ? (run?.terminal ?? null) : null;
-  const [view, setView] = useState<"terminal" | "thread">(() =>
-    new URLSearchParams(location.hash.slice(1)).get("view") === "thread" ? "thread" : "terminal",
-  );
-  const showing = terminal ? view : "thread";
+  const [view, setView] = useState<View>(() => {
+    const asked = new URLSearchParams(location.hash.slice(1)).get("view");
+    return asked === "thread" || asked === "picks" ? asked : "terminal";
+  });
+  const sentPicks = useSentPicks(session, changes + sentBatches);
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const views: View[] = [
+    ...(terminal ? ["terminal" as const] : []),
+    "thread",
+    ...(sentPicks.picks.length ? ["picks" as const] : []),
+  ];
+  const showing: View = views.includes(view) ? view : terminal ? "terminal" : "thread";
   const inTab = location.hash.includes("session=");
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState<string | null>(null);
@@ -182,203 +197,258 @@ export function SessionView({
     );
   };
 
+  const batches = useMemo(() => batchesOf(sentPicks.picks, detail?.messages ?? []), [sentPicks.picks, detail]);
+  const { base, checkSoon } = sentPicks;
+  const pills = useMemo<PillContext>(() => {
+    const carried = batches.filter((b) => b.message);
+    const byMessage = new Map(carried.map((b) => [b.message!.id, new Map(b.picks.map((p) => [p.number, p]))]));
+    // a message typed into the terminal shows as the turn's prompt, by its text
+    const byText = new Map(
+      carried.map((b) => [withoutAttachments(b.message!.text).trim(), byMessage.get(b.message!.id)!]),
+    );
+    return {
+      pickOf: (message, text, number) =>
+        (message === undefined ? byText.get(text) : byMessage.get(message))?.get(number),
+      base,
+      session,
+      open: (pick) => {
+        setHighlight(pick.id);
+        setView("picks");
+      },
+      checkSoon,
+    };
+  }, [batches, base, session, checkSoon]);
+  // the picks are checked again when their tab opens, at most once a minute
+  useEffect(() => {
+    if (showing === "picks") checkSoon();
+  }, [showing, checkSoon]);
+
   const shown = detail?.session ?? summary;
   const where = shown ? sessionWhere(shown) : null;
   return (
-    <div className="session-view">
-      <div className="session-head">
-        <button type="button" className="icon-button" onClick={onBack} aria-label="All sessions" title="All sessions">
-          <ArrowLeft size={15} />
-        </button>
-        <div className="session-text">
-          <h2 className="session-name" title={shown ? sessionTip(shown) : undefined}>
-            {shown ? sessionLabel(shown) : "Session"}
-          </h2>
-          <span className="session-line">
-            {where?.place}
-            {where?.branch ? (
-              <>
-                {where.place ? <span className="session-sep"> · </span> : null}
-                <GitBranch size={10} aria-hidden />
-                <span className="session-branch">{where.branch}</span>
-              </>
-            ) : null}
-          </span>
-        </div>
-        {resumable ? (
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Resume"
-            title="Resume the agent"
-            disabled={acting}
-            onClick={() =>
-              act(
-                () => runtime.resume(session, { ...size, local_id: crypto.randomUUID() }),
-                "The agent could not be resumed.",
-              )
-            }
-          >
-            <Play size={15} />
+    <SentPillContext.Provider value={pills}>
+      <div className="session-view">
+        <div className="session-head">
+          <button type="button" className="icon-button" onClick={onBack} aria-label="All sessions" title="All sessions">
+            <ArrowLeft size={15} />
           </button>
-        ) : null}
-        {canRun && run ? (
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Stop"
-            title="Stop the agent"
-            disabled={acting}
-            onClick={() => act(() => runtime.stop(run.id), "The agent could not be stopped.")}
-          >
-            <Square size={14} />
-          </button>
-        ) : null}
-        {canAddItems && shown_?.repo ? (
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Add work item"
-            title={`Add a work item to ${shown_.repo}`}
-            onClick={() => setAdding(true)}
-          >
-            <ListPlus size={15} />
-          </button>
-        ) : null}
-        {terminal && !inTab ? (
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Open in tab"
-            title="Open in a tab, at a tab's width"
-            onClick={() =>
-              void chrome.tabs.create({
-                url: chrome.runtime.getURL(`panel.html#session=${session.agent}/${session.id}&view=${showing}`),
-              })
-            }
-          >
-            <ExternalLink size={14} />
-          </button>
-        ) : null}
-        {terminal ? (
-          <div className="switch" role="tablist" aria-label="View">
-            {(["terminal", "thread"] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                role="tab"
-                aria-selected={showing === v}
-                title={v === "terminal" ? "Terminal" : "Thread"}
-                className={showing === v ? "is-on" : ""}
-                onClick={() => setView(v)}
-              >
-                {v === "terminal" ? <SquareTerminal size={14} /> : <MessagesSquare size={14} />}
-                <span className="sr-only">{v === "terminal" ? "Terminal" : "Thread"}</span>
-              </button>
-            ))}
+          <div className="session-text">
+            <h2 className="session-name" title={shown ? sessionTip(shown) : undefined}>
+              {shown ? sessionLabel(shown) : "Session"}
+            </h2>
+            <span className="session-line">
+              {where?.place}
+              {where?.branch ? (
+                <>
+                  {where.place ? <span className="session-sep"> · </span> : null}
+                  <GitBranch size={10} aria-hidden />
+                  <span className="session-branch">{where.branch}</span>
+                </>
+              ) : null}
+            </span>
           </div>
-        ) : null}
-      </div>
-      {adding && shown_?.repo ? (
-        <AddItem
-          repo={shown_.repo}
-          onDone={(key) => {
-            setAdding(false);
-            setAdded(key);
-          }}
-        />
-      ) : null}
-      {added ? (
-        <p className="notice" role="status">
-          <Check size={14} />
-          <span>Added {added}.</span>
-        </p>
-      ) : null}
-      {detail ? (
-        <ReviewBanner
-          reviews={detail.items}
-          canAnswer={canAnswer}
-          onAnswer={(review) => {
-            setView("thread");
-            // the thread shows once the view switched
-            requestAnimationFrame(() =>
-              document.getElementById(`question-${review.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }),
-            );
-          }}
-        />
-      ) : null}
-      <ShareTab session={session} name={shown ? sessionLabel(shown) : "this session"} tab={activeTab} />
-      <AgentTabs session={session} tab={activeTab} />
-      {terminal && showing === "terminal" ? <SessionTerminal terminal={terminal} /> : null}
-      <div className="thread" aria-label="Thread" hidden={showing === "terminal"}>
-        {detail === null && !error ? <p className="muted">Loading the thread…</p> : null}
-        {detail && entries.length === 0 ? <p className="muted">Nothing in this session yet.</p> : null}
-        {entries.map((entry) => (
-          <ThreadEntry
-            key={entryKey(entry)}
-            entry={entry}
-            canAnswer={canAnswer}
-            onAnswered={() => setReloads((n) => n + 1)}
-          />
-        ))}
-        <div ref={end} />
-      </div>
-      {error ? (
-        <p className="notice notice-danger" role="alert">
-          <TriangleAlert size={14} />
-          <span>{error}</span>
-        </p>
-      ) : null}
-      <SentPicks session={session} changes={changes + sentBatches} />
-      {capture ? (
-        <p className="notice notice-warning" role="status">
-          <TriangleAlert size={14} />
-          <span>The picks went without a screenshot: Chrome lets Pinrail capture a tab only with your permission.</span>
-          <button
-            type="button"
-            className="button"
-            onClick={() => void allowCapture().then((allowed) => setCapture(!allowed))}
-          >
-            Allow screenshots
-          </button>
-        </p>
-      ) : null}
-      {notice ? (
-        <p className="notice notice-warning" role="status">
-          <TriangleAlert size={14} />
-          <span>{notice.text}</span>
-          {notice.action ? (
-            <button type="button" className="button" onClick={notice.action.run}>
-              {notice.action.label}
+          {resumable ? (
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Resume"
+              title="Resume the agent"
+              disabled={acting}
+              onClick={() =>
+                act(
+                  () => runtime.resume(session, { ...size, local_id: crypto.randomUUID() }),
+                  "The agent could not be resumed.",
+                )
+              }
+            >
+              <Play size={15} />
             </button>
           ) : null}
-        </p>
-      ) : null}
-      <div className="composer">
-        <Composer
-          ref={composer}
-          above={
-            <MessageQueue
-              messages={queued}
-              session={session}
-              onChanged={() => setReloads((n) => n + 1)}
-              onError={(e, failed) => {
-                if (!onLost(e)) setError(failed);
-              }}
+          {canRun && run ? (
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Stop"
+              title="Stop the agent"
+              disabled={acting}
+              onClick={() => act(() => runtime.stop(run.id), "The agent could not be stopped.")}
+            >
+              <Square size={14} />
+            </button>
+          ) : null}
+          {canAddItems && shown_?.repo ? (
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Add work item"
+              title={`Add a work item to ${shown_.repo}`}
+              onClick={() => setAdding(true)}
+            >
+              <ListPlus size={15} />
+            </button>
+          ) : null}
+          {terminal && !inTab ? (
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Open in tab"
+              title="Open in a tab, at a tab's width"
+              onClick={() =>
+                void chrome.tabs.create({
+                  url: chrome.runtime.getURL(`panel.html#session=${session.agent}/${session.id}&view=${showing}`),
+                })
+              }
+            >
+              <ExternalLink size={14} />
+            </button>
+          ) : null}
+          {views.length > 1 ? (
+            <div className="switch" role="tablist" aria-label="View">
+              {views.map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  role="tab"
+                  aria-selected={showing === v}
+                  title={VIEW_LABEL[v]}
+                  className={showing === v ? "is-on" : ""}
+                  onClick={() => setView(v)}
+                >
+                  {v === "terminal" ? (
+                    <SquareTerminal size={14} />
+                  ) : v === "thread" ? (
+                    <MessagesSquare size={14} />
+                  ) : (
+                    <>
+                      <Crosshair size={14} />
+                      <span className="switch-count" aria-hidden>
+                        {sentPicks.picks.length}
+                      </span>
+                    </>
+                  )}
+                  <span className="sr-only">{VIEW_LABEL[v]}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+        {adding && shown_?.repo ? (
+          <AddItem
+            repo={shown_.repo}
+            onDone={(key) => {
+              setAdding(false);
+              setAdded(key);
+            }}
+          />
+        ) : null}
+        {added ? (
+          <p className="notice" role="status">
+            <Check size={14} />
+            <span>Added {added}.</span>
+          </p>
+        ) : null}
+        {detail ? (
+          <ReviewBanner
+            reviews={detail.items}
+            canAnswer={canAnswer}
+            onAnswer={(review) => {
+              setView("thread");
+              // the thread shows once the view switched
+              requestAnimationFrame(() =>
+                document
+                  .getElementById(`question-${review.id}`)
+                  ?.scrollIntoView({ block: "center", behavior: "smooth" }),
+              );
+            }}
+          />
+        ) : null}
+        <ShareTab session={session} name={shown ? sessionLabel(shown) : "this session"} tab={activeTab} />
+        <AgentTabs session={session} tab={activeTab} />
+        {terminal && showing === "terminal" ? <SessionTerminal terminal={terminal} /> : null}
+        {showing === "picks" ? (
+          <PicksView
+            session={session}
+            batches={batches}
+            base={sentPicks.base}
+            checking={sentPicks.checking}
+            note={sentPicks.note}
+            onCheck={() => void sentPicks.checkAgain()}
+            onAllowed={() => sentPicks.setNote(null)}
+            highlight={highlight}
+            onReply={(pick) => composer.current?.prefill(`About pick ${pick.number} (${pick.selector ?? "region"}): `)}
+          />
+        ) : null}
+        <div className="thread" aria-label="Thread" hidden={showing !== "thread"}>
+          {detail === null && !error ? <p className="muted">Loading the thread…</p> : null}
+          {detail && entries.length === 0 ? <p className="muted">Nothing in this session yet.</p> : null}
+          {entries.map((entry) => (
+            <ThreadEntry
+              key={entryKey(entry)}
+              entry={entry}
+              canAnswer={canAnswer}
+              onAnswered={() => setReloads((n) => n + 1)}
             />
-          }
-          placeholder="Message the agent"
-          picks={batch}
-          onRemovePick={(number) => void batchStore.remove(number)}
-          recordings={drafts}
-          onRemoveRecording={(id) => void dropDrafts([id])}
-          onChange={setText}
-          onSubmit={send}
-          canSend={(!!text.trim() || !!batch.length || !!drafts.length) && !sending}
-          onNotice={setNotice}
-        />
+          ))}
+          <div ref={end} />
+        </div>
+        {error ? (
+          <p className="notice notice-danger" role="alert">
+            <TriangleAlert size={14} />
+            <span>{error}</span>
+          </p>
+        ) : null}
+        {capture ? (
+          <p className="notice notice-warning" role="status">
+            <TriangleAlert size={14} />
+            <span>
+              The picks went without a screenshot: Chrome lets Pinrail capture a tab only with your permission.
+            </span>
+            <button
+              type="button"
+              className="button"
+              onClick={() => void allowCapture().then((allowed) => setCapture(!allowed))}
+            >
+              Allow screenshots
+            </button>
+          </p>
+        ) : null}
+        {notice ? (
+          <p className="notice notice-warning" role="status">
+            <TriangleAlert size={14} />
+            <span>{notice.text}</span>
+            {notice.action ? (
+              <button type="button" className="button" onClick={notice.action.run}>
+                {notice.action.label}
+              </button>
+            ) : null}
+          </p>
+        ) : null}
+        <div className="composer">
+          <Composer
+            ref={composer}
+            above={
+              <MessageQueue
+                messages={queued}
+                session={session}
+                onChanged={() => setReloads((n) => n + 1)}
+                onError={(e, failed) => {
+                  if (!onLost(e)) setError(failed);
+                }}
+              />
+            }
+            placeholder="Message the agent"
+            picks={batch}
+            onRemovePick={(number) => void batchStore.remove(number)}
+            recordings={drafts}
+            onRemoveRecording={(id) => void dropDrafts([id])}
+            onChange={setText}
+            onSubmit={send}
+            canSend={(!!text.trim() || !!batch.length || !!drafts.length) && !sending}
+            onNotice={setNotice}
+          />
+        </div>
       </div>
-    </div>
+    </SentPillContext.Provider>
   );
 }
 
@@ -388,7 +458,7 @@ function SentMessage({ message }: { message: SessionMessage }) {
   const said = withoutAttachments(message.text).trim();
   return (
     <div className="entry entry-message" data-testid="sent-message">
-      <div className="entry-person">{said ? <Clamped text={said} pills /> : null}</div>
+      <div className="entry-person">{said ? <Clamped text={said} pills={message.id} /> : null}</div>
       <span className="entry-meta">{messageState(message)}</span>
     </div>
   );
@@ -475,7 +545,9 @@ function ThreadEntry({ entry, canAnswer, onAnswered }: { entry: Entry; canAnswer
 }
 
 /** Long text cut to a few lines, with Show more. An agent's text is Markdown. */
-function Clamped({ text, markdown = false, pills = false }: { text: string; markdown?: boolean; pills?: boolean }) {
+/** A long text folded, as Markdown or with picks as pills. `pills` is true,
+ *  or the id of the message the text is, and its pills open their sent picks. */
+function Clamped({ text, markdown = false, pills }: { text: string; markdown?: boolean; pills?: number | true }) {
   const [open, setOpen] = useState(false);
   const prefixes = useSyncExternalStore(onItemPrefixes, itemPrefixesVersion);
   const html = useMemo(() => (markdown ? renderAs("note", text, prefixes) : null), [markdown, text, prefixes]);
@@ -491,7 +563,18 @@ function Clamped({ text, markdown = false, pills = false }: { text: string; mark
           dangerouslySetInnerHTML={{ __html: html }}
         />
       ) : (
-        <div className={folded ? "clamped" : undefined}>{pills ? <PickText text={text} /> : text}</div>
+        <div className={folded ? "clamped" : undefined}>
+          {pills !== undefined ? (
+            <PickText
+              text={text}
+              renderPick={(pick, key) => (
+                <SentPill key={key} message={pills === true ? undefined : pills} text={text} pick={pick} />
+              )}
+            />
+          ) : (
+            text
+          )}
+        </div>
       )}
       {long ? (
         <button type="button" className="show-more" onClick={() => setOpen(!open)}>

@@ -5,6 +5,7 @@
 
 import { api, errorMessage, messageState, waitsUntil, withoutAttachments, type SessionMessage } from "@pinrail/client";
 import { PickText } from "@pinrail/thread";
+import { SentPill } from "./SentPill";
 import { Clock, TriangleAlert, X } from "lucide-react";
 import { useState } from "react";
 import type { SessionRef } from "../shared/originMemory";
@@ -49,7 +50,10 @@ export function MessageQueue({
           >
             {warn ? <TriangleAlert size={12} aria-hidden /> : <Clock size={12} aria-hidden />}
             <span className="message-queue-text">
-              <PickText text={text} />
+              <PickText
+                text={text}
+                renderPick={(pick, key) => <SentPill key={key} message={message.id} text={text} pick={pick} />}
+              />
             </span>
             <span className="message-queue-when">{waitsUntil(message)}</span>
             {state === "queued" || state === "unconfirmed" ? (

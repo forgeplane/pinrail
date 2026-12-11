@@ -26,6 +26,12 @@ const STYLES = `
     box-shadow: 0 0 0 1.5px #ffffff, 0 1px 4px rgba(0, 0, 0, 0.35);
     opacity: 0.85;
   }
+  .flash {
+    position: fixed; box-sizing: border-box; pointer-events: none;
+    border: 2px solid #5965cb; border-radius: 4px; background: rgba(89, 101, 203, 0.18);
+    animation: flash 1.2s ease-out forwards;
+  }
+  @keyframes flash { 0%, 40% { opacity: 1; } 100% { opacity: 0; } }
 `;
 
 /** The element `selector` names, through shadow roots joined with ` >>> `. */
@@ -117,6 +123,30 @@ class Markers {
     };
   }
 
+  /** Scrolls the pick into view and flashes it. Answers whether the page has it. */
+  show(marker: Marker): boolean {
+    if (!this.host.isConnected) document.documentElement.append(this.host);
+    const element = marker.selector ? find(marker.selector) : null;
+    if (marker.selector && !element) return false;
+    if (element) element.scrollIntoView({ block: "center", behavior: "instant" });
+    else scrollTo({ top: marker.rect.y - innerHeight / 2 + marker.rect.height / 2, behavior: "instant" });
+    const rect = this.rectOf(marker)!;
+    const flash = document.createElement("div");
+    flash.className = "flash";
+    Object.assign(flash.style, {
+      left: `${rect.left - 3}px`,
+      top: `${rect.top - 3}px`,
+      width: `${rect.width + 6}px`,
+      height: `${rect.height + 6}px`,
+    });
+    this.root.append(flash);
+    setTimeout(() => {
+      flash.remove();
+      if (!this.markers.length) this.host.remove();
+    }, 1_300);
+    return true;
+  }
+
   private rectOf(marker: Marker): DOMRect | null {
     if (marker.selector) {
       const element = find(marker.selector);
@@ -184,6 +214,7 @@ if (!window.__pinrailMarkers || !window.__pinrailMarkers.connected()) {
     if (sender.id !== chrome.runtime.id) return false;
     if (command.type === "set-markers") markers.set(command.markers);
     else if (command.type === "locate-markers") reply(markers.locate());
+    else if (command.type === "show-pick") reply(markers.show(command.marker));
     else if (command.type === "hide-markers") {
       markers.hide(command.hidden);
       // answered after the page drew it, so a screenshot taken next leaves the markers out

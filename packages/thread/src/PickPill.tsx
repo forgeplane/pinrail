@@ -25,19 +25,24 @@ export function PickPill({ pick }: { pick: PickRef }) {
 
 /** Text with the picks in it, which the browser extension writes as tags,
  *  shown as pills. `renderText` shows the text between them, such as with
- *  the work items it names as links. */
+ *  the work items it names as links, and `renderPick` a pick in place of
+ *  its pill, such as one that opens the pick. */
 export function PickText({
   text,
   renderText = (part) => part,
+  renderPick,
 }: {
   text: string;
   renderText?: (text: string, key: number) => ReactNode;
+  renderPick?: (pick: PickRef, key: string) => ReactNode;
 }) {
   return (
     <>
       {splitPicks(text).map((part, i) =>
         typeof part === "string" ? (
           renderText(part, i)
+        ) : renderPick ? (
+          renderPick(part, `${part.recording ? "r" : "p"}${part.number}-${i}`)
         ) : (
           <PickPill key={`${part.recording ? "r" : "p"}${part.number}-${i}`} pick={part} />
         ),

@@ -32,6 +32,8 @@ export type ComposerHandle = {
   /** Empties the field, after the message was sent. */
   clear(): void;
   focus(): void;
+  /** Starts the message with `text`, before what is there, and puts the caret after it. */
+  prefill(text: string): void;
 };
 
 type Notice = { text: string; action?: { label: string; run: () => void } };
@@ -431,6 +433,19 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
       latest.current.onChange("");
     },
     focus: () => field.current?.focus(),
+    prefill(text: string) {
+      const el = field.current!;
+      const node = document.createTextNode(text);
+      el.prepend(node);
+      el.focus();
+      const range = document.createRange();
+      range.setStartAfter(node);
+      range.collapse(true);
+      getSelection()?.removeAllRanges();
+      getSelection()?.addRange(range);
+      caret.current = range.cloneRange();
+      changed();
+    },
   }));
 
   /** Puts a text node at the caret, or at the end, for dictation to fill. */

@@ -1005,106 +1005,303 @@ html body {
   cursor: default;
 }
 
-/* the picks sent from this session */
-.sent-picks {
-  flex-shrink: 1;
-  max-height: 30vh;
-  overflow-y: auto;
-  border-top: 1px solid var(--border);
-  padding: 6px 12px;
+/* the Picks tab: the picks sent from this session */
+.switch-count {
+  margin-left: 3px;
+  font-size: var(--text-2xs);
+  font-weight: 600;
 }
 
-.sent-picks-head {
+.switch button:has(.switch-count) {
+  width: auto;
+  padding: 0 7px;
+}
+
+.picks-view {
+  flex: 1 1 0;
+  min-height: 140px;
+  min-width: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.picks-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  font-size: var(--text-sm);
 }
 
-.sent-toggle {
+.picks-count {
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-raised);
+  color: var(--dim);
+  font-size: var(--text-2xs);
+  line-height: 16px;
+}
+
+.picks-check {
+  margin-left: auto;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  margin-right: auto;
-  padding: 4px 0;
-  border: 0;
-  background: none;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
   color: var(--text);
   font: inherit;
-  font-size: var(--text-sm);
-  font-weight: 500;
+  font-size: var(--text-xs);
   cursor: pointer;
 }
 
-.sent-list {
-  list-style: none;
-  margin: 6px 0 0;
-  padding: 0;
-  display: grid;
-  gap: 12px;
+.picks-check:hover:not(:disabled) {
+  background: var(--bg-hover);
 }
 
-.sent-pick {
+.is-spinning {
+  animation: picks-spin 0.9s linear infinite;
+}
+
+@keyframes picks-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.picks-view > .notice {
+  margin: 8px 12px 0;
+}
+
+.picks-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 10px 12px 14px;
+}
+
+.picks-batch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
 }
 
-.sent-pick-head {
+.picks-batch-head {
+  display: flex;
+  min-width: 0;
+  gap: 8px;
+  color: var(--faint);
+  font-size: var(--text-2xs);
+}
+
+.picks-batch-head > span:last-child {
+  flex: none;
+}
+
+.picks-batch-what {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picks-card {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+}
+
+.picks-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding: 8px 10px;
+}
+
+.picks-row + .picks-row {
+  border-top: 1px solid var(--border);
+}
+
+.picks-row.is-highlighted {
+  box-shadow: inset 2px 0 0 var(--accent);
+  background: var(--accent-bg);
+}
+
+.picks-row-head,
+.sent-pill-head {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
 }
 
-.lost {
-  margin-left: auto;
-  color: var(--sev-major);
-  font-size: var(--text-xs);
-  white-space: nowrap;
+.picks-row-head .pick-selector {
+  flex: 1;
 }
 
-.sent-comment {
+.pick-status {
+  flex: none;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-2xs);
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--dim);
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.pick-status.is-changed {
+  color: var(--sev-major);
+  border-color: color-mix(in srgb, var(--sev-major) 40%, var(--border));
+}
+
+.pick-status.is-same {
+  color: var(--ok);
+}
+
+.pick-status.is-gone {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
+}
+
+.picks-comment {
   margin: 0 0 0 28px;
   color: var(--dim);
   font-size: var(--text-sm);
 }
 
-.shots {
-  margin-left: 28px;
+.picks-shots {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
 
-.shots figure {
+.picks-row .picks-shots {
+  margin-left: 28px;
+}
+
+.picks-shots figure {
   margin: 0;
   min-width: 0;
 }
 
-.shots figcaption {
+.picks-shots figcaption {
   margin-bottom: 2px;
   font-size: var(--text-2xs);
   color: var(--faint);
 }
 
-.shots img {
+.picks-shots.is-wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* a picture keeps its shape, at most as wide as its column */
+.picks-shots img {
   display: block;
-  width: 100%;
-  height: 48px;
-  object-fit: contain;
-  object-position: left center;
+  max-width: 100%;
+  max-height: 72px;
+  box-sizing: border-box;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
-  background: var(--bg-raised);
 }
 
-.reply {
+.picks-none {
+  display: grid;
+  place-items: center;
+  height: 32px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--faint);
+  font-size: var(--text-2xs);
+}
+
+.picks-actions {
   margin-left: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
-.reply input {
-  width: 100%;
-  font-size: var(--text-sm);
-  background: var(--bg-raised);
+.picks-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.picks-actions button:hover:not(:disabled) {
+  border-color: var(--border);
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.picks-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.picks-missing {
+  margin: 0 0 0 28px;
+  color: var(--sev-major);
+  font-size: var(--text-xs);
+}
+
+/* a sent pick's pill in the thread, which opens it in the Picks tab */
+.sent-pill {
+  cursor: pointer;
+}
+
+.sent-pill:hover {
+  background: var(--accent-bg);
+}
+
+.sent-pill-changed {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-left: 1px;
+  border-radius: 50%;
+  background: var(--sev-major);
+}
+
+.sent-pill-card {
+  display: grid;
+  gap: 6px;
+  width: 260px;
+}
+
+.sent-pill-head code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+}
+
+.sent-pill-foot {
+  color: var(--faint);
+  font-size: var(--text-2xs);
 }
 
 /* a question to answer */

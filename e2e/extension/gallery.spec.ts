@@ -163,16 +163,18 @@ for (const scheme of ["light", "dark"] as const) {
       await type("larger.");
       await shot(panel, "07-picks");
       await panel.getByRole("button", { name: "Send" }).click();
-      await expect(panel.getByRole("region", { name: "Sent picks" })).toBeVisible();
+      await expect(panel.getByRole("tab", { name: "Picks" })).toBeVisible();
       await page.bringToFront();
       await page.evaluate(() => {
         document.querySelector<HTMLElement>("button.checkout")!.style.background = "#e5484d";
       });
       await page.screenshot({ path: `${gallery}/${scheme}-08-markers.png` });
+      await panel.getByRole("tab", { name: "Picks" }).click();
       await panel.getByRole("region", { name: "Sent picks" }).getByRole("button", { name: "Check again" }).click();
       // the pictures need Chrome's capture permission, which only EXTENSION_CAPTURES builds hold
       if (process.env.EXTENSION_CAPTURES) await expect(panel.getByRole("img", { name: "Pick 1 now" })).toBeVisible();
       else await expect(panel.getByTestId("sent-pick").first()).toBeVisible();
+      await expect(panel.getByRole("button", { name: "Check again" })).toBeEnabled();
       await shot(panel, "09-sent-picks");
 
       // sharing the tab

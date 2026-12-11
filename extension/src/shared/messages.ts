@@ -2,7 +2,7 @@
 // worker, and the picker in a tab.
 
 import type { Probe } from "./app";
-import type { Located, Marker } from "./markers";
+import type { Located, Marker, PickShown } from "./markers";
 import type { Pick, Rect } from "./pick";
 
 /** A batched pick sent to the worker to locate on the active tab at send time. */
@@ -44,6 +44,8 @@ export type Request =
   | { type: "show-markers"; url: string; markers: Marker[] }
   | { type: "clear-markers"; url: string }
   | { type: "locate-markers" }
+  /** scrolls the active tab to a sent pick and flashes it */
+  | { type: "show-pick"; url: string; marker: Marker }
   | { type: "pick-inspected"; tabId: number };
 
 /** A screenshot of the visible tab, as a PNG data URL, or why there is none. */
@@ -70,7 +72,9 @@ export type Response<R extends Request> = R extends { type: "probe" }
             ? LocatedBatch | null
             : R extends { type: "locate-markers" }
               ? Located | null
-              : void;
+              : R extends { type: "show-pick" }
+                ? PickShown
+                : void;
 
 /** What the picker tells the service worker. */
 export type PickerEvent = { type: "picked"; pick: Pick } | { type: "picking-ended" };

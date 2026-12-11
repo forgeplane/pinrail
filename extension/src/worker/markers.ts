@@ -1,7 +1,7 @@
 // The markers of sent picks: kept per page, drawn by the markers script on
 // the tab that shows the page, and drawn again when the page loads again.
 
-import { MARKERS, pageKey, type Located, type Marker, type MarkerCommand } from "../shared/markers";
+import { MARKERS, pageKey, type Located, type Marker, type MarkerCommand, type PickShown } from "../shared/markers";
 
 async function all(): Promise<Record<string, Marker[]>> {
   return ((await chrome.storage.session.get(MARKERS))[MARKERS] as Record<string, Marker[]> | undefined) ?? {};
@@ -66,4 +66,19 @@ export function watchMarkers() {
       if (markers?.length) void draw(tabId, markers);
     });
   });
+}
+
+/** Scrolls the active tab to a sent pick and flashes it. Answers whether
+ *  it did, or why not: the tab shows another page, or the page has no
+ *  such element now. */
+export async function showPick(url: string, marker: Marker): Promise<PickShown> {
+  const tab = await activeTab();
+  if (tab?.id === undefined || !tab.url || pageKey(tab.url) !== pageKey(url)) return "elsewhere";
+  try {
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["markers.js"] });
+    const command: MarkerCommand = { type: "show-pick", marker };
+    return (await chrome.tabs.sendMessage(tab.id, command)) ? "shown" : "gone";
+  } catch {
+    return "elsewhere";
+  }
 }

@@ -6,6 +6,7 @@ import { ApiError, api } from "@pinrail/client";
 import { useCallback, useEffect, useState } from "react";
 import { probe } from "../shared/app";
 import { connectClient, saveToken, savedConnection, type Connection } from "../shared/connection";
+import { ClearMarkersButton } from "./ClearMarkers";
 import { Connect } from "./Connect";
 import { PickBar, PickButton, usePicking } from "./PickBar";
 import { RecordButton, useRecording } from "./Record";
@@ -79,6 +80,7 @@ export function Panel() {
         </span>
         {state.kind !== "offline" ? <PickButton onClick={picking.start} /> : null}
         {state.kind !== "offline" ? <RecordButton recording={recording.recording} onClick={recording.toggle} /> : null}
+        {state.kind !== "offline" ? <ClearMarkersButton /> : null}
         <ThemeToggle />
         <SettingsMenu />
       </header>

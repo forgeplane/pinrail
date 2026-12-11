@@ -6,7 +6,7 @@ import { probe, savedPort } from "../shared/app";
 import type { PickerEvent, Request } from "../shared/messages";
 import { reloadOnRebuild } from "../shared/devReload";
 import { watchBadge } from "./badge";
-import { clearMarkers, locateMarkers, showMarkers, watchMarkers } from "./markers";
+import { clearMarkers, locateMarkers, showMarkers, showPick, watchMarkers } from "./markers";
 import {
   captureActiveTab,
   copyHoveredOnActiveTab,
@@ -70,6 +70,9 @@ chrome.runtime.onMessage.addListener((message: Request | PickerEvent, sender, re
       return true;
     case "locate-markers":
       void locateMarkers().then(reply);
+      return true;
+    case "show-pick":
+      void showPick(message.url, message.marker).then(reply);
       return true;
     case "capture":
       void captureActiveTab(message.withoutMarkers).then(reply);

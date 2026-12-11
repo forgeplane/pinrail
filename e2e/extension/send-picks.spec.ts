@@ -105,7 +105,27 @@ test("picked elements go to the agent with a message, and in full for the CLI", 
   await page.reload();
   await expect(page.locator("pinrail-markers")).toBeAttached();
 
-  // the element changes, or goes: Check again shows it now, or says it is gone
+  // a pill in the thread opens its pick in the Picks tab
+  await panel.getByRole("tab", { name: "Thread" }).click();
+  await panel
+    .getByRole("button", { name: /^Pick 1: button\.save, .*Open in Picks$/ })
+    .first()
+    .click();
+  await expect(panel.getByRole("tab", { name: "Picks" })).toHaveAttribute("aria-selected", "true");
+  const sent = panel.getByRole("region", { name: "Sent picks" });
+  const row = sent.getByTestId("sent-pick").first();
+  await expect(row).toHaveClass(/is-highlighted/);
+
+  // Show on page scrolls to the element and flashes it
+  await page.evaluate(() => {
+    document.body.style.minHeight = "4000px";
+    scrollTo(0, 3000);
+  });
+  await page.bringToFront();
+  await row.getByRole("button", { name: "Show pick 1 on the page" }).click();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(3000);
+
+  // the element changes, or goes: Check again shows it now, and says which
   if (captures) {
     await page.evaluate(() => {
       const button = document.querySelector<HTMLElement>("button.save")!;
@@ -113,24 +133,33 @@ test("picked elements go to the agent with a message, and in full for the CLI", 
       button.style.color = "white";
     });
     await page.bringToFront();
-    const sent = panel.getByRole("region", { name: "Sent picks" });
     await sent.getByRole("button", { name: "Check again" }).click();
     await expect(sent.getByRole("img", { name: "Pick 1 now" })).toBeVisible();
+    await expect(row).toContainText("Changed");
     if (shots) await panel.screenshot({ path: `${shots}/panel-check-again.png` });
   }
   await page.evaluate(() => document.querySelector("button.save")!.remove());
   await page.bringToFront();
-  const sent = panel.getByRole("region", { name: "Sent picks" });
   await sent.getByRole("button", { name: "Check again" }).click();
-  await expect(sent.getByTestId("sent-pick").first()).toContainText("Not on the page any more");
+  await expect(row).toContainText("Gone");
   if (captures) await expect(sent.getByRole("img", { name: "Pick 1 as sent" })).toBeVisible();
   if (shots) await panel.screenshot({ path: `${shots}/panel-sent-picks.png` });
 
-  // a reply on the pick reaches the agent
-  await sent.getByRole("textbox", { name: "Reply on pick 1" }).fill("It is gone now?");
-  await sent.getByRole("textbox", { name: "Reply on pick 1" }).press("Enter");
-  await expect(sent.getByRole("textbox", { name: "Reply on pick 1" })).toHaveAttribute("placeholder", /Sent/);
-  expect(pinrail(["status", "Looking"], { env }).stdout).toContain("About pick 1 (button.save): It is gone now?");
+  // Reply starts a message about the pick, which reaches the agent
+  await row.getByRole("button", { name: "Reply about pick 1" }).click();
+  await expect(box).toHaveText("About pick 1 (button.save): ");
+  await box.pressSequentially("It is gone now?");
+  await box.press("Enter");
+  await expect(box).toHaveText("");
+  await expect
+    .poll(() => pinrail(["status", "Looking"], { env }).stdout)
+    .toContain("About pick 1 (button.save): It is gone now?");
+
+  // Clear markers in the top bar removes the page's markers, and then hides
+  await page.bringToFront();
+  await panel.getByRole("button", { name: "Clear markers" }).click();
+  await expect(page.locator("pinrail-markers")).not.toBeAttached();
+  await expect(panel.getByRole("button", { name: "Clear markers" })).toBeHidden();
 });
 
 test.describe("with the permission to capture tabs", () => {
@@ -333,7 +362,7 @@ test.describe("with the permission to capture tabs", () => {
     expect(copiedKey).toContain("```html");
     await expect(box).toHaveText("");
 
-    // 3. Expanded Sent picks row has a Copy button that copies its Markdown context
+    // 3. A pick in the Picks tab has a Copy button that copies its Markdown context
     await panel.getByRole("button", { name: "Pick", exact: true }).click();
     await expect(page.locator("pinrail-picker")).toBeAttached();
     await page.locator("button.save").click();
@@ -342,8 +371,8 @@ test.describe("with the permission to capture tabs", () => {
     await expect(box).toHaveText("");
 
     await panel.bringToFront();
+    await panel.getByRole("tab", { name: "Picks" }).click();
     const sent = panel.getByRole("region", { name: "Sent picks" });
-    await sent.getByRole("button", { name: /Sent picks/ }).click();
     await sent.getByRole("button", { name: "Copy pick 1 context" }).click();
     const copiedSent = await panel.evaluate(() => navigator.clipboard.readText());
     expect(copiedSent).toContain("## `button.save`");
@@ -391,6 +420,66 @@ test.describe("with the permission to capture tabs", () => {
     // Thread wraps long unbroken tokens cleanly without introducing horizontal scrollbars
     const overflow = await thread.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
     expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
+  });
+
+  test("Check again marks a sent pick whose element looks different as changed", async ({
+    context,
+    worker,
+    extensionId,
+    site,
+  }) => {
+    const agentSession = `check-changed-${Date.now()}`;
+    const env = { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: agentSession };
+    expect(pinrail(["status", "--start", "Check changed picks"], { env }).code).toBe(0);
+    const panel = await pairedPanel(context, worker, extensionId, SCOPES);
+    await panel.getByRole("button", { name: /Check changed picks/ }).click();
+
+    const page = await context.newPage();
+    await page.goto(`${site.url}/picker.html`);
+    await page.evaluate(() => {
+      document.body.innerHTML = `
+        <div id="first" style="position:absolute;left:40px;top:40px;width:240px;height:80px;background:#dc2626;"></div>
+        <div id="second" style="position:absolute;left:40px;top:200px;width:240px;height:80px;background:#16a34a;"></div>
+      `;
+    });
+    await page.bringToFront();
+    const box = panel.getByRole("textbox", { name: "Message to the agent" });
+    for (const [n, selector] of [
+      [1, "#first"],
+      [2, "#second"],
+    ] as const) {
+      await panel.getByRole("button", { name: "Pick", exact: true }).click();
+      await expect(page.locator("pinrail-picker")).toBeAttached();
+      await page.locator(selector).click();
+      await expect(box.getByLabel(new RegExp(`Pick ${n}:`))).toBeVisible();
+    }
+    await panel.getByRole("button", { name: "Send the message" }).click();
+    await expect(box).toHaveText("");
+
+    await page.evaluate(() => {
+      document.querySelector<HTMLElement>("#first")!.style.background = "#2563eb";
+    });
+    await page.bringToFront();
+    await panel.getByRole("tab", { name: "Picks" }).click();
+    const sent = panel.getByRole("region", { name: "Sent picks" });
+    await expect(sent.getByRole("button", { name: "Check again" })).toBeEnabled();
+    await sent.getByRole("button", { name: "Check again" }).click();
+    await expect(sent.getByRole("button", { name: "Check again" })).toBeEnabled();
+    await expect(sent.getByTestId("sent-pick").nth(0)).toContainText("Changed");
+    await expect(sent.getByTestId("sent-pick").nth(1)).toContainText("Same");
+
+    // the pills in the thread say so too
+    await panel.getByRole("tab", { name: "Thread" }).click();
+    await expect(panel.getByRole("button", { name: /^Pick 1: .*, changed\. Open in Picks$/ }).first()).toBeVisible();
+    await expect(panel.getByRole("button", { name: /^Pick 2: .*, same\. Open in Picks$/ }).first()).toBeVisible();
+    if (shots) {
+      await panel
+        .getByRole("button", { name: /^Pick 1: .*, changed\. Open in Picks$/ })
+        .first()
+        .hover();
+      await expect(panel.getByRole("tooltip")).toContainText("Changed");
+      await panel.screenshot({ path: `${shots}/panel-pill-tooltip.png` });
+    }
   });
 
   test("per-pick crops match the element as picked even after scrolling away before sending", async ({
@@ -487,9 +576,9 @@ test.describe("with the permission to capture tabs", () => {
     expect(overview.green).toBeGreaterThan(5000);
     expect(overview.blue).toBe(0);
 
-    // Sent picks sidebar renders both crop images
+    // the Picks tab shows both crops
+    await panel.getByRole("tab", { name: "Picks" }).click();
     const sent = panel.getByRole("region", { name: "Sent picks" });
-    await sent.getByRole("button", { name: /Sent picks/ }).click();
     await expect(sent.getByRole("img", { name: "Pick 1 as sent" })).toBeVisible();
     await expect(sent.getByRole("img", { name: "Pick 2 as sent" })).toBeVisible();
 
@@ -625,13 +714,16 @@ test.describe("with the permission to capture tabs", () => {
     expect(atAlphaSpot.accent).toBe(0);
     expect(atBetaSpot.accent).toBeGreaterThan(100);
 
-    // Markers appear on BOTH tabs and Clear markers removes them from BOTH tabs
+    // markers show on both tabs, and Clear markers removes those of the tab beside the panel
     await expect(pageA.locator("pinrail-markers")).toBeAttached();
     await expect(pageB.locator("pinrail-markers")).toBeAttached();
-    const sent = panel.getByRole("region", { name: "Sent picks" });
-    await sent.getByRole("button", { name: "Clear markers" }).click();
-    await expect(pageA.locator("pinrail-markers")).not.toBeAttached();
+    await pageB.bringToFront();
+    await panel.getByRole("button", { name: "Clear markers" }).click();
     await expect(pageB.locator("pinrail-markers")).not.toBeAttached();
+    await expect(pageA.locator("pinrail-markers")).toBeAttached();
+    await pageA.bringToFront();
+    await panel.getByRole("button", { name: "Clear markers" }).click();
+    await expect(pageA.locator("pinrail-markers")).not.toBeAttached();
 
     // CLI groups picks across the two pages
     const cliOut = pinrail(["browser", "picks", "--markdown"], { env });
