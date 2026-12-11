@@ -58,7 +58,17 @@ Chrome lets the extension capture a tab after you press the picking shortcut on 
 
 ### Check a pick again
 
-After you send picks, their numbers stay on the page, over their elements, also after the page reloads. When the agent has made a change, click **Check again** under **Sent picks**. The side panel shows each element as you sent it and as it is now, or says that the element is no longer on the page. Write in a pick's reply field to send the agent a message about that pick.
+After you send picks, their numbers stay on the page, over their elements, also after the page reloads. To remove them, click the **Clear markers** button in the side panel's header, which shows while the page has markers.
+
+The **Picks** tab of a session lists the picks you sent from the page beside the side panel. The picks of other pages are folded under each page's title, with **Open page** to go to that page. Click a pick's pill in the thread to open it in the **Picks** tab.
+
+When the agent has made a change, click **Check again**. The tab shows each element as you sent it and as it is now, and marks it **Changed**, **Same** or **Gone**. A pill in the thread whose element changed has an orange dot, and its tooltip shows both pictures. The check also runs when you open the tab, at most once a minute.
+
+Each pick has three actions:
+
+- **Reply** starts a message about the pick, with its pill in the message box. Pick numbers count across a session, so the agent knows which pick you mean.
+- **Copy** copies the pick's context as Markdown, for any agent.
+- **Show on page** scrolls the page to the element and highlights it.
 
 ### In DevTools
 
