@@ -296,7 +296,10 @@ pinrail items cancel PIN-43 --comment "A duplicate of PIN-42."
   edit <key> --body-file <file>` as the work becomes clearer. Comment on
   your progress, what you found and what you decided, with `pinrail items
   comment`. A comment also shows in your session's thread, so write what
-  is about an item as a comment on it, not as a note.
+  is about an item as a comment on it, not as a note. To correct a
+  comment of yours, such as a wrong commit, replace its text with
+  `pinrail items comment <key> --edit <id> --file -`, using the id that
+  `pinrail items show` prints beside it.
 - **Answer the person's comments.** A comment the person adds to an item
   you hold reaches you in the output of `pinrail status`, like a message.
 - **Mark it done** with `pinrail items done <key> --comment "…"` once its

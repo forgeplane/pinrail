@@ -4623,8 +4623,10 @@ fn items_show_prints_what_an_agent_needs_including_a_dependencys_closing_comment
                                    {"id": "w_PIN-37", "key": "PIN-37", "title": "Old schema", "status": "cancelled"}],
                     "blocks": [{"id": "w_PIN-43", "key": "PIN-43", "title": "Picker", "status": "open"}],
                     "reviews": [{"id": "r_9", "title": "Theme loader", "plugin": "code-review", "kind": "review", "status": "pending"}],
-                    "timeline": [{"type": "comment", "author": "person", "body": "Prefer a watcher.",
-                                  "created_at": "2026-11-05T11:00:00Z"}],
+                    "timeline": [{"type": "comment", "id": "c_1", "author": "person", "body": "Prefer a watcher.",
+                                  "created_at": "2026-11-05T11:00:00Z"},
+                                 {"type": "comment", "id": "c_2", "author": "claude-code", "body": "Watching `themes/`.",
+                                  "created_at": "2026-11-05T12:00:00Z", "edited_at": "2026-11-05T12:05:00Z"}],
                     "sessions": [{"agent": "claude-code", "session": "c-1", "status": "Running the tests"}],
                 }),
             ),
@@ -4643,7 +4645,8 @@ fn items_show_prints_what_an_agent_needs_including_a_dependencys_closing_comment
          - PIN-37 Old schema, cancelled: the work it was to do will not happen\n\
          \n## Blocks\n- PIN-43 Picker, open\n\
          \n## Reviews\n- r_9 \"Theme loader\" (code-review), pending\n\
-         \n## Comments\n- the person, 2026-11-05: Prefer a watcher.\n\
+         \n## Comments\n- the person, 2026-11-05 [c_1]: Prefer a watcher.\n\
+         - claude-code, 2026-11-05 [c_2, edited]: Watching `themes/`.\n\
          \n## Sessions\n- claude-code c-1: \"Running the tests\"\n"
     );
 }
@@ -4990,6 +4993,28 @@ fn items_comment_sends_the_text_given_or_read_from_a_file() {
     assert_eq!(sent[0].1, "/api/v1/items/PIN-5/comments");
     assert_eq!(sent[0].2["body"], "Prefer a watcher.");
     assert_eq!(sent[1].2["body"], "From a file.");
+}
+
+#[test]
+fn items_comment_edit_changes_the_text_of_a_comment() {
+    let (server, sent) = items_server(|_, _| (200, r#"{"id": "c_1", "body": "x"}"#.into()));
+    let (code, out, err) = items_run(
+        &server,
+        &[
+            "items",
+            "comment",
+            "PIN-5",
+            "--edit",
+            "c_1",
+            "Use `notify`.",
+        ],
+    );
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(out, "Edited comment c_1 on PIN-5.\n");
+    let sent = sent.lock().unwrap();
+    assert_eq!(sent[0].0, "PATCH");
+    assert_eq!(sent[0].1, "/api/v1/items/PIN-5/comments/c_1");
+    assert_eq!(sent[0].2["body"], "Use `notify`.");
 }
 
 #[test]

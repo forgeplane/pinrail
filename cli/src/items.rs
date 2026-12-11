@@ -311,6 +311,10 @@ struct CommentArgs {
     /// A file the comment shows as attachment:NAME
     #[arg(long = "attach", value_name = "PATH[=NAME]", value_parser = attachments::parse_flag)]
     attachments: Vec<(String, PathBuf)>,
+    /// Replace the text of one of your comments, named by the id that
+    /// `pinrail items show` prints
+    #[arg(long, value_name = "COMMENT", conflicts_with = "attachments")]
+    edit: Option<String>,
     #[command(flatten)]
     common: Common,
 }
@@ -849,6 +853,13 @@ fn comment(client: &Client, args: CommentArgs, output: Output) -> Result<u8> {
         (None, None) => String::new(),
     };
     let mut body = json!({"body": text});
+    if let Some(id) = &args.edit {
+        let path = cx.path(&args.item, &format!("/comments/{}", segment(id)));
+        let edited = client.patch(&path, &cx.sign(body))?;
+        let key = args.item.clone();
+        output.data(&edited, |_| format!("Edited comment {id} on {key}.\n"));
+        return Ok(0);
+    }
     if let Some(files) = send_files(client, &args.attachments)? {
         body["attachments"] = files;
     }
@@ -1387,8 +1398,14 @@ pub fn show(client: &Client, item: &Value, brief: bool) -> String {
     if !comments.is_empty() {
         out.push_str("\n## Comments\n");
         for c in comments {
+            // the id names the comment to `items comment --edit`
+            let id = match (c["id"].as_str(), c["edited_at"].is_string()) {
+                (Some(id), true) => format!(" [{id}, edited]"),
+                (Some(id), false) => format!(" [{id}]"),
+                (None, _) => String::new(),
+            };
             out.push_str(&format!(
-                "- {}, {}: {}\n",
+                "- {}, {}{id}: {}\n",
                 who(s(&c["author"])),
                 day(&c["created_at"]),
                 s(&c["body"]).trim()
