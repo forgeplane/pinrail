@@ -2282,3 +2282,35 @@ test("source asks the debugger for where a component is defined and for an eleme
     expect.objectContaining({ type: "click", file: "/app/src/cart.js", line: 5 }),
   );
 });
+
+test("Escape on the page stops the Record button's recording", async ({ context, extensionId, site, worker }) => {
+  await pair(worker, extensionId, ["sessions:read", "sessions:message", "sessions:files", "browser:link"]);
+  const name = `Record until Escape ${Date.now()}`;
+  const env = agent(`recording-esc-${Date.now()}`);
+  expect(pinrail(["status", "--start", name], { env }).code).toBe(0);
+  const page = await context.newPage();
+  await page.goto(`${site.url}/picker.html`);
+  const tabId = await worker.evaluate(
+    async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id,
+    page.url(),
+  );
+  const panel = await context.newPage();
+  await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
+  await panel.getByRole("button", { name: new RegExp(name) }).click();
+
+  const record = panel.getByRole("button", { name: "Record", exact: true });
+  await record.click();
+  await expect(panel.getByRole("button", { name: "Stop", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.bringToFront();
+  await expect(page.locator("pinrail-recording")).toBeAttached();
+  if (shots) await page.screenshot({ path: `${shots}/record-hint.png` });
+  await page.locator("button.save").click();
+  await page.waitForTimeout(700);
+  await page.keyboard.press("Escape");
+
+  await expect(page.locator("pinrail-recording")).not.toBeAttached();
+  await expect(record).toHaveAttribute("aria-pressed", "false");
+  // Escape stopped the recording and is not one of its steps
+  const box = panel.getByRole("textbox", { name: "Message to the agent" });
+  await expect(box.getByLabel(/^Recording: 1 step · \d+ s$/)).toBeVisible();
+});

@@ -43,20 +43,16 @@ test("a click picks the element, and the panel shows its selector", async ({ con
     role: "button",
     page: { url: page.url(), title: "Settings" },
   });
-
-  // the click picked once and ended picking; the page did not take it, and
-  // takes the next one
-  await expect(page.locator("pinrail-picker")).not.toBeAttached();
+  // the page did not take the click
   await expect(page.locator("#clicks")).toHaveText("Clicks: 0");
-  await page.locator(".save").click();
-  await expect(page.locator("#clicks")).toHaveText("Clicks: 1");
 });
 
-test("Shift-click keeps picking, and Escape ends it", async ({ context, extensionId, site, worker }) => {
-  const { page, selector } = await startPicking(context, extensionId, site);
-  await page.locator(".save").click({ modifiers: ["Shift"] });
+test("picking goes on after a pick until Escape", async ({ context, extensionId, site, worker }) => {
+  const { page, panel, selector } = await startPicking(context, extensionId, site);
+  await expect(panel.getByRole("button", { name: "Pick", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.locator(".save").click();
   await expect(selector).toHaveAttribute("data-selector", "button.save");
-  await page.locator(".search").click({ modifiers: ["Shift"] });
+  await page.locator(".search").click();
   await expect(selector).toHaveAttribute("data-selector", "input.search");
   await expect(page.locator("pinrail-picker")).toBeAttached();
   const numbers = await worker.evaluate(async () =>
@@ -65,7 +61,19 @@ test("Shift-click keeps picking, and Escape ends it", async ({ context, extensio
   expect(numbers).toEqual([1, 2]);
   await page.keyboard.press("Escape");
   await expect(page.locator("pinrail-picker")).not.toBeAttached();
+  await expect(panel.getByRole("button", { name: "Pick", exact: true })).toHaveAttribute("aria-pressed", "false");
+  // the page did not take the picks' clicks, and takes the next one
   await expect(page.locator("#clicks")).toHaveText("Clicks: 0");
+  await page.locator(".save").click();
+  await expect(page.locator("#clicks")).toHaveText("Clicks: 1");
+});
+
+test("Pick pressed again stops picking", async ({ context, extensionId, site }) => {
+  const { page, panel } = await startPicking(context, extensionId, site);
+  await page.locator(".save").click();
+  await panel.getByRole("button", { name: "Pick", exact: true }).click();
+  await expect(page.locator("pinrail-picker")).not.toBeAttached();
+  await expect(panel.getByRole("button", { name: "Pick", exact: true })).toHaveAttribute("aria-pressed", "false");
 });
 
 test("Arrow Up moves the pick to the parent, and Arrow Down back to the child", async ({
@@ -77,11 +85,11 @@ test("Arrow Up moves the pick to the parent, and Arrow Down back to the child", 
   const grace = page.locator(".members li").nth(1);
   await grace.hover();
   await page.keyboard.press("ArrowUp");
-  await grace.click({ modifiers: ["Shift"] });
+  await grace.click();
   await expect(selector).toHaveAttribute("data-selector", "ul.members");
 
   await page.keyboard.press("ArrowDown");
-  await grace.click({ modifiers: ["Shift"] });
+  await grace.click();
   await expect(selector).toHaveAttribute("data-selector", "ul.members > li:nth-of-type(2)");
 });
 
@@ -111,14 +119,11 @@ test("a drag picks a region with the elements it covers", async ({ context, exte
 
 test("the picker reaches into shadow roots and frames", async ({ context, extensionId, site, worker }) => {
   const { page, selector } = await startPicking(context, extensionId, site);
-  await page.locator("user-card .follow").click({ modifiers: ["Shift"] });
+  await page.locator("user-card .follow").click();
   await expect(selector).toHaveAttribute("data-selector", "user-card >>> button.follow");
 
   // a frame of the page's origin, which the page's picker serves
-  await page
-    .frameLocator(".preview")
-    .locator(".inner")
-    .click({ modifiers: ["Shift"] });
+  await page.frameLocator(".preview").locator(".inner").click();
   await expect(selector).toHaveAttribute("data-selector", "button.inner");
   expect(await lastPick(worker)).toMatchObject({
     frame: { selector: "iframe.preview", url: `${site.url}/frame.html` },
@@ -126,10 +131,7 @@ test("the picker reaches into shadow roots and frames", async ({ context, extens
   });
 
   // a frame of another origin, which has a picker of its own
-  await page
-    .frameLocator(".remote")
-    .locator(".note")
-    .click({ modifiers: ["Shift"] });
+  await page.frameLocator(".remote").locator(".note").click();
   await expect(selector).toHaveAttribute("data-selector", "p.note");
   expect(await lastPick(worker)).toMatchObject({
     frame: { selector: null, url: `${site.other}/frame.html` },

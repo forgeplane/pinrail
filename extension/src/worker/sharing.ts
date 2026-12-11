@@ -50,6 +50,7 @@ import {
   dropDrafts,
   markSent,
   pruneDrafts,
+  recordingNow,
   recordStep,
   runReplayCommand,
   startButtonRecording,
@@ -977,6 +978,12 @@ export function watchSharing() {
     if (sender.id !== chrome.runtime.id || message?.type !== "recorded-step" || !message.step) return false;
     void ready.then(() => onRecordedStep(sender.tab?.id, sender.frameId, message.step!, message.shootFirst === true));
     return false;
+  });
+  chrome.runtime.onMessage.addListener((message: { type?: string }, sender, reply) => {
+    if (sender.id !== chrome.runtime.id || message?.type !== "recording-hint?") return false;
+    // whether the Record button records the recorder's tab, which shows the bar
+    void recordingNow().then((now) => reply(now !== null && now.tabId === sender.tab?.id));
+    return true;
   });
   chrome.runtime.onMessage.addListener((message: RecordRequest, sender, reply) => {
     if (sender.id !== chrome.runtime.id || !RECORD_REQUESTS.includes(message?.type)) return false;

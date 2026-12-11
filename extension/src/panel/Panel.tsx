@@ -79,7 +79,7 @@ export function Panel() {
           {status.label}
         </span>
         {state.kind !== "offline" ? <ClearMarkersButton /> : null}
-        {state.kind !== "offline" ? <PickButton onClick={picking.start} /> : null}
+        {state.kind !== "offline" ? <PickButton picking={picking.picking} onClick={picking.toggle} /> : null}
         {state.kind !== "offline" ? <RecordButton recording={recording.recording} onClick={recording.toggle} /> : null}
         <ThemeToggle />
         <SettingsMenu />

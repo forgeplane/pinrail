@@ -23,7 +23,9 @@ The `pinrail` command ships inside the app and carries the app's version.
   region, and send them to an agent with your message. The agent gets
   each element's selector, your comment, its component and source file
   in a development build, and a screenshot with each pick numbered.
-  Pick numbers count across a session. The **Picks** tab lists the
+  Picking stays on until you press Escape or click **Pick** again, and
+  a bar on the page lists its keys. Pick numbers count across a
+  session. The **Picks** tab lists the
   picks sent from the page, and after a change **Check again** shows
   each element as sent and as it is now, and whether it changed.
 - Connect a browser to Pinrail from the extension. The app asks you to

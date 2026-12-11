@@ -26,7 +26,7 @@ const OTHER_EVENTS = ["keydown", "keyup", "blur", "scroll", "resize"];
 const EVENTS = [...POINTER_EVENTS, ...CLICK_EVENTS, ...OTHER_EVENTS];
 
 const COPY_HINT = /mac/i.test(navigator.platform) ? "· ⌘ Copy" : "· Ctrl Copy";
-/** How long the emerald `Copied` confirmation stays visible before ending picking. */
+/** How long the emerald `Copied` confirmation stays visible. */
 const COPIED_HOLD_MS = 450;
 
 type Drag = { document: Document; x: number; y: number; region: Rect | null };
@@ -91,8 +91,10 @@ class Picker {
   private drag: Drag | null = null;
   /** Whether the copy modifier (Cmd on macOS, Ctrl on Windows/Linux) is currently held. */
   private copyHeld = false;
-  /** True while displaying the brief `Copied` confirmation before ending picking. */
+  /** True while the brief `Copied` confirmation shows. */
   private copying = false;
+  /** Whether the person picked something since picking started. */
+  private picked = false;
 
   constructor() {
     chrome.runtime.onMessage.addListener((command: PickerCommand, _sender, reply) => {
@@ -122,7 +124,7 @@ class Picker {
   }
 
   private stop() {
-    this.ending = false;
+    this.picked = false;
     this.copyHeld = false;
     this.copying = false;
     if (!this.active) return;
@@ -191,11 +193,10 @@ class Picker {
         if (pointer.button !== 0) return;
         this.swallow(event);
         if (this.copying) return;
-        return this.release(pointer.shiftKey, pointer.metaKey || pointer.ctrlKey);
+        return this.release(pointer.metaKey || pointer.ctrlKey);
       default:
+        // the clicks of the picks, kept from the page
         if (pointer.button === 0) this.swallow(event);
-        // the click of the pick that ends picking, kept from the page
-        if (event.type === "click" && this.ending) this.end();
     }
   };
 
@@ -211,35 +212,15 @@ class Picker {
     }
   }
 
-  /** whether picking ends once the click of the last pick has passed */
-  private ending = false;
-
-  /**
-   * Ends picking after the click that follows the pick, so that the page
-   * does not take that click, or after a moment when no click follows, as
-   * after a drag.
-   */
-  private endAfterClick() {
-    this.ending = true;
-    setTimeout(() => {
-      if (this.ending) this.end();
-    }, 300);
-  }
-
-  /** Ends picking here, and in the tab's other frames, after a pick: the
+  /** Ends picking here, and in the tab's other frames. After a pick, the
    *  keys typed next go to the side panel's message box. */
   private end() {
-    this.ending = false;
+    const picked = this.picked;
     const views = [...this.documents].flatMap((attached) => attached.defaultView ?? []);
     this.stop();
+    // the pickers of the tab's other frames end with this one
     this.send({ type: "picking-ended" });
-    void typeIntoPanel(views);
-  }
-
-  /** Ends picking cleanly without forwarding subsequent keys to the side panel (used after copying). */
-  private endQuiet() {
-    this.stop();
-    this.send({ type: "picking-ended" });
+    if (picked) void typeIntoPanel(views);
   }
 
   private swallow(event: Event) {
@@ -294,9 +275,7 @@ class Picker {
     }
     if (event.key === "Escape") {
       this.swallow(event);
-      this.stop();
-      // the pickers of the tab's other frames end with this one
-      this.send({ type: "picking-ended" });
+      this.end();
     } else if (event.key === "ArrowUp" && this.current && !this.copying) {
       this.swallow(event);
       this.walk("parent");
@@ -306,7 +285,7 @@ class Picker {
     } else if (event.key.toLowerCase() === "c" && !event.altKey && this.current && !this.copying) {
       this.swallow(event);
       const pick = elementPick(this.current, this.page(), this.frame(this.current.ownerDocument));
-      void this.copyPick(pick, event.shiftKey);
+      void this.copyPick(pick);
     }
   }
 
@@ -329,39 +308,36 @@ class Picker {
   /**
    * Picks the region that was dragged, or the highlighted element after a
    * click. With Cmd/Ctrl held, copies the pick's Markdown context to the
-   * clipboard instead of adding it to the session batch. Picking ends with
-   * it, unless Shift was held to pick more.
+   * clipboard instead of adding it to the session batch. Picking goes on
+   * until the person presses Escape or Pick again.
    */
-  private release(more: boolean, copy = false) {
+  private release(copy = false) {
     const drag = this.drag;
     this.drag = null;
     if (drag?.region) {
       const ignore = (element: Element) => element === this.overlay.host;
       const pick = regionPick(drag.document, drag.region, this.page(), this.frame(drag.document), ignore);
       if (copy) {
-        void this.copyPick(pick, more);
+        void this.copyPick(pick);
         return;
       }
+      this.picked = true;
       this.send({ type: "picked", pick });
-      if (more) this.redraw();
-      else {
-        this.overlay.hide();
-        this.endAfterClick();
-      }
+      this.redraw();
     } else if (drag && this.current) {
       const pick = elementPick(this.current, this.page(), this.frame(this.current.ownerDocument));
       if (copy) {
-        void this.copyPick(pick, more);
+        void this.copyPick(pick);
         return;
       }
+      this.picked = true;
       this.send({ type: "picked", pick });
       this.overlay.confirm();
-      if (!more) this.endAfterClick();
     }
   }
 
   /** Enriches `pick` via the worker, writes its Markdown context to the clipboard, and shows `Copied`. */
-  private async copyPick(pick: Pick, more: boolean): Promise<CopiedPick> {
+  private async copyPick(pick: Pick): Promise<CopiedPick> {
     this.copying = true;
     const markdown = await this.enrichMarkdown(pick);
     const copied = await copyText(markdown, document);
@@ -369,8 +345,7 @@ class Picker {
     setTimeout(() => {
       if (!this.active) return;
       this.copying = false;
-      if (more) this.redraw();
-      else this.endQuiet();
+      this.redraw();
     }, COPIED_HOLD_MS);
     return { ok: true, markdown };
   }
@@ -387,7 +362,7 @@ class Picker {
     setTimeout(() => {
       if (!this.active) return;
       this.copying = false;
-      this.endQuiet();
+      this.redraw();
     }, COPIED_HOLD_MS);
     return { ok: true, markdown };
   }

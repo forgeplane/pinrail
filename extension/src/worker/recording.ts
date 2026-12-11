@@ -142,7 +142,17 @@ async function capture(tabId: number, now = false): Promise<Blob | null> {
   const tab = await chrome.tabs.get(tabId);
   if (!tab.active) return null;
   lastShot = Date.now();
-  const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
+  // the Record button's bar on the page is left out of the screenshot
+  const hidden = await chrome.tabs
+    .sendMessage(tabId, { type: "hide-recording-hint", hidden: true })
+    .then(() => true)
+    .catch(() => false);
+  let dataUrl: string;
+  try {
+    dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
+  } finally {
+    if (hidden) void chrome.tabs.sendMessage(tabId, { type: "hide-recording-hint", hidden: false }).catch(() => {});
+  }
   const bitmap = await createImageBitmap(await (await fetch(dataUrl)).blob());
   const scale = Math.min(1, SHOT_WIDTH / bitmap.width);
   const canvas = new OffscreenCanvas(Math.round(bitmap.width * scale), Math.round(bitmap.height * scale));
@@ -206,6 +216,7 @@ export async function startButtonRecording(tab: Omit<RecordingNow, "startedAt">)
   const now: RecordingNow = { ...tab, startedAt: Date.now() };
   await chrome.storage.session.set({ [RECORDING_NOW]: now });
   await startRecording(tab.tabId, tab.origin);
+  await chrome.tabs.sendMessage(tab.tabId, { type: "recording-hint", shown: true }).catch(() => {});
 }
 
 /** Stops the Record button's recording and keeps its steps as a draft for
@@ -219,6 +230,7 @@ export async function stopButtonRecording(
   const now = await recordingNow();
   if (!now) return null;
   await chrome.storage.session.remove(RECORDING_NOW);
+  await chrome.tabs.sendMessage(now.tabId, { type: "recording-hint", shown: false }).catch(() => {});
   await shootNow(now.tabId).catch(() => {});
   const endedAt = Date.now();
   const steps = await stepsOf(now.tabId, now.startedAt, endedAt);

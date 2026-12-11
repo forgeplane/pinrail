@@ -105,8 +105,10 @@ export async function formatCopiedPick(pick: Pick, sender: chrome.runtime.Messag
   return { ok: true, markdown: formatPickMarkdown(enriched) };
 }
 
+/** Ends picking on the tab where it is on, or else on the active tab. */
 export async function stopPickingOnActiveTab() {
-  const tabId = await activeTab();
+  const stored = (await chrome.storage.session.get(PICKING))[PICKING] as number | null | undefined;
+  const tabId = stored ?? (await activeTab());
   if (tabId !== undefined) stopPicking(tabId);
 }
 

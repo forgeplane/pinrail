@@ -4,11 +4,19 @@
 // and it stops when the worker tells it to.
 
 import { selectorFor } from "../picker/selector";
+import { RecordingHint } from "./hint";
 import { changesPage, clickTarget, isTextField, labelOf, typedStep, type Step } from "../shared/recording";
 
 const scope = globalThis as typeof globalThis & { pinrailRecorder?: () => void };
 
+/** A message from the service worker to the recorder. */
+type RecorderMessage =
+  | { type: "stop-recording" }
+  | { type: "recording-hint"; shown: boolean }
+  | { type: "hide-recording-hint"; hidden: boolean };
+
 if (!scope.pinrailRecorder) {
+  const hint = new RecordingHint();
   const send = (step: Omit<Step, "at" | "url">, shootFirst = false) => {
     try {
       chrome.runtime
@@ -52,6 +60,12 @@ if (!scope.pinrailRecorder) {
   };
   const onKey = (event: KeyboardEvent) => {
     if (!event.isTrusted || !["Enter", "Escape"].includes(event.key)) return;
+    // Escape ends the Record button's recording, and is not a step of it
+    if (event.key === "Escape" && hint.shown && window === window.top) {
+      hint.remove();
+      chrome.runtime.sendMessage({ type: "stop-button-recording" }).catch(() => {});
+      return;
+    }
     const element = elementOf(event);
     // Enter in a text field records what was typed first, as a change would
     if (element && event.key === "Enter" && isTextField(element)) sendTyped(element);
@@ -76,10 +90,39 @@ if (!scope.pinrailRecorder) {
     removeEventListener("change", onChange, options);
     removeEventListener("keydown", onKey, options);
     removeEventListener("submit", onSubmit, options);
+    hint.remove();
     scope.pinrailRecorder = undefined;
   };
   scope.pinrailRecorder = stop;
-  chrome.runtime.onMessage.addListener((message: { type?: string }) => {
+  chrome.runtime.onMessage.addListener((message: RecorderMessage, _sender, reply) => {
     if (message?.type === "stop-recording") scope.pinrailRecorder?.();
+    else if (message?.type === "recording-hint" && window === window.top) {
+      if (message.shown) hint.show();
+      else hint.remove();
+    } else if (message?.type === "hide-recording-hint" && window === window.top) {
+      hint.setHidden(message.hidden);
+      // answered after two frames, so that a screenshot taken next leaves
+      // the bar out, or at the latest after a moment: a tab in the
+      // background draws no frames
+      let answered = false;
+      const answer = () => {
+        if (answered) return;
+        answered = true;
+        reply(true);
+      };
+      requestAnimationFrame(() => requestAnimationFrame(answer));
+      setTimeout(answer, 100);
+      return true;
+    }
+    return false;
   });
+  // a page loaded while the Record button records its tab shows the bar again
+  if (window === window.top) {
+    chrome.runtime
+      .sendMessage({ type: "recording-hint?" })
+      .then((shown: unknown) => {
+        if (shown === true) hint.show();
+      })
+      .catch(() => {});
+  }
 }

@@ -73,6 +73,12 @@ html body {
   margin-left: auto;
 }
 
+.pick-button.is-picking {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
 .clear-markers + .pick-button {
   margin-left: 0;
 }

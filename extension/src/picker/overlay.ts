@@ -41,8 +41,42 @@ const STYLES = `
   }
   .label .size { margin-left: 8px; color: #b9bdf3; }
   .label .hint { margin-left: 8px; color: #6ee7b7; }
+  .hint-bar {
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    max-width: calc(100vw - 32px);
+    box-sizing: border-box;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: #1c1c1e;
+    color: #e5e5ea;
+    font: 12px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hint-bar kbd {
+    padding: 0 4px;
+    border: 1px solid #48484a;
+    border-radius: 3px;
+    background: #2c2c2e;
+    color: #ffffff;
+    font: inherit;
+  }
+  .hint-bar .sep { margin: 0 6px; color: #8e8e93; }
   [hidden] { display: none; }
 `;
+
+/** The keys the hint bar names while picking, each with what it does. */
+const PICK_HINTS: [string, string][] = [
+  ["Click", "pick an element"],
+  ["↑ ↓", "outer or inner element"],
+  ["C", "copy"],
+  ["Esc", "stop picking"],
+];
 
 /** The host's own styles, set inline and important so that the page's rules do not win. */
 const HOST_STYLES: Record<string, string> = {
@@ -68,6 +102,7 @@ export class Overlay {
   private readonly labelName: HTMLElement;
   private readonly labelSize: HTMLElement;
   private readonly labelHint: HTMLElement;
+  private readonly hintBar: HTMLElement;
   /** The dialog or popover that the overlay was last raised above. */
   private raisedOver: Element | null = null;
 
@@ -94,6 +129,14 @@ export class Overlay {
     this.labelName = part("name", this.label);
     this.labelSize = part("size", this.label);
     this.labelHint = part("hint", this.label);
+    this.hintBar = part("hint-bar");
+    this.hintBar.setAttribute("role", "status");
+    PICK_HINTS.forEach(([key, action], index) => {
+      if (index) part("sep", this.hintBar).textContent = "·";
+      const kbd = document.createElement("kbd");
+      kbd.textContent = key;
+      this.hintBar.append(kbd, ` ${action}`);
+    });
     this.hide();
   }
 

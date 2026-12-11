@@ -24,6 +24,7 @@ export function describePick(pick: Pick): string {
 /** Starting to pick on the active tab, and why it could not start. */
 export function usePicking() {
   const [error, setError] = useState<string | null>(null);
+  const [on, setOn] = useState(false);
   useEffect(() => {
     // the panel may have the keyboard while the person picks, as after a
     // press of Pick or with the caret in the message box: Escape ends
@@ -31,10 +32,10 @@ export function usePicking() {
     // highlight rather than move the caret
     let picking = false;
     const changed = (changes: Record<string, chrome.storage.StorageChange>) => {
-      if (PICKING in changes) picking = changes[PICKING].newValue != null;
+      if (PICKING in changes) setOn((picking = changes[PICKING].newValue != null));
     };
     chrome.storage.session.onChanged.addListener(changed);
-    void chrome.storage.session.get(PICKING).then((stored) => (picking = stored[PICKING] != null));
+    void chrome.storage.session.get(PICKING).then((stored) => setOn((picking = stored[PICKING] != null)));
     const editable = (target: EventTarget | null) =>
       target instanceof HTMLElement &&
       (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target.isContentEditable);
@@ -57,18 +58,25 @@ export function usePicking() {
       chrome.storage.session.onChanged.removeListener(changed);
     };
   }, []);
-  const start = () =>
+  const toggle = () => {
+    if (on) return void send({ type: "stop-picking" });
     void send({ type: "start-picking" }).then((started) => setError(started.ok ? null : started.error));
-  return { start, error, dismiss: () => setError(null) };
+  };
+  return { picking: on, toggle, error, dismiss: () => setError(null) };
 }
 
-export function PickButton({ onClick }: { onClick: () => void }) {
+export function PickButton({ picking, onClick }: { picking: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
-      className="button pick-button"
+      className={`button pick-button ${picking ? "is-picking" : ""}`}
+      aria-pressed={picking}
       onClick={onClick}
-      title="Click an element on the page, or drag over a region. Cmd/Ctrl+Click or C copies context to clipboard. Escape ends picking."
+      title={
+        picking
+          ? "Stop picking"
+          : "Pick elements on the page: click an element, or drag over a region. Cmd/Ctrl+Click or C copies context to the clipboard. Escape stops picking."
+      }
     >
       <Crosshair size={14} />
       Pick

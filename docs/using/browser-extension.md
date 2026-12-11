@@ -48,7 +48,7 @@ A few keys never reach the terminal, because the browser keeps them: Ctrl+W, Ctr
 Picking lets you show the agent exactly what you mean on the page.
 
 1. Click **Pick** in the side panel, or press **Alt+Shift+P** on the page.
-2. Click an element, or drag over a region. Press Arrow Up to pick the element's parent, and Arrow Down to go back. Hold **Cmd** (macOS) or **Ctrl** (Windows/Linux) while clicking — or press **C** while hovering — to copy the element's Markdown context (selector, component and source file, styles, and HTML) directly to the clipboard for pasting into any chat or agent. Press Escape to stop.
+2. Click an element, or drag over a region. Picking stays on, so you can pick several elements in a row, and a bar at the bottom of the page lists the keys. Press Arrow Up to pick the element's parent, and Arrow Down to go back. Hold **Cmd** (macOS) or **Ctrl** (Windows/Linux) while clicking — or press **C** while hovering — to copy the element's Markdown context (selector, component and source file, styles, and HTML) directly to the clipboard for pasting into any chat or agent. Press Escape or click **Pick** again to stop.
 3. Each pick gets a number. In the side panel, write what to change beside each pick.
 4. Open a session and send a message. The picks go with it.
 
@@ -76,7 +76,7 @@ The extension adds a Pinrail pane to the Elements panel of DevTools. The pane sh
 
 ## Record what you do
 
-**Record**, beside **Pick** in the side panel's header, records your clicks, the text you type, the keys you press and the page changes in the tab beside the panel, with a screenshot after each. A click on a link or a button also gets a screenshot from just before it, which shows what you clicked. Click **Stop** when you are done. The recording goes into the message box as a pill, and you write around it what the agent should do with it, such as "fix this bug", "do the same for every row" or "this felt slow". The agent reads the recording with `pinrail browser recording`. When the tab is shared with the session, the agent also reads the console errors and failed requests of the time. Only the length of what you type in a password, email or payment field is kept.
+**Record**, beside **Pick** in the side panel's header, records your clicks, the text you type, the keys you press and the page changes in the tab beside the panel, with a screenshot after each. A click on a link or a button also gets a screenshot from just before it, which shows what you clicked. A bar at the bottom of the page shows that it is recorded, and it is left out of the screenshots. Click **Stop**, or press Escape on the page, when you are done. The recording goes into the message box as a pill, and you write around it what the agent should do with it, such as "fix this bug", "do the same for every row" or "this felt slow". The agent reads the recording with `pinrail browser recording`. When the tab is shared with the session, the agent also reads the console errors and failed requests of the time. Only the length of what you type in a password, email or payment field is kept.
 
 The first recording on a site asks for access to it, as sharing does. The tab does not need to be shared.
 

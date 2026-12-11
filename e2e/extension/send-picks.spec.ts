@@ -34,6 +34,8 @@ test("picked elements go to the agent with a message, and in full for the CLI", 
     await panel.getByRole("button", { name: "Pick", exact: true }).click();
     await expect(page.locator("pinrail-picker")).toBeAttached();
     await page.locator(selector).click();
+    // picking goes on after a pick, until Escape
+    await page.keyboard.press("Escape");
     await expect(page.locator("pinrail-picker")).not.toBeAttached();
     picked += 1;
     await expect(box.getByLabel(new RegExp(`^Pick ${picked}:`))).toBeVisible();
@@ -152,6 +154,7 @@ test("picked elements go to the agent with a message, and in full for the CLI", 
   await panel.getByRole("button", { name: "Pick", exact: true }).click();
   await expect(page.locator("pinrail-picker")).toBeAttached();
   await page.locator("button.cancel").click();
+  await page.keyboard.press("Escape");
   await expect(box.getByLabel(/^Pick 3:/)).toBeVisible();
   await box.pressSequentially("can go too");
   await box.press("Enter");
@@ -207,6 +210,7 @@ test.describe("with the permission to capture tabs", () => {
       await panel.getByRole("button", { name: "Pick", exact: true }).click();
       await expect(page.locator("pinrail-picker")).toBeAttached();
       await page.locator(selector).click();
+      await page.keyboard.press("Escape");
       await box.click();
       await box.press("End");
       await box.pressSequentially(text);
@@ -279,6 +283,7 @@ test.describe("with the permission to capture tabs", () => {
       await panel.getByRole("button", { name: "Pick", exact: true }).click();
       await expect(page.locator("pinrail-picker")).toBeAttached();
       await page.locator(selector).click();
+      await page.keyboard.press("Escape");
       await box.click();
       await box.press("End");
       await box.pressSequentially(note);
@@ -363,6 +368,7 @@ test.describe("with the permission to capture tabs", () => {
     await panel.getByRole("button", { name: "Pick", exact: true }).click();
     await expect(page.locator("pinrail-picker")).toBeAttached();
     await page.locator("button.save").click({ modifiers: ["Control"] });
+    await page.keyboard.press("Escape");
     await expect(page.locator("pinrail-picker")).not.toBeAttached();
 
     const copiedClick = await page.evaluate(() => navigator.clipboard.readText());
@@ -378,6 +384,7 @@ test.describe("with the permission to capture tabs", () => {
     await expect(page.locator("pinrail-picker")).toBeAttached();
     await page.locator("input.search").hover();
     await page.keyboard.press("c");
+    await page.keyboard.press("Escape");
     await expect(page.locator("pinrail-picker")).not.toBeAttached();
 
     const copiedKey = await page.evaluate(() => navigator.clipboard.readText());
@@ -389,6 +396,7 @@ test.describe("with the permission to capture tabs", () => {
     await panel.getByRole("button", { name: "Pick", exact: true }).click();
     await expect(page.locator("pinrail-picker")).toBeAttached();
     await page.locator("button.save").click();
+    await page.keyboard.press("Escape");
     await expect(box.getByLabel("Pick 1: button.save")).toBeVisible();
     await panel.getByRole("button", { name: "Send the message" }).click();
     await expect(box).toHaveText("");
@@ -474,6 +482,7 @@ test.describe("with the permission to capture tabs", () => {
       await panel.getByRole("button", { name: "Pick", exact: true }).click();
       await expect(page.locator("pinrail-picker")).toBeAttached();
       await page.locator(selector).click();
+      await page.keyboard.press("Escape");
       await expect(box.getByLabel(new RegExp(`Pick ${n}:`))).toBeVisible();
     }
     await panel.getByRole("button", { name: "Send the message" }).click();
@@ -535,6 +544,7 @@ test.describe("with the permission to capture tabs", () => {
       await panel.getByRole("button", { name: "Pick", exact: true }).click();
       await expect(page.locator("pinrail-picker")).toBeAttached();
       await page.locator(selector).click();
+      await page.keyboard.press("Escape");
       await expect(page.locator("pinrail-picker")).not.toBeAttached();
     };
 
@@ -660,6 +670,7 @@ test.describe("with the permission to capture tabs", () => {
     await panel.getByRole("button", { name: "Pick", exact: true }).click();
     await expect(pageA.locator("pinrail-picker")).toBeAttached();
     await pageA.locator("#alpha-box").click();
+    await pageA.keyboard.press("Escape");
     await expect(pageA.locator("pinrail-picker")).not.toBeAttached();
     await expect(box.getByLabel(/Pick 1:/)).toBeVisible();
 
@@ -668,6 +679,7 @@ test.describe("with the permission to capture tabs", () => {
     await panel.getByRole("button", { name: "Pick", exact: true }).click();
     await expect(pageB.locator("pinrail-picker")).toBeAttached();
     await pageB.locator("#beta-box").click();
+    await pageB.keyboard.press("Escape");
     await expect(pageB.locator("pinrail-picker")).not.toBeAttached();
     await expect(box.getByLabel(/Pick 2:/)).toBeVisible();
 
@@ -797,6 +809,7 @@ test("while picking, the arrow keys walk the pick even with the caret in the mes
   await grace.hover();
   await panel.keyboard.press("ArrowUp");
   await grace.click();
+  await page.keyboard.press("Escape");
   await expect(box.getByLabel("Pick 1: ul.members")).toBeVisible();
   // once picking ends, the arrow keys are the box's again
   await expect(box).toContainText("Space");
@@ -822,6 +835,7 @@ test("after a pick, what the person types in the page goes after its pill in the
   await expect(page.locator("pinrail-picker")).toBeAttached();
   await panel.evaluate(() => (document.hasFocus = () => false));
   await page.locator("button.save").click();
+  await page.keyboard.press("Escape");
   await expect(box.getByLabel("Pick 1: button.save")).toBeVisible();
   // the click of the pick gave the page the keyboard, and the picker
   // passes what the person types on to the box
