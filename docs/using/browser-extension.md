@@ -96,6 +96,8 @@ Share the tab you are developing with a session, and its agent reads the tab's c
 
 The extension reads the page's console messages, uncaught errors and network requests through its access to the site. For the elements, the styles, a screenshot or a reload, it attaches Chrome's debugger while the command runs, and Chrome shows its debugging bar for that moment.
 
+When you start a session from the side panel, the menu under the task chooses how the session shares the tab beside the panel. It offers the same ways as the **Share** button, and **Don't share**, and starts from the way you last shared the site.
+
 **Full capture**, under **Options and activity**, keeps the debugger attached while the tab is shared. The agent then also reads the messages that the browser itself logs, such as a failed request or a blocked resource, the bodies of requests and responses, and `HttpOnly` cookies. While full capture is on, Chrome shows a bar on every tab that says the extension is debugging the browser.
 
 Once a tab is shared, the agent learns about it with your next prompt or message, and the side panel lists each command the agent runs on the tab. The session's header in the Pinrail app shows each shared tab with **Stop sharing**.

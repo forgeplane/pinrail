@@ -20,7 +20,15 @@ import {
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { PICK_NUMBER_FROM } from "../shared/messages";
 import type { SessionRef } from "../shared/originMemory";
-import { sendShare } from "../shared/share";
+import {
+  DEFAULT_SHARE_LEVEL,
+  looksLikeProduction,
+  rememberSiteLevel,
+  SHARE_LEVELS,
+  sendShare,
+  siteLevel,
+  type ShareLevel,
+} from "../shared/share";
 import { allowSharing } from "./allowSharing";
 import { batchStore, useBatch } from "./batch";
 import { Composer, type ComposerHandle } from "./Composer";
@@ -84,6 +92,81 @@ function Picker({
   );
 }
 
+/** How the new session shares the tab's site, or not at all. */
+type ShareChoice = ShareLevel | "none";
+
+/** The share menu's words beside the site, for each choice. */
+const SHARE_WORDS: Record<ShareChoice, string> = {
+  none: "Not shared",
+  read: "Read only",
+  actions: "With actions",
+  full: "Full debugging",
+};
+
+/**
+ * The menu under the task that chooses how the new session shares the
+ * tab's site: not at all, read only, with actions or for full debugging.
+ */
+function SharePicker({
+  site,
+  choice,
+  onChoose,
+}: {
+  site: string;
+  choice: ShareChoice;
+  onChoose: (choice: ShareChoice) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const around = useRef<HTMLDivElement>(null);
+  useDismiss(open, around, () => setOpen(false));
+  const options: { choice: ShareChoice; label: string; detail: string }[] = [
+    ...SHARE_LEVELS.map((option) => ({ choice: option.level as ShareChoice, ...option })),
+    { choice: "none", label: "Don't share", detail: `Start the session without sharing ${site}.` },
+  ];
+  return (
+    <div className="new-session-share-wrap" ref={around}>
+      <button
+        type="button"
+        className="new-session-share"
+        aria-label={`How to share ${site}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        data-shared={choice !== "none"}
+        onClick={() => setOpen(!open)}
+      >
+        <Share2 size={12} aria-hidden />
+        <span className="new-session-share-site">{site}</span>
+        <span className="new-session-share-how">{SHARE_WORDS[choice]}</span>
+        <ChevronDown size={12} aria-hidden />
+      </button>
+      {open ? (
+        <ul className="picker-menu new-session-share-menu" role="listbox" aria-label={`How to share ${site}`}>
+          {options.map((option) => (
+            <li key={option.choice}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={option.choice === choice}
+                className="picker-item new-session-share-item"
+                onClick={() => {
+                  onChoose(option.choice);
+                  setOpen(false);
+                }}
+              >
+                <span className="new-session-share-text">
+                  <span className="picker-item-name">{option.label}</span>
+                  <span className="new-session-share-detail">{option.detail}</span>
+                </span>
+                <span className="picker-tick">{option.choice === choice ? <Check size={13} aria-hidden /> : null}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef) => void; onCancel: () => void }) {
   const [agents, setAgents] = useState<StartableAgent[]>([]);
   const [folders, setFolders] = useState<RecentFolder[]>([]);
@@ -99,8 +182,19 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
   const batch = useBatch();
   const drafts = useDrafts();
   const tab = useActiveTab();
-  const [shareTab, setShareTab] = useState(true);
+  const [share, setShare] = useState<ShareChoice>(DEFAULT_SHARE_LEVEL);
   const site = tab?.origin ? tab.origin.replace(/^https?:\/\//, "") : null;
+
+  // the site shares as it did last time, or with actions
+  const origin = tab?.origin;
+  useEffect(() => {
+    if (!origin) return;
+    let gone = false;
+    void siteLevel(origin).then((level) => !gone && setShare(level ?? DEFAULT_SHARE_LEVEL));
+    return () => {
+      gone = true;
+    };
+  }, [origin]);
 
   // a new session's picks number from 1
   useEffect(() => {
@@ -129,7 +223,7 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
 
   const start = async () => {
     if (!ready) return;
-    const sharing = shareTab && tab?.origin ? tab : null;
+    const sharing = share !== "none" && tab?.origin ? tab : null;
     setError(null);
     if (sharing?.origin) {
       // asked first, while the click still counts
@@ -158,7 +252,10 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
           tabId: sharing.id,
           with: { agent: session.agent, id: session.id, name },
           reload: false,
+          actions: share !== "read",
+          full: share === "full",
         });
+        if (share !== "none") void rememberSiteLevel(sharing.origin!, share);
       }
       const ref = { agent: session.agent, id: session.id };
       // the picks left unsent show in the session's message box, to send again
@@ -321,26 +418,15 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
             onNotice={setNotice}
             sendLabel="Start"
             keys="Enter to start"
-            foot={
-              site ? (
-                <button
-                  type="button"
-                  className="new-session-share"
-                  aria-pressed={shareTab}
-                  title={
-                    shareTab
-                      ? `The agent can read ${site} in this tab. Click to start without sharing it.`
-                      : `Click to share ${site} in this tab with the agent.`
-                  }
-                  onClick={() => setShareTab(!shareTab)}
-                >
-                  <Share2 size={12} aria-hidden />
-                  <span>Share {site}</span>
-                </button>
-              ) : null
-            }
+            foot={site ? <SharePicker site={site} choice={share} onChoose={setShare} /> : null}
           />
         </div>
+        {origin && share !== "none" && share !== "read" && looksLikeProduction(origin) ? (
+          <p className="notice notice-warning new-session-note" role="status">
+            <TriangleAlert size={14} />
+            <span>{site} looks like a production site. The agent's actions there change real data.</span>
+          </p>
+        ) : null}
         {notice ? (
           <p className="notice notice-warning new-session-note" role="status">
             <TriangleAlert size={14} />

@@ -44,6 +44,9 @@ The `pinrail` command ships inside the app and carries the app's version.
   **Share** button's menu. The button shares with actions by default
   and then offers the way you last shared each site, and the panel warns
   when actions are allowed on a site that looks like production.
+- Choose how a session started from the side panel shares the tab
+  beside it, from a menu under the task. It offers the same ways as the
+  **Share** button, and **Don't share**.
 
 ## [0.7.0]
 

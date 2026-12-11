@@ -975,15 +975,27 @@ test("a session started from the side panel gets the tab beside it shared", asyn
 
   await panel.getByRole("button", { name: "All sessions" }).click();
   await panel.getByRole("button", { name: "New session" }).click();
-  const toggle = panel.getByRole("button", { name: `Share ${host}` });
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  // the site shares with actions, unless it was shared another way before
+  const how = panel.getByRole("button", { name: `How to share ${host}` });
+  await expect(how).toContainText("With actions");
+  await how.click();
+  await expect(panel.getByRole("option", { name: /^Share with actions/ })).toHaveAttribute("aria-selected", "true");
   if (shots) await panel.screenshot({ path: `${shots}/new-session-share.png` });
+  await panel.getByRole("option", { name: /^Share read only/ }).click();
+  await expect(how).toContainText("Read only");
   await panel.getByRole("textbox", { name: "Task" }).fill("Why is the price missing?");
   await panel.getByRole("button", { name: "Start" }).click();
 
   await expect.poll(() => started?.browser_tab).toEqual({ tab: expect.any(Number), url: page.url(), title: "Shop" });
   await expect.poll(() => pinrailJson(["browser", "tabs"], { env }).tabs.length).toBe(1);
   expect(pinrailJson(["browser", "tabs"], { env }).tabs[0]).toMatchObject({ url: page.url(), state: "shared" });
+  const stored = await worker.evaluate(async () => ({
+    shares: (await chrome.storage.session.get("shares")).shares,
+    levels: (await chrome.storage.local.get("siteShareLevels")).siteShareLevels,
+  }));
+  const share = Object.values(stored.shares as Record<string, { sessions: { actions?: boolean }[] }>)[0];
+  expect(share.sessions[0].actions).toBe(false);
+  expect(Object.values(stored.levels as Record<string, string>)).toEqual(["read"]);
 });
 
 test("a pick on the new session page shows in the task, and reaches the agent once it starts", async ({
@@ -1066,12 +1078,7 @@ test("a pick on the new session page shows in the task, and reaches the agent on
   expect(JSON.parse(delivered.stdout).messages[0].text).toMatch(/^Why is <pinrail-pick n="1" label="button\.checkout/);
 });
 
-test("a session started with the share toggle off leaves the tab unshared", async ({
-  context,
-  extensionId,
-  site,
-  worker,
-}) => {
+test("a session started with Don't share leaves the tab unshared", async ({ context, extensionId, site, worker }) => {
   const { panel, host } = await beside(context, extensionId, worker, site, "unshared", ["runs:control"]);
   await panel.route(/\/api\/v1\/agents\/startable/, (route) =>
     route.fulfill({
@@ -1099,9 +1106,10 @@ test("a session started with the share toggle off leaves the tab unshared", asyn
   await panel.getByRole("button", { name: "Folder", exact: true }).click();
   await panel.keyboard.type(os.tmpdir());
   await panel.keyboard.press("Enter");
-  const toggle = panel.getByRole("button", { name: `Share ${host}` });
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  const how = panel.getByRole("button", { name: `How to share ${host}` });
+  await how.click();
+  await panel.getByRole("option", { name: /^Don't share/ }).click();
+  await expect(how).toContainText("Not shared");
   await panel.getByRole("button", { name: "Start" }).click();
   await expect.poll(() => started).not.toBeNull();
   expect(started.browser_tab).toBeUndefined();
