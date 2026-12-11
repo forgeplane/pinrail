@@ -1,10 +1,12 @@
 // The settings dialog against the fake core: a switch saves its setting.
+import { act, useState } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { ServerSettings } from "../../api/types";
 import { core } from "../../testing/core";
 import { cleanup, render } from "../../testing/render";
 import { loadRenderer } from "@pinrail/terminal/view";
+import { NotificationsSection } from "./NotificationsSection";
 import { SettingsDialog } from "./SettingsDialog";
 
 vi.mock("../../api/client", async (real) => (await import("../../testing/core")).fakeClient(await real()));
@@ -123,6 +125,30 @@ describe("the notifications section", () => {
     await open("items");
     await expect.element(page.getByRole("heading", { name: "Work items" })).toBeVisible();
     expect(page.getByRole("switch", { name: /Comments/ }).query()).toBeNull();
+  });
+
+  test("a late list of projects does not replace a newer one", async () => {
+    const held: ((listing: unknown) => void)[] = [];
+    core.answer("settings", { ...served, inbox: { muted_repos: ["project:p1"] } });
+    core.answer("projects", () => new Promise((resolve) => held.push(resolve)));
+    const probe: { setOpen?: (open: boolean) => void } = {};
+    function Section() {
+      const [open, setOpen] = useState(true);
+      probe.setOpen = setOpen;
+      return <NotificationsSection open={open} />;
+    }
+    await render(<Section />);
+    // Settings closes and opens again before the first list arrives
+    await act(async () => probe.setOpen!(false));
+    await act(async () => probe.setOpen!(true));
+    await vi.waitFor(() => expect(held.length).toBeGreaterThan(1));
+    // the newest answer comes first, then the older ones
+    const listing = (name: string) => ({ projects: [{ id: "p1", name, repos: [] }], loose: [] });
+    held.at(-1)!(listing("New name"));
+    await expect.element(page.getByRole("button", { name: "Unmute New name" })).toBeVisible();
+    held.slice(0, -1).forEach((resolve) => resolve(listing("Old name")));
+    await new Promise((r) => setTimeout(r, 50));
+    await expect.element(page.getByRole("button", { name: "Unmute New name" })).toBeVisible();
   });
 });
 

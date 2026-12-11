@@ -181,10 +181,14 @@ export function NotificationsSection({ open }: { open: boolean }) {
 
   useEffect(() => {
     if (!open) return;
+    let current = true;
     api
       .projects()
-      .then(setListing)
-      .catch(() => setListing(null));
+      .then((listing) => current && setListing(listing))
+      .catch(() => current && setListing(null));
+    return () => {
+      current = false;
+    };
   }, [open]);
 
   const all = scopes(listing);
