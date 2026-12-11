@@ -1177,6 +1177,25 @@ async fn a_paused_tab_takes_no_command() {
 }
 
 #[tokio::test]
+async fn a_paused_tab_still_takes_close() {
+    let served = served().await;
+    let (mut socket, id, _) = captured(&served).await;
+    let mut moved = tab(7, &id);
+    moved["state"] = json!("paused");
+    moved["sessions"][0]["own"] = json!(true);
+    say(&mut socket, json!({ "t": "tabs", "tabs": [moved] })).await;
+    say(&mut socket, json!({ "t": "ping" })).await;
+    hear(&mut socket).await;
+    // the extension closes only a tab the agent opened, and decides that itself
+    let _asked = command(&served, json!({ "command": "close" }));
+    let sent = tokio::time::timeout(Duration::from_secs(5), hear(&mut socket))
+        .await
+        .expect("close was not sent to the extension");
+    assert_eq!(sent["t"], "command");
+    assert_eq!(sent["command"], "close");
+}
+
+#[tokio::test]
 async fn a_command_the_extension_does_not_answer_times_out() {
     let served = served().await;
     let (mut socket, _, _) = captured(&served).await;

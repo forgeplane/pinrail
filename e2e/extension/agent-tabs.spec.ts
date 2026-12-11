@@ -252,3 +252,35 @@ test("the side panel opens the session of a shared tab the person goes to, while
   await panel.waitForTimeout(500);
   await expect(title).toHaveCount(0);
 });
+
+test("an agent's own tab stays shared when the agent takes it to another site, and closes", async ({
+  extensionId,
+  site,
+  worker,
+}) => {
+  await pair(worker, extensionId, ["sessions:read", "sessions:message", "browser:link"]);
+  const env = agent(`agent-tabs-moves-${Date.now()}`);
+  expect(pinrail(["status", "--start", "Compare two sites"], { env }).code).toBe(0);
+  await letAgentsOpenTabs(true);
+  await worker.evaluate(() => chrome.alarms.create("check-now", { when: Date.now() }));
+  let opened: { tab: number } | undefined;
+  await expect
+    .poll(
+      async () =>
+        (opened = await pinrailWhileLoading(["browser", "open", `${site.url}/shop.html`], env).catch(() => undefined)),
+      { timeout: 15_000 },
+    )
+    .toBeDefined();
+  const tab = String(opened!.tab);
+
+  await pinrailWhileLoading(["browser", "navigate", `${site.other}/themes.html`, "--tab", tab], env);
+  // the agent chose the site, so nobody needs to confirm it
+  await expect
+    .poll(() => pinrail(["browser", "eval", "location.href", "--tab", tab], { env }).stdout)
+    .toContain(`${site.other}/themes.html`);
+
+  expect(pinrail(["browser", "close", "--tab", tab], { env }).code).toBe(0);
+  await expect
+    .poll(() => worker.evaluate(async (id) => (await chrome.tabs.get(id).catch(() => null)) === null, opened!.tab))
+    .toBe(true);
+});

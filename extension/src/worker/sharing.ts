@@ -407,6 +407,10 @@ async function captureLightly(tabId: number, origin: string, reload: boolean) {
 }
 
 /** The site of the page that a tab's main frame moved to, if it is a web page. */
+/** Whether only agents that opened the tab use it: it then goes wherever
+ *  they take it, with nobody to confirm the site. */
+const agentsOwn = (share: Share) => share.sessions.length > 0 && share.sessions.every((s) => s.own);
+
 function movedTo(method: string, params: Params): string | null {
   if (method !== "Page.frameNavigated" || params.frame?.parentId) return null;
   return originOf(params.frame.unreachableUrl ?? params.frame.url);
@@ -433,7 +437,11 @@ async function onEvent(source: chrome.debugger.Debuggee, method: string, params:
   if (!share || share.mode !== "full") return;
 
   const site = movedTo(method, params);
-  if (site && site !== share.origin && share.state === "shared") {
+  if (site && site !== share.origin && share.state === "shared" && agentsOwn(share)) {
+    shares = { ...shares, [tabId]: { ...share, origin: site, url: params.frame.url } };
+    await save();
+    link.sendTabs();
+  } else if (site && site !== share.origin && share.state === "shared") {
     shares = { ...shares, [tabId]: { ...share, state: "paused", movedTo: site, url: params.frame.url } };
     forwarder.drop(tabId);
     await save();
@@ -867,7 +875,9 @@ async function onMoved(tabId: number, url: string) {
   if (!share || share.mode === "full") return;
   const site = originOf(url);
   if (!site) return;
-  if (site !== share.origin && share.state === "shared") {
+  if (site !== share.origin && share.state === "shared" && agentsOwn(share)) {
+    shares = { ...shares, [tabId]: { ...share, origin: site, url } };
+  } else if (site !== share.origin && share.state === "shared") {
     shares = { ...shares, [tabId]: { ...share, state: "paused", movedTo: site, url } };
     forwarder.drop(tabId);
   } else if (site === share.origin && share.state === "paused") {

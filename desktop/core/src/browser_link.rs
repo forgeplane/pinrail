@@ -1328,7 +1328,9 @@ impl BrowserLink {
         let (extension, number) = {
             let mut inner = self.inner();
             let held = inner.tab(agent, session, tab)?;
-            if held.paused {
+            // an agent closes the tabs it opened wherever they went; the
+            // extension refuses a tab that is the person's
+            if held.paused && command != "close" {
                 return Err(LinkError::Paused);
             }
             if matches!(
