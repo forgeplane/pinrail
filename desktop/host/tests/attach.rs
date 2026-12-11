@@ -311,6 +311,34 @@ fn the_controller_s_size_is_the_terminal_s_and_observers_get_a_fresh_snapshot() 
 }
 
 #[test]
+fn an_observer_keeps_the_history_it_attached_with_when_the_controller_resizes() {
+    let folders = folders();
+    let host = serve(&folders, &[]);
+    let mut connection = Connection::open(&host);
+    let terminal = spawn(
+        &mut connection,
+        &folders,
+        "awk 'BEGIN { for (i = 0; i < 1000; i++) print \"row \" i }'; echo ready; sleep 30",
+    );
+    wait_for_text(&mut connection, &terminal, "ready");
+    let (observer, _) = attach(
+        &mut connection,
+        &terminal,
+        json!({"history": 2000, "formats": ["vt"]}),
+    );
+    let (_, first) = connection.until_meta(observer, "snapshot_end");
+    assert!(String::from_utf8_lossy(&first).contains("row 0\r\n"));
+    // another window takes control at its own size
+    let (controller, _) = attach(&mut connection, &terminal, json!({"cols": 70, "rows": 20}));
+    connection.until_meta(controller, "snapshot_end");
+    connection.send(controller, kind::CONTROL, b"\"take\"".to_vec());
+    connection.until_meta(observer, "size");
+    let (_, resized) = connection.until_meta(observer, "snapshot_end");
+    assert!(String::from_utf8_lossy(&resized).contains("row 0\r\n"));
+    connection.call("terminal.stop", json!({"terminal": terminal}));
+}
+
+#[test]
 fn a_first_snapshot_larger_than_the_credit_arrives_whole() {
     let folders = folders();
     let host = serve(&folders, &[]);

@@ -1109,8 +1109,13 @@ impl Actor {
             };
             (format, frames)
         };
-        self.viewers
-            .add(viewer, out, (request.cols, request.rows), frames);
+        self.viewers.add(
+            viewer,
+            out,
+            (request.cols, request.rows),
+            request.history,
+            frames,
+        );
         Ok(format)
     }
 

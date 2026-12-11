@@ -614,7 +614,7 @@ fn outbox_throughput(bytes: &[u8], viewers: usize) -> f64 {
                     let (out, writer) = Outbox::new(tokio::io::sink());
                     writers.push(writer);
                     let id = (1, channel);
-                    all.add(id, out, size, Vec::new());
+                    all.add(id, out, size, 0, Vec::new());
                     all.resume(id, &paint, size);
                     all.credit(id, u32::MAX, &paint, size);
                     all.credit(id, u32::MAX, &paint, size);

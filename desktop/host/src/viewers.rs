@@ -73,6 +73,9 @@ struct Viewer {
     /// Until the attach reply has been queued.
     paused: bool,
     needs: Option<Needs>,
+    /// The lines of history the viewer attached with, which a snapshot
+    /// after a resize has too.
+    history: usize,
     /// The size of the viewer's own terminal.
     size: (u16, u16),
     /// The colours of the viewer's own terminal, which the screen answers
@@ -201,8 +204,15 @@ impl Viewers {
     }
 
     /// Adds a viewer, paused until [`Viewers::resume`], with the frames it
-    /// gets first.
-    pub fn add(&mut self, id: ViewerId, out: Outbox, size: (u16, u16), first: Vec<Frame>) {
+    /// gets first and the lines of history it attached with.
+    pub fn add(
+        &mut self,
+        id: ViewerId,
+        out: Outbox,
+        size: (u16, u16),
+        history: usize,
+        first: Vec<Frame>,
+    ) {
         self.viewers.insert(
             id,
             Viewer {
@@ -214,6 +224,7 @@ impl Viewers {
                 pending_bytes: 0,
                 paused: true,
                 needs: None,
+                history,
                 size,
                 facts: None,
             },
@@ -224,7 +235,7 @@ impl Viewers {
     /// gets nothing until one is, then a `vt` snapshot with `history`
     /// lines.
     pub fn add_waiting(&mut self, id: ViewerId, out: Outbox, size: (u16, u16), history: usize) {
-        self.add(id, out, size, Vec::new());
+        self.add(id, out, size, history, Vec::new());
         if let Some(viewer) = self.viewers.get_mut(&id) {
             viewer.needs = Some(Needs::First(history));
         }
@@ -431,10 +442,14 @@ impl Viewers {
         if let Some(needs) = viewer.needs {
             let (notice, history) = match needs {
                 Needs::First(history) => (None, history),
-                Needs::Resync => (Some(json!({"type": "resync"})), RESYNC_HISTORY),
+                // a viewer too slow for its output gets a short history
+                Needs::Resync => (
+                    Some(json!({"type": "resync"})),
+                    viewer.history.min(RESYNC_HISTORY),
+                ),
                 Needs::Resized => (
                     Some(json!({"type": "size", "cols": size.0, "rows": size.1})),
-                    RESYNC_HISTORY,
+                    viewer.history,
                 ),
             };
             // inside a long escape sequence: the snapshot waits for its end
