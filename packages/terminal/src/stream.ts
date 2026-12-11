@@ -81,6 +81,8 @@ export class TerminalStream {
   /** How many messages wait in `queue`. */
   private waiting = 0;
   private snapshot: { format: string; cut: number | null; chunks: Uint8Array[]; bytes: number } | null = null;
+  /** The grid the open connection attached with. */
+  private attached: { cols: number; rows: number } | null = null;
   /** The stream offset after the last output written, for a resume. */
   private offset: number | null = null;
   private credit = 0;
@@ -163,6 +165,7 @@ export class TerminalStream {
       });
       if (this.offset !== null) query.set("resume_from", String(this.offset));
       url = `${base}?${query}`;
+      this.attached = { cols: this.cols, rows: this.rows };
     } catch (error) {
       return this.retry(error instanceof Error ? error.message : String(error));
     }
@@ -256,6 +259,10 @@ export class TerminalStream {
       case "hello":
         this.attempts = 0;
         this.setRole((message.role as Role) ?? "observer");
+        // a resize made while the socket connected was dropped
+        if (this.attached && (this.attached.cols !== this.cols || this.attached.rows !== this.rows)) {
+          this.text({ t: "resize", cols: this.cols, rows: this.rows });
+        }
         if (typeof message.cols === "number" && typeof message.rows === "number") {
           events?.size?.(message.cols, message.rows);
         }

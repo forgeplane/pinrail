@@ -362,6 +362,17 @@ describe("TerminalStream", () => {
     expect(new URL(sockets[1].url).searchParams.has("resume_from")).toBe(false);
   });
 
+  test("a resize made while the socket connects is sent once it is live", async () => {
+    const { sockets, stream } = setup();
+    stream.start();
+    await flush();
+    sockets[0].readyState = 0;
+    stream.resize(120, 40);
+    sockets[0].readyState = 1;
+    await attach(sockets[0]);
+    expect(sockets[0].controls().filter((c) => c.t === "resize")).toEqual([{ t: "resize", cols: 120, rows: 40 }]);
+  });
+
   test("sends a resize only when the grid changes", async () => {
     const { sockets, stream } = setup();
     stream.start();
