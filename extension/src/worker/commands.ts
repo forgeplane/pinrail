@@ -361,14 +361,23 @@ export async function runSourceCommand(tabId: number, params: Params): Promise<C
 }
 
 /** Runs a command of the app on a shared tab. */
+/** The commands that send mouse or key events through the debugger. */
+const INPUT = ["click", "hover", "type", "press", "drag"];
+
 export async function runCommand(
   target: Target,
   asked: Command,
   dialogs: DialogContext = { get: () => undefined, clear: () => {} },
 ): Promise<CommandResult> {
+  // Chrome drops the mouse presses and keys sent to a tab in the background
+  // that was never shown, as an agent's own tab is; with focus emulation,
+  // the page takes them as it does in front
+  const input = INPUT.includes(asked.command);
   try {
+    if (input) await target.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     return await command(target, asked, dialogs);
   } finally {
+    if (input) void target.send("Emulation.setFocusEmulationEnabled", { enabled: false }).catch(() => {});
     // the page's values that the command held
     void target.send("Runtime.releaseObjectGroup", { objectGroup: "pinrail" }).catch(() => {});
   }
