@@ -68,6 +68,15 @@ html body {
   margin-left: auto;
 }
 
+/* Clear markers, when the page has them, goes before Pick and takes its space */
+.clear-markers {
+  margin-left: auto;
+}
+
+.clear-markers + .pick-button {
+  margin-left: 0;
+}
+
 .record-button {
   margin-left: -4px;
 }

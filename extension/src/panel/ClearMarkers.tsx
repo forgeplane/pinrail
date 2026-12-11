@@ -36,7 +36,7 @@ export function ClearMarkersButton() {
   return (
     <button
       type="button"
-      className="icon-button"
+      className="icon-button clear-markers"
       aria-label="Clear markers"
       title={`${label} from this page`}
       onClick={() => void send({ type: "clear-markers", url: tab.url })}

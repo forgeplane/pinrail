@@ -78,9 +78,9 @@ export function Panel() {
           <span className="status-dot" aria-hidden />
           {status.label}
         </span>
+        {state.kind !== "offline" ? <ClearMarkersButton /> : null}
         {state.kind !== "offline" ? <PickButton onClick={picking.start} /> : null}
         {state.kind !== "offline" ? <RecordButton recording={recording.recording} onClick={recording.toggle} /> : null}
-        {state.kind !== "offline" ? <ClearMarkersButton /> : null}
         <ThemeToggle />
         <SettingsMenu />
       </header>
