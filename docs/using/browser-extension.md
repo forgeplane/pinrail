@@ -48,7 +48,7 @@ A few keys never reach the terminal, because the browser keeps them: Ctrl+W, Ctr
 Picking lets you show the agent exactly what you mean on the page.
 
 1. Click **Pick** in the side panel, or press **Alt+Shift+P** on the page.
-2. Click an element, or drag over a region. Picking stays on, so you can pick several elements in a row, and a bar at the bottom of the page lists the keys. Press Arrow Up to pick the element's parent, and Arrow Down to go back. Hold **Cmd** (macOS) or **Ctrl** (Windows/Linux) while clicking — or press **C** while hovering — to copy the element's Markdown context (selector, component and source file, styles, and HTML) directly to the clipboard for pasting into any chat or agent. Press Escape or click **Pick** again to stop.
+2. Click an element, or press Enter to pick the highlighted one, or drag over a region. Picking stays on, so you can pick several elements in a row. A bar at the bottom of the page lists the keys. Press Arrow Up to pick the element's parent, and Arrow Down to go back. Hold **Cmd** (macOS) or **Ctrl** (Windows/Linux) while clicking — or press **C** while hovering — to copy the element's Markdown context (selector, component and source file, styles, and HTML) directly to the clipboard for pasting into any chat or agent. Press Escape or click **Pick** again to stop.
 3. Each pick gets a number. In the side panel, write what to change beside each pick.
 4. Open a session and send a message. The picks go with it.
 

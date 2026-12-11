@@ -25,8 +25,8 @@ Press **Pick** in the side panel, or `Alt+Shift+P` on the page, to start
 picking. A highlight follows the pointer and shows the element's tag, its id
 or first class, and its size.
 
-- Click an element to pick it. The page does not receive the click, and
-  picking stays on for the next pick.
+- Click an element, or press Enter, to pick it. The page does not receive
+  the click, and picking stays on for the next pick.
 - Drag to pick a rectangular region.
 - Press Arrow Up to highlight the parent element, and Arrow Down to return
   to the child.

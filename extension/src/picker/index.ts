@@ -276,6 +276,15 @@ class Picker {
     if (event.key === "Escape") {
       this.swallow(event);
       this.end();
+    } else if (event.key === "Enter" && this.current && !this.copying && !event.repeat) {
+      this.swallow(event);
+      const pick = elementPick(this.current, this.page(), this.frame(this.current.ownerDocument));
+      if (event.metaKey || event.ctrlKey) void this.copyPick(pick);
+      else {
+        this.picked = true;
+        this.send({ type: "picked", pick });
+        this.overlay.confirm();
+      }
     } else if (event.key === "ArrowUp" && this.current && !this.copying) {
       this.swallow(event);
       this.walk("parent");

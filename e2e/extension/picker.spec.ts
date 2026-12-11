@@ -68,6 +68,16 @@ test("picking goes on after a pick until Escape", async ({ context, extensionId,
   await expect(page.locator("#clicks")).toHaveText("Clicks: 1");
 });
 
+test("Enter picks the highlighted element", async ({ context, extensionId, site, worker }) => {
+  const { page, selector } = await startPicking(context, extensionId, site);
+  await page.locator(".save").hover();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
+  await expect(selector).toHaveAttribute("data-selector", "div.actions");
+  expect(await lastPick(worker)).toMatchObject({ kind: "element", tag: "div" });
+  await expect(page.locator("pinrail-picker")).toBeAttached();
+});
+
 test("Pick pressed again stops picking", async ({ context, extensionId, site }) => {
   const { page, panel } = await startPicking(context, extensionId, site);
   await page.locator(".save").click();

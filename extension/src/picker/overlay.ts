@@ -72,7 +72,7 @@ const STYLES = `
 
 /** The keys the hint bar names while picking, each with what it does. */
 const PICK_HINTS: [string, string][] = [
-  ["Click", "pick an element"],
+  ["Click or Enter", "pick an element"],
   ["↑ ↓", "outer or inner element"],
   ["C", "copy"],
   ["Esc", "stop picking"],
