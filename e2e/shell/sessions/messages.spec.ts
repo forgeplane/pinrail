@@ -4,6 +4,7 @@
 // runs, typed into its terminal, with each state shown and the buttons that
 // go with it. A message joins the thread where the agent received it.
 
+import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "../fixtures";
 import { core, expectBoxText, sessionId } from "../helpers";
@@ -331,4 +332,36 @@ test.describe("an agent Pinrail runs", () => {
     await waiting(page).first().getByRole("button", { name: "Type now" }).click();
     await expect.poll(() => typed.map((t) => t.id)).toEqual(["100"]);
   });
+});
+
+test("files attached to a message are saved, and the agent gets their paths with the text", async ({ page }) => {
+  const session = fresh();
+  await report(page.request, session, "Reading the callers");
+  await page.goto(`/#/sessions/claude-code/${await sessionId(page.request, "claude-code", session)}`);
+  const box = page.getByRole("textbox", { name: "Message to the agent" });
+  await expect(box).toBeVisible();
+
+  await page.locator('input[type="file"][aria-label="Attach files"]').setInputFiles([
+    { name: "trace.log", mimeType: "text/plain", buffer: Buffer.from("panic at line 42\n") },
+    { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("not this one\n") },
+  ]);
+  const chips = page.getByRole("list", { name: "Attached files" }).getByRole("listitem");
+  await expect(chips).toHaveText(["trace.log", "notes.txt"]);
+  // a file is sent only once it is saved
+  await expect(chips.and(page.locator("[data-saving]"))).toHaveCount(0);
+  await page.getByRole("button", { name: "Remove notes.txt" }).click();
+  await expect(chips).toHaveText(["trace.log"]);
+
+  await box.fill("The crash is in the trace.");
+  await box.press("Enter");
+  await expect(page.getByRole("list", { name: "Attached files" })).toHaveCount(0);
+  await expect(waiting(page)).toHaveCount(1);
+
+  const [message] = await report(page.request, session, "Reading the trace");
+  const [text, ...paths] = message.text.split("\n\n");
+  expect(text).toBe("The crash is in the trace.");
+  expect(paths).toHaveLength(1);
+  const saved = paths[0].replace(/^'|'$/g, "");
+  expect(path.basename(saved)).toMatch(/trace.*\.log$/);
+  expect(fs.readFileSync(saved, "utf8")).toBe("panic at line 42\n");
 });
