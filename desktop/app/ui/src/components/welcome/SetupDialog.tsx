@@ -59,10 +59,14 @@ export function SetupDialog({ onClose }: { onClose: () => void }) {
   // the official plugins the app carries, with what is installed
   const [catalog, setCatalog] = useState<CatalogEntry[] | null>(null);
   useEffect(() => {
+    let current = true;
     api
       .catalog()
-      .then(({ plugins }) => setCatalog(plugins.sort(recommendedFirst)))
+      .then(({ plugins }) => current && setCatalog(plugins.sort(recommendedFirst)))
       .catch(() => {});
+    return () => {
+      current = false;
+    };
   }, [live.plugins]);
 
   // the dialog holds the keyboard: no key reaches the screen behind it, and
