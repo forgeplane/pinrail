@@ -171,6 +171,17 @@ test("the wheel scrolls the scrollback, or sends arrows on the alternate screen"
   ]);
 });
 
+test("a link under the pointer shows its target as the tooltip", async () => {
+  const { renderer, write, fire } = await rig();
+  write("\x1b]8;;https://example.com/a\x1b\\click here\x1b]8;;\x1b\\ plain");
+  fire("pointermove", 3, 0);
+  await new Promise((r) => setTimeout(r, 150));
+  expect(renderer.canvas.title).toBe("https://example.com/a");
+  fire("pointermove", 13, 0);
+  await new Promise((r) => setTimeout(r, 150));
+  expect(renderer.canvas.hasAttribute("title")).toBe(false);
+});
+
 test("a link is underlined under the pointer and opens with Cmd-click", async () => {
   const { sent, links, shown, write, fire } = await rig();
   write("docs: https://pinrail.dev/docs.\r\n\x1b]8;;https://example.com/a\x1b\\click here\x1b]8;;\x1b\\ plain");

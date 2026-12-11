@@ -389,6 +389,10 @@ export class Pointer {
     if (!link && !this.link) return;
     this.link = link;
     this.element.classList.toggle("is-over-link", !!link);
+    // the target shows before the link opens, as an OSC 8 link's text
+    // may not be its address
+    if (link) this.element.title = link.uri;
+    else this.element.removeAttribute("title");
     this.options.showLink(link?.spans ?? []);
   }
 
