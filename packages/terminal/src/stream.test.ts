@@ -337,6 +337,31 @@ describe("TerminalStream", () => {
     expect(sockets).toHaveLength(1);
   });
 
+  test("a drop during a snapshot reconnects for a new snapshot, not to resume", async () => {
+    const { sockets, stream } = setup();
+    stream.start();
+    await flush();
+    sockets[0].json({ t: "hello", v: 1, role: "observer", cols: 80, rows: 24 });
+    sockets[0].json({ t: "snapshot_begin", format: "vt", cols: 80, rows: 24, cut: 50 });
+    sockets[0].binary(0x02, bytes("half"));
+    sockets[0].drop(4010, "host offline");
+    await flush();
+    expect(new URL(sockets[1].url).searchParams.has("resume_from")).toBe(false);
+  });
+
+  test("a snapshot that fails to restore is taken again on the next connection", async () => {
+    const { view, sockets, stream } = setup();
+    view.restore = async () => {
+      throw new Error("bad snapshot");
+    };
+    stream.start();
+    await flush();
+    await attach(sockets[0], 50);
+    sockets[0].drop(4010, "host offline");
+    await flush();
+    expect(new URL(sockets[1].url).searchParams.has("resume_from")).toBe(false);
+  });
+
   test("sends a resize only when the grid changes", async () => {
     const { sockets, stream } = setup();
     stream.start();

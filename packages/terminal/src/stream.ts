@@ -80,7 +80,7 @@ export class TerminalStream {
   private queue: Promise<void> = Promise.resolve();
   /** How many messages wait in `queue`. */
   private waiting = 0;
-  private snapshot: { format: string; chunks: Uint8Array[]; bytes: number } | null = null;
+  private snapshot: { format: string; cut: number | null; chunks: Uint8Array[]; bytes: number } | null = null;
   /** The stream offset after the last output written, for a resume. */
   private offset: number | null = null;
   private credit = 0;
@@ -262,8 +262,14 @@ export class TerminalStream {
         this.setState("live");
         break;
       case "snapshot_begin":
-        this.snapshot = { format: String(message.format), chunks: [], bytes: 0 };
-        this.offset = typeof message.cut === "number" ? message.cut : this.offset;
+        // the offset moves to the cut only once the snapshot is restored, so
+        // a drop before then attaches for a new snapshot
+        this.snapshot = {
+          format: String(message.format),
+          cut: typeof message.cut === "number" ? message.cut : null,
+          chunks: [],
+          bytes: 0,
+        };
         if (typeof message.cols === "number" && typeof message.rows === "number") {
           events?.size?.(message.cols, message.rows);
         }
@@ -279,6 +285,7 @@ export class TerminalStream {
           at += chunk.length;
         }
         await this.options.view.restore(snapshot.format, whole);
+        if (snapshot.cut !== null) this.offset = snapshot.cut;
         this.returnCredit(snapshot.bytes);
         break;
       }
