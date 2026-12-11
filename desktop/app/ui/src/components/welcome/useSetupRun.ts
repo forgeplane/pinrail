@@ -187,8 +187,12 @@ export function useSetupRun(plan: SetupPlan | null) {
   const [running, setRunning] = useState(false);
   const [finished, setFinished] = useState(false);
   const started = useRef(false);
+  // a run already going, which a recheck on focus must not overlap
+  const busy = useRef(false);
 
   const run = useCallback(async (list: Part[]) => {
+    if (busy.current) return;
+    busy.current = true;
     setRunning(true);
     const set = (key: string, change: Partial<Part>) =>
       setParts((all) => all.map((p) => (p.key === key ? { ...p, ...change } : p)));
@@ -211,6 +215,7 @@ export function useSetupRun(plan: SetupPlan | null) {
       }
       set(part.key, outcome);
     }
+    busy.current = false;
     setRunning(false);
     setFinished(true);
   }, []);
@@ -233,9 +238,10 @@ export function useSetupRun(plan: SetupPlan | null) {
    *  finds the command, so the part is done; the open ones do not yet. */
   const addToPath = async () => {
     const command = parts.find((p) => p.key === "command");
-    if (!command?.profile) return;
+    if (!command?.profile || busy.current) return;
     const set = (change: Partial<Part>) =>
       setParts((all) => all.map((p) => (p.key === "command" ? { ...p, ...change } : p)));
+    busy.current = true;
     setRunning(true);
     try {
       await invoke<CliStatus>("add_cli_to_path");
@@ -243,6 +249,7 @@ export function useSetupRun(plan: SetupPlan | null) {
     } catch (e) {
       set({ reason: message(e) });
     }
+    busy.current = false;
     setRunning(false);
   };
 
