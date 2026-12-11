@@ -33,3 +33,21 @@ test("text an input method commits is the person's input, not a reply", async ()
   view.dispose();
   host.remove();
 });
+
+test("a hidden host measures as the grid the terminal has", async () => {
+  const host = document.createElement("div");
+  host.style.cssText = "display: none";
+  document.body.append(host);
+  const view = xtermRenderer.create();
+  await view.mount(host, {
+    cols: 40,
+    rows: 10,
+    scrollback: 100,
+    theme: { foreground: "#e6e6e6", background: "#101010", cursor: "#e6e6e6" },
+    font: { family: "monospace", size: 13 },
+  });
+  const { cols, rows } = view.measure();
+  expect({ cols, rows }).toEqual({ cols: 40, rows: 10 });
+  view.dispose();
+  host.remove();
+});

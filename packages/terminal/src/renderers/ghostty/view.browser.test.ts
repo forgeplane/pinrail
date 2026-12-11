@@ -339,3 +339,21 @@ test("a view disposed while it mounts builds nothing in its host", async () => {
   expect(host.childElementCount).toBe(0);
   host.remove();
 });
+
+test("a hidden host measures as the grid the terminal has", async () => {
+  const element = document.createElement("div");
+  element.style.cssText = "display: none";
+  document.body.append(element);
+  const view = ghosttyRenderer.create();
+  await view.mount(element, {
+    cols: 40,
+    rows: 10,
+    scrollback: 100,
+    theme: { foreground: "#e6e6e6", background: "#101010", cursor: "#e6e6e6" },
+    font: { family: "monospace", size: 13 },
+  });
+  const { cols, rows } = view.measure();
+  expect({ cols, rows }).toEqual({ cols: 40, rows: 10 });
+  view.dispose();
+  element.remove();
+});

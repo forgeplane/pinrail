@@ -244,6 +244,11 @@ class XtermView implements TerminalView, BenchHooks {
     )._core;
     const cell = core._renderService.dimensions.css.cell;
     const rect = this.host!.getBoundingClientRect();
+    // a hidden host, or one xterm.js has not measured a cell in, has no
+    // size: the grid stays as it is
+    if (!rect.width || !rect.height || !cell.width || !cell.height) {
+      return { cols: this.term!.cols, rows: this.term!.rows, cellPx: [cell.width, cell.height] as [number, number] };
+    }
     return {
       cols: Math.max(1, Math.floor(rect.width / cell.width)),
       rows: Math.max(1, Math.floor(rect.height / cell.height)),

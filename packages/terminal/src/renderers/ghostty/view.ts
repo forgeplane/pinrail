@@ -328,6 +328,8 @@ class GhosttyView implements TerminalView, BenchHooks {
   measure() {
     const { width, height } = this.renderer.cell;
     const rect = this.host!.getBoundingClientRect();
+    // a hidden host has no size: the grid stays as it is
+    if (!rect.width || !rect.height) return { ...this.core.size(), cellPx: [width, height] as [number, number] };
     return {
       cols: Math.max(1, Math.floor(rect.width / width)),
       rows: Math.max(1, Math.floor(rect.height / height)),
