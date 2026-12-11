@@ -20,12 +20,12 @@ import { Dialog } from "./Dialog";
 import { PopoverMenu, type MenuEntry } from "./PopoverMenu";
 import { sessionGrid } from "./session/startRun";
 import { sessionPath } from "./Thread";
+import { markUnread } from "./thread/useMarkSeen";
 
 export function SessionMenu({
   session,
   anchor,
   onClose,
-  markUnread,
   onRename,
 }: {
   session: Session;
@@ -33,8 +33,6 @@ export function SessionMenu({
   onClose: () => void;
   /** starts renaming it where it is shown; without, its page opens to rename it */
   onRename?: () => void;
-  /** marks it unread where its thread is shown, which keeps it so while it stays shown */
-  markUnread?: (() => void) | null;
 }) {
   const toast = useToast();
   const navigate = useNavigate();
@@ -121,8 +119,7 @@ export function SessionMenu({
     entries.push({
       label: unread ? "Mark as read" : "Mark as unread",
       icon: unread ? MailOpen : Mail,
-      onPick: () =>
-        !unread && markUnread ? markUnread() : void api.setSeen(session.agent, session.id, unread).catch(() => {}),
+      onPick: () => (unread ? void api.setSeen(session.agent, session.id, true).catch(() => {}) : markUnread(session)),
     });
   // the agent's own id, which its resume takes, once the agent reported it
   const agentSession = session.agent_session;

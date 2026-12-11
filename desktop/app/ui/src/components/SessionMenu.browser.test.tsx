@@ -1,7 +1,7 @@
 // A session's menu at component level, against the fake core: Copy session
 // id copies the agent's own id, and Delete asks first, and Keep it changes
 // nothing.
-import { useState } from "react";
+import { act, useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -12,6 +12,7 @@ import { session } from "../testing/items";
 import { useToasts } from "../state/toasts";
 import { cleanup, render } from "../testing/render";
 import { SessionMenu } from "./SessionMenu";
+import { useMarkSeen } from "./thread/useMarkSeen";
 
 vi.mock("../api/client", async (real) => (await import("../testing/core")).fakeClient(await real()));
 const clipboard = vi.hoisted(() => ({ copied: [] as string[] }));
@@ -182,5 +183,61 @@ describe("with the agent runtime on", () => {
     } as Partial<Session>);
     await expect.element(page.getByRole("menuitem", { name: "Resume Claude Code" })).toBeVisible();
     await expect.element(page.getByRole("menuitem", { name: "Stop Claude Code" })).not.toBeInTheDocument();
+  });
+});
+
+describe("marking a session unread", () => {
+  /** A finished turn, seen or not. */
+  const turn = (seen: boolean): Partial<Session> => ({
+    attention: seen ? "idle" : "finished",
+    presence: {
+      state: "idle",
+      wait: null,
+      stop_reason: null,
+      since: "2026-11-19T09:00:00Z",
+      turn: 1,
+      turn_started: "2026-11-19T09:00:00Z",
+      finished_at: "2026-11-19T09:05:00Z",
+      seen_at: seen ? "2026-11-19T09:06:00Z" : null,
+      updated_at: "2026-11-19T09:05:00Z",
+      attention: seen ? "idle" : "finished",
+    },
+  });
+  /** The open thread, which marks its session seen. */
+  function Shown({ session }: { session: Session }) {
+    useMarkSeen(session);
+    return null;
+  }
+  const seenCalls = () => core.calls("setSeen").map((args) => args[2]);
+
+  test("from the sidebar, the open session stays unread until it is shown again", async () => {
+    core.answer("setSeen", undefined);
+    const anchor = document.createElement("button");
+    document.body.append(anchor);
+    let show: (s: Session) => void = () => {};
+    function Page() {
+      const [shown, setShown] = useState(session({ id: "s-1", ...turn(true) }));
+      useEffect(() => {
+        show = setShown;
+      }, []);
+      return <Shown session={shown} />;
+    }
+    await render(
+      <>
+        <Page />
+        <Menu anchor={anchor} onClose={() => {}} fields={turn(true)} />
+      </>,
+      { route: "/sessions/claude-code/s-1" },
+    );
+    await userEvent.click(page.getByRole("menuitem", { name: "Mark as unread" }));
+    expect(seenCalls()).toEqual([false]);
+    // the session as it now reads: unread
+    act(() => show(session({ id: "s-1", ...turn(false) })));
+    await new Promise((r) => setTimeout(r, 1300));
+    expect(seenCalls()).toEqual([false]);
+    // another session, then this one again
+    act(() => show(session({ id: "s-2", ...turn(true) })));
+    act(() => show(session({ id: "s-1", ...turn(false) })));
+    await expect.poll(seenCalls, { timeout: 3000 }).toEqual([false, true]);
   });
 });

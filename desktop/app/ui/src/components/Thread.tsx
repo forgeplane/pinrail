@@ -251,7 +251,7 @@ export function Thread({
   // by its agent's own id until the session has loaded
   const composeTo = session ? { agent: session.agent, id: session.id } : named?.id.startsWith("ses_") ? named : null;
   const [place] = useState(() => (kept && placeKey && !focus && !stage ? places.get(placeKey) : undefined));
-  const { markUnread } = useMarkSeen(session);
+  useMarkSeen(session);
   // a session's page shows its live run's terminal beside the summary
   const onPage = !focus && !inPanel;
   const {
@@ -738,9 +738,7 @@ export function Thread({
                 {session ? <PresenceChip session={session} /> : null}
                 {session?.archived_at ? <span className="archived-chip">Archived</span> : null}
                 {/* what can be done with the session, beside its name */}
-                {session && !focus ? (
-                  <SessionMenuButton session={session} markUnread={markUnread} onRename={() => setRenaming(true)} />
-                ) : null}
+                {session && !focus ? <SessionMenuButton session={session} onRename={() => setRenaming(true)} /> : null}
               </div>
               {/* one quiet line, kept when it is short, so that the header
               keeps its height and the terminal under it its size: where it
@@ -1273,15 +1271,7 @@ function NameField({
 }
 
 /** The ⋯ button of a session's header, with the menu its sidebar row has. */
-function SessionMenuButton({
-  session,
-  markUnread,
-  onRename,
-}: {
-  session: Session;
-  markUnread: (() => void) | null;
-  onRename: () => void;
-}) {
+function SessionMenuButton({ session, onRename }: { session: Session; onRename: () => void }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   return (
     <>
@@ -1300,13 +1290,7 @@ function SessionMenuButton({
         <MoreHorizontal size={15} />
       </button>
       {anchor ? (
-        <SessionMenu
-          session={session}
-          anchor={anchor}
-          markUnread={markUnread}
-          onRename={onRename}
-          onClose={() => setAnchor(null)}
-        />
+        <SessionMenu session={session} anchor={anchor} onRename={onRename} onClose={() => setAnchor(null)} />
       ) : null}
     </>
   );

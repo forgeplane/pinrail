@@ -1,6 +1,7 @@
 // Marks a finished session seen once the person has had it in view: shown
-// for a second while the window is focused. After Mark as unread, the
-// session stays unread until it is shown again.
+// for a second while the window is focused. After Mark as unread, from the
+// thread's menu or the sidebar's, the session stays unread until it is
+// shown again.
 
 import { useEffect, useState } from "react";
 import { api } from "../../api/client";
@@ -8,6 +9,16 @@ import type { Session } from "../../api/types";
 
 /** How long a finished session is in view before it counts as seen. */
 const SEEN_AFTER_MS = 1_000;
+
+// the sessions marked unread, held so until they are shown again
+const heldUnread = new Set<string>();
+
+/** Marks a session unread. A thread that shows it leaves it unread until
+ *  it is shown again. */
+export function markUnread(session: { agent: string; id: string }) {
+  heldUnread.add(`${session.agent}/${session.id}`);
+  void api.setSeen(session.agent, session.id, false).catch(() => {});
+}
 
 /** Whether the window is focused and shown, kept up to date. */
 function useWindowInView(): boolean {
@@ -27,39 +38,21 @@ function useWindowInView(): boolean {
   return shown;
 }
 
-/**
- * Marks `session` seen while it is finished and in view, and gives the
- * Mark as unread action, which holds it unread while it stays shown.
- */
-export function useMarkSeen(session: Session | null): { markUnread: (() => void) | null } {
+/** Marks `session` seen while it is finished and in view, unless it was
+ *  marked unread since it was shown. */
+export function useMarkSeen(session: Session | null) {
   const inView = useWindowInView();
   const key = session ? `${session.agent}/${session.id}` : null;
-  // the session the person marked unread while it was shown
-  const [unread, setUnread] = useState<string | null>(null);
-  // showing another session ends the hold
-  const [shownKey, setShownKey] = useState(key);
-  if (key !== shownKey) {
-    setShownKey(key);
-    setUnread(null);
-  }
+  // showing a session ends its hold
+  useEffect(() => {
+    if (key) heldUnread.delete(key);
+  }, [key]);
   const finished = session?.attention === "finished";
   useEffect(() => {
-    if (!session || !finished || !inView || unread === key) return;
+    if (!session || !finished || !inView || heldUnread.has(`${session.agent}/${session.id}`)) return;
     const timer = window.setTimeout(() => {
       void api.setSeen(session.agent, session.id, true).catch(() => {});
     }, SEEN_AFTER_MS);
     return () => window.clearTimeout(timer);
-  }, [session, finished, inView, unread, key]);
-
-  // a turn that ended was seen since: it can be marked unread
-  const p = session?.presence;
-  const seen = !!p?.finished_at && !!p.seen_at && p.seen_at >= p.finished_at;
-  const markUnread =
-    session && seen
-      ? () => {
-          setUnread(key);
-          void api.setSeen(session.agent, session.id, false).catch(() => {});
-        }
-      : null;
-  return { markUnread };
+  }, [session, finished, inView]);
 }
