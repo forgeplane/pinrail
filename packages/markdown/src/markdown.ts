@@ -177,6 +177,8 @@ const noteMd = new MarkdownIt({ html: false, linkify: true, highlight: (code, la
 const NOTE_LINK = /^(https?:|mailto:|attachment:)/i;
 noteMd.validateLink = (url) => NOTE_LINK.test(url.trim()) || FILE_LINK.test(url.trim());
 const ATTACHMENT = "attachment:";
+// the scheme is matched in any case, as validateLink matches it
+const isAttachment = (url: string) => url.slice(0, ATTACHMENT.length).toLowerCase() === ATTACHMENT;
 type NoteEnv = { fileUrl: (name: string) => string | null };
 // a name with a malformed escape, such as %E0, is kept as written
 const fileName = (url: string) => {
@@ -193,7 +195,7 @@ const fileName = (url: string) => {
 noteMd.renderer.rules.image = (tokens, idx, options, env, self) => {
   const token = tokens[idx];
   const src = String(token.attrGet("src") ?? "");
-  if (!src.startsWith(ATTACHMENT)) return self.renderToken(tokens, idx, options);
+  if (!isAttachment(src)) return self.renderToken(tokens, idx, options);
   const url = (env as NoteEnv).fileUrl(fileName(src));
   if (!url) return "";
   token.attrSet("src", url);
@@ -205,7 +207,7 @@ noteMd.renderer.rules.image = (tokens, idx, options, env, self) => {
 noteMd.renderer.rules.link_open = (tokens, idx, options, _env, self) => {
   const token = tokens[idx];
   const href = String(token.attrGet("href") ?? "");
-  if (href.startsWith(ATTACHMENT)) {
+  if (isAttachment(href)) {
     token.attrSet("href", "#");
     token.attrSet("data-attachment", fileName(href));
   }
@@ -265,7 +267,7 @@ export function renderAs(
   prefixes: number,
   fileUrl: (name: string) => string | null = () => null,
 ): string {
-  if (mode === "note" && text.includes(ATTACHMENT)) return renderNote(text, fileUrl);
+  if (mode === "note" && text.toLowerCase().includes(ATTACHMENT)) return renderNote(text, fileUrl);
   const key = `${mode}\u0000${prefixes}\u0000${text}`;
   const kept = rendered.get(key);
   if (kept !== undefined) {

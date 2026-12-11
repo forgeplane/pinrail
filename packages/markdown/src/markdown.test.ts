@@ -34,6 +34,14 @@ describe("renderNote", () => {
     expect(html).toContain('href="https://example.com"');
   });
 
+  test("reads attachment links in any case", () => {
+    const html = renderNote("![p95](Attachment:latency.png) and [the log](ATTACHMENT:run.log)", url);
+    expect(html).toContain('src="http://127.0.0.1:4747/files/latency.png"');
+    expect(html).toContain('<a href="#" data-attachment="run.log">the log</a>');
+    const text = "![p95](Attachment:latency.png)";
+    expect(renderAs("note", text, 0, () => "http://a/latency.png")).toContain('src="http://a/latency.png"');
+  });
+
   test("keeps a file name with a malformed escape as written", () => {
     const html = renderNote("![bad](attachment:a%E0.png) [log](attachment:%FF.log)", url);
     expect(html).toContain('data-attachment="a%E0.png"');
