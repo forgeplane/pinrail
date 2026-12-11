@@ -87,11 +87,7 @@ test("a session shows whether it works or is done, and what waits sits under it"
   await expect(group(page, repo).locator(".count-badge")).toHaveText("1");
   await expect(working.getByTestId("sidebar-session-waiting")).toHaveText("1");
   // what waits first
-  await expect(
-    region(page)
-      .getByTestId("sidebar-session")
-      .filter({ hasText: /Build the sidebar|Fix the lint/ }),
-  ).toHaveText([/Build the sidebar/, /Fix the lint/]);
+  await expect(working.or(done)).toHaveText([/Build the sidebar/, /Fix the lint/]);
 
   // the question under its session opens where it is answered: its session's page
   const question = region(page)

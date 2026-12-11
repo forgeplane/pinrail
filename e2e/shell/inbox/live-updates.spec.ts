@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "../fixtures";
-import { clearInbox, core, createReview, decide, frames } from "../helpers";
+import { clearInbox, core, createReview, decide, frames, settled } from "../helpers";
 
 // a route handler may still be reading a response when the test ends, and
 // closing the page disposes it: such a handler's error is not the test's
@@ -100,6 +100,10 @@ test("the history and the Plugins section fetch again only for what they show", 
 
   await page.goto("/#/plugins");
   await expect(page.getByTestId("plugin-row-list")).toBeVisible();
+  // the section reads the plugins again once the event stream connects:
+  // the count starts after
+  await expect(page.getByText("Connected", { exact: true })).toBeVisible();
+  await settled(page, (url) => url.pathname === "/api/v1/plugins");
   const plugins = requests(page, /^\/api\/v1\/plugins$/);
   await createReview(page.request, { title: "Live: not a plugin" });
   await expect(page.getByTestId("waiting-review").filter({ hasText: "Live: not a plugin" })).toBeVisible();
