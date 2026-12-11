@@ -45,7 +45,6 @@ test("counts several tabs, and stops sharing one from the menu", async () => {
 
   await userEvent.click(chip.getByRole("button"));
   const menu = page.getByRole("menu", { name: "Shared browser tabs" });
-  await expect.element(menu.getByText("Settings")).toBeVisible();
   await expect.element(menu.getByText("paused")).toBeVisible();
   await userEvent.click(page.getByRole("menuitem", { name: "Stop sharing localhost:5173" }));
   expect(core.calls("stopSharingTab")).toEqual([["claude-code", "ses_1", "7"]]);
@@ -66,6 +65,18 @@ test("a tab the agent opened is marked as the agent's, and Close closes it", asy
   await userEvent.click(page.getByRole("menuitem", { name: "Close localhost:5173" }));
   expect(core.calls("stopSharingTab")).toEqual([["claude-code", "ses_1", "7", { close: true }]]);
   await expect.element(chip).not.toBeInTheDocument();
+});
+
+test("shows the icon of the page's framework", async () => {
+  core.answer("sharedTabs", { tabs: [tab({ framework: "react" }), tab({ id: "8", url: "http://localhost:3000/" })] });
+  await render(<SharedTabs agent="claude-code" id="ses_1" />);
+  await userEvent.click(page.getByTestId("shared-tabs").getByRole("button"));
+  const react = page.getByRole("menuitem", { name: "Stop sharing localhost:5173" });
+  await expect.element(react).toHaveAttribute("title", expect.stringContaining("a React development build"));
+  expect(react.element().querySelector(".menu-mark svg")?.getAttribute("fill")).toBe("#61DAFB");
+  // a page without one keeps the globe
+  const plain = page.getByRole("menuitem", { name: "Stop sharing localhost:3000" });
+  expect(plain.element().querySelector(".menu-mark svg")?.classList.contains("lucide-globe")).toBe(true);
 });
 
 test("reads the tabs again when the extension shares one with the session", async () => {

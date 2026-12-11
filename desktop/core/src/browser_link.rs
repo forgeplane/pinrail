@@ -278,6 +278,15 @@ impl Reader {
     }
 }
 
+/// Whether `name` is a framework's name as the extension gives it: a short
+/// lowercase word, such as `react`.
+fn is_framework_name(name: &str) -> bool {
+    (1..=32).contains(&name.len())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
 /// A tab an extension shares with one or more sessions.
 #[derive(Debug)]
 struct Tab {
@@ -288,6 +297,9 @@ struct Tab {
     readers: Vec<Reader>,
     url: String,
     title: String,
+    /// The framework the extension detected the page is a development
+    /// build of, such as `react`.
+    framework: Option<String>,
     /// The tab moved to another site, and waits for the person.
     paused: bool,
     /// Whether the extension keeps the browser's debugger attached, for the
@@ -330,6 +342,7 @@ impl Tab {
             "id": self.id(),
             "url": self.url,
             "title": self.title,
+            "framework": self.framework,
             "state": if self.paused { "paused" } else { "shared" },
             "actions": self.allows_actions(agent, session),
             "own": self.reader(agent, session).is_some_and(|r| r.own),
@@ -838,6 +851,7 @@ impl BrowserLink {
                         readers: Vec::new(),
                         url: String::new(),
                         title: String::new(),
+                        framework: None,
                         paused: false,
                         full: false,
                         recording: false,
@@ -854,6 +868,10 @@ impl BrowserLink {
             held.readers = readers;
             held.url = text(&shared["url"], MAX_URL);
             held.title = text(&shared["title"], MAX_TITLE);
+            held.framework = shared["framework"]
+                .as_str()
+                .filter(|name| is_framework_name(name))
+                .map(str::to_string);
             held.paused = shared["state"] == "paused";
             held.full = shared["capture"] == "full";
             held.recording = shared["recording"] == true;

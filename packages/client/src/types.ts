@@ -458,6 +458,8 @@ export type SharedTab = {
   actions: boolean;
   /** whether the agent opened the tab, with `pinrail browser open` */
   own?: boolean;
+  /** the framework the page is a development build of, such as `react` */
+  framework?: string | null;
   /** whether the extension that shares it is connected */
   connected: boolean;
   shared_at: string;

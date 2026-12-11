@@ -41,6 +41,8 @@ export type LinkTab = {
   capture: "light" | "full";
   /** whether the extension records what the person does in the tab */
   recording: boolean;
+  /** the framework the page is a development build of, when one is detected */
+  framework?: string;
 };
 
 /** A session as the app names it in what it sends. */

@@ -1146,16 +1146,6 @@ a.ref-pill:hover {
 .menu-hint + .menu-check {
   margin-left: 8px;
 }
-/* a label with a quieter line under it */
-.menu-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.menu-detail {
-  color: var(--faint);
-  font-size: var(--text-xs);
-}
 /* what the pick does, as a button at the row's end */
 .menu-action {
   flex: none;

@@ -41,6 +41,7 @@ import { describe, runCommand, runSourceCommand } from "./commands";
 import { injectCapture, registerCapture, sitePattern, unregisterCapture, watchRequests } from "./light";
 import { PROTOCOL, debuggerMessage, heard, send, target, type Params } from "./debuggee";
 import { createForwarder } from "./forwarding";
+import { FRAMEWORK_TRIES_MS, frameworkIn } from "../shared/framework";
 import { debuggerRefusal, runWithoutDebugger } from "./scripted";
 import { CommandError, createLink, type Command, type CommandResult, type LinkTab } from "./link";
 import { clearSpotlight, spotlightCommand } from "./spotlight";
@@ -122,7 +123,30 @@ function linkTab(share: Share): LinkTab {
     state: share.state,
     capture: share.mode === "full" ? "full" : "light",
     recording: share.recording === true,
+    ...(share.framework ? { framework: share.framework } : {}),
   };
+}
+
+/** The timers of each tab that look for its page's framework. */
+const frameworkTimers = new Map<number, ReturnType<typeof setTimeout>[]>();
+
+/** Looks for the framework of a shared tab's page, a few times while it
+ *  draws, and tells the app when it is found. */
+function detectFramework(tabId: number) {
+  frameworkTimers.get(tabId)?.forEach(clearTimeout);
+  let found = false;
+  const timers = FRAMEWORK_TRIES_MS.map((ms) =>
+    setTimeout(() => {
+      if (found || shares[tabId]?.state !== "shared") return;
+      void frameworkIn(tabId).then((name) => {
+        if (!name || found) return;
+        found = true;
+        if (shares[tabId] && shares[tabId].framework !== name)
+          void change(tabId, (share) => ({ ...share, framework: name }));
+      });
+    }, ms),
+  );
+  frameworkTimers.set(tabId, timers);
 }
 
 const NOT_SHARED: ShareAnswer = { ok: false, error: "This tab is not shared with this session." };
@@ -582,6 +606,7 @@ async function share(
   link.sendTabs();
   void mark(tabId, shares[tabId]);
   void rememberShare(origin, session);
+  detectFramework(tabId);
   try {
     if (mode === "light") {
       // the capture scripts of a new site, in the tab now or from its reload
@@ -622,6 +647,8 @@ async function share(
 async function forget(tabId: number, problem?: string) {
   await ready;
   if (!shares[tabId]) return;
+  frameworkTimers.get(tabId)?.forEach(clearTimeout);
+  frameworkTimers.delete(tabId);
   const { [tabId]: _gone, ...left } = shares;
   const { [tabId]: _list, ...lists } = activities;
   shares = left;
@@ -990,12 +1017,19 @@ export function watchSharing() {
         if (isRecorded(tabId) && originOf(changed.url!) === origin)
           void recordStep(tabId, { at: Date.now(), kind: "navigation", url: changed.url! });
       });
+    // a page that loaded may be a development build of another framework
+    if (changed.status === "complete") void ready.then(() => shares[tabId] && detectFramework(tabId));
     // the app shows the page's address and title beside the session
     if (changed.url === undefined && changed.title === undefined) return;
     void ready.then(() => {
       const share = shares[tabId];
       if (!share || (share.url === tab.url && share.title === tab.title)) return;
-      void change(tabId, (share) => ({ ...share, url: tab.url ?? share.url, title: tab.title ?? share.title }));
+      void change(tabId, (share) => {
+        const url = tab.url ?? share.url;
+        // a page of another site is not known to be built with the same framework
+        const framework = originOf(url) === originOf(share.url) ? share.framework : undefined;
+        return { ...share, url, title: tab.title ?? share.title, framework };
+      });
     });
   });
   // the minute's alarm wakes a stopped worker, which opens the link again

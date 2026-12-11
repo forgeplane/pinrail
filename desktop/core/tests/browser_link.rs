@@ -346,6 +346,34 @@ async fn a_shared_tab_is_listed_for_its_session_until_it_is_no_longer_shared() {
 }
 
 #[tokio::test]
+async fn a_shared_tab_names_the_framework_the_extension_detected() {
+    let served = served().await;
+    let (token, _) = pair(&served.app, CHROME, &["browser:link"]).await;
+    let id = session(&served.app, "abc").await;
+    let mut react = tab(7, &id);
+    react["framework"] = json!("react");
+    let mut odd = tab(8, &id);
+    odd["framework"] = json!("<b>not a name</b>");
+    let mut socket = served.link(&token, json!([react, odd, tab(9, &id)])).await;
+    say(&mut socket, json!({ "t": "ping" })).await;
+    hear(&mut socket).await;
+
+    let listed = served.agent("abc", "tabs").await.1;
+    let framework = |id: &str| {
+        listed["tabs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"] == id)
+            .map(|t| t["framework"].clone())
+    };
+    assert_eq!(framework("7"), Some(json!("react")), "{listed}");
+    // only a short lowercase name is kept
+    assert_eq!(framework("8"), Some(Value::Null), "{listed}");
+    assert_eq!(framework("9"), Some(Value::Null), "{listed}");
+}
+
+#[tokio::test]
 async fn a_tab_is_refused_for_an_unknown_session_and_past_four_in_a_session() {
     let served = served().await;
     let (token, _) = pair(&served.app, CHROME, &["browser:link"]).await;

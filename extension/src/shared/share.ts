@@ -46,6 +46,8 @@ export type Share = {
   /** whether the extension records what the person does in the tab, for
    *  `pinrail browser replay`; off until the person turns it on */
   recording?: boolean;
+  /** the framework the page is a development build of, such as `react` */
+  framework?: string;
   sharedAt: number;
 };
 

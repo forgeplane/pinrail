@@ -9,6 +9,7 @@ import { api, errorMessage } from "../../api/client";
 import type { SharedTab } from "../../api/types";
 import { useNoticeCount } from "../../state/live";
 import { useToast } from "../../state/toasts";
+import { FRAMEWORK_ICONS } from "../../lib/frameworkIcons";
 import { PopoverMenu } from "../PopoverMenu";
 
 /** A page's address as the chip names it: its host and port. */
@@ -51,7 +52,6 @@ export function SharedTabs({ agent, id }: { agent: string; id: string }) {
 
   if (tabs.length === 0) return null;
   const one = tabs.length === 1 ? tabs[0] : null;
-  const Icon = one?.own ? Bot : Globe;
   return (
     <span className="shared-tabs" data-testid="shared-tabs">
       <button
@@ -62,7 +62,7 @@ export function SharedTabs({ agent, id }: { agent: string; id: string }) {
         title={one ? `${one.title || one.url}\n${one.url}\n${describe(one)}` : undefined}
         onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
       >
-        <Icon size={12} aria-hidden="true" />
+        {one ? <TabIcon tab={one} size={12} /> : <Globe size={12} aria-hidden="true" />}
         {one ? host(one.url) : `${tabs.length} browser tabs`}
         {one?.state === "paused" ? <span className="shared-tabs-state">paused</span> : null}
         <ChevronDown size={12} aria-hidden="true" />
@@ -76,8 +76,8 @@ export function SharedTabs({ agent, id }: { agent: string; id: string }) {
             { kind: "heading", label: "Browser tabs shared with this session" },
             ...tabs.map((tab) => ({
               label: host(tab.url),
-              detail: tab.title || tab.url,
-              mark: tab.own ? <Bot size={14} /> : <Globe size={14} />,
+              tooltip: `${tab.title || tab.url}\n${tab.url}\n${describe(tab)}`,
+              mark: <TabIcon tab={tab} size={14} />,
               hint: tab.state === "paused" ? "paused" : tab.connected ? undefined : "browser closed",
               action: tab.own ? "Close" : "Stop sharing",
               onPick: () => stop(tab),
@@ -92,5 +92,21 @@ export function SharedTabs({ agent, id }: { agent: string; id: string }) {
 /** What a tab is and where its sharing stands, for its tooltip. */
 function describe(tab: SharedTab): string {
   const state = tab.state === "paused" ? "paused" : tab.connected ? "shared with the agent" : "the browser is closed";
-  return `${tab.own ? "A tab the agent opened" : "A browser tab"}, ${state}`;
+  const framework = tab.framework ? FRAMEWORK_ICONS[tab.framework] : undefined;
+  const built = framework ? `, a ${framework.name} development build` : "";
+  return `${tab.own ? "A tab the agent opened" : "A browser tab"}${built}, ${state}`;
+}
+
+/** The icon of the page's framework, when the extension detected a known
+ *  one, or else a robot for a tab the agent opened and a globe for the
+ *  person's. */
+function TabIcon({ tab, size }: { tab: SharedTab; size: number }) {
+  const framework = tab.framework ? FRAMEWORK_ICONS[tab.framework] : undefined;
+  if (framework)
+    return (
+      <svg viewBox="0 0 24 24" width={size} height={size} fill={framework.color} aria-hidden="true">
+        <path d={framework.path} />
+      </svg>
+    );
+  return tab.own ? <Bot size={size} aria-hidden="true" /> : <Globe size={size} aria-hidden="true" />;
 }

@@ -22,8 +22,8 @@ export type MenuEntry =
       checked?: boolean;
       /** a word or two after the label, such as what the choice means */
       hint?: string;
-      /** a second, quieter line under the label */
-      detail?: string;
+      /** more about the entry, shown when the pointer rests on it */
+      tooltip?: string;
       /** what the pick does, shown as a button at the row's end and named
        *  before the label for a screen reader */
       action?: string;
@@ -136,7 +136,7 @@ export function PopoverMenu({
             role="menuitem"
             className={`menu-item ${entry.danger ? "is-danger" : ""}`}
             disabled={!!entry.disabled}
-            title={entry.disabled}
+            title={entry.disabled ?? entry.tooltip}
             aria-label={entry.action ? `${entry.action} ${entry.label}` : undefined}
             onClick={() => {
               if (!entry.asks && !entry.stays) onClose();
@@ -149,14 +149,7 @@ export function PopoverMenu({
                 {entry.mark}
               </span>
             ) : null}
-            {entry.detail ? (
-              <span className="menu-text">
-                <span className="menu-label truncate">{entry.label}</span>
-                <span className="menu-detail truncate">{entry.detail}</span>
-              </span>
-            ) : (
-              <span className="menu-label truncate">{entry.label}</span>
-            )}
+            <span className="menu-label truncate">{entry.label}</span>
             {entry.hint ? <span className="menu-hint">{entry.hint}</span> : null}
             {entry.action ? <span className="menu-action">{entry.action}</span> : null}
             {/* a choice that can be checked keeps the check's room, so that

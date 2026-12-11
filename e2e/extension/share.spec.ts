@@ -2078,7 +2078,7 @@ test("an agent reads the page at another screen width, and the tab goes back as 
   await expect(page.locator("#wide")).toBeVisible();
 });
 
-test("the side panel shows the framework of a development build beside the site", async ({
+test("the side panel and the app show the framework of a development build", async ({
   context,
   extensionId,
   site,
@@ -2105,6 +2105,8 @@ test("the side panel shows the framework of a development build beside the site"
   // and after the site once the tab is shared
   await share(shared);
   await expect(panel.getByLabel("Shared tab").locator(".share-framework")).toHaveText("React");
+  // the app is told, for the session's header
+  await expect.poll(() => pinrailJson(["browser", "tabs"], { env: shared.env }).tabs[0]?.framework).toBe("react");
   if (shots) {
     await panel.emulateMedia({ colorScheme: "dark" });
     await panel.screenshot({ path: `${shots}/share-framework-dark.png` });
