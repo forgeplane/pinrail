@@ -89,3 +89,11 @@ test("sessions an agent started sit under it, fold away, and carry a badge with 
   expect(items().some((e) => e.classList.contains("is-child"))).toBe(false);
   await expect.element(page.getByRole("img", { name: "Started from Delegate the fixes" }).first()).toBeInTheDocument();
 });
+
+test("a session's agent mark is an image named by its state", async () => {
+  const sessions = [session({ id: "s-1", waiting: { questions: 1, reviews: 0 } })];
+  core.answer("sessions", { sessions, total: 1 });
+  core.answer("listReviews", { reviews: [], total: 0 });
+  await render(<SidebarSessions shown={null} />, { route: "/" });
+  await expect.element(page.getByTestId("sidebar-session").getByRole("img", { name: "Needs you" })).toBeVisible();
+});

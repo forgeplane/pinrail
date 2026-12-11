@@ -243,7 +243,7 @@ const SessionRow = memo(function SessionRow({
             onMenu({ session: s, anchor: button });
           }}
         >
-          <span className={`agent-mark is-${row.state}`} aria-label={STATE_LABEL[row.state]}>
+          <span className={`agent-mark is-${row.state}`} role="img" aria-label={STATE_LABEL[row.state]}>
             <AgentIcon requestedBy={s.agent} size={14} />
           </span>
           <span className="sidebar-session-text">

@@ -1126,7 +1126,7 @@ function StartedSessions({ session }: { session: Session }) {
             return {
               label: sessionLabel(s),
               mark: (
-                <span className={`agent-mark is-${state}`} aria-label={STATE_LABEL[state]}>
+                <span className={`agent-mark is-${state}`} role="img" aria-label={STATE_LABEL[state]}>
                   <AgentIcon requestedBy={s.agent} size={14} />
                 </span>
               ),

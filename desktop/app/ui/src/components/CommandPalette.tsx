@@ -5,7 +5,7 @@
 // opens on the current one.
 
 import { ChevronDown, ChevronRight, GitCommitHorizontal, Plus, Search, Zap, type LucideIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { api, EVERY_ITEM_STATUS } from "../api/client";
 import type { Review, Session, Stage, WorkItem } from "../api/types";
@@ -149,6 +149,7 @@ export function CommandPalette({
   const shown = sessionShown(pathname);
   const isShown = (s: Session) => !!shown && s.agent === shown.agent && s.id === shown.id;
   const input = useRef<HTMLInputElement>(null);
+  const id = useId();
   const list = useRef<HTMLDivElement>(null);
   const q = query.trim().toLowerCase();
   const all = filter === "all";
@@ -247,7 +248,7 @@ export function CommandPalette({
         group: "sessions",
         section,
         icon: (
-          <span className={`agent-mark is-${stateOf(s)}`} aria-label={STATE_LABEL[stateOf(s)]}>
+          <span className={`agent-mark is-${stateOf(s)}`} role="img" aria-label={STATE_LABEL[stateOf(s)]}>
             <AgentIcon requestedBy={s.agent} size={15} />
           </span>
         ),
@@ -502,6 +503,8 @@ export function CommandPalette({
     list.current?.querySelectorAll<HTMLElement>("[data-item]")[active]?.scrollIntoView({ block: "nearest" });
   }, [active]);
 
+  // the highlighted entry, kept on the list when the list gets shorter
+  const at = items.length ? Math.min(active, items.length - 1) : -1;
   const pick = (item: Item) => {
     if (!item.keep) onClose();
     item.run();
@@ -519,7 +522,7 @@ export function CommandPalette({
       case "ArrowRight":
       case "ArrowLeft":
         // the Earlier row folds and unfolds; elsewhere the caret moves
-        if (items[active]?.key === "earlier" && (event.key === "ArrowRight") !== unfolded) {
+        if (items[at]?.key === "earlier" && (event.key === "ArrowRight") !== unfolded) {
           event.preventDefault();
           setUnfolded(event.key === "ArrowRight");
         }
@@ -527,16 +530,16 @@ export function CommandPalette({
       case "ArrowDown":
         event.preventDefault();
         byKeys.current = true;
-        setActive((i) => Math.min(i + 1, Math.max(0, items.length - 1)));
+        setActive(Math.min(at + 1, Math.max(0, items.length - 1)));
         break;
       case "ArrowUp":
         event.preventDefault();
         byKeys.current = true;
-        setActive((i) => Math.max(i - 1, 0));
+        setActive(Math.max(at - 1, 0));
         break;
       case "Enter":
         event.preventDefault();
-        if (items[active]) pick(items[active]);
+        if (items[at]) pick(items[at]);
         break;
       case "Tab":
         event.preventDefault();
@@ -551,8 +554,18 @@ export function CommandPalette({
 
   // the work items left out of the list until something is typed
   const itemsBeyond = filter === "items" && !q ? workItems.length - ITEMS_LISTED : 0;
-  let index = -1;
-  let lastHeading: string | null = null;
+  // the entries under each heading, each with its place in the list
+  const groups: { heading: string | null; entries: { item: Item; index: number }[] }[] = [];
+  items.forEach((item, index) => {
+    const last = groups.at(-1);
+    const heading =
+      item.section === null
+        ? (last?.heading ?? null)
+        : (item.section ?? GROUP_TITLES[item.group as Exclude<Filter, "all">][all ? 0 : 1]);
+    if (last && last.heading === heading) last.entries.push({ item, index });
+    else groups.push({ heading, entries: [{ item, index }] });
+  });
+  const optionId = (index: number) => `${id}-option-${index}`;
 
   return (
     <div className="app-dialog-backdrop palette-backdrop" onMouseDown={onClose}>
@@ -574,6 +587,10 @@ export function CommandPalette({
             value={query}
             placeholder={filter === "sessions" ? "Go to a session…" : "Search reviews, plugins, actions…"}
             aria-label="Search"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls={`${id}-list`}
+            aria-activedescendant={at >= 0 ? optionId(at) : undefined}
             autoComplete="off"
             spellCheck={false}
             onChange={(e) => search(e.target.value)}
@@ -594,37 +611,35 @@ export function CommandPalette({
             </button>
           ))}
         </div>
-        <div className="palette-list" ref={list} role="listbox">
+        <div className="palette-list" ref={list} role="listbox" id={`${id}-list`} aria-label="Results">
           {items.length === 0 ? (
             <p className="palette-empty">{q ? `Nothing matches “${query.trim()}”.` : "Nothing here yet."}</p>
           ) : null}
-          {items.map((item) => {
-            index += 1;
-            const here = index;
-            const heading =
-              item.section === null
-                ? lastHeading
-                : (item.section ?? GROUP_TITLES[item.group as Exclude<Filter, "all">][all ? 0 : 1]);
-            const header = heading !== lastHeading ? heading : null;
-            lastHeading = heading;
-            return (
-              <div key={item.key}>
-                {header ? <div className="palette-group">{header}</div> : null}
+          {groups.map(({ heading, entries }, g) => (
+            <div key={entries[0].item.key} role="group" aria-labelledby={heading ? `${id}-group-${g}` : undefined}>
+              {heading ? (
+                <div className="palette-group" id={`${id}-group-${g}`}>
+                  {heading}
+                </div>
+              ) : null}
+              {entries.map(({ item, index }) => (
                 <div
+                  key={item.key}
+                  id={optionId(index)}
                   data-item
                   role="option"
-                  aria-selected={here === active}
-                  className={`palette-item ${item.className ?? ""} ${here === active ? "is-active" : ""}`}
-                  onMouseEnter={() => setActive(here)}
+                  aria-selected={index === at}
+                  className={`palette-item ${item.className ?? ""} ${index === at ? "is-active" : ""}`}
+                  onMouseEnter={() => setActive(index)}
                   onClick={() => pick(item)}
                 >
                   <span className="palette-icon">{item.icon}</span>
                   <span className="palette-title truncate">{item.title}</span>
                   {item.meta ? <span className="palette-meta">{item.meta}</span> : null}
                 </div>
-              </div>
-            );
-          })}
+              ))}
+            </div>
+          ))}
           {itemsBeyond > 0 ? (
             <p className="palette-empty">
               {`Showing ${ITEMS_LISTED} of ${workItems.length} work items. Type to find the others.`}
