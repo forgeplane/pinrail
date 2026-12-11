@@ -345,7 +345,7 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
       </section>
     );
   return (
-    <section className="share" aria-label="Share this tab">
+    <section className="share is-unshared" aria-label="Share this tab">
       <div className="share-row">
         <Globe size={14} className="share-icon" aria-hidden />
         <span className="share-what" title={`The agent can read ${site(origin)} when you share this tab.`}>
@@ -357,7 +357,7 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
             without a reload that could lose what the page holds */}
         <button
           type="button"
-          className="button"
+          className="button button-primary"
           disabled={busy}
           onClick={() => (before ? void start(here, false) : setAsking(true))}
         >

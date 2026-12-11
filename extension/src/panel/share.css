@@ -16,6 +16,28 @@
   margin: 0;
 }
 
+/* a tab not shared yet: the row stands out, so the person shares the tab
+   before asking the agent about it */
+.share.is-unshared {
+  background: color-mix(in srgb, var(--warn) 14%, var(--bg));
+  border-bottom-color: color-mix(in srgb, var(--warn) 45%, transparent);
+}
+
+.share.is-unshared .share-icon {
+  color: var(--warn);
+}
+
+.share.is-unshared .button-primary {
+  background: var(--warn);
+  border-color: var(--warn);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+.share.is-unshared .button-primary:hover {
+  background: color-mix(in srgb, var(--warn) 85%, black);
+}
+
 .share.is-asking {
   background: var(--panel-bg);
 }
