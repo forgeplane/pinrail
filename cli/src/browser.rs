@@ -201,10 +201,20 @@ enum BrowserCommand {
     /// `data-source` attributes), or names the component without a file
     /// (Lit and other custom elements, Laravel Livewire). For a LiveView
     /// component, it also prints the template line that uses it.
+    ///
+    /// With --debugger, or in full capture, it also asks the browser's
+    /// debugger. It gives the file and line where a React component is
+    /// defined when React records no file, and the files and lines of the
+    /// element's event listeners when no file is found, as on a page of
+    /// plain HTML and scripts.
     Source {
         /// A CSS selector. A selector from a pick may join shadow roots
         /// with >>>
         selector: String,
+        /// Ask the browser's debugger too, attaching it for the command in
+        /// light capture
+        #[arg(long)]
+        debugger: bool,
     },
     /// Print the shared tab's cookies, localStorage, sessionStorage and IndexedDB stores
     ///
@@ -858,13 +868,12 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
             replay["tab"] = console["tab"].clone();
             output.data(&replay, replay_text);
         }
-        BrowserCommand::Source { selector } => {
-            output.data(
-                &session
-                    .command("source", json!({ "selector": selector }))?
-                    .0,
-                source,
-            );
+        BrowserCommand::Source { selector, debugger } => {
+            let mut params = json!({ "selector": selector });
+            if debugger {
+                params["debugger"] = json!(true);
+            }
+            output.data(&session.command("source", params)?.0, source);
         }
         BrowserCommand::Storage { kind, grep, limit } => {
             let mut params = json!({});
@@ -2057,10 +2066,15 @@ fn source(answer: &Value) -> String {
     let mut out = matched(answer);
     let selector = text(&answer["selector"]);
     let component = &answer["component"];
+    let listeners = answer["listeners"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
     if !component.is_object() {
         out.push_str(&format!(
             "No component or source file was found for `{selector}`.\n"
         ));
+        listener_lines(listeners, &mut out);
         return out;
     }
     out.push_str(&format!("Component of `{selector}`:\n"));
@@ -2088,7 +2102,25 @@ fn source(answer: &Value) -> String {
     if !framework.is_empty() {
         out.push_str(&format!("  Framework: {framework}\n"));
     }
+    listener_lines(listeners, &mut out);
     out
+}
+
+/// The element's event listeners, as the debugger found them.
+fn listener_lines(listeners: &[Value], out: &mut String) {
+    if listeners.is_empty() {
+        return;
+    }
+    out.push_str("Event listeners:\n");
+    for l in listeners {
+        out.push_str(&format!(
+            "  {}: {}:{}:{}\n",
+            text(&l["type"]),
+            text(&l["file"]),
+            l["line"],
+            l["column"]
+        ));
+    }
 }
 
 /// Where a component is used, as `file:line`, when its framework records it.

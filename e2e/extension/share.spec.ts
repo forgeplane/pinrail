@@ -2110,3 +2110,65 @@ test("the side panel shows the framework of a development build beside the site"
     await panel.screenshot({ path: `${shots}/share-framework-dark.png` });
   }
 });
+
+test("source asks the debugger for where a component is defined and for an element's event listeners", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  const shared = await beside(context, extensionId, worker, site, "listeners");
+  const { page, env } = shared;
+  await share(shared);
+  const origin = new URL(page.url()).origin;
+  await context.route(`${origin}/app/src/cart.js`, (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: [
+        "// the cart",
+        "window.Summary = function Summary() {",
+        "  return null;",
+        "};",
+        'document.querySelector("button.checkout").addEventListener("click", function onCheckout() {',
+        '  console.log("checkout");',
+        "});",
+      ].join("\n"),
+    }),
+  );
+  await page.evaluate(async () => {
+    const script = document.createElement("script");
+    script.src = "/app/src/cart.js";
+    await new Promise((resolve) => {
+      script.onload = resolve;
+      document.head.append(script);
+    });
+    // a React component with no file or stack recorded, as some builds leave it
+    const summary = document.createElement("div");
+    summary.className = "summary";
+    Object.assign(summary, {
+      __reactFiber$test: {
+        type: "div",
+        return: { type: (window as unknown as { Summary: () => null }).Summary, return: null },
+      },
+    });
+    document.body.append(summary);
+  });
+
+  // without --debugger, light capture reads the page alone
+  const plain = await pinrailWhileLoading(["browser", "source", "button.checkout"], env);
+  expect(plain).toEqual({ selector: "button.checkout", matches: 1, component: null });
+
+  const defined = await pinrailWhileLoading(["browser", "source", "div.summary", "--debugger"], env);
+  expect(defined.component).toMatchObject({
+    framework: "react",
+    names: ["Summary"],
+    file: "/app/src/cart.js",
+    line: 2,
+  });
+
+  const listened = await pinrailWhileLoading(["browser", "source", "button.checkout", "--debugger"], env);
+  expect(listened.component).toBeNull();
+  expect(listened.listeners).toContainEqual(
+    expect.objectContaining({ type: "click", file: "/app/src/cart.js", line: 5 }),
+  );
+});

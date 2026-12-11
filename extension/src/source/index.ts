@@ -17,7 +17,7 @@ import { rails } from "./rails";
 import { originalPosition, sourceMapOf } from "./sourceMap";
 import { react } from "./react";
 import { svelte } from "./svelte";
-import type { Detector, SourceLookup } from "./types";
+import type { Any, Detector, SourceLookup } from "./types";
 import { vue } from "./vue";
 
 export type { Source, SourceLookup } from "./types";
@@ -39,12 +39,11 @@ const DETECTORS: Detector[] = [
   customElementsSource,
 ];
 
-/** Finds the element `selector` names (shadow roots joined with `>>>`) and
- *  reads its framework source, or reports whether the selector was invalid
- *  or matched nothing. */
-export function lookupSource(selector: string): SourceLookup {
+/** The element `selector` names (shadow roots joined with `>>>`) and how
+ *  many match its last part, or why there is none. */
+function findElement(selector: string): { element: Element; matches: number } | "invalid" | "not_found" {
   const parts = selector.split(">>>").map((part) => part.trim());
-  if (!parts.length || parts.some((part) => !part)) return { ok: false, error: "invalid" };
+  if (!parts.length || parts.some((part) => !part)) return "invalid";
   let root: ParentNode = document;
   let element: Element | null = null;
   let matches = 0;
@@ -53,19 +52,50 @@ export function lookupSource(selector: string): SourceLookup {
     try {
       found = root.querySelectorAll(part);
     } catch {
-      return { ok: false, error: "invalid" };
+      return "invalid";
     }
     matches = found.length;
     element = found[0] ?? null;
-    if (!element) return { ok: false, error: "not_found" };
+    if (!element) return "not_found";
     root = element.shadowRoot ?? element;
   }
-  if (!element) return { ok: false, error: "not_found" };
+  return element ? { element, matches } : "not_found";
+}
+
+/** Finds the element `selector` names (shadow roots joined with `>>>`) and
+ *  reads its framework source, or reports whether the selector was invalid
+ *  or matched nothing. */
+export function lookupSource(selector: string): SourceLookup {
+  const found = findElement(selector);
+  if (typeof found === "string") return { ok: false, error: found };
   for (const detect of DETECTORS) {
-    const component = detect(element);
-    if (component) return { ok: true, matches, component };
+    const component = detect(found.element);
+    if (component) return { ok: true, matches: found.matches, component };
   }
-  return { ok: true, matches, component: null };
+  return { ok: true, matches: found.matches, component: null };
+}
+
+/** The element `selector` names, or null: for the debugger, which reads
+ *  the element's event listeners. */
+export function elementFor(selector: string): Element | null {
+  const found = findElement(selector);
+  return typeof found === "string" ? null : found.element;
+}
+
+/** The function of the nearest component that rendered the element
+ *  `selector` names, or null: for the debugger, which reads where the
+ *  function is defined when the framework records no file. */
+export function componentFunction(selector: string): ((...args: unknown[]) => unknown) | null {
+  const element = elementFor(selector) as unknown as Any | null;
+  if (!element) return null;
+  const fiberKey = Object.keys(element).find((k) => k.startsWith("__reactFiber$"));
+  for (let f: Any | null = fiberKey ? element[fiberKey] : null; f; f = f.return) {
+    const type = f.type;
+    // a component, or one wrapped in forwardRef or memo
+    const fn = typeof type === "function" ? type : (type?.render ?? type?.type);
+    if (typeof fn === "function") return fn;
+  }
+  return null;
 }
 
 /** Convenience wrapper returning only the component source, or null. */

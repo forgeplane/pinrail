@@ -6653,6 +6653,13 @@ fn browser_source_sends_the_selector_and_prints_the_component() {
                     "caller": { "file": "lib/app_web/live/user_live.ex", "line": 31 },
                 },
             }),
+            "button.pay" => serde_json::json!({
+                "selector": "button.pay", "matches": 1, "component": null,
+                "listeners": [
+                    { "type": "click", "file": "/js/cart.js", "line": 5, "column": 63 },
+                    { "type": "keydown", "file": "/js/keys.js", "line": 12, "column": 3 },
+                ],
+            }),
             _ => serde_json::json!({
                 "selector": selector, "matches": 1, "component": null,
             }),
@@ -6702,6 +6709,20 @@ fn browser_source_sends_the_selector_and_prints_the_component() {
     assert_eq!(
         stdout,
         "No component or source file was found for `div.plain`.\n"
+    );
+
+    let (code, stdout, stderr) = browser(&server, &["source", "button.pay", "--debugger"], &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(
+        stdout,
+        "No component or source file was found for `button.pay`.\n\
+         Event listeners:\n\
+         \x20 click: /js/cart.js:5:63\n\
+         \x20 keydown: /js/keys.js:12:3\n"
+    );
+    assert_eq!(
+        sent.lock().unwrap()[4]["params"],
+        serde_json::json!({ "selector": "button.pay", "debugger": true })
     );
 }
 

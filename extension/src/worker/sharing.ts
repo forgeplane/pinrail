@@ -212,7 +212,15 @@ async function run(command: Command): Promise<CommandResult> {
     const dialogs = dialogContext(command.tab);
     const answer =
       command.command === "source"
-        ? await runSourceCommand(command.tab, command.params)
+        ? await runSourceCommand(
+            command.tab,
+            command.params,
+            share.mode === "full"
+              ? (work) => work(target(command.tab))
+              : command.params.debugger
+                ? (work) => whileAttached(command.tab, () => work(target(command.tab)))
+                : undefined,
+          )
         : command.command === "replay"
           ? await runReplayCommand(command.tab, share.recording === true, command.params)
           : command.command === "storage"

@@ -110,7 +110,10 @@ pinrail browser replay
   Phoenix LiveView, Rails, or `data-source` attributes), or the component alone
   for Lit and other custom elements and Laravel Livewire, without needing
   a pick first. For a LiveView component, it also prints the template
-  line that uses it.
+  line that uses it. When it finds no file, `--debugger` asks the
+  browser's debugger for the file and line where a React component is
+  defined, or for the element's event listeners on a page of plain HTML
+  and scripts. Full capture does this without the option.
 - `screenshot --out <file>` saves a PNG of the page or of one element,
   and prints its path for you to open. `--width phone,tablet,desktop` (or
   widths in CSS pixels) and `--scheme light,dark` take one screenshot for

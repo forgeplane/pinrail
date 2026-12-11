@@ -3,6 +3,7 @@
 // and fetching the body of a request. Each goes to the shared tab through
 // the browser's debugger protocol.
 
+import { debuggerSource } from "./debuggerSource";
 import { axOutline, outline, type AxNode, type DomNode } from "../shared/outline";
 import {
   buildStyles,
@@ -347,7 +348,16 @@ function commandNow(target: Target, { command, params }: Command, dialogs: Dialo
 }
 
 /** Reads an element's framework component and source file in the page's world, without the debugger. */
-export async function runSourceCommand(tabId: number, params: Params): Promise<CommandResult> {
+/** Runs `work` with the tab's debugger attached. */
+export type WithDebugger = <T>(work: (target: Target) => Promise<T>) => Promise<T>;
+
+/** Reads the source of an element from the page's world; with `withDebugger`,
+ *  in full capture or when the agent asks, adds what the debugger knows. */
+export async function runSourceCommand(
+  tabId: number,
+  params: Params,
+  withDebugger?: WithDebugger,
+): Promise<CommandResult> {
   const selector = String(params.selector ?? "");
   if (!selector.trim()) throw new CommandError("invalid", "Name the element with a selector.");
   const found = await lookupInPage(tabId, 0, selector);
@@ -357,13 +367,17 @@ export async function runSourceCommand(tabId: number, params: Params): Promise<C
       throw new CommandError("invalid", `${JSON.stringify(selector)} is not a valid selector.`);
     throw new CommandError("not_found", `No element matches ${selector}.`);
   }
-  return { result: { selector, matches: found.matches, component: found.component } };
+  if (!withDebugger) return { result: { selector, matches: found.matches, component: found.component } };
+  const { component, listeners } = await withDebugger((target) => debuggerSource(target, selector, found.component));
+  return {
+    result: { selector, matches: found.matches, component, ...(listeners.length ? { listeners } : {}) },
+  };
 }
 
-/** Runs a command of the app on a shared tab. */
 /** The commands that send mouse or key events through the debugger. */
 const INPUT = ["click", "hover", "type", "press", "drag"];
 
+/** Runs a command of the app on a shared tab. */
 export async function runCommand(
   target: Target,
   asked: Command,

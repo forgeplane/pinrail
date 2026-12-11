@@ -32,5 +32,9 @@ export const SOURCE_KEY = "pinrail.lookupSource";
 /** Where source.js installs detectFramework in the page, as Symbol.for(FRAMEWORK_KEY). */
 export const FRAMEWORK_KEY = "pinrail.detectFramework";
 
+/** Where source.js installs what the debugger reads an element's source
+ *  with, as Symbol.for(DEBUGGER_KEY): elementFor and componentFunction. */
+export const DEBUGGER_KEY = "pinrail.sourceForDebugger";
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Any = Record<string, any>;
