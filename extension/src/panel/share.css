@@ -38,6 +38,27 @@
   background: color-mix(in srgb, var(--warn) 85%, black);
 }
 
+/* under a review or question banner, which is amber too, the row keeps
+   its plain look, so that the two read apart */
+.review-banner + .share.is-unshared {
+  background: none;
+  border-bottom-color: var(--border);
+}
+
+.review-banner + .share.is-unshared .share-icon {
+  color: var(--faint);
+}
+
+.review-banner + .share.is-unshared .button-primary {
+  background: var(--button-bg);
+  border-color: var(--button-bg);
+  color: var(--button-text);
+}
+
+.review-banner + .share.is-unshared .button-primary:hover {
+  background: color-mix(in srgb, var(--button-bg) 85%, black);
+}
+
 .share.is-asking {
   background: var(--panel-bg);
 }

@@ -128,6 +128,13 @@ for (const scheme of ["light", "dark"] as const) {
       await panel.getByRole("tab", { name: "Thread" }).click();
       await expect(panel.getByRole("form", { name: /Question/ })).toBeVisible();
       await shot(panel, "04-question");
+      // beside a page, whose share row keeps its plain look under the banner
+      const beside = await context.newPage();
+      await beside.goto(`${site.url}/shop.html`);
+      await beside.bringToFront();
+      await expect(panel.getByRole("button", { name: "Share this tab" })).toBeVisible();
+      await shot(panel, "04-question-beside-page");
+      await beside.close();
       asking.proc.kill();
 
       // the terminal
