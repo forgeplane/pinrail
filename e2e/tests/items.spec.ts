@@ -275,3 +275,27 @@ for (const page of ["docs/using/work-items.md", "skill/SKILL.md"]) {
     expect(comments.at(-1).body).toBe(commands.find((c) => c[1] === "done")?.at(-1));
   });
 }
+
+test("items search finds items by what they are about, open or closed, the best match first", async () => {
+  const { dir } = checkout();
+  const env = session("search-1");
+  const slow = pinrailJson(["items", "add", "Speed up opening a thread", "--body", "A long session renders slowly."], {
+    cwd: dir,
+    env,
+  });
+  const other = pinrailJson(["items", "add", "Rename the settings file"], { cwd: dir, env });
+  const closed = pinrailJson(["items", "add", "Fix the sidebar order"], { cwd: dir, env });
+  ok(pinrail(["items", "comment", closed.key, "The session list was slow: it sorted twice."], { cwd: dir, env }));
+  ok(pinrail(["items", "edit", closed.key, "--claim"], { cwd: dir, env }));
+  ok(pinrail(["items", "done", closed.key, "--comment", "Sorted once."], { cwd: dir, env }));
+
+  const found = pinrailJson(["items", "search", "slow session", "thread renders slowly"], { cwd: dir });
+  const keys = found.items.map((i: { key: string }) => i.key);
+  expect(keys[0]).toBe(slow.key);
+  // the closed one, by its comment
+  const comment = found.items.find((i: { key: string }) => i.key === closed.key);
+  expect(comment.matched).toBe("comment");
+  expect(keys).not.toContain(other.key);
+  // a key finds its item first
+  expect(pinrailJson(["items", "search", other.key], { cwd: dir }).items[0].key).toBe(other.key);
+});
