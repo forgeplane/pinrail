@@ -1,5 +1,6 @@
 // The browser tabs a paired extension shares with a session show in the
-// session's header, each with a button that stops sharing it. The test
+// session's header, in a chip that opens a menu of them, where each can
+// be stopped. The test
 // plays the extension: it pairs, opens the browser link and shares a tab.
 
 import { createHash, randomBytes } from "node:crypto";
@@ -84,7 +85,9 @@ test("a tab shared with a session shows in its header until the person stops sha
     await expect(chips).toContainText("example.com");
     await expect(chips).toContainText("paused");
 
-    await page.getByRole("button", { name: "Stop sharing example.com" }).click();
+    await chips.getByRole("button").click();
+    if (shots) await page.screenshot({ path: `${shots}/app-shared-tab-menu.png` });
+    await page.getByRole("menuitem", { name: "Stop sharing example.com" }).click();
     await expect(chips).toHaveCount(0);
     // the extension is told to let go of the tab
     await expect.poll(() => heard).toContainEqual({ t: "unshare", tab: 7, agent: "claude-code", session: id });

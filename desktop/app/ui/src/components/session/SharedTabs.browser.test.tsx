@@ -1,6 +1,6 @@
-// The browser tabs shared with a session, in its header: a chip for each,
-// which follows what the extension shares, and Stop sharing, or Close for a
-// tab the agent opened.
+// The browser tabs shared with a session, in its header: one chip, which
+// follows what the extension shares and opens a menu of the tabs, with Stop
+// sharing, or Close for a tab the agent opened.
 import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { Notice, SharedTab } from "../../api/types";
@@ -33,19 +33,25 @@ const changed = (id: string) =>
     session: { agent: "claude-code", id },
   } as unknown as Notice);
 
-test("shows a chip for each shared tab, and stops sharing one", async () => {
-  core.answer("sharedTabs", { tabs: [tab(), tab({ id: "8", url: "http://localhost:3000/", state: "paused" })] });
+test("counts several tabs, and stops sharing one from the menu", async () => {
+  core.answer("sharedTabs", {
+    tabs: [tab(), tab({ id: "8", url: "http://localhost:3000/", title: "Shop", state: "paused" })],
+  });
   core.answer("stopSharingTab", undefined);
   await render(<SharedTabs agent="claude-code" id="ses_1" />);
-  const chips = page.getByTestId("shared-tabs");
-  await expect.element(chips.getByText("localhost:5173")).toBeVisible();
-  await expect.element(chips.getByText("paused")).toBeVisible();
+  const chip = page.getByTestId("shared-tabs");
+  await expect.element(chip).toHaveTextContent("2 browser tabs");
   expect(core.calls("sharedTabs")).toEqual([["claude-code", "ses_1"]]);
 
-  await userEvent.click(page.getByRole("button", { name: "Stop sharing localhost:5173" }));
+  await userEvent.click(chip.getByRole("button"));
+  const menu = page.getByRole("menu", { name: "Shared browser tabs" });
+  await expect.element(menu.getByText("Settings")).toBeVisible();
+  await expect.element(menu.getByText("paused")).toBeVisible();
+  await userEvent.click(page.getByRole("menuitem", { name: "Stop sharing localhost:5173" }));
   expect(core.calls("stopSharingTab")).toEqual([["claude-code", "ses_1", "7"]]);
-  await expect.element(chips.getByText("localhost:5173")).not.toBeInTheDocument();
-  await expect.element(chips.getByText("localhost:3000")).toBeVisible();
+  await expect.element(menu).not.toBeInTheDocument();
+  // the one left is named in the chip
+  await expect.element(chip).toHaveTextContent("localhost:3000paused");
 });
 
 test("a tab the agent opened is marked as the agent's, and Close closes it", async () => {
@@ -53,12 +59,13 @@ test("a tab the agent opened is marked as the agent's, and Close closes it", asy
   core.answer("stopSharingTab", undefined);
   await render(<SharedTabs agent="claude-code" id="ses_1" />);
   const chip = page.getByTestId("shared-tabs");
-  await expect.element(chip.getByTitle(/A tab the agent opened/)).toBeVisible();
-  await expect.element(page.getByRole("button", { name: "Stop sharing localhost:5173" })).not.toBeInTheDocument();
+  await expect.element(chip.getByTitle(/A tab the agent opened/)).toHaveTextContent("localhost:5173");
 
-  await userEvent.click(page.getByRole("button", { name: "Close the agent's tab localhost:5173" }));
+  await userEvent.click(chip.getByRole("button"));
+  await expect.element(page.getByRole("menuitem", { name: "Stop sharing localhost:5173" })).not.toBeInTheDocument();
+  await userEvent.click(page.getByRole("menuitem", { name: "Close localhost:5173" }));
   expect(core.calls("stopSharingTab")).toEqual([["claude-code", "ses_1", "7", { close: true }]]);
-  await expect.element(chip.getByText("localhost:5173")).not.toBeInTheDocument();
+  await expect.element(chip).not.toBeInTheDocument();
 });
 
 test("reads the tabs again when the extension shares one with the session", async () => {
