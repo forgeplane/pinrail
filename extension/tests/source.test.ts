@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { lookupSource, readSource } from "../src/source";
+import { detectFramework, lookupSource, readSource } from "../src/source";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -413,5 +413,28 @@ describe("Rails", () => {
       line: null,
       column: null,
     });
+  });
+});
+
+describe("detectFramework", () => {
+  it("names the framework of the first element a detector knows, past plain elements", () => {
+    function Card() {}
+    document.body.innerHTML = '<header><a href="/">Home</a></header><main><div class="card">Card</div></main>';
+    Object.assign(document.querySelector(".card")!, {
+      __reactFiber$x: { type: "div", return: { type: Card, return: null } },
+    });
+    expect(detectFramework()).toBe("react");
+  });
+
+  it("finds a server's template comments", () => {
+    document.body.innerHTML =
+      "<!-- BEGIN app/views/pages/index.html.erb --><main><p>Hi</p></main><!-- END app/views/pages/index.html.erb -->";
+    expect(detectFramework()).toBe("rails");
+  });
+
+  it("names nothing for a custom element or a data-source attribute alone, which say no framework", () => {
+    customElements.define("x-detect-widget", class XDetectWidget extends HTMLElement {});
+    document.body.innerHTML = '<x-detect-widget></x-detect-widget><p data-source="src/a.html:1">A</p>';
+    expect(detectFramework()).toBeNull();
   });
 });

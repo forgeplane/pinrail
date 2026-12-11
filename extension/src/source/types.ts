@@ -29,5 +29,8 @@ export type Detector = (element: Element) => Source | null;
 /** Where source.js installs the lookup in the page, as Symbol.for(SOURCE_KEY). */
 export const SOURCE_KEY = "pinrail.lookupSource";
 
+/** Where source.js installs detectFramework in the page, as Symbol.for(FRAMEWORK_KEY). */
+export const FRAMEWORK_KEY = "pinrail.detectFramework";
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Any = Record<string, any>;

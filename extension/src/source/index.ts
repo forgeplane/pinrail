@@ -90,3 +90,38 @@ export async function lookupSourceMapped(selector: string): Promise<SourceLookup
   }
   return { ...found, component: mapped } as SourceLookup;
 }
+
+/** The frameworks a page can be named for; a custom element, a data-source
+ *  attribute or another server's template comments name none. */
+export const FRAMEWORKS = [
+  "react",
+  "preact",
+  "vue",
+  "svelte",
+  "angular",
+  "qwik",
+  "solid",
+  "lit",
+  "astro",
+  "phoenix",
+  "rails",
+  "livewire",
+];
+
+/** The most elements the page's framework is looked for on. */
+const SAMPLE = 400;
+
+/** The framework that the page is a development build of, as the source
+ *  lookup would name it for its elements, or null: the first that a
+ *  detector knows among elements spread over the page. */
+export function detectFramework(): string | null {
+  const elements = document.body?.querySelectorAll("*") ?? [];
+  const step = Math.max(1, Math.ceil(elements.length / SAMPLE));
+  for (let i = 0; i < elements.length; i += step) {
+    for (const detect of DETECTORS) {
+      const framework = detect(elements[i])?.framework;
+      if (framework && FRAMEWORKS.includes(framework)) return framework;
+    }
+  }
+  return null;
+}

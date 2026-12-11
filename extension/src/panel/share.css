@@ -48,6 +48,26 @@
   color: var(--text);
 }
 
+/* the badge follows the site, and the row's buttons stay at its end */
+.share-row:has(.share-framework) .share-what {
+  flex: 0 1 auto;
+}
+
+.share-framework {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: auto;
+  padding: 1px 7px 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-raised);
+  color: var(--dim);
+  font-size: var(--text-xs);
+  line-height: 16px;
+}
+
 .share-icon {
   flex: none;
   color: var(--faint);

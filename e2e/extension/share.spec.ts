@@ -2077,3 +2077,36 @@ test("an agent reads the page at another screen width, and the tab goes back as 
   expect(await page.evaluate(() => innerWidth)).toBe(before);
   await expect(page.locator("#wide")).toBeVisible();
 });
+
+test("the side panel shows the framework of a development build beside the site", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  const shared = await beside(context, extensionId, worker, site, "framework");
+  const { page, panel } = shared;
+  // the shop page has no framework
+  await expect(panel.getByLabel("Share this tab")).toContainText(shared.host);
+  await expect(panel.locator(".share-framework")).toHaveCount(0);
+
+  await page.evaluate(() => {
+    function Checkout() {}
+    Object.assign(document.querySelector("button.checkout")!, {
+      __reactFiber$test: { type: "button", return: { type: Checkout, return: null } },
+    });
+  });
+  // the panel looks again a moment after the page loads
+  await expect(panel.getByLabel("Share this tab").locator(".share-framework")).toHaveText("React", {
+    timeout: 10_000,
+  });
+  if (shots) await panel.screenshot({ path: `${shots}/share-framework.png` });
+
+  // and after the site once the tab is shared
+  await share(shared);
+  await expect(panel.getByLabel("Shared tab").locator(".share-framework")).toHaveText("React");
+  if (shots) {
+    await panel.emulateMedia({ colorScheme: "dark" });
+    await panel.screenshot({ path: `${shots}/share-framework-dark.png` });
+  }
+});

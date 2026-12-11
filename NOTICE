@@ -13,3 +13,8 @@ licenses/lucide-icons.txt.
 This product includes colour palettes from Nord, Dracula, Catppuccin and
 Solarized in its bundled themes, under the MIT License. The copyright notices
 and the full text are in licenses/theme-palettes.txt.
+
+This product includes framework icons from Simple Icons
+(https://simpleicons.org) in the browser extension's side panel. The Angular
+icon is under the CC BY 4.0 licence and the Vue.js icon under the CC BY-NC-SA
+4.0 licence; the others are under CC0 1.0.

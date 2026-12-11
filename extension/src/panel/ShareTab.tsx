@@ -5,6 +5,7 @@
 // opens and closes the list of what it did. A tab can be shared with other
 // sessions too, which the row mentions.
 
+import { FrameworkBadge, useFramework } from "./Framework";
 import { activitySummary } from "../shared/activityRows";
 import {
   ChevronDown,
@@ -96,6 +97,7 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
   const [before, setBefore] = useState<SharedWith | null>(null);
   const [showActivity, setShowActivity] = useState(false);
   const now = useMinute();
+  const framework = useFramework(tab);
 
   const origin = tab?.origin ?? null;
   const share = tab ? shares?.[tab.id] : undefined;
@@ -233,6 +235,7 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
               </>
             )}
           </span>
+          {paused ? null : <FrameworkBadge framework={framework} />}
           {paused ? null : (
             <span className="share-toggles" role="group" aria-label="Sharing options">
               {toggles.map(({ label, detail, icon: Icon, on, set }) => (
@@ -349,6 +352,7 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
           {site(origin)}
           {alsoShared}
         </span>
+        <FrameworkBadge framework={framework} />
         {/* a site shared before was already explained, so it shares at once,
             without a reload that could lose what the page holds */}
         <button
