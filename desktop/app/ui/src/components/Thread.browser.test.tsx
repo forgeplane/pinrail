@@ -155,6 +155,15 @@ describe("the timeline", () => {
   });
 });
 
+test("a resync reads the open thread again", async () => {
+  const shown = await open([step(1, "Reading the code")]);
+  const reads = core.calls("session").length;
+  shown.statuses = [...shown.statuses, step(2, "Writing the fix")];
+  core.notice({ event_id: 20, kind: "resync" } as unknown as Notice);
+  await expect.element(page.getByTestId("thread").getByText("Writing the fix")).toBeInTheDocument();
+  expect(core.calls("session").length).toBeGreaterThan(reads);
+});
+
 describe("scrolling", () => {
   /** A thread of many notes, in a box of a fixed height, with the app's
    *  styles, so that its timeline scrolls. */

@@ -273,6 +273,11 @@ export function useSessionThread(
     ]),
   );
   useNotice((notice) => {
+    // the core lost track of what changed: everything is read again
+    if (notice.kind === "resync") {
+      load();
+      return;
+    }
     // a rename, here or elsewhere, carries the session's new name. The
     // notice names the session by Pinrail's id, which the thread has from
     // its session while its address still has the agent's own id
