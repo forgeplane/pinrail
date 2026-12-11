@@ -118,7 +118,7 @@
     display: none;
   }
 
-  .l-nav .l-nav-dl {
+  .l-nav pinrail-theme-toggle {
     margin-left: auto;
   }
 
@@ -213,7 +213,6 @@
 @media (max-width: 760px) {
   .l-nav { padding: 13px 5vw; }
   .l-nav .l-nav-dl { display: none; }
-  .l-nav pinrail-theme-toggle { margin-left: auto; }
 }
 
 /* the footer */

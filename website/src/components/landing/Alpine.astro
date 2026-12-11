@@ -68,7 +68,7 @@ const forest = (left: number, right: number, floor: (x: number) => number, size:
     <path stroke="#ffcb8b" stroke-width="2" d="M0 5h736"/>
   </g>
   <use href="#express" x="806" y="355"/>
-  <g fill="#102a39">
+  <g fill="var(--pine)">
     <path d="M0 545Q220 652 611 510L764 438 976 574l263-28 201-158v352H0Z"/>
     {forest(-30,650,x=>550+60*Math.sin(x/170),80).map(t=><use href="#fir" transform={t}/>)}
     <use href="#fir" transform="translate(705 480) scale(1.13)"/>

@@ -89,12 +89,16 @@ const labelOf = (key: string) => {
 const pct = (b: Box) => `left:${b.x}%;top:${b.y}%;width:${b.w}%;height:${b.h}%`;
 ---
 <div class="l-demo" data-app-demo>
-  <div class="l-beam">
+  <div class="preview-tools">
+    <span>App preview</span>
+    <button type="button" data-preview-zoom>Fit window</button>
+  </div>
+  <div class="l-beam preview-frame" tabindex="0" role="region" aria-label="Pinrail app preview">
     <div class="l-win l-demo-win">
       {pages.map((p) => (
         <div class="l-demo-page" data-page={p.key} data-group={p.tab} hidden={p.key !== first}>
-          <Image class="theme-light" src={p.light} alt={p.alt} widths={[1280, 2560]} quality={95} sizes="(max-width: 1336px) 100vw, 1280px" loading={p.key === first ? "eager" : "lazy"} />
-          <Image class="theme-dark" src={p.dark} alt={p.alt} widths={[1280, 2560]} quality={95} sizes="(max-width: 1336px) 100vw, 1280px" loading={p.key === first ? "eager" : "lazy"} />
+          <Image class="theme-light" src={p.light} alt={p.alt} widths={[1280, 2560]} quality={95} sizes="(max-width: 760px) 1120px, (max-width: 1336px) 100vw, 1280px" loading={p.key === first ? "eager" : "lazy"} />
+          <Image class="theme-dark" src={p.dark} alt={p.alt} widths={[1280, 2560]} quality={95} sizes="(max-width: 760px) 1120px, (max-width: 1336px) 100vw, 1280px" loading={p.key === first ? "eager" : "lazy"} />
           {p.scroll && (
             <div class="l-scroll" style={pct(p.scroll)} tabindex="0" aria-label={`${p.label}: scroll to see all of it`}>
               <div class="l-scroll-in" style={`aspect-ratio:1/${p.scroll.ratio}`}>
@@ -132,6 +136,29 @@ const pct = (b: Box) => `left:${b.x}%;top:${b.y}%;width:${b.w}%;height:${b.h}%`;
   for (const root of document.querySelectorAll<HTMLElement>("[data-app-demo]")) {
     const pages = [...root.querySelectorAll<HTMLElement>("[data-page]")];
     const tabs = [...root.querySelectorAll<HTMLButtonElement>("[data-tab]")];
+    const frame = root.querySelector<HTMLElement>(".preview-frame")!;
+    const win = root.querySelector<HTMLElement>(".l-demo-win")!;
+    const zoom = root.querySelector<HTMLButtonElement>("[data-preview-zoom]")!;
+    const compact = matchMedia("(max-width: 760px)");
+    // The screenshots share a 1280 × 800 window. Start on the code pane
+    // for a review and the main content beside the sidebar elsewhere.
+    const position = () => {
+      if (!root.hasAttribute("data-detail")) {
+        frame.scrollTo(0, 0);
+        return;
+      }
+      const review = pages.some((page) => !page.hidden && page.dataset.page === "review");
+      frame.scrollLeft = win.offsetWidth * (review ? 544 : 220) / 1280;
+      frame.scrollTop = review ? win.offsetHeight * 196 / 800 : 0;
+    };
+    const setZoom = (detail: boolean) => {
+      root.toggleAttribute("data-detail", detail);
+      zoom.textContent = detail ? "Fit window" : "Zoom in";
+      position();
+    };
+    zoom.addEventListener("click", () => setZoom(!root.hasAttribute("data-detail")));
+    compact.addEventListener("change", () => setZoom(compact.matches));
+    setZoom(compact.matches);
     const warm = (key: string) =>
       root.querySelectorAll(`[data-page="${key}"] img`).forEach((img) => img.setAttribute("loading", "eager"));
     // the page's own picture in the current theme, which must be ready
@@ -170,11 +197,11 @@ const pct = (b: Box) => `left:${b.x}%;top:${b.y}%;width:${b.w}%;height:${b.h}%`;
           page.classList.add("enter");
         } else if (!on) page.hidden = true;
       }
+      position();
     };
     root.addEventListener("click", (event) => {
       const go = (event.target as Element).closest<HTMLElement>("[data-go], [data-tab]");
       if (!go) return;
-      root.classList.add("touched");
       void show(go.dataset.go ?? go.dataset.tab!);
     });
     root.addEventListener("pointerover", (event) => {

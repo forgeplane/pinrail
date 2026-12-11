@@ -189,33 +189,6 @@ body.landing {
   text-wrap: pretty;
 }
 
-.l-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--l-line2);
-  font: 500 12px var(--l-mono);
-  color: var(--l-ink2);
-  white-space: nowrap;
-}
-
-.l-chip.need {
-  color: var(--l-warn);
-  border-color: color-mix(in oklab, var(--l-warn) 50%, transparent);
-}
-
-.l-chip.work {
-  color: var(--l-track);
-  border-color: color-mix(in oklab, var(--l-track) 50%, transparent);
-}
-
-.l-chip.done {
-  color: var(--l-ok);
-  border-color: color-mix(in oklab, var(--l-ok) 50%, transparent);
-}
-
 /* App screenshots and interactive demos */
 
 .l-beam {
@@ -310,38 +283,16 @@ body.landing {
   height: auto;
 }
 
-/* while the pointer is over the window, every control that can be clicked
-   is outlined, and the one under the pointer stands out */
-.l-demo-win:hover .l-hot {
-  outline: 1.5px dashed color-mix(in oklab, var(--l-hot) 60%, transparent);
-  animation: none;
-}
-
-.l-demo-win .l-hot:hover {
-  outline: 2px solid var(--l-hot);
-  background: color-mix(in oklab, var(--l-hot) 14%, transparent);
-}
-
-/* until the reader clicks, the window's controls glow in turn, so that it
-   reads as an app to try rather than a picture */
-.l-demo:not(.touched) .l-hot {
-  outline-color: color-mix(in oklab, var(--l-hot) 45%, transparent);
+/* Keep the screenshot unobstructed until a control is pointed at. */
+@media (hover: hover) {
+  .l-demo-win .l-hot:hover {
+    outline: 2px solid var(--l-hot);
+    background: color-mix(in oklab, var(--l-hot) 14%, transparent);
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .l-demo:not(.touched) .l-hot {
-    animation: l-hint 2.4s ease-in-out infinite;
-  }
-
-  .l-demo-page.enter {
-    animation: l-enter 0.25s ease-out;
-  }
-}
-
-@keyframes l-hint {
-  50% {
-    outline-color: transparent;
-  }
+  .l-demo-page.enter { animation: l-enter 0.25s ease-out; }
 }
 
 @keyframes l-enter {
@@ -378,25 +329,6 @@ body.landing {
   border-color: transparent;
 }
 
-.l-demo-hint {
-  position: absolute;
-  z-index: 5;
-  left: 1%;
-  top: -46px;
-  font:
-    700 22px/1 "Caveat",
-    cursive;
-  color: var(--l-hot);
-  transform: rotate(-3deg);
-  pointer-events: none;
-}
-
-@media (max-width: 820px) {
-  .l-demo-hint {
-    display: none;
-  }
-}
-
 .l-band { position: relative; overflow-x: clip; }
 .l-band + .l-band { border-top: 1px solid var(--l-line2); }
 .l-band > .l-wrap {
@@ -410,7 +342,7 @@ body.landing {
 }
 
 .l-inner.l-first { padding-top: clamp(72px, 8vw, 122px); }
-:is(#inbox, #work, #faq) .l-inner { padding-block: clamp(52px, 6vw, 90px); }
+.l-pair, #faq .l-inner { padding-block: clamp(52px, 6vw, 90px); }
 .landing .l-kick {
   display: flex;
   align-items: center;
@@ -429,7 +361,7 @@ body.landing {
 .l-band h2,
 .l-end h2 {
   font: 700 clamp(36px, 4vw, 60px)/1.04 var(--l-sans);
-  letter-spacing: -.055em;
+  letter-spacing: -.04em;
   max-width: 17em;
   text-wrap: balance;
 }
@@ -565,34 +497,13 @@ body.landing {
   height: auto;
 }
 
-/* run: the terminal, with the summary in front of it */
+/* Terminal and session controls */
 .l-duo {
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  row-gap: clamp(30px, 4vw, 54px);
-  margin-top: clamp(36px, 5vw, 68px);
-}
-
-.l-duo-a {
-  grid-column: 1 / span 7;
-  grid-row: 1;
-}
-
-.l-duo-b {
-  grid-column: 5 / span 8;
-  grid-row: 1 / span 2;
-  align-self: end;
-  z-index: 2;
-  margin-top: 45%;
-
-}
-
-/* short points about the terminal, beside it */
-.l-duo-side {
-  grid-column: 9 / span 4;
-  grid-row: 1;
-  align-self: start;
-  padding-top: clamp(24px, 3vw, 44px);
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(26px, 5vw, 80px);
+  margin-top: clamp(36px, 4vw, 56px);
 }
 
 .l-points {
@@ -691,36 +602,8 @@ body.landing {
   }
 }
 
-.l-duo-txt {
-  grid-column: 1 / span 4;
-  grid-row: 2;
-  padding-right: 28px;
-}
-
 @media (max-width: 820px) {
-  .l-duo {
-    display: flex;
-    flex-direction: column;
-    gap: 26px;
-  }
-
-  .l-duo-a,
-  .l-duo-b {
-    margin: 0;
-  }
-
-  .l-duo-txt {
-    order: 1;
-    padding: 0;
-  }
-
-  .l-duo-side {
-    padding: 0;
-  }
-
-  .l-duo-b {
-    order: 2;
-  }
+  .l-duo { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* review: the plugins' views in two moving rows, then a decision and the
@@ -1073,22 +956,56 @@ body.landing {
   text-decoration-thickness: 2px;
 }
 
-/* inbox: the points beside the inbox, which scrolls in its window */
-.l-inbox {
+/* Align both previews even if one of the descriptions wraps. */
+.l-pair {
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: clamp(28px, 4vw, 56px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: clamp(28px, 4vw, 60px);
+}
+
+.l-pair section {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 5;
   align-items: start;
-  margin-top: clamp(36px, 5vw, 68px);
+  min-width: 0;
 }
 
-.l-inbox-side {
-  grid-column: 1 / span 4;
-  padding-top: clamp(16px, 2vw, 32px);
+@media (min-width: 821px) {
+  .l-pair h2 em { display: block; }
 }
 
-.l-inbox-win {
-  grid-column: 5 / span 8;
+.l-pair .l-beam { margin-top: 30px; }
+.l-pair .l-win img { width: 100%; }
+.l-pair .zoom-hint {
+  top: 8px;
+  bottom: auto;
+  opacity: 1;
+  transform: none;
+}
+.l-pair .zoom:focus-visible { outline-offset: -3px; }
+.l-pair .zoom:hover .zoom-hint { background: var(--l-ink); color: var(--l-bg); }
+.landing:has(.summit) .lightbox figcaption { font-family: var(--l-mono); }
+
+@media (max-width: 900px) {
+  .landing:has(.summit) .lightbox figure {
+    overflow: auto;
+    max-height: 84svh;
+    border-radius: 10px;
+  }
+  .landing:has(.summit) .lightbox img {
+    min-width: 940px;
+    max-height: none;
+    box-shadow: none;
+  }
+  .landing:has(.summit) .lightbox figcaption { position: sticky; left: 0; width: 100%; }
+}
+.l-pair .l-more { justify-self: start; }
+
+@media (max-width: 820px) {
+  .l-pair { display: block; }
+  .l-pair section { display: block; }
+  .l-pair section + section { margin-top: 56px; }
 }
 
 /* the inbox pane is 2120 by 1524 pixels in the app's window */
@@ -1127,93 +1044,10 @@ body.landing {
   background: color-mix(in oklab, var(--l-ink) 7%, var(--l-card));
 }
 
-@media (max-width: 960px) {
-  .l-inbox-side,
-  .l-inbox-win {
-    grid-column: 1 / -1;
-  }
-
-  .l-inbox-win {
-    order: -1;
-  }
-}
-
-/* work items: the page, and beside it the item's links as a chain of cards */
-.l-work {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: clamp(28px, 4vw, 56px);
-  align-items: center;
-  margin-top: clamp(36px, 5vw, 68px);
-}
-
-.l-work-win {
-  grid-column: 1 / span 8;
-}
-
-.l-chain {
-  grid-column: 9 / span 4;
-  display: grid;
-  gap: 22px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.l-chain li {
-  position: relative;
-  display: grid;
-  gap: 8px;
-  justify-items: start;
-  padding: 14px 16px;
-  border-radius: 14px;
-  border: 1px solid var(--l-line2);
-  background: color-mix(in oklab, var(--l-card) 88%, transparent);
-  box-shadow: 0 12px 30px -20px var(--l-shade);
-}
-
-/* the dashed link from one card to the next */
-.l-chain li + li::before {
-  content: "";
-  position: absolute;
-  left: 26px;
-  top: -23px;
-  height: 22px;
-  border-left: 2px dashed color-mix(in oklab, var(--l-acc) 60%, transparent);
-}
-
-.l-chain small {
-  font: 700 11px var(--l-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--l-acc);
-}
-
-.l-chain b {
-  font: 600 15px / 1.4 var(--l-sans);
-  color: var(--l-ink);
-}
-
-.l-key {
-  display: inline-block;
-  padding: 0 6px;
-  border-radius: 5px;
-  font: 600 0.85em / 1.6 var(--l-mono);
-  color: var(--l-acc);
-  background: color-mix(in oklab, var(--l-acc) 14%, transparent);
-}
-
-@media (max-width: 960px) {
-  .l-work-win,
-  .l-chain {
-    grid-column: 1 / -1;
-  }
-}
-
 /* questions: groups of rows that open and close, in two columns */
 .l-faq {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: clamp(28px, 3vw, 40px) clamp(24px, 3vw, 44px);
   margin-top: clamp(32px, 4vw, 52px);
 }
@@ -1307,12 +1141,6 @@ body.landing {
 @media (prefers-reduced-motion: reduce) {
   .l-faq summary::after {
     transition: none;
-  }
-}
-
-@media (max-width: 1080px) {
-  .l-faq {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -1599,8 +1427,8 @@ body.landing {
 
 .l-dd-acts button[data-act="accept"][aria-pressed="true"] {
   color: #fff;
-  background: var(--l-ok);
-  border-color: var(--l-ok);
+  background: #167447;
+  border-color: #167447;
 }
 
 .l-dd-acts button[data-act="reject"][aria-pressed="true"] {
@@ -2287,4 +2115,90 @@ body.landing {
 .l-plugins .plugins-own,
 .l-plugins.plugin-page {
   max-width: 1256px;
+}
+
+/* Keep the same clickable screenshot coordinates at both preview scales. */
+.preview-tools,
+.l-dd-acts svg,
+.l-dd-acts .note-toggle { display: none; }
+
+@media (max-width: 760px) {
+  .preview-tools {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 3px 8px 3px 14px;
+    background: var(--l-card);
+    border-radius: 12px 12px 0 0;
+    font: 600 13px var(--l-sans);
+    color: var(--l-ink);
+  }
+
+  .preview-tools button {
+    border: 0;
+    background: none;
+    color: var(--l-hot);
+    font: inherit;
+    min-height: 36px;
+    cursor: pointer;
+  }
+
+  .l-demo .preview-frame {
+    overflow: auto;
+    border-radius: 0 0 12px 12px;
+    padding: 0;
+    scrollbar-width: thin;
+  }
+
+  .l-demo[data-detail] .preview-frame { height: clamp(280px, 42svh, 380px); }
+  .l-demo[data-detail] .l-demo-win { width: 1120px; }
+  .l-demo .l-demo-win { border-radius: 0; }
+  .l-demo .l-scroll { overscroll-behavior: auto; }
+  .l-demo-tabs button { font-size: 12px; padding: 8px 11px; }
+}
+
+@media (max-width: 560px) {
+  .l-dd { gap: 12px; }
+  .l-dd-card { padding: 14px 12px 10px; }
+  .l-dd-head { font-size: 15px; }
+  .landing .l-dd-group { margin-top: 8px; }
+  .l-dd-items li { padding: 9px 0; }
+  .l-dd.interactive .l-dd-row { flex-wrap: nowrap; gap: 6px; }
+  .l-dd.interactive .l-dd-title { min-width: 0; overflow-wrap: anywhere; font-size: 14px; line-height: 1.3; }
+  .l-dd.interactive .l-dd-sev,
+  .l-dd.interactive .l-dd-acts span,
+  .l-dd.interactive li:not([data-editing]) .l-dd-note,
+  .l-dd-exit span { display: none; }
+  .l-dd.interactive .l-dd-acts { margin-left: 0; gap: 4px; }
+  .l-dd.interactive .l-dd-acts button {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    width: clamp(33px, 10vw, 42px);
+    height: 40px;
+  }
+  .l-dd.interactive .l-dd-acts svg {
+    display: block;
+    width: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .l-dd-acts .note-toggle:is([aria-expanded="true"], .has-note) {
+    background: color-mix(in oklab, var(--l-hot) 12%, transparent);
+    color: var(--l-hot);
+    border-color: currentColor;
+  }
+  .l-dd-note { font-size: 16px; }
+  .l-dd-foot { gap: 8px; margin-top: 10px; }
+  .landing .l-dd-hint { font-size: 12px; }
+  .l-dd-submit { min-height: 38px; }
+  .l-dd .l-recv { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .l-dd .l-recv figcaption { gap: 4px; padding: 6px 10px; letter-spacing: .04em; }
+  .l-dd .l-recv-tabs button { padding: 7px; }
+  .l-dd .l-recv pre { min-height: 0; max-height: 12rem; overflow: auto; padding: 10px 12px; }
+  .l-dd .l-recv pre.l-off { display: none; }
+  .l-dd-exit { padding: 7px 12px; }
 }

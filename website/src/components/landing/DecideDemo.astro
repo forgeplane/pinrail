@@ -15,7 +15,7 @@ const group = "acme/api";
   <div class="l-dd-view l-beam l-tagged">
     <span class="l-tag">Try it</span>
     <div class="l-dd-card">
-      <p class="l-dd-head"><span class="l-dd-plugin">list</span>Release 2.4: three proposed changes</p>
+      <p class="l-dd-head"><span class="l-dd-plugin">list</span>Release 2.4 · Three changes</p>
       <p class="l-dd-group">{group}</p>
       <ol class="l-dd-items">
         {items.map((item) => (
@@ -24,8 +24,15 @@ const group = "acme/api";
               <span class={`l-dd-sev ${item.severity}`}>{item.severity}</span>
               <span class="l-dd-title"><b>#{item.id}</b> {item.title}</span>
               <span class="l-dd-acts" role="group" aria-label={`Decide #${item.id}`}>
-                <button type="button" data-act="accept" aria-pressed="false">Accept</button>
-                <button type="button" data-act="reject" aria-pressed="false">Reject</button>
+                <button type="button" data-act="accept" aria-pressed="false" aria-label="Accept">
+                  <span>Accept</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L20 6"/></svg>
+                </button>
+                <button type="button" data-act="reject" aria-pressed="false" aria-label="Reject">
+                  <span>Reject</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+                </button>
+                <button class="note-toggle" type="button" aria-expanded="false" aria-label={`Note for change ${item.id}`}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-6 4v-4a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2Z M8 9h8m-8 4h5"/></svg>
+                </button>
               </span>
             </div>
             <input class="l-dd-note" type="text" placeholder="Add a note for the agent" aria-label={`Note on #${item.id}`} maxlength="120" />
@@ -65,6 +72,7 @@ const group = "acme/api";
     const group = root.querySelector(".l-dd-group")!.textContent!;
     const submit = root.querySelector<HTMLButtonElement>("[data-dd-submit]")!;
 
+    root.classList.add("interactive");
     const render = () => {
       const decisions: { id: number; action: string; note?: string }[] = [];
       const undecided: number[] = [];
@@ -114,7 +122,17 @@ const group = "acme/api";
           for (const o of buttons) o.setAttribute("aria-pressed", String(o.dataset.act === action));
           render();
         });
-      row.querySelector(".l-dd-note")!.addEventListener("input", render);
+      const toggle = row.querySelector<HTMLButtonElement>(".note-toggle")!;
+      const note = row.querySelector<HTMLInputElement>(".l-dd-note")!;
+      toggle.addEventListener("click", () => {
+        const open = row.toggleAttribute("data-editing");
+        toggle.setAttribute("aria-expanded", String(open));
+        if (open) note.focus();
+      });
+      note.addEventListener("input", () => {
+        toggle.classList.toggle("has-note", Boolean(note.value.trim()));
+        render();
+      });
     }
     render();
   }

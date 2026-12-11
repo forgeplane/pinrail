@@ -37,7 +37,7 @@
 }
 .rd-verdict {
   margin-left: auto;
-  font: 22px/1 var(--hand);
+  font: 600 15px/1.35 var(--sans);
   color: var(--pen);
 }
 .rd-pending {
