@@ -228,6 +228,26 @@ fn installing_writes_the_file_in_its_own_order_and_keeps_a_backup_once() {
 }
 
 #[test]
+fn a_file_pinrail_created_gets_no_backup_of_pinrail_s_hooks() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("settings.json");
+    let plan = Integration {
+        file: file.clone(),
+        ..plan()
+    };
+    apply(&plan, true).unwrap();
+    // the person adds a setting of their own, then removes Pinrail's hooks
+    let mut settings: Value =
+        serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    settings["model"] = json!("opus");
+    std::fs::write(&file, settings.to_string()).unwrap();
+    assert_eq!(apply(&plan, false).unwrap(), HookState::Absent);
+    let left: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(left, json!({"model": "opus"}));
+    assert!(!dir.path().join("settings.json.pinrail-backup").exists());
+}
+
+#[test]
 fn a_file_that_does_not_parse_is_never_written() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("settings.json");

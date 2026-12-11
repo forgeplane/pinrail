@@ -421,8 +421,9 @@ pub fn file_state(plan: &Integration) -> HookState {
 
 /// Installs Pinrail's hooks in the file `plan` names, or removes them, and
 /// returns the state the file is left in. A file Pinrail cannot edit
-/// safely is left alone. The first time Pinrail changes a file, it keeps
-/// the original beside it as `<file>.pinrail-backup`.
+/// safely is left alone. The first time Pinrail adds its hooks to a file
+/// of the person's, it keeps the original beside it as
+/// `<file>.pinrail-backup`.
 pub fn apply(plan: &Integration, installed: bool) -> Result<HookState, String> {
     let shown = plan.file.display();
     if let Layout::File { text, marker } = plan.layout {
@@ -444,7 +445,8 @@ pub fn apply(plan: &Integration, installed: bool) -> Result<HookState, String> {
         remove(&mut settings, plan);
     }
     if settings != before {
-        write(&plan.file, &settings)?;
+        let original = state(Some(&before), plan) == HookState::Absent;
+        write(&plan.file, &settings, original)?;
     }
     Ok(state(Some(&settings), plan))
 }
@@ -602,7 +604,8 @@ fn apply_listed(plan: &Integration, installed: bool) -> Result<HookState, String
         list.push(Value::from(entry));
     }
     if settings != before {
-        write(&plan.file, &settings)?;
+        let original = listed_entry(&before, key, entry) == Some(false);
+        write(&plan.file, &settings, original)?;
     }
     if !installed {
         apply_own_file(&file, text, marker, false)?;
@@ -625,16 +628,23 @@ fn read(file: &std::path::Path) -> Result<Value, String> {
     }
 }
 
+/// The backup Pinrail keeps of the person's `file`, beside the file a
+/// link leads to.
+fn backup_of(file: &std::path::Path) -> PathBuf {
+    let mut backup = file.as_os_str().to_owned();
+    backup.push(".pinrail-backup");
+    PathBuf::from(backup)
+}
+
 /// Writes `settings` to `file` through a temporary file beside it, which
-/// replaces the file whole, after keeping a backup of the original once.
-fn write(file: &std::path::Path, settings: &Value) -> Result<(), String> {
+/// replaces the file whole. With `original`, the file is still as the
+/// person wrote it, and a backup of it is kept once.
+fn write(file: &std::path::Path, settings: &Value, original: bool) -> Result<(), String> {
     // a link, as a dotfiles folder makes, stays one: its file is written
     let file = &std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
     let fail = |e: std::io::Error| format!("writing {}: {e}", file.display());
-    let mut backup = file.as_os_str().to_owned();
-    backup.push(".pinrail-backup");
-    let backup = PathBuf::from(backup);
-    if file.exists() && !backup.exists() {
+    let backup = backup_of(file);
+    if original && file.exists() && !backup.exists() {
         std::fs::copy(file, &backup).map_err(fail)?;
     }
     if let Some(folder) = file.parent() {
