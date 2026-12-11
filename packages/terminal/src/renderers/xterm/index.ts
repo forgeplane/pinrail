@@ -3,17 +3,17 @@
 // context. It reads only the `vt` snapshot.
 //
 // xterm.js reports the person's keys, paste, mouse and focus and its own
-// replies to queries in the output through one event. The adapter tells
-// them apart by where they came from: data emitted while one of the
-// person's events is handled is that kind of input, and anything else
-// comes from parsing written output, so it is a reply.
+// replies to queries in the output through one event. Its core marks the
+// person's input as such, except for focus reports; anything else comes
+// from parsing written output, so it is a reply. The kind of input is that
+// of the person's event being handled.
 //
 // Programs may copy to the clipboard with OSC 52, up to 1 MiB, when the
 // view allows it; they can never read the clipboard.
 
 import { MIN_CONTRAST } from "../../contrast";
 import "@xterm/xterm/css/xterm.css";
-import { Terminal, type ITheme } from "@xterm/xterm";
+import { Terminal, type IDisposable, type ITheme } from "@xterm/xterm";
 import { ClipboardAddon, type ClipboardSelectionType } from "@xterm/addon-clipboard";
 import { SearchAddon } from "@xterm/addon-search";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
@@ -70,6 +70,9 @@ function toXtermTheme(theme: TerminalTheme): ITheme {
   return out;
 }
 
+/** The reports xterm.js sends when it gains or loses the focus. */
+const FOCUS_REPORTS = new Set(["\x1b[I", "\x1b[O"]);
+
 /** The person's events and the kind of input xterm.js emits for each. */
 const ORIGINS: [string, InputKind][] = [
   ["keydown", "key"],
@@ -82,6 +85,8 @@ const ORIGINS: [string, InputKind][] = [
   ["mouseup", "mouse"],
   ["mousemove", "mouse"],
   ["wheel", "mouse"],
+  ["focus", "focus"],
+  ["blur", "focus"],
   ["focusin", "focus"],
   ["focusout", "focus"],
 ];
@@ -95,6 +100,8 @@ class XtermView implements TerminalView, BenchHooks {
   private search_: SearchAddon | null = null;
   /** The kind of the person's event being handled, if one is. */
   private origin: InputKind | null = null;
+  /** Whether xterm.js marked the data it is about to emit as the person's. */
+  private userInput = false;
   /** The text an input method last committed, which xterm.js sends some
    *  time after compositionend, and until when it is expected. */
   private committed: { text: string; until: number } | null = null;
@@ -169,7 +176,12 @@ class XtermView implements TerminalView, BenchHooks {
     };
     host.addEventListener("compositionend", commit, true);
     this.cleanup.push(() => host.removeEventListener("compositionend", commit, true));
+    // xterm.js's core says, just before it emits data, that the person sent it
+    const core = (term as unknown as { _core: { coreService: { onUserInput: (l: () => void) => IDisposable } } })._core;
+    const user = core.coreService.onUserInput(() => (this.userInput = true));
     const data = term.onData((text) => {
+      const fromPerson = this.userInput;
+      this.userInput = false;
       // a reply is an escape sequence, never the text the person composed
       const committed = this.committed;
       if (committed && text === committed.text && performance.now() < committed.until) {
@@ -177,7 +189,14 @@ class XtermView implements TerminalView, BenchHooks {
         this.inputs.forEach((l) => l(encoder.encode(text), "key"));
         return;
       }
-      this.route(encoder.encode(text));
+      const kind = fromPerson
+        ? (this.origin ?? "key")
+        : this.origin === "focus" && FOCUS_REPORTS.has(text)
+          ? "focus"
+          : null;
+      const bytes = encoder.encode(text);
+      if (kind) this.inputs.forEach((l) => l(bytes, kind));
+      else this.replies.forEach((l) => l(bytes));
     });
     const binary = term.onBinary((text) => {
       const bytes = new Uint8Array(text.length);
@@ -185,6 +204,7 @@ class XtermView implements TerminalView, BenchHooks {
       this.route(bytes);
     });
     this.cleanup.push(
+      () => user.dispose(),
       () => data.dispose(),
       () => binary.dispose(),
     );
@@ -214,6 +234,8 @@ class XtermView implements TerminalView, BenchHooks {
     }
   }
 
+  /** Binary data is only ever the person's mouse, which xterm.js does
+   *  not mark: it goes by the event being handled. */
   private route(bytes: Uint8Array) {
     const kind = this.origin;
     if (kind) this.inputs.forEach((l) => l(bytes, kind));
