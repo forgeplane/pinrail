@@ -519,3 +519,22 @@ test("the thread shows the sessions its agent started, messaged and stopped, and
   core.notice(sent(me));
   await expect.poll(() => delegated.reads).toBe(reads + 1);
 });
+
+test("switching back to the summary focuses this thread's reply box", async () => {
+  // another reply box earlier in the page, as a second thread has
+  const other = document.createElement("div");
+  other.className = "thread-footer";
+  other.innerHTML = '<textarea aria-label="Another reply box"></textarea>';
+  document.body.prepend(other);
+  try {
+    await open([]);
+    const box = page.getByRole("textbox", { name: "Message to the agent" });
+    await expect.element(box).toBeVisible();
+    await userEvent.keyboard("{Control>}`{/Control}");
+    await expect.element(page.getByRole("tab", { name: "Terminal" })).toHaveAttribute("aria-selected", "true");
+    await userEvent.keyboard("{Control>}`{/Control}");
+    await expect.element(box).toHaveFocus();
+  } finally {
+    other.remove();
+  }
+});

@@ -382,11 +382,6 @@ export function Thread({
     },
     { capture: true, enabled: hasTerminalView },
   );
-  // switching to the summary puts the focus in its chat box
-  useEffect(() => {
-    if (switches === 0 || view !== "summary") return;
-    document.querySelector<HTMLElement>(".thread-footer textarea")?.focus();
-  }, [switches, view]);
   // what the session holds now, in its header
   const held = sessionItems.filter(
     (i) => i.status === "in_progress" && i.claim?.agent === named?.agent && i.claim?.session === named?.id,
@@ -424,6 +419,11 @@ export function Thread({
   }, [items, focus, picked]);
   // where the active questions put their chat box, under the timeline
   const [footer, setFooter] = useState<HTMLDivElement | null>(null);
+  // switching to the summary puts the focus in its chat box
+  useEffect(() => {
+    if (switches === 0 || view !== "summary") return;
+    footer?.querySelector<HTMLElement>("textarea, [contenteditable]")?.focus();
+  }, [switches, view, footer]);
 
   // the timeline: scrolled to what was opened, with room for the chat box
   // over it, and whether it shows its newest message
