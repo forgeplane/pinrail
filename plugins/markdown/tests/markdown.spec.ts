@@ -182,6 +182,20 @@ test("a short context shows in full, without Show more", async ({ page }) => {
   await expect(plugin.frame.locator("#context-toggle")).toBeHidden();
 });
 
+test("a context's headings have no comment button, and a review without a context hides it", async ({ page }) => {
+  const withHeading = round();
+  withHeading.payload.context = "## What to check\n\nMostly the Design section.";
+  const plugin = await mountPlugin(page, dir, { review: withHeading });
+  const f = plugin.frame;
+  await expect(f.locator("#context h2")).toHaveText("What to check");
+  await expect(f.locator("#context [data-comment-section]")).toHaveCount(0);
+
+  const without = round();
+  delete without.payload.context;
+  await plugin.reinit({ review: without });
+  await expect(f.locator("#context-wrap")).toBeHidden();
+});
+
 test("renders the document with its diagram, its outline and its raw source", async ({ page }) => {
   const plugin = await mount(page);
   const f = plugin.frame;

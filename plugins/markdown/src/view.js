@@ -118,8 +118,11 @@ md.renderer.rules.heading_open = (tokens, i, options, env, self) => {
   tokens[i].attrSet("id", `h-${env.heading++}`);
   return renderHeadingOpen(tokens, i, options, env, self);
 };
-md.renderer.rules.heading_close = (tokens, i) =>
-  `<button type="button" class="target-btn" data-comment-section aria-label="Comment on this section">Comment</button></${tokens[i].tag}>\n`;
+// a heading of the context is not part of the document, and takes no comment
+md.renderer.rules.heading_close = (tokens, i, options, env) =>
+  env.context
+    ? `</${tokens[i].tag}>\n`
+    : `<button type="button" class="target-btn" data-comment-section aria-label="Comment on this section">Comment</button></${tokens[i].tag}>\n`;
 
 md.renderer.rules.fence = (tokens, i) => {
   const token = tokens[i];
@@ -167,11 +170,9 @@ async function load(review) {
   source = String(text).replace(/\r\n?/g, "\n");
   lines = source.split("\n");
   $("path").textContent = payload.path || review.title || "Markdown";
-  if (payload.context) {
-    $("context-wrap").hidden = false;
-    $("context").innerHTML = md.render(payload.context, { heading: 10000 });
-    foldContext(false);
-  }
+  $("context-wrap").hidden = !payload.context;
+  $("context").innerHTML = payload.context ? md.render(payload.context, { heading: 10000, context: true }) : "";
+  if (payload.context) foldContext(false);
   headings = outlineOf(source);
   previousSource = await previousDocument();
   document.querySelector('.modes [data-mode="changes"]').hidden = previousSource === null;

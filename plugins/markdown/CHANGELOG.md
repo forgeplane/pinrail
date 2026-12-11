@@ -4,6 +4,15 @@ This plugin is released with the Pinrail app, which carries it among its
 official plugins. Each version names the release of the app that first
 carries it.
 
+## [1.4.1] - Unreleased
+
+### Fixed
+
+- A heading in the context above the document no longer has a hidden
+  **Comment** button.
+- The context of an earlier review no longer stays on screen when the
+  next review has none.
+
 ## [1.4.0] - Pinrail 0.7.0
 
 ### Changed
