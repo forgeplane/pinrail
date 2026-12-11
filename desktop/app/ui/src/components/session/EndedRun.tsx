@@ -136,6 +136,7 @@ function KeptScreen({ screen, label }: { screen: Screen; label: string }) {
         scrollback: 1000,
         ...appearanceFrom(document.body),
       });
+      if (gone) return;
       // the cell the renderer draws with gives the screen's own size
       const [cellWidth, cellHeight] = view.measure().cellPx;
       natural = { width: screen.cols * cellWidth, height: screen.rows * cellHeight };

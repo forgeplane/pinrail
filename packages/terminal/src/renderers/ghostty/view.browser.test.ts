@@ -322,3 +322,20 @@ test("typing or pasting scrolls a terminal back to the bottom", async () => {
   view.dispose();
   host.remove();
 });
+
+test("a view disposed while it mounts builds nothing in its host", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const view = ghosttyRenderer.create();
+  const mounted = view.mount(host, {
+    cols: 40,
+    rows: 10,
+    scrollback: 100,
+    theme: { foreground: "#e6e6e6", background: "#101010", cursor: "#e6e6e6" },
+    font: { family: "monospace", size: 13 },
+  });
+  view.dispose();
+  await mounted;
+  expect(host.childElementCount).toBe(0);
+  host.remove();
+});

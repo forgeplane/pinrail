@@ -213,6 +213,30 @@ for (const [name, make] of adapters) {
   });
 }
 
+test("a terminal whose attach fails is disposed and leaves its pane", async () => {
+  let disposed = 0;
+  const failing: TerminalRenderer = {
+    ...referenceRenderer,
+    create: () => {
+      const view = referenceRenderer.create();
+      const dispose = view.dispose.bind(view);
+      view.mount = async () => {
+        throw new Error("the renderer failed to load");
+      };
+      view.dispose = () => {
+        disposed++;
+        dispose();
+      };
+      return view;
+    },
+  };
+  const { pool, pane } = rig(failing);
+  await expect(pool.show("local:a", pane)).rejects.toThrow("the renderer failed to load");
+  expect(disposed).toBe(1);
+  expect(pane.querySelector(".terminal-surface")).toBeNull();
+  expect(pool.has("local:a")).toBe(false);
+});
+
 test("a theme change reaches the attached terminals and the host", async () => {
   const { pool, attaches, pane } = rig(referenceRenderer);
   const a = await pool.show("local:a", pane);

@@ -111,6 +111,8 @@ class GhosttyView implements TerminalView, BenchHooks {
 
   async mount(host: HTMLElement, options: ViewOptions): Promise<void> {
     const runtime = await GhosttyRuntime.instantiate();
+    // disposed while the runtime loaded: nothing is built
+    if (this.disposed) return;
     this.host = host;
     const element = document.createElement("div");
     element.className = "ghostty-terminal";

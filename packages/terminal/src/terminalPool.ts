@@ -217,7 +217,10 @@ export class TerminalPool {
     pane.append(pooled.element);
     entry = pooled.attach(this.deps).then(() => pooled);
     this.entries.set(terminal, entry);
-    entry.catch(() => this.entries.delete(terminal));
+    entry.catch(() => {
+      this.entries.delete(terminal);
+      pooled.dispose();
+    });
     this.evict();
     return entry;
   }
