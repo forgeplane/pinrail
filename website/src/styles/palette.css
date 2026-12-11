@@ -1,0 +1,42 @@
+/* Shared site colors and type. */
+:root {
+  --l-bg: #fbf7ed;
+  --l-card: #fff;
+  --l-ink: #122837;
+  --l-ink2: #41515a;
+  --l-dim: #606b74;
+  --l-line: rgba(10, 12, 18, 0.09);
+  --l-line2: rgba(10, 12, 18, 0.17);
+  --l-hot: #d84019;
+  --l-hot2: #f58a1f;
+  --l-run: #12994a;
+  --l-track: #3d4dff;
+  --l-review: #d84019;
+  --l-warn: #a86400;
+  --l-ok: #12994a;
+  --l-shade: rgba(20, 24, 40, 0.28);
+  --l-disp: var(--l-sans);
+  --sky: var(--l-bg);
+  --bird: var(--l-ink);
+  --action: #d83e15;
+  --l-sans: "Geist", system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  --l-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+:root[data-theme="dark"] {
+  --l-bg: #101f2e;
+  --l-card: #172b3b;
+  --l-ink: #fff8ee;
+  --l-ink2: #cad5df;
+  --l-dim: #a3b2be;
+  --l-line: rgba(255, 255, 255, 0.08);
+  --l-line2: rgba(255, 255, 255, 0.17);
+  --l-hot: #ff7950;
+  --l-hot2: #ffb454;
+  --l-run: #4ade80;
+  --l-track: #8f9bff;
+  --l-review: #ff7a59;
+  --l-warn: #e7b04a;
+  --l-ok: #4ade80;
+  --l-shade: rgba(0, 0, 0, 0.6);
+}

@@ -1,6 +1,4 @@
-/* The docs wear the site's paper and pens: warm paper, the reviewer's red
-   for accents, Newsreader for headings, and the terminal's warm dark for the
-   dark theme. */
+@import "./palette.css";
 
 :root {
   /* the header as tall and as padded as the landing pages', so the brand sits in the same place */
@@ -8,25 +6,23 @@
   --sl-nav-pad-x: 28px;
   --sl-font: "Geist", ui-sans-serif, system-ui, sans-serif;
   --sl-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --pr-serif: "Newsreader", "Iowan Old Style", Georgia, serif;
 
   /* dark: the site's terminal and decision panel */
-  --sl-color-white: #fbf8f2;
-  --sl-color-gray-1: #e9e3d6;
-  --sl-color-gray-2: #cdc5b6;
-  --sl-color-gray-3: #a1998b;
+  --sl-color-white: var(--l-ink);
+  --sl-color-gray-1: #e6edf2;
+  --sl-color-gray-2: var(--l-ink2);
+  --sl-color-gray-3: var(--l-dim);
   --sl-color-gray-4: #6f685d;
-  --sl-color-gray-5: #3b3731;
-  --sl-color-gray-6: #26231f;
-  --sl-color-black: #1c1a17;
+  --sl-color-gray-5: #304355;
+  --sl-color-gray-6: #192e40;
+  --sl-color-black: var(--l-bg);
   --sl-color-accent-low: #43211a;
-  --sl-color-accent: #e5694f;
+  --sl-color-accent: var(--l-hot);
   --sl-color-accent-high: #f6c1b3;
-  --sl-color-bg-nav: color-mix(in oklab, #1c1a17 88%, transparent);
-  --sl-color-bg-sidebar: #1c1a17;
-  --sl-color-hairline: #2f2b26;
-  --sl-color-hairline-light: #34302b;
-  --pr-dots: color-mix(in oklab, #fbf8f2 5%, transparent);
+  --sl-color-bg-nav: color-mix(in oklab, var(--l-bg) 88%, transparent);
+  --sl-color-bg-sidebar: var(--l-bg);
+  --sl-color-hairline: #263b4d;
+  --sl-color-hairline-light: #304355;
   --sl-content-width: 46rem;
   --sl-text-h1: 2.75rem;
   --sl-text-h2: 1.95rem;
@@ -35,31 +31,24 @@
 
 :root[data-theme="light"] {
   /* light: the landing page's paper and inks */
-  --sl-color-white: #1e1b17;
-  --sl-color-gray-1: #2c2823;
-  --sl-color-gray-2: #4b453c;
+  --sl-color-white: var(--l-ink);
+  --sl-color-gray-1: #233744;
+  --sl-color-gray-2: var(--l-ink2);
   --sl-color-gray-3: #6f685c;
   --sl-color-gray-4: #8b8274;
   --sl-color-gray-5: #c9bea9;
   --sl-color-gray-6: #e8e0d0;
   --sl-color-gray-7: #efe8da;
-  --sl-color-black: #f8f4ec;
+  --sl-color-black: var(--l-bg);
   --sl-color-accent-low: #f7dcd3;
-  --sl-color-accent: #cf3a1f;
+  --sl-color-accent: var(--l-hot);
   --sl-color-accent-high: #8c2412;
-  --sl-color-bg-nav: color-mix(in oklab, #f5f0e6 88%, transparent);
-  --sl-color-bg-sidebar: #f2ece1;
+  --sl-color-bg-nav: color-mix(in oklab, var(--l-bg) 88%, transparent);
+  --sl-color-bg-sidebar: var(--l-bg);
   --sl-color-bg-inline-code: #ece5d6;
   --sl-color-hairline: #e1d8c6;
   --sl-color-hairline-light: #e1d8c6;
   --sl-color-hairline-shade: #ddd4c3;
-  --pr-dots: color-mix(in oklab, #1e1b17 5%, transparent);
-}
-
-/* the dot grid the landing page is drawn on */
-body {
-  background-image: radial-gradient(var(--pr-dots) 1px, transparent 1px);
-  background-size: 22px 22px;
 }
 
 header.header {
@@ -67,7 +56,7 @@ header.header {
   border-bottom-color: var(--sl-color-hairline);
 }
 .site-title {
-  font-family: var(--pr-serif);
+  font-family: var(--sl-font);
   font-size: 1.3rem;
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -79,10 +68,10 @@ header.header {
   width: auto;
 }
 
-/* headings in the site's serif */
+/* Article headings */
 h1#_top,
 .sl-markdown-content :is(h1, h2, h3, h4) {
-  font-family: var(--pr-serif);
+  font-family: var(--sl-font);
   font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--sl-color-white);
@@ -296,13 +285,13 @@ starlight-toc a[aria-current="true"] {
 }
 .pr-diagram-svg {
   --pr-diagram-paper: #23201c;
-  --pr-diagram-panel: #1c1a17;
+  --pr-diagram-panel: var(--l-bg);
   display: block;
   font-family: var(--sl-font);
 }
 :root[data-theme="light"] .pr-diagram-svg {
   --pr-diagram-paper: #fffdf8;
-  --pr-diagram-panel: #f2ece1;
+  --pr-diagram-panel: var(--l-bg);
 }
 .pr-diagram-narrow {
   max-width: 340px;
@@ -1140,9 +1129,9 @@ table .pr-keys {
    page, with a bar of its own. The player's bar is dark in both themes, like
    the frame it sits under. */
 .pr-video {
-  --pr-video-ink: #e9e3d6;
-  --pr-video-dim: #a1998b;
-  --pr-video-accent: #e5694f;
+  --pr-video-ink: #e6edf2;
+  --pr-video-dim: var(--l-dim);
+  --pr-video-accent: var(--l-hot);
   margin: 1.5rem 0 2rem;
 }
 /* the video's place in the page: it keeps its size while the video is away */
@@ -1168,7 +1157,7 @@ table .pr-keys {
   border-radius: 12px;
   border: 1px solid var(--sl-color-hairline-light);
   box-shadow: 0 24px 50px -32px rgba(0, 0, 0, 0.55);
-  background: #1c1a17;
+  background: var(--l-bg);
 }
 .pr-video-surface {
   position: relative;
@@ -1178,7 +1167,7 @@ table .pr-keys {
   display: block;
   width: 100%;
   height: 100%;
-  background: #1c1a17;
+  background: var(--l-bg);
 }
 .pr-video-start {
   position: absolute;
@@ -1299,7 +1288,7 @@ table .pr-keys {
 .pr-video.is-expanded .pr-video-dialog {
   position: relative;
   width: min(1180px, 94vw, calc((92vh - 4.5rem) * 16 / 9));
-  border-color: #34302b;
+  border-color: #304355;
   box-shadow: 0 40px 100px -30px rgb(0 0 0 / 0.9);
 }
 .pr-video.is-expanded .pr-video-start {
@@ -1314,7 +1303,7 @@ table .pr-keys {
   align-items: center;
   gap: 6px;
   padding: 12px 10px 8px;
-  background: #1c1a17;
+  background: var(--l-bg);
   color: var(--pr-video-ink);
   font: 500 0.82rem var(--sl-font);
 }

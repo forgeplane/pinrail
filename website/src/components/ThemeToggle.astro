@@ -21,7 +21,7 @@
   const apply = (theme: "light" | "dark") => {
     document.documentElement.dataset.theme = theme;
     // the browser's bar, on the pages outside the docs
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#1c1a17" : "#f5f0e6");
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#101f2e" : "#fbf7ed");
     for (const b of document.querySelectorAll<HTMLButtonElement>(".theme-toggle")) {
       b.setAttribute("aria-label", theme === "dark" ? "Switch to light theme" : "Switch to dark theme");
     }

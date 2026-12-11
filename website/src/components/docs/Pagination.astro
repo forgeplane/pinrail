@@ -41,7 +41,7 @@ const { prev, next } = Astro.locals.starlightRoute.pagination;
   .arrow { display: inline-block; color: var(--sl-color-accent); font-size: 0.95rem; letter-spacing: 0; transition: transform 0.25s ease; }
   .prev:hover .arrow { transform: translateX(-4px); }
   .next:hover .arrow { transform: translateX(4px); }
-  .title { font: 600 1.1rem/1.25 var(--pr-serif, Georgia, serif); letter-spacing: -0.02em; }
+  .title { font: 600 1.1rem/1.25 var(--sl-font); letter-spacing: -0.02em; }
   @media (max-width: 40rem) {
     .pr-pages { grid-template-columns: 1fr; }
     .pr-pages > span { display: none; }

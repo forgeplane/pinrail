@@ -4,9 +4,8 @@
 // other agents. The hero holds a crash test to play on the page.
 import LandingLayout from "../components/landing/LandingLayout.astro";
 import CrashTest from "../components/landing/CrashTest.astro";
-import Download from "../components/Download.astro";
-import GitHubIcon from "../components/GitHubIcon.astro";
-import { downloadPage, repo } from "../components/index/content";
+import FeatureIntro from "../components/landing/FeatureIntro.astro";
+import DownloadBand from "../components/landing/DownloadBand.astro";
 import "../styles/cli-session.css";
 
 const ico = {
@@ -26,25 +25,19 @@ const cases = [
   title="Pinrail — agents that keep running"
   description="Pinrail runs your coding agents in a terminal host that keeps them working when the app quits, updates or crashes. Follow each one in a summary, attach to it from any terminal, and let agents start other agents."
 >
-  <section class="l-hero l-rv-hero" style="--l-acc:var(--l-run);--l-acc2:#d7ff8a">
-    <div class="l-wrap">
-      <p class="l-eyebrow"><i class="l-dot live" aria-hidden="true"></i>Sessions in Pinrail</p>
-      <h1>Your agents keep running<br /><em>when the app does not.</em></h1>
-      <p class="l-lead">Pinrail runs each agent in a terminal host, a separate program from the app. Quit Pinrail, update it, or let it crash, and the agent carries on with its work.</p>
-      <div class="l-ctas">
-        <Download />
-        <a class="l-btn ghost" href="/docs/concepts/terminal-host/">How the terminal host works</a>
-      </div>
-      <p class="l-fine" style="margin-top:14px">Free and open source · macOS, Linux and Windows (alpha) · <a href={downloadPage}>every download</a></p>
-      <CrashTest />
-    </div>
+  <section class="l-wrap feature">
+    <FeatureIntro scene="sessions" label="Sessions" title="Quit the app." accent="Agents keep going."
+      href="/docs/concepts/terminal-host/" link="How it works">
+      Run your coding CLI in a fast terminal powered by libghostty. A separate host keeps the agent running through app restarts, updates, and crashes. Try quitting the app in the demo below.
+    </FeatureIntro>
+    <CrashTest />
   </section>
 
-  <section class="l-band" id="summary" style="--l-acc:var(--l-track);--l-acc2:#7fd4ff">
+  <section class="l-band" id="summary">
     <div class="l-wrap l-inner">
       <p class="l-kick">01 · Summary</p>
-      <h2>Follow the summary. <em>Open the terminal when you need it.</em></h2>
-      <p class="l-lead">Each session has a summary of what matters to you and the agent's full terminal. Press <kbd>Ctrl+`</kbd> to switch between them, or see both in the split view.</p>
+      <h2>Scan the summary. <em>Inspect the terminal.</em></h2>
+      <p class="l-lead">See milestones, questions, and reviews in the summary. Press <kbd>Ctrl+`</kbd> to switch to the full terminal, or keep both open in split view.</p>
       <div class="l-sx">
         <div class="l-beam l-tagged">
           <span class="l-tag">Split view</span>
@@ -71,11 +64,11 @@ const cases = [
     </div>
   </section>
 
-  <section class="l-band" id="attach" style="--l-acc:var(--l-warn);--l-acc2:#ffe08a">
+  <section class="l-band" id="attach">
     <div class="l-wrap l-inner">
       <p class="l-kick">02 · Attach</p>
-      <h2>The same terminal, <em>from anywhere.</em></h2>
-      <p class="l-lead">The app is not the only way in. Watch an agent from your own terminal, take over its keyboard, and leave it running when you detach.</p>
+      <h2>Reconnect from <em>your own terminal.</em></h2>
+      <p class="l-lead">Watch the live session, take over the keyboard, and detach when you’re done. The agent keeps working.</p>
       <div class="l-rv-cli">
         <ul class="l-ax">
           <li><b>Several viewers at once.</b> The app and every <code>pinrail attach</code> show the same screen. The one that types takes control, and the terminal takes its size.</li>
@@ -100,11 +93,11 @@ const cases = [
     </div>
   </section>
 
-  <section class="l-band" id="delegation" style="--l-acc:var(--l-review);--l-acc2:#ffd166">
+  <section class="l-band" id="delegation">
     <div class="l-wrap l-inner">
       <p class="l-kick">03 · Delegation</p>
-      <h2>Agents that <em>start agents.</em></h2>
-      <p class="l-lead">Ask in plain words, such as "have another agent review this change". Your agent starts agents in sessions of their own, gives them tasks, waits for them and reads what they did. You follow every session, and answer its questions and reviews.</p>
+      <h2>Ask another agent <em>for a review.</em></h2>
+      <p class="l-lead">With delegation enabled, your coding agent can start a reviewer in a separate session and read its findings. Follow both sessions and answer questions in either one.</p>
       <div class="l-beam l-tagged l-dx">
         <span class="l-tag">Delegation</span>
         <figure class="l-win">
@@ -119,14 +112,5 @@ const cases = [
     </div>
   </section>
 
-  <section class="l-end">
-    <div class="l-wrap">
-      <h2>Run your agents <em>in Pinrail.</em></h2>
-      <div class="l-ctas">
-        <Download />
-        <a class="l-btn ghost" href={repo}><GitHubIcon />Star on GitHub</a>
-      </div>
-      <p class="l-fine">Free and open source · macOS, Linux and Windows (alpha) · in early development</p>
-    </div>
-  </section>
+  <DownloadBand>Start a <em>session.</em></DownloadBand>
 </LandingLayout>

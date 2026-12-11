@@ -1,0 +1,79 @@
+---
+// The same ridgeline at every render, including during development.
+const forest = (left: number, right: number, floor: (x: number) => number, size: number) =>
+  Array.from({ length: Math.ceil((right - left) / (size * .14)) }, (_, i) => {
+    const x = left + i * size * .14;
+    const h = size * (.35 + .65 * Math.sin(i * i * 1.37 + x) ** 2);
+    return `translate(${x.toFixed(1)} ${floor(x).toFixed(1)}) scale(${(h / 100).toFixed(3)})`;
+  });
+---
+<svg class="alpine" viewBox="0 0 1440 740" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#ff6137"/><stop offset="1" stop-color="#ffc367"/>
+    </linearGradient>
+    <path id="fir" d="M0-100l4 24 3 6-4-1 8 18-5-2 9 18-7-3 11 22-9-4 12 20-20-4v9h-4v-9l-19 4 11-19-8 3 11-23-7 4 8-17-5 2 8-20-4 2Z"/>
+    <g id="arch">
+      <path fill="#142b39" d="M0 0h116v224H94V80a40 44 0 0 0-80 0v144H0Z"/>
+      <path fill="#355161" d="M0 13h116v211h-9V78a49 51 0 0 0-98 0v146H0Z"/>
+      <path fill="#73818a" d="M0 13h116v3H0zm9 65a49 51 0 0 1 98 0A50 55 0 0 0 9 78"/>
+      <path fill="#1e3746" d="M0 81h10v6H0zm106 0h10v6h-10z"/>
+    </g>
+    <g id="coach">
+      <rect x="3" y="2" width="147" height="44" rx="5" fill="#192d39"/>
+      <rect x="5" y="3" width="143" height="37" rx="3" fill="#f45327"/>
+      <path d="M5 10h143v18H5z" fill="#fff1d2"/>
+      <path d="M6 32h141M9 5h134" stroke="#ff9963" stroke-width="2"/>
+      {Array.from({length:10},(_,i)=><rect x={12+i*13} y="13" width="10" height="11" rx="2" fill="#203647"/>)}
+      <path stroke="#902f20" d="M9 39V9h16v30m101 0V9h16v30" fill="none"/>
+      <path stroke="#142534" stroke-width="6" d="M16 46h24m71 0h24M0 36h5m143 0h5"/>
+    </g>
+    <g id="express">
+      {[0,1,2,3].map(i=><use href="#coach" x={141+153*i}/>)}
+      <path fill="#172b39" d="M0 38Q7 17 38 5Q47 1 63 1H134Q140 1 140 7V45H10Z"/>
+      <path fill="#fc5022" d="M0 38Q7 17 38 5Q47 2 63 2H137V40H0Z"/>
+      <path fill="#fff1d2" d="M6 27Q18 14 32 10h105v18H6Z"/>
+      <path fill="#142c3c" d="M6 28Q15 15 33 10h18L37 26zm21 14h30v7H27zm76 0h23v7h-23z"/>
+      <path stroke="#ffae69" stroke-width="2" d="M5 32h132M48 5h87"/>
+      {Array.from({length:6},(_,i)=><rect x={54+i*13} y="13" width="10" height="11" rx="2" fill="#203647"/>)}
+      <path d="M1 35h10" stroke="#fffacc" stroke-width="4"/>
+      <path d="M72 2l-15-11 20-9h-14m35 20L82-9l19-9H90" stroke="#192e3c" stroke-width="2" fill="none"/>
+    </g>
+  </defs>
+  <circle cx="1095" cy="205" r="141" fill="url(#sun)"/>
+  <g fill="var(--sky)">
+    <path d="M808 174h118l35-5h64l52 6-163 3zm286-54h102l52-6h65l40 6-172 3zM912 207h95l-22 3h-73z"/>
+  </g>
+  <g stroke="var(--bird)" stroke-width="2.4" fill="none" stroke-linecap="round">
+    <path d="M832 134q7-1 12 5 3-8 11-10m23-28q6 0 10 5 3-6 10-7m-5 52q4 0 7 3 2-4 7-5"/>
+  </g>
+  <path fill="#e1c4a4" d="M490 514l271-250 39 15 72-66 16 6 27-23 42 39 84 54 150-96 249 70v390H490Z"/>
+  <path fill="#93aaba" d="M540 510l235-191 26-9 68-55 40 31 44-25 46-44 20 9 54-66 24 21 15 1 63 67 114-70 151 23v458H540Z"/>
+  <path fill="#fff1d8" d="M953 261l46-44 20 9 54-66 24 21 15 1 63 67-58-39 15 25-46-38 10 24-25-38-25 53 5-33-36 45-16-18Z"/>
+  <path fill="#617f98" d="M1073 160l24 21 15 1 63 67-7 49-64-79 36 27-29-39-15-9zM613 510l252-203 34-8 45-27 53 38 66-26 65-42 33-5 81-85 26 10 75-83 24 19 14-1 59 59v479H613Z"/>
+  <path fill="#f7e3c9" d="M1128 242l114-90 26 10 75-83 24 19 14-1 59 59-67-36 27 47-53-57-14 54-6-27-67 77 19-38-28 14-8-20-40 42 6-21Z"/>
+  <path fill="#3c607b" d="M1343 79l24 19 14-1 59 59v159l-41-91-46-70 39 33-20-44zM857 390l147-77 58 3 104-55 38 7 90-64-49 57 143-75 52 35v418H857Z"/>
+  <path fill="#42697b" d="M554 561Q721 358 857 355T1152 310L1440 203v450H554Z"/>
+  <g fill="#2b5063">
+    {forest(650,1460,x=>478-(x-650)*.29,38).map(t=><use href="#fir" transform={t}/>)}
+    <path d="M650 475l790-229v397H650Z"/>
+  </g>
+  <g fill="#18384b">
+    {forest(1000,1480,x=>511-(x-1000)*.44,79).map(t=><use href="#fir" transform={t}/>)}
+    <path d="M1000 504l440-194v341h-440Z"/>
+  </g>
+  <g transform="translate(704 408)">
+    {Array.from({length:7},(_,i)=><use href="#arch" x={116*i}/>)}
+    <path stroke="#132936" stroke-width="7" d="M0 1h736"/>
+    <path stroke="#ffcb8b" stroke-width="2" d="M0 5h736"/>
+  </g>
+  <use href="#express" x="806" y="355"/>
+  <g fill="#102a39">
+    <path d="M0 545Q220 652 611 510L764 438 976 574l263-28 201-158v352H0Z"/>
+    {forest(-30,650,x=>550+60*Math.sin(x/170),80).map(t=><use href="#fir" transform={t}/>)}
+    <use href="#fir" transform="translate(705 480) scale(1.13)"/>
+    <use href="#fir" transform="translate(720 464) scale(.8)"/>
+    {forest(580,940,x=>456+Math.abs(x-756)*.68,105).map(t=><use href="#fir" transform={t}/>)}
+    {forest(1230,1480,x=>574-(x-1230)*.82,150).map(t=><use href="#fir" transform={t}/>)}
+  </g>
+</svg>

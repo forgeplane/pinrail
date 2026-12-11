@@ -1,0 +1,50 @@
+---
+import Download from "../Download.astro";
+import Railway from "./Railway.astro";
+
+interface Props {
+  scene: "sessions" | "reviews" | "work" | "plugins";
+  label: string;
+  title: string;
+  accent: string;
+  href: string;
+  link: string;
+}
+const { scene, label, title, accent, href, link } = Astro.props;
+---
+<header class="feature-intro">
+  <div>
+    <p class="ticket">{label}</p>
+    <h1>{title}<br /><em>{accent}</em></h1>
+    <p class="l-lead"><slot /></p>
+    <div class="l-ctas">
+      {scene === "plugins" ? <a class="l-btn" href="#with-the-app">Browse plugins ↓</a> : <Download />}
+      <a class="l-btn ghost" href={href}>{link}</a>
+    </div>
+  </div>
+  <Railway scene={scene} />
+</header>
+
+<style>
+  .feature-intro {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 4%;
+    align-items: center;
+    padding-top: clamp(42px, 5vw, 78px);
+  }
+  .feature-intro h1 {
+    margin: 20px 0;
+    font: 700 clamp(38px, 5vw, 72px)/1.02 var(--l-sans);
+    letter-spacing: -.06em;
+  }
+  em { font-style: normal; color: var(--l-hot); }
+  .feature-intro .l-lead { max-width: 31em; font-size: clamp(17px, 1.5vw, 21px); }
+  .l-ctas { margin-top: 26px; }
+  @media (max-width: 760px) {
+    .feature-intro { display: block; }
+    .feature-intro h1 { font-size: clamp(32px, 8.6vw, 58px); }
+    .feature-intro :global(.railway) { width: min(78%, 290px); margin: 28px auto 0; }
+    .feature-intro :global(.l-ctas a) { padding: 11px 13px; font-size: 14px; }
+  }
+</style>

@@ -3,7 +3,7 @@
 // one chosen with the theme button, kept under Starlight's key so the docs and
 // these pages share it, or the system's. ThemeToggle.astro switches it.
 ---
-<meta name="theme-color" content="#f5f0e6" />
+<meta name="theme-color" content="#fbf7ed" />
 <script is:inline>
   (() => {
     let theme;
@@ -14,6 +14,6 @@
       theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
     }
     document.documentElement.dataset.theme = theme;
-    if (theme === "dark") document.querySelector('meta[name="theme-color"]').setAttribute("content", "#1c1a17");
+    if (theme === "dark") document.querySelector('meta[name="theme-color"]').setAttribute("content", "#101f2e");
   })();
 </script>

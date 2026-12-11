@@ -75,8 +75,7 @@ const pages = [
   };
 });
 const tabs = pages.filter((p) => p.tab === p.key);
-// the window first shows Claude Code at work in its terminal
-const first = "claude-terminal";
+const first = "review";
 
 // A control in a picture is named for the page it leads to, with anything
 // after an @ telling apart two controls that lead to the same page.
@@ -119,8 +118,8 @@ const pct = (b: Box) => `left:${b.x}%;top:${b.y}%;width:${b.w}%;height:${b.h}%`;
     </div>
   </div>
   <div class="l-demo-tabs" role="tablist" aria-label="Pages of the app">
-    {tabs.map((p, i) => (
-      <button type="button" role="tab" aria-selected={i === 0 ? "true" : "false"} tabindex={i === 0 ? 0 : -1} data-tab={p.key}>{p.label}</button>
+    {tabs.map((p) => (
+      <button type="button" role="tab" aria-selected={p.key === first ? "true" : "false"} tabindex={p.key === first ? 0 : -1} data-tab={p.key}>{p.label}</button>
     ))}
   </div>
 </div>

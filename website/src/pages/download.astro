@@ -38,10 +38,10 @@ import { downloads, releases, repo } from "../components/index/content";
 
     <main id="main">
       <section class="c-hero dl-hero">
-        <h1>Download Pinrail</h1>
-        <p class="c-lede">The app, with the <code>pinrail</code> command inside it. Free and open source, and it updates itself.</p>
+        <h1>Download <span>Pinrail</span></h1>
+        <p class="c-lede">Get the desktop app and the <code>pinrail</code> CLI in one download. Free and open source, with automatic updates.</p>
         <div class="c-ctas"><Download /></div>
-        <p class="c-fine">In early development: expect rough edges and changes between releases.</p>
+        <p class="c-fine">Pinrail is in early development. Features may change between releases.</p>
       </section>
 
       <section class="dl-systems" aria-label="Every download">
@@ -109,10 +109,15 @@ import { downloads, releases, repo } from "../components/index/content";
 </html>
 
 <style>
-  .dl-hero { padding-bottom: 28px; }
-  .dl-hero h1 { max-width: none; font-size: clamp(44px, 6vw, 80px); }
+  body.l-site { background: var(--l-bg); }
+  .dl-hero { padding-block: clamp(42px, 6vw, 84px) 28px; }
+  .dl-hero h1 span { color: var(--l-hot); }
+  .dl-hero :global(.dl > a) { background: var(--action); color: white; border-radius: 8px; border-color: transparent; box-shadow: none; }
+  .dl-card .primary { background: var(--l-ink); color: var(--l-bg); border-color: transparent; box-shadow: none; }
+  .dl-card .primary:hover { background: var(--action); color: white; }
+  .dl-hero h1 { max-width: none; font: 700 clamp(36px, 6vw, 80px)/1.04 var(--l-sans); letter-spacing: -.055em; }
   .dl-systems {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 18px;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr)); gap: 18px;
     max-width: 1180px; margin: 0 auto; padding: 12px 28px 36px;
   }
   .dl-card {

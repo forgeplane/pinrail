@@ -6,7 +6,7 @@
 }
 
 .plugins-group {
-  max-width: 1180px;
+  max-width: 1256px;
   margin: 0 auto;
   padding: 64px 28px 0;
 }
@@ -52,7 +52,7 @@
     transform 0.15s ease;
 }
 .plugin-card:hover {
-  border-color: var(--rule-strong);
+  border-color: var(--pen);
   transform: translateY(-2px);
 }
 .plugin-card:focus-visible {
@@ -67,7 +67,7 @@
   padding: 22px 22px 0;
   overflow: hidden;
   border-bottom: 1px solid var(--rule);
-  background: var(--paper-deep);
+  background: color-mix(in oklab, var(--ink) 5%, var(--paper));
 }
 .plugin-card .plugin-shot img {
   width: 100%;
@@ -118,7 +118,7 @@
 }
 
 .plugins-own {
-  max-width: 1180px;
+  max-width: 1256px;
   margin: 72px auto 0;
   padding: 36px 28px 96px;
   text-align: center;
@@ -150,7 +150,7 @@
 
 /* a plugin's page */
 .plugin-page {
-  max-width: 1180px;
+  max-width: 1256px;
   margin: 0 auto;
   padding: 48px 28px 96px;
 }

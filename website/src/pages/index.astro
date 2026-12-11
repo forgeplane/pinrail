@@ -1,6 +1,4 @@
 ---
-// The landing page as it is being rebuilt, section by section; it replaces
-// index.astro once every section is in place.
 import { Image } from "astro:assets";
 import runTerminalLight from "../assets/screenshots/landing-run-terminal-light.png";
 import runTerminalDark from "../assets/screenshots/landing-run-terminal-dark.png";
@@ -9,49 +7,89 @@ import runSummaryDark from "../assets/screenshots/landing-run-summary-dark.png";
 import AgentMarquee from "../components/landing/AgentMarquee.astro";
 import ViewRows from "../components/landing/ViewRows.astro";
 import PluginDialogs from "../components/plugins/PluginDialogs.astro";
-import reviewLight from "../assets/screenshots/review-view-light.png";
-import reviewDark from "../assets/screenshots/review-view-dark.png";
+import DecideDemo from "../components/landing/DecideDemo.astro";
 import { plugins } from "../components/plugins/plugins";
 import inboxLight from "../assets/screenshots/landing-inbox-scroll-light.png";
 import inboxDark from "../assets/screenshots/landing-inbox-scroll-dark.png";
 import workLight from "../assets/screenshots/landing-work-light.png";
 import workDark from "../assets/screenshots/landing-work-dark.png";
-import GitHubIcon from "../components/GitHubIcon.astro";
+import DownloadBand from "../components/landing/DownloadBand.astro";
 import Download from "../components/Download.astro";
 import LandingLayout from "../components/landing/LandingLayout.astro";
-import Typed from "../components/index/Typed.astro";
+import Alpine from "../components/landing/Alpine.astro";
 import AppDemo from "../components/landing/AppDemo.astro";
-import { downloadPage, repo } from "../components/index/content";
+import { downloadPage } from "../components/index/content";
 ---
 
 <LandingLayout
-  title="Pinrail — run your coding agents in one place"
-  description="Pinrail is a desktop app for working with coding agents. It runs them, brings everything that needs you, such as reviews, questions and permissions, into one inbox, and tracks their work items."
-  ogDescription="A desktop app for working with coding agents. It runs them, tracks their work items, and brings what needs you into one inbox."
+  title="Pinrail — any coding agent, your call"
+  description="Run the coding CLIs you already use. Review diffs, designs and plans, send decisions straight back to your agents, and keep sessions running even when you quit Pinrail."
+  ogDescription="Run your favorite coding CLIs side by side. Review their work and send precise feedback straight back to each agent."
 >
-      <section class="l-hero">
-        <div class="l-wrap">
-          <p class="l-eyebrow"><i class="l-dot live" aria-hidden="true"></i>A desktop app for coding agents</p>
-          <h1>Run your coding agents<br /><Typed words={["in one place.", "side by side.", "and review it all.", "on your work items.", "and stay in control.", "with one inbox.", "all at once.", "and approve their work."]} /></h1>
-          <p class="l-lead">Pinrail runs your agents, brings their reviews and questions into one inbox, and tracks their work items.</p>
-          <div class="l-ctas">
-            <Download />
-            <a class="l-btn ghost" href="/docs/getting-started/install/">Read the docs</a>
+      <section class="summit">
+        <div class="panorama">
+          <Alpine />
+          <div class="l-wrap">
+            <p class="ticket">Open source desktop app</p>
+            <h1>Any coding agent.<br /><span>You call the shots.</span></h1>
+            <p class="l-lead">Run your favorite coding CLIs side by side. Approve a patch, mark up a design, or reject a change. Pinrail sends each decision straight back to the agent.</p>
+            <div class="l-ctas">
+              <Download />
+              <a class="l-btn ghost" href="#review">Try a review <span aria-hidden="true">↓</span></a>
+            </div>
+            <p class="systems">Free for macOS, Linux and <a href={downloadPage}>Windows (alpha)</a></p>
           </div>
-          <p class="l-fine" style="margin-top:14px">Free and open source · macOS, Linux and Windows (alpha) · <a href={downloadPage}>every download</a></p>
-          <div class="l-stage">
-            <span class="l-demo-hint" aria-hidden="true">try it: click around ↓</span>
+        </div>
+        <div class="l-wrap">
+          <div class="preview">
             <AppDemo />
           </div>
         </div>
       </section>
 
-      <section class="l-band" id="run" style="--l-acc:var(--l-run);--l-acc2:#d7ff8a">
-        <div class="l-wrap l-inner l-first">
-          <p class="l-kick">01 · Run</p>
-          <h2>Your agents run in a <em>ridiculously fast terminal.</em></h2>
-          <p class="l-lead">You watch an agent work and type to it, and it keeps running when you close the app.</p>
+      <section class="l-band" id="review">
+        <div class="l-wrap l-inner l-open l-first">
+          <p class="l-kick">01 · Reviews</p>
+          <h2>Stop typing <em>“yes to everything except #2.”</em></h2>
+          <p class="l-lead">Your agent proposes three changes. Approve two, reject one, and tell it why. Try it below and watch the exact instructions your agent gets back.</p>
+          <DecideDemo />
+          <a class="l-more" href="/reviews/">See how agents revise their work after a review <span aria-hidden="true">→</span></a>
+          <div class="l-decide">
+            <div>
+              <h3>Go beyond <em>the diff.</em></h3>
+              <p class="l-lead">Pin a comment to a pixel. Flag a moment in a video. Trace a change across your codebase before diving into the files.</p>
+            </div>
+            <ul class="l-points">
+              <li>
+                <span class="l-points-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3l7 7-3 1-4 4v4l-9-9h4l4-4zM9.5 14.5 3 21" /></svg></span>
+                <div><strong>Feedback stays attached</strong>Every decision goes back as structured data tied to the exact proposal, line, or frame you reviewed.</div>
+              </li>
+              <li>
+                <span class="l-points-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4zM15 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4zM12 2v20" /></svg></span>
+                <div><strong>Compare every round</strong>Ask for changes and see the revision beside your original feedback.</div>
+              </li>
+              <li>
+                <span class="l-points-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h5a3 3 0 1 1 6 0h4v5a3 3 0 1 1 0 6v4h-5a3 3 0 1 0-6 0H4v-5a3 3 0 1 0 0-6z" /></svg></span>
+                <div><strong>Build your own review</strong>Need a view for your workflow? <a href="/docs/building/writing/">Have your agent build a plugin.</a></div>
+              </li>
+            </ul>
+          </div>
+        </div>
+        <div class="l-views-wrap">
+          <ViewRows />
+        </div>
+        <div class="l-wrap l-inner l-cont">
+          <a class="l-more" href="/plugins/">Explore all {plugins.length} review plugins <span aria-hidden="true">→</span></a>
+        </div>
+      </section>
+      <section class="l-band" id="run">
+        <div class="l-wrap l-inner">
+          <p class="l-kick">02 · Sessions</p>
+          <h2>Quit Pinrail. <em>Your agents keep going.</em></h2>
+          <p class="l-lead">Your agents run in a separate terminal host on your machine. Close Pinrail mid-task, then reconnect from the app or your own terminal.</p>
           <AgentMarquee />
+          <h3 class="speed">A fast terminal <em>powered by libghostty.</em></h3>
+          <p class="l-lead">The engine behind Ghostty keeps your terminal responsive as test results and build logs stream in. Run the same CLIs with the logins and settings you already use.</p>
           <div class="l-duo">
             <div class="l-duo-a l-beam l-tagged">
               <span class="l-tag">Terminal</span>
@@ -63,7 +101,7 @@ import { downloadPage, repo } from "../components/index/content";
             <ul class="l-duo-side l-points">
               <li>
                 <span class="l-points-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="3" /><path d="m7.5 10 3 2.5-3 2.5" /><path class="l-points-cursor" d="M13 15h3.5" /></svg></span>
-                <div><strong>Drawn by libghostty</strong>The terminal uses libghostty, the engine behind the Ghostty terminal.</div>
+                <div><strong>Bring your own CLI</strong>Start and resume <a href="/docs/agents/supported/">eight agents</a> in Pinrail. Any agent that can run a shell command can send a review with <code>pinrail submit</code>.</div>
               </li>
               <li>
                 <span class="l-points-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 5 6v5.5c0 4.2 2.9 7.4 7 9 4.1-1.6 7-4.8 7-9V6l-7-2.5Z" /><path d="m9 12 2.2 2.2L15.2 10" /></svg></span>
@@ -82,91 +120,19 @@ import { downloadPage, repo } from "../components/index/content";
               </figure>
             </div>
             <div class="l-duo-txt">
-              <h3>The Summary view shows <em>what matters.</em></h3>
-              <p class="l-lead">You read the agent's stages, notes and questions, and skip the rest of its output.</p>
+              <h3>Skip the <em>terminal scrollback.</em></h3>
+              <p class="l-lead">Jump straight to the plan, the progress, and the question holding up the next step.</p>
             </div>
           </div>
-          <a class="l-more" href="/sessions/">See what happens when the app quits, and how agents start agents <span aria-hidden="true">→</span></a>
+          <a class="l-more" href="/sessions/">See how agents delegate work to other agents <span aria-hidden="true">→</span></a>
         </div>
       </section>
 
-      <section class="l-band" id="review" style="--l-acc:var(--l-review);--l-acc2:#ffd166">
-        <div class="l-wrap l-inner l-open">
-          <p class="l-kick">02 · Review</p>
-          <h2>Each kind of work has <em>its own review view.</em></h2>
-          <p class="l-lead">You review a diff as a diff, a design as a design, and a voice take as a waveform. Need a view for something else? <a href="/docs/building/writing/">Your agent can build it</a>.</p>
-        </div>
-        <div class="l-views-wrap">
-          <ViewRows />
-        </div>
-        <div class="l-wrap l-inner l-cont">
-          <a class="l-more" href="/plugins/">Not only code: {plugins.length} plugins for schemas, designs, audio, video and more <span aria-hidden="true">→</span></a>
-          <div class="l-decide">
-            <div>
-              <h3>The agent gets back <em>exactly what to change.</em></h3>
-              <p class="l-lead">Your decision is not a chat message that the agent has to interpret. It comes back as data in a shape the agent knows before it asks, with each verdict tied to the item it is about.</p>
-            </div>
-            <ul class="l-points">
-              <li>
-                <span class="l-points-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H6.5A1.5 1.5 0 0 0 5 5.5v4L3.5 12 5 14.5v4A1.5 1.5 0 0 0 6.5 20H8" /><path d="M16 4h1.5A1.5 1.5 0 0 1 19 5.5v4l1.5 2.5-1.5 2.5v4a1.5 1.5 0 0 1-1.5 1.5H16" /></svg></span>
-                <div><strong>A shape known in advance</strong>Each plugin declares the schema of its decision, and the agent can read it before it submits.</div>
-              </li>
-              <li>
-                <span class="l-points-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 14.5 14.5 9.5" /><path d="M11 6.5 12.6 5a4 4 0 0 1 5.7 5.7L16.8 12.3" /><path d="M13 17.5 11.4 19a4 4 0 0 1-5.7-5.7l1.6-1.6" /></svg></span>
-                <div><strong>Tied to each item</strong>Every verdict and note refers to an item the agent sent, by its id, with the file and line it is about.</div>
-              </li>
-              <li>
-                <span class="l-points-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h11" /><path d="m12 7 5 5-5 5" /><path d="M20 5v14" /></svg></span>
-                <div><strong>A clear next step</strong>The agent reads the decision as Markdown, a script reads it as JSON, and the exit code says whether to go on or stop.</div>
-              </li>
-            </ul>
-          </div>
-          <div class="l-dv">
-            <div class="l-beam l-tagged">
-              <span class="l-tag">Code review</span>
-              <figure class="l-win">
-                <Image class="theme-light" src={reviewLight} alt="A code review in its plugin view. One finding is accepted with a note to the agent, and one is rejected with a reason." widths={[1000, 2000]} sizes="(max-width: 820px) 100vw, 1000px" />
-                <Image class="theme-dark" src={reviewDark} alt="A code review in its plugin view. One finding is accepted with a note to the agent, and one is rejected with a reason." widths={[1000, 2000]} sizes="(max-width: 820px) 100vw, 1000px" />
-              </figure>
-            </div>
-            <figure class="l-recv" data-recv>
-              <figcaption>
-                <span>What the agent receives</span>
-                <span class="l-recv-tabs" role="tablist" aria-label="Format">
-                  <button type="button" role="tab" aria-selected="true" data-format="md">Markdown</button>
-                  <button type="button" role="tab" aria-selected="false" data-format="json">JSON</button>
-                </span>
-              </figcaption>
-              <pre data-format="md"><span class="l-h">## Proposals</span>
-
-- <span class="l-ok">#1 accepted</span> `src/webhooks/deliver.ts:15` — The worker sleeps for up to 31 seconds per delivery (major)
-  &gt; Agreed. Re-enqueue with runAt = now + backoff(attempt), and keep MAX_ATTEMPTS on the job
-- <span class="l-ok">#3 accepted</span> `src/webhooks/backoff.ts:3` — Add jitter so retries from many deliveries don't line up (minor)
-- <span class="l-no">#4 rejected</span> `src/webhooks/deliver.ts:17` — The give-up log should say why (nit)
-  &gt; Fine as it is; the log already has the delivery id.
-
-Undecided: #2, #5</pre>
-              <pre data-format="json" class="l-off"><span class="j-p">&#123;</span>
-  <span class="j-k">&quot;decisions&quot;</span>: <span class="j-p">[</span>
-    <span class="j-p">&#123;</span> <span class="j-k">&quot;id&quot;</span>: <span class="j-n">1</span><span class="j-p">,</span> <span class="j-k">&quot;action&quot;</span>: <span class="l-ok">&quot;accept&quot;</span><span class="j-p">,</span>
-      <span class="j-k">&quot;note&quot;</span>: <span class="j-s">&quot;Agreed. Re-enqueue with runAt = now + backoff(attempt), and keep MAX_ATTEMPTS on the job&quot;</span> <span class="j-p">&#125;</span><span class="j-p">,</span>
-    <span class="j-p">&#123;</span> <span class="j-k">&quot;id&quot;</span>: <span class="j-n">3</span><span class="j-p">,</span> <span class="j-k">&quot;action&quot;</span>: <span class="l-ok">&quot;accept&quot;</span> <span class="j-p">&#125;</span><span class="j-p">,</span>
-    <span class="j-p">&#123;</span> <span class="j-k">&quot;id&quot;</span>: <span class="j-n">4</span><span class="j-p">,</span> <span class="j-k">&quot;action&quot;</span>: <span class="l-no">&quot;reject&quot;</span><span class="j-p">,</span>
-      <span class="j-k">&quot;note&quot;</span>: <span class="j-s">&quot;Fine as it is; the log already has the delivery id.&quot;</span> <span class="j-p">&#125;</span>
-  <span class="j-p">]</span><span class="j-p">,</span>
-  <span class="j-k">&quot;comments&quot;</span>: <span class="j-p">[</span><span class="j-p">]</span><span class="j-p">,</span>
-  <span class="j-k">&quot;undecided&quot;</span>: <span class="j-p">[</span><span class="j-n">2</span><span class="j-p">,</span> <span class="j-n">5</span><span class="j-p">]</span>
-<span class="j-p">&#125;</span></pre>
-            </figure>
-          </div>
-          <a class="l-more" href="/reviews/">Try a review, and see how rounds and exit codes work <span aria-hidden="true">→</span></a>
-        </div>
-      </section>
-      <section class="l-band" id="inbox" style="--l-acc:var(--l-warn);--l-acc2:#ffe08a">
+      <section class="l-band" id="inbox">
         <div class="l-wrap l-inner">
           <p class="l-kick">03 · Inbox</p>
-          <h2>Everything that needs you, <em>in one inbox.</em></h2>
-          <p class="l-lead">Reviews, questions and agents that wait for a permission arrive in one list, from every agent and every project. What waits on you comes first, and your agents' updates follow.</p>
+          <h2>One inbox <em>across projects.</em></h2>
+          <p class="l-lead">See which agents need an answer, a review, or permission to continue. Catch up on progress when you’re ready.</p>
           <div class="l-inbox">
             <ul class="l-points l-inbox-side">
               <li>
@@ -192,11 +158,11 @@ Undecided: #2, #5</pre>
           </div>
         </div>
       </section>
-      <section class="l-band" id="work" style="--l-acc:var(--l-track);--l-acc2:#7fd4ff">
+      <section class="l-band" id="work">
         <div class="l-wrap l-inner">
           <p class="l-kick">04 · Work items</p>
           <h2>A task manager <em>built for agents.</em></h2>
-          <p class="l-lead">Agents add work items, break them into sub-items and take the next ready one on their own. Each item keeps the context of its work: its sessions, its reviews, its questions and the agent's comments.</p>
+          <p class="l-lead">Agents break tasks into steps and pick up the next one as dependencies clear. Each task keeps its sessions, reviews, and questions together.</p>
           <div class="l-work">
             <div class="l-work-win l-beam l-tagged">
               <span class="l-tag">Work items</span>
@@ -231,10 +197,10 @@ Undecided: #2, #5</pre>
           <a class="l-more" href="/work-items/">See how agents add, plan and take work items <span aria-hidden="true">→</span></a>
         </div>
       </section>
-      <section class="l-band" id="faq" style="--l-acc:var(--l-hot);--l-acc2:#ff9a8a">
+      <section class="l-band" id="faq">
         <div class="l-wrap l-inner">
           <p class="l-kick">05 · Questions</p>
-          <h2>Before you <em>ask.</em></h2>
+          <h2>Common <em>questions.</em></h2>
           <div class="l-faq">
             <div class="l-faq-group">
               <h3>Agents</h3>
@@ -326,16 +292,130 @@ Undecided: #2, #5</pre>
         </div>
       </section>
 
-      <section class="l-end">
-        <div class="l-wrap">
-          <h2>Run your agents <em>in Pinrail.</em></h2>
-          <div class="l-ctas">
-            <Download />
-            <a class="l-btn ghost" href={repo}><GitHubIcon />Star on GitHub</a>
-          </div>
-          <p class="l-fine">Free and open source · macOS, Linux and Windows (alpha) · in early development</p>
-        </div>
-      </section>
+      <DownloadBand>
+        Run your first <em>session.</em>
+        <svg slot="art" class="return-train" viewBox="0 0 1000 130" aria-hidden="true">
+          <circle cx="735" cy="93" r="79" fill="url(#sun)" />
+          <path fill="#617f98" d="M470 131 641 70l35 12 82-34 61 39 83-42 98 86Z"/>
+          <path fill="#355161" d="M450 131 608 91l106 17 95-38 38 6 55-16 98 71Z"/>
+          <g transform="translate(865 95) scale(-.61 .61)"><use href="#express"/></g>
+          <path stroke="currentColor" stroke-width="4" d="M0 128H1000"/>
+          {[12,42,87,230,266,930,958,982].map((x,i) => (
+            <use href="#fir" fill="currentColor" transform={`translate(${x} 129) scale(${[.56,.86,.38][i%3]})`}/>
+          ))}
+        </svg>
+      </DownloadBand>
   <!-- outside the bands, whose heading styles would reach into the dialogs -->
   <PluginDialogs />
 </LandingLayout>
+
+<style is:global>
+  .summit {
+    position: relative;
+    z-index: 4;
+    background: linear-gradient(#102a39 53%, var(--sky) 92%);
+  }
+
+  .summit .l-wrap {
+    max-width: 1200px;
+    width: 90%;
+    padding: 0;
+    position: relative;
+  }
+
+  .panorama {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    background: var(--sky);
+    padding: clamp(56px, 6vw, 94px) 0 0;
+  }
+
+  .alpine {
+    position: absolute;
+    z-index: -1;
+    width: max(100%, 1120px);
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: max(-12vw, -190px);
+  }
+
+  .panorama .l-wrap {
+    padding-bottom: clamp(96px, 9vw, 150px);
+  }
+
+  .summit h1 {
+    margin: 22px 0;
+    font: 700 clamp(40px, 5.23vw, 80px)/1.01 var(--l-sans);
+    letter-spacing: -.071em;
+  }
+
+  .summit h1 span { color: var(--l-hot); }
+
+  .summit .l-lead {
+    max-width: min(25em, 45vw);
+    font-size: clamp(17px, 1.48vw, 21px);
+    line-height: 1.5;
+    letter-spacing: -.017em;
+  }
+
+  .summit .l-ctas { margin: 29px 0 14px; }
+  .summit .l-btn.ghost { border-radius: 8px; background: var(--sky); }
+  .summit .l-btn.ghost:hover { border-color: var(--l-ink); }
+  .summit .systems { font-size: 13px; color: var(--l-ink2); }
+  .systems a { text-underline-offset: 3px; }
+
+  .summit .preview {
+    position: relative;
+    margin-top: -28px;
+    padding: 7px;
+    border-radius: 21px;
+    background: linear-gradient(#ffffff45, transparent 80%);
+  }
+
+  .summit ~ #review h2 { font-size: clamp(40px, 6vw, 88px); max-width: 13em; }
+  .summit ~ #run h2 { font-size: clamp(38px, 5vw, 74px); max-width: 12em; }
+  .summit ~ #run .speed { margin: 56px 0 0; max-width: 22em; }
+  .summit .l-demo-tabs button[aria-selected="true"] { background: var(--l-ink); color: var(--sky); }
+  .l-end:has(.return-train) { padding-bottom: 0; overflow: hidden; }
+  .return-train { display: block; width: min(94%, 1150px); margin: 24px auto 0; }
+
+  /* Give the summary its own row so wrapping CLI notes always have room. */
+  @media (min-width: 821px) {
+    #run .l-duo { align-items: center; }
+    #run .l-duo-side { align-self: center; padding-top: 0; }
+    #run .l-duo-b { grid-row: 2; margin-top: 0; }
+  }
+
+  @media (min-width: 1600px) {
+    .alpine { width: 1600px; }
+    .panorama::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(transparent 65%, #102a39);
+      z-index: -2;
+    }
+    .alpine { mask-image: linear-gradient(90deg,transparent,black 10% 90%,transparent); }
+  }
+
+  @media (max-width: 980px) {
+    .alpine { left: 55%; bottom: -155px; }
+    .panorama .l-wrap { padding-bottom: 150px; }
+  }
+
+  @media (max-width: 760px) {
+    .panorama { padding-top: 40px; }
+    .panorama .l-wrap { padding-bottom: 225px; }
+    .summit h1 { font-size: min(10.15vw, 68px); margin: 18px 0; }
+    .summit .l-lead { max-width: 28em; }
+    .summit .ticket { font-size: 10px; }
+    .summit .l-ctas { margin: 22px 0 12px; }
+    .landing .summit .l-ctas :is(.dl > a, .l-btn) { font-size: 14px; padding: 12px; }
+    .summit .systems { font-size: 12px; }
+    .alpine { left: auto; right: 0; transform: none; width: max(100%, 655px); bottom: min(-86px, 214px - 46vw); }
+
+    .return-train { width: max(100%, 620px); margin-left: min(0px, 100% - 620px); }
+    .summit .preview { padding: 3px; border-radius: 12px; }
+  }
+</style>

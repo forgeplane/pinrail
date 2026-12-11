@@ -1,44 +1,7 @@
 /* The site's menu and footer, the same on every page outside the docs,
    and the tokens of the landing pages, which they use too. */
 
-:root {
-  --l-bg: #f2f3f7;
-  --l-card: #fff;
-  --l-ink: #0a0c12;
-  --l-ink2: #474d5d;
-  --l-dim: #767d90;
-  --l-line: rgba(10, 12, 18, 0.09);
-  --l-line2: rgba(10, 12, 18, 0.17);
-  --l-hot: #ee3f18;
-  --l-hot2: #f58a1f;
-  --l-run: #12994a;
-  --l-track: #3d4dff;
-  --l-review: #ee3f18;
-  --l-warn: #a86400;
-  --l-ok: #12994a;
-  --l-shade: rgba(20, 24, 40, 0.28);
-  --l-disp: "Bricolage Grotesque", "Avenir Next", "Helvetica Neue", system-ui, sans-serif;
-  --l-sans: "Geist", system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
-  --l-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-}
-
-:root[data-theme="dark"] {
-  --l-bg: #07080b;
-  --l-card: #11141b;
-  --l-ink: #f3f5f9;
-  --l-ink2: #b4bbc9;
-  --l-dim: #7c8496;
-  --l-line: rgba(255, 255, 255, 0.08);
-  --l-line2: rgba(255, 255, 255, 0.17);
-  --l-hot: #ff6a45;
-  --l-hot2: #ffb454;
-  --l-run: #4ade80;
-  --l-track: #8f9bff;
-  --l-review: #ff7a59;
-  --l-warn: #e7b04a;
-  --l-ok: #4ade80;
-  --l-shade: rgba(0, 0, 0, 0.6);
-}
+@import "./palette.css";
 
 /* the old site's tokens, mapped to these, for the parts of the site that
    still use them: the blog, the download page and the plugin gallery */
@@ -53,7 +16,7 @@
   --rule-strong: var(--l-line2);
   --pen: var(--l-hot);
   --pen-wash: color-mix(in oklab, var(--l-hot) 12%, transparent);
-  --night: #11141b;
+  --night: #172b3b;
   --night-fg: #e6e9f0;
   --night-dim: #9aa2b4;
   --mono: var(--l-mono);
@@ -74,7 +37,7 @@
   display: flex;
   align-items: center;
   gap: 22px;
-  padding: 12px 28px;
+  padding: 17px max(5vw, (100% - 1200px) / 2);
   font: 500 14px var(--l-sans);
   background: color-mix(in oklab, var(--l-bg) 74%, transparent);
   -webkit-backdrop-filter: blur(14px) saturate(1.4);
@@ -113,6 +76,8 @@
   color: var(--l-ink2);
 }
 
+@media (min-width: 761px) { .l-nav .menu-download { display: none; } }
+
 /* the menu button, shown only on a narrow screen */
 .l-nav .l-nav-menu {
   display: none;
@@ -148,7 +113,7 @@
 
 /* below this width the menu's links do not fit beside the longest download
    label, so they move into a panel under the bar that the menu button opens */
-@media (max-width: 940px) {
+@media (max-width: 1020px) {
   .l-nav nav {
     display: none;
   }
@@ -188,6 +153,8 @@
 }
 
 @media (max-width: 1180px) {
+  .l-nav { padding-inline: 24px; }
+
   .l-nav,
   .l-nav nav {
     gap: 14px;
@@ -214,14 +181,13 @@
   margin: 0;
   padding: 8px 15px;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: 8px;
   font: 600 13px var(--l-sans);
   letter-spacing: normal;
   text-decoration: none;
   white-space: nowrap;
-  background: linear-gradient(135deg, var(--l-hot), var(--l-hot2));
-  color: #1a0a02;
-  box-shadow: 0 8px 24px -12px var(--l-hot);
+  background: var(--l-ink);
+  color: var(--l-bg);
   transition:
     box-shadow 0.15s ease,
     filter 0.15s ease;
@@ -229,7 +195,7 @@
 
 .l-nav .l-nav-dl .dl > a:hover {
   filter: brightness(1.08) saturate(1.1);
-  box-shadow: 0 12px 32px -10px var(--l-hot);
+  box-shadow: 0 5px 14px -7px var(--l-shade);
 }
 
 .l-nav .l-nav-dl .dl > a svg {
@@ -242,6 +208,12 @@
   .l-nav {
     gap: 10px;
   }
+}
+
+@media (max-width: 760px) {
+  .l-nav { padding: 13px 5vw; }
+  .l-nav .l-nav-dl { display: none; }
+  .l-nav pinrail-theme-toggle { margin-left: auto; }
 }
 
 /* the footer */
@@ -333,4 +305,23 @@
   .l-foot-about {
     grid-column: 1 / -1;
   }
+}
+
+.ticket {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  text-transform: uppercase;
+  font: 600 12px var(--l-mono);
+  letter-spacing: .12em;
+  color: var(--l-ink2);
+}
+
+.ticket::before,
+.landing .l-kick::before {
+  content: "";
+  width: 32px;
+  height: 12px;
+  background: repeating-linear-gradient(90deg, var(--l-hot) 0 4px, transparent 4px 7px);
+  transform: skew(-20deg);
 }

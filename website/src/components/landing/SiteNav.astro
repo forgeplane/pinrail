@@ -25,6 +25,7 @@ const here = (href: string) => (path === href || (href !== "/" && path.startsWit
   <a class="brand" href="/" aria-label="Pinrail home"><Brand /></a>
   <nav id="site-menu" aria-label="Main">
     {pages.map((p) => <a href={p.href} aria-current={here(p.href)}>{p.label}</a>)}<a href={repo}>GitHub ↗</a>
+    <a class="menu-download" href="/download/">Download</a>
   </nav>
   <ThemeToggle />
   <span class="l-nav-dl"><Download /></span>
