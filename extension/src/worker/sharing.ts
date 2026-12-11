@@ -606,7 +606,6 @@ async function share(
   link.sendTabs();
   void mark(tabId, shares[tabId]);
   void rememberShare(origin, session);
-  detectFramework(tabId);
   try {
     if (mode === "light") {
       // the capture scripts of a new site, in the tab now or from its reload
@@ -632,6 +631,8 @@ async function share(
     } else await stop(tabId);
     return { ok: false, error: `The browser did not let Pinrail read this tab: ${debuggerMessage(error)}` };
   }
+  // once the page is captured, so that the scripts of both are not injected at once
+  detectFramework(tabId);
   // the capture that the tab's sessions ask for now, such as full capture for the session that joined
   if (wantedMode(shares[tabId]) !== mode) {
     const answer = await applyMode(tabId);

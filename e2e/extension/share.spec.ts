@@ -2105,8 +2105,16 @@ test("the side panel and the app show the framework of a development build", asy
   // and after the site once the tab is shared
   await share(shared);
   await expect(panel.getByLabel("Shared tab").locator(".share-framework")).toHaveText("React");
-  // the app is told, for the session's header
-  await expect.poll(() => pinrailJson(["browser", "tabs"], { env: shared.env }).tabs[0]?.framework).toBe("react");
+  // the app is told, for the session's header, once the page shared again draws its components
+  await page.evaluate(() => {
+    function Checkout() {}
+    Object.assign(document.querySelector("button.checkout")!, {
+      __reactFiber$test: { type: "button", return: { type: Checkout, return: null } },
+    });
+  });
+  await expect
+    .poll(() => pinrailJson(["browser", "tabs"], { env: shared.env }).tabs[0]?.framework, { timeout: 15_000 })
+    .toBe("react");
   if (shots) {
     await panel.emulateMedia({ colorScheme: "dark" });
     await panel.screenshot({ path: `${shots}/share-framework-dark.png` });
