@@ -1,14 +1,30 @@
 // Starting an agent from the side panel: the agent and the folder it works
-// in, each chosen from a menu, and its first task in a box like the message
-// box. The new session opens once it starts.
+// in, each chosen from a menu, and its first task in the message box, where
+// picks show as pills. The new session opens once it starts. A task with
+// picks or recordings goes to the agent as its first message, with them,
+// since they are saved with the session.
 
 import { AgentIcon } from "@pinrail/agent-icons";
 import { errorMessage, runtime, type RecentFolder, type StartableAgent } from "@pinrail/client";
-import { ArrowLeft, ArrowUp, Check, ChevronDown, Folder, FolderGit2, GitBranch, Search, Share2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  Folder,
+  FolderGit2,
+  GitBranch,
+  Search,
+  Share2,
+  TriangleAlert,
+} from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { SessionRef } from "../shared/originMemory";
 import { sendShare } from "../shared/share";
 import { allowSharing } from "./allowSharing";
+import { batchStore, useBatch } from "./batch";
+import { Composer, type ComposerHandle } from "./Composer";
+import { dropDrafts, useDrafts } from "./Record";
+import { sendComposed } from "./sendComposed";
 import { useActiveTab } from "./useTab";
 
 /** The last part of a folder's path, which names it. */
@@ -77,6 +93,10 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
   const [query, setQuery] = useState("");
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; action?: { label: string; run: () => void } } | null>(null);
+  const composer = useRef<ComposerHandle>(null);
+  const batch = useBatch();
+  const drafts = useDrafts();
   const tab = useActiveTab();
   const [shareTab, setShareTab] = useState(true);
   const site = tab?.origin ? tab.origin.replace(/^https?:\/\//, "") : null;
@@ -112,11 +132,14 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
     }
     setStarting(true);
     const title = sharing ? ((await chrome.tabs.get(sharing.id).catch(() => undefined))?.title ?? "") : "";
+    // the text with the picks in it, as their tags
+    const message = composer.current?.message() ?? task.trim();
+    const attached = batch.length > 0 || message.includes("<pinrail-recording");
     try {
       const { session } = await runtime.start({
         agent,
         folder: folder.trim(),
-        task: task.trim() || undefined,
+        task: attached ? undefined : message || undefined,
         browser_tab: sharing ? { tab: sharing.id, url: sharing.url, title } : undefined,
         cols: 100,
         rows: 30,
@@ -131,7 +154,10 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
           reload: false,
         });
       }
-      onStarted({ agent: session.agent, id: session.id });
+      const ref = { agent: session.agent, id: session.id };
+      // the picks left unsent show in the session's message box, to send again
+      if (attached) await sendComposed(ref, message, batch, tab?.origin ? tab.id : undefined).catch(() => {});
+      onStarted(ref);
     } catch (e: unknown) {
       setStarting(false);
       setError(errorMessage(e, "The agent could not be started."));
@@ -275,48 +301,51 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
           </Picker>
         </div>
         <div className="new-session-box">
-          <textarea
-            aria-label="Task"
-            rows={3}
+          <Composer
+            ref={composer}
+            label="Task"
             placeholder="Describe the task, or leave it empty to start without one"
-            value={task}
-            onChange={(event) => setTask(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault();
-                void start();
-              }
-            }}
+            picks={batch}
+            onRemovePick={(number) => void batchStore.remove(number)}
+            recordings={drafts}
+            onRemoveRecording={(id) => void dropDrafts([id])}
+            onChange={setTask}
+            onSubmit={() => void start()}
+            canSend={ready}
+            onNotice={setNotice}
+            sendLabel="Start"
+            keys="Enter to start"
+            foot={
+              site ? (
+                <button
+                  type="button"
+                  className="new-session-share"
+                  aria-pressed={shareTab}
+                  title={
+                    shareTab
+                      ? `The agent can read ${site} in this tab. Click to start without sharing it.`
+                      : `Click to share ${site} in this tab with the agent.`
+                  }
+                  onClick={() => setShareTab(!shareTab)}
+                >
+                  <Share2 size={12} aria-hidden />
+                  <span>Share {site}</span>
+                </button>
+              ) : null
+            }
           />
-          <div className="new-session-foot">
-            {site ? (
-              <button
-                type="button"
-                className="new-session-share"
-                aria-pressed={shareTab}
-                title={
-                  shareTab
-                    ? `The agent can read ${site} in this tab. Click to start without sharing it.`
-                    : `Click to share ${site} in this tab with the agent.`
-                }
-                onClick={() => setShareTab(!shareTab)}
-              >
-                <Share2 size={12} aria-hidden />
-                <span>Share {site}</span>
+        </div>
+        {notice ? (
+          <p className="notice notice-warning new-session-note" role="status">
+            <TriangleAlert size={14} />
+            <span>{notice.text}</span>
+            {notice.action ? (
+              <button type="button" className="button" onClick={notice.action.run}>
+                {notice.action.label}
               </button>
             ) : null}
-            <span className="new-session-keys">Enter to start</span>
-            <button
-              type="submit"
-              className="compose-icon compose-send"
-              aria-label="Start"
-              title="Start"
-              disabled={!ready}
-            >
-              <ArrowUp size={15} strokeWidth={2.5} aria-hidden />
-            </button>
-          </div>
-        </div>
+          </p>
+        ) : null}
         {starting ? <p className="muted new-session-note">Starting {chosen?.name ?? "the agent"}…</p> : null}
         {error ? (
           <p className="error new-session-note" role="alert">

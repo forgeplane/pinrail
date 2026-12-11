@@ -6,10 +6,8 @@ import {
   api,
   errorMessage,
   messageState,
-  pickTag,
   runtime,
   sessionLabel,
-  splitPicks,
   entryKey,
   timeline,
   waitsOnAgent,
@@ -34,18 +32,16 @@ import {
   GitBranch,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { send as sendWorker } from "../shared/messages";
 import type { SessionRef } from "../shared/originMemory";
-import { sendShare } from "../shared/share";
 import { sessionTip, sessionWhere } from "./model";
 import { AddItem } from "./AddItem";
 import { batchStore, useBatch } from "./batch";
 import { Composer, type ComposerHandle } from "./Composer";
 import { MessageQueue } from "./MessageQueue";
 import { followMarkdownLink } from "./markdown";
-import { pickRef } from "./pills";
 import { SessionTerminal, useLiveRun } from "./SessionTerminal";
-import { allowCapture, sendWithPicks } from "./sendPicks";
+import { allowCapture } from "./sendPicks";
+import { sendComposed } from "./sendComposed";
 import { QuestionCard } from "./QuestionCard";
 import { ReviewBanner } from "./ReviewBanner";
 import { SentPicks } from "./SentPicks";
@@ -53,7 +49,6 @@ import { AgentTabs } from "./AgentTabs";
 import { ShareTab } from "./ShareTab";
 import { AppLink } from "./AppLink";
 import { dropDrafts, useDrafts } from "./Record";
-import { withRecordings } from "./sendRecordings";
 import { useActiveTab, useReportActiveTab } from "./useTab";
 
 type Detail = Awaited<ReturnType<typeof api.session>>;
@@ -170,37 +165,12 @@ export function SessionView({
     if ((!message && !batch.length) || sending) return;
     setSending(true);
     const browserTab = activeTab?.origin ? activeTab.id : undefined;
-    // the recordings of the session's tabs are read up to this moment
-    void sendShare({ type: "mark-sent", session }).catch(() => {});
-    let recorded: string[] = [];
-    const sending_ = withRecordings(session, message).then(({ message, sent }) => {
-      recorded = sent;
-      return sendWorker({ type: "flush-picks" }).then((flushed) => {
-        const activeBatch = flushed ?? batch;
-        if (!activeBatch.length) {
-          return api.sendMessage(session.agent, session.id, message, crypto.randomUUID(), { browserTab });
-        }
-        // If a pick finished capturing right as Send was pressed, include its tag even if the pill had not mounted yet
-        const present = new Set(
-          splitPicks(message)
-            .filter((part): part is Exclude<typeof part, string> => typeof part !== "string" && !part.recording)
-            .map((part) => part.number),
-        );
-        const missing = activeBatch
-          .filter((b) => !present.has(b.number))
-          .map((b) => pickTag(pickRef(b.number, b.pick)));
-        const fullMessage = missing.length ? [missing.join(" "), message].filter(Boolean).join(" ") : message;
-        return sendWithPicks(session, fullMessage, activeBatch, browserTab).then(({ message: sent, shot }) => {
-          void batchStore.clear();
+    sendComposed(session, message, batch, browserTab).then(
+      ({ sent, shot }) => {
+        if (shot !== null) {
           setCapture(shot === "needs-permission");
           setSentBatches((n) => n + 1);
-          return sent;
-        });
-      });
-    });
-    sending_.then(
-      (sent) => {
-        if (recorded.length) void dropDrafts(recorded);
+        }
         setSending(false);
         composer.current?.clear();
         setDetail((d) => (d ? { ...d, messages: [...d.messages, sent] } : d));

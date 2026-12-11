@@ -1646,47 +1646,9 @@ html body {
   font-size: var(--text-sm);
 }
 
-.new-session-box {
-  display: grid;
-  gap: 4px;
-  padding: 8px 7px 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--bg-raised);
-  box-shadow: 0 6px 24px rgb(0 0 0 / 0.1);
-}
-
-.new-session-box:focus-within {
-  border-color: var(--faint);
-}
-
-.new-session-box textarea {
+/* the task, in the message box, a few lines tall from the start */
+.new-session-box .compose-field {
   min-height: 60px;
-  padding: 4px 6px;
-  border: 0;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: var(--text-base);
-  line-height: 20px;
-  resize: none;
-  outline: none;
-}
-
-/* the box's own border shows the focus */
-.new-session-box textarea:focus {
-  border: 0;
-  box-shadow: none;
-}
-
-.new-session-box textarea::placeholder {
-  color: var(--faint);
-}
-
-.new-session-foot {
-  display: flex;
-  align-items: center;
-  gap: 2px;
 }
 
 .new-session-share {
@@ -1714,14 +1676,6 @@ html body {
   border-color: transparent;
   background: var(--accent-bg);
   color: var(--accent);
-}
-
-.new-session-keys {
-  flex: 1;
-  text-align: right;
-  padding-left: 6px;
-  color: var(--faint);
-  font-size: var(--text-xs);
 }
 
 .new-session-note {

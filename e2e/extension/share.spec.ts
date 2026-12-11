@@ -983,6 +983,86 @@ test("a session started from the side panel gets the tab beside it shared", asyn
   expect(pinrailJson(["browser", "tabs"], { env }).tabs[0]).toMatchObject({ url: page.url(), state: "shared" });
 });
 
+test("a pick on the new session page shows in the task, and reaches the agent once it starts", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  const { page, panel, env } = await beside(context, extensionId, worker, site, "picked", [
+    "runs:control",
+    "sessions:files",
+  ]);
+  const { url } = loadState();
+  const { sessions } = (await (await fetch(`${url}/api/v1/sessions`)).json()) as {
+    sessions: { id: string; agent_session: string | null }[];
+  };
+  const id = sessions.find((s) => s.agent_session === env.CLAUDE_CODE_SESSION_ID)!.id;
+  await panel.route(/\/api\/v1\/agents\/startable/, (route) =>
+    route.fulfill({
+      json: {
+        agents: [
+          {
+            id: "claude-code",
+            name: "Claude Code",
+            program: "claude",
+            installed: true,
+            version: "2.0",
+            preferred: true,
+          },
+        ],
+      },
+    }),
+  );
+  await panel.route(/\/api\/v1\/folders\/recent/, (route) =>
+    route.fulfill({
+      json: {
+        folders: [{ folder: os.tmpdir(), repo: null, branch: null, exists: true, used_at: new Date().toISOString() }],
+      },
+    }),
+  );
+  let started: any = null;
+  await panel.route(/\/api\/v1\/runs$/, (route) => {
+    started = route.request().postDataJSON();
+    return route.fulfill({
+      status: 201,
+      json: {
+        run: {
+          id: "run_1",
+          host: "local",
+          agent: "claude-code",
+          state: "starting",
+          terminal: null,
+          folder: os.tmpdir(),
+        },
+        session: { agent: "claude-code", id, agent_session: env.CLAUDE_CODE_SESSION_ID },
+      },
+    });
+  });
+
+  await panel.getByRole("button", { name: "All sessions" }).click();
+  await panel.getByRole("button", { name: "New session" }).click();
+  const box = panel.getByRole("textbox", { name: "Task" });
+  await box.click();
+  await box.pressSequentially("Why is");
+  await page.bringToFront();
+  await panel.getByRole("button", { name: "Pick" }).click();
+  await expect(page.locator("pinrail-picker")).toBeAttached();
+  await page.locator("button.checkout").click();
+  await expect(box.getByLabel(/^Pick 1: button\.checkout/)).toBeVisible();
+  if (shots) await panel.screenshot({ path: `${shots}/new-session-pick.png` });
+  await panel.getByRole("button", { name: "Start" }).click();
+
+  // the agent starts without a task, and has it with its pick as a message
+  await expect.poll(() => started).not.toBeNull();
+  expect(started.task).toBeUndefined();
+  await expect
+    .poll(async () => (await (await fetch(`${url}/api/v1/sessions/claude-code/${id}/browser/picks`)).json()).picks)
+    .toEqual([expect.objectContaining({ number: 1, selector: expect.stringContaining("button.checkout") })]);
+  const delivered = pinrail(["status", "Reading the task"], { env });
+  expect(JSON.parse(delivered.stdout).messages[0].text).toMatch(/^Why is <pinrail-pick n="1" label="button\.checkout/);
+});
+
 test("a session started with the share toggle off leaves the tab unshared", async ({
   context,
   extensionId,

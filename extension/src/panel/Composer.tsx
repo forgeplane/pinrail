@@ -55,6 +55,15 @@ type Props = {
   canSend: boolean;
   /** shows a message, such as why dictation stopped */
   onNotice: (notice: Notice | null) => void;
+  /** the field's name, for a screen reader */
+  label?: string;
+  /** what the send button does */
+  sendLabel?: string;
+  /** what Enter does, said under a field of several lines */
+  keys?: string;
+  /** controls under the field, before the keys, such as a toggle; the
+   *  field then always takes the whole width */
+  foot?: ReactNode;
 };
 
 /** The pill's pick number, if the node is a pill. */
@@ -143,13 +152,29 @@ function serialize(node: Node, pill: (number: number) => string, recording: (id:
 }
 
 export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
-  { placeholder, above, picks, onRemovePick, recordings, onRemoveRecording, onChange, onSubmit, canSend, onNotice },
+  {
+    placeholder,
+    above,
+    picks,
+    onRemovePick,
+    recordings,
+    onRemoveRecording,
+    onChange,
+    onSubmit,
+    canSend,
+    onNotice,
+    label = "Message to the agent",
+    sendLabel = "Send the message",
+    keys = "Enter to send · Shift+Enter for a new line",
+    foot,
+  },
   ref,
 ) {
   useMessageBox();
   const field = useRef<HTMLDivElement>(null);
   const [empty, setEmpty] = useState(true);
-  const [wide, setWide] = useState(false);
+  const [grown, setGrown] = useState(false);
+  const wide = grown || foot !== undefined;
   /** how much the field holds, which its height follows */
   const [size, setSize] = useState(0);
   const [listening, setListening] = useState(false);
@@ -381,9 +406,9 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   // when it is emptied, so the buttons do not jump back and forth
   useLayoutEffect(() => {
     const el = field.current!;
-    if (empty) setWide(false);
-    else if (!wide && el.scrollHeight > parseFloat(getComputedStyle(el).lineHeight) * 1.6) setWide(true);
-  }, [empty, wide, size]);
+    if (empty) setGrown(false);
+    else if (!grown && el.scrollHeight > parseFloat(getComputedStyle(el).lineHeight) * 1.6) setGrown(true);
+  }, [empty, grown, size]);
 
   useImperativeHandle(ref, () => ({
     message() {
@@ -454,7 +479,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
         className="compose-field"
         role="textbox"
         aria-multiline
-        aria-label="Message to the agent"
+        aria-label={label}
         aria-placeholder={placeholder}
         data-placeholder={placeholder}
         data-empty={empty || undefined}
@@ -475,7 +500,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
       {drawn ? (
         <span className="compose-caret" aria-hidden style={{ left: drawn.x, top: drawn.y, height: drawn.height }} />
       ) : null}
-      {wide ? <span className="compose-keys">Enter to send · Shift+Enter for a new line</span> : null}
+      {foot}
+      {wide ? <span className="compose-keys">{keys}</span> : null}
       <span className="compose-tools">
         {canDictate ? (
           <button
@@ -492,8 +518,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
         <button
           type="button"
           className="compose-icon compose-send"
-          aria-label="Send the message"
-          title="Send the message (Enter)"
+          aria-label={sendLabel}
+          title={`${sendLabel} (Enter)`}
           disabled={!canSend}
           onClick={onSubmit}
         >
