@@ -317,7 +317,7 @@ test("the command palette finds work items by key and title", async ({ page, req
   await page.goto("/#/");
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "Search" });
-  const field = palette.getByRole("textbox");
+  const field = palette.getByRole("combobox");
   for (const typed of [item.key, item.key.toLowerCase(), "Palette target"]) {
     await field.fill(typed);
     await expect(palette.getByText(/Palette target/).first()).toBeVisible();
@@ -350,7 +350,7 @@ test("an item on hold stays in its session's details and is found with ⌘K", as
 
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "Search" });
-  await palette.getByRole("textbox").fill(item.key);
+  await palette.getByRole("combobox").fill(item.key);
   await expect(palette.getByText(/Paused work/).first()).toBeVisible();
 });
 

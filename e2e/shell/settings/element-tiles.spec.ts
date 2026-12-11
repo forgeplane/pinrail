@@ -29,7 +29,7 @@ test("element tiles show only when the switch in Settings is on", async ({ page,
   const box = (await avatar.boundingBox())!;
   expect(Math.round(box.width)).toBe(Math.round(box.height));
   await page.keyboard.press("ControlOrMeta+k");
-  await palette.getByRole("textbox").fill("periodic");
+  await palette.getByRole("combobox").fill("periodic");
   await expect(palette.getByRole("option", { name: /Show the periodic table/ })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.goto("/#/sessions");
@@ -51,6 +51,6 @@ test("element tiles show only when the switch in Settings is on", async ({ page,
   await page.goto(`/#/sessions/claude-code/${session}`);
   await expect(tile).toBeVisible();
   await page.keyboard.press("ControlOrMeta+k");
-  await palette.getByRole("textbox").fill("periodic");
+  await palette.getByRole("combobox").fill("periodic");
   await expect(palette.getByRole("option", { name: /Show the periodic table/ })).toBeVisible();
 });

@@ -52,7 +52,7 @@ test("a thread opened at an earlier stage shows every stage", async ({ page }) =
   await page.goto("/#/");
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "Search" });
-  await palette.getByRole("textbox").fill(tag);
+  await palette.getByRole("combobox").fill(tag);
   await palette.getByRole("option", { name: new RegExp(`${tag} stage 1`) }).click();
   await expect(stagesIn(page).getByTestId("stage")).toHaveCount(10);
 });

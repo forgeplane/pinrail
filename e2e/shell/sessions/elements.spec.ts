@@ -198,7 +198,7 @@ test("the periodic table opens from the command palette over the whole window, a
   await expect(page.getByRole("link", { name: "Periodic table" })).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "Search" });
-  await palette.getByRole("textbox").fill("periodic");
+  await palette.getByRole("combobox").fill("periodic");
   await palette.getByRole("option", { name: /Show the periodic table/ }).click();
   await expect(page).toHaveURL(/#\/elements$/);
   await expect(page.getByRole("region", { name: "Periodic table of sessions" })).toBeVisible();

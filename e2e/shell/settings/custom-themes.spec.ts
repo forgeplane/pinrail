@@ -175,7 +175,7 @@ test("the command palette switches to a theme by its name", async ({ page }) => 
   await page.goto("/#/history");
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "Search" });
-  await palette.getByRole("textbox").fill(name);
+  await palette.getByRole("combobox").fill(name);
   await palette.getByRole("option", { name: new RegExp(`Switch to the ${name} theme`) }).click();
   await expect.poll(() => bg(page)).toBe("#334455");
   fs.rmSync(path);

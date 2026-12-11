@@ -1796,7 +1796,7 @@ export const scenes = [
         };
       }, SETUP_AGENTS);
       await page.keyboard.press("Meta+k");
-      await page.getByRole("textbox").fill("Set up Pinrail");
+      await page.getByRole("combobox").fill("Set up Pinrail");
       await page.getByRole("option", { name: /Set up Pinrail/ }).click();
       const setup = page.getByRole("dialog", { name: "Set up Pinrail" });
       await setup.getByRole("heading", { name: "Welcome to Pinrail" }).waitFor();

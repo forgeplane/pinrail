@@ -108,7 +108,7 @@ test("the command palette opens the feedback dialog", async ({ page }) => {
   await page.goto("/#/");
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "Search" });
-  await palette.getByRole("textbox").fill("send feedback");
+  await palette.getByRole("combobox").fill("send feedback");
   await expect(palette.getByRole("option", { name: /Send feedback/ })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog", { name: "Send feedback" })).toBeVisible();

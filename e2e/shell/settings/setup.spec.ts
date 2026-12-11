@@ -14,7 +14,7 @@ test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 async function openSetup(page: Page) {
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "Search" });
-  await palette.getByRole("textbox").fill("Set up Pinrail");
+  await palette.getByRole("combobox").fill("Set up Pinrail");
   await palette.getByRole("option", { name: /Set up Pinrail/ }).click();
   return page.getByRole("dialog", { name: "Set up Pinrail" });
 }

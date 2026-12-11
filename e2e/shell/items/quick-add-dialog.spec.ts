@@ -78,7 +78,7 @@ test("the command palette offers to add a work item", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Inbox" })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "Search" });
-  await palette.getByRole("textbox").fill("Add a work item");
+  await palette.getByRole("combobox").fill("Add a work item");
   // the action, not a work item whose title says so
   await palette
     .getByRole("option")

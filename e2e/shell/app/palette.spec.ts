@@ -11,7 +11,7 @@ test("⌘K finds every review, discarded ones included", async ({ page }) => {
   await page.goto("/#/");
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "Search" });
-  await palette.getByRole("textbox").fill(tag);
+  await palette.getByRole("combobox").fill(tag);
   await expect(palette.getByRole("option", { name: new RegExp(`${tag} thrown away`) })).toBeVisible();
 });
 
@@ -37,7 +37,7 @@ test("a search answered late does not replace the results of the one typed after
   await page.goto("/#/");
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "Search" });
-  const box = palette.getByRole("textbox");
+  const box = palette.getByRole("combobox");
   await box.fill(narrow);
   await page.waitForRequest((r) => new URL(r.url()).searchParams.get("q") === narrow);
   const broad = page.waitForResponse((r) => new URL(r.url()).searchParams.get("q") === tag);
@@ -94,7 +94,7 @@ test("⌘K finds the stages agents started, and opens the thread at one", async 
   await page.goto("/#/");
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "Search" });
-  await palette.getByRole("textbox").fill(`${tag} rate`);
+  await palette.getByRole("combobox").fill(`${tag} rate`);
   const found = palette.getByRole("option", { name: new RegExp(`${tag} add rate limiting`) });
   await expect(found).toBeVisible();
   await expect(palette.getByRole("option", { name: new RegExp(`${tag} document`) })).toHaveCount(0);
@@ -115,7 +115,7 @@ test("⌘K finds a session by its name, with the stage it is on", async ({ page 
   const name = await sessionName(page.request, "claude-code", session);
   await page.goto("/#/");
   await page.keyboard.press("ControlOrMeta+k");
-  await page.getByRole("dialog", { name: "Search" }).getByRole("textbox").fill(name);
+  await page.getByRole("dialog", { name: "Search" }).getByRole("combobox").fill(name);
   // names are not unique, so other sessions of the core may share this
   // one: the stage tells this one apart
   const found = page.getByRole("option").filter({ hasText: `Tidy the palette ${session}` });

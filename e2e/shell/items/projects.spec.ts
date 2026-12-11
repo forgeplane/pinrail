@@ -336,7 +336,7 @@ test("the command palette goes to the projects, makes one, and shows one's revie
   const palette = page.getByRole("dialog", { name: "Search" });
   const run = async (text: string, option: RegExp) => {
     await page.keyboard.press("ControlOrMeta+k");
-    await palette.getByRole("textbox").fill(text);
+    await palette.getByRole("combobox").fill(text);
     await expect(palette.getByRole("option", { name: option })).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Enter");
   };
@@ -481,7 +481,7 @@ test("search fields neither complete, correct, capitalise nor spell-check what i
   await page.goto("/#/sessions");
   await check(page.getByLabel("Search sessions"));
   await page.keyboard.press("ControlOrMeta+k");
-  await check(page.getByRole("dialog", { name: "Search" }).getByRole("textbox"));
+  await check(page.getByRole("dialog", { name: "Search" }).getByRole("combobox"));
 });
 
 test("the / key focuses the search field of every page that has one", async ({ page }) => {

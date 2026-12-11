@@ -122,7 +122,7 @@ test("the newest notes open again from ⌘K and from Settings › About, without
 
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "Search" });
-  await palette.getByRole("textbox").fill("What's new");
+  await palette.getByRole("combobox").fill("What's new");
   await palette.getByRole("option", { name: /What's new in Pinrail/ }).click();
   await expect(dialog).toContainText(`New in ${newest}`);
   await page.keyboard.press("Escape");
