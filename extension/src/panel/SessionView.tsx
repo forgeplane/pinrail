@@ -2,6 +2,7 @@
 // field to message its agent. A question or review waiting on the person
 // opens in the app.
 
+import { AgentIcon } from "@pinrail/agent-icons";
 import {
   api,
   errorMessage,
@@ -255,6 +256,11 @@ export function SessionView({
           <button type="button" className="icon-button" onClick={onBack} aria-label="All sessions" title="All sessions">
             <ArrowLeft size={15} />
           </button>
+          {shown ? (
+            <span className="session-avatar">
+              <AgentIcon requestedBy={shown.agent} size={16} />
+            </span>
+          ) : null}
           <div className="session-text">
             <h2 className="session-name" title={shown ? sessionTip(shown) : undefined}>
               {shown ? sessionLabel(shown) : "Session"}

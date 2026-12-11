@@ -667,6 +667,23 @@ html body {
   margin: 0 6px 0 2px;
 }
 
+.session-avatar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-left: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+}
+
+.session-head .session-avatar + .session-text {
+  margin-left: 6px;
+}
+
 .session-head .session-name {
   margin: 0;
 }
