@@ -196,6 +196,21 @@ describe("TerminalStream", () => {
     expect(sockets[0].controls().filter((c) => c.t === "focus")).toEqual([{ t: "focus", in: true }]);
   });
 
+  test("sends the focus again when the viewer becomes the controller", async () => {
+    const { view, sockets, stream } = setup();
+    stream.start();
+    await flush();
+    await attach(sockets[0]);
+    view.input!(bytes("\x1b[I"), "focus");
+    sockets[0].json({ t: "role", role: "controller" });
+    await flush();
+    // the core drops an observer's focus and starts a controller unfocused
+    expect(sockets[0].controls().filter((c) => c.t === "focus")).toEqual([
+      { t: "focus", in: true },
+      { t: "focus", in: true },
+    ]);
+  });
+
   test("sends a paste larger than a message in pieces the core takes", async () => {
     const { view, sockets, stream } = setup();
     stream.start();

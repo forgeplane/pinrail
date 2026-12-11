@@ -126,6 +126,10 @@ export class Keyboard {
     input.setAttribute("autocorrect", "off");
     host.append(input);
     this.input = input;
+    // the input's own focus events, which come only on a change, also
+    // when the person clicks elsewhere or switches windows
+    this.on("focus", () => this.report(true));
+    this.on("blur", () => this.report(false));
     this.on("keydown", (e) => this.keyDown(e as KeyboardEvent));
     this.on("keyup", (e) => {
       if ((e as KeyboardEvent).key === "Alt") this.rightOption = false;
@@ -238,12 +242,10 @@ export class Keyboard {
 
   focus() {
     this.input.focus({ preventScroll: true });
-    this.report(true);
   }
 
   blur() {
     this.input.blur();
-    this.report(false);
   }
 
   /** A focus report, to a program that asked for them. */

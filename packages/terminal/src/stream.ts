@@ -86,6 +86,8 @@ export class TerminalStream {
   private credit = 0;
   private creditScheduled = false;
   private role: Role = "observer";
+  /** The view's last focus report, or null before its first. */
+  private focused: boolean | null = null;
   private cols: number;
   private rows: number;
   private unsubscribe: (() => void)[] = [];
@@ -307,6 +309,9 @@ export class TerminalStream {
   }
 
   private setRole(role: Role) {
+    // the core ignores an observer's focus and starts a controller
+    // unfocused, so the view's focus is sent again
+    if (role === "controller" && this.focused !== null) this.text({ t: "focus", in: this.focused });
     this.role = role;
     this.options.events?.role?.(role);
   }
@@ -330,7 +335,10 @@ export class TerminalStream {
     // for the controller; it never takes control
     if (kind === "focus") {
       const text = new TextDecoder().decode(bytes);
-      if (text === "\x1b[I" || text === "\x1b[O") this.text({ t: "focus", in: text === "\x1b[I" });
+      if (text === "\x1b[I" || text === "\x1b[O") {
+        this.focused = text === "\x1b[I";
+        this.text({ t: "focus", in: this.focused });
+      }
       return;
     }
     this.send(INPUT, bytes);

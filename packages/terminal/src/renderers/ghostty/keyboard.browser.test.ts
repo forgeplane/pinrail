@@ -165,6 +165,24 @@ test("focus is reported to a program that asks for it", async () => {
   ]);
 });
 
+test("focus is reported when the input gains or loses focus", async () => {
+  const { keyboard, sent, write } = await rig();
+  write("\x1b[?1004h");
+  const outside = document.createElement("button");
+  document.body.append(outside);
+  gone.push(() => outside.remove());
+  // a click elsewhere, then back in the terminal
+  outside.focus();
+  keyboard.input.focus();
+  // focusing a terminal that has the focus already reports nothing
+  keyboard.focus();
+  keyboard.input.focus();
+  expect(sent).toEqual([
+    ["focus", "\x1b[O"],
+    ["focus", "\x1b[I"],
+  ]);
+});
+
 test("the copy event puts the selection on the clipboard as plain text", async () => {
   const { core, keyboard, write } = await rig();
   write("first line   \r\nsecond");
