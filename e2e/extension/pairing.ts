@@ -100,3 +100,9 @@ export async function pair(worker: Worker, extensionId: string, scopes: string[]
   await worker.evaluate(({ port, token }) => chrome.storage.local.set({ port, token }), { port, token });
   return token;
 }
+
+/** Shares the tab beside the panel read only, from the Share button's menu. */
+export async function shareReadOnly(panel: import("@playwright/test").Page) {
+  await panel.getByRole("button", { name: "More ways to share" }).click();
+  await panel.getByRole("menuitemradio", { name: /^Share read only/ }).click();
+}

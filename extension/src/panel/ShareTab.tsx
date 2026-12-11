@@ -8,6 +8,8 @@
 import { FrameworkBadge, useFramework } from "./Framework";
 import { activitySummary } from "../shared/activityRows";
 import {
+  AlertTriangle,
+  Check,
   ChevronDown,
   ChevronRight,
   CircleStop,
@@ -19,19 +21,26 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { api, sessionLabel } from "@pinrail/client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { SessionRef } from "../shared/originMemory";
 import {
   ACTIVITY,
+  DEFAULT_SHARE_LEVEL,
   LINK_PROBLEM,
   SHARES,
+  SHARE_LEVELS,
+  levelOf,
+  looksLikeProduction,
   otherSessions,
+  rememberSiteLevel,
   rememberedShare,
+  siteLevel,
   sendShare,
   sessionKey,
   sessionOf,
   type Activities,
   type ShareRequest,
+  type ShareLevel,
   type SharedWith,
   type Shares,
 } from "../shared/share";
@@ -54,6 +63,100 @@ function ago(at: number, now: number): string {
   if (minutes < 1) return "just now";
   if (minutes < 60) return `${minutes} min ago`;
   return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+/** The Share button's words for each level, short enough for the row. */
+const BUTTON_LABELS: Record<ShareLevel, string> = {
+  read: "Share read only",
+  actions: "Share with actions",
+  full: "Share for debugging",
+};
+
+/** The warning for actions on a site that looks like production. */
+const productionWarning = (origin: string) =>
+  `${site(origin)} looks like a production site. The agent's actions there change real data.`;
+
+/**
+ * The Share button, with a menu of the ways to share: the button shares
+ * the way the person last shared the site, and the menu shares another way.
+ */
+function ShareButton({
+  level,
+  busy,
+  onShare,
+}: {
+  level: ShareLevel;
+  busy: boolean;
+  onShare: (level: ShareLevel) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      if (wrap.current && !wrap.current.contains(event.target as Node)) setOpen(false);
+    };
+    const keys = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      trigger.current?.focus();
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", keys);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", keys);
+    };
+  }, [open]);
+  return (
+    <div className="share-split" ref={wrap}>
+      <button
+        type="button"
+        className="button button-primary share-split-main"
+        disabled={busy}
+        title={SHARE_LEVELS.find((option) => option.level === level)!.detail}
+        onClick={() => onShare(level)}
+      >
+        {BUTTON_LABELS[level]}
+      </button>
+      <button
+        ref={trigger}
+        type="button"
+        className="button button-primary share-split-more"
+        aria-label="More ways to share"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        disabled={busy}
+        onClick={() => setOpen((was) => !was)}
+      >
+        <ChevronDown size={14} aria-hidden />
+      </button>
+      {open ? (
+        <div className="settings-menu share-menu" role="menu" aria-label="Ways to share">
+          {SHARE_LEVELS.map((option) => (
+            <button
+              key={option.level}
+              type="button"
+              role="menuitemradio"
+              aria-checked={option.level === level}
+              className="settings-item"
+              onClick={() => {
+                setOpen(false);
+                onShare(option.level);
+              }}
+            >
+              <span className="settings-item-text">
+                <span className="settings-item-label">{option.label}</span>
+                <span className="settings-item-detail">{option.detail}</span>
+              </span>
+              <Check size={14} className="share-menu-check" aria-hidden />
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 /** Whether this browser can share a tab: it offers the debugger, as Chromium browsers do. */
@@ -95,6 +198,10 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [before, setBefore] = useState<SharedWith | null>(null);
+  /** how the person last shared the tab's site, which the Share button offers */
+  const [level, setLevel] = useState<ShareLevel>(DEFAULT_SHARE_LEVEL);
+  /** the level the person chose, while the first share of a site is explained */
+  const [chosen, setChosen] = useState<ShareLevel>(DEFAULT_SHARE_LEVEL);
   const [showActivity, setShowActivity] = useState(false);
   const now = useMinute();
   const framework = useFramework(tab);
@@ -111,6 +218,8 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
   useEffect(() => {
     let gone = false;
     if (origin && !isShared) void rememberedShare(origin).then((remembered) => !gone && setBefore(remembered));
+    if (origin && !isShared)
+      void siteLevel(origin).then((remembered) => !gone && setLevel(remembered ?? DEFAULT_SHARE_LEVEL));
     return () => {
       gone = true;
     };
@@ -131,10 +240,26 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
   if (!tab || !origin) return null;
   const here: SharedWith = { ...session, name };
 
-  const start = async (shareWith: SharedWith, reload: boolean) => {
+  const start = async (shareWith: SharedWith, reload: boolean, how: ShareLevel) => {
     const refused = await allowSharing(origin);
     if (refused) return setError(refused);
-    if (await ask({ type: "share-tab", tabId: tab.id, with: shareWith, reload })) setAsking(false);
+    const full = how === "full";
+    const actions = how !== "read";
+    if (await ask({ type: "share-tab", tabId: tab.id, with: shareWith, reload, full, actions })) {
+      setAsking(false);
+      void rememberSiteLevel(origin, how);
+    }
+  };
+
+  // a site shared before was already explained, so it shares at once,
+  // without a reload that could lose what the page holds
+  const shareAs = (how: ShareLevel) => {
+    setLevel(how);
+    if (before) void start(here, false, how);
+    else {
+      setChosen(how);
+      setAsking(true);
+    }
   };
 
   // the site a paused tab moved to, with its access asked for while the click still counts
@@ -187,7 +312,10 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
           "The agent can click, type, press keys, select, upload, drag, answer dialogs, open pages and run JavaScript in this tab.",
         icon: MousePointerClick,
         on: mine.actions === true,
-        set: (actions) => void ask({ type: "set-actions", tabId: tab.id, session, actions }),
+        set: (actions) =>
+          void ask({ type: "set-actions", tabId: tab.id, session, actions }).then(
+            (ok) => void (ok && rememberSiteLevel(share.origin, levelOf({ actions, full: mine.full }))),
+          ),
       },
       {
         label: "Full capture",
@@ -197,7 +325,10 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
             : "Adds the browser's warnings, response bodies and HttpOnly cookies. Chrome shows its debugging bar while it is on.",
         icon: Radio,
         on: mine.full === true,
-        set: (full) => void ask({ type: "set-mode", tabId: tab.id, session, full }),
+        set: (full) =>
+          void ask({ type: "set-mode", tabId: tab.id, session, full }).then(
+            (ok) => void (ok && rememberSiteLevel(share.origin, levelOf({ actions: mine.actions, full }))),
+          ),
       },
       {
         label: "Record what happens",
@@ -296,6 +427,12 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
             </span>
           </button>
         ) : null}
+        {mine.actions && !paused && looksLikeProduction(share.origin) ? (
+          <p className="share-warn">
+            <AlertTriangle size={12} aria-hidden />
+            {productionWarning(share.origin)}
+          </p>
+        ) : null}
         {failure}
         {showActivity && !paused ? <ActivityList entries={entries} /> : null}
       </section>
@@ -309,6 +446,19 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
           The agent of <strong>{name}</strong> will be able to read <strong>{site(origin)}</strong> in this tab: its
           console messages, network requests, storage, elements, styles and screenshots.
         </p>
+        {chosen !== "read" ? (
+          <p>
+            {chosen === "full"
+              ? "It will also be able to act in the tab, and to read the browser's warnings, response bodies and HttpOnly cookies. Chrome shows its debugging bar."
+              : "It will also be able to act in the tab: click, type, open pages and run JavaScript."}
+          </p>
+        ) : null}
+        {chosen !== "read" && looksLikeProduction(origin) ? (
+          <p className="share-warn">
+            <AlertTriangle size={12} aria-hidden />
+            {productionWarning(origin)}
+          </p>
+        ) : null}
         <p className="muted">
           What the agent reads can be sent to the provider of its model. Cookie values, authorization headers, and
           token-like storage entries are hidden. Requests made before sharing are not captured, so reload the page to
@@ -320,11 +470,11 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
             type="button"
             className="button button-primary"
             disabled={busy}
-            onClick={() => void start(here, true)}
+            onClick={() => void start(here, true, chosen)}
           >
             Share and reload
           </button>
-          <button type="button" className="button" disabled={busy} onClick={() => void start(here, false)}>
+          <button type="button" className="button" disabled={busy} onClick={() => void start(here, false, chosen)}>
             Share without reloading
           </button>
           <button type="button" className="button button-quiet" disabled={busy} onClick={() => setAsking(false)}>
@@ -353,16 +503,7 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
           {alsoShared}
         </span>
         <FrameworkBadge framework={framework} />
-        {/* a site shared before was already explained, so it shares at once,
-            without a reload that could lose what the page holds */}
-        <button
-          type="button"
-          className="button button-primary"
-          disabled={busy}
-          onClick={() => (before ? void start(here, false) : setAsking(true))}
-        >
-          Share this tab
-        </button>
+        <ShareButton level={level} busy={busy} onShare={shareAs} />
       </div>
       {failure}
     </section>

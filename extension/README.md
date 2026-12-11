@@ -44,13 +44,17 @@ directly to the clipboard for any chat or agent. You can change the shortcut at
 
 ## Share a tab with a session
 
-Open a session in the side panel and press **Share this tab** on the page
-you are developing. The panel names the session and what its agent can
-read: the tab's console messages, network requests, storage, elements, styles and
-screenshots. The agent reads them with `pinrail browser`. It can click,
-type, press keys, select options, upload files, drag elements, answer
-dialogs, open pages and run JavaScript in the tab only when you enable
-**Allow actions** on the shared tab.
+Open a session in the side panel and press the **Share** button on the
+page you are developing. The panel names the session and what its agent
+can read: the tab's console messages, network requests, storage,
+elements, styles and screenshots. The agent reads them with
+`pinrail browser`. The button shares with actions by default, which lets
+the agent click, type, press keys, select options, upload files, drag
+elements, answer dialogs, open pages and run JavaScript in the tab. Its
+menu also offers **Share read only** and **Share for full debugging**,
+which adds full capture. The button then offers the way you last shared
+each site. When actions are allowed on a site that looks like a
+production site, the panel shows a warning.
 
 - **Share and reload** reloads the page, because the browser reports only
   the requests made after sharing starts. Console messages logged before
@@ -72,7 +76,7 @@ dialogs, open pages and run JavaScript in the tab only when you enable
   scrolls off-screen elements into view. Toggle it or **Attach screenshot
   with picks** from the **Settings** menu in the side panel's header.
 
-A tab can be shared with several sessions. Pressing **Share this tab** in
+A tab can be shared with several sessions. Pressing **Share** in
 another session's panel adds that session, and the sessions that already
 have the tab keep it. Each session has its own options, and its panel
 lists only the commands of its own agent. Full capture is on while any of
@@ -83,7 +87,7 @@ app, stops sharing the tab with that session only. Sharing ends for all
 the tab's sessions when you close the tab or dismiss the browser's
 debugging bar. When a shared tab moves to another site, sharing pauses
 until you share that site, and then continues with the session that shared
-it. On a site you shared before, **Share this tab** shares it at once,
+it. On a site you shared before, **Share** shares it at once,
 without asking again.
 
 Pinrail keeps the last 2,000 console messages and 1,000 requests of each

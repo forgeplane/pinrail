@@ -8,7 +8,7 @@ import type { Page } from "@playwright/test";
 import { pinrail, startWaiter } from "../helpers/pinrail";
 import { loadState } from "../helpers/state";
 import { expect, test } from "./fixtures";
-import { pairedPanel } from "./pairing";
+import { pairedPanel, shareReadOnly } from "./pairing";
 
 const gallery = process.env.GALLERY;
 const ALL = [
@@ -132,7 +132,7 @@ for (const scheme of ["light", "dark"] as const) {
       const beside = await context.newPage();
       await beside.goto(`${site.url}/shop.html`);
       await beside.bringToFront();
-      await expect(panel.getByRole("button", { name: "Share this tab" })).toBeVisible();
+      await expect(panel.getByRole("button", { name: "More ways to share" })).toBeVisible();
       await shot(panel, "04-question-beside-page");
       await beside.close();
       asking.proc.kill();
@@ -185,7 +185,7 @@ for (const scheme of ["light", "dark"] as const) {
       await shot(panel, "09-sent-picks");
 
       // sharing the tab
-      await panel.getByRole("button", { name: "Share this tab" }).click();
+      await shareReadOnly(panel);
       await shot(panel, "10-share-ask");
       await panel.getByRole("button", { name: "Share and reload" }).click();
       await expect(panel.getByLabel("Shared tab")).toBeVisible();

@@ -19,6 +19,10 @@
 /* a tab not shared yet: the row stands out, so the person shares the tab
    before asking the agent about it */
 .share.is-unshared {
+  /* the Share button's menu reaches out of the row */
+  overflow: visible;
+  position: relative;
+  z-index: 30;
   background: color-mix(in srgb, var(--warn) 14%, var(--bg));
   border-bottom-color: color-mix(in srgb, var(--warn) 45%, transparent);
 }
@@ -483,4 +487,54 @@ button.activity-title:hover {
 
 .agent-tab[aria-current="page"] {
   font-weight: 600;
+}
+
+/* the Share button and its menu of the ways to share */
+.share-split {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.share-split .share-split-main {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.share-split .share-split-more {
+  margin-left: 1px;
+  padding-inline: 5px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.share-menu {
+  width: 280px;
+}
+
+.share-menu-check {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+  visibility: hidden;
+}
+
+.share-menu [aria-checked="true"] .share-menu-check {
+  visibility: visible;
+}
+
+/* actions allowed on a site that looks like production */
+.share-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 0 0;
+  color: var(--warn);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.share-warn svg {
+  flex: none;
+  margin-top: 2px;
 }

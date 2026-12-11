@@ -9,7 +9,7 @@ import { expect, test } from "./fixtures";
 
 // the light capture reads the shared site through its access, granted here as the person would
 test.use({ granted: ["<all_urls>"] });
-import { pair } from "./pairing";
+import { pair, shareReadOnly } from "./pairing";
 import { socketServer } from "./socketServer";
 
 const agent = (id: string) => ({ CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: id });
@@ -46,7 +46,7 @@ async function beside(
 
 /** Shares the page with the open session, reloading it. */
 async function share({ panel, host }: Shared) {
-  await panel.getByRole("button", { name: "Share this tab" }).click();
+  await shareReadOnly(panel);
   await expect(panel.getByLabel("Share this tab")).toContainText("console messages, network requests");
   if (shots) await panel.screenshot({ path: `${shots}/share-ask.png` });
   await panel.getByRole("button", { name: "Share and reload" }).click();
@@ -132,7 +132,7 @@ test("an agent reads the console and the network of a tab shared with its sessio
   expect(pinrail(["browser", "console"], { env: other }).code).toBe(2);
 
   await panel.getByRole("button", { name: "Stop sharing" }).click();
-  await expect(panel.getByRole("button", { name: "Share this tab" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "More ways to share" })).toBeVisible();
   expect(pinrailJson(["browser", "tabs"], { env }).tabs).toEqual([]);
 });
 
@@ -163,7 +163,7 @@ test("a tab shared with two sessions stays shared with one when the other stops"
   expect(pinrailJson(["browser", "tabs"], { env: second }).tabs).toEqual([]);
 
   // the site was shared before, so it is added to this session at once; the first keeps it
-  await other.getByRole("button", { name: "Share this tab" }).click();
+  await shareReadOnly(other);
   await expect(other.getByLabel("Shared tab")).toContainText(`${host} shared`);
   await expect(other.getByLabel("Shared tab")).toContainText("also shared with 1 other session");
   await expect(panel.getByLabel("Shared tab")).toContainText("also shared with 1 other session");
@@ -244,7 +244,7 @@ test("a paused tab stays shared with all its sessions when sharing the new site 
   const other = await context.newPage();
   await other.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
   await other.getByRole("button", { name: /Check the moved rollback/ }).click();
-  await other.getByRole("button", { name: "Share this tab" }).click();
+  await shareReadOnly(other);
   await expect(other.getByLabel("Shared tab")).toContainText("also shared with 1 other session");
 
   await page.locator("#elsewhere").click();
@@ -507,7 +507,7 @@ test("the agent learns about shared tabs automatically without Tell agent, and c
 
   // stopping sharing notifies once and offers to share the tab
   await panel.getByRole("button", { name: "Stop sharing" }).click();
-  await expect(panel.getByRole("button", { name: "Share this tab" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "More ways to share" })).toBeVisible();
   const stopped = pinrailJson(["status", "Still checking"], { env });
   expect(stopped.browser_notice).toContain("is no longer shared with you.");
   const afterStopped = pinrailJson(["status", "Quiet now"], { env });
@@ -515,7 +515,7 @@ test("the agent learns about shared tabs automatically without Tell agent, and c
   if (shots) await panel.screenshot({ path: `${shots}/share-again.png` });
 
   // a site shared before shares at once, and closing the panel clears active_tab so prompt hooks go quiet
-  await panel.getByRole("button", { name: "Share this tab" }).click();
+  await shareReadOnly(panel);
   await expect(panel.getByLabel("Shared tab")).toContainText(`${host} shared`);
   await expect
     .poll(async () => (await reportPrompt("Back on the page")).body?.additional_context)
@@ -2313,4 +2313,47 @@ test("Escape on the page stops the Record button's recording", async ({ context,
   // Escape stopped the recording and is not one of its steps
   const box = panel.getByRole("textbox", { name: "Message to the agent" });
   await expect(box.getByLabel(/^Recording: 1 step · \d+ s$/)).toBeVisible();
+});
+
+test("the Share button shares with actions, and remembers how each site was shared", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  const { panel, host } = await beside(context, extensionId, worker, site, "levels");
+  const row = panel.getByLabel("Share this tab");
+  const actions = panel.getByRole("button", { name: "Allow actions" });
+  const stop = panel.getByRole("button", { name: "Stop sharing" });
+
+  // a site shared for the first time is explained, with what actions allow
+  await panel.getByRole("button", { name: "Share with actions" }).click();
+  await expect(row).toContainText("act in the tab");
+  await panel.getByRole("button", { name: "Share and reload" }).click();
+  await expect(panel.getByLabel("Shared tab")).toContainText(`${host} shared`);
+  await expect(actions).toHaveAttribute("aria-pressed", "true");
+  // this computer is not a production site
+  await expect(panel.getByLabel("Shared tab")).not.toContainText("production");
+  await stop.click();
+
+  // the menu shares another way, at once for a site shared before
+  await panel.getByRole("button", { name: "More ways to share" }).click();
+  if (shots) await panel.screenshot({ path: `${shots}/share-menu.png` });
+  await expect(panel.getByRole("menuitemradio", { name: /^Share with actions/ })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await panel.getByRole("menuitemradio", { name: /^Share read only/ }).click();
+  await expect(panel.getByLabel("Shared tab")).toContainText(`${host} shared`);
+  await expect(actions).toHaveAttribute("aria-pressed", "false");
+  await stop.click();
+  // and the button offers the way the site was shared last
+  await expect(panel.getByRole("button", { name: "Share read only" })).toBeVisible();
+
+  // turning on full capture on a shared tab is remembered too
+  await panel.getByRole("button", { name: "Share read only" }).click();
+  await panel.getByRole("button", { name: "Full capture" }).click();
+  await expect(panel.getByRole("button", { name: "Full capture" })).toHaveAttribute("aria-pressed", "true");
+  await stop.click();
+  await expect(panel.getByRole("button", { name: "Share for debugging" })).toBeVisible();
 });

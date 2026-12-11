@@ -96,7 +96,7 @@ export type Activities = Record<number, Record<string, Activity[]>>;
 /** What the side panel asks of the service worker about sharing. Each request
  *  but `share-tab` acts for one session of the tab. */
 export type ShareRequest =
-  | { type: "share-tab"; tabId: number; with: SharedWith; reload: boolean; full?: boolean }
+  | { type: "share-tab"; tabId: number; with: SharedWith; reload: boolean; full?: boolean; actions?: boolean }
   | { type: "set-mode"; tabId: number; session: SessionRef; full: boolean }
   | { type: "stop-sharing"; tabId: number; session: SessionRef }
   /** share the site that a paused tab moved to */
@@ -167,6 +167,73 @@ export function withActivity(list: Activity[], entry: Omit<Activity, "count">): 
     ];
   }
   return [...list, { ...entry, count: 1 }].slice(-ACTIVITY_KEPT);
+}
+
+/** How much a tab is shared with: read only, with actions, or with
+ *  actions and full capture for debugging. */
+export type ShareLevel = "read" | "actions" | "full";
+
+/** The ways to share a tab, as the Share menu offers them. */
+export const SHARE_LEVELS: { level: ShareLevel; label: string; detail: string }[] = [
+  {
+    level: "read",
+    label: "Share read only",
+    detail: "The agent reads the console, network requests, storage, elements, styles and screenshots.",
+  },
+  {
+    level: "actions",
+    label: "Share with actions",
+    detail: "The agent can also click, type, open pages and run JavaScript in this tab.",
+  },
+  {
+    level: "full",
+    label: "Share for full debugging",
+    detail:
+      "Actions, and full capture: the browser's warnings, response bodies and HttpOnly cookies. Chrome shows its debugging bar.",
+  },
+];
+
+/** The way a tab is shared when the person has not chosen one for its site. */
+export const DEFAULT_SHARE_LEVEL: ShareLevel = "actions";
+
+/** The key in the extension's local storage that holds how each site was last shared. */
+export const SITE_LEVELS = "siteShareLevels";
+
+/** The level of a session's options on a shared tab. */
+export const levelOf = (options: { actions?: boolean; full?: boolean }): ShareLevel =>
+  options.full ? "full" : options.actions ? "actions" : "read";
+
+/** How the person last shared the site, if they did. */
+export async function siteLevel(origin: string): Promise<ShareLevel | null> {
+  const stored = await chrome.storage.local.get(SITE_LEVELS);
+  return (stored[SITE_LEVELS] as Record<string, ShareLevel> | undefined)?.[origin] ?? null;
+}
+
+/** Remembers how the person shared the site, for the next time they share it. */
+export async function rememberSiteLevel(origin: string, level: ShareLevel): Promise<void> {
+  const stored = await chrome.storage.local.get(SITE_LEVELS);
+  const all = (stored[SITE_LEVELS] as Record<string, ShareLevel> | undefined) ?? {};
+  await chrome.storage.local.set({ [SITE_LEVELS]: { ...all, [origin]: level } });
+}
+
+/**
+ * Whether the site looks like a production site: not on this computer or
+ * the local network, and with no word in its name such as dev, staging or
+ * test.
+ */
+export function looksLikeProduction(origin: string): boolean {
+  let host: string;
+  try {
+    host = new URL(origin).hostname;
+  } catch {
+    return false;
+  }
+  if (host === "localhost" || host.endsWith(".localhost") || host === "[::1]") return false;
+  if (/^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) return false;
+  if (/\.(local|test|internal|lan|home|example|invalid)$/.test(host)) return false;
+  return !/(^|[.-])(dev|develop|development|staging|stage|stg|test|testing|qa|uat|preview|sandbox|demo|local|int|integration)\d*([.-]|$)/.test(
+    host,
+  );
 }
 
 export async function rememberedShare(origin: string): Promise<SharedWith | null> {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   ACTIVITY_KEPT,
+  levelOf,
+  looksLikeProduction,
   otherSessions,
   redacts,
   sessionOf,
@@ -111,5 +113,39 @@ describe("sessionToFollow", () => {
 
   it("stays for a tab shared with no session", () => {
     expect(sessionToFollow(undefined, open)).toBeNull();
+  });
+});
+
+describe("looksLikeProduction", () => {
+  it("takes a public site without a development word for production", () => {
+    expect(looksLikeProduction("https://shop.example.com")).toBe(true);
+    expect(looksLikeProduction("https://gitlab.company.ag")).toBe(true);
+    // a word that only contains one of the development words
+    expect(looksLikeProduction("https://contest.example.com")).toBe(true);
+  });
+
+  it("does not take this computer, the local network or a development site for production", () => {
+    for (const origin of [
+      "http://localhost:3000",
+      "http://app.localhost",
+      "http://127.0.0.1:5173",
+      "http://192.168.1.20",
+      "http://10.0.0.4:8080",
+      "http://shop.local",
+      "https://staging.shop.com",
+      "https://shop-dev.example.com",
+      "https://dev2.example.com",
+      "https://qa.example.com",
+      "https://preview-41.example.com",
+    ])
+      expect(looksLikeProduction(origin), origin).toBe(false);
+  });
+});
+
+describe("levelOf", () => {
+  it("names a session's options by the way they share the tab", () => {
+    expect(levelOf({})).toBe("read");
+    expect(levelOf({ actions: true })).toBe("actions");
+    expect(levelOf({ actions: true, full: true })).toBe("full");
   });
 });

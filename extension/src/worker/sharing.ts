@@ -743,8 +743,11 @@ function changeSession(tabId: number, session: SessionRef, changes: Partial<Shar
 async function onRequest(request: ShareRequest): Promise<ShareAnswer> {
   await ready;
   switch (request.type) {
-    case "share-tab":
-      return share(request.tabId, request.with, request.reload, request.full);
+    case "share-tab": {
+      const shared = await share(request.tabId, request.with, request.reload, request.full);
+      if (!shared.ok || request.actions === undefined) return shared;
+      return changeSession(request.tabId, request.with, { actions: request.actions });
+    }
     case "set-mode":
       return setMode(request.tabId, request.session, request.full);
     case "stop-sharing":

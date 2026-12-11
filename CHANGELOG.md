@@ -40,6 +40,10 @@ The `pinrail` command ships inside the app and carries the app's version.
   each one. Chrome shows its debugging bar only while a command
   runs, unless you turn on full capture for the browser's own messages
   and response bodies.
+- Share a tab read only, with actions, or for full debugging from the
+  **Share** button's menu. The button shares with actions by default
+  and then offers the way you last shared each site, and the panel warns
+  when actions are allowed on a site that looks like production.
 
 ## [0.7.0]
 
