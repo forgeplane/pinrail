@@ -122,6 +122,16 @@ function deleteBefore(range: Range) {
     const offset = range.startOffset;
     // a character outside the basic plane is two code units
     const width = /[\uDC00-\uDFFF]/.test(text.data[offset - 1]) && offset > 1 ? 2 : 1;
+    // the space the box puts after a pill goes with the pill: alone, it
+    // would be deleted without anything changing on screen
+    const pill = text.previousSibling;
+    if (offset === 1 && text.data[0] === " " && pill?.nodeType === Node.ELEMENT_NODE && pill.nodeName !== "BR") {
+      text.deleteData(0, 1);
+      pill.parentNode?.removeChild(pill);
+      range.setStart(text, 0);
+      range.collapse(true);
+      return;
+    }
     // the range is live: it moves back with the deleted character
     text.deleteData(offset - width, width);
     range.setStart(text, offset - width);

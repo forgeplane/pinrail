@@ -863,3 +863,35 @@ test("after a pick, what the person types in the page goes after its pill in the
   await expect(panel.locator(".compose-caret")).toHaveCount(0);
   await expect.poll(() => box.evaluate((el) => el.lastChild?.textContent)).toBe(" is too small");
 });
+
+test("after a pick, Backspace in the page removes its pill from the box", async ({
+  context,
+  worker,
+  extensionId,
+  site,
+}) => {
+  const agentSession = `backspace-${Date.now()}`;
+  const env = { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: agentSession };
+  expect(pinrail(["status", "--start", "Backspace after the pick"], { env }).code).toBe(0);
+  const panel = await pairedPanel(context, worker, extensionId, SCOPES);
+  await panel.getByRole("button", { name: /Backspace after the pick/ }).click();
+  const page = await context.newPage();
+  await page.goto(`${site.url}/picker.html`);
+  await page.bringToFront();
+  const box = panel.getByRole("textbox", { name: "Message to the agent" });
+
+  await panel.getByRole("button", { name: "Pick", exact: true }).click();
+  await expect(page.locator("pinrail-picker")).toBeAttached();
+  await panel.evaluate(() => (document.hasFocus = () => false));
+  await page.locator("button.save").click();
+  await expect(box.getByLabel("Pick 1: button.save")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("pinrail-picker")).not.toBeAttached();
+  await expect(panel.locator(".compose-caret")).toBeVisible();
+  await page.keyboard.press("Backspace");
+  await expect(box.getByLabel("Pick 1: button.save")).toHaveCount(0);
+  // and its pick leaves the picks to send
+  await expect
+    .poll(() => worker.evaluate(async () => ((await chrome.storage.session.get("batch")).batch ?? []).length))
+    .toBe(0);
+});
