@@ -103,6 +103,8 @@ class GhosttyView implements TerminalView, BenchHooks {
   private quiet: ReturnType<typeof setTimeout> | undefined;
   /** The time spent drawing, for the benchmark. */
   private drawing = 0;
+  /** Stops watching the pixel ratio. */
+  private unwatchRatio = () => {};
   /** When the screen was last drawn, when a key was last typed, and
    *  whether a draw of output waits for its turn. */
   private drawnAt = -Infinity;
@@ -175,7 +177,20 @@ class GhosttyView implements TerminalView, BenchHooks {
       focus: () => this.focus(),
     });
     if (options.screenReader) this.setScreenReader(true);
+    this.watchRatio();
     this.draw();
+  }
+
+  /** Draws again when the pixel ratio changes, as on a move to another
+   *  display, so that an idle terminal is not left blurry. */
+  private watchRatio() {
+    const query = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    const changed = () => {
+      this.watchRatio();
+      this.schedule();
+    };
+    query.addEventListener("change", changed, { once: true });
+    this.unwatchRatio = () => query.removeEventListener("change", changed);
   }
 
   private newQueue() {
@@ -456,6 +471,7 @@ class GhosttyView implements TerminalView, BenchHooks {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.unwatchRatio();
     clearTimeout(this.quiet);
     this.queue?.stop();
     this.pointer?.dispose();

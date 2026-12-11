@@ -357,3 +357,43 @@ test("a hidden host measures as the grid the terminal has", async () => {
   view.dispose();
   element.remove();
 });
+
+test("an idle terminal draws again when the pixel ratio changes", async () => {
+  // the media query the view watches, changed when the test says
+  const queries: EventTarget[] = [];
+  const realMatch = window.matchMedia;
+  window.matchMedia = ((query: string) => {
+    const list = Object.assign(new EventTarget(), { media: query, matches: true });
+    queries.push(list);
+    return list as unknown as MediaQueryList;
+  }) as typeof window.matchMedia;
+  const real = Object.getOwnPropertyDescriptor(window, "devicePixelRatio");
+  let ratio = 1;
+  Object.defineProperty(window, "devicePixelRatio", { configurable: true, get: () => ratio });
+  const element = document.createElement("div");
+  element.style.cssText = "width: 400px; height: 200px; position: relative";
+  document.body.append(element);
+  const view = ghosttyRenderer.create();
+  try {
+    await view.mount(element, {
+      cols: 40,
+      rows: 10,
+      scrollback: 100,
+      theme: { foreground: "#e6e6e6", background: "#101010", cursor: "#e6e6e6" },
+      font: { family: "monospace", size: 13 },
+    });
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const canvas = element.querySelector("canvas")!;
+    const width = canvas.width;
+    ratio = 2;
+    queries.at(-1)!.dispatchEvent(new Event("change"));
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    expect(canvas.width).toBe(width * 2);
+  } finally {
+    view.dispose();
+    element.remove();
+    window.matchMedia = realMatch;
+    if (real) Object.defineProperty(window, "devicePixelRatio", real);
+    else delete (window as { devicePixelRatio?: number }).devicePixelRatio;
+  }
+});
