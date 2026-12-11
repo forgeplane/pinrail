@@ -50,6 +50,7 @@ describe("readSource", () => {
       file: "/src/Header.tsx",
       line: 8,
       column: 5,
+      module: "http://localhost:5173/src/Header.tsx?t=17",
     });
   });
 
@@ -129,7 +130,14 @@ describe("readSource", () => {
     expect(lookupSource("x-panel>>>span.badge")).toEqual({
       ok: true,
       matches: 1,
-      component: { framework: "react", names: ["Badge"], file: "/src/Badge.tsx", line: 21, column: 9 },
+      component: {
+        framework: "react",
+        names: ["Badge"],
+        file: "/src/Badge.tsx",
+        line: 21,
+        column: 9,
+        module: "http://localhost:5173/src/Badge.tsx?t=1",
+      },
     });
   });
 });

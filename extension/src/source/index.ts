@@ -14,6 +14,7 @@ import { livewire } from "./livewire";
 import { phoenix } from "./phoenix";
 import { preact } from "./preact";
 import { rails } from "./rails";
+import { originalPosition, sourceMapOf } from "./sourceMap";
 import { react } from "./react";
 import { svelte } from "./svelte";
 import type { Detector, SourceLookup } from "./types";
@@ -71,4 +72,21 @@ export function lookupSource(selector: string): SourceLookup {
 export function readSource(selector: string) {
   const found = lookupSource(selector);
   return found.ok ? found.component : null;
+}
+
+/** lookupSource, with a position in a module a dev server compiled mapped
+ *  back to the source file through the module's source map. Without a map,
+ *  the position stays the module's. */
+export async function lookupSourceMapped(selector: string): Promise<SourceLookup> {
+  const found = lookupSource(selector);
+  const source = found.ok ? found.component : null;
+  if (!source?.module) return found;
+  const { module, ...mapped } = source;
+  const map = await sourceMapOf(module);
+  const position = map && source.line ? originalPosition(map, source.line, source.column ?? 1) : null;
+  if (position) {
+    mapped.line = position.line;
+    mapped.column = position.column;
+  }
+  return { ...found, component: mapped } as SourceLookup;
 }

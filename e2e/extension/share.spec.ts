@@ -790,6 +790,36 @@ test("source reads an element's framework component and file without attaching t
     ].join("\n"),
   );
 
+  // React 19: the stack points into the module the dev server compiled,
+  // whose source map gives the line in the source file
+  const origin = new URL(page.url()).origin;
+  const map = { version: 3, sources: ["Cart.tsx"], names: [], mappings: ";;AAOI" };
+  await context.route(`${origin}/app/src/Cart.tsx*`, (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: `export {};\n\n  jsxDEV("button");\n//# sourceMappingURL=data:application/json;base64,${btoa(JSON.stringify(map))}`,
+    }),
+  );
+  await page.evaluate((origin) => {
+    function Cart() {}
+    const button = document.createElement("button");
+    button.className = "remove";
+    const stack = `Error: react-stack-top-frame\n    at Cart (${origin}/app/src/Cart.tsx?t=1:3:11)`;
+    Object.assign(button, {
+      __reactFiber$test: { type: "button", _debugStack: { stack }, return: { type: Cart, return: null } },
+    });
+    document.body.appendChild(button);
+  }, origin);
+  // the page fetches the module from the route, which answers only while
+  // the test's process is free
+  expect((await pinrailWhileLoading(["browser", "source", "button.remove"], env)).component).toEqual({
+    framework: "react",
+    names: ["Cart"],
+    file: "/app/src/Cart.tsx",
+    line: 8,
+    column: 5,
+  });
+
   // a Phoenix component, between the comments LiveView writes around it
   await page.evaluate(() => {
     const section = document.createElement("section");

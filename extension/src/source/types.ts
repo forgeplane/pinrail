@@ -12,6 +12,10 @@ export type Source = {
   column: number | null;
   /** where the nearest component is used, when the framework records it */
   caller?: { file: string; line: number | null };
+  /** the URL of the module the line and column are in, when that is the
+   *  code a dev server compiled rather than the file; the lookup maps the
+   *  position through the module's source map and removes this */
+  module?: string;
 };
 
 /** Result of looking up an element and its framework source in the page. */

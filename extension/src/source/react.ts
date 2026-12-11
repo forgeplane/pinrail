@@ -1,7 +1,7 @@
 // React: the fiber the element is drawn from, the components above it, and
 // the file and line React 18 records, or the stack React 19 keeps.
 
-import type { Any, Detector } from "./types";
+import type { Any, Detector, Source } from "./types";
 
 const named = (type: Any | undefined): string | null => {
   if (!type) return null;
@@ -15,7 +15,7 @@ const located = (url: string) => {
   const m = /(https?:\/\/[^\s)]+?):(\d+):(\d+)/.exec(url);
   if (!m) return null;
   const path = new URL(m[1]).pathname.replace(/^\/@fs/, "");
-  return { file: decodeURIComponent(path), line: Number(m[2]), column: Number(m[3]) };
+  return { file: decodeURIComponent(path), line: Number(m[2]), column: Number(m[3]), module: m[1] };
 };
 
 export const react: Detector = (element) => {
@@ -28,7 +28,7 @@ export const react: Detector = (element) => {
     const name = typeof f.type === "string" ? null : named(f.type);
     if (name && !names.includes(name)) names.push(name);
   }
-  let where: { file: string; line: number; column: number | null } | null = null;
+  let where: { file: string; line: number; column: number | null; module?: string } | null = null;
   // React 18 and earlier
   for (let f: Any | null = fiber; f && !where; f = f.return) {
     const s = f._debugSource as Any | undefined;
@@ -45,11 +45,14 @@ export const react: Detector = (element) => {
     }
   }
   if (!names.length && !where) return null;
-  return {
+  const source: Source = {
     framework: "react",
     names,
     file: where?.file ?? null,
     line: where?.line ?? null,
     column: where?.column ?? null,
   };
+  // React 19's stack points into the module the dev server compiled
+  if (where?.module) source.module = where.module;
+  return source;
 };

@@ -17,9 +17,10 @@ export async function lookupInPage(
     target,
     world: "MAIN",
     // runs in the page: the lookup source.js installed
+    // the lookup may fetch a source map; executeScript waits for its promise
     func: (key: string, selector: string) => {
       const lookup = (globalThis as Record<symbol, unknown>)[Symbol.for(key)];
-      return typeof lookup === "function" ? (lookup as (s: string) => unknown)(selector) : undefined;
+      return typeof lookup === "function" ? (lookup as (s: string) => Promise<unknown>)(selector) : undefined;
     },
     args: [SOURCE_KEY, selector],
   });
