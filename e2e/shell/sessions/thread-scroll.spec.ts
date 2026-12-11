@@ -2,7 +2,7 @@
 // what it shows finishes laying out.
 
 import { expect, test, type APIRequestContext, type Page } from "../fixtures";
-import { core } from "../helpers";
+import { core, laidOut } from "../helpers";
 
 let n = 0;
 const fresh = () => `s-scroll-${Date.now()}-${++n}`;
@@ -40,7 +40,7 @@ test("a session opens at its newest message, under a long waiting question", asy
   await page.goto(`/#/sessions/claude-code/${session}`);
   await expect(page.getByText("Commit it?").first()).toBeVisible();
   // once everything has laid out, the end still shows
-  await page.waitForTimeout(1000);
+  await laidOut(page.locator(".thread-items"));
   expect(await fromEnd(page)).toBeLessThan(2);
 });
 
@@ -68,7 +68,7 @@ test("a long session opens at its newest message once its replies fold", async (
 
   // scrolled up, it stays there
   await page.locator(".thread-items").evaluate((el) => (el.scrollTop -= 1000));
-  await page.waitForTimeout(300);
+  await laidOut(page.locator(".thread-items"));
   expect(await fromEnd(page)).toBeGreaterThan(900);
 });
 
@@ -90,7 +90,7 @@ test("the newest message stays in view as the agent reports, until the person sc
   await page.locator(".thread-items").evaluate((el) => (el.scrollTop = 0));
   await report(request, session, "Step 22 of the work");
   await expect(page.getByText("Step 22 of the work")).toBeAttached();
-  await page.waitForTimeout(300);
+  await laidOut(page.locator(".thread-items"));
   expect(await page.locator(".thread-items").evaluate((el) => el.scrollTop)).toBe(0);
 });
 
@@ -118,7 +118,7 @@ test("a question opened by its address is in view, in a session where it is the 
   await page.goto(`/#/reviews/${id}`);
   const set = page.locator(`#set-${id}`);
   await expect(set).toBeVisible();
-  await page.waitForTimeout(500);
+  await laidOut(page.locator(".thread-items"));
   // at the top of the timeline, not under the chat box
   const top = await set.evaluate((el) => {
     const timeline = el.closest(".thread-items")!;
@@ -159,7 +159,7 @@ test("opening a work item from the details keeps the thread where it was", async
   await expect(page.getByText("Question 40", { exact: true })).toBeVisible();
   const items = page.locator(".thread-items");
   await items.evaluate((el) => (el.scrollTop -= 1500));
-  await page.waitForTimeout(300);
+  await laidOut(items);
   const top = () =>
     items.evaluate((el) => {
       const view = el.getBoundingClientRect().top;
@@ -173,7 +173,7 @@ test("opening a work item from the details keeps the thread where it was", async
 
   await page.getByTestId("thread-work-item").first().click();
   await expect(page).toHaveURL(/item=/);
-  await page.waitForTimeout(300);
+  await laidOut(items);
   const after = await top();
   expect(after.note).toBe(before.note);
   expect(Math.abs(after.offset - before.offset)).toBeLessThan(3);

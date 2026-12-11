@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "../fixtures";
-import { core, createReview } from "../helpers";
+import { core, createReview, frames } from "../helpers";
 
 // a route handler may still be reading a response when the test ends, and
 // closing the page disposes it: such a handler's error is not the test's
@@ -113,13 +113,14 @@ test("a saved theme file changes the app without a reload", async ({ page }) => 
   const attach = await recordThemes(page);
   const { id, path } = await newTheme(page.request, "live");
   try {
-    write(path, "Live", { bg: "#102030" });
     await settings(page.request, { theme: "dark", dark_theme: id });
     await page.goto("/#/history");
+    await expect(page.getByText("Connected", { exact: true })).toBeVisible();
+    // written once the page listens, so that its colours come from the
+    // core's notice: the core, which looks at the themes folder once a
+    // second, has then seen the file, and its removal is a change
+    write(path, "Live", { bg: "#102030" });
     await expect.poll(() => bg(page)).toBe("#102030");
-    // the core looks at the themes folder once a second: until it has seen
-    // the new file, a change that removes it again looks like no change
-    await page.waitForTimeout(1500);
 
     write(path, "Live", { bg: "#203040" });
     await expect.poll(() => bg(page)).toBe("#203040");
@@ -225,7 +226,9 @@ test("an answer about the themes that arrives late does not undo a newer one", a
   await first;
   write(path, "Late", { bg: "#304050" });
   await expect.poll(() => bg(page)).toBe("#304050");
+  const late = page.waitForResponse("**/api/v1/themes");
   held();
-  await page.waitForTimeout(500);
+  await (await late).finished();
+  await frames(page);
   expect(await bg(page)).toBe("#304050");
 });

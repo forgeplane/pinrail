@@ -1,5 +1,15 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "../fixtures";
-import { clearInbox, core, createReview, decide, settingSaved, settingsDialog, onReviewPages } from "../helpers";
+import {
+  clearInbox,
+  core,
+  createReview,
+  decide,
+  frames,
+  settingSaved,
+  settingsDialog,
+  onReviewPages,
+  settled,
+} from "../helpers";
 
 // a route handler may still be reading a response when the test ends, and
 // closing the page disposes it: such a handler's error is not the test's
@@ -168,7 +178,7 @@ test("⌘B pressed as the settings arrive keeps them, and opens no setup", async
   await page.goto("/#/history");
   const toggle = page.getByRole("button", { name: /^(Hide|Show) sidebar$/ });
   await expect(toggle).toHaveAttribute("aria-label", "Show sidebar");
-  await page.waitForTimeout(500);
+  await settled(page, (url) => url.pathname === "/api/v1/settings");
   await expect(page.getByRole("dialog", { name: "Set up Pinrail" })).toHaveCount(0);
   const saved = await (await page.request.get(`${core}/api/v1/settings`)).json();
   expect(saved.welcome.seen).toBe(true);
@@ -190,18 +200,36 @@ test("a quick second ⌘B is not undone by the reload the first one caused", asy
     await route.fulfill({ response });
   });
 
+  const reloads: Promise<unknown>[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "GET" && new URL(r.url()).pathname === "/api/v1/settings") reloads.push(r.response());
+  });
+  const reloading = page.waitForRequest(
+    (r) => r.method() === "GET" && new URL(r.url()).pathname === "/api/v1/settings",
+  );
+
   await page.keyboard.press("ControlOrMeta+b");
   await expect(toggle).toHaveAttribute("aria-label", "Show sidebar");
-  await page.waitForTimeout(200);
+  // the second change once the first one's reload is on its way
+  await reloading;
   await page.keyboard.press("ControlOrMeta+b");
   await expect(toggle).toHaveAttribute("aria-label", "Hide sidebar");
   // and it stays shown while every reload comes back
-  const seen = new Set<string | null>();
-  for (let i = 0; i < 40; i++) {
-    seen.add(await toggle.getAttribute("aria-label"));
-    await page.waitForTimeout(50);
-  }
-  expect([...seen]).toEqual(["Hide sidebar"]);
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { seen: string[] }).seen = seen;
+    new MutationObserver((changes) => {
+      for (const change of changes) {
+        const label = (change.target as Element).getAttribute("aria-label");
+        if (label?.endsWith(" sidebar")) seen.push(label);
+      }
+    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["aria-label"] });
+  });
+  await settled(page, (url) => url.pathname === "/api/v1/settings");
+  await Promise.all(reloads);
+  await frames(page);
+  expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([]);
+  await expect(toggle).toHaveAttribute("aria-label", "Hide sidebar");
   await page.unroute(`${core}/api/v1/settings`);
   await settingSaved(page.request, (s) => s.sidebar.open, true);
 });

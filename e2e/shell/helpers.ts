@@ -41,6 +41,67 @@ export async function settled(page: Page, matches: (url: URL) => boolean, quiet 
   }
 }
 
+/** Waits for `count` animation frames in `page`, so that what a response
+ *  or an event just delivered has been handled and drawn. */
+export async function frames(page: Page, count = 2) {
+  await page.evaluate(
+    (left) =>
+      new Promise<void>((done) => {
+        const step = (n: number) => (n ? requestAnimationFrame(() => step(n - 1)) : done());
+        step(left);
+      }),
+    count,
+  );
+}
+
+/** Waits until `scroller` has kept its height and scroll position for
+ *  `still` animation frames: what it shows has laid out, such as replies
+ *  that fold once measured, and the app has scrolled it where it goes. */
+export async function laidOut(scroller: Locator, still = 10) {
+  await scroller.evaluate(
+    (el, still) =>
+      new Promise<void>((done, fail) => {
+        const until = performance.now() + 10_000;
+        let last = "";
+        let same = 0;
+        const step = () => {
+          const now = `${el.scrollHeight}:${el.clientHeight}:${el.scrollTop}`;
+          same = now === last ? same + 1 : 0;
+          last = now;
+          if (same >= still) return done();
+          if (performance.now() > until) return fail(new Error(`still laying out: ${now}`));
+          requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      }),
+    still,
+  );
+}
+
+/** Waits until `element` has kept its place on the screen for `still`
+ *  animation frames: the list around it has laid out and scrolled. */
+export async function atRest(element: Locator, still = 10) {
+  await element.evaluate(
+    (el, still) =>
+      new Promise<void>((done, fail) => {
+        const until = performance.now() + 10_000;
+        let last = "";
+        let same = 0;
+        const step = () => {
+          const box = el.getBoundingClientRect();
+          const now = `${box.top}:${box.height}`;
+          same = now === last ? same + 1 : 0;
+          last = now;
+          if (same >= still) return done();
+          if (performance.now() > until) return fail(new Error(`still moving: ${now}`));
+          requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      }),
+    still,
+  );
+}
+
 /** A list review with one proposal, for when the content does not matter. */
 export const onePayload = {
   summary: "One proposal.",

@@ -30,6 +30,8 @@ test("a finished session is seen once its thread was shown, and Mark as unread b
   await finishedTurn(page.request, session);
   const id = await sessionId(page.request, "claude-code", session);
   const mark = page.locator(`[data-testid="sidebar-session"][href$="/${id}"]`);
+  // the page's clock, to let time pass at once below
+  await page.clock.install();
 
   await page.goto("/#/");
   await expect(mark).toHaveAttribute("data-state", "finished");
@@ -46,7 +48,7 @@ test("a finished session is seen once its thread was shown, and Mark as unread b
   await expect(chip).toHaveText("Finished");
   await expect(mark).toHaveAttribute("data-state", "finished");
   // still in view, it stays unread until the person comes back to it
-  await page.waitForTimeout(2_000);
+  await page.clock.runFor(2_000);
   await expect(chip).toHaveText("Finished");
   await page.getByTestId("thread").getByRole("button", { name: "Session actions" }).click();
   await expect(page.getByRole("menuitem", { name: "Mark as read" })).toBeVisible();

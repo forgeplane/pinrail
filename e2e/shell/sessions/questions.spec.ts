@@ -7,7 +7,18 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
-import { clearInbox, core, onePayload, openReviewsIn, pickIn, sessionName, toggleFilter, sessionId } from "../helpers";
+import {
+  clearInbox,
+  core,
+  laidOut,
+  onePayload,
+  openReviewsIn,
+  pickIn,
+  sessionName,
+  settled,
+  toggleFilter,
+  sessionId,
+} from "../helpers";
 
 const row = (page: Page, title: string) => page.getByTestId("review-row").filter({ hasText: title });
 const thread = (page: Page) => page.getByTestId("thread");
@@ -312,7 +323,7 @@ test("a long session's thread shows its newest entries first, at its end", async
   const items = thread(page).locator(".thread-items");
   await expect(items.getByTestId("status").last()).toContainText("Step of stage 100");
   await expect.poll(() => items.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(2);
-  await page.waitForTimeout(300);
+  await laidOut(items);
 
   const { drawn, frames } = await page.evaluate(() => {
     const w = window as unknown as { drawn_: number[]; frames_: boolean[] };
@@ -657,7 +668,7 @@ test("a stage the agent starts renames its session in the sidebar at once", asyn
   const waiting = inSidebar(page, await sessionId(page.request, "claude-code", session));
   await expect(waiting).toHaveText(new RegExp(await sessionName(page.request, "claude-code", session)));
   // after the loads the page makes as it starts
-  await page.waitForTimeout(1500);
+  await settled(page, (url) => url.pathname.startsWith("/api/"));
   await report(page.request, session, { text: "Ship the deploy script", kind: "start" });
   await expect(waiting).toHaveText(/Ship the deploy script/);
 });

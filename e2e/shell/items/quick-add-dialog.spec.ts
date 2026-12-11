@@ -2,7 +2,7 @@
 // page's quick add, which on that page opens in place.
 
 import { expect, test, type APIRequestContext, type Page } from "../fixtures";
-import { core } from "../helpers";
+import { core, settled } from "../helpers";
 
 let counter = 0;
 const fresh = (name = "repo") => `qd-${Date.now()}-${++counter}/${name}`;
@@ -196,8 +196,8 @@ test("the Enter that confirms an input method's text does not add the item", asy
       init,
     );
   }
-  // time for an add to start, had the Enter started one
-  await page.waitForTimeout(300);
+  // until an add would have been sent, had the Enter started one
+  await settled(page, (url) => url.pathname === "/api/v1/items");
   await expect(dialog(page)).toBeVisible();
   expect((await listed(request, repo)).map((i) => i.title)).toEqual(["Existing"]);
 

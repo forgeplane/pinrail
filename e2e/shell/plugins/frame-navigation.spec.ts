@@ -3,7 +3,7 @@ import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
-import { clearInbox, core, createReview, linkPlugin, layout } from "../helpers";
+import { clearInbox, core, createReview, linkPlugin, layout, settled } from "../helpers";
 import { scratch } from "../../helpers/scratch";
 
 /** A view that sends its frame to another page, which asks for the review
@@ -49,7 +49,8 @@ test("a view that leaves its page is no longer answered", async ({ page }) => {
   await expect(page.locator("#plugin-frame")).toBeHidden();
   const other = page.frameLocator("#plugin-frame").locator("#got");
   await expect(other).toHaveText("nothing");
-  await page.waitForTimeout(500);
+  // until an answer or a hand-over would have been sent
+  await settled(page, () => true);
   await expect(other).toHaveText("nothing");
   const review = await (await page.request.get(`${core}/api/v1/reviews/${id}`)).json();
   expect(review.status, "the other page's hand-over was not taken").toBe("pending");
@@ -105,7 +106,8 @@ test("the frame can show only Pinrail's own server", async ({ page }) => {
       const { id } = await createReview(page.request, { plugin: "traveller", title: `Travel ${button}`, payload: {} });
       await page.goto(`/#/reviews/${id}`);
       await page.frameLocator("#plugin-frame").locator(button).click();
-      await page.waitForTimeout(1000);
+      // until the frame's page would have been asked for
+      await settled(page, () => true);
     }
     expect(hits, "the other program was asked for a page").toEqual([]);
     expect(

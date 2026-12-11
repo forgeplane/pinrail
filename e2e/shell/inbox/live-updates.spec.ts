@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "../fixtures";
-import { clearInbox, core, createReview, decide } from "../helpers";
+import { clearInbox, core, createReview, decide, frames } from "../helpers";
 
 // a route handler may still be reading a response when the test ends, and
 // closing the page disposes it: such a handler's error is not the test's
@@ -51,11 +51,18 @@ test("a review created while the pending list is loading stays in the inbox", as
   // before the review exists, and pass it to the app only after the
   // review's event has arrived.
   const held: Array<() => Promise<void>> = [];
+  const stale: Promise<unknown>[] = [];
   await page.route(
     (url) => url.origin === core && pendingList.test(url.pathname + url.search),
     async (route) => {
       const response = await route.fetch();
       const body = await response.body();
+      stale.push(
+        route
+          .request()
+          .response()
+          .then((r) => r?.finished()),
+      );
       held.push(() => route.fulfill({ response, body }));
     },
   );
@@ -71,7 +78,9 @@ test("a review created while the pending list is loading stays in the inbox", as
 
   for (const release of held.splice(0)) await release();
   await expect(page.getByTestId("inbox-total")).toHaveText("1");
-  await page.waitForTimeout(300);
+  // once the page has read the old lists
+  await Promise.all(stale);
+  await frames(page);
   await expect(row).toBeVisible();
 });
 

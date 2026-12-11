@@ -571,18 +571,21 @@ test("what is typed as soon as the quick add opens is kept", async ({ page, requ
   // C while the app re-renders for a change of theme and of nesting, then
   // typing at once: opening the field must not clear what is typed. Before
   // the fix, one round in three lost it.
+  const fold = page.getByRole("button", { name: `Hide the sub-items of ${parent.key}`, exact: true });
   for (let round = 1; round <= 4; round++) {
-    await request.patch(`${core}/api/v1/settings`, { data: { appearance: { theme: round % 2 ? "light" : "dark" } } });
+    const shade = round % 2 ? "light" : "dark";
+    await request.patch(`${core}/api/v1/settings`, { data: { appearance: { theme: shade } } });
     await open(page, repo);
     await expect(rows(page).first()).toBeVisible();
-    await page.waitForTimeout(300);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", shade);
     await request.patch(`${core}/api/v1/settings`, { data: { items: { nesting: "flat" } } });
-    await page.waitForTimeout(300);
+    await expect(fold).toHaveCount(0);
     await request.patch(`${core}/api/v1/settings`, { data: { items: { nesting: "nested" } } });
     await page.keyboard.press("c");
     const field = page.getByLabel("What needs to be done?");
     await field.fill(`Round ${round}`);
-    await page.waitForTimeout(200);
+    // once the list is nested again behind the field
+    await expect(fold).toHaveCount(1);
     expect(await field.inputValue(), `round ${round}`).toBe(`Round ${round}`);
     await page.keyboard.press("Escape");
   }
@@ -1112,8 +1115,8 @@ test("the list loads again for item changes, not for a session's statuses", asyn
   for (const text of ["Reading", "Testing", "Writing"]) {
     await request.post(`${core}/api/v1/sessions/claude-code/s-notices/status`, { data: { text } });
   }
-  // time for a reload to start, had a status caused one
-  await page.waitForTimeout(500);
+  // until a reload would have started, had a status caused one
+  await settled(page, (url) => url.pathname === "/api/v1/items");
   expect(loads).toBe(0);
 
   await edit(request, item.key, { title: "Listed, renamed" });

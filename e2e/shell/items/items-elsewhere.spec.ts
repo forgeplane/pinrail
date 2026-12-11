@@ -369,8 +369,8 @@ test("E on an item beside a session edits the item, and leaves the session", asy
   await panelKey(page).click();
   await page.keyboard.press("e");
   await expect(page.getByTestId("item-panel").getByRole("textbox", { name: "Description", exact: true })).toBeFocused();
-  // time for the archive to be sent, had E sent it
-  await page.waitForTimeout(300);
+  // until the archive would have been sent, had E sent it
+  await settled(page, (url) => url.pathname.startsWith("/api/v1/sessions/"));
   const shown = await (await request.get(`${core}/api/v1/sessions/claude-code/${session}`)).json();
   expect(shown.session.archived_at).toBeNull();
 });
@@ -401,8 +401,8 @@ test("a session's thread loads again only for changes to its own items", async (
   await request.patch(`${core}/api/v1/items/${other.key}`, {
     data: { by: "claude-code", session: "s-other", claim: "claim" },
   });
-  // time for a reload to start, had a notice caused one
-  await page.waitForTimeout(500);
+  // until a reload would have started, had a notice caused one
+  await settled(page, (url) => url.pathname === `/api/v1/sessions/claude-code/${id}`);
   expect(loads).toBe(0);
 
   // its own item, changed by its agent

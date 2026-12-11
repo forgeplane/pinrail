@@ -1,5 +1,5 @@
 import { expect, test } from "../fixtures";
-import { clearInbox, createReview, decide, openReviewsIn } from "../helpers";
+import { atRest, clearInbox, createReview, decide, openReviewsIn } from "../helpers";
 
 test.afterEach(({ request }) => openReviewsIn(request, "panel"));
 
@@ -97,7 +97,8 @@ test("J and K beside the history move the highlight, not the row a scroll brings
   // K from the first goes round to the last, and the list scrolls to it under the still pointer
   await page.locator("body").press("k");
   await expect(rows.nth(19)).toHaveAttribute("aria-current", "true");
-  await page.waitForTimeout(300);
+  // once the list has scrolled to it, under the pointer
+  await atRest(rows.nth(19));
   await expect(page.locator('[data-testid="history-row"].is-focused')).toHaveCount(1);
   await expect(rows.nth(19)).toHaveClass(/is-focused/);
 });

@@ -149,8 +149,7 @@ test("a session opened in the Terminal view shows its summary whole when switche
   });
 
   await page.goto(`/#/sessions/claude-code/${await sessionId(page.request, "claude-code", session)}?view=terminal`);
-  await expect(terminalBar(page)).toBeVisible();
-  await page.waitForTimeout(300);
+  await terminalReady(page);
   await page.getByRole("tab", { name: "Summary" }).click();
 
   // the comment box on the question has its height and its placeholder
@@ -280,7 +279,10 @@ for (const system of ["macOS", "Linux"] as const) {
     // other Ctrl combinations stay in it too, though Ctrl+1 goes to the
     // inbox on Linux elsewhere
     await page.keyboard.press("Control+1");
-    await page.waitForTimeout(300);
+    // a key after it reaches the agent, so Ctrl+1 has been handled
+    const sent = received.join("");
+    await page.keyboard.press("z");
+    await expect.poll(() => received.join("").slice(sent.length).endsWith("z")).toBe(true);
     await expect(terminalBar(page)).toBeVisible();
     await expect(page).toHaveURL(new RegExp(await sessionId(page.request, "claude-code", session)));
 
@@ -577,7 +579,8 @@ test("a link Cmd-clicked in the terminal opens", async ({ page }) => {
   const x = box.x + (box.width / cols) * 8.5;
   const y = box.y + (box.height / rows) * 1.5;
   await page.mouse.move(x, y);
-  await page.waitForTimeout(200);
+  // the link is underlined once the pointer has rested on it
+  await expect(page.locator(".is-over-link, .xterm-cursor-pointer").first()).toBeAttached();
   const mac = await page.evaluate(() => /Mac/i.test(navigator.platform));
   await page.keyboard.down(mac ? "Meta" : "Control");
   await page.mouse.click(x, y);

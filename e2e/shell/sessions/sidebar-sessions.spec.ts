@@ -3,7 +3,7 @@
 // it, and the heading's menu, whose choices the settings keep.
 
 import { expect, test, type APIRequestContext, type Page } from "../fixtures";
-import { clearInbox, core, onePayload, settingSaved, sessionId } from "../helpers";
+import { clearInbox, core, frames, onePayload, settingSaved, sessionId, settled } from "../helpers";
 
 // a route handler may still be reading a response when the test ends, and
 // closing the page disposes it: such a handler's error is not the test's
@@ -318,8 +318,9 @@ test("a question under its session opens its thread, and the session's row keeps
   await expect(page).toHaveURL(
     new RegExp(`#/sessions/claude-code/${await sessionId(page.request, "claude-code", session)}$`),
   );
-  // after the session's page had its chance to draw: the same thread, not a new one
-  await page.waitForTimeout(500);
+  // after the session's page has loaded and drawn: the same thread, not a new one
+  await settled(page, (url) => url.pathname.startsWith("/api/v1/sessions/"));
+  await frames(page);
   expect(await page.evaluate(() => document.contains((window as unknown as { drawn: Element }).drawn))).toBe(true);
 });
 
@@ -436,6 +437,18 @@ test("a submenu near the window's bottom moves up to fit in it", async ({ page }
 
 test("a change made elsewhere while the app saves its own is shown once the save is answered", async ({ page }) => {
   await setChoices(page.request, { ...DEFAULTS, agents: ["codex"] });
+  // the settings notices the page hears
+  await page.addInitScript(() => {
+    const heard: string[] = [];
+    (window as unknown as { heard: string[] }).heard = heard;
+    const Original = window.EventSource;
+    window.EventSource = class extends Original {
+      constructor(url: string | URL, init?: EventSourceInit) {
+        super(url, init);
+        this.addEventListener("settings_changed", () => heard.push("settings_changed"));
+      }
+    };
+  });
   await page.goto("/#/");
   const clear = page.locator(".sidebar-sessions > h2").getByRole("button", { name: "Clear the sidebar's filters" });
   await expect(clear).toBeVisible();
@@ -455,9 +468,12 @@ test("a change made elsewhere while the app saves its own is shown once the save
   await settingSaved(page.request, (s) => s.sidebar.sessions.agents.length, 0);
 
   // meanwhile the CLI or another window shows the archived sessions; its
-  // notice has time to arrive while the save waits
+  // notice arrives while the save waits
+  const heard = () => page.evaluate(() => (window as unknown as { heard: string[] }).heard.length);
+  const before = await heard();
   await setChoices(page.request, { ...DEFAULTS, archived: true });
-  await page.waitForTimeout(500);
+  await expect.poll(heard).toBeGreaterThan(before);
+  await frames(page);
   release();
   await saved;
   await expect(clear).toBeVisible();

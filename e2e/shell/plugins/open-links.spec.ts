@@ -4,7 +4,7 @@
 import { expect, test, type Page } from "../fixtures";
 import fs from "node:fs";
 import path from "node:path";
-import { clearInbox, core, createReview, linkPlugin, layout } from "../helpers";
+import { clearInbox, core, createReview, linkPlugin, layout, settled } from "../helpers";
 import { scratch } from "../../helpers/scratch";
 
 const WEB = "https://example.com/page?x=1";
@@ -89,14 +89,17 @@ test("a link opens only when the person agrees, and requests made while asking a
 
   await dialog(page).getByRole("button", { name: "Don't open" }).click();
   await expect(dialog(page)).toHaveCount(0);
-  await page.waitForTimeout(300);
+  // a link asked for next is the one shown: the dropped ones are gone
+  await view(page).locator("#mail").click();
+  await expect(dialog(page).getByTestId("link-target")).toHaveText("someone@example.com");
   expect(await opened(page)).toEqual([]);
 });
 
 test("a view cannot open a link back into this machine", async ({ page }) => {
   await view(page).locator("#local").click();
-  await page.waitForTimeout(300);
-  await expect(dialog(page)).toHaveCount(0);
+  // the view's next link is the first the person is asked about
+  await view(page).locator("#mail").click();
+  await expect(dialog(page).getByTestId("link-target")).toHaveText("someone@example.com");
   expect(await opened(page)).toEqual([]);
 });
 
@@ -145,10 +148,10 @@ test("an email is always asked about, and cannot be allowed for good", async ({ 
 
 test("a view cannot allow its own links", async ({ page }) => {
   await view(page).locator("#grant").click();
-  await page.waitForTimeout(300);
-  expect(await links(page)).toEqual({});
   await view(page).locator("#web").click();
   await expect(dialog(page)).toBeVisible();
+  await settled(page, (url) => url.pathname === "/api/v1/settings");
+  expect(await links(page)).toEqual({});
 });
 
 test("Settings lists the origins a plugin opens without asking, and one can be removed", async ({ page }) => {

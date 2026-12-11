@@ -1,5 +1,5 @@
 import { expect, test } from "../fixtures";
-import { core, corePort, settingsDialog, settingsSection } from "../helpers";
+import { core, corePort, frames, settingsDialog, settingsSection } from "../helpers";
 
 // a route handler may still be reading a response when the test ends, and
 // closing the page disposes it: such a handler's error is not the test's
@@ -75,9 +75,16 @@ test("an older settings answer that arrives last does not undo a newer change", 
 
   const sound = page.getByRole("switch", { name: "Sound" });
   const notifications = page.getByRole("switch", { name: "System notifications" });
+  const answered: Promise<unknown>[] = [];
+  page.on("response", (r) => {
+    if (r.request().method() === "PATCH" && r.url() === `${core}/api/v1/settings`) answered.push(r.finished());
+  });
   await sound.click();
   await notifications.click();
-  await page.waitForTimeout(1500);
+  // once both answers, the held one last, have been read
+  await expect.poll(() => answered.length).toBe(2);
+  await Promise.all(answered);
+  await frames(page);
   await expect(notifications, "the older answer turned notifications back on").toHaveAttribute("aria-checked", "false");
   expect((await served(page.request)).notifications.enabled).toBe(false);
 

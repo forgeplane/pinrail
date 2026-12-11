@@ -3,7 +3,7 @@
 // too, whose layout put the list back at its top.
 
 import { expect, test, type APIRequestContext } from "../fixtures";
-import { core } from "../helpers";
+import { atRest, core } from "../helpers";
 
 let n = 0;
 const fresh = () => `fold-place/${Date.now()}-${++n}`;
@@ -42,11 +42,11 @@ for (const beside of [false, true])
 
     await page.getByRole("button", { name: `Hide the sub-items of ${parent.key}`, exact: true }).click();
     await expect(page.getByRole("button", { name: `Show the sub-items of ${parent.key}`, exact: true })).toBeVisible();
-    await page.waitForTimeout(200);
+    await atRest(at);
     expect(Math.abs((await top()) - before), "folded").toBeLessThan(2);
 
     await page.getByRole("button", { name: `Show the sub-items of ${parent.key}`, exact: true }).click();
     await expect(page.getByRole("button", { name: `Hide the sub-items of ${parent.key}`, exact: true })).toBeVisible();
-    await page.waitForTimeout(200);
+    await atRest(at);
     expect(Math.abs((await top()) - before), "unfolded").toBeLessThan(2);
   });

@@ -146,8 +146,9 @@ test("the sidebar leads to the Projects page", async ({ page }) => {
 test("the projects are listed by name, and stay in place while repositories move", async ({ page, request }) => {
   await createReview(request, { title: "Keep: a", origin: { repo: "keep/a" } });
   await createReview(request, { title: "Keep: b", origin: { repo: "keep/b" } });
-  // a second later, in whole seconds as reviews are stamped: newer than the others
-  await page.waitForTimeout(1100);
+  // in the next second, as reviews are stamped in whole seconds: newer than the others
+  const stamped = Math.floor(Date.now() / 1000);
+  await expect.poll(() => Math.floor(Date.now() / 1000)).toBeGreaterThan(stamped);
   await createReview(request, { title: "Keep: c", origin: { repo: "keep/c" } });
   await request.post(`${core}/api/v1/projects`, { data: { name: "quiet", repos: [] } });
   await request.post(`${core}/api/v1/projects`, { data: { name: "Busy", repos: ["keep/a", "keep/b"] } });

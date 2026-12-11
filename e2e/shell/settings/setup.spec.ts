@@ -338,6 +338,8 @@ async function native(
 test("Set up Pinrail installs the command, connects the agents and waits for Continue", async ({ page }) => {
   await restoring(page, async () => {
     await page.request.patch(`${core}/api/v1/settings`, { data: { telemetry: { notice_shown: null } } });
+    // the page's clock, to let time pass at once below
+    await page.clock.install();
     const app = await native(page, {
       agents: [agent("claude-code", "Claude Code", true, "absent"), agent("codex", "Codex", true, "absent")],
     });
@@ -351,7 +353,7 @@ test("Set up Pinrail installs the command, connects the agents and waits for Con
     await expect(step("notifications")).toContainText("On");
     await expect(setup.getByRole("heading", { name: "Pinrail is set up" })).toBeVisible();
     // the setup waits for the person, however long they take
-    await page.waitForTimeout(1500);
+    await page.clock.runFor(60_000);
     await expect(setup.getByRole("heading", { name: "Pinrail is set up" })).toBeVisible();
     await setup.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(setup.getByRole("heading", { name: "Pinrail is ready" })).toBeVisible();

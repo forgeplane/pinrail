@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from "../fixtures";
-import { core, createReview, decide } from "../helpers";
+import { core, createReview, decide, frames } from "../helpers";
 
 const payload = (title: string) => ({ groups: [{ title: "lib/acme/tickets.ex", items: [{ id: 1, title }] }] });
 
@@ -59,13 +59,15 @@ test("⌘[ goes back, even on a round that has an earlier one", async ({ page })
   await page.keyboard.press("ControlOrMeta+BracketLeft");
   // where it ends up, once both navigations had their chance: the round
   // switch and Back used to race, stepping through round 1 on the way
-  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/#\/\?tab=history$/);
+  await frames(page);
   expect(page.url(), "⌘[ went somewhere other than back").toMatch(/#\/\?tab=history$/);
   expect(seen, "⌘[ stepped through round 1").not.toContain(`#/reviews/${first}`);
   // and Forward comes back to where Back left
   await page.keyboard.press("ControlOrMeta+BracketRight");
-  await page.waitForTimeout(500);
-  expect(page.url(), "⌘] did not come back").toMatch(new RegExp(`#/reviews/${second}$`));
+  await expect(page, "⌘] did not come back").toHaveURL(new RegExp(`#/reviews/${second}$`));
+  await frames(page);
+  expect(page.url(), "⌘] went on elsewhere").toMatch(new RegExp(`#/reviews/${second}$`));
   // [ alone still moves to the earlier round
   await page.keyboard.press("BracketLeft");
   await expect(page).toHaveURL(new RegExp(`#/reviews/${first}$`));

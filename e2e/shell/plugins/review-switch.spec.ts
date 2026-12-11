@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "../fixtures";
 import path from "node:path";
-import { clearInbox, core, createReview, decide, linkPlugin, onReviewPages } from "../helpers";
+import { clearInbox, core, createReview, decide, frames, linkPlugin, onReviewPages, settled } from "../helpers";
 
 // a route handler may still be reading a response when the test ends, and
 // closing the page disposes it: such a handler's error is not the test's
@@ -115,8 +115,10 @@ test("a review clicked past does not come back when its fetch lands late", async
   await page.evaluate((id) => (location.hash = `#/reviews/${id}`), second.id);
   await page.evaluate((id) => (location.hash = `#/reviews/${id}`), third.id);
   await expect(frame.locator("p").first()).toHaveText("The third question.");
+  const late = page.waitForResponse(`${core}/api/v1/reviews/${second.id}`);
   released();
-  await page.waitForTimeout(800);
+  await (await late).finished();
+  await frames(page);
   await expect(page).toHaveURL(new RegExp(`/reviews/${third.id}$`));
   await expect(page.locator("#plugin-frame")).toHaveAttribute("title", "Quick: third");
   await expect(frame.locator("p").first()).toHaveText("The third question.");
@@ -158,8 +160,11 @@ test("a review clicked past does not come back when its view lookup lands late w
   await expect(page.locator(".crumb-title")).toHaveText("Moved: first");
   await page.evaluate((id) => (location.hash = `#/reviews/${id}`), second.id);
   await expect(page.locator(".crumb-title")).toHaveText("Moved: second");
+  const late = page.waitForResponse(`${core}/api/v1/reviews/${first.id}/view`);
   released();
-  await page.waitForTimeout(800);
+  await (await late).finished();
+  // and whatever the app would load for a moved view
+  await settled(page, (url) => url.pathname.startsWith("/api/"));
   await expect(page).toHaveURL(new RegExp(`/reviews/${second.id}$`));
   await expect(page.locator(".crumb-title")).toHaveText("Moved: second");
 });
@@ -279,7 +284,7 @@ test("a submit the app did not ask for decides nothing", async ({ page }) => {
     parent.postMessage({ pinrail: 1, type: "submit", data }, "*");
     parent.postMessage({ pinrail: 1, type: "submit", req: 1, data }, "*");
   });
-  await page.waitForTimeout(500);
+  await settled(page, (url) => url.pathname.endsWith("/decision"));
   expect(decisions).toEqual([]);
   const now = await (await page.request.get(`${core}/api/v1/reviews/${review.id}`)).json();
   expect(now.status).toBe("pending");
@@ -316,7 +321,7 @@ test("a view that answers one request twice decides the review once", async ({ p
   });
   await page.getByTestId("handover").click();
   await expect(page.getByText("Decision recorded")).toBeVisible();
-  await page.waitForTimeout(500);
+  await settled(page, (url) => url.pathname.endsWith("/decision"));
   expect(decisions, "the hand-over was sent twice").toHaveLength(1);
   const decided = await (await page.request.get(`${core}/api/v1/reviews/${review.id}`)).json();
   expect(decided.decision.data.decisions).toEqual([{ id: 1, action: "accept" }]);

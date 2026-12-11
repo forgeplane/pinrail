@@ -6,7 +6,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import conformance from "../../../sdk/test/conformance/conformance.cjs";
-import { clearInbox, core, linkPlugin } from "../helpers";
+import { clearInbox, core, linkPlugin, settled } from "../helpers";
 
 const dir = path.resolve(__dirname, "..", "..", "..", "sdk", "test", "conformance");
 const received = (frame: Frame) => frame.evaluate(() => (window as unknown as { received: any[] }).received);
@@ -96,7 +96,7 @@ test("the app hosts a view as the protocol says", async ({ page }) => {
 
   // a submit nobody asked for decides nothing
   await send(frame, { type: "submit", req: 1, data: { ok: true } });
-  await page.waitForTimeout(500);
+  await settled(page, () => true);
   expect((await received(frame)).filter((m) => m.type === "violations" || m.type === "submitted")).toEqual([]);
   expect((await (await page.request.get(`${core}/api/v1/reviews/${id}`)).json()).status).toBe("pending");
 
@@ -187,7 +187,8 @@ test("a second ready from the frame is another page, which the app answers nothi
   const before = (await received(frame)).length;
   await send(frame, { type: "ready" });
   await send(frame, { type: "attachment", req: 9, name: "note.txt" });
-  await page.waitForTimeout(500);
+  // until an answer would have been fetched, had the app answered
+  await settled(page, () => true);
   expect(conformance.secondReadyProblems(await received(frame), before)).toEqual([]);
 });
 
@@ -242,7 +243,7 @@ test("the preview hosts a view as the protocol says, and decides nothing", async
 
   // a submit nobody asked for checks nothing
   await send(frame, { type: "submit", req: 1, data: { ok: true } });
-  await page.waitForTimeout(500);
+  await settled(page, () => true);
   await expect(page.locator("#result")).toBeHidden();
 
   const check = () => page.locator("#handover").click();
@@ -259,6 +260,7 @@ test("the preview hosts a view as the protocol says, and decides nothing", async
   const before = (await received(frame)).length;
   await send(frame, { type: "ready" });
   await send(frame, { type: "attachment", req: 9, name: "note.txt" });
-  await page.waitForTimeout(500);
+  // until an answer would have been fetched, had the app answered
+  await settled(page, () => true);
   expect(conformance.secondReadyProblems(await received(frame), before)).toEqual([]);
 });

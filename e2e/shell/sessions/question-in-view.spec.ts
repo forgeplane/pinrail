@@ -3,7 +3,7 @@
 // app's engine.
 
 import { expect, test, type APIRequestContext } from "../fixtures";
-import { clearInbox, core } from "../helpers";
+import { clearInbox, core, laidOut } from "../helpers";
 
 let n = 0;
 const fresh = () => `s-in-view-${Date.now()}-${++n}`;
@@ -41,10 +41,11 @@ test("a question opened from the inbox is in view, with much of the session afte
   await expect(set).toBeInViewport();
 
   // the agent still at work: what it reports next leaves the question in view
+  const timeline = page.locator(".thread-items");
   for (let i = 1; i <= 5; i++) {
     await note(`Still working ${i}.`);
-    await page.waitForTimeout(300);
+    await expect(timeline.getByText(`Still working ${i}.`)).toBeAttached();
+    await laidOut(timeline);
   }
-  await page.waitForTimeout(1000);
   await expect(set).toBeInViewport();
 });

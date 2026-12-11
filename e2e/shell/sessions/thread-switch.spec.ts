@@ -2,7 +2,7 @@
 // loaded again.
 
 import { expect, test } from "../fixtures";
-import { core, sessionId } from "../helpers";
+import { core, frames, laidOut, sessionId } from "../helpers";
 
 let n = 0;
 const fresh = () => `s-switch-${Date.now()}-${++n}`;
@@ -66,8 +66,12 @@ test("the breadcrumb names the session shown, whatever ends loading last", async
   await page.goto(`/#/sessions/claude-code/${await sessionId(request, "claude-code", second)}`);
   await page.goto(`/#/sessions/claude-code/${await sessionId(request, "claude-code", first)}`);
   await expect(crumb).toHaveText("First task");
+  const late = page.waitForResponse(
+    new RegExp(`/api/v1/sessions/claude-code/${await sessionId(request, "claude-code", second)}$`),
+  );
   release();
-  await page.waitForTimeout(500);
+  await (await late).finished();
+  await frames(page);
   await expect(crumb).toHaveText("First task");
 });
 
@@ -91,7 +95,7 @@ test("a session opened again shows the entry it was left at, where it was", asyn
   await page.goto(`/#/sessions/claude-code/${await sessionId(request, "claude-code", long)}`);
   await expect(page.getByText("Note 120 of the long session.")).toBeVisible();
   await page.locator(".thread-items").evaluate((el) => (el.scrollTop -= 2500));
-  await page.waitForTimeout(300);
+  await laidOut(page.locator(".thread-items"));
   const left = await top();
 
   await page.goto(`/#/sessions/claude-code/${await sessionId(request, "claude-code", other)}`);
@@ -101,7 +105,7 @@ test("a session opened again shows the entry it was left at, where it was", asyn
 
   // left at its end, it opens at its end
   await page.locator(".thread-items").evaluate((el) => (el.scrollTop = el.scrollHeight));
-  await page.waitForTimeout(300);
+  await laidOut(page.locator(".thread-items"));
   await page.goto(`/#/sessions/claude-code/${await sessionId(request, "claude-code", other)}`);
   await expect(page.getByText("Another session")).toBeVisible();
   await page.goto(`/#/sessions/claude-code/${await sessionId(request, "claude-code", long)}`);
