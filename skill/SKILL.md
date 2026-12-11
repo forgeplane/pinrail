@@ -75,6 +75,10 @@ pinrail ask "Deploy to staging or production?" \
 - The command waits, then prints each answer under its question. The
   person may answer in their own words, add notes, comment on them all,
   or leave a question unanswered, which is not a decision.
+- The person may take a while to answer. If your shell can run a command
+  in the background and tell you when it ends, run `pinrail ask` there,
+  so that you can still answer the person in chat meanwhile. Do not act
+  on the questions until the answers arrive.
 - The exit codes are those below; `5` means the person declined.
 
 ## Reporting progress
@@ -132,6 +136,11 @@ pinrail submit <plugin> --title "<title>" --data payload.json --wait
   example.
 - The command prints the review's id at once, then the decision when the
   person makes it. Keep the id.
+- The person may take minutes or hours to decide. If your shell can run a
+  command in the background and tell you when it ends, run
+  `submit --wait` there, with no `--timeout`, so that you can still
+  answer the person in chat meanwhile. Do not act on the work under
+  review until the decision arrives.
 
 The options of `submit`:
 
