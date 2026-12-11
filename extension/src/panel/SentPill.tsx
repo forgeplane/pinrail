@@ -9,9 +9,9 @@ import { useContext } from "react";
 import { PickShots } from "./PicksView";
 import { STATUS_LABEL, SentPillContext, statusOf } from "./sentPicks";
 
-export function SentPill({ message, text, pick }: { message?: number; text: string; pick: PickRef }) {
+export function SentPill({ pick }: { pick: PickRef }) {
   const context = useContext(SentPillContext);
-  const sent: SentPick | undefined = pick.recording ? undefined : context?.pickOf(message, text, pick.number);
+  const sent: SentPick | undefined = pick.recording ? undefined : context?.pickOf(pick.number);
   if (!context || !sent) return <PickPill pick={pick} />;
   const status = statusOf(sent);
   const card = (

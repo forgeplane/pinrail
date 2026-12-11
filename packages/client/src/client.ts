@@ -405,9 +405,11 @@ export const api = {
     request<{ number: number }>("POST", `/api/v1/sessions/${seg(agent)}/${seg(id)}/browser/recordings`, {
       recording,
     }),
-  /** the last batch of picks sent to the session, or with `all` every pick it keeps */
+  /** the last batch of picks sent to the session, or with `all` every pick
+   *  it keeps, and the number the next pick takes, as numbers count across
+   *  the session */
   picks: (agent: string, id: string, all = false) =>
-    request<{ picks: SentPick[]; dropped: number }>(
+    request<{ picks: SentPick[]; dropped: number; next: number }>(
       "GET",
       `/api/v1/sessions/${seg(agent)}/${seg(id)}/browser/picks${all ? "?all=true" : ""}`,
     ),

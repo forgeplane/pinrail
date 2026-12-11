@@ -106,8 +106,13 @@ export const PICKING = "picking";
 /** The key in the extension's session storage that holds the last pick. */
 export const LAST_PICK = "lastPick";
 
-/** The key that holds the batch of picks not sent yet, numbered from 1. */
+/** The key that holds the batch of picks not sent yet. */
 export const BATCH = "batch";
+
+/** The key that holds the number a new batch starts from: the next number
+ *  of the session the side panel shows, as pick numbers count across a
+ *  session, or 1 for a new session. */
+export const PICK_NUMBER_FROM = "pickNumberFrom";
 
 /** Prefix for per-pick cropped PNG data URLs kept in session storage until sent or removed. */
 export const PICK_CROP_PREFIX = "pickCrop:";

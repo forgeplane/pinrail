@@ -16,7 +16,7 @@
 // it at the caret (see picker/typing.ts). Chrome draws no caret in a panel
 // without the keyboard, so the field draws its own meanwhile.
 
-import { pickTag } from "@pinrail/client";
+import { pickTag, type PickRef } from "@pinrail/client";
 import { pickPillElement } from "@pinrail/thread";
 import { ArrowUp, Mic } from "lucide-react";
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -32,8 +32,8 @@ export type ComposerHandle = {
   /** Empties the field, after the message was sent. */
   clear(): void;
   focus(): void;
-  /** Starts the message with `text`, before what is there, and puts the caret after it. */
-  prefill(text: string): void;
+  /** Starts the message with the pill of a pick sent before, and puts the caret after it. */
+  reply(pick: PickRef): void;
 };
 
 type Notice = { text: string; action?: { label: string; run: () => void } };
@@ -44,6 +44,9 @@ type Props = {
   above?: ReactNode;
   /** the picks not sent yet, which show as pills */
   picks: Batched[];
+  /** how much to add to each pick's number, for a batch numbered before
+   *  the session's own numbers were known */
+  shift?: number;
   /** a pill was deleted from the text */
   onRemovePick: (number: number) => void;
   /** the recordings not sent yet, which show as pills */
@@ -71,6 +74,9 @@ type Props = {
 /** The pill's pick number, if the node is a pill. */
 const pillOf = (node: Node) =>
   node instanceof HTMLElement && node.dataset.pill !== undefined ? Number(node.dataset.pill) : null;
+
+/** The tag of a pick sent before, if the node is its pill. */
+const refOf = (node: Node) => (node instanceof HTMLElement && node.dataset.ref !== undefined ? node.dataset.ref : null);
 
 /** The draft's id, if the node is a recording's pill. */
 const recordingOf = (node: Node) =>
@@ -140,7 +146,9 @@ function serialize(node: Node, pill: (number: number) => string, recording: (id:
   node.childNodes.forEach((child) => {
     const number = pillOf(child);
     const draft = recordingOf(child);
-    if (number !== null) out += pill(number);
+    const ref = refOf(child);
+    if (ref !== null) out += ref;
+    else if (number !== null) out += pill(number);
     else if (draft !== null) out += recording(draft);
     else if (child.nodeType === Node.TEXT_NODE) out += (child as Text).data;
     else if (child.nodeName === "BR") out += "\n";
@@ -158,6 +166,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     placeholder,
     above,
     picks,
+    shift = 0,
     onRemovePick,
     recordings,
     onRemoveRecording,
@@ -192,8 +201,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   const started = useRef(false);
   /** the recordings whose pills the field shows, by id */
   const shownRecordings = useRef(new Set<string>());
-  const latest = useRef({ picks, onRemovePick, onRemoveRecording, onChange, onSubmit, canSend });
-  latest.current = { picks, onRemovePick, onRemoveRecording, onChange, onSubmit, canSend };
+  const latest = useRef({ picks, shift, onRemovePick, onRemoveRecording, onChange, onSubmit, canSend });
+  latest.current = { picks, shift, onRemovePick, onRemoveRecording, onChange, onSubmit, canSend };
 
   const pillsIn = () =>
     new Set([...field.current!.querySelectorAll<HTMLElement>("[data-pill]")].map((pill) => Number(pill.dataset.pill)));
@@ -333,7 +342,10 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
       if (shown.current.has(number)) continue;
       shown.current.add(number);
       added = true;
-      insertPill(pickPillElement(pickRef(number, pick)));
+      const pill = pickPillElement(pickRef(number + shift, pick));
+      // the pill keeps the batch's number, which removing it goes by
+      pill.dataset.pill = String(number);
+      insertPill(pill);
     }
     if (added) focusAfterPill();
     started.current = true;
@@ -344,6 +356,15 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     // the helpers read the field through refs
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [picks]);
+
+  // the pills show their numbers in the session, which a shift moves
+  useEffect(() => {
+    for (const pill of field.current!.querySelectorAll<HTMLElement>("[data-pill]")) {
+      const number = Number(pill.dataset.pill) + shift;
+      pill.querySelector("i")!.textContent = String(number);
+      pill.setAttribute("aria-label", pill.getAttribute("aria-label")!.replace(/^Pick \d+:/, `Pick ${number}:`));
+    }
+  }, [shift]);
 
   // a new recording goes in as a pill, as a pick does
   useEffect(() => {
@@ -414,7 +435,9 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
 
   useImperativeHandle(ref, () => ({
     message() {
-      const refs = new Map(latest.current.picks.map((b) => [b.number, pickRef(b.number, b.pick)]));
+      const refs = new Map(
+        latest.current.picks.map((b) => [b.number, pickRef(b.number + latest.current.shift, b.pick)]),
+      );
       return serialize(
         field.current!,
         (number) => {
@@ -433,13 +456,18 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
       latest.current.onChange("");
     },
     focus: () => field.current?.focus(),
-    prefill(text: string) {
+    reply(pick: PickRef) {
       const el = field.current!;
-      const node = document.createTextNode(text);
-      el.prepend(node);
+      // a pick sent before: its tag goes into the message as it is, and
+      // deleting its pill leaves the picks not sent yet alone
+      const pill = pickPillElement(pick);
+      delete pill.dataset.pill;
+      pill.dataset.ref = pickTag(pick);
+      const space = document.createTextNode(" ");
+      el.prepend(pill, space);
       el.focus();
       const range = document.createRange();
-      range.setStartAfter(node);
+      range.setStartAfter(space);
       range.collapse(true);
       getSelection()?.removeAllRanges();
       getSelection()?.addRange(range);

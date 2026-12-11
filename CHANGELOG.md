@@ -23,8 +23,9 @@ The `pinrail` command ships inside the app and carries the app's version.
   region, and send them to an agent with your message. The agent gets
   each element's selector, your comment, its component and source file
   in a development build, and a screenshot with each pick numbered.
-  After a change, **Check again** shows each element as sent and as it
-  is now.
+  Pick numbers count across a session. The **Picks** tab lists the
+  picks sent from the page, and after a change **Check again** shows
+  each element as sent and as it is now, and whether it changed.
 - Connect a browser to Pinrail from the extension. The app asks you to
   compare a code and to choose what the browser may do, and
   **Settings › Browser** lists the connected browsers, which you can
@@ -458,7 +459,7 @@ The `pinrail` command ships inside the app and carries the app's version.
   leave it and come back, until the session starts.
 - Stop a long session's thread from jumping back to its end when you
   start scrolling up while older entries are still being drawn.
-- Update the `.deb` and `.rpm` packages from Pinrail itself: *Restart*
+- Update the `.deb` and `.rpm` packages from Pinrail itself: _Restart_
   installs the new version after your system asks for your password,
   instead of sending you to the releases page.
 - On Windows, leave out a plugin's skill when one of its files is named

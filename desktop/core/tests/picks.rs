@@ -50,7 +50,9 @@ async fn the_agent_reads_the_last_batch_of_picks_or_all_of_them() {
     )
     .await;
     assert_eq!(second["batch"], 2);
-    assert_eq!(second["picks"][1]["number"], 2);
+    // the numbers count on across the session's batches
+    assert_eq!(second["picks"][0]["number"], 2);
+    assert_eq!(second["picks"][1]["number"], 3);
 
     // the agent names the session by its own id
     let (status, last) = call(&app, "GET", &agent, None).await;
@@ -151,4 +153,19 @@ async fn a_pick_keeps_the_number_its_marker_shows() {
     .await;
     assert_eq!(sent["picks"][0]["number"], 1);
     assert_eq!(sent["picks"][1]["number"], 3);
+}
+
+#[tokio::test]
+async fn the_picks_say_the_number_the_next_pick_takes() {
+    let app = app();
+    let (panel, _) = session(&app).await;
+    let (_, none) = call(&app, "GET", &format!("{panel}?all=true"), None).await;
+    assert_eq!(none["next"], 1);
+    let mut seventh = pick("footer");
+    seventh["number"] = json!(7);
+    call(&app, "POST", &panel, Some(json!({"picks": [seventh]}))).await;
+    let (_, listed) = call(&app, "GET", &panel, None).await;
+    assert_eq!(listed["next"], 8);
+    let (_, sent) = call(&app, "POST", &panel, Some(json!({"picks": [pick("nav")]}))).await;
+    assert_eq!(sent["picks"][0]["number"], 8);
 }

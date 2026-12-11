@@ -18,6 +18,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { PICK_NUMBER_FROM } from "../shared/messages";
 import type { SessionRef } from "../shared/originMemory";
 import { sendShare } from "../shared/share";
 import { allowSharing } from "./allowSharing";
@@ -100,6 +101,11 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
   const tab = useActiveTab();
   const [shareTab, setShareTab] = useState(true);
   const site = tab?.origin ? tab.origin.replace(/^https?:\/\//, "") : null;
+
+  // a new session's picks number from 1
+  useEffect(() => {
+    void chrome.storage.session.set({ [PICK_NUMBER_FROM]: 1 });
+  }, []);
 
   useEffect(() => {
     void runtime.startable().then((list) => {

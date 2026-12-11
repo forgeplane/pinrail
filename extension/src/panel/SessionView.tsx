@@ -12,6 +12,9 @@ import {
   timeline,
   waitsOnAgent,
   withoutAttachments,
+  splitPicks,
+  type PickRef,
+  type SentPick,
   type Session,
   type SessionMessage,
   type SessionStatus,
@@ -33,6 +36,7 @@ import {
   GitBranch,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { PICK_NUMBER_FROM } from "../shared/messages";
 import type { SessionRef } from "../shared/originMemory";
 import { sessionTip, sessionWhere } from "./model";
 import { AddItem } from "./AddItem";
@@ -47,7 +51,7 @@ import { QuestionCard } from "./QuestionCard";
 import { ReviewBanner } from "./ReviewBanner";
 import { PicksView } from "./PicksView";
 import { SentPill } from "./SentPill";
-import { SentPillContext, batchesOf, useSentPicks, type PillContext } from "./sentPicks";
+import { SentPillContext, batchesOf, useSentPicks, type PickBatch, type PillContext } from "./sentPicks";
 import { AgentTabs } from "./AgentTabs";
 import { ShareTab } from "./ShareTab";
 import { AppLink } from "./AppLink";
@@ -57,6 +61,24 @@ import { useActiveTab, useReportActiveTab } from "./useTab";
 type Detail = Awaited<ReturnType<typeof api.session>>;
 
 type View = "terminal" | "thread" | "picks";
+
+/** The pill of a pick sent before, as its message showed it. */
+function replyRef(pick: SentPick, batches: PickBatch[]): PickRef {
+  const message = batches.find((b) => b.batch === pick.batch)?.message;
+  const shown = message
+    ? splitPicks(message.text).find(
+        (part): part is PickRef => typeof part !== "string" && !part.recording && part.number === pick.number,
+      )
+    : undefined;
+  const selector = pick.selector ?? "region";
+  return {
+    number: pick.number,
+    label: shown?.label ?? selector.split(">").pop()!.trim(),
+    selector: shown?.selector ?? selector,
+    url: shown?.url ?? pick.page?.url,
+    tab: shown?.tab ?? pick.tab_id,
+  };
+}
 
 const VIEW_LABEL: Record<View, string> = { terminal: "Terminal", thread: "Thread", picks: "Picks" };
 
@@ -113,6 +135,13 @@ export function SessionView({
     return asked === "thread" || asked === "picks" ? asked : "terminal";
   });
   const sentPicks = useSentPicks(session, changes + sentBatches);
+  // pick numbers count across the session: new picks number on from its
+  // next, and a batch numbered for another session moves up past it
+  const { next } = sentPicks;
+  useEffect(() => {
+    if (next !== null) void chrome.storage.session.set({ [PICK_NUMBER_FROM]: next });
+  }, [next]);
+  const shift = next !== null && batch.length ? Math.max(0, next - Math.min(...batch.map((b) => b.number))) : 0;
   const [highlight, setHighlight] = useState<string | null>(null);
   const views: View[] = [
     ...(terminal ? ["terminal" as const] : []),
@@ -180,7 +209,7 @@ export function SessionView({
     if ((!message && !batch.length) || sending) return;
     setSending(true);
     const browserTab = activeTab?.origin ? activeTab.id : undefined;
-    sendComposed(session, message, batch, browserTab).then(
+    sendComposed(session, message, batch, browserTab, shift).then(
       ({ sent, shot }) => {
         if (shot !== null) {
           setCapture(shot === "needs-permission");
@@ -200,15 +229,9 @@ export function SessionView({
   const batches = useMemo(() => batchesOf(sentPicks.picks, detail?.messages ?? []), [sentPicks.picks, detail]);
   const { base, checkSoon } = sentPicks;
   const pills = useMemo<PillContext>(() => {
-    const carried = batches.filter((b) => b.message);
-    const byMessage = new Map(carried.map((b) => [b.message!.id, new Map(b.picks.map((p) => [p.number, p]))]));
-    // a message typed into the terminal shows as the turn's prompt, by its text
-    const byText = new Map(
-      carried.map((b) => [withoutAttachments(b.message!.text).trim(), byMessage.get(b.message!.id)!]),
-    );
+    const byNumber = new Map(sentPicks.picks.map((p) => [p.number, p]));
     return {
-      pickOf: (message, text, number) =>
-        (message === undefined ? byText.get(text) : byMessage.get(message))?.get(number),
+      pickOf: (number) => byNumber.get(number),
       base,
       session,
       open: (pick) => {
@@ -217,7 +240,7 @@ export function SessionView({
       },
       checkSoon,
     };
-  }, [batches, base, session, checkSoon]);
+  }, [sentPicks.picks, base, session, checkSoon]);
   // the picks are checked again when their tab opens, at most once a minute
   useEffect(() => {
     if (showing === "picks") checkSoon();
@@ -375,7 +398,7 @@ export function SessionView({
             onCheck={() => void sentPicks.checkAgain()}
             onAllowed={() => sentPicks.setNote(null)}
             highlight={highlight}
-            onReply={(pick) => composer.current?.prefill(`About pick ${pick.number} (${pick.selector ?? "region"}): `)}
+            onReply={(pick) => composer.current?.reply(replyRef(pick, batches))}
           />
         ) : null}
         <div className="thread" aria-label="Thread" hidden={showing !== "thread"}>
@@ -438,6 +461,7 @@ export function SessionView({
             }
             placeholder="Message the agent"
             picks={batch}
+            shift={shift}
             onRemovePick={(number) => void batchStore.remove(number)}
             recordings={drafts}
             onRemoveRecording={(id) => void dropDrafts([id])}
@@ -458,7 +482,7 @@ function SentMessage({ message }: { message: SessionMessage }) {
   const said = withoutAttachments(message.text).trim();
   return (
     <div className="entry entry-message" data-testid="sent-message">
-      <div className="entry-person">{said ? <Clamped text={said} pills={message.id} /> : null}</div>
+      <div className="entry-person">{said ? <Clamped text={said} pills /> : null}</div>
       <span className="entry-meta">{messageState(message)}</span>
     </div>
   );
@@ -544,10 +568,9 @@ function ThreadEntry({ entry, canAnswer, onAnswered }: { entry: Entry; canAnswer
   }
 }
 
-/** Long text cut to a few lines, with Show more. An agent's text is Markdown. */
-/** A long text folded, as Markdown or with picks as pills. `pills` is true,
- *  or the id of the message the text is, and its pills open their sent picks. */
-function Clamped({ text, markdown = false, pills }: { text: string; markdown?: boolean; pills?: number | true }) {
+/** Long text cut to a few lines, with Show more. An agent's text is
+ *  Markdown, and the person's shows its picks as pills that open them. */
+function Clamped({ text, markdown = false, pills = false }: { text: string; markdown?: boolean; pills?: boolean }) {
   const [open, setOpen] = useState(false);
   const prefixes = useSyncExternalStore(onItemPrefixes, itemPrefixesVersion);
   const html = useMemo(() => (markdown ? renderAs("note", text, prefixes) : null), [markdown, text, prefixes]);
@@ -564,16 +587,7 @@ function Clamped({ text, markdown = false, pills }: { text: string; markdown?: b
         />
       ) : (
         <div className={folded ? "clamped" : undefined}>
-          {pills !== undefined ? (
-            <PickText
-              text={text}
-              renderPick={(pick, key) => (
-                <SentPill key={key} message={pills === true ? undefined : pills} text={text} pick={pick} />
-              )}
-            />
-          ) : (
-            text
-          )}
+          {pills ? <PickText text={text} renderPick={(pick, key) => <SentPill key={key} pick={pick} />} /> : text}
         </div>
       )}
       {long ? (

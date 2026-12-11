@@ -24,6 +24,10 @@ pinrail browser picks 2
 pinrail browser picks --all
 ```
 
+A pick's number counts across the session, so a message may also name a
+pick that the person sent with an earlier message, usually to say more
+about it. `pinrail browser picks <number>` finds it.
+
 Each pick has its CSS selector, the person's comment, the element's
 component and source file when the page is a development build, its
 styles and HTML, and the path of its screenshot, which you can open. A
@@ -96,7 +100,7 @@ pinrail browser replay
 ```
 
 - A listing ends with a cursor, such as `Next: pinrail browser console
-  --since c_1042`. Pass it on the next call to read only what is new.
+--since c_1042`. Pass it on the next call to read only what is new.
 - `console --wait-for <text> --timeout <seconds>` waits until a message
   contains the text, as after a rebuild.
 - `reload --wait` reloads the page and prints the errors it logged and
@@ -151,14 +155,14 @@ pinrail browser replay
 - With several shared tabs, name one with `--tab <id>`.
 - Pass `--title "<what it does>"` to a command that runs in the tab, such
   as `eval`, `dom`, `click` or `screenshot`, for example `--title "List the
-  open merge requests"`. The person sees the title in the side panel's
+open merge requests"`. The person sees the title in the side panel's
   list of what you did, instead of the command.
 - `console` and `network` leave out what the browser's other extensions
   log and load, and say how many entries they left out. `--extensions`
   shows them.
 - By default, the extension reads the page's own console messages and
   errors, without the messages the browser logs itself. `request
-  --body` is refused, `frames` finds no messages, and `storage` omits
+--body` is refused, `frames` finds no messages, and `storage` omits
   `HttpOnly` cookies. These need full capture, which the person turns on
   for the tab in the side panel. `tabs` shows which capture a tab has.
 

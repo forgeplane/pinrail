@@ -4,7 +4,7 @@
 // part of a new screenshot, compares it with the one sent, and keeps what
 // it found on the pick.
 
-import { api, serverUrl, type SentPick, type SessionMessage } from "@pinrail/client";
+import { api, serverUrl, splitPicks, type PickRef, type SentPick, type SessionMessage } from "@pinrail/client";
 import { createContext, useCallback, useEffect, useRef, useState } from "react";
 import { pageKey } from "../shared/markers";
 import { send } from "../shared/messages";
@@ -36,23 +36,29 @@ export function statusOf(pick: SentPick): PickStatus {
 /** A batch of picks sent together, and the message that carried them. */
 export type PickBatch = { batch: number; at: string; picks: SentPick[]; message: SessionMessage | null };
 
-/** The batches, newest first, each with the first message with picks sent
- *  after it was recorded: the extension records a batch, then sends its
- *  message. */
+/** The batches, newest first, each with the message that carried them: the
+ *  first one sent after the batch was recorded that names its picks, as the
+ *  extension records a batch, then sends its message. */
 export function batchesOf(picks: SentPick[], messages: SessionMessage[]): PickBatch[] {
   const grouped = new Map<number, SentPick[]>();
   for (const pick of picks) grouped.set(pick.batch, [...(grouped.get(pick.batch) ?? []), pick]);
   const batches = [...grouped.entries()]
     .map(([batch, picks]) => ({ batch, at: picks[0].at, picks: picks.sort((a, b) => a.number - b.number) }))
     .sort((a, b) => a.batch - b.batch);
-  const carrying = messages
-    .filter((m) => m.text.includes("<pinrail-pick"))
-    .sort((a, b) => a.sent_at.localeCompare(b.sent_at));
-  const used = new Set<number>();
+  const numbersIn = (text: string) =>
+    new Set(
+      splitPicks(text)
+        .filter((part): part is PickRef => typeof part !== "string" && !part.recording)
+        .map((part) => part.number),
+    );
+  const sorted = messages
+    .map((m) => ({ message: m, numbers: numbersIn(m.text) }))
+    .filter((m) => m.numbers.size)
+    .sort((a, b) => a.message.sent_at.localeCompare(b.message.sent_at));
+  // a reply names picks sent before too, but after their own message
   const out: PickBatch[] = batches.map((b) => {
-    const message = carrying.find((m) => !used.has(m.id) && m.sent_at >= b.at) ?? null;
-    if (message) used.add(message.id);
-    return { ...b, message };
+    const found = sorted.find((m) => m.message.sent_at >= b.at && m.numbers.has(b.picks[0].number));
+    return { ...b, message: found?.message ?? null };
   });
   return out.reverse();
 }
@@ -104,6 +110,7 @@ export type Note = { text: string; permission?: boolean };
 /** The session's sent picks, and Check again. */
 export function useSentPicks(session: SessionRef, changes: number) {
   const [picks, setPicks] = useState<SentPick[]>([]);
+  const [next, setNext] = useState<number | null>(null);
   const [base, setBase] = useState("");
   const [checking, setChecking] = useState(false);
   const [note, setNote] = useState<Note | null>(null);
@@ -116,8 +123,10 @@ export function useSentPicks(session: SessionRef, changes: number) {
     void serverUrl().then(setBase);
     let gone = false;
     api.picks(session.agent, session.id, true).then(
-      ({ picks }) => {
-        if (!gone) setPicks(picks);
+      ({ picks, next }) => {
+        if (gone) return;
+        setPicks(picks);
+        setNext(next);
       },
       () => {},
     );
@@ -190,14 +199,13 @@ export function useSentPicks(session: SessionRef, changes: number) {
     void checkAgain(true);
   }, [checking, checkAgain]);
 
-  return { picks, base, checking, note, setNote, checkAgain, checkSoon };
+  return { picks, next, base, checking, note, setNote, checkAgain, checkSoon };
 }
 
 /** What the thread's pills need: the pick each stands for, and opening it in the Picks tab. */
 export type PillContext = {
-  /** the sent pick a message's pill numbers, by the message's id, or by
-   *  its text for a turn's prompt */
-  pickOf: (message: number | undefined, text: string, number: number) => SentPick | undefined;
+  /** the sent pick a pill numbers, as a number names one pick of the session */
+  pickOf: (number: number) => SentPick | undefined;
   base: string;
   session: SessionRef;
   open: (pick: SentPick) => void;

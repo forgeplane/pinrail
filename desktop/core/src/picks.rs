@@ -1,7 +1,9 @@
 //! The elements the person picks on a page in the browser extension and
 //! sends to an agent, kept per session for the agent to read in full: the
-//! message that carries them says only what the agent needs first. Kept in
-//! memory, at most [`MAX_PICKS`] per session, and gone when the core quits.
+//! message that carries them says only what the agent needs first. A
+//! pick's number counts on across the session's batches, so that a number
+//! names one pick. Kept in memory, at most [`MAX_PICKS`] per session, and
+//! gone when the core quits.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
@@ -19,6 +21,8 @@ struct Kept {
     picks: VecDeque<Value>,
     batches: u64,
     made: u64,
+    /// the highest number a pick of the session has had
+    numbered: u64,
     dropped: u64,
 }
 
@@ -58,21 +62,27 @@ impl Picks {
         f(all.entry((agent.to_string(), id.to_string())).or_default())
     }
 
-    /// Records a batch of picks, each with an id of its own and its number
-    /// in the batch: the one it carries, as the screenshot's markers show
-    /// it, or else its place from 1. Answers the batch as recorded.
+    /// Records a batch of picks, each with an id of its own and its number:
+    /// the one it carries, as the screenshot's markers show it, or else the
+    /// next of the session. Answers the batch as recorded.
     pub fn record(&self, agent: &str, id: &str, picks: Vec<Map<String, Value>>, at: &str) -> Value {
         self.with(agent, id, |kept| {
             kept.batches += 1;
             let batch = kept.batches;
             let mut recorded = Vec::new();
-            for (n, mut pick) in picks.into_iter().enumerate() {
+            for mut pick in picks {
                 kept.made += 1;
                 pick.insert("id".into(), json!(format!("pk_{}", kept.made)));
                 pick.insert("batch".into(), json!(batch));
-                if !pick.get("number").is_some_and(Value::is_u64) {
-                    pick.insert("number".into(), json!(n + 1));
-                }
+                let number = match pick.get("number").and_then(Value::as_u64) {
+                    Some(number) => number,
+                    None => {
+                        let next = kept.numbered + 1;
+                        pick.insert("number".into(), json!(next));
+                        next
+                    }
+                };
+                kept.numbered = kept.numbered.max(number);
                 pick.insert("at".into(), json!(at));
                 let pick = Value::Object(pick);
                 recorded.push(pick.clone());
@@ -107,8 +117,8 @@ impl Picks {
         })
     }
 
-    /// The last batch, or with `all` every pick kept, oldest first, and how
-    /// many were dropped.
+    /// The last batch, or with `all` every pick kept, oldest first, how
+    /// many were dropped, and the number the next pick takes.
     pub fn list(&self, agent: &str, id: &str, all: bool) -> Value {
         self.with(agent, id, |kept| {
             let last = kept.batches;
@@ -117,7 +127,11 @@ impl Picks {
                 .iter()
                 .filter(|p| all || p["batch"] == last)
                 .collect();
-            json!({ "picks": picks, "dropped": if all { kept.dropped } else { 0 } })
+            json!({
+                "picks": picks,
+                "dropped": if all { kept.dropped } else { 0 },
+                "next": kept.numbered + 1,
+            })
         })
     }
 }

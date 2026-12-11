@@ -7108,6 +7108,27 @@ fn browser_picks_prints_the_last_batch_with_comments_components_and_screenshots(
 }
 
 #[test]
+fn browser_picks_with_a_number_finds_a_pick_of_an_earlier_message() {
+    let paths = Arc::new(Mutex::new(Vec::new()));
+    let seen = paths.clone();
+    let server = MockServer::start(Box::new(move |_, path, _| {
+        seen.lock().unwrap().push(path.to_string());
+        let picks = serde_json::json!({ "dropped": 0, "next": 3, "picks": [
+            { "id": "pk_1", "batch": 1, "number": 1, "kind": "element", "selector": "h1.title",
+              "page": { "url": "http://localhost:5173/", "title": "Home" } },
+            { "id": "pk_2", "batch": 2, "number": 2, "kind": "element", "selector": "button.save",
+              "page": { "url": "http://localhost:5173/", "title": "Home" } },
+        ] });
+        (200, picks.to_string())
+    }));
+    let (code, stdout, stderr) = browser(&server, &["picks", "1"], &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert!(stdout.contains("1. h1.title"), "{stdout}");
+    assert!(!stdout.contains("button.save"), "{stdout}");
+    assert!(paths.lock().unwrap()[0].ends_with("/browser/picks?all=true"));
+}
+
+#[test]
 fn browser_picks_groups_picks_by_page_when_they_span_several_tabs() {
     let server = MockServer::start(Box::new(|_, _, _| {
         let picks = serde_json::json!({ "dropped": 0, "picks": [

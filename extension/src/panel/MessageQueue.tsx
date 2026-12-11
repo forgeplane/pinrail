@@ -50,10 +50,7 @@ export function MessageQueue({
           >
             {warn ? <TriangleAlert size={12} aria-hidden /> : <Clock size={12} aria-hidden />}
             <span className="message-queue-text">
-              <PickText
-                text={text}
-                renderPick={(pick, key) => <SentPill key={key} message={message.id} text={text} pick={pick} />}
-              />
+              <PickText text={text} renderPick={(pick, key) => <SentPill key={key} pick={pick} />} />
             </span>
             <span className="message-queue-when">{waitsUntil(message)}</span>
             {state === "queued" || state === "unconfirmed" ? (

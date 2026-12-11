@@ -543,13 +543,15 @@ enum BrowserCommand {
     /// prints them in full: the selector, the person's comment, the
     /// element's component and source file when the page says, its styles
     /// and HTML, and the paths of its screenshots. A pick needs no shared
-    /// tab. The last batch is printed, or every pick with --all.
+    /// tab. The picks of the last message are printed, or every pick with
+    /// --all. A pick's number counts across the session, so a number finds
+    /// a pick of an earlier message too.
     #[command(verbatim_doc_comment)]
     Picks {
         /// Every pick the session keeps, not only the last batch
         #[arg(long)]
         all: bool,
-        /// Only the pick with this number
+        /// Only the pick with this number, from any message
         number: Option<u64>,
     },
 }
@@ -1210,7 +1212,8 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
             output.data(&recording, recording_text);
         }
         BrowserCommand::Picks { all, number } => {
-            let query = if all {
+            // a number names one pick of the session, which an earlier message may have sent
+            let query = if all || number.is_some() {
                 vec![("all", "true".to_string())]
             } else {
                 vec![]

@@ -31,7 +31,7 @@ test("picked elements go to the agent with a message, and in full for the CLI", 
    *  and goes where the caret is then: so the next words wait for it. */
   let picked = 0;
   const pick = async (selector: string) => {
-    await panel.getByRole("button", { name: "Pick" }).click();
+    await panel.getByRole("button", { name: "Pick", exact: true }).click();
     await expect(page.locator("pinrail-picker")).toBeAttached();
     await page.locator(selector).click();
     await expect(page.locator("pinrail-picker")).not.toBeAttached();
@@ -145,15 +145,38 @@ test("picked elements go to the agent with a message, and in full for the CLI", 
   if (captures) await expect(sent.getByRole("img", { name: "Pick 1 as sent" })).toBeVisible();
   if (shots) await panel.screenshot({ path: `${shots}/panel-sent-picks.png` });
 
-  // Reply starts a message about the pick, which reaches the agent
-  await row.getByRole("button", { name: "Reply about pick 1" }).click();
-  await expect(box).toHaveText("About pick 1 (button.save): ");
-  await box.pressSequentially("It is gone now?");
+  // a newer message's pick numbers on from the session's picks, also when
+  // the extension numbered it for another session, from 1
+  await worker.evaluate(() => chrome.storage.session.set({ pickNumberFrom: 1 }));
+  await page.bringToFront();
+  await panel.getByRole("button", { name: "Pick", exact: true }).click();
+  await expect(page.locator("pinrail-picker")).toBeAttached();
+  await page.locator("button.cancel").click();
+  await expect(box.getByLabel(/^Pick 3:/)).toBeVisible();
+  await box.pressSequentially("can go too");
   await box.press("Enter");
   await expect(box).toHaveText("");
+
+  // Reply puts the older pick's pill in the message box, and the agent
+  // reads that pick by its number
+  await panel.getByRole("tab", { name: "Picks" }).click();
+  const older = sent.getByTestId("sent-pick").filter({ hasText: "button.save" });
+  await older.getByRole("button", { name: "Reply about pick 1" }).click();
+  await expect(box.getByLabel(/^Pick 1: .*save/)).toBeVisible();
+  await box.pressSequentially("is it gone now?");
+  await box.press("Enter");
+  await expect(box).toHaveText("");
+  // its pill opens the pick, which is gone
+  await expect(
+    panel.getByTestId("waiting-message").getByRole("button", { name: /^Pick 1: .*, gone\. Open in Picks$/ }),
+  ).toBeVisible();
+  let heard = "";
   await expect
-    .poll(() => pinrail(["status", "Looking"], { env }).stdout)
-    .toContain("About pick 1 (button.save): It is gone now?");
+    .poll(() => (heard += pinrail(["status", "Looking"], { env }).stdout.replace(/\\"/g, '"')))
+    .toMatch(/<pinrail-pick n="1" label="[^"]*"[^>]*>[^<]*button\.save<\/pinrail-pick> is it gone now\?/);
+  expect(heard).toContain('<pinrail-pick n="3"');
+  expect(pinrail(["browser", "picks", "1"], { env }).stdout).toContain("button.save");
+  expect(pinrail(["browser", "picks", "3"], { env }).stdout).toContain("button.cancel");
 
   // Clear markers in the top bar removes the page's markers, and then hides
   await page.bringToFront();

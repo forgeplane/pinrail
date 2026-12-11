@@ -9,6 +9,7 @@ import { lookupInPage } from "./source";
 import { clearSpotlight } from "./spotlight";
 import {
   BATCH,
+  PICK_NUMBER_FROM,
   BATCH_MAX,
   LAST_PICK,
   PICK_CROP_PREFIX,
@@ -148,11 +149,11 @@ async function recordPicked(pick: Pick, sender: chrome.runtime.MessageSender) {
     const tabId = sender.tab?.id;
     cropQueue = cropQueue.then(() => storePickCrop(enriched, tabId, rawShot, cropKey)).catch(() => {});
   }
-  const stored = await chrome.storage.session.get(BATCH);
+  const stored = await chrome.storage.session.get([BATCH, PICK_NUMBER_FROM]);
   const existing = (stored[BATCH] as Batched[] | undefined) ?? [];
   const evicted = existing.length >= BATCH_MAX ? existing.slice(0, existing.length - (BATCH_MAX - 1)) : [];
   const batch = existing.slice(-(BATCH_MAX - 1));
-  const number = (batch.at(-1)?.number ?? 0) + 1;
+  const number = batch.length ? batch.at(-1)!.number + 1 : ((stored[PICK_NUMBER_FROM] as number | undefined) ?? 1);
   const entry: Batched = {
     number,
     comment: "",

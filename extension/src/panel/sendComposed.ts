@@ -13,19 +13,20 @@ import { sendWithPicks, type Shot } from "./sendPicks";
 import { withRecordings } from "./sendRecordings";
 
 /** Sends `message`, the text with each pill as its tag, with the batch of
- *  picks. Answers the message sent, and what became of the screenshot when
- *  picks went with it. */
+ *  picks, each numbered `shift` higher, as its pill showed it. Answers the
+ *  message sent, and what became of the screenshot when picks went with it. */
 export async function sendComposed(
   session: SessionRef,
   message: string,
   batch: Batched[],
   browserTab: number | undefined,
+  shift = 0,
 ): Promise<{ sent: Awaited<ReturnType<typeof api.sendMessage>>; shot: Shot | null }> {
   // the recordings of the session's tabs are read up to this moment
   void sendShare({ type: "mark-sent", session }).catch(() => {});
   const recorded = await withRecordings(session, message);
   const flushed = await sendWorker({ type: "flush-picks" });
-  const picks = flushed ?? batch;
+  const picks = (flushed ?? batch).map((b) => ({ ...b, number: b.number + shift }));
   let answer: { sent: Awaited<ReturnType<typeof api.sendMessage>>; shot: Shot | null };
   if (!picks.length) {
     const sent = await api.sendMessage(session.agent, session.id, recorded.message, crypto.randomUUID(), {
