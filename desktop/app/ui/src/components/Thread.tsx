@@ -73,7 +73,7 @@ import { useMarkSeen } from "./thread/useMarkSeen";
 import { SessionItemPanel } from "./SessionItemPanel";
 import { SidePanel } from "./SidePanel";
 import { Tooltip } from "./Tooltip";
-import { ThreadEntries } from "./thread/ThreadEntries";
+import { joinedStart, ThreadEntries } from "./thread/ThreadEntries";
 import { WaitingLine, WorkingLine } from "./thread/runLines";
 import { IdleComposer, MessageComposer } from "./thread/composers";
 import { sentTexts } from "./thread/messageHistory";
@@ -547,16 +547,19 @@ export function Thread({
     grow: finding,
     thread: named ? `${named.agent}/${named.id}` : null,
   });
+  // the session's start is drawn before the entries, in a line of its own
+  // unless its first run is joined to it
+  const startedAt = session && whole ? session.first_at : null;
+  const leading = startedAt && !joinedStart(shown, startedAt) ? 1 : 0;
   useLayoutEffect(() => {
-    drawnRef.current = { shown, leading: loaded && session && whole ? 1 : 0 };
+    drawnRef.current = { shown, leading: loaded ? leading : 0 };
   });
   // where it was left, once it is drawn
   useLayoutEffect(() => {
     if (!place || !session || !loaded) return;
     const i = shown.findIndex((entry) => entryKey(entry) === place.key);
-    const leading = whole ? 1 : 0;
     holdAt(i < 0 ? null : (timeline.current?.children[leading + i] ?? null), place.offset);
-  }, [place, session, loaded, shown, whole, holdAt]);
+  }, [place, session, loaded, shown, leading, holdAt]);
 
   /** Scrolls to an entry's element, drawing every entry first if it is not. */
   const jump = useCallback(
@@ -935,7 +938,7 @@ export function Thread({
                 <div className={`thread-items ${finding ? "is-finding" : ""}`} ref={timeline}>
                   <ThreadEntries
                     entries={shown}
-                    startedAt={session && whole ? session.first_at : null}
+                    startedAt={startedAt}
                     named={namedRef}
                     agent={agent}
                     active={active}

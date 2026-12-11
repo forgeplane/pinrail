@@ -13,12 +13,15 @@ import "../theme.css";
 vi.mock("../api/client", async (real) => (await import("../testing/core")).fakeClient(await real()));
 // what a session's agent did with other sessions, as the test sets it
 const delegated = vi.hoisted(() => ({ answer: { runs: [], sent: [] } as unknown, reads: 0 }));
+// the session's own runs, as the test sets them
+const sessionRuns = vi.hoisted(() => ({ runs: [] as unknown[] }));
 vi.mock("../api/runtime", async (real) => {
   const actual = await real<typeof import("../api/runtime")>();
   return {
     ...actual,
     runtime: {
       ...actual.runtime,
+      runs: async () => ({ runs: structuredClone(sessionRuns.runs) }),
       delegated: async () => {
         delegated.reads++;
         return structuredClone(delegated.answer);
@@ -38,6 +41,7 @@ afterEach(() => {
   core.reset();
   delegated.answer = { runs: [], sent: [] };
   delegated.reads = 0;
+  sessionRuns.runs = [];
 });
 
 const step = (id: number, text: string, kind: SessionStatus["kind"] = "step"): SessionStatus => ({
@@ -181,6 +185,72 @@ describe("scrolling", () => {
     return { timeline, add };
   }
   const atEnd = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight < 4;
+
+  test("a thread left on its page opens in the side panel at the entry it was left at", async () => {
+    await import("../theme.css");
+    // a session of its own: the runs and the place of a session are kept
+    const me = { agent: "claude-code", id: "s-joined" };
+    sessionRuns.runs = [
+      {
+        id: "run-1",
+        host: "h",
+        agent: "claude-code",
+        state: "ended",
+        terminal: null,
+        folder: "/work/app",
+        started_at: "2026-11-19T09:00:00Z",
+        ended_at: "2026-11-19T11:00:00Z",
+        end_reason: "stopped",
+        exit_code: null,
+        exit_signal: null,
+        session: me,
+      },
+    ];
+    const notes = Array.from({ length: 30 }, (_, i): SessionStatus => ({
+      id: i + 1,
+      text: `Note ${i + 1}\n\n${"Some words. ".repeat(20)}`,
+      kind: "note",
+      at: `2026-11-19T09:${String(i + 1).padStart(2, "0")}:00Z`,
+    }));
+    const shown = {
+      session: session({ id: "s-joined", title: "Long work" }),
+      items: [],
+      statuses: notes,
+      messages: [],
+    };
+    core.answer("session", () => shown);
+    core.answer("items", { items: [] });
+    const thread = (inPanel = false) => (
+      <div style={{ height: 500, display: "flex", flexDirection: "column" }}>
+        <Thread session={me} inPanel={inPanel} />
+      </div>
+    );
+    const { unmount } = await render(thread(), { route: "/sessions/claude-code/s-joined" });
+    // the session's start and its first run, joined in the first line
+    await expect
+      .poll(() => document.querySelector(".thread-items > :first-child")?.getAttribute("data-testid"))
+      .toBe("run-line");
+    const timeline = document.querySelector<HTMLElement>(".thread-items")!;
+    await expect.poll(() => timeline.scrollHeight).toBeGreaterThan(timeline.clientHeight * 2);
+    // the start of the entry at the top of the timeline in the page
+    const top = () => {
+      const el = document.querySelector<HTMLElement>(".thread-items")!;
+      const at = el.getBoundingClientRect().top;
+      const kid = [...el.children].find((k) => k.getBoundingClientRect().bottom > at);
+      return kid?.textContent?.match(/Note \d+/)?.[0];
+    };
+    // left in the middle, once it has settled at its end
+    await expect.poll(() => atEnd(timeline)).toBe(true);
+    await new Promise((r) => setTimeout(r, 500));
+    timeline.scrollTop = Math.round(timeline.scrollHeight / 2);
+    await expect.element(toEnd()).toBeVisible();
+    const left = top();
+    expect(left).toMatch(/^Note \d+$/);
+    unmount();
+    // the side panel draws no runs, so its first line is the session's start alone
+    await render(thread(true), { route: "/sessions/claude-code/s-joined" });
+    await expect.poll(() => (document.querySelector(".thread-items") ? top() : null)).toBe(left);
+  });
   const toEnd = () => page.getByRole("button", { name: "Scroll to the newest message" });
 
   test("the thread opens at its newest entry, and stays there as entries arrive", async () => {

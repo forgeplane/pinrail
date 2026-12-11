@@ -46,6 +46,13 @@ type Props = {
   openFromLink: (event: React.MouseEvent, id: string) => void;
 };
 
+/** The first entry when it is drawn joined to the session's start, in
+ *  one line: the first run of a session Pinrail started. */
+export function joinedStart(entries: Entry[], startedAt: string | null) {
+  const first = entries[0];
+  return startedAt && first?.kind === "run" && !first.ended && first.run.kind !== "resume" ? first : null;
+}
+
 export const ThreadEntries = memo(function ThreadEntries({
   entries,
   startedAt,
@@ -63,8 +70,7 @@ export const ThreadEntries = memo(function ThreadEntries({
   openFromLink,
 }: Props) {
   // a session Pinrail started joins its first run to its start, in one line
-  const first = entries[0];
-  const joined = startedAt && first?.kind === "run" && !first.ended && first.run.kind !== "resume" ? first : null;
+  const joined = joinedStart(entries, startedAt);
   // the first task of a session an agent started came from that agent
   const parent = joined?.run.parent ?? null;
   const firstPrompt = parent ? entries.find((e) => e.kind === "turn" && e.part === "prompt") : undefined;
