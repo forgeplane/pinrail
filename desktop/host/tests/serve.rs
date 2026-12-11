@@ -95,6 +95,16 @@ fn a_second_controller_replaces_the_first() {
 }
 
 #[test]
+fn status_leaves_the_controller_connected() {
+    let folders = folders();
+    let host = serve(&folders, &[]);
+    let mut controller = Client::connect(&host.registration).unwrap();
+    let output = run(&folders, &["status"]);
+    assert!(output.status.success(), "{output:?}");
+    assert!(controller.call("host.info", json!({})).is_ok());
+}
+
+#[test]
 fn only_one_host_runs_for_a_data_folder() {
     let folders = folders();
     let host = serve(&folders, &[]);

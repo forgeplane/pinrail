@@ -8,7 +8,8 @@
       "optional": [
         "client",
         "generation",
-        "features"
+        "features",
+        "observe"
       ]
     },
     "host.info": {

@@ -49,8 +49,19 @@ impl From<io::Error> for CallError {
 }
 
 impl Client {
-    /// Connects to the host a registration names, and says `hello`.
+    /// Connects to the host a registration names, and says `hello` as its
+    /// controller, which replaces the one before.
     pub fn connect(registration: &Registration) -> Result<Self, CallError> {
+        Self::open(registration, false)
+    }
+
+    /// Connects to the host a registration names as an observer, which
+    /// leaves its controller connected.
+    pub fn observe(registration: &Registration) -> Result<Self, CallError> {
+        Self::open(registration, true)
+    }
+
+    fn open(registration: &Registration, observe: bool) -> Result<Self, CallError> {
         let stream = crate::net::connect(&registration.socket)?;
         stream.set_read_timeout(Some(Duration::from_secs(15)))?;
         let mut client = Self {
@@ -66,6 +77,7 @@ impl Client {
                 "client": format!("pinrail-host-cli/{}", env!("CARGO_PKG_VERSION")),
                 "generation": crate::GENERATION,
                 "features": [],
+                "observe": observe,
             }),
         )?;
         Ok(client)

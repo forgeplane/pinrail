@@ -16,7 +16,7 @@ pub const METHODS: &[Method] = &[
     Method {
         name: "hello",
         required: &["secret"],
-        optional: &["client", "generation", "features"],
+        optional: &["client", "generation", "features", "observe"],
     },
     Method {
         name: "host.info",

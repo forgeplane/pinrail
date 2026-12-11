@@ -180,7 +180,7 @@ const REPLACEMENTS: u32 = 3;
 /// The registered host, if it is of this boot and answers `hello`.
 fn answering(paths: &Paths) -> Option<Registration> {
     let registration = Registration::read(&paths.registration())?;
-    (registration.may_be_live() && Client::connect(&registration).is_ok()).then_some(registration)
+    (registration.may_be_live() && Client::observe(&registration).is_ok()).then_some(registration)
 }
 
 /// Why a host that runs turns this process away, when it does: on

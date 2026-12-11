@@ -489,21 +489,27 @@ async fn connection(stream: crate::net::AsyncStream, id: u64, shared: Arc<Shared
     let Ok(Ok(Some(first))) = tokio::time::timeout(HELLO_WITHIN, reader.next()).await else {
         return;
     };
-    let Some(call_id) = hello_id(&first, &shared.secret) else {
+    let Some((call_id, observes)) = hello_id(&first, &shared.secret) else {
         return;
     };
     let (out, mut writer) = Outbox::new(writer);
+    // an observer, such as `pinrail-host status`, leaves the controller
+    // connected
     let (replace, mut replaced) = oneshot::channel();
-    if let Some((_, previous)) = shared
-        .controller
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .replace((id, replace))
-    {
-        let _ = previous.send(());
+    // an observer keeps the sender, so that it is never told it was replaced
+    let mut _replace = Some(replace);
+    if !observes {
+        if let Some((_, previous)) = shared
+            .controller
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .replace((id, _replace.take().expect("not taken yet")))
+        {
+            let _ = previous.send(());
+        }
+        *shared.idle_since.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        shared.context.controlled.store(true, Ordering::Relaxed);
     }
-    *shared.idle_since.lock().unwrap_or_else(|e| e.into_inner()) = None;
-    shared.context.controlled.store(true, Ordering::Relaxed);
     out.reply(&result(call_id, hello_result(&shared)));
     let (stopping, mut stop_asked) = mpsc::unbounded_channel::<()>();
     let mut ping = tokio::time::interval_at(
@@ -617,8 +623,9 @@ async fn connection(stream: crate::net::AsyncStream, id: u64, shared: Arc<Shared
     }
 }
 
-/// The id of a `hello` call on channel 0 with the right secret.
-fn hello_id(frame: &Frame, secret: &str) -> Option<Value> {
+/// The id of a `hello` call on channel 0 with the right secret, and
+/// whether the client only observes rather than taking control.
+fn hello_id(frame: &Frame, secret: &str) -> Option<(Value, bool)> {
     if frame.channel != CONTROL_CHANNEL || frame.kind != kind::DATA {
         return None;
     }
@@ -626,8 +633,11 @@ fn hello_id(frame: &Frame, secret: &str) -> Option<Value> {
     if message.get("method")?.as_str()? != "hello" {
         return None;
     }
-    let given = message.get("params")?.get("secret")?.as_str()?;
-    same(given.as_bytes(), secret.as_bytes()).then(|| message.get("id").cloned())?
+    let params = message.get("params")?;
+    let given = params.get("secret")?.as_str()?;
+    let observes = params.get("observe").and_then(Value::as_bool) == Some(true);
+    same(given.as_bytes(), secret.as_bytes())
+        .then(|| message.get("id").cloned().map(|id| (id, observes)))?
 }
 
 /// Compares in time that does not depend on where the inputs differ.

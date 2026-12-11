@@ -216,19 +216,25 @@ Options:
         ExitCode::FAILURE
     }
 
-    /// The running host's registration and a connection to it, or `None`
-    /// when no host of this boot answers.
-    fn running(data_dir: &std::path::Path) -> Option<(Registration, Client)> {
+    /// The running host's registration and a connection to it, as an
+    /// observer or its controller, or `None` when no host of this boot
+    /// answers.
+    fn running(data_dir: &std::path::Path, observe: bool) -> Option<(Registration, Client)> {
         let registration = Registration::read(&Paths::new(data_dir).registration())?;
         if !registration.may_be_live() {
             return None;
         }
-        let client = Client::connect(&registration).ok()?;
+        let client = if observe {
+            Client::observe(&registration)
+        } else {
+            Client::connect(&registration)
+        }
+        .ok()?;
         Some((registration, client))
     }
 
     fn status(data_dir: &std::path::Path) -> ExitCode {
-        let Some((registration, mut client)) = running(data_dir) else {
+        let Some((registration, mut client)) = running(data_dir, true) else {
             println!("{}", json!({"running": false}));
             return ExitCode::from(1);
         };
@@ -312,7 +318,7 @@ Options:
     }
 
     fn stop(data_dir: &std::path::Path) -> ExitCode {
-        let Some((_, mut client)) = running(data_dir) else {
+        let Some((_, mut client)) = running(data_dir, false) else {
             eprintln!("pinrail-host: no host is running");
             return ExitCode::SUCCESS;
         };
