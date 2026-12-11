@@ -600,17 +600,24 @@ fn apply_listed(plan: &Integration, installed: bool) -> Result<HookState, String
     let object = settings
         .as_object_mut()
         .expect("an object, as listed_state checks");
-    let list = object
-        .entry(key)
-        .or_insert_with(|| Value::Array(Vec::new()))
-        .as_array_mut()
-        .expect("a list, as listed_state checks");
-    list.retain(|e| e.as_str() != Some(entry));
     if installed {
         apply_own_file(&file, text, marker, true)?;
+        let list = object
+            .entry(key)
+            .or_insert_with(|| Value::Array(Vec::new()))
+            .as_array_mut()
+            .expect("a list, as listed_state checks");
+        list.retain(|e| e.as_str() != Some(entry));
         list.push(Value::from(entry));
+    } else if let Some(list) = object.get_mut(key).and_then(Value::as_array_mut) {
+        list.retain(|e| e.as_str() != Some(entry));
+        if list.is_empty() {
+            object.remove(key);
+        }
     }
-    if settings != before {
+    if !installed && settings == json!({}) && settings != before {
+        delete_created(&plan.file)?;
+    } else if settings != before {
         let original = listed_entry(&before, key, entry) == Some(false);
         write(&plan.file, &settings, original)?;
     }

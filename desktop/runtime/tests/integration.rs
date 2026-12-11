@@ -649,6 +649,37 @@ fn cursor_s_hooks_go_beside_the_person_s_in_its_hooks_file() {
     }
 }
 
+#[test]
+fn removing_opencode_s_plugin_leaves_no_list_or_settings_file_behind() {
+    let home = tempfile::tempdir().unwrap();
+    let plan = opencode_plan(home.path());
+    // a plugin file with no settings file is taken out without making one
+    let plugin = plan
+        .file
+        .parent()
+        .unwrap()
+        .join("pinrail-opencode")
+        .join("tui.js");
+    std::fs::create_dir_all(plugin.parent().unwrap()).unwrap();
+    std::fs::write(
+        &plugin,
+        "// Pinrail's plugin for OpenCode, an older version\n",
+    )
+    .unwrap();
+    assert_eq!(apply(&plan, false).unwrap(), HookState::Absent);
+    assert!(!plan.file.exists());
+    // a settings file Pinrail created goes once its list is empty
+    apply(&plan, true).unwrap();
+    assert_eq!(apply(&plan, false).unwrap(), HookState::Absent);
+    assert!(!plan.file.exists());
+    // the person's settings lose only Pinrail's entry, and no empty list
+    std::fs::write(&plan.file, "{\"theme\": \"dark\"}").unwrap();
+    apply(&plan, true).unwrap();
+    apply(&plan, false).unwrap();
+    let after: Value = serde_json::from_str(&std::fs::read_to_string(&plan.file).unwrap()).unwrap();
+    assert_eq!(after, json!({"theme": "dark"}));
+}
+
 fn opencode_plan(home: &Path) -> Integration {
     adapter("opencode")
         .unwrap()
