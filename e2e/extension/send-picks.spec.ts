@@ -714,6 +714,21 @@ test.describe("with the permission to capture tabs", () => {
     expect(atAlphaSpot.accent).toBe(0);
     expect(atBetaSpot.accent).toBeGreaterThan(100);
 
+    // the Picks tab lists the picks of the page beside the panel, and folds those of the other page
+    await pageB.bringToFront();
+    await panel.getByRole("tab", { name: "Picks" }).click();
+    const sentPicks = panel.getByRole("region", { name: "Sent picks" });
+    const thisPage = sentPicks.getByLabel("This page");
+    await expect(thisPage.getByTestId("sent-pick")).toHaveCount(1);
+    await expect(thisPage.getByTestId("sent-pick")).toContainText("#beta-box");
+    const other = sentPicks.getByLabel("Picks on Page Alpha");
+    await expect(other).not.toHaveAttribute("open");
+    await expect(other.getByTestId("sent-pick")).toContainText("#alpha-box");
+    if (shots) await panel.screenshot({ path: `${shots}/panel-picks-pages.png` });
+    await other.getByRole("button", { name: "Open page" }).click();
+    await expect(thisPage.getByTestId("sent-pick")).toContainText("#alpha-box");
+    await expect(sentPicks.getByLabel("Picks on Page Beta").getByTestId("sent-pick")).toContainText("#beta-box");
+
     // markers show on both tabs, and Clear markers removes those of the tab beside the panel
     await expect(pageA.locator("pinrail-markers")).toBeAttached();
     await expect(pageB.locator("pinrail-markers")).toBeAttached();

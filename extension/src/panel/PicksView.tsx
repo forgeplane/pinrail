@@ -3,14 +3,15 @@
 // was sent, the element as sent and as it is now, and what can be done with
 // it: reply about it, copy its context, or show it on the page.
 
-import type { SentPick } from "@pinrail/client";
-import { Check, Copy, Crosshair, RefreshCw, Reply, TriangleAlert } from "lucide-react";
-import { useEffect, useState } from "react";
-import type { PickShown } from "../shared/markers";
+import { withoutAttachments, type SentPick } from "@pinrail/client";
+import { Check, ChevronRight, Copy, Crosshair, ExternalLink, RefreshCw, Reply, TriangleAlert } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { pageKey, type PickShown } from "../shared/markers";
 import { send } from "../shared/messages";
 import type { SessionRef } from "../shared/originMemory";
 import { copyText, formatPickMarkdown } from "../shared/pickMarkdown";
 import { allowCapture } from "./sendPicks";
+import { useActiveTab } from "./useTab";
 import { STATUS_LABEL, fileUrl, statusOf, type Note, type PickBatch } from "./sentPicks";
 
 /** A short time of day, or the date for an earlier day. */
@@ -22,13 +23,32 @@ function when(at: string): string {
     : date.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
-/** The words of a message, without its tags, cut to a line. */
+/** The words of a message, without its tags and the files sent with it, cut to a line. */
 function excerpt(text: string): string {
-  const words = text
+  const words = withoutAttachments(text)
     .replace(/<pinrail-(pick|recording)\b[^>]*>(.*?)<\/pinrail-\1>/g, "$2")
     .replace(/\s+/g, " ")
     .trim();
   return words.length > 60 ? `${words.slice(0, 59)}…` : words;
+}
+
+/** The batches with only the picks of the pages `keep` accepts, leaving out those with none. */
+function only(batches: PickBatch[], keep: (key: string | null) => boolean): PickBatch[] {
+  return batches
+    .map((b) => ({ ...b, picks: b.picks.filter((p) => keep(p.page?.url ? pageKey(p.page.url) : null)) }))
+    .filter((b) => b.picks.length);
+}
+
+/** Shows the page in its open tab, or opens it in a new one. */
+async function openPage(url: string) {
+  const key = pageKey(url);
+  const open = (await chrome.tabs.query({})).find((t) => t.url && pageKey(t.url) === key);
+  if (open?.id === undefined) {
+    await chrome.tabs.create({ url });
+    return;
+  }
+  await chrome.tabs.update(open.id, { active: true });
+  await chrome.windows.update(open.windowId, { focused: true });
 }
 
 export function PicksView({
@@ -53,8 +73,29 @@ export function PicksView({
   highlight: string | null;
   onReply: (pick: SentPick) => void;
 }) {
+  const tab = useActiveTab();
+  // none when the panel is not beside a web page, as when it is open in a tab of its own
+  const here = tab?.origin ? pageKey(tab.url) : null;
   const count = batches.reduce((n, b) => n + b.picks.length, 0);
-  const checked = batches
+  const onPage = useMemo(() => only(batches, (key) => key === here), [batches, here]);
+  const hereCount = onPage.reduce((n, b) => n + b.picks.length, 0);
+  // the other pages, in the order of their latest picks
+  const elsewhere = useMemo(() => {
+    const pages = new Map<string, { url: string; title: string; batches: PickBatch[] }>();
+    for (const batch of only(batches, (key) => key !== here)) {
+      for (const pick of batch.picks) {
+        const url = pick.page?.url ?? "";
+        const key = url ? pageKey(url) : "";
+        if (!pages.has(key)) pages.set(key, { url, title: pick.page?.title || url || "Unknown page", batches: [] });
+      }
+      for (const [key, page] of pages) {
+        const picks = batch.picks.filter((p) => (p.page?.url ? pageKey(p.page.url) : "") === key);
+        if (picks.length) page.batches.push({ ...batch, picks });
+      }
+    }
+    return [...pages.values()];
+  }, [batches, here]);
+  const checked = onPage
     .flatMap((b) => b.picks)
     .map((p) => (p.checked as { at?: string } | undefined)?.at)
     .filter((at): at is string => !!at)
@@ -62,15 +103,54 @@ export function PicksView({
     .at(-1);
 
   useEffect(() => {
-    if (highlight) document.getElementById(`pick-${highlight}`)?.scrollIntoView({ block: "center" });
+    if (!highlight) return;
+    const row = document.getElementById(`pick-${highlight}`);
+    const folded = row?.closest("details");
+    if (folded) folded.open = true;
+    row?.scrollIntoView({ block: "center" });
   }, [highlight]);
+
+  const list = (shown: PickBatch[], checkedAt?: string) =>
+    shown.map((batch, i) => (
+      <div key={batch.batch} className="picks-batch">
+        <div className="picks-batch-head">
+          <span className="picks-batch-what">
+            {when(batch.at)}
+            {batch.message ? ` · “${excerpt(batch.message.text)}”` : null}
+          </span>
+          {i === 0 && checkedAt ? <span>checked {when(checkedAt)}</span> : null}
+        </div>
+        <ol className="picks-card">
+          {batch.picks.map((pick) => (
+            <PickRow
+              key={pick.id}
+              pick={pick}
+              session={session}
+              base={base}
+              highlighted={pick.id === highlight}
+              onReply={onReply}
+            />
+          ))}
+        </ol>
+      </div>
+    ));
 
   return (
     <section className="picks-view" aria-label="Sent picks">
       <div className="picks-head">
         <strong>Sent picks</strong>
         <span className="picks-count">{count}</span>
-        <button type="button" className="picks-check" disabled={checking} onClick={onCheck}>
+        <button
+          type="button"
+          className="picks-check"
+          disabled={checking || !hereCount}
+          title={
+            hereCount
+              ? `Checks the ${hereCount === 1 ? "pick" : `${hereCount} picks`} on this page`
+              : "No picks were sent from this page"
+          }
+          onClick={onCheck}
+        >
           <RefreshCw size={13} aria-hidden className={checking ? "is-spinning" : undefined} />
           {checking ? "Checking…" : "Check again"}
         </button>
@@ -87,28 +167,45 @@ export function PicksView({
         </p>
       ) : null}
       <div className="picks-list">
-        {batches.map((batch, i) => (
-          <div key={batch.batch} className="picks-batch">
-            <div className="picks-batch-head">
-              <span className="picks-batch-what">
-                {when(batch.at)}
-                {batch.message ? ` · “${excerpt(batch.message.text)}”` : null}
-              </span>
-              {i === 0 && checked ? <span>checked {when(checked)}</span> : null}
+        {here ? (
+          <div className="picks-page" aria-label="This page">
+            <div className="picks-page-head">
+              <span>This page</span>
+              <span className="picks-count">{hereCount}</span>
             </div>
-            <ol className="picks-card">
-              {batch.picks.map((pick) => (
-                <PickRow
-                  key={pick.id}
-                  pick={pick}
-                  session={session}
-                  base={base}
-                  highlighted={pick.id === highlight}
-                  onReply={onReply}
-                />
-              ))}
-            </ol>
+            {hereCount ? list(onPage, checked) : <p className="picks-empty">No picks were sent from this page.</p>}
           </div>
+        ) : null}
+        {elsewhere.map((page) => (
+          <details
+            key={page.url}
+            className="picks-page picks-other"
+            aria-label={`Picks on ${page.title}`}
+            open={here ? undefined : true}
+          >
+            <summary className="picks-page-head">
+              <ChevronRight size={13} aria-hidden className="picks-fold" />
+              <span className="picks-page-title" title={page.url}>
+                {page.title}
+              </span>
+              <span className="picks-count">{page.batches.reduce((n, b) => n + b.picks.length, 0)}</span>
+              {page.url ? (
+                <button
+                  type="button"
+                  className="picks-open"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    void openPage(page.url);
+                  }}
+                >
+                  <ExternalLink size={12} aria-hidden />
+                  Open page
+                </button>
+              ) : null}
+            </summary>
+            <span className="picks-page-url">{page.url}</span>
+            {list(page.batches)}
+          </details>
         ))}
       </div>
     </section>

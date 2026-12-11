@@ -1088,6 +1088,91 @@ html body {
   padding: 10px 12px 14px;
 }
 
+.picks-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.picks-page-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--dim);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.picks-other {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.picks-other > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.picks-other > summary::-webkit-details-marker {
+  display: none;
+}
+
+.picks-fold {
+  flex: none;
+  transition: transform 0.15s;
+}
+
+.picks-other[open] .picks-fold {
+  transform: rotate(90deg);
+}
+
+.picks-page-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picks-page-url {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--faint);
+  font-size: var(--text-2xs);
+}
+
+.picks-open {
+  margin-left: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-2xs);
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.picks-open:hover {
+  background: var(--bg-hover);
+}
+
+.picks-empty {
+  margin: 0;
+  padding: 10px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--faint);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
 .picks-batch {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
