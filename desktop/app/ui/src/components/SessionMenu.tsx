@@ -3,7 +3,7 @@
 // unread, copy its agent's id for it, stop or resume its agent when it runs
 // in Pinrail, and delete it, after asking.
 
-import { Archive, ArchiveRestore, Copy, Mail, MailOpen, Pencil, Play, Square, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Copy, Mail, MailOpen, Pencil, Pin, PinOff, Play, Square, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { api, errorMessage } from "../api/client";
@@ -102,6 +102,12 @@ export function SessionMenu({
   const seen = !!p?.finished_at && !!p.seen_at && p.seen_at >= p.finished_at;
   const unread = session.attention === "finished";
   const archived = !!session.archived_at;
+  const pinned = !!session.pinned_at && !archived;
+  const togglePin = () =>
+    api.pinSession(session.agent, session.id, !pinned).then(
+      () => toast(pinned ? `Unpinned ${label}` : `Pinned ${label}`),
+      (e) => toast(`Could not ${pinned ? "unpin" : "pin"} ${label}: ${errorMessage(e)}`, "danger"),
+    );
 
   const entries: MenuEntry[] = [
     {
@@ -109,6 +115,10 @@ export function SessionMenu({
       icon: Pencil,
       onPick: () => (onRename ? onRename() : navigate(sessionPath(named), { state: { rename: true } })),
     },
+    // an archived session is not pinned
+    ...(archived
+      ? []
+      : [{ label: pinned ? "Unpin" : "Pin", icon: pinned ? PinOff : Pin, onPick: () => void togglePin() }]),
     {
       label: archived ? "Unarchive" : "Archive",
       icon: archived ? ArchiveRestore : Archive,

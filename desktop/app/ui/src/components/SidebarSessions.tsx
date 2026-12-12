@@ -14,6 +14,7 @@ import {
   FolderGit2,
   GitBranch,
   MoreHorizontal,
+  Pin,
   SlidersHorizontal,
 } from "lucide-react";
 import { Fragment, memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -28,6 +29,7 @@ import {
   DETAILS,
   HEADINGS,
   NO_FILTERS,
+  PINNED_KEY,
   STATE_LABEL,
   arrange,
   filtersSet,
@@ -260,6 +262,11 @@ const SessionRow = memo(function SessionRow({
                   <CornerDownRight size={12} aria-hidden />
                 </span>
               ) : null}
+              {s.pinned_at && !s.archived_at ? (
+                <span className="sidebar-session-pin" role="img" aria-label="Pinned" data-testid="sidebar-session-pin">
+                  <Pin size={12} aria-hidden />
+                </span>
+              ) : null}
             </span>
             {details.length > 0 ? (
               <span className="sidebar-session-details" title={stamp(s.last_at)}>
@@ -410,7 +417,8 @@ export const SidebarSessions = memo(function SidebarSessions({ shown }: { shown:
   }, [sessions, namedProjects]);
 
   const change = (patch: Partial<Choices & { collapsed: string[] }>) => update({ sidebar: { sessions: patch } });
-  const keyOf = (group: Group) => `${choices.grouping}:${group.key}`;
+  // the Pinned group stays folded or open whatever the grouping
+  const keyOf = (group: Group) => (group.kind === "pinned" ? PINNED_KEY : `${choices.grouping}:${group.key}`);
   const collapsed = new Set(choices.collapsed);
   const collapsedAll = groups.length > 0 && groups.every((g) => collapsed.has(keyOf(g)));
   const toggleGroup = (group: Group) => {
@@ -419,7 +427,8 @@ export const SidebarSessions = memo(function SidebarSessions({ shown }: { shown:
       collapsed: collapsed.has(key) ? choices.collapsed.filter((k) => k !== key) : [...choices.collapsed, key],
     });
   };
-  const grouped = choices.grouping !== "none";
+  // with no grouping, the Pinned group and the other sessions get headings
+  const grouped = choices.grouping !== "none" || groups.some((g) => g.kind === "pinned");
   // the sessions an agent started, hidden under it
   const foldKey = (row: Row) => `children:${row.session.agent}/${row.session.id}`;
   const latestCollapsed = useLatest(choices.collapsed);
@@ -498,6 +507,7 @@ export const SidebarSessions = memo(function SidebarSessions({ shown }: { shown:
           </NavLink>
         ) : (
           <button type="button" className="sidebar-group-name" onClick={() => toggleGroup(group)}>
+            {group.kind === "pinned" ? <Pin size={14} strokeWidth={1.75} /> : null}
             <span className="sidebar-review-title truncate" data-testid="sidebar-group-name">
               {group.label}
             </span>

@@ -680,7 +680,9 @@ h1 {
   gap: 4px;
   min-width: 0;
 }
-.sidebar-session-started {
+.sidebar-session-started,
+.sidebar-session-pin,
+.session-row-pin {
   flex: none;
   display: inline-flex;
   color: var(--faint);
@@ -2597,6 +2599,10 @@ body.is-resizing iframe {
 }
 .review-row-title {
   font-weight: 500;
+}
+.session-row-pin {
+  margin-left: 6px;
+  vertical-align: -1px;
 }
 .review-row-ref {
   margin-left: 8px;

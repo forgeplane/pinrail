@@ -279,6 +279,67 @@ describe("arrange with started sessions", () => {
   });
 });
 
+describe("arrange with pinned sessions", () => {
+  const pin = (minutes: number): Partial<Session> => ({ pinned_at: ago(minutes) });
+  // b was pinned before d; both are older than the others
+  const sessions = [
+    session("a", { last: 5 }, presence("idle")),
+    session("b", { repo: "acme/web", last: 300 }, { ...pin(100), ...presence("idle") }),
+    session("c", { repo: "acme/web", last: 10 }, presence("needs_you")),
+    session("d", { last: 200 }, { ...pin(50), ...presence("needs_you") }),
+  ];
+  const groupings: Choices["grouping"][] = ["project", "repository", "status", "updated", "none"];
+
+  test.each(groupings)(
+    "lists them in a Pinned group above the others, in the order they were pinned, grouped by %s",
+    (grouping) => {
+      const groups = arrange(sessions, [], choose({ grouping }), NOW);
+      expect(groups[0]).toMatchObject({ key: ":pinned", label: "Pinned", kind: "pinned" });
+      expect(groups[0].rows.map((r) => r.session.id)).toEqual(["b", "d"]);
+      // each pinned session is listed once
+      expect(
+        groups
+          .slice(1)
+          .flatMap((g) => g.rows.map((r) => r.session.id))
+          .sort(),
+      ).toEqual(["a", "c"]);
+    },
+  );
+
+  test("names the other sessions with no grouping, and has no Pinned group without a pin", () => {
+    expect(ids(arrange(sessions, [], choose({ grouping: "none" }), NOW))).toEqual([
+      ["Pinned", ["b", "d"]],
+      ["Other sessions", ["c", "a"]],
+    ]);
+    const unpinned = sessions.map((s) => ({ ...s, pinned_at: null }));
+    expect(ids(arrange(unpinned, [], choose({ grouping: "none" }), NOW))).toEqual([["Sessions", ["c", "d", "a", "b"]]]);
+  });
+
+  test("applies the filters to the pinned sessions, and leaves an archived one unpinned", () => {
+    expect(ids(arrange(sessions, [], choose({ grouping: "none", repos: ["acme/web"] }), NOW))).toEqual([
+      ["Pinned", ["b"]],
+      ["Other sessions", ["c"]],
+    ]);
+    const archived = sessions.map((s) => (s.id === "b" ? { ...s, archived_at: ago(1) } : s));
+    expect(ids(arrange(archived, [], choose({ grouping: "none", archived: true }), NOW))[0]).toEqual(["Pinned", ["d"]]);
+  });
+
+  test("nests the sessions a pinned one started under it, and moves a pinned child out from under its parent", () => {
+    const from = (id: string) => ({ parent: { agent: "claude-code", id } });
+    const tree = [
+      session("p", { last: 10 }, pin(30)),
+      session("c", { last: 5 }, from("p")),
+      session("q", { last: 20 }),
+      session("k", { last: 1 }, { ...from("q"), ...pin(10) }),
+    ];
+    const groups = arrange(tree, [], choose({ grouping: "none", ordering: "updated" }), NOW);
+    expect(groups.map((g) => [g.label, g.rows.map((r) => `${"  ".repeat(r.depth)}${r.session.id}`)])).toEqual([
+      ["Pinned", ["p", "  c", "k"]],
+      ["Other sessions", ["q"]],
+    ]);
+  });
+});
+
 test("filtersSet counts each filter once", () => {
   expect(filtersSet(DEFAULT_CHOICES)).toBe(0);
   expect(filtersSet(choose({ agents: ["a", "b"], archived: true }))).toBe(2);

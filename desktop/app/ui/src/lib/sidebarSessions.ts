@@ -176,8 +176,8 @@ export type Row = {
 export type Group = {
   key: string;
   label: string;
-  /** a project, a repository, or a status or a time */
-  kind: "project" | "repository" | "other";
+  /** the pinned sessions, a project, a repository, or a status or a time */
+  kind: "pinned" | "project" | "repository" | "other";
   /** a project whose sessions and reviews come from more than one repository */
   mixed: boolean;
   /** the project, for a project's group */
@@ -207,6 +207,10 @@ const UPDATED_GROUPS = [
 ];
 
 const sessionKey = (agent: string, id: string) => `${agent}/${id}`;
+
+/** The Pinned group's key, which no project, repository, status or time has. */
+export const PINNED_KEY = ":pinned";
+const pinned = (row: Row) => !!row.session.pinned_at && !row.session.archived_at;
 
 function updatedKey(iso: string, now: number): string {
   const at = Date.parse(iso);
@@ -259,7 +263,14 @@ export function arrange(sessions: Session[], pending: Review[], choices: Choices
     .filter((row) => !states.length || states.includes(listedAs(row.state)));
 
   const recent = (a: Row, b: Row) => b.session.last_at.localeCompare(a.session.last_at);
-  rows.sort(choices.ordering === "status" ? (a, b) => statusRank(a) - statusRank(b) || recent(a, b) : recent);
+  const ordered =
+    choices.ordering === "status" ? (a: Row, b: Row) => statusRank(a) - statusRank(b) || recent(a, b) : recent;
+  // the pinned sessions first, in the order they were pinned
+  rows.sort((a, b) =>
+    pinned(a) && pinned(b)
+      ? a.session.pinned_at!.localeCompare(b.session.pinned_at!)
+      : Number(pinned(b)) - Number(pinned(a)) || ordered(a, b),
+  );
 
   // a review from no session follows the agent filter only when it has an agent
   const looseShown = loose
@@ -273,11 +284,14 @@ export function arrange(sessions: Session[], pending: Review[], choices: Choices
   const groupFor = (key: string, label: string, repo: string | null | undefined, project?: Group["project"] | null) => {
     let group = groups.get(key);
     if (!group) {
-      const kind = key.startsWith("project:")
-        ? "project"
-        : choices.grouping === "repository" || choices.grouping === "project"
-          ? "repository"
-          : "other";
+      const kind =
+        key === PINNED_KEY
+          ? "pinned"
+          : key.startsWith("project:")
+            ? "project"
+            : choices.grouping === "repository" || choices.grouping === "project"
+              ? "repository"
+              : "other";
       group = { key, label, kind, mixed: false, rows: [], loose: [], waiting: 0 };
       if (kind === "project" && project) group.project = project;
       groups.set(key, group);
@@ -308,9 +322,10 @@ export function arrange(sessions: Session[], pending: Review[], choices: Choices
         return [key, UPDATED_GROUPS.find((g) => g.key === key)!.label];
       }
       case "none":
-        return ["", HEADINGS.none];
+        return ["", anyPinned ? "Other sessions" : HEADINGS.none];
     }
   };
+  const anyPinned = rows.some(pinned);
   const looseKeyOf = (review: Review): [string, string] => {
     switch (choices.grouping) {
       case "project":
@@ -324,14 +339,16 @@ export function arrange(sessions: Session[], pending: Review[], choices: Choices
         return [key, UPDATED_GROUPS.find((g) => g.key === key)!.label];
       }
       case "none":
-        return ["", HEADINGS.none];
+        return ["", anyPinned ? "Other sessions" : HEADINGS.none];
     }
   };
   // projects and repositories come in the order of their first session,
   // which the ordering put first; status and updated groups in their fixed
   // order
-  for (const [row, top] of nested(rows, choices.nest)) {
-    const group = groupFor(...keyOf(top), top.session.repo, top.session.project);
+  for (const [row, top] of nested(rows, choices.nest, pinned)) {
+    const group = pinned(top)
+      ? groupFor(PINNED_KEY, "Pinned", top.session.repo)
+      : groupFor(...keyOf(top), top.session.repo, top.session.project);
     group.rows.push(row);
     group.waiting += row.waiting;
   }
@@ -343,22 +360,23 @@ export function arrange(sessions: Session[], pending: Review[], choices: Choices
   const fixed = choices.grouping === "status" ? STATUS_GROUPS : choices.grouping === "updated" ? UPDATED_GROUPS : null;
   const all = [...groups.values()];
   if (fixed) all.sort((a, b) => fixed.findIndex((g) => g.key === a.key) - fixed.findIndex((g) => g.key === b.key));
-  return all;
+  // the Pinned group above the others, whatever the grouping
+  return [...all.filter((g) => g.kind === "pinned"), ...all.filter((g) => g.kind !== "pinned")];
 }
 
 /**
  * The rows in the order listed, each with the row whose group it goes in:
  * with `nest`, a session an agent started follows that agent's session, at
  * any depth, and goes in its group; a session whose parent is not listed
- * stays where it is.
+ * stays where it is, and so does a pinned one.
  */
-function nested(rows: Row[], nest: boolean): [Row, Row][] {
+function nested(rows: Row[], nest: boolean, pinned: (row: Row) => boolean): [Row, Row][] {
   if (!nest) return rows.map((row) => [row, row]);
   const byKey = new Map(rows.map((row) => [sessionKey(row.session.agent, row.session.id), row]));
   const parentOf = (row: Row) => {
     const parent = row.session.parent;
     const key = parent ? sessionKey(parent.agent, parent.id) : null;
-    return key && key !== sessionKey(row.session.agent, row.session.id) && byKey.has(key) ? key : null;
+    return key && !pinned(row) && key !== sessionKey(row.session.agent, row.session.id) && byKey.has(key) ? key : null;
   };
   const children = new Map<string, Row[]>();
   for (const row of rows) {

@@ -35,6 +35,7 @@ test("a session's menu marks it read and unread, and archives it", async ({ page
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitem")).toHaveText([
     "Rename",
+    "Pin",
     "Archive",
     "Mark as read",
     "Copy session id",

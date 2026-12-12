@@ -3,7 +3,7 @@
 // or on a page of its own.
 
 import { waitingOn } from "@pinrail/client";
-import { FolderGit2, MessagesSquare, Search, SearchX } from "lucide-react";
+import { FolderGit2, MessagesSquare, Pin, Search, SearchX } from "lucide-react";
 import { useCallback, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Link, useLocation, useNavigate, useParams, type To } from "react-router";
 import { api } from "../api/client";
@@ -216,6 +216,11 @@ export function Sessions() {
         <span className="review-row-main">
           <span className="review-row-title truncate">
             {sessionLabel(s)}
+            {s.pinned_at && !s.archived_at ? (
+              <span className="session-row-pin" role="img" aria-label="Pinned" data-testid="session-row-pin">
+                <Pin size={12} aria-hidden />
+              </span>
+            ) : null}
             {s.ref ? <span className="review-row-ref">{s.ref}</span> : null}
             {s.archived_at ? <span className="archived-chip">Archived</span> : null}
           </span>

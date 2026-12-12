@@ -13,6 +13,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Added
 
+- Pin a session with **Pin** in its menu to keep it at the top of the
+  sidebar, in a **Pinned** group. The browser extension lists pinned
+  sessions first too.
 - The Pinrail browser extension for Chrome and other Chromium browsers
   shows your sessions in the browser's side panel, beside the page you
   are developing. Message an agent, watch and type into its terminal,

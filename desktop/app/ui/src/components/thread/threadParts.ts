@@ -167,6 +167,8 @@ export function change(notice: Notice, item: boolean): Change {
       return { load: { ...SESSION, turnsFrom: Math.max(1, (about?.turn ?? 1) - 1) } };
     case "session_archived":
     case "session_unarchived":
+    case "session_pinned":
+    case "session_unpinned":
       return { load: SESSION };
   }
   if (MESSAGES.has(notice.kind)) return { messages: true };
