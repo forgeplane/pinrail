@@ -2,6 +2,7 @@
 //! owns the screen and applies everything in one order, a writer thread
 //! that writes to the PTY, and a waiter thread that sees the program exit.
 
+use std::cell::Cell;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -327,8 +328,25 @@ struct Typing {
     reply: oneshot::Sender<Result<(), SubmitError>>,
     /// When the keys that clear the input were written, once they were.
     cleared_at: Option<Instant>,
-    /// When the paste was written, once it was.
+    /// How many inputs the writer thread had been sent with the paste,
+    /// once it was sent.
+    pasted: Option<u64>,
+    /// When the writer thread finished writing the paste, once it did.
     pasted_at: Option<Instant>,
+}
+
+/// The writer thread's input, which counts the inputs sent to it.
+struct Writer {
+    tx: std::sync::mpsc::Sender<Vec<u8>>,
+    sent: Cell<u64>,
+}
+
+impl Writer {
+    fn send(&self, bytes: Vec<u8>) -> Result<(), std::sync::mpsc::SendError<Vec<u8>>> {
+        self.tx.send(bytes)?;
+        self.sent.set(self.sent.get() + 1);
+        Ok(())
+    }
 }
 
 /// Why a viewer could not attach.
@@ -342,6 +360,8 @@ pub enum AttachError {
 
 enum Command {
     Exited(Exit),
+    /// The writer thread wrote the next input sent to it.
+    Written,
     /// Keeps the screen as it is now, as the one the terminal ended with.
     Keep(oneshot::Sender<()>),
     Focus(bool),
@@ -473,14 +493,26 @@ impl Terminal {
                 });
                 let _ = output_tx.blocking_send(Output::Done);
             })?;
+        // weak, so that the writer does not keep the actor's commands open
+        let written = commands.downgrade();
         std::thread::Builder::new()
             .name("pty-writer".to_string())
-            .spawn(move || pty::write_loop(writer_master, input_rx))?;
+            .spawn(move || {
+                pty::write_loop(writer_master, input_rx, || {
+                    if let Some(commands) = written.upgrade() {
+                        let _ = commands.send(Command::Written);
+                    }
+                });
+            })?;
         tokio::spawn(actor(Actor {
             id,
             screen,
             state: state.clone(),
-            input: Some(input_tx),
+            input: Some(Writer {
+                tx: input_tx,
+                sent: Cell::new(0),
+            }),
+            written: 0,
             wake: Some(waker),
             output: output_rx,
             commands: commands_rx,
@@ -728,7 +760,9 @@ struct Actor {
     screen: Box<dyn Screen>,
     state: Arc<Mutex<State>>,
     /// To the writer thread; dropped when the terminal ends.
-    input: Option<std::sync::mpsc::Sender<Vec<u8>>>,
+    input: Option<Writer>,
+    /// How many of the inputs sent to the writer thread it has written.
+    written: u64,
     /// Written to stop the reader; dropped when the terminal ends.
     wake: Option<pty::Waker>,
     output: mpsc::Receiver<Output>,
@@ -813,6 +847,7 @@ async fn actor(mut actor: Actor) {
                     drain_until = Instant::now() + EXIT_DRAIN;
                 }
                 Some(Command::Input(bytes, from)) => actor.input(bytes, from),
+                Some(Command::Written) => actor.written(),
                 Some(Command::Focus(focused)) => actor.set_focus(focused),
                 Some(Command::Attach { viewer, out, request, reply }) => {
                     let _ = reply.send(actor.attach(viewer, out, &request));
@@ -910,6 +945,10 @@ fn used_since(last_input_at: &Option<String>, idle_since: &Option<String>) -> bo
 /// connected, and otherwise.
 const LOOK_CONTROLLED: Duration = Duration::from_millis(500);
 const LOOK_IDLE: Duration = Duration::from_secs(2);
+
+/// The shortest wait between the end of writing a message's paste and its
+/// submit keys.
+const SUBMIT_AFTER: Duration = Duration::from_millis(300);
 
 /// Whether the person's input is an interrupt: a Ctrl-C or an Escape on its
 /// own, not the start of a sequence and not inside a paste. Tracks whether
@@ -1265,6 +1304,7 @@ impl Actor {
             submit,
             reply,
             cleared_at: None,
+            pasted: None,
             pasted_at: None,
         });
         self.type_on();
@@ -1274,16 +1314,26 @@ impl Actor {
     fn typing_due(&self) -> Option<Instant> {
         let typing = self.typing.as_ref()?;
         let submit = &typing.submit;
-        Some(match (typing.cleared_at, typing.pasted_at) {
+        Some(match (typing.cleared_at, typing.pasted, typing.pasted_at) {
+            // after the paste has been written, wait for the output to
+            // settle, or `max`, and never less than `SUBMIT_AFTER`: an agent
+            // that reads a paste late takes keys that come with it as part
+            // of it
+            (_, _, Some(pasted_at)) => ((self.last_output.max(pasted_at)) + submit.settle)
+                .min(pasted_at + submit.max)
+                .max(pasted_at + SUBMIT_AFTER),
+            // the paste is still being written: the writer thread says when
+            // it is done
+            (_, Some(_), None) => return None,
             // after the keys that clear the input, wait for the output to
             // settle before the paste: Cursor drops a paste that comes with
             // them
-            (Some(cleared_at), None) => {
+            (Some(cleared_at), None, None) => {
                 ((self.last_output.max(cleared_at)) + submit.settle).min(cleared_at + submit.max)
             }
             // wait for a starting program to go quiet, within its first
             // 10 seconds
-            (None, None) => {
+            (None, None, None) => {
                 let startup_ends = self.started + STARTUP;
                 if submit.startup_quiet.is_zero() {
                     Instant::now()
@@ -1291,11 +1341,19 @@ impl Actor {
                     (self.last_output + submit.startup_quiet).min(startup_ends)
                 }
             }
-            // after the paste, wait for the output to settle, or `max`
-            (_, Some(pasted_at)) => {
-                ((self.last_output.max(pasted_at)) + submit.settle).min(pasted_at + submit.max)
-            }
         })
+    }
+
+    /// Notes that the writer thread wrote an input, and when that input
+    /// was the paste, when it finished.
+    fn written(&mut self) {
+        self.written += 1;
+        if let Some(typing) = self.typing.as_mut()
+            && typing.pasted_at.is_none()
+            && typing.pasted.is_some_and(|pasted| self.written >= pasted)
+        {
+            typing.pasted_at = Some(Instant::now());
+        }
     }
 
     /// Writes the paste or the submit keys, when their time has come.
@@ -1317,9 +1375,12 @@ impl Actor {
             typing.cleared_at = Some(Instant::now());
             return;
         }
-        if typing.pasted_at.is_none() {
+        if typing.pasted.is_none() {
             let _ = input.send(paste(&typing.submit));
-            typing.pasted_at = Some(Instant::now());
+            typing.pasted = Some(input.sent.get());
+            return;
+        }
+        if typing.pasted_at.is_none() {
             return;
         }
         let _ = input.send(typing.submit.submit.clone().into_bytes());

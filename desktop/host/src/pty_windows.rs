@@ -988,11 +988,16 @@ pub fn read_loop(master: Master, wake: Wake, mut out: impl FnMut(Vec<u8>) -> boo
 }
 
 /// Writes every input to the console in order, until the terminal ends.
-pub fn write_loop(master: Master, input: std::sync::mpsc::Receiver<Vec<u8>>) {
+pub fn write_loop(
+    master: Master,
+    input: std::sync::mpsc::Receiver<Vec<u8>>,
+    mut written: impl FnMut(),
+) {
     for bytes in input {
         if (&master.0.input).write_all(&bytes).is_err() {
             return;
         }
+        written();
     }
 }
 

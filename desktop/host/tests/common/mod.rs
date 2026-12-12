@@ -301,7 +301,7 @@ pub fn type_into(master: &pinrail_host::pty::Master, bytes: &[u8]) {
     let (input, typed) = std::sync::mpsc::channel();
     input.send(bytes.to_vec()).unwrap();
     drop(input);
-    pinrail_host::pty::write_loop(master.try_clone().unwrap(), typed);
+    pinrail_host::pty::write_loop(master.try_clone().unwrap(), typed, || {});
 }
 
 pub fn command(folders: &Folders, args: &[&str]) -> Command {

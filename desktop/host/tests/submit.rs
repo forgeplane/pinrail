@@ -199,6 +199,44 @@ fn a_starting_program_is_left_to_go_quiet_first() {
     assert!(screen.contains("got: o k \\r"), "{screen}");
 }
 
+// ConPTY buffers input differently, and a full buffer does not hold back
+// the writer the same way
+#[cfg(unix)]
+#[test]
+fn the_submit_keys_wait_until_a_program_that_reads_late_has_taken_the_paste() {
+    let folders = folders();
+    let host = serve(&folders, &[]);
+    let mut client = Client::connect(&host.registration).unwrap();
+    // busy for a second, quiet all the while, then reads until its input
+    // pauses for a fifth of a second and shows the last byte it got
+    let script = "stty raw -echo; echo ready; sleep 1; stty min 0 time 2; \
+         l=$(dd bs=65536 2>/dev/null | tail -c 1 | od -An -c | tr -d ' \\n'); \
+         printf '\\r\\nlast:[%s]\\r\\n' \"$l\"; sleep 5";
+    let (id, pid) = spawn(&mut client, &folders, script);
+    screen_shows(&mut client, &id, "ready");
+    // larger than the PTY's input buffer, so that writing it waits for
+    // the program to read
+    let text = "a".repeat(1 << 20);
+    client
+        .call(
+            "terminal.submit",
+            json!({
+                "terminal": id,
+                "text": text,
+                "bracketed": false,
+                "settle_ms": 150,
+                "max_ms": 1000,
+                "startup_quiet_ms": 0,
+                "submit": "\r",
+                "expect_pid": pid,
+            }),
+        )
+        .unwrap();
+    let screen = screen_shows(&mut client, &id, "last:");
+    // the carriage return came after the pause, not with the paste
+    assert!(screen.contains("last:[a]"), "{screen}");
+}
+
 #[test]
 fn a_message_is_refused_when_another_program_holds_the_terminal_or_it_ended() {
     let folders = folders();

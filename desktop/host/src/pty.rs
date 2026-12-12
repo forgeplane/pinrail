@@ -319,7 +319,11 @@ pub fn read_loop(master: Master, wake: Wake, mut out: impl FnMut(Vec<u8>) -> boo
 
 /// Writes every input to the PTY in order, waiting when it is full, until
 /// the terminal ends.
-pub fn write_loop(master: Master, input: std::sync::mpsc::Receiver<Vec<u8>>) {
+pub fn write_loop(
+    master: Master,
+    input: std::sync::mpsc::Receiver<Vec<u8>>,
+    mut written: impl FnMut(),
+) {
     use std::io::Write;
     let mut master = std::fs::File::from(master);
     for bytes in input {
@@ -336,6 +340,7 @@ pub fn write_loop(master: Master, input: std::sync::mpsc::Receiver<Vec<u8>>) {
                 Err(_) => return,
             }
         }
+        written();
     }
 }
 
