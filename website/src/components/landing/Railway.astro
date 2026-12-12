@@ -1,4 +1,6 @@
 ---
+import GhostTrain from "./GhostTrain.astro";
+
 interface Props { scene: "sessions" | "reviews" | "work" | "plugins" | "blog" | "terminus" }
 const { scene } = Astro.props;
 ---
@@ -157,6 +159,7 @@ const { scene } = Astro.props;
         <path stroke="#132f40" stroke-width="4" fill="none" d="M212 116v16l11 6"/>
       </g>
     )}
+    {scene === "terminus" && <GhostTrain />}
     <g fill="#102b3c">
       <use href="#pine" transform="translate(42 249) scale(.72)"/>
       <use href="#pine" transform="translate(385 250) scale(1.02)"/>

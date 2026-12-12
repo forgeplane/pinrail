@@ -1,0 +1,45 @@
+<g class="phantom" fill="#326880" stroke="#bafcff" stroke-width="1.6" stroke-linejoin="round">
+  <g transform="translate(0 214)">
+    <path d="M1 0l13-16h120v6H19L15 0Zm16-17v-24h64v24Zm8-24-2-17h-4v-6h23v6h-4l-3 17Zm25 0v-5a6 6 0 0 1 12 0v5"/>
+    <path d="M77-17v-40h40v40ZM71-57v-5h52v5Z"/>
+    <path d="M85-50h10v15H85zm15 0h10v15h-10z" fill="#eafffe"/>
+    <path fill="#d4ffff" stroke="none" d="M16-38l-65-17v38l65-16Z" opacity=".55"/>
+    <circle cx="15" cy="-35" r="4" fill="white"/>
+    <path d="M13-22h105M45-40v18m22-18v18"/>
+    {[29,56,81,106].map((x,i) => (
+      <g transform={`translate(${x} ${i ? -12 : -7})`}>
+        <circle r={i ? 11 : 6}/>
+        <circle r="3" fill="#f3ffff"/>
+      </g>
+    ))}
+    <path d="M56-10h50" stroke-width="3"/>
+    {[0,1].map(i => (
+      <g transform={`translate(${130+i*108} 0)`}>
+        <path d="M0-15v-40h100v40Zm-4-40v-5h108v5Zm5 32h98M0-15h108"/>
+        {Array.from({ length: 6 }, (_, j) => <rect x={6+j*15} y="-48" width="12" height="16" rx="2" fill="#ceffff"/>)}
+        {[15,30,70,85].map(x => <circle cx={x} cy="-8" r="7"/>)}
+      </g>
+    ))}
+    <g fill="#c6faff" stroke="none">
+      {[0,1,2,3,4,5].map(i => <circle cx={32+i*10+i*i*2} cy={-72-i*6} r={5+i*2} opacity={.8-i*.13}/>)}
+    </g>
+  </g>
+</g>
+
+<style>
+  .phantom {
+    opacity: 0;
+    pointer-events: none;
+    filter: drop-shadow(0 0 4px #6ad8ff);
+    animation: haunting 8s linear 60s;
+  }
+  @keyframes haunting {
+    from { transform: translateX(495px); }
+    18%, 82% { opacity: .8; }
+    to { transform: translateX(-355px); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .phantom { transform: translateX(54px); animation-name: apparition; }
+    @keyframes apparition { 25%, 75% { opacity: .8; } }
+  }
+</style>

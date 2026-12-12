@@ -1,0 +1,81 @@
+---
+import claude from "../../../packages/agent-icons/src/icons/claude.svg?url";
+import codex from "../../../packages/agent-icons/src/icons/codex.svg?url";
+import cursor from "../../../packages/agent-icons/src/icons/cursor.svg?url";
+import antigravity from "../../../packages/agent-icons/src/icons/antigravity.svg?url";
+import pi from "../../../packages/agent-icons/src/icons/pi.svg?url";
+import opencode from "../../../packages/agent-icons/src/icons/opencode.svg?url";
+---
+<template id="agent-express">
+  <svg class="agent-express" aria-hidden="true" viewBox="0 0 744 88" fill="#132f40">
+    <path d="M8 60h710v8H8z"/>
+    {[pi, cursor, antigravity, opencode, claude, codex].map((logo,i) => (
+      <g transform={`translate(${i*100} 0)`}>
+        <rect x="3" y="12" width="94" height="60" rx="6"/>
+        <rect x="5" y="16" width="90" height="51" rx="4" fill="#f45327"/>
+        <path fill="#fff1d2" d="M5 22h90v30H5z"/>
+        <path d="M12 27h14v20H12zm62 0h14v20H74z"/>
+        <path d="M5 60h90" stroke="#ffb57d" stroke-width="2"/>
+        <rect x="31" y="18" width="38" height="38" rx="8" fill="#fff8ee"/>
+        <image href={logo} x="37" y="24" width="26" height="26"/>
+      </g>
+    ))}
+    <path d="M601 72V12h57q55 0 84 54l-14 6Z"/>
+    <path d="M603 65V16h55q51 0 80 49Z" fill="#f45327"/>
+    <path d="M603 52V22h64q32 2 58 30Z" fill="#fff1d2"/>
+    <path d="M613 27h14v20h-14zm20 0h14v20h-14zm25 0h18q21 4 38 20h-35Z"/>
+    <path d="M603 60h118" stroke="#ffb57d" stroke-width="2"/>
+    <path d="M722 58h10" stroke="#fffacc" stroke-width="6"/>
+    {Array.from({ length: 7 }, (_,i) => [20,80].map(x => (
+      <g transform={`translate(${100*i+x} 74)`}>
+        <circle r="10"/><circle r="5" fill="#7894a2"/><circle r="2"/>
+      </g>
+    )))}
+  </svg>
+</template>
+
+<script>
+  const code = "choochoo";
+  let matched = 0;
+  document.addEventListener("keydown", (event) => {
+    const target = event.target;
+    if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing ||
+        (target instanceof HTMLElement && (target.isContentEditable ||
+          target.closest("input,textarea,select,[role=textbox]")))) {
+      matched = 0;
+      return;
+    }
+    if (event.repeat || event.key === "Shift") return;
+    const key = event.key.toLowerCase();
+    matched = key === code[matched] ? matched + 1 : Number(key === code[0]);
+    if (matched !== code.length) return;
+    matched = 0;
+    if (document.querySelector(".agent-express")) return;
+    const template = document.querySelector<HTMLTemplateElement>("#agent-express")!;
+    const train = template.content.firstElementChild!.cloneNode(true) as SVGSVGElement;
+    document.body.append(train);
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const trip = train.animate(reduced
+      ? [{ opacity: 0 }, { opacity: 1 }, { opacity: 1 }, { opacity: 0 }]
+      : [{ transform: "translateX(-100%)" }, { transform: "translateX(100vw)" }],
+      { duration: reduced ? 3500 : 6800 });
+    trip.onfinish = trip.oncancel = () => train.remove();
+  });
+</script>
+
+<style>
+  .agent-express {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 744px;
+    max-width: none;
+    height: auto;
+    z-index: 9999;
+    pointer-events: none;
+    filter: drop-shadow(0 3px 4px #081e3044);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .agent-express { width: min(94vw, 744px); right: 0; margin: auto; }
+  }
+</style>

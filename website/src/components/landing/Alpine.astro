@@ -7,8 +7,9 @@ const forest = (left: number, right: number, floor: (x: number) => number, size:
     return `translate(${x.toFixed(1)} ${floor(x).toFixed(1)}) scale(${(h / 100).toFixed(3)})`;
   });
 ---
-<svg class="alpine" viewBox="0 0 1440 740" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<svg class="alpine" viewBox="0 0 1440 740" role="group" aria-label="Alpine railway" xmlns="http://www.w3.org/2000/svg">
   <defs>
+    <clipPath id="viaduct"><path d="M704 325h736v85H704z"/></clipPath>
     <linearGradient id="sun" x2="0" y2="1">
       <stop stop-color="#ff6137"/><stop offset="1" stop-color="#ffc367"/>
     </linearGradient>
@@ -67,7 +68,15 @@ const forest = (left: number, right: number, floor: (x: number) => number, size:
     <path stroke="#132936" stroke-width="7" d="M0 1h736"/>
     <path stroke="#ffcb8b" stroke-width="2" d="M0 5h736"/>
   </g>
-  <use href="#express" x="806" y="355"/>
+  <g clip-path="url(#viaduct)">
+    <g class="departing">
+      <use href="#express" x="806" y="355"/>
+      <path class="headlight" d="M810 388l-97-15v32l97-13Z" fill="#fff3ab" opacity="0"/>
+    </g>
+  </g>
+  <foreignObject x="806" y="330" width="634" height="80">
+    <button class="dispatch" aria-label="Send the train down the line"></button>
+  </foreignObject>
   <g fill="var(--pine)">
     <path d="M0 545Q220 652 611 510L764 438 976 574l263-28 201-158v352H0Z"/>
     {forest(-30,650,x=>550+60*Math.sin(x/170),80).map(t=><use href="#fir" transform={t}/>)}
