@@ -1,5 +1,6 @@
 ---
 // Every post, newest first.
+import Railway from "../../components/landing/Railway.astro";
 import BlogPage from "../../components/blog/BlogPage.astro";
 import { allPosts, longDate, postUrl } from "../../components/blog/posts";
 
@@ -11,6 +12,7 @@ const posts = await allPosts();
     <h1>Building <em>Pinrail.</em></h1>
     <p class="dek">Engineering notes, product updates, and ways to work with coding agents.</p>
     <p class="feed"><a href="/blog/feed.xml">Subscribe to the feed</a></p>
+    <Railway scene="blog" />
   </header>
 
   <ul class="posts">

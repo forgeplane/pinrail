@@ -716,9 +716,18 @@
 }
 
 /* --- the list of posts --------------------------------------------- */
+.blog-head {
+  display: grid;
+  grid-template-columns: 56% 41%;
+  column-gap: 3%;
+}
+.blog-head .railway {
+  grid-column: 2;
+  grid-row: 1 / 5;
+  align-self: center;
+}
 .blog-head h1 {
   margin: 0;
-  font-size: clamp(44px, 7.4vw, 92px);
 }
 .blog-head .feed {
   margin: 20px 0 0;
@@ -788,6 +797,23 @@
   .blog .blog-head {
     padding-top: 44px;
   }
+  .blog-head {
+    grid-template-columns: 1fr min(44%, 200px);
+  }
+  .blog-head :is(.ticket, h1, .dek) {
+    grid-column: 1 / -1;
+  }
+  .blog-head .railway {
+    grid-row: 4;
+    margin-top: 12px;
+  }
+  .blog-head .feed {
+    align-self: center;
+    margin: 0;
+  }
+  .posts {
+    margin-top: 24px;
+  }
   .pair,
   .parts {
     grid-template-columns: 1fr;
@@ -832,6 +858,9 @@ body.blog {
 .blog .post-head h1 {
   font: 700 clamp(38px, 5.5vw, 76px) / 1.04 var(--l-disp);
   letter-spacing: -0.045em;
+}
+.blog .blog-head h1 {
+  font-size: clamp(38px, 6.4vw, 63px);
 }
 .blog .blog-head h1 em,
 .blog .post-head h1 em {

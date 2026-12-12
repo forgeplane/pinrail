@@ -1,5 +1,5 @@
 ---
-interface Props { scene: "sessions" | "reviews" | "work" | "plugins" }
+interface Props { scene: "sessions" | "reviews" | "work" | "plugins" | "blog" }
 const { scene } = Astro.props;
 ---
 <svg class="railway" viewBox="0 0 440 280" aria-hidden="true">
@@ -90,6 +90,34 @@ const { scene } = Astro.props;
             <text x={i===1?-40:40} y="27" text-anchor="middle" fill="#fff6de" font-size="18" font-weight="700">{label}</text>
           </g>
         ))}
+      </g>
+    )}
+    {scene === "blog" && (
+      <g>
+        <path fill="#102b3c" d="M75 212h290v8H75zm24 7h242v7H99zm88 5h66v10h-66z"/>
+        {[122,158,282,318].map(x => (
+          <g transform={`translate(${x} 229)`}>
+            <circle r="12" fill="#102331"/>
+            <circle r="7" stroke="#7996a4" stroke-width="2" fill="#27485b"/>
+            <circle r="2" fill="#ffdfaa"/>
+          </g>
+        ))}
+        <rect x="92" y="146" width="256" height="70" rx="3" fill="#f45327"/>
+        <path fill="#132f40" d="M85 151q1-14 17-14h236q16 0 17 14Z"/>
+        <path stroke="#53778a" stroke-width="3" d="M102 141h236"/>
+        <path fill="#ffedce" d="M92 157h256v26H92z"/>
+        <path stroke="#ffba7d" stroke-width="3" d="M92 206h256"/>
+        {[104,139,269,304].map(x => (
+          <g transform={`translate(${x} 161)`}>
+            <rect width="31" height="18" rx="2" fill="#132f40"/>
+            <path fill="#406175" d="M3 16 15 2h10L13 16Z"/>
+            <path stroke="#b9361a" stroke-width="2" d="M2 28h27M2 33h27M2 38h27"/>
+          </g>
+        ))}
+        <path fill="#cf381a" d="M179 151h82v65h-82z"/>
+        <path fill="#f45327" d="M183 152h74v60h-74z"/>
+        <rect x="193" y="164" width="54" height="35" rx="3" fill="#fff1d2"/>
+        <path stroke="#e54620" stroke-width="3" fill="none" d="m193 167 27 19 27-19m-54 30 20-16m14 0 20 16"/>
       </g>
     )}
     {scene === "plugins" && (
