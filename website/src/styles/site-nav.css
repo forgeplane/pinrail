@@ -76,7 +76,11 @@
   color: var(--l-ink2);
 }
 
-@media (min-width: 761px) { .l-nav .menu-download { display: none; } }
+@media (min-width: 761px) {
+  .l-nav .menu-download {
+    display: none;
+  }
+}
 
 /* the menu button, shown only on a narrow screen */
 .l-nav .l-nav-menu {
@@ -153,7 +157,9 @@
 }
 
 @media (max-width: 1180px) {
-  .l-nav { padding-inline: 24px; }
+  .l-nav {
+    padding-inline: 24px;
+  }
 
   .l-nav,
   .l-nav nav {
@@ -211,8 +217,12 @@
 }
 
 @media (max-width: 760px) {
-  .l-nav { padding: 13px 5vw; }
-  .l-nav .l-nav-dl { display: none; }
+  .l-nav {
+    padding: 13px 5vw;
+  }
+  .l-nav .l-nav-dl {
+    display: none;
+  }
 }
 
 /* the footer */
@@ -312,7 +322,7 @@
   gap: 11px;
   text-transform: uppercase;
   font: 600 12px var(--l-mono);
-  letter-spacing: .12em;
+  letter-spacing: 0.12em;
   color: var(--l-ink2);
 }
 

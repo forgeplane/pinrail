@@ -844,4 +844,6 @@ body.blog {
   font: 400 clamp(19px, 2.2vw, 23px) / 1.45 var(--l-sans);
   color: var(--l-ink2);
 }
-.blog-head .ticket { margin: 0 0 22px; }
+.blog-head .ticket {
+  margin: 0 0 22px;
+}

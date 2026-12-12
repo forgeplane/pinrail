@@ -6,9 +6,9 @@ test.describe("phone landing page", () => {
   test("the preview starts on the diff and can fit the whole app", async ({ page }) => {
     await page.goto("/");
     const frame = page.getByRole("region", { name: "Pinrail app preview" });
-    await expect.poll(() => frame.evaluate(el => el.scrollLeft)).toBeGreaterThan(400);
+    await expect.poll(() => frame.evaluate((el) => el.scrollLeft)).toBeGreaterThan(400);
     await page.getByRole("button", { name: "Fit window" }).click();
-    expect(await frame.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(await frame.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.getByRole("button", { name: "Zoom in" }).click();
     await page.getByRole("tab", { name: "Inbox" }).click();
     await expect(frame.locator('[data-page="inbox"]')).toBeVisible();
@@ -48,7 +48,9 @@ test("tablet navigation and dark screenshot previews", async ({ page }) => {
   for (const id of ["inbox", "work"]) {
     const trigger = page.locator(`#${id} .zoom`);
     await trigger.scrollIntoViewIfNeeded();
-    await expect.poll(() => trigger.locator(".theme-dark").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    await expect
+      .poll(() => trigger.locator(".theme-dark").evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(0);
     await trigger.click();
     const dialog = page.getByRole("dialog", { name: "Screenshot" });
     await expect(dialog).toBeVisible();
