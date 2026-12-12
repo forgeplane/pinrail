@@ -324,6 +324,7 @@ enum Command {
     ///     pinrail start claude-code --task "Fix the login redirect"
     ///     pinrail start codex --folder ~/code/app -- --model gpt-5
     ///     pinrail start claude-code --task "Fix the flaky test" --name "Flaky test" --wait
+    ///     pinrail start codex --task "Add the tests" --handle tests
     ///
     /// The agent keeps running when this command ends, and when the app
     /// quits. Like runs, output, stop and host status, this command acts as you:
@@ -368,6 +369,7 @@ enum Command {
     ///     pinrail send run_01J… "Now add the tests"
     ///     pinrail send ses_01J… - < follow-up.md
     ///     pinrail send codex/ses_01J… "Run the full suite" --wait
+    ///     pinrail send tests "Run the full suite"
     ///
     /// The message is typed into the agent's terminal once the agent is
     /// idle, or handed to it with its next pinrail status. With --wait, the

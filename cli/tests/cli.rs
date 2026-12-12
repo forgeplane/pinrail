@@ -7677,3 +7677,72 @@ fn browser_open_prints_the_new_tab_and_capture_and_close_act_on_it() {
     assert_eq!(code, 0, "{stderr}");
     assert_eq!(stdout, "Closed tab 12.\n");
 }
+
+#[test]
+fn an_agent_names_the_session_it_started_by_its_handle() {
+    let server = MockServer::start(Box::new(|method, path, body| match (method, path) {
+        ("POST", "/api/v1/runs") => {
+            let body: serde_json::Value = serde_json::from_str(body).unwrap();
+            assert_eq!(body["handle"], "tests");
+            (
+                201,
+                r#"{"run":{"id":"run_1","agent":"codex","state":"running","folder":"/w"},
+                    "session":{"agent":"codex","id":"ses_2"},"handle":"tests"}"#
+                    .into(),
+            )
+        }
+        ("GET", "/api/v1/sessions/claude-code/c-1/handles/tests") => (
+            200,
+            r#"{"agent":"codex","id":"ses_2","handle":"tests","run":"run_1"}"#.into(),
+        ),
+        ("GET", "/api/v1/sessions/claude-code/c-1/handles/lint") => (
+            404,
+            r#"{"error":"not_found","message":"a session with the handle lint"}"#.into(),
+        ),
+        ("POST", "/api/v1/sessions/codex/ses_2/messages") => {
+            (201, r#"{"id": 3, "text": "Add a test"}"#.into())
+        }
+        ("GET", "/api/v1/runs/run_1/output?lines=20") => (200, r#"{"text":"done\n"}"#.into()),
+        ("POST", "/api/v1/runs/run_1/stop") => (202, "{}".into()),
+        other => panic!("unexpected {other:?}"),
+    }));
+    let data = data_dir_with_token("tok");
+    let run = |args: &[&str]| {
+        pinrail()
+            .args(args)
+            .env("PINRAIL_JSON", "0")
+            .env("PINRAIL_URL", &server.url)
+            .env("PINRAIL_DATA_DIR", &data.0)
+            .env("CLAUDECODE", "1")
+            .env("CLAUDE_CODE_SESSION_ID", "c-1")
+            .output()
+            .unwrap()
+    };
+    let ok = |args: &[&str]| {
+        let out = run(args);
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let started = ok(&["start", "codex", "--folder", "/", "--handle", "tests"]);
+    assert!(started.contains("Handle: tests\n"), "{started}");
+    assert!(
+        started.contains("pinrail send tests \"<message>\""),
+        "{started}"
+    );
+    ok(&["send", "tests", "Add a test"]);
+    assert_eq!(ok(&["output", "tests"]), "done\n");
+    ok(&["stop", "tests"]);
+
+    let refused = run(&["send", "lint", "Add a test"]);
+    assert_eq!(refused.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&refused.stderr);
+    assert!(
+        stderr.contains("no session that this agent started has the handle lint"),
+        "{stderr}"
+    );
+}

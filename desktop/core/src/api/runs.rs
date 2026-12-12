@@ -31,6 +31,10 @@ pub fn routes() -> Router<ApiState> {
         .route("/api/v1/runs/{run}/output", get(output))
         .route("/api/v1/runs/{run}/screen", get(screen))
         .route("/api/v1/runs/{run}/stop", post(stop))
+        .route(
+            "/api/v1/sessions/{agent}/{id}/handles/{handle}",
+            get(by_handle),
+        )
         .route("/api/v1/sessions/{agent}/{id}/resume", post(resume))
         .route(
             "/api/v1/runtime/restarted",
@@ -109,6 +113,35 @@ async fn start(
         Ok(parent) => request.parent = parent,
         Err(error) => return ApiError::from(error).into_response(),
     }
+    let handle = match body.get("handle") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(handle)) => match check_handle(handle) {
+            Ok(()) => Some(handle.clone()),
+            Err(why) => return ApiError::from(Error::invalid("/handle", why)).into_response(),
+        },
+        Some(_) => {
+            return ApiError::from(Error::invalid("/handle", "must be a string")).into_response();
+        }
+    };
+    if let Some(handle) = &handle {
+        let Some(parent) = &request.parent else {
+            return ApiError::from(Error::invalid(
+                "/handle",
+                "needs the session that starts the agent, as parent",
+            ))
+            .into_response();
+        };
+        match state.runtime().running_child_with_handle(parent, handle) {
+            Ok(None) => {}
+            Ok(Some(_)) => {
+                return ApiError::from(Error::Conflict(format!(
+                    "a running session of this session already has the handle {handle}"
+                )))
+                .into_response();
+            }
+            Err(error) => return ApiError::from(error).into_response(),
+        }
+    }
     let local_id = body.get("local_id").and_then(Value::as_str);
     match state.runtime().start_once(local_id, &request).await {
         Ok(run) => {
@@ -125,6 +158,14 @@ async fn start(
                 }
             }
             let mut answer = started(&run);
+            if let (Some(handle), Some(parent), Some(session)) =
+                (&handle, &request.parent, &run.session)
+            {
+                if let Err(error) = state.runtime().set_handle(session, parent, handle) {
+                    return ApiError::from(error).into_response();
+                }
+                answer["handle"] = Value::from(handle.as_str());
+            }
             if let (Some(item), Some((agent, session))) = (&item, &run.session)
                 && let Err(refused) = claim_for(&state, item, agent, session)
             {
@@ -133,6 +174,42 @@ async fn start(
             (StatusCode::CREATED, Json(answer)).into_response()
         }
         Err(error) => run_error(error),
+    }
+}
+
+/// Why `handle` cannot be a handle: lowercase letters, digits, `-` and
+/// `_`, starting with a letter or a digit, at most 64 characters, and not
+/// starting as a run's or a session's id does.
+fn check_handle(handle: &str) -> Result<(), &'static str> {
+    let allowed = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_';
+    if handle.is_empty() || handle.len() > 64 {
+        return Err("must have 1 to 64 characters");
+    }
+    if !handle.chars().all(allowed) || !handle.starts_with(|c: char| c.is_ascii_alphanumeric()) {
+        return Err(
+            "must be lowercase letters, digits, - and _, starting with a letter or a digit",
+        );
+    }
+    if handle.starts_with("run_") || handle.starts_with("ses_") {
+        return Err("cannot start with run_ or ses_, which start ids");
+    }
+    Ok(())
+}
+
+/// The latest session that the session `agent`/`id` started with
+/// `handle`, with its latest run: 404 when it has none.
+async fn by_handle(
+    State(state): State<Arc<Pinrail>>,
+    Path((agent, id, handle)): Path<(String, String, String)>,
+) -> Result<Json<Value>, ApiError> {
+    let Some(parent) = state.reviews().known_session(&format!("{agent}/{id}"))? else {
+        return Err(Error::NotFound(format!("session {id} of {agent}")).into());
+    };
+    match state.runtime().session_by_handle(&parent, &handle)? {
+        Some((agent, id, run)) => Ok(Json(
+            json!({"agent": agent, "id": id, "handle": handle, "run": run}),
+        )),
+        None => Err(Error::NotFound(format!("a session with the handle {handle}")).into()),
     }
 }
 

@@ -13,6 +13,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Added
 
+- Add `--handle` to `pinrail start`, which gives the session a handle that the
+  agent that started it can use in place of its run in `pinrail send`,
+  `session`, `output` and `stop`.
 - Add a Running agents page to Settings that lists every agent running in
   the terminal host. You can open each agent's session, stop it, or stop
   them all.

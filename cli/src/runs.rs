@@ -26,6 +26,11 @@ pub struct StartArgs {
     /// The session's name in the app, as renaming it there gives it
     #[arg(long)]
     name: Option<String>,
+    /// A handle to name the session by in send, session, output and stop,
+    /// in place of its run: lowercase letters, digits, - and _. It never
+    /// changes, and only the agent that starts the session can use it
+    #[arg(long)]
+    handle: Option<String>,
     /// Attach this terminal to the agent once it has started
     #[arg(long, conflicts_with = "wait")]
     attach: bool,
@@ -63,7 +68,8 @@ pub struct RunsArgs {
 
 #[derive(Args, Debug)]
 pub struct StopArgs {
-    /// The run to stop, such as run_01J…
+    /// The run to stop, such as run_01J…, or the handle this agent
+    /// started it with
     run: String,
     /// Stop the agent at once, without giving it 2 seconds to exit
     #[arg(long)]
@@ -72,7 +78,8 @@ pub struct StopArgs {
 
 #[derive(Args, Debug)]
 pub struct OutputArgs {
-    /// The run to read, such as run_01J…
+    /// The run to read, such as run_01J…, or the handle this agent
+    /// started it with
     run: String,
     /// How many of the last lines to print, at most 500
     #[arg(long, default_value_t = 20)]
@@ -171,6 +178,9 @@ pub fn start(client: &Client, args: StartArgs, output: Output) -> Result<u8> {
     if let Some(parent) = crate::sessions::acting_session() {
         body["parent"] = parent;
     }
+    if let Some(handle) = &args.handle {
+        body["handle"] = json!(handle);
+    }
     let started = client.post("/api/v1/runs", Some(&body))?;
     let session = (
         text(&started["session"]["agent"]).to_string(),
@@ -254,6 +264,10 @@ pub fn runs(client: &Client, args: RunsArgs, output: Output) -> Result<u8> {
 }
 
 pub fn stop(client: &Client, args: StopArgs, output: Output) -> Result<u8> {
+    let args = StopArgs {
+        run: crate::sessions::resolve_run(client, &args.run)?,
+        ..args
+    };
     let mut body = json!({"force": args.force});
     // the session whose agent stops it, which its parent's thread shows
     if let Some(by) = crate::sessions::acting_session() {
@@ -277,6 +291,10 @@ pub fn stop(client: &Client, args: StopArgs, output: Output) -> Result<u8> {
 const OUTPUT_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
 
 pub fn output(client: &Client, args: OutputArgs, output: Output) -> Result<u8> {
+    let args = OutputArgs {
+        run: crate::sessions::resolve_run(client, &args.run)?,
+        ..args
+    };
     let run = segment(&args.run);
     let read = || -> Result<String> {
         let answer = client.get(
@@ -377,11 +395,16 @@ fn started_md(started: &Value) -> String {
     if let Value::Object(session) = &started["session"] {
         md.push_str(&format!("Session: {}\n", text(&session["id"])));
     }
-    let run = text(&run["id"]);
+    let id = text(&run["id"]);
+    // the handle names it everywhere but in attach
+    let run = started["handle"].as_str().unwrap_or(id);
+    if let Some(handle) = started["handle"].as_str() {
+        md.push_str(&format!("Handle: {handle}\n"));
+    }
     md.push_str(&format!(
         "Wait for it with: pinrail session wait {run}\n\
          Send it a message with: pinrail send {run} \"<message>\"\n\
-         Attach to it with: pinrail attach {run}\n"
+         Attach to it with: pinrail attach {id}\n"
     ));
     md
 }

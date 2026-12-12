@@ -321,6 +321,7 @@ The `pinrail` command also starts and follows agents in Pinrail's [terminal host
 ```sh
 pinrail agents
 pinrail start claude-code --task "Fix the login redirect"
+pinrail start codex --task "Add the tests" --handle tests
 pinrail runs --live
 pinrail runs --mine
 pinrail session wait run_01J… --timeout 1800
@@ -328,6 +329,7 @@ pinrail session show run_01J…
 pinrail session outline run_01J…
 pinrail session show run_01J… --stage 2 --only replies,notes
 pinrail send run_01J… "Now add the tests" --wait
+pinrail send tests "Run the full suite"
 pinrail output run_01J… --wait-for "test result" --timeout 300
 pinrail attach run_01J…
 pinrail stop run_01J…
@@ -336,10 +338,10 @@ pinrail stop run_01J…
 | Command | What it does |
 |---|---|
 | `pinrail agents` | Lists the agents connected to Pinrail in Settings › Agents that it can start: the name that `start` takes, the agent's name, and its version or whether it is installed. `--refresh` looks for the agents' programs again, as after you install one. |
-| `pinrail start <agent>` | Starts an agent in a folder, the current one unless `--folder` names another, and prints its run and its session. `--task` gives its first prompt, and `--name` gives the session a name, as renaming it in the app does. `--wait` waits until the agent has worked on its first prompt, as `session wait` does, and takes the same `--until` and `--timeout`. `--attach` attaches this terminal once the agent has started, and arguments after `--` go to the agent. The agent keeps running when the command ends, and when the app quits. |
+| `pinrail start <agent>` | Starts an agent in a folder, the current one unless `--folder` names another, and prints its run and its session. `--task` gives its first prompt, and `--name` gives the session a name, as renaming it in the app does. `--handle` gives the session a handle, such as `tests`, which your agent can use in place of the run in `send`, `session`, `output` and `stop`. A handle is lowercase letters, digits, `-` and `_`. It never changes, only the agent that started the session can use it, and it must differ from the handles of the other sessions that agent is running. `--wait` waits until the agent has worked on its first prompt, as `session wait` does, and takes the same `--until` and `--timeout`. `--attach` attaches this terminal once the agent has started, and arguments after `--` go to the agent. The agent keeps running when the command ends, and when the app quits. |
 | `pinrail runs` | Lists the agents Pinrail started, latest first. `--live` keeps those that still run, and `--mine` keeps those your session started. |
 | `pinrail sessions` | Lists the agents' sessions that Pinrail knows about, latest first, with their state and what each last reported. `--agent`, `--repo`, `--search` and `--state` narrow the list. |
-| `pinrail session show <target>` | Prints a session: its agent, state and place, its current stage and last status, the questions and reviews waiting on you, and the notes of its latest stage. The target is a run, such as `run_01J…`, a session, such as `ses_01J…`, or an agent and its session, such as `codex/ses_01J…`. |
+| `pinrail session show <target>` | Prints a session: its agent, state and place, its current stage and last status, the questions and reviews waiting on you, and the notes of its latest stage. The target is a run, such as `run_01J…`, a session, such as `ses_01J…`, an agent and its session, such as `codex/ses_01J…`, or the handle your agent started it with. |
 | `pinrail session wait <target>` | Waits until the session is finished or idle, needs you, or has stopped, then prints it as `session show` does. `--until` names other states, separated by commas, among `needs_you`, `finished`, `working`, `idle`, `stopped` and `unknown`. A session already in one of them is printed at once. The command exits with `4` when `--timeout` runs out. |
 | `pinrail session outline <target>` | Prints the session's stages, one a line: the number, the name, whether it is done, open or ended by the next stage, when it started and how long it took, its last status, and how many prompts, notes, questions, reviews, messages and comments it holds. What came before the first stage is stage 0. |
 | `pinrail session show <target> --stage <stages>` | Prints the thread of the chosen stages, oldest first: each prompt and reply, the statuses and notes, the questions and reviews, the messages and the comments on work items. `--stage` takes a stage such as `3`, a range such as `2-4`, `last`, or several separated by commas, such as `1,3-5`. `--only` keeps some kinds of entries, separated by commas, among `prompts`, `replies`, `statuses`, `notes`, `questions`, `reviews`, `messages` and `comments`. |

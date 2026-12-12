@@ -287,6 +287,66 @@ fn get(conn: &Connection, id: &str) -> rusqlite::Result<Option<RunRow>> {
 }
 
 impl Db {
+    /// The running session of `parent` that has `handle`, as agent and id.
+    pub fn running_child_with_handle(
+        &self,
+        parent: &(String, String),
+        handle: &str,
+    ) -> rusqlite::Result<Option<(String, String)>> {
+        self.read()
+            .query_row(
+                "SELECT h.agent, h.session FROM session_handles h
+                   JOIN run_sessions rs ON rs.agent = h.agent AND rs.session = h.session
+                                       AND rs.unbound_at IS NULL
+                   JOIN runs r ON r.id = rs.run_id
+                  WHERE h.parent_agent = ?1 AND h.parent_session = ?2 AND h.handle = ?3
+                    AND r.state != 'ended'
+                  LIMIT 1",
+                params![parent.0, parent.1, handle],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+    }
+
+    /// Gives `session` the `handle` that `parent` names it by. A session
+    /// keeps the handle it was given first.
+    pub fn set_handle(
+        &self,
+        session: &(String, String),
+        parent: &(String, String),
+        handle: &str,
+        now: DateTime<Utc>,
+    ) -> rusqlite::Result<()> {
+        self.conn().execute(
+            "INSERT INTO session_handles (agent, session, parent_agent, parent_session, handle, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT DO NOTHING",
+            params![session.0, session.1, parent.0, parent.1, handle, activity(now)],
+        )?;
+        Ok(())
+    }
+
+    /// The latest session of `parent` with `handle`, as agent and id, with
+    /// its latest run.
+    pub fn session_by_handle(
+        &self,
+        parent: &(String, String),
+        handle: &str,
+    ) -> rusqlite::Result<Option<(String, String, Option<String>)>> {
+        self.read()
+            .query_row(
+                "SELECT h.agent, h.session,
+                        (SELECT r.id FROM run_sessions rs JOIN runs r ON r.id = rs.run_id
+                          WHERE rs.agent = h.agent AND rs.session = h.session
+                          ORDER BY r.started_at DESC, r.id DESC LIMIT 1)
+                   FROM session_handles h
+                  WHERE h.parent_agent = ?1 AND h.parent_session = ?2 AND h.handle = ?3
+                  ORDER BY h.created_at DESC LIMIT 1",
+                params![parent.0, parent.1, handle],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()
+    }
+
     /// The sessions of `repo` that a live run is in, as agent and id.
     pub fn live_sessions_in_repo(&self, repo: &str) -> rusqlite::Result<Vec<(String, String)>> {
         let conn = self.read();

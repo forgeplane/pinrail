@@ -93,6 +93,36 @@ impl Runtime {
         Ok(crate::folders::recent(&self.db, history)?)
     }
 
+    /// The running session of `parent` that has `handle`.
+    pub fn running_child_with_handle(
+        &self,
+        parent: &(String, String),
+        handle: &str,
+    ) -> Result<Option<(String, String)>, crate::error::Error> {
+        Ok(self.db.running_child_with_handle(parent, handle)?)
+    }
+
+    /// Gives `session` the `handle` that `parent` names it by.
+    pub fn set_handle(
+        &self,
+        session: &(String, String),
+        parent: &(String, String),
+        handle: &str,
+    ) -> Result<(), crate::error::Error> {
+        Ok(self
+            .db
+            .set_handle(session, parent, handle, chrono::Utc::now())?)
+    }
+
+    /// The latest session of `parent` with `handle`, with its latest run.
+    pub fn session_by_handle(
+        &self,
+        parent: &(String, String),
+        handle: &str,
+    ) -> Result<Option<(String, String, Option<String>)>, crate::error::Error> {
+        Ok(self.db.session_by_handle(parent, handle)?)
+    }
+
     /// The first task and the extra arguments a run was started with.
     pub fn run_launch(
         &self,

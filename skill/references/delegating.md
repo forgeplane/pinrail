@@ -41,31 +41,36 @@ login redirect" and a note that lists the files you changed and why.
 ## 3. Start the agent
 
 ```sh
-pinrail start codex --folder ~/code/app --name "Login fix" --task "<the task>" --wait
+pinrail start codex --folder ~/code/app --handle login-fix --name "Login fix" --task "<the task>" --wait
 ```
 
 - `--folder` is where the agent works. `--name` names its session in the
   app.
+- `--handle` gives the session a handle, which you use in place of its run
+  id in `pinrail send`, `pinrail session`, `pinrail output` and
+  `pinrail stop`. A handle is lowercase letters, digits, `-` and `_`, such
+  as `login-fix`. It never changes, only you can use it, and each agent you
+  are running needs its own.
 - `--wait` waits until the agent has worked on its task and is finished,
   idle, needs the person or has stopped, then prints its session as
   `pinrail session show` does.
-- The command prints the run's id, such as `run_01J…`. Keep it: every
-  other command names the agent by it.
+- The command prints the run's id, such as `run_01J…`. Without a handle,
+  keep the id: every other command names the agent by it.
 
 To run several agents at once, start each without `--wait`, then wait for
 each in turn:
 
 ```sh
-pinrail start codex --folder ~/code/api --name "API: update the client" --task "<the task>"
-pinrail start claude-code --folder ~/code/web --name "Web: update the client" --task "<the task>"
-pinrail session wait run_01J…
-pinrail session wait run_01J…
+pinrail start codex --folder ~/code/api --handle api --task "<the task>"
+pinrail start claude-code --folder ~/code/web --handle web --task "<the task>"
+pinrail session wait api
+pinrail session wait web
 ```
 
 ## 4. Wait for it
 
 ```sh
-pinrail session wait run_01J… --timeout 900
+pinrail session wait login-fix --timeout 900
 ```
 
 - The command returns once the agent is finished, idle, needs the person
@@ -84,9 +89,9 @@ pinrail session wait run_01J… --timeout 900
 ## 5. Read what it did
 
 ```sh
-pinrail session show run_01J…
-pinrail session outline run_01J…
-pinrail session show run_01J… --stage last --only replies,notes
+pinrail session show login-fix
+pinrail session outline login-fix
+pinrail session show login-fix --stage last --only replies,notes
 ```
 
 - `pinrail session show` prints where the agent stands, what waits on the
@@ -105,7 +110,7 @@ pinrail session show run_01J… --stage last --only replies,notes
 ## 6. Ask for more
 
 ```sh
-pinrail send run_01J… "Now add a test for the redirect." --wait
+pinrail send login-fix "Now add a test for the redirect." --wait
 ```
 
 The agent receives the message as its next prompt. With `--wait`, the
@@ -115,7 +120,7 @@ command waits until the agent has acted on it, as `start --wait` does.
 
 ```sh
 pinrail runs --mine
-pinrail stop run_01J…
+pinrail stop login-fix
 ```
 
 `pinrail runs --mine` lists the runs your session started, with whether

@@ -332,15 +332,18 @@ the error says so: ask the person to turn it on, and do not work around it.
 
 ```sh
 pinrail agents                                   # the agents you can start
-pinrail start codex --folder ~/code/app --name "Login fix" --wait \
+pinrail start codex --folder ~/code/app --handle login-fix --wait \
   --task "Fix the login redirect. End with pinrail status --done and a note on what you changed."
-pinrail session outline run_01J…                 # its stages, a line each
-pinrail session show run_01J… --stage last --only replies,notes
-pinrail send run_01J… "Now add a test for it." --wait
+pinrail session outline login-fix                # its stages, a line each
+pinrail session show login-fix --stage last --only replies,notes
+pinrail send login-fix "Now add a test for it." --wait
 pinrail runs --mine                              # the agents you started
-pinrail stop run_01J…
+pinrail stop login-fix
 ```
 
+- **Give each agent a handle.** `--handle` names the session for you in
+  every later command, so you do not need to keep its run id. Use
+  lowercase letters, digits, `-` and `_`.
 - **Say how to finish.** End each task you give with the request above, so
   that the agent's last status and its note carry the result.
 - **Wait instead of polling.** `start --wait`, `send --wait` and

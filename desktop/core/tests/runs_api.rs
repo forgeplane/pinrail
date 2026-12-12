@@ -2448,3 +2448,92 @@ async fn the_sessions_list_can_show_only_those_whose_agent_runs() {
     assert_eq!(ids(&list), [running]);
     assert_eq!(list["total"], 1);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_parent_names_the_session_it_started_by_its_handle() {
+    let app = linked().await;
+    let parent = parent_session(&app).await;
+    let folder = folder(&app, "app");
+    let start = |handle: &str| {
+        json!({"agent": "claude-code", "folder": folder, "handle": handle,
+               "parent": {"agent": "claude-code", "session": "parent-1"}})
+    };
+    let (status, started) = call(&app, "POST", "/api/v1/runs", Some(start("tests"))).await;
+    assert_eq!(status, StatusCode::CREATED, "{started}");
+    assert_eq!(started["handle"], "tests");
+    let run = started["run"]["id"].as_str().unwrap().to_string();
+    let session = started["session"]["id"].as_str().unwrap().to_string();
+
+    // by the parent's own id for its agent, or by Pinrail's
+    for of in ["parent-1", parent.as_str()] {
+        let (status, found) = call(
+            &app,
+            "GET",
+            &format!("/api/v1/sessions/claude-code/{of}/handles/tests"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{found}");
+        assert_eq!(
+            found,
+            json!({"agent": "claude-code", "id": session, "handle": "tests", "run": run})
+        );
+    }
+    let (status, _) = call(
+        &app,
+        "GET",
+        "/api/v1/sessions/claude-code/parent-1/handles/lint",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // renaming the session leaves its handle
+    let (status, _) = call(
+        &app,
+        "PATCH",
+        &format!("/api/v1/sessions/claude-code/{session}"),
+        Some(json!({"name": "Run the tests"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // taken while its session runs
+    let (status, refused) = call(&app, "POST", "/api/v1/runs", Some(start("tests"))).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert!(
+        refused["message"].as_str().unwrap().contains("tests"),
+        "{refused}"
+    );
+    // only lowercase letters, digits, - and _, and not an id's prefix
+    for bad in ["Tests", "run tests", "-tests", "run_tests", "ses_1", ""] {
+        let (status, refused) = call(&app, "POST", "/api/v1/runs", Some(start(bad))).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}: {refused}");
+    }
+    // a handle needs the session that starts the agent
+    let (status, refused) = call(
+        &app,
+        "POST",
+        "/api/v1/runs",
+        Some(json!({"agent": "claude-code", "folder": folder, "handle": "lint"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+
+    // free again once its session has stopped, and then names the new one
+    token(&folder).await;
+    let (status, _) = call(&app, "POST", &format!("/api/v1/runs/{run}/stop"), None).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    run_becomes(&app, &run, |r| r["state"] == "ended").await;
+    let (status, again) = call(&app, "POST", "/api/v1/runs", Some(start("tests"))).await;
+    assert_eq!(status, StatusCode::CREATED, "{again}");
+    let (_, found) = call(
+        &app,
+        "GET",
+        "/api/v1/sessions/claude-code/parent-1/handles/tests",
+        None,
+    )
+    .await;
+    assert_eq!(found["id"], again["session"]["id"]);
+    assert_eq!(found["run"], again["run"]["id"]);
+}

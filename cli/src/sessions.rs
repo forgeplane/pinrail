@@ -142,7 +142,8 @@ enum SessionCommand {
 #[derive(Args, Debug)]
 pub struct WaitArgs {
     /// The session: a run, such as run_01J…, a session, such as ses_01J…,
-    /// or an agent and its session, such as codex/ses_01J…
+    /// an agent and its session, such as codex/ses_01J…, or the handle
+    /// this agent started it with
     target: String,
     #[command(flatten)]
     until: Until,
@@ -164,7 +165,8 @@ pub(crate) struct Until {
 #[derive(Args, Debug)]
 pub struct SendArgs {
     /// The session: a run, such as run_01J…, a session, such as ses_01J…,
-    /// or an agent and its session, such as codex/ses_01J…
+    /// an agent and its session, such as codex/ses_01J…, or the handle
+    /// this agent started it with
     target: String,
     /// The message, or - to read it from stdin
     text: String,
@@ -179,7 +181,8 @@ pub struct SendArgs {
 #[derive(Args, Debug)]
 pub struct ShowArgs {
     /// The session: a run, such as run_01J…, a session, such as ses_01J…,
-    /// or an agent and its session, such as codex/ses_01J…
+    /// an agent and its session, such as codex/ses_01J…, or the handle
+    /// this agent started it with
     target: String,
     /// Print the thread of these stages instead, oldest first: a stage
     /// such as 3, a range such as 2-4, last, or several separated by
@@ -196,7 +199,8 @@ pub struct ShowArgs {
 #[derive(Args, Debug)]
 pub struct TargetArgs {
     /// The session: a run, such as run_01J…, a session, such as ses_01J…,
-    /// or an agent and its session, such as codex/ses_01J…
+    /// an agent and its session, such as codex/ses_01J…, or the handle
+    /// this agent started it with
     target: String,
 }
 
@@ -402,7 +406,61 @@ pub fn resolve(client: &Client, target: &str) -> Result<(String, String)> {
             None => bail!("no session {target}"),
         };
     }
-    bail!("name a run, such as run_01J…, a session, such as ses_01J…, or agent/id")
+    if is_handle(target) {
+        let found = by_handle(client, target)?;
+        if let Some(found) = pair(&found) {
+            return Ok(found);
+        }
+    }
+    bail!("name a run, such as run_01J…, a session, such as ses_01J…, agent/id, or a handle")
+}
+
+/// Whether `target` is written as a handle rather than an id.
+fn is_handle(target: &str) -> bool {
+    !target.is_empty()
+        && !target.contains('/')
+        && !target.starts_with("run_")
+        && !target.starts_with("ses_")
+}
+
+/// The session that this agent's session started with `handle`, and its
+/// latest run, as the core answers them.
+fn by_handle(client: &Client, handle: &str) -> Result<Value> {
+    let Some(me) = acting_session() else {
+        bail!(
+            "{handle} is not an id, and a handle names a session only for the agent that \
+             started it, and no agent session was found: name the run, such as run_01J…"
+        );
+    };
+    let path = format!(
+        "/api/v1/sessions/{}/{}/handles/{}",
+        segment(me["agent"].as_str().unwrap_or_default()),
+        segment(me["session"].as_str().unwrap_or_default()),
+        segment(handle)
+    );
+    match client.get(&path, &[]) {
+        Ok(found) => Ok(found),
+        Err(error)
+            if error
+                .downcast_ref::<crate::api::ApiError>()
+                .is_some_and(|e| e.status == 404) =>
+        {
+            bail!("no session that this agent started has the handle {handle}")
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// The run that `target` names: a run's id, or the latest run of the
+/// session this agent started with the handle `target`.
+pub fn resolve_run(client: &Client, target: &str) -> Result<String> {
+    if target.starts_with("run_") || !is_handle(target) {
+        return Ok(target.to_string());
+    }
+    match by_handle(client, target)?["run"].as_str() {
+        Some(run) => Ok(run.to_string()),
+        None => bail!("the session with the handle {target} has no run"),
+    }
 }
 
 /// A session: its name, agent, state and place; its stage and last status;
