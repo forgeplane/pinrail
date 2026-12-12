@@ -354,6 +354,12 @@ pinrail stop run_01J…
 - **Leave the person's part to them.** When a wait prints `needs you`, the
   agent asked the person something or waits for a permission. Tell the
   person, then wait again. Do not answer for them.
+- **Check before you send again.** After a wait times out, read the
+  agent's session first. Send a message again only when it shows that the
+  agent did not receive it.
+- **Ask for long answers in a file.** When you need more than a status and
+  a note, ask the agent to write its answer to a Markdown file and reply
+  with the path, then read the file.
 - **Stop the agents you started** once their work is done, unless the person
   wants to keep them.
 

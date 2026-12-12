@@ -77,6 +77,9 @@ pinrail session wait run_01J… --timeout 900
 - When the session prints `needs you`, the agent asked the person a
   question or waits for a permission. Tell the person, then wait again. Do
   not answer for them.
+- After a timeout, read the session before you send the agent anything
+  again. Send a message again only when the session shows that the agent
+  did not receive it, never on the chance that it did not.
 
 ## 5. Read what it did
 
@@ -93,6 +96,11 @@ pinrail session show run_01J… --stage last --only replies,notes
   you need with `--only`.
 - Check the result yourself before you report it: read the files the
   agent changed, or run the tests it ran.
+- When you need a longer answer than a status and a note hold, such as a
+  report or a list of findings, ask the agent to write it to a Markdown
+  file and reply with the file's path, then read the file. Do not piece it
+  together from `pinrail output`, which shows only the terminal's last
+  lines.
 
 ## 6. Ask for more
 
