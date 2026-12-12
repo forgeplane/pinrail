@@ -65,6 +65,7 @@ export default defineConfig({
   },
   integrations: [
     starlight({
+      disable404Route: true, // src/pages/404.astro handles missing pages site-wide
       title: "Pinrail",
       description: "A desktop app for working with coding agents.",
       // a link to a page or heading that does not exist fails the build, in

@@ -1,0 +1,52 @@
+---
+import LandingLayout from "../components/landing/LandingLayout.astro";
+import Railway from "../components/landing/Railway.astro";
+---
+<LandingLayout title="404 · Page not found · Pinrail" description="This page couldn't be found. Head back to Pinrail or browse the docs.">
+  <section class="terminus l-wrap">
+    <div>
+      <p class="ticket">404 · Page not found</p>
+      <h1>End of <br />the <em>line.</em></h1>
+      <p class="message">There’s no page at this address.</p>
+      <div class="l-ctas">
+        <a class="l-btn" href="/"><span aria-hidden="true">←</span> Back home</a>
+        <a class="l-btn ghost" href="/docs/">Browse docs</a>
+      </div>
+    </div>
+    <Railway scene="terminus" />
+  </section>
+</LandingLayout>
+
+<style>
+  .terminus {
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    align-items: center;
+    gap: 4%;
+    min-height: 76svh;
+    padding-block: clamp(48px, 7vw, 110px);
+  }
+  .terminus h1 {
+    margin: 24px 0;
+    font: 800 clamp(68px, 8.6vw, 124px)/.93 var(--l-disp);
+    letter-spacing: -.065em;
+  }
+  em { font-style: normal; color: var(--l-hot); }
+  .message { color: var(--l-ink2); font-size: clamp(18px, 1.65vw, 22px); }
+  .l-ctas { margin-top: 30px; }
+  @media (max-width: 860px) {
+    .terminus {
+      grid-template-columns: 1fr;
+      gap: 16px;
+      text-align: center;
+      padding: 32px 16px 58px;
+      align-content: center;
+    }
+    .terminus :global(.railway) { grid-row: 1; width: min(100%, 440px); margin: auto; }
+    .ticket, .l-ctas { justify-content: center; }
+    .terminus h1 { font-size: clamp(38px, 11vw, 78px); margin: 16px 0; }
+    br { display: none; }
+    .l-ctas { margin-top: 22px; }
+    .l-ctas .l-btn { padding: 12px 15px; font-size: 14px; }
+  }
+</style>

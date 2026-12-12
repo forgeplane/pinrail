@@ -1,5 +1,5 @@
 ---
-interface Props { scene: "sessions" | "reviews" | "work" | "plugins" | "blog" }
+interface Props { scene: "sessions" | "reviews" | "work" | "plugins" | "blog" | "terminus" }
 const { scene } = Astro.props;
 ---
 <svg class="railway" viewBox="0 0 440 280" aria-hidden="true">
@@ -92,6 +92,26 @@ const { scene } = Astro.props;
         ))}
       </g>
     )}
+    {scene === "terminus" && (
+      <g>
+        <path fill="#102b3c" d="M142 112h12v130h-12zm144 0h12v130h-12z"/>
+        <path stroke="#7894a2" stroke-width="2" d="M145 118v124m144-124v124"/>
+        <rect x="114" y="61" width="212" height="100" rx="10" fill="#102b3c"/>
+        <rect x="119" y="66" width="202" height="90" rx="6" fill="none" stroke="#fff1d2" stroke-width="2"/>
+        {[130,310].map(x => <circle cx={x} cy="111" r="2.5" fill="#92a8b2"/>)}
+        <g fill="none" stroke="#fff1d2" stroke-width="12" stroke-linejoin="round">
+          {[146,253].map(x => <path d={`M${x+24} 84l-24 35h43m-12-19v39`}/>)}
+          <rect x="202" y="87" width="36" height="47" rx="18"/>
+        </g>
+        <path fill="#112c3c" d="M62 243l115-32h86l115 32Z"/>
+        <path stroke="#112c3c" stroke-width="9" d="M183 195v32m74-32v32"/>
+        <path fill="#112c3c" d="M210 193v-12a10 10 0 0 1 20 0v12Z"/>
+        <circle cx="220" cy="181" r="6" fill="#ff5325"/>
+        <circle class="beacon" cx="220" cy="181" r="11" fill="#ff5825"/>
+        <rect x="164" y="191" width="112" height="18" rx="2" fill="#fc5022" stroke="#112c3c" stroke-width="3"/>
+        {[184,204,224,244,264].map(x => <path d={`M${x-4} 192.5h8l-8 15h-8Z`} fill="#fff1d2"/>)}
+      </g>
+    )}
     {scene === "blog" && (
       <g>
         <path fill="#102b3c" d="M75 212h290v8H75zm24 7h242v7H99zm88 5h66v10h-66z"/>
@@ -143,7 +163,29 @@ const { scene } = Astro.props;
       <use href="#pine" transform="translate(407 249) scale(.58)"/>
     </g>
   </g>
-  <path d="M7 242h426" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
-  <path d="M38 252h271m14 0h57" stroke="currentColor" stroke-width="2"/>
+  {scene === "terminus" ? (
+    <g>
+      <path d="M7 242h426" stroke="#102b3c" stroke-width="5" stroke-linecap="round"/>
+      <path d="M167 219h106m-126 9h146m-175 12h204m-240 16h276" stroke="#39586b" stroke-width="6"/>
+      {[false,true].map(flip => (
+        <g transform={flip ? "translate(440 0) scale(-1 1)" : undefined}>
+          <path fill="#102b3c" d="M180 214h7L90 272H60Z"/>
+          <path fill="#ffae69" d="M180 214h5L75 272H60Z"/>
+        </g>
+      ))}
+    </g>
+  ) : (
+    <g>
+      <path d="M7 242h426" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+      <path d="M38 252h271m14 0h57" stroke="currentColor" stroke-width="2"/>
+    </g>
+  )}
 </svg>
-<style>.railway { display: block; width: 100%; }</style>
+<style>
+  .railway { display: block; width: 100%; }
+  .beacon { opacity: 0; }
+  @media (prefers-reduced-motion: no-preference) {
+    .beacon { animation: signal 2.4s ease-in-out infinite; }
+    @keyframes signal { 50% { opacity: .48; } }
+  }
+</style>
