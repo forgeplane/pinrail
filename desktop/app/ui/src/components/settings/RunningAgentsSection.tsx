@@ -11,6 +11,7 @@ import { age, stamp } from "../../lib/format";
 import { sessionLabel } from "../../lib/sessions";
 import { STATE_LABEL, stateOf, type State } from "../../lib/sidebarSessions";
 import { sessionPath } from "../../lib/url";
+import { useNow } from "../../lib/useNow";
 import { Dialog } from "../Dialog";
 import { baseName } from "../NewSession";
 import { SettingsGroup, SettingsRow } from "./layout";
@@ -27,23 +28,31 @@ const keyOf = (s: { agent: string; id: string }) => `${s.agent}/${s.id}`;
 const nameOf = ({ run, session }: Running) =>
   session ? sessionLabel(session) : `${agentOf(run.agent)?.label ?? run.agent} session`;
 
-/** The running agents, newest first, read again every few seconds. */
+/** The running agents, newest first, each with its session. */
+async function readRunning(): Promise<Running[]> {
+  const [{ runs }, { sessions }] = await Promise.all([
+    runtime.runs({ state: "live" }),
+    api.sessions({ running: "true", limit: "500" }),
+  ]);
+  const byKey = new Map(sessions.map((s) => [keyOf(s), s]));
+  return runs.map((run) => ({ run, session: run.session ? (byKey.get(keyOf(run.session)) ?? null) : null }));
+}
+
+/** The running agents, read again every few seconds. */
 function useRunning(open: boolean) {
   const [running, setRunning] = useState<Running[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const load = useCallback(async () => {
-    try {
-      const [{ runs }, { sessions }] = await Promise.all([
-        runtime.runs({ state: "live" }),
-        api.sessions({ running: "true", limit: "500" }),
-      ]);
-      const byKey = new Map(sessions.map((s) => [keyOf(s), s]));
-      setRunning(runs.map((run) => ({ run, session: run.session ? (byKey.get(keyOf(run.session)) ?? null) : null })));
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }, []);
+  const load = useCallback(
+    () =>
+      readRunning().then(
+        (list) => {
+          setRunning(list);
+          setError(null);
+        },
+        (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
+      ),
+    [],
+  );
   useEffect(() => {
     if (!open) return;
     void load();
@@ -61,7 +70,8 @@ export function RunningAgentsSection({ open, onClose }: { open: boolean; onClose
   // when Stop was pressed for each run that has not ended yet
   const [stopping, setStopping] = useState<Map<string, number>>(new Map());
   const [problem, setProblem] = useState<string | null>(null);
-  const [, tick] = useState(0);
+  // Force stop appears once an agent has had its time to exit
+  const now = useNow(1_000);
 
   useEffect(() => {
     if (!open) return;
@@ -70,24 +80,6 @@ export function RunningAgentsSection({ open, onClose }: { open: boolean; onClose
       .then(setHost)
       .catch(() => setHost(null));
   }, [open]);
-
-  // Force stop appears once an agent has had its time to exit
-  const waiting = stopping.size > 0;
-  useEffect(() => {
-    if (!waiting) return;
-    const timer = setInterval(() => tick((n) => n + 1), 1_000);
-    return () => clearInterval(timer);
-  }, [waiting]);
-
-  // a run that has ended is no longer stopping
-  const live = useRef(new Set<string>());
-  live.current = new Set((running ?? []).map((r) => r.run.id));
-  useEffect(() => {
-    setStopping((current) => {
-      const next = new Map([...current].filter(([id]) => live.current.has(id)));
-      return next.size === current.size ? current : next;
-    });
-  }, [running]);
 
   const stop = async (ids: string[], force = false) => {
     setProblem(null);
@@ -133,7 +125,7 @@ export function RunningAgentsSection({ open, onClose }: { open: boolean; onClose
           ) : (
             list.map((r) => {
               const since = stopping.get(r.run.id);
-              const late = since !== undefined && Date.now() - since >= FORCE_AFTER_MS;
+              const late = since !== undefined && now - since >= FORCE_AFTER_MS;
               const state: State = r.session ? stateOf(r.session) : "unknown";
               return (
                 <SettingsRow
