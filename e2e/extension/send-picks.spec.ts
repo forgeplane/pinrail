@@ -345,6 +345,8 @@ test.describe("with the permission to capture tabs", () => {
     const page = await context.newPage();
     await page.goto(`${site.url}/picker.html`);
     await page.bringToFront();
+    // the clipboard is the computer's, and may hold an earlier run's copy
+    await page.evaluate(() => navigator.clipboard.writeText(""));
 
     // Attach React dev metadata to button.save to verify MAIN-world source enrichment on copy
     await page.evaluate(() => {
@@ -371,8 +373,9 @@ test.describe("with the permission to capture tabs", () => {
     await page.keyboard.press("Escape");
     await expect(page.locator("pinrail-picker")).not.toBeAttached();
 
+    // the copy goes on after Escape, and lands a moment later
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("## `button.save`");
     const copiedClick = await page.evaluate(() => navigator.clipboard.readText());
-    expect(copiedClick).toContain("## `button.save`");
     expect(copiedClick).toContain("- **Component:** `SaveButton` — `/src/SaveButton.tsx:12:5` (react)");
     expect(copiedClick).toContain("- **Styles:**");
     expect(copiedClick).toContain("```html");
@@ -387,8 +390,8 @@ test.describe("with the permission to capture tabs", () => {
     await page.keyboard.press("Escape");
     await expect(page.locator("pinrail-picker")).not.toBeAttached();
 
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("## `input.search`");
     const copiedKey = await page.evaluate(() => navigator.clipboard.readText());
-    expect(copiedKey).toContain("## `input.search`");
     expect(copiedKey).toContain("```html");
     await expect(box).toHaveText("");
 
@@ -405,8 +408,8 @@ test.describe("with the permission to capture tabs", () => {
     await panel.getByRole("tab", { name: "Picks" }).click();
     const sent = panel.getByRole("region", { name: "Sent picks" });
     await sent.getByRole("button", { name: "Copy pick 1 context" }).click();
+    await expect.poll(() => panel.evaluate(() => navigator.clipboard.readText())).toContain("## `button.save`");
     const copiedSent = await panel.evaluate(() => navigator.clipboard.readText());
-    expect(copiedSent).toContain("## `button.save`");
     expect(copiedSent).toContain("- **Component:** `SaveButton` — `/src/SaveButton.tsx:12:5` (react)");
   });
 

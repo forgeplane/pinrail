@@ -1055,6 +1055,12 @@ test("a pick on the new session page shows in the task, and reaches the agent on
     });
   });
 
+  // the message goes after its picks are saved, and can arrive a moment later
+  await panel.route(/\/messages$/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await route.continue();
+  });
+
   await panel.getByRole("button", { name: "All sessions" }).click();
   await panel.getByRole("button", { name: "New session" }).click();
   const box = panel.getByRole("textbox", { name: "Task" });
@@ -1074,8 +1080,10 @@ test("a pick on the new session page shows in the task, and reaches the agent on
   await expect
     .poll(async () => (await (await fetch(`${url}/api/v1/sessions/claude-code/${id}/browser/picks`)).json()).picks)
     .toEqual([expect.objectContaining({ number: 1, selector: expect.stringContaining("button.checkout") })]);
-  const delivered = pinrail(["status", "Reading the task"], { env });
-  expect(JSON.parse(delivered.stdout).messages[0].text).toMatch(/^Why is <pinrail-pick n="1" label="button\.checkout/);
+  // the message is delivered with the first status after it arrives
+  await expect
+    .poll(() => JSON.parse(pinrail(["status", "Reading the task"], { env }).stdout).messages[0]?.text ?? "")
+    .toMatch(/^Why is <pinrail-pick n="1" label="button\.checkout/);
 });
 
 test("a session started with Don't share leaves the tab unshared", async ({ context, extensionId, site, worker }) => {
