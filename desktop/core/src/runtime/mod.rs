@@ -37,6 +37,8 @@ pub struct Runtime {
     checking_startable: tokio::sync::Mutex<()>,
     /// A background check of the agents waits to begin.
     startable_waiting: std::sync::atomic::AtomicBool,
+    /// The typed messages whose submit keys were sent again.
+    resubmitted: Mutex<std::collections::HashSet<i64>>,
 }
 
 impl std::fmt::Debug for Runtime {
@@ -64,6 +66,7 @@ impl Runtime {
             startable: Mutex::default(),
             checking_startable: tokio::sync::Mutex::new(()),
             startable_waiting: std::sync::atomic::AtomicBool::new(false),
+            resubmitted: Mutex::default(),
         }
     }
 

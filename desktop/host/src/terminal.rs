@@ -272,6 +272,7 @@ pub enum Input {
 /// A message to type into the program, with `terminal.submit`'s guards.
 #[derive(Debug, Clone)]
 pub struct Submit {
+    /// The text; empty sends the submit keys alone.
     pub text: String,
     /// Whether the text may go inside a bracketed paste: it does when the
     /// program has turned bracketed paste on.
@@ -1398,12 +1399,15 @@ impl Actor {
             return;
         };
         let kitty = self.screen.modes().kitty_keyboard;
-        if typing.cleared_at.is_none() && !typing.submit.clear.is_empty() {
+        // a message with no text is the submit keys alone, sent again for
+        // a message the agent did not take
+        let text = !typing.submit.text.is_empty();
+        if text && typing.cleared_at.is_none() && !typing.submit.clear.is_empty() {
             let _ = input.send(keys(&typing.submit.clear, kitty));
             typing.cleared_at = Some(Instant::now());
             return;
         }
-        if typing.pasted.is_none() {
+        if text && typing.pasted.is_none() {
             // a program that has not turned on bracketed paste, such as
             // one still starting, would read the markers as typed keys
             let bracketed = typing.submit.bracketed && self.screen.modes().bracketed_paste;
@@ -1411,7 +1415,7 @@ impl Actor {
             typing.pasted = Some(input.sent.get());
             return;
         }
-        if typing.pasted_at.is_none() {
+        if typing.pasted.is_some() && typing.pasted_at.is_none() {
             return;
         }
         let _ = input.send(keys(&typing.submit.submit, kitty));

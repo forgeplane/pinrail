@@ -70,6 +70,9 @@ pub type SentMessage = ((String, String), MessageRow);
 /// A message named by its session: `(agent, session, message)`.
 pub type MessageKey = (String, String, i64);
 
+/// A message being typed, as `(agent, session, message, typed_at)`.
+pub type TypingMessage = (String, String, i64, DateTime<Utc>);
+
 /// The state a message moves to, with what changes with it.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct MessageChange<'a> {
@@ -424,6 +427,26 @@ impl Db {
              ORDER BY id"
         ))?;
         stmt.query_map(params![agent, id], row_to_message)?
+            .collect()
+    }
+
+    /// The messages typed before `before` that no prompt has confirmed
+    /// yet.
+    pub fn typing_before(&self, before: DateTime<Utc>) -> rusqlite::Result<Vec<TypingMessage>> {
+        self.read()
+            .prepare(
+                "SELECT agent, session, id, typed_at FROM session_messages
+                 WHERE state = 'typing' AND typed_at < ?1",
+            )?
+            .query_map(params![crate::reviews::iso(before)], |r| {
+                let typed_at: String = r.get(3)?;
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    parse_datetime(&typed_at).unwrap_or_default(),
+                ))
+            })?
             .collect()
     }
 

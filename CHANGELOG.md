@@ -469,6 +469,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   characters.
 - Fix messages that were not submitted in an agent that asks for every
   key as an escape code through the kitty keyboard protocol.
+- Press Enter again in an agent's terminal when a message you sent is
+  still not submitted a few seconds later and the agent is idle.
 - Hide the worktrees that Claude Code and Codex create on their own from
   the New session page's folder list.
 - Fix **Choose a folder…** in the New session page's folder list, which

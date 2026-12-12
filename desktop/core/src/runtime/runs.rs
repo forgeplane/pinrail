@@ -612,6 +612,48 @@ impl super::Runtime {
         }
     }
 
+    /// Types the submit keys of a live run's agent again, alone, for a
+    /// message it did not take. The host types only while the run's own
+    /// agent process holds the terminal, and only if the person has not
+    /// used the terminal since `typed_at`, when the message was typed.
+    pub async fn submit_again(&self, run: &str, typed_at: DateTime<Utc>) -> Result<(), RunError> {
+        let row = self
+            .db
+            .run(run)?
+            .ok_or_else(|| RunError::NotFound(run.to_string()))?;
+        let (Some(terminal), true) = (row.terminal.as_deref(), row.is_live()) else {
+            return Err(RunError::NotTyped("exited"));
+        };
+        let plan = pinrail_runtime::adapter(&row.agent)
+            .and_then(|a| a.submit())
+            .ok_or(RunError::NotTyped("not_typed"))?;
+        let link = self.ready_host().ok_or(RunError::HostOffline)?;
+        link.call(
+            "terminal.submit",
+            json!({
+                "terminal": terminal,
+                "text": "",
+                "submit": plan.submit,
+                "startup_quiet_ms": 0,
+                "expect_pid": row.process.as_ref().map(|(pid, _)| pid),
+                "idle_since": crate::reviews::iso(typed_at),
+                "anyway": false,
+            }),
+        )
+        .await
+        .map(|_| ())
+        .map_err(|error| match error {
+            HostError::Refused { code, message } => match code.as_str() {
+                "used_since_idle" => RunError::NotTyped("used_since_idle"),
+                "not_foreground" => RunError::NotTyped("not_foreground"),
+                "busy" => RunError::NotTyped("busy"),
+                "exited" | "not_found" => RunError::NotTyped("exited"),
+                _ => RunError::StartFailed(message),
+            },
+            _ => RunError::HostOffline,
+        })
+    }
+
     /// Asks the host to spawn a run just recorded as `starting` and marked
     /// as being spawned, with the token in its environment, and returns
     /// the run as the reply leaves it.

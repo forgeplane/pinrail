@@ -382,6 +382,39 @@ async fn a_message_waiting_on_one_that_goes_unconfirmed_is_typed() {
     message_becomes(&app, &session, &second["id"], |m| m["state"] == "typing").await;
 }
 
+/// Sets back when the session's messages were typed by `seconds`.
+fn typed_ago(app: &App, seconds: i64) {
+    let db = rusqlite::Connection::open(app.state.config().db_path()).unwrap();
+    db.execute(
+        "UPDATE session_messages SET typed_at = ?1",
+        [(chrono::Utc::now() - chrono::Duration::seconds(seconds))
+            .format("%Y-%m-%dT%H:%M:%S%.6fZ")
+            .to_string()],
+    )
+    .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_idle_agent_that_has_not_confirmed_a_message_gets_its_enter_again_once() {
+    let app = linked().await;
+    let (session, folder) = hosted(&app, "app").await;
+    report(&app, &session, "started", json!({})).await;
+    let sent = send(&app, &session, "Use the v2 endpoint.").await;
+    message_becomes(&app, &session, &sent["id"], |m| m["state"] == "typing").await;
+    heard_text(&folder, "Use the v2 endpoint.").await;
+
+    // still idle and unconfirmed a few seconds later
+    typed_ago(&app, 5);
+    app.state.runtime().sweep_messages().await.unwrap();
+    // the Enter again, alone: an empty line after the message
+    let heard = heard_text(&folder, "endpoint.\x1b[201~\n\n").await;
+    app.state.runtime().sweep_messages().await.unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let again = std::fs::read_to_string(folder.join("heard")).unwrap();
+    assert_eq!(again, heard, "the Enter was sent more than once");
+    message_becomes(&app, &session, &sent["id"], |m| m["state"] == "typing").await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn an_unconfirmed_message_is_retried_only_by_the_person() {
     let app = linked().await;

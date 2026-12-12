@@ -7,8 +7,11 @@
 //! without hooks, the agent's terminal reporting work right after it. A
 //! message waits, too, until the agent first reports a state, so that it
 //! is not typed while the agent starts; the person can type it sooner. A
-//! message is typed once by itself: after that, the person retries it. One held for 30 minutes, or whose run
-//! ended, goes to the Queue.
+//! message is typed once by itself. When no prompt confirms it within a
+//! few seconds and the agent is still idle, its submit keys are typed
+//! again, once, for an agent that missed them; after that, the person
+//! retries it. One held for 30 minutes, or whose run ended, goes to the
+//! Queue.
 
 use chrono::Utc;
 
@@ -20,6 +23,10 @@ use super::runs::{LOCAL, RunError};
 /// How long a typed message waits for its prompt hook before it shows as
 /// unconfirmed.
 pub const CONFIRM_WITHIN: chrono::Duration = chrono::Duration::seconds(10);
+/// How long a typed message waits for its prompt hook before its submit
+/// keys are typed again, once, while the agent is still idle: an agent can
+/// miss the Enter after a paste and keep the message in its input.
+pub const SUBMIT_AGAIN_AFTER: chrono::Duration = chrono::Duration::seconds(4);
 /// How long a message to type waits for the agent before it goes to the
 /// Queue.
 pub const HOLD_FOR: chrono::Duration = chrono::Duration::minutes(30);
@@ -453,6 +460,44 @@ impl super::Runtime {
         }
         for (agent, session, message) in overdue {
             self.to_queue(&agent, &session, message)?;
+        }
+        self.submit_again_where_missed(now).await
+    }
+
+    /// Types the submit keys again, once, for each message typed a few
+    /// seconds ago that no prompt confirmed, while its agent is idle.
+    async fn submit_again_where_missed(&self, now: chrono::DateTime<Utc>) -> Result<(), RunError> {
+        let typing = self.db.typing_before(now - SUBMIT_AGAIN_AFTER)?;
+        // a message no longer typing is forgotten
+        self.resubmitted
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|id| typing.iter().any(|(_, _, m, _)| m == id));
+        for (agent, session, message, typed_at) in typing {
+            if self
+                .resubmitted
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .contains(&message)
+            {
+                continue;
+            }
+            let idle = self.db.presence(&agent, &session)?.is_some_and(|p| {
+                !matches!(p.state.as_str(), "working" | "needs_input" | "stopped")
+            });
+            let Some(run) = self.typing_run(&agent, &session)? else {
+                continue;
+            };
+            if !idle {
+                continue;
+            }
+            self.resubmitted
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(message);
+            if let Err(error) = self.submit_again(&run.id, typed_at).await {
+                tracing::info!("typing the submit keys again was refused: {error}");
+            }
         }
         Ok(())
     }
