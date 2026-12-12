@@ -219,6 +219,9 @@ export type Session = {
   element?: number | null;
   /** when the person archived the session, if they did */
   archived_at?: string | null;
+  /** when the person pinned the session, if they did: pinned sessions are
+   *  listed first, in the order they were pinned */
+  pinned_at?: string | null;
   /** the project its repository is in */
   project?: ProjectRef | null;
   first_at: string;

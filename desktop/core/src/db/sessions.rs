@@ -13,6 +13,17 @@ use super::messages::MessageRow;
 use crate::attachments::ReviewAttachment;
 use crate::reviews::parse_datetime;
 
+/// What pinning or unpinning a session did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pinned {
+    /// pinned or unpinned, with the event's id
+    Changed(i64),
+    /// no such session
+    Missing,
+    /// the session is archived, and is not pinned
+    Archived,
+}
+
 /// One session, with what its questions and reviews hold and wait for.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionRow {
@@ -43,6 +54,8 @@ pub struct SessionRow {
     pub element: u32,
     /// when the person archived the session, if they did
     pub archived_at: Option<DateTime<Utc>>,
+    /// when the person pinned the session, if they did
+    pub pinned_at: Option<DateTime<Utc>>,
     /// the project its repository is in
     pub project: Option<super::ProjectRef>,
     /// what its agent's hooks reported, if they ever did
@@ -454,7 +467,8 @@ impl Db {
         let tx = conn.transaction()?;
         let changed = tx.execute(
             "UPDATE sessions SET archived_at = CASE WHEN ?3 IS NULL THEN NULL
-               ELSE COALESCE(archived_at, ?3) END
+               ELSE COALESCE(archived_at, ?3) END,
+               pinned_at = CASE WHEN ?3 IS NULL THEN pinned_at ELSE NULL END
              WHERE agent = ?1 AND id = ?2",
             params![agent, id, at.map(crate::reviews::iso)],
         )?;
@@ -473,6 +487,45 @@ impl Db {
         let event_id = session_event(&tx, id, kind, EventActor::person(Some("person")), &attrs)?;
         tx.commit()?;
         Ok(Some(event_id))
+    }
+
+    /// Pins the session at `at`, keeping an earlier time, or unpins it with
+    /// `None`, and records the event. An archived session is not pinned.
+    pub fn set_pinned(
+        &self,
+        agent: &str,
+        id: &str,
+        at: Option<DateTime<Utc>>,
+    ) -> rusqlite::Result<Pinned> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let archived: Option<bool> = tx
+            .query_row(
+                "SELECT archived_at IS NOT NULL FROM sessions WHERE agent = ?1 AND id = ?2",
+                params![agent, id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        match archived {
+            None => return Ok(Pinned::Missing),
+            Some(true) if at.is_some() => return Ok(Pinned::Archived),
+            Some(_) => {}
+        }
+        tx.execute(
+            "UPDATE sessions SET pinned_at = CASE WHEN ?3 IS NULL THEN NULL
+               ELSE COALESCE(pinned_at, ?3) END
+             WHERE agent = ?1 AND id = ?2",
+            params![agent, id, at.map(crate::reviews::iso)],
+        )?;
+        let kind = if at.is_some() {
+            crate::events::SESSION_PINNED
+        } else {
+            crate::events::SESSION_UNPINNED
+        };
+        let attrs = json!({ "agent": agent, "id": id });
+        let event_id = session_event(&tx, id, kind, EventActor::person(Some("person")), &attrs)?;
+        tx.commit()?;
+        Ok(Pinned::Changed(event_id))
     }
 
     /// Renames a session to `name`, the person's, or with `None` gives it
@@ -663,7 +716,8 @@ impl Db {
         } else {
             format!("{WAITING} > 0 DESC, s.last_at DESC")
         };
-        let mut sql = format!("{sessions} ORDER BY {order}");
+        // the pinned sessions first, in the order they were pinned
+        let mut sql = format!("{sessions} ORDER BY s.pinned_at IS NULL, s.pinned_at, {order}");
         if filters.limit > 0 {
             sql.push_str(&format!(
                 " LIMIT {} OFFSET {}",
@@ -1013,6 +1067,7 @@ fn select() -> String {
     {title} AS title,
     s.archived_at,
     {project},
+    s.pinned_at AS pinned_at,
     ({attention}) AS attention,
     p.state AS p_state, p.wait_kind AS p_wait_kind, p.wait_tool AS p_wait_tool,
     p.wait_summary AS p_wait_summary, p.stop_reason AS p_stop_reason, p.source AS p_source,
@@ -1086,6 +1141,9 @@ fn row_to_session(row: &rusqlite::Row<'_>) -> rusqlite::Result<SessionRow> {
         element,
         archived_at: row
             .get::<_, Option<String>>(16)?
+            .and_then(|s| parse_datetime(&s)),
+        pinned_at: row
+            .get::<_, Option<String>>("pinned_at")?
             .and_then(|s| parse_datetime(&s)),
         project: super::ProjectRef::from_column(row.get(17)?),
         attention: row.get("attention")?,

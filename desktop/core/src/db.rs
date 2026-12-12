@@ -49,8 +49,8 @@ pub use runs::{
 pub use schema::LATEST_MIGRATION;
 pub use search::{Found, ItemSearch};
 pub use sessions::{
-    Added, DeletedSession, OpenStage, SessionFilters, SessionRow, StageRow, StatusKind, StatusRow,
-    delivered_notice, status_notice,
+    Added, DeletedSession, OpenStage, Pinned, SessionFilters, SessionRow, StageRow, StatusKind,
+    StatusRow, delivered_notice, status_notice,
 };
 
 use std::path::Path;

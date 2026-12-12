@@ -911,6 +911,31 @@ impl Reviews {
         Ok(())
     }
 
+    /// Pins a session, or unpins it. Pinning a pinned session keeps its
+    /// first time, and an archived session is not pinned.
+    pub fn pin_session(&self, agent: &str, id: &str, pinned: bool) -> Result<(), Error> {
+        let event_id = match self.db.set_pinned(agent, id, pinned.then(Utc::now))? {
+            crate::db::Pinned::Changed(event_id) => event_id,
+            crate::db::Pinned::Missing => {
+                return Err(Error::NotFound(format!("session {id} of {agent}")));
+            }
+            crate::db::Pinned::Archived => {
+                return Err(Error::invalid("", "an archived session is not pinned"));
+            }
+        };
+        let kind = if pinned {
+            events::SESSION_PINNED
+        } else {
+            events::SESSION_UNPINNED
+        };
+        self.bus.publish(Notice::new(
+            event_id,
+            kind,
+            &serde_json::json!({ "agent": agent, "id": id }),
+        ));
+        Ok(())
+    }
+
     /// Deletes a session, for the person: its reviews that still wait are
     /// withdrawn, the work items it holds given up, and it goes with its
     /// statuses, messages, presence and turns; see [`crate::db::Db::delete_session`].

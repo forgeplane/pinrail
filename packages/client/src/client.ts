@@ -340,6 +340,9 @@ export const api = {
   /** archives a session, or brings it back */
   archiveSession: (agent: string, id: string, archived: boolean) =>
     request<void>(archived ? "PUT" : "DELETE", `/api/v1/sessions/${seg(agent)}/${seg(id)}/archive`),
+  /** pins a session to the top of the session lists, or unpins it */
+  pinSession: (agent: string, id: string, pinned: boolean) =>
+    request<void>(pinned ? "PUT" : "DELETE", `/api/v1/sessions/${seg(agent)}/${seg(id)}/pin`),
   /** renames a session, or with null gives it back the name Pinrail gave it */
   renameSession: (agent: string, id: string, name: string | null) =>
     request<void>("PATCH", `/api/v1/sessions/${seg(agent)}/${seg(id)}`, { name }),
@@ -628,6 +631,8 @@ export function subscribe(handlers: {
       "session_seen",
       "session_archived",
       "session_unarchived",
+      "session_pinned",
+      "session_unpinned",
       "session_renamed",
       "session_deleted",
       "run_started",

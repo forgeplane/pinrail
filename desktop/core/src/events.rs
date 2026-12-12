@@ -44,6 +44,9 @@ pub const SESSION_SEEN: &str = "session_seen";
 /// The person archived a session, or brought it back.
 pub const SESSION_ARCHIVED: &str = "session_archived";
 pub const SESSION_UNARCHIVED: &str = "session_unarchived";
+/// The person pinned a session, or unpinned it.
+pub const SESSION_PINNED: &str = "session_pinned";
+pub const SESSION_UNPINNED: &str = "session_unpinned";
 /// The person renamed a session, or gave it back the name Pinrail gave it.
 pub const SESSION_RENAMED: &str = "session_renamed";
 /// The person deleted a session.
@@ -160,6 +163,8 @@ impl Notice {
                 SESSION_MESSAGE_STATE,
                 SESSION_ARCHIVED,
                 SESSION_UNARCHIVED,
+                SESSION_PINNED,
+                SESSION_UNPINNED,
                 SESSION_RENAMED,
                 SESSION_DELETED,
                 SESSION_PRESENCE,

@@ -78,6 +78,7 @@ pub fn routes() -> Router<ApiState> {
             "/api/v1/sessions/{agent}/{id}/archive",
             put(archive).delete(unarchive),
         )
+        .route("/api/v1/sessions/{agent}/{id}/pin", put(pin).delete(unpin))
 }
 
 async fn submit(State(state): State<Arc<Pinrail>>, body: Bytes) -> Result<Response, ApiError> {
@@ -664,6 +665,7 @@ pub(crate) fn session_json(session: &SessionRow) -> Value {
         "generated_name": session.generated_name,
         "element": session.element,
         "archived_at": session.archived_at.map(crate::reviews::iso),
+        "pinned_at": session.pinned_at.map(crate::reviews::iso),
         "project": session.project.as_ref().map(crate::db::ProjectRef::to_json),
         "first_at": iso(session.first_at),
         "last_at": iso(session.last_at),
@@ -847,6 +849,27 @@ async fn unarchive(
     Path((agent, id)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
     state.reviews().archive_session(&agent, &id, false)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Pins a session: 204, 404 for an unknown one, and 422 for an archived
+/// one.
+async fn pin(
+    _person: super::guard::Person,
+    State(state): State<Arc<Pinrail>>,
+    Path((agent, id)): Path<(String, String)>,
+) -> Result<StatusCode, ApiError> {
+    state.reviews().pin_session(&agent, &id, true)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Unpins a session: 204.
+async fn unpin(
+    _person: super::guard::Person,
+    State(state): State<Arc<Pinrail>>,
+    Path((agent, id)): Path<(String, String)>,
+) -> Result<StatusCode, ApiError> {
+    state.reviews().pin_session(&agent, &id, false)?;
     Ok(StatusCode::NO_CONTENT)
 }
 

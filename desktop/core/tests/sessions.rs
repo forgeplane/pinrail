@@ -723,6 +723,123 @@ async fn archiving_is_announced_with_its_session() {
     assert_eq!(notices.recv().await.unwrap().kind, "session_unarchived");
 }
 
+async fn pin(app: &App, method: &str, agent: &str, session: &str) -> StatusCode {
+    call(
+        app,
+        method,
+        &format!(
+            "/api/v1/sessions/{agent}/{}/pin",
+            common::sid(app, agent, session)
+        ),
+        None,
+    )
+    .await
+    .0
+}
+
+/// The listed sessions, in the listing's order, by the agent's ids.
+async fn listed_in_order(app: &App, query: &str) -> Vec<String> {
+    let (_, listed) = call(app, "GET", &format!("/api/v1/sessions{query}"), None).await;
+    listed["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["agent_session"].as_str().unwrap().to_string())
+        .collect()
+}
+
+async fn pinned_at(app: &App, agent: &str, session: &str) -> Value {
+    let path = format!(
+        "/api/v1/sessions/{agent}/{}",
+        common::sid(app, agent, session)
+    );
+    call(app, "GET", &path, None).await.1["session"]["pinned_at"].clone()
+}
+
+#[tokio::test]
+async fn pinned_sessions_are_listed_first_in_the_order_they_were_pinned() {
+    let app = app();
+    for session in ["s-1", "s-2", "s-3", "s-4"] {
+        send(&app, question("claude-code", Some(session), "Go?")).await;
+    }
+    assert_eq!(
+        listed_in_order(&app, "").await,
+        ["s-4", "s-3", "s-2", "s-1"]
+    );
+
+    assert_eq!(
+        pin(&app, "PUT", "claude-code", "s-1").await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        pin(&app, "PUT", "claude-code", "s-3").await,
+        StatusCode::NO_CONTENT
+    );
+    let first = pinned_at(&app, "claude-code", "s-1").await;
+    assert!(first.is_string(), "{first}");
+    // pinning again keeps its first time, and so its place
+    assert_eq!(
+        pin(&app, "PUT", "claude-code", "s-1").await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(pinned_at(&app, "claude-code", "s-1").await, first);
+    for query in ["", "?sort=priority", "?limit=3"] {
+        let expected: &[&str] = if query == "?limit=3" {
+            &["s-1", "s-3", "s-4"]
+        } else {
+            &["s-1", "s-3", "s-4", "s-2"]
+        };
+        assert_eq!(listed_in_order(&app, query).await, expected, "{query}");
+    }
+
+    assert_eq!(
+        pin(&app, "DELETE", "claude-code", "s-1").await,
+        StatusCode::NO_CONTENT
+    );
+    assert!(pinned_at(&app, "claude-code", "s-1").await.is_null());
+    assert_eq!(
+        listed_in_order(&app, "").await,
+        ["s-3", "s-4", "s-2", "s-1"]
+    );
+    assert_eq!(
+        pin(&app, "PUT", "claude-code", "s-nope").await,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn archiving_unpins_a_session_and_an_archived_one_is_not_pinned() {
+    let app = app();
+    send(&app, question("claude-code", Some("s-1"), "Go?")).await;
+    pin(&app, "PUT", "claude-code", "s-1").await;
+    archive(&app, "PUT", "claude-code", "s-1").await;
+    assert!(pinned_at(&app, "claude-code", "s-1").await.is_null());
+    assert_eq!(
+        pin(&app, "PUT", "claude-code", "s-1").await,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    // new activity brings it back unpinned
+    send(&app, question("claude-code", Some("s-1"), "Again?")).await;
+    assert_eq!(listed_ids(&app, "").await, ["s-1"]);
+    assert!(pinned_at(&app, "claude-code", "s-1").await.is_null());
+}
+
+#[tokio::test]
+async fn pinning_is_announced_with_its_session() {
+    let app = app();
+    send(&app, question("claude-code", Some("s-1"), "First?")).await;
+    let mut notices = app.state.events().subscribe();
+    pin(&app, "PUT", "claude-code", "s-1").await;
+    let notice = notices.recv().await.unwrap();
+    assert_eq!(notice.kind, "session_pinned");
+    assert_eq!(
+        notice.session.unwrap()["id"],
+        common::sid(&app, "claude-code", "s-1")
+    );
+    pin(&app, "DELETE", "claude-code", "s-1").await;
+    assert_eq!(notices.recv().await.unwrap().kind, "session_unpinned");
+}
+
 #[tokio::test]
 async fn a_note_is_kept_with_its_markdown_and_is_not_the_latest_status() {
     let app = app();
