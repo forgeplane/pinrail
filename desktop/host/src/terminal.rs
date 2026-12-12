@@ -286,7 +286,8 @@ pub struct Submit {
     pub startup_quiet: Duration,
     /// Keys typed with the paste, before it, that clear the program's input.
     pub clear: String,
-    /// The keys that submit, such as a carriage return.
+    /// The keys that submit, such as a carriage return, encoded for the
+    /// kitty keyboard protocol when the program turned it on.
     pub submit: String,
     /// The process that must hold the terminal.
     pub expect_pid: Option<u32>,
@@ -929,6 +930,31 @@ fn paste(text: &str, bracketed: bool) -> Vec<u8> {
     bytes
 }
 
+/// The kitty keyboard protocol's flag that reports Escape and keys with
+/// Ctrl or Alt as escape codes.
+const KITTY_DISAMBIGUATE: u8 = 1;
+/// The kitty keyboard protocol's flag that reports every key as an escape
+/// code, Enter, Tab and Backspace included.
+const KITTY_ALL_KEYS: u8 = 8;
+
+/// The bytes of a plan's keys, such as the submit keys, encoded as the
+/// program's kitty keyboard flags ask: legacy bytes when the protocol is
+/// off. Enter and Ctrl+U, the keys the plans use, have their kitty
+/// encodings; any other byte goes as it is.
+fn keys(keys: &str, kitty: u8) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for c in keys.chars() {
+        match c {
+            '\r' if kitty & KITTY_ALL_KEYS != 0 => bytes.extend(b"\x1b[13u"),
+            '\x15' if kitty & (KITTY_DISAMBIGUATE | KITTY_ALL_KEYS) != 0 => {
+                bytes.extend(b"\x1b[117;5u");
+            }
+            c => bytes.extend(c.to_string().into_bytes()),
+        }
+    }
+    bytes
+}
+
 /// Whether the person's last input came after `idle_since`.
 fn used_since(last_input_at: &Option<String>, idle_since: &Option<String>) -> bool {
     let parse = |t: &Option<String>| {
@@ -1371,8 +1397,9 @@ impl Actor {
         let Some(input) = &self.input else {
             return;
         };
+        let kitty = self.screen.modes().kitty_keyboard;
         if typing.cleared_at.is_none() && !typing.submit.clear.is_empty() {
-            let _ = input.send(typing.submit.clear.clone().into_bytes());
+            let _ = input.send(keys(&typing.submit.clear, kitty));
             typing.cleared_at = Some(Instant::now());
             return;
         }
@@ -1387,7 +1414,7 @@ impl Actor {
         if typing.pasted_at.is_none() {
             return;
         }
-        let _ = input.send(typing.submit.submit.clone().into_bytes());
+        let _ = input.send(keys(&typing.submit.submit, kitty));
         for held in self.held.drain(..) {
             let _ = input.send(held);
         }
@@ -1777,6 +1804,17 @@ mod tests {
         assert!(!is_interrupt(b"\x1b[A", &mut in_paste));
         assert!(!is_interrupt(b"ab\x03", &mut in_paste));
         assert!(!is_interrupt(b"q", &mut in_paste));
+    }
+
+    #[test]
+    fn the_plans_keys_follow_the_kitty_keyboard_flags() {
+        assert_eq!(keys("\r", 0), b"\r");
+        assert_eq!(keys("\x15", 0), b"\x15");
+        // Enter keeps its legacy byte unless every key is an escape code
+        assert_eq!(keys("\r", KITTY_DISAMBIGUATE), b"\r");
+        assert_eq!(keys("\x15", KITTY_DISAMBIGUATE), b"\x1b[117;5u");
+        assert_eq!(keys("\r", KITTY_ALL_KEYS), b"\x1b[13u");
+        assert_eq!(keys("\x15", KITTY_ALL_KEYS), b"\x1b[117;5u");
     }
 
     #[test]

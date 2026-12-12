@@ -130,6 +130,33 @@ fn a_program_that_has_not_turned_on_bracketed_paste_gets_the_text_alone() {
 }
 
 #[test]
+fn the_submit_key_follows_the_kitty_keyboard_mode_the_program_turned_on() {
+    let folders = folders();
+    let host = serve(&folders, &[]);
+    let mut client = Client::connect(&host.registration).unwrap();
+    // asks for every key as an escape code; "hi", ESC [ 1 3 u
+    let (id, pid) = spawn(&mut client, &folders, &reader(7, "printf '\\033[>8u';"));
+    screen_shows(&mut client, &id, "ready");
+    client
+        .call(
+            "terminal.submit",
+            json!({
+                "terminal": id,
+                "text": "hi",
+                "bracketed": true,
+                "settle_ms": 50,
+                "max_ms": 1000,
+                "startup_quiet_ms": 0,
+                "submit": "\r",
+                "expect_pid": pid,
+            }),
+        )
+        .unwrap();
+    let screen = screen_shows(&mut client, &id, "got:");
+    assert!(screen.contains("got: h i 033 [ 1 3 u"), "{screen}");
+}
+
+#[test]
 fn the_keys_that_clear_the_input_come_first_and_the_paste_once_it_settles() {
     let folders = folders();
     let host = serve(&folders, &[]);
