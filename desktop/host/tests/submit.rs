@@ -157,6 +157,39 @@ fn the_submit_key_follows_the_kitty_keyboard_mode_the_program_turned_on() {
 }
 
 #[test]
+fn a_program_that_reports_focus_is_told_it_has_it_while_a_message_is_typed() {
+    let folders = folders();
+    let host = serve(&folders, &[]);
+    let mut client = Client::connect(&host.registration).unwrap();
+    // asks for focus reports, with no window showing it, then reads
+    // until its input pauses for half a second
+    let script = "stty raw -echo; printf '\\033[?1004h'; echo ready; stty min 1 time 5; \
+         r=$(dd bs=4096 count=1 2>/dev/null; stty min 0 time 5; dd bs=4096 2>/dev/null); \
+         r=$(printf '%s' \"$r\" | od -An -c | tr -s ' \\n' ' '); \
+         printf '\\r\\ngot:%s\\r\\n' \"$r\"; sleep 5";
+    let (id, pid) = spawn(&mut client, &folders, script);
+    screen_shows(&mut client, &id, "ready");
+    client
+        .call(
+            "terminal.submit",
+            json!({
+                "terminal": id,
+                "text": "hi",
+                "bracketed": false,
+                "settle_ms": 50,
+                "max_ms": 1000,
+                "startup_quiet_ms": 0,
+                "submit": "\r",
+                "expect_pid": pid,
+            }),
+        )
+        .unwrap();
+    let screen = screen_shows(&mut client, &id, "got:");
+    // focus in, the message, then focus out again, as it is
+    assert!(screen.contains("033 [ I h i \\r 033 [ O"), "{screen}");
+}
+
+#[test]
 fn the_keys_that_clear_the_input_come_first_and_the_paste_once_it_settles() {
     let folders = folders();
     let host = serve(&folders, &[]);

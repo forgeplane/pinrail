@@ -336,6 +336,11 @@ struct Typing {
     pasted: Option<u64>,
     /// When the writer thread finished writing the paste, once it did.
     pasted_at: Option<Instant>,
+    /// Whether a program that reports focus, and does not have it, was
+    /// told it has it for the message.
+    focus_lent: bool,
+    /// Whether the message has begun to be typed.
+    begun: bool,
 }
 
 /// The writer thread's input, which counts the inputs sent to it.
@@ -1071,7 +1076,10 @@ impl Actor {
     fn set_focus(&mut self, focused: bool) {
         if focused != self.focused {
             self.focused = focused;
-            if self.focus_reporting {
+            // while a message is typed with focus lent, the program keeps
+            // it until the submit keys, after which it is told it lost it
+            let lent = self.typing.as_ref().is_some_and(|t| t.focus_lent);
+            if self.focus_reporting && !(lent && !focused) {
                 self.write_focus();
             }
         }
@@ -1334,6 +1342,8 @@ impl Actor {
             cleared_at: None,
             pasted: None,
             pasted_at: None,
+            focus_lent: false,
+            begun: false,
         });
         self.type_on();
     }
@@ -1398,6 +1408,15 @@ impl Actor {
         let Some(input) = &self.input else {
             return;
         };
+        // Copilot ignores the submit keys while it believes it lost focus,
+        // as it does when no window shows its terminal
+        if !typing.begun {
+            typing.begun = true;
+            if self.focus_reporting && !self.focused {
+                let _ = input.send(b"\x1b[I".to_vec());
+                typing.focus_lent = true;
+            }
+        }
         let kitty = self.screen.modes().kitty_keyboard;
         // a message with no text is the submit keys alone, sent again for
         // a message the agent did not take
@@ -1419,6 +1438,9 @@ impl Actor {
             return;
         }
         let _ = input.send(keys(&typing.submit.submit, kitty));
+        if typing.focus_lent && self.focus_reporting && !self.focused {
+            let _ = input.send(b"\x1b[O".to_vec());
+        }
         for held in self.held.drain(..) {
             let _ = input.send(held);
         }
