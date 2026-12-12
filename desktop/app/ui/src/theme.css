@@ -616,7 +616,7 @@ h1 {
   margin-left: auto;
 }
 /* a session's menu button, at the end of its row: shown on hover, with
-   the keyboard's focus, or while the menu is open, over the row's badge */
+   the keyboard's focus, or while the menu is open */
 .sidebar-session-item {
   position: relative;
 }
@@ -649,6 +649,12 @@ h1 {
 }
 .sidebar-session.is-flat {
   padding-left: 10px;
+}
+/* while the menu button shows, the row's text ends before it */
+.sidebar-session-item:hover > .sidebar-session,
+.sidebar-session-item:has(> .sidebar-session-menu:focus-visible) > .sidebar-session,
+.sidebar-session-item:has(> .sidebar-session-menu[aria-expanded="true"]) > .sidebar-session {
+  padding-right: 30px;
 }
 /* a session an agent started, under that agent's session, with a guide
    line below the icon of the row it is nested under */

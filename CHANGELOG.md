@@ -470,6 +470,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 - Fix a sent message that names a work item scrolling the session's thread
   sideways when the thread is narrow.
+- Fix the pin icon of a pinned session overlapping the session's menu button
+  in the sidebar.
 - Fix long messages that stayed in an agent's input until you pressed
   Enter again.
 - Fix messages typed into an agent that has not turned on bracketed

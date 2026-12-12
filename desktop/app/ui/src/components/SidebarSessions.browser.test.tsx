@@ -97,3 +97,22 @@ test("a session's agent mark is an image named by its state", async () => {
   await render(<SidebarSessions shown={null} />, { route: "/" });
   await expect.element(page.getByTestId("sidebar-session").getByRole("img", { name: "Needs you" })).toBeVisible();
 });
+
+test("a pinned session's pin stays clear of the menu button on hover", async () => {
+  await import("../theme.css");
+  const title = "Fix the long running agent that never answers the parent session";
+  const sessions = [session({ id: "s-1", title, pinned_at: "2026-12-01T10:00:00Z" })];
+  core.answer("sessions", { sessions, total: 1 });
+  core.answer("listReviews", { reviews: [], total: 0 });
+  await render(
+    <div style={{ width: "240px" }}>
+      <SidebarSessions shown={null} />
+    </div>,
+    { route: "/" },
+  );
+  const row = page.getByTestId("sidebar-session");
+  await row.hover();
+  const pin = page.getByTestId("sidebar-session-pin").element().getBoundingClientRect();
+  const menu = document.querySelector(".sidebar-session-menu")!.getBoundingClientRect();
+  expect(pin.right).toBeLessThanOrEqual(menu.left);
+});
