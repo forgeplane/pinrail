@@ -464,6 +464,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 - Fix long messages that stayed in an agent's input until you pressed
   Enter again.
+- Fix messages typed into an agent that has not turned on bracketed
+  paste, such as one still starting, which arrived with stray
+  characters.
 - Hide the worktrees that Claude Code and Codex create on their own from
   the New session page's folder list.
 - Fix **Choose a folder…** in the New session page's folder list, which

@@ -217,7 +217,7 @@ printf '%s' "$PINRAIL_RUN_TOKEN" > token.part && mv token.part token
 printf '%s' "$PINRAIL_DATA_DIR" > data_dir.part && mv data_dir.part data_dir
 if [ -f exit ]; then exit "$(cat exit)"; fi
 # with a file named listen, it writes each line it is sent to heard
-if [ -f listen ]; then while IFS= read -r line; do printf '%s\n' "$line" >> heard; done; exit 0; fi
+if [ -f listen ]; then printf '\033[?2004h'; while IFS= read -r line; do printf '%s\n' "$line" >> heard; done; exit 0; fi
 # with a file named records, it writes what a test puts in the file named
 # record as an OSC 7501 record, and removes it, and writes each line it is
 # sent to heard

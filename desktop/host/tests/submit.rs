@@ -26,6 +26,9 @@ fn reader(count: usize, before: &str) -> String {
     )
 }
 
+/// Turns on bracketed paste, as an agent does when it starts.
+const BRACKETED: &str = "printf '\\033[?2004h';";
+
 fn spawn(client: &mut Client, folders: &Folders, script: &str) -> (String, u64) {
     let spawned = client
         .call(
@@ -74,7 +77,7 @@ fn the_message_is_pasted_without_its_end_marker_then_submitted() {
     let host = serve(&folders, &[]);
     let mut client = Client::connect(&host.registration).unwrap();
     // ESC [ 200 ~, "hi", ESC [ 201 ~, CR
-    let (id, pid) = spawn(&mut client, &folders, &reader(15, ""));
+    let (id, pid) = spawn(&mut client, &folders, &reader(15, BRACKETED));
     screen_shows(&mut client, &id, "ready");
     let typed = client
         .call(
@@ -100,13 +103,40 @@ fn the_message_is_pasted_without_its_end_marker_then_submitted() {
 }
 
 #[test]
+fn a_program_that_has_not_turned_on_bracketed_paste_gets_the_text_alone() {
+    let folders = folders();
+    let host = serve(&folders, &[]);
+    let mut client = Client::connect(&host.registration).unwrap();
+    // "hi", CR
+    let (id, pid) = spawn(&mut client, &folders, &reader(3, ""));
+    screen_shows(&mut client, &id, "ready");
+    client
+        .call(
+            "terminal.submit",
+            json!({
+                "terminal": id,
+                "text": "hi",
+                "bracketed": true,
+                "settle_ms": 50,
+                "max_ms": 1000,
+                "startup_quiet_ms": 0,
+                "submit": "\r",
+                "expect_pid": pid,
+            }),
+        )
+        .unwrap();
+    let screen = screen_shows(&mut client, &id, "got:");
+    assert!(screen.contains("got: h i \\r"), "{screen}");
+}
+
+#[test]
 fn the_keys_that_clear_the_input_come_first_and_the_paste_once_it_settles() {
     let folders = folders();
     let host = serve(&folders, &[]);
     let mut client = Client::connect(&host.registration).unwrap();
     // reads the clear key, answers it, takes what else came within a tenth
     // of a second, then the paste and the submit key
-    let script = "stty raw -echo; echo ready; \
+    let script = "stty raw -echo; printf '\\033[?2004h'; echo ready; \
          c=$(dd bs=1 count=1 2>/dev/null | od -An -c | tr -s ' \\n' ' '); printf 'cleared\\r\\n'; \
          stty min 0 time 1; e=$(dd bs=1 count=64 2>/dev/null | od -An -c | tr -s ' \\n' ' '); \
          stty min 1 time 0; r=$(dd bs=1 count=15 2>/dev/null | od -An -c | tr -s ' \\n' ' '); \

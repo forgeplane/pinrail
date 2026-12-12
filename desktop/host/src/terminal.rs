@@ -273,7 +273,8 @@ pub enum Input {
 #[derive(Debug, Clone)]
 pub struct Submit {
     pub text: String,
-    /// Whether to type the text inside a bracketed paste.
+    /// Whether the text may go inside a bracketed paste: it does when the
+    /// program has turned bracketed paste on.
     pub bracketed: bool,
     /// How long the output must be quiet after the paste before the
     /// submit keys.
@@ -910,15 +911,15 @@ async fn actor(mut actor: Actor) {
 }
 
 /// The bytes of a message's paste: the text, inside a bracketed paste when
-/// asked, with every end-of-paste marker removed from it, so that the text
-/// cannot end the paste early and have its rest read as typed keys.
-fn paste(submit: &Submit) -> Vec<u8> {
+/// `bracketed`, with every end-of-paste marker removed from it, so that the
+/// text cannot end the paste early and have its rest read as typed keys.
+fn paste(text: &str, bracketed: bool) -> Vec<u8> {
     const END_PASTE: &str = "\x1b[201~";
-    if !submit.bracketed {
-        return submit.text.clone().into_bytes();
+    if !bracketed {
+        return text.as_bytes().to_vec();
     }
     // removing a marker can join the text around it into another one
-    let mut text = submit.text.clone();
+    let mut text = text.to_string();
     while text.contains(END_PASTE) {
         text = text.replace(END_PASTE, "");
     }
@@ -1376,7 +1377,10 @@ impl Actor {
             return;
         }
         if typing.pasted.is_none() {
-            let _ = input.send(paste(&typing.submit));
+            // a program that has not turned on bracketed paste, such as
+            // one still starting, would read the markers as typed keys
+            let bracketed = typing.submit.bracketed && self.screen.modes().bracketed_paste;
+            let _ = input.send(paste(&typing.submit.text, bracketed));
             typing.pasted = Some(input.sent.get());
             return;
         }
@@ -1775,33 +1779,18 @@ mod tests {
         assert!(!is_interrupt(b"q", &mut in_paste));
     }
 
-    fn submit(text: &str, bracketed: bool) -> Submit {
-        Submit {
-            text: text.to_string(),
-            bracketed,
-            settle: Duration::ZERO,
-            max: Duration::ZERO,
-            startup_quiet: Duration::ZERO,
-            clear: String::new(),
-            submit: "\r".to_string(),
-            expect_pid: None,
-            idle_since: None,
-            anyway: false,
-        }
-    }
-
     #[test]
     fn a_bracketed_paste_cannot_be_ended_by_its_text() {
         assert_eq!(
-            paste(&submit("a\x1b[201~b\x1b[201~c", true)),
+            paste("a\x1b[201~b\x1b[201~c", true),
             b"\x1b[200~abc\x1b[201~"
         );
         // a marker that a removal would put back together
         assert_eq!(
-            paste(&submit("a\x1b[20\x1b[201~1~\rb", true)),
+            paste("a\x1b[20\x1b[201~1~\rb", true),
             b"\x1b[200~a\rb\x1b[201~"
         );
-        assert_eq!(paste(&submit("plain", false)), b"plain");
+        assert_eq!(paste("plain", false), b"plain");
     }
 
     #[test]

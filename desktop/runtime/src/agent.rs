@@ -451,7 +451,8 @@ pub struct StartPlan {
 /// report of the prompt confirms that the agent received it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SubmitPlan {
-    /// Whether the text goes in a bracketed paste.
+    /// Whether the text may go in a bracketed paste: it does when the
+    /// agent has turned bracketed paste on.
     pub bracketed: bool,
     /// How long the output must be quiet after the paste.
     pub settle_ms: u64,
