@@ -5,13 +5,23 @@
 import { age, api, sessionLabel, subscribe, waitingOn, type Session } from "@pinrail/client";
 import { AgentIcon } from "@pinrail/agent-icons";
 import { setItemPrefixes } from "@pinrail/markdown";
-import { ChevronDown, ChevronRight, GitBranch, Globe, Info, MessagesSquare, Plus, TriangleAlert } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  GitBranch,
+  Globe,
+  Info,
+  MessagesSquare,
+  Pin,
+  Plus,
+  TriangleAlert,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { activeOrigin, rememberSession, rememberedSession, type SessionRef } from "../shared/originMemory";
 import { SHARES, sessionKey, sessionToFollow, type Shares } from "../shared/share";
 import { useStored } from "../shared/stored";
 import { useMinute } from "../shared/useMinute";
-import { groupSessions, needingYou, sessionTip, sessionWhere } from "./model";
+import { asks, groupSessions, needingYou, sessionTip, sessionWhere } from "./model";
 import { NewSession } from "./NewSession";
 import { SessionView } from "./SessionView";
 import { useActiveTab } from "./useTab";
@@ -206,9 +216,14 @@ export function Sessions({
   if (!sessions) return <p className="empty-state">Loading the sessions…</p>;
   const groups = groupSessions(sessions.filter((s) => !s.archived_at));
   const shown = groups
-    .filter((g) => filter === "all" || filter === "shared" || g.key === filter)
+    .filter((g) => filter === "all" || filter === "shared" || g.key === filter || g.key === "pinned")
     .map((g) =>
-      filter === "shared" ? { ...g, sessions: g.sessions.filter((s) => sharedTabs.has(`${s.agent}/${s.id}`)) } : g,
+      filter === "shared"
+        ? { ...g, sessions: g.sessions.filter((s) => sharedTabs.has(`${s.agent}/${s.id}`)) }
+        : // the Pinned group keeps the sessions the tab asks for
+          g.key === "pinned" && filter !== "all"
+          ? { ...g, sessions: g.sessions.filter((s) => asks(s, filter)) }
+          : g,
     )
     .filter((g) => g.sessions.length > 0);
   return (
@@ -300,6 +315,11 @@ export function Sessions({
                         <span className="session-text">
                           <span className="session-first">
                             <span className="session-name">{sessionLabel(session)}</span>
+                            {group.key === "pinned" ? (
+                              <span className="session-pin" role="img" aria-label="Pinned">
+                                <Pin size={11} aria-hidden />
+                              </span>
+                            ) : null}
                             {waiting ? (
                               <span className="session-waiting" title={`${waiting} waiting for you`}>
                                 {waiting}

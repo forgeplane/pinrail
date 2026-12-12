@@ -32,6 +32,19 @@ describe("groupSessions", () => {
       ["Idle", ["c", "a", "d"]],
     ]);
   });
+
+  it("lists the pinned sessions first, in the order they were pinned, and leaves out an archived one", () => {
+    const groups = groupSessions([
+      session({ id: "a", attention: "idle" }),
+      session({ id: "b", attention: "needs_you", pinned_at: "2026-11-28T12:00:00Z" }),
+      session({ id: "c", attention: "working", pinned_at: "2026-11-28T09:00:00Z" }),
+      session({ id: "d", attention: "idle", pinned_at: "2026-11-28T08:00:00Z", archived_at: "2026-11-28T13:00:00Z" }),
+    ]);
+    expect(groups.map((g) => [g.label, g.sessions.map((s) => s.id)])).toEqual([
+      ["Pinned", ["c", "b"]],
+      ["Idle", ["a", "d"]],
+    ]);
+  });
 });
 
 describe("names", () => {

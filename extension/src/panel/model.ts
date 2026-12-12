@@ -14,15 +14,28 @@ const GROUPS: { key: string; label: string; holds: Attention[] }[] = [
   { key: "stopped", label: "Stopped", holds: ["stopped"] },
 ];
 
-/** The sessions in their groups, each newest first, without empty groups. */
+/** Whether a session is in the group `key` asks for, by the attention it asks. */
+export const asks = (session: Session, key: string) =>
+  !!GROUPS.find((g) => g.key === key)?.holds.includes(session.attention ?? "unknown");
+
+/** The sessions in their groups, without empty groups: the pinned ones
+ *  first, in the order they were pinned, then the others by the attention
+ *  they ask, each newest first. */
 export function groupSessions(sessions: Session[]): Group[] {
-  return GROUPS.map(({ key, label, holds }) => ({
-    key,
-    label,
-    sessions: sessions
-      .filter((s) => holds.includes(s.attention ?? "unknown"))
-      .sort((a, b) => b.last_at.localeCompare(a.last_at)),
-  })).filter((g) => g.sessions.length > 0);
+  const pinned = sessions
+    .filter((s) => s.pinned_at && !s.archived_at)
+    .sort((a, b) => a.pinned_at!.localeCompare(b.pinned_at!));
+  const others = sessions.filter((s) => !pinned.includes(s));
+  return [
+    { key: "pinned", label: "Pinned", sessions: pinned },
+    ...GROUPS.map(({ key, label, holds }) => ({
+      key,
+      label,
+      sessions: others
+        .filter((s) => holds.includes(s.attention ?? "unknown"))
+        .sort((a, b) => b.last_at.localeCompare(a.last_at)),
+    })),
+  ].filter((g) => g.sessions.length > 0);
 }
 
 /** Where a session works, as the app names it: its repository, such as
