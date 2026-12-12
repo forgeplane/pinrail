@@ -57,6 +57,11 @@ The `pinrail` command ships inside the app and carries the app's version.
   beside it, from a menu under the task. It offers the same ways as the
   **Share** button, and **Don't share**.
 
+### Fixed
+
+- Fix tables in a session's thread that were cut off at the right when
+  their cells held long paths or URLs. Such cells now wrap after a slash.
+
 ## [0.7.0]
 
 ### Added

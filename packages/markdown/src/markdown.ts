@@ -166,7 +166,43 @@ function linkKeys(rules: Rules) {
     }
   });
 }
+// A table cell can wrap a path, a URL or slash-separated words after each
+// slash, so a table of them fits the width it is shown in. A cell keeps
+// other words whole.
+const SLASHES = /\/+(?=.)/g;
+function tableSlashes(markdown: typeof md) {
+  markdown.core.ruler.push("table_slashes", (state) => {
+    let inCell = false;
+    for (const block of state.tokens) {
+      if (block.type === "th_open" || block.type === "td_open") inCell = true;
+      if (block.type === "th_close" || block.type === "td_close") inCell = false;
+      if (!inCell || block.type !== "inline" || !block.children) continue;
+      const out: typeof block.children = [];
+      for (const token of block.children) {
+        if (token.type === "code_inline") token.meta = { ...token.meta, slashes: true };
+        if (token.type !== "text" || !token.content.includes("/")) {
+          out.push(token);
+          continue;
+        }
+        for (const [i, part] of token.content.split(/(?<=\/)(?=[^/])/).entries()) {
+          if (i > 0) out.push(Object.assign(new state.Token("html_inline", "", 0), { content: "<wbr>" }));
+          out.push(Object.assign(new state.Token("text", "", 0), { content: part }));
+        }
+      }
+      block.children = out;
+    }
+  });
+  const code = markdown.renderer.rules.code_inline!;
+  markdown.renderer.rules.code_inline = (tokens, idx, options, env, self) => {
+    const token = tokens[idx];
+    if (!token.meta?.slashes) return code(tokens, idx, options, env, self);
+    const text = markdown.utils.escapeHtml(token.content).replace(SLASHES, "$&<wbr>");
+    return `<code${self.renderAttrs(token)}>${text}</code>`;
+  };
+}
+
 linkKeys(md.core.ruler);
+tableSlashes(md);
 
 export function renderMarkdown(text: string): string {
   return md.render(text);
@@ -215,6 +251,7 @@ noteMd.renderer.rules.link_open = (tokens, idx, options, _env, self) => {
 };
 
 linkKeys(noteMd.core.ruler);
+tableSlashes(noteMd);
 diffFences(noteMd);
 fileLinks(noteMd);
 

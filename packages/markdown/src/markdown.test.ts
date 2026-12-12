@@ -16,6 +16,15 @@ describe("renderMarkdown", () => {
       expect(html).not.toContain("hljs-");
     }
   });
+
+  test("lets a table cell wrap a path after each slash, and leaves other text as written", () => {
+    const html = renderMarkdown(
+      "src/a.ts and `src/b.ts`\n\n| Path | Code |\n| --- | --- |\n| src/a.ts | `https://x.dev/b` |",
+    );
+    expect(html).toContain("<p>src/a.ts and <code>src/b.ts</code></p>");
+    expect(html).toContain("<td>src/<wbr>a.ts</td>");
+    expect(html).toContain("<td><code>https://<wbr>x.dev/<wbr>b</code></td>");
+  });
 });
 
 describe("renderNote", () => {
