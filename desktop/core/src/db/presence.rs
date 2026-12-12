@@ -148,6 +148,9 @@ pub struct TurnRow {
     /// The agent's replies, oldest first: more than one when the turn went
     /// on after it finished.
     pub replies: Vec<TurnReply>,
+    /// The messages the person queued in the terminal while the agent
+    /// worked on the turn, oldest first, each with when it was queued.
+    pub queued: Vec<TurnReply>,
 }
 
 impl TurnRow {
@@ -157,12 +160,15 @@ impl TurnRow {
     }
 }
 
-/// One reply of a turn: when it came, its text, and whether it was cut.
+/// One reply of a turn, or a message queued in it: when it came, its
+/// text, whether it was cut, and when a queued message was taken.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TurnReply {
     pub at: DateTime<Utc>,
     pub text: String,
     pub cut: bool,
+    /// When the agent took a queued message; `None` for a reply.
+    pub taken_at: Option<DateTime<Utc>>,
 }
 
 /// How long after the last report a new one is taken whatever its hook's
@@ -640,13 +646,13 @@ impl Db {
         let time = |s: String| crate::reviews::parse_datetime(&s).unwrap_or_default();
         let conn = self.read();
         let mut stmt = conn.prepare(
-            "SELECT t.id, t.turn, t.agent_turn, t.started_at, t.ended_at, t.end_kind, x.prompt,
-               COALESCE(x.prompt_cut, 0)
-             FROM session_turns t LEFT JOIN session_turn_texts x ON x.turn_id = t.id
+            "SELECT t.id, t.turn, t.agent_turn, t.started_at, t.ended_at, t.end_kind
+             FROM session_turns t
              WHERE t.agent = ?1 AND t.session = ?2 ORDER BY t.started_at, t.turn",
         )?;
-        let mut replies = conn.prepare(
-            "SELECT at, reply, reply_cut FROM session_turn_replies WHERE turn_id = ?1 ORDER BY id",
+        let mut messages = conn.prepare(
+            "SELECT kind, at, text, cut, taken_at FROM session_turn_messages
+             WHERE turn_id = ?1 ORDER BY seq",
         )?;
         let rows: Vec<(i64, TurnRow)> = stmt
             .query_map(params![agent, id], |r| {
@@ -658,24 +664,40 @@ impl Db {
                         started_at: time(r.get(3)?),
                         ended_at: r.get::<_, Option<String>>(4)?.map(time),
                         end_kind: r.get(5)?,
-                        prompt: r.get(6)?,
-                        prompt_cut: r.get(7)?,
+                        prompt: None,
+                        prompt_cut: false,
                         replies: Vec::new(),
+                        queued: Vec::new(),
                     },
                 ))
             })?
             .collect::<rusqlite::Result<_>>()?;
         rows.into_iter()
             .map(|(turn_id, mut row)| {
-                row.replies = replies
-                    .query_map(params![turn_id], |r| {
-                        Ok(TurnReply {
-                            at: time(r.get(0)?),
-                            text: r.get(1)?,
-                            cut: r.get(2)?,
-                        })
-                    })?
-                    .collect::<rusqlite::Result<_>>()?;
+                let said = messages.query_map(params![turn_id], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        TurnReply {
+                            at: time(r.get(1)?),
+                            text: r.get(2)?,
+                            cut: r.get(3)?,
+                            taken_at: r.get::<_, Option<String>>(4)?.map(time),
+                        },
+                    ))
+                })?;
+                for message in said {
+                    let (kind, message) = message?;
+                    match kind.as_str() {
+                        "prompt" => {
+                            row.prompt = Some(message.text);
+                            row.prompt_cut = message.cut;
+                        }
+                        "queued" => row.queued.push(message),
+                        "reply" => row.replies.push(message),
+                        // a kind of a newer build, which this one does not show
+                        _ => {}
+                    }
+                }
                 Ok(row)
             })
             .collect()
@@ -808,9 +830,11 @@ fn record_turns(
     late: bool,
 ) -> rusqlite::Result<Option<(i64, Option<String>)>> {
     let changed = match &report.event {
-        // a prompt whose turn the session has, as one the core took from the
-        // transcript before its slow hook came, is that turn
-        ReportEvent::Prompt { .. }
+        // a prompt whose turn the session has is that turn's prompt, as one
+        // the core took from the transcript before its slow hook came, or a
+        // message the person queued while the agent works on the turn,
+        // which the turn keeps
+        ReportEvent::Prompt { prompt }
             if report.agent_turn.is_some()
                 && conn
                     .query_row(
@@ -822,7 +846,16 @@ fn record_turns(
                     .optional()?
                     .is_some() =>
         {
-            None
+            // a queued message is news for the thread at once
+            let queued = keep_texts
+                && match prompt {
+                    Some(prompt) => queue_prompt(conn, agent, id, report, prompt, at)?,
+                    None => false,
+                };
+            match queued {
+                true => Some((latest_turn(conn, agent, id)?, None)),
+                false => None,
+            }
         }
         ReportEvent::Prompt { prompt } => {
             conn.execute(
@@ -838,13 +871,13 @@ fn record_turns(
             )?;
             let turn_id = conn.last_insert_rowid();
             if keep_texts && prompt.is_some() {
-                conn.execute(
-                    "INSERT INTO session_turn_texts (turn_id, prompt, prompt_cut) VALUES (?1, ?2, ?3)",
-                    params![
-                        turn_id,
-                        cut(prompt, PROMPT_CHARS),
-                        report.cut || longer(prompt, PROMPT_CHARS)
-                    ],
+                add_message(
+                    conn,
+                    turn_id,
+                    "prompt",
+                    at,
+                    cut(prompt, PROMPT_CHARS).as_deref().unwrap_or_default(),
+                    report.cut || longer(prompt, PROMPT_CHARS),
                 )?;
             }
             late_prompt(conn, agent, id, turn_id, at, late)?;
@@ -933,6 +966,18 @@ fn record_turns(
         },
         ReportEvent::Started { .. } | ReportEvent::Working | ReportEvent::NeedsInput { .. } => None,
     };
+    // the agent takes the messages queued before a tool call finished, as
+    // Claude Code does, and the rest when its turn ends
+    let taken = match &report.event {
+        ReportEvent::Working if report.source == Source::Hook => {
+            take_queued(conn, agent, id, at, false)?
+        }
+        ReportEvent::TurnEnded { .. } => take_queued(conn, agent, id, at, true)?,
+        _ => false,
+    };
+    if changed.is_none() && taken {
+        return Ok(Some((latest_turn(conn, agent, id)?, None)));
+    }
     Ok(changed)
 }
 
@@ -996,11 +1041,20 @@ fn late_prompt(
             "UPDATE session_turns SET ended_at = ?2, end_kind = 'interrupted' WHERE id = ?1",
             params![previous, at],
         )?;
-        // the reply goes with its end
-        conn.execute(
-            "UPDATE session_turn_replies SET turn_id = ?2 WHERE turn_id = ?1",
-            params![previous, turn_id],
-        )?;
+        // the reply goes with its end, after what the turn says already
+        let replies: Vec<i64> = conn
+            .prepare(
+                "SELECT id FROM session_turn_messages WHERE turn_id = ?1 AND kind = 'reply'
+                 ORDER BY seq",
+            )?
+            .query_map(params![previous], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        for reply in replies {
+            conn.execute(
+                "UPDATE session_turn_messages SET turn_id = ?2, seq = ?3 WHERE id = ?1",
+                params![reply, turn_id, next_seq(conn, turn_id)?],
+            )?;
+        }
     }
     renumber_after(conn, agent, id, turn_id, at)
 }
@@ -1093,16 +1147,101 @@ fn close(
     // over, none included.
     if !(went_on && end == "done") {
         conn.execute(
-            "DELETE FROM session_turn_replies WHERE turn_id = ?1",
+            "DELETE FROM session_turn_messages WHERE turn_id = ?1 AND kind = 'reply'",
             params![turn_id],
         )?;
     }
     if keep_texts && let Some(text) = &reply.text {
-        conn.execute(
-            "INSERT INTO session_turn_replies (turn_id, at, reply, reply_cut)
-             VALUES (?1, ?2, ?3, ?4)",
-            params![turn_id, at, text, reply.cut],
-        )?;
+        add_message(conn, turn_id, "reply", at, text, reply.cut)?;
     }
     Ok(())
+}
+
+/// The number the turn's next message takes.
+fn next_seq(conn: &Connection, turn_id: i64) -> rusqlite::Result<i64> {
+    conn.query_row(
+        "SELECT COALESCE(MAX(seq), 0) + 1 FROM session_turn_messages WHERE turn_id = ?1",
+        params![turn_id],
+        |r| r.get(0),
+    )
+}
+
+/// Adds a message of `kind` to the turn, after what it says already.
+fn add_message(
+    conn: &Connection,
+    turn_id: i64,
+    kind: &str,
+    at: &str,
+    text: &str,
+    cut: bool,
+) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT INTO session_turn_messages (turn_id, seq, kind, at, text, cut)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![turn_id, next_seq(conn, turn_id)?, kind, at, text, cut],
+    )?;
+    Ok(())
+}
+
+/// Keeps `prompt` as a message queued in the turn the report names, unless
+/// it is the turn's own prompt or the message the turn queued last.
+/// Answers whether it kept it.
+fn queue_prompt(
+    conn: &Connection,
+    agent: &str,
+    id: &str,
+    report: &Report,
+    prompt: &str,
+    at: &str,
+) -> rusqlite::Result<bool> {
+    let (turn_id, own, last): (i64, Option<String>, Option<String>) = conn.query_row(
+        "SELECT t.id,
+           (SELECT m.text FROM session_turn_messages m
+            WHERE m.turn_id = t.id AND m.kind = 'prompt'),
+           (SELECT m.text FROM session_turn_messages m
+            WHERE m.turn_id = t.id AND m.kind = 'queued' ORDER BY m.seq DESC LIMIT 1)
+         FROM session_turns t
+         WHERE t.agent = ?1 AND t.session = ?2 AND t.agent_turn = ?3
+         ORDER BY t.turn DESC LIMIT 1",
+        params![agent, id, report.agent_turn],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    let whole = Some(prompt.to_string());
+    let text = cut(&whole, PROMPT_CHARS).unwrap_or_default();
+    // the transcript's prompt has no preamble, and the hook's may have one
+    let own =
+        own.is_some_and(|own| crate::preamble::without(&own) == crate::preamble::without(prompt));
+    if own || last.as_deref() == Some(text.as_str()) {
+        return Ok(false);
+    }
+    let cut = report.cut || longer(&whole, PROMPT_CHARS);
+    add_message(conn, turn_id, "queued", at, &text, cut)?;
+    Ok(true)
+}
+
+/// Marks the session's messages queued before `at`, or also at `at` with
+/// `including`, as taken then. Answers whether any was.
+fn take_queued(
+    conn: &Connection,
+    agent: &str,
+    id: &str,
+    at: &str,
+    including: bool,
+) -> rusqlite::Result<bool> {
+    let taken = conn.execute(
+        "UPDATE session_turn_messages SET taken_at = ?3
+         WHERE kind = 'queued' AND taken_at IS NULL AND (at < ?3 OR (?4 AND at = ?3))
+           AND turn_id IN (SELECT id FROM session_turns WHERE agent = ?1 AND session = ?2)",
+        params![agent, id, at, including],
+    )?;
+    Ok(taken > 0)
+}
+
+/// The number of the session's latest turn.
+fn latest_turn(conn: &Connection, agent: &str, id: &str) -> rusqlite::Result<i64> {
+    conn.query_row(
+        "SELECT COALESCE(MAX(turn), 0) FROM session_turns WHERE agent = ?1 AND session = ?2",
+        params![agent, id],
+        |r| r.get(0),
+    )
 }

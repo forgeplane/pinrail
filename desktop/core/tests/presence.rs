@@ -728,7 +728,7 @@ async fn a_session_s_presence_and_turns_go_with_it() {
         [common::sid(&app, "claude-code", "s-1")],
     )
     .unwrap();
-    for table in ["session_presence", "session_turns", "session_turn_texts"] {
+    for table in ["session_presence", "session_turns", "session_turn_messages"] {
         let rows: i64 = conn
             .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
             .unwrap();
@@ -1127,6 +1127,108 @@ async fn a_turn_keeps_the_agent_s_id_its_transcript_and_whether_its_texts_were_c
         )
         .unwrap();
     assert_eq!(stored.as_deref(), Some(path));
+}
+
+#[tokio::test]
+async fn a_message_queued_while_claude_code_works_is_kept_in_the_open_turn() {
+    let app = app();
+    report(
+        &app,
+        "s-1",
+        "prompt",
+        1,
+        json!({"detail": {"prompt": "Go", "turn_id": "p-1"}}),
+    )
+    .await;
+    // Claude Code reports a message queued in its terminal, and the same
+    // message again after an edit, with the id of the turn it works on
+    for (s, prompt) in [(2, "Also add tests"), (3, "Also add tests, edited")] {
+        report(
+            &app,
+            "s-1",
+            "prompt",
+            s,
+            json!({"detail": {"prompt": prompt, "turn_id": "p-1"}}),
+        )
+        .await;
+    }
+    // a late hook for the turn's own prompt adds nothing
+    report(
+        &app,
+        "s-1",
+        "prompt",
+        4,
+        json!({"detail": {"prompt": "Go", "turn_id": "p-1"}}),
+    )
+    .await;
+    report(
+        &app,
+        "s-1",
+        "turn_ended",
+        5,
+        json!({"end": "done", "detail": {"reply": "Done", "turn_id": "p-1"}}),
+    )
+    .await;
+    let turns = db(&app)
+        .turns("claude-code", &common::sid(&app, "claude-code", "s-1"))
+        .unwrap();
+    assert_eq!(turns.len(), 1);
+    assert_eq!(turns[0].prompt.as_deref(), Some("Go"));
+    assert_eq!(turns[0].end_kind.as_deref(), Some("done"));
+    let queued: Vec<&str> = turns[0].queued.iter().map(|q| q.text.as_str()).collect();
+    assert_eq!(queued, ["Also add tests", "Also add tests, edited"]);
+    assert_eq!(turns[0].queued[0].at.to_rfc3339(), at(2));
+}
+
+#[tokio::test]
+async fn a_queued_message_is_taken_when_a_tool_finishes_or_the_turn_ends() {
+    let app = app();
+    let turn = |s: i64, prompt: &str| (s, json!({"detail": {"prompt": prompt, "turn_id": "p-1"}}));
+    for (s, extra) in [turn(1, "Go"), turn(2, "Also add tests")] {
+        report(&app, "s-1", "prompt", s, extra).await;
+    }
+    let sid = common::sid(&app, "claude-code", "s-1");
+    let events = || -> i64 {
+        rusqlite::Connection::open(app.state.config().db_path())
+            .unwrap()
+            .query_row(
+                "SELECT COUNT(*) FROM events WHERE kind = 'session_turn' AND session_id = ?1",
+                [&sid],
+                |r| r.get(0),
+            )
+            .unwrap()
+    };
+    // the queued message is news for the thread at once
+    assert_eq!(events(), 2);
+    let taken = || -> Vec<Option<String>> {
+        db(&app).turns("claude-code", &sid).unwrap()[0]
+            .queued
+            .iter()
+            .map(|q| q.taken_at.map(|t| t.to_rfc3339()))
+            .collect()
+    };
+    assert_eq!(taken(), [None]);
+    // Claude Code hands a queued message over when a tool call finishes
+    report(
+        &app,
+        "s-1",
+        "working",
+        3,
+        json!({"detail": {"turn_id": "p-1"}}),
+    )
+    .await;
+    report(&app, "s-1", "prompt", 4, turn(4, "And the docs").1).await;
+    assert_eq!(taken(), [Some(at(3)), None]);
+    // and the rest when the turn ends
+    report(
+        &app,
+        "s-1",
+        "turn_ended",
+        5,
+        json!({"end": "done", "detail": {"reply": "Done", "turn_id": "p-1"}}),
+    )
+    .await;
+    assert_eq!(taken(), [Some(at(3)), Some(at(5))]);
 }
 
 /// One step of a sequence: the event, the second its hook fired, and what

@@ -635,6 +635,13 @@ fn turn_json(turn: &crate::db::TurnRow) -> Value {
             "text": r.text,
             "cut": r.cut,
         })).collect::<Vec<_>>(),
+        // the messages the person queued in the terminal meanwhile
+        "queued": turn.queued.iter().map(|q| json!({
+            "at": crate::reviews::iso(q.at),
+            "text": q.text,
+            "cut": q.cut,
+            "taken_at": q.taken_at.map(crate::reviews::iso),
+        })).collect::<Vec<_>>(),
     })
 }
 

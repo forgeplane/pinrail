@@ -4499,7 +4499,8 @@ body.is-resizing iframe {
 .thread-message-from a {
   color: var(--dim);
 }
-.thread-turn-prompt.is-from-agent {
+.thread-turn-prompt.is-from-agent,
+.thread-turn-prompt.is-queued {
   flex-direction: column;
   align-items: flex-end;
   gap: 4px;

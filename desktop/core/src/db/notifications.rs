@@ -1124,8 +1124,9 @@ impl Db {
                 // the session's own read state: the turns since it was seen
                 let (turns, reply): (i64, Option<String>) = conn.query_row(
                     "SELECT count(*),
-                            (SELECT x.reply FROM session_turns u
-                               JOIN session_turn_replies x ON x.turn_id = u.id
+                            (SELECT x.text FROM session_turns u
+                               JOIN session_turn_messages x
+                                 ON x.turn_id = u.id AND x.kind = 'reply'
                               WHERE u.session = ?1 AND u.end_kind = 'done'
                               ORDER BY x.at DESC, x.id DESC LIMIT 1)
                        FROM session_turns t

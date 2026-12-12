@@ -29,6 +29,9 @@ export type ThreadEntry =
   /** a reply of a turn that went on after it, where it came: every reply
    *  but the latest, which shows where the turn ended */
   | { kind: "turnReply"; turn: SessionTurn; reply: number }
+  /** a message the person queued in the terminal while the turn ran,
+   *  where it was queued */
+  | { kind: "turnQueued"; turn: SessionTurn; queued: number }
   /** a run Pinrail started, where it started or where it ended */
   | { kind: "run"; run: Run; ended: boolean }
   /** a session the agent started or stopped, or a message it sent one */
@@ -87,6 +90,8 @@ export function entryKey(entry: ThreadEntry): string {
       return `t-${entry.turn.turn}-${entry.part}`;
     case "turnReply":
       return `t-${entry.turn.turn}-reply-${entry.reply}`;
+    case "turnQueued":
+      return `t-${entry.turn.turn}-queued-${entry.queued}`;
     case "run":
       return `r-${entry.run.id}-${entry.ended}`;
     case "delegated":
@@ -262,6 +267,7 @@ export function timeline(
     | { kind: "message"; message: SessionMessage }
     | { kind: "turn"; turn: SessionTurn; part: "prompt" | "end" }
     | { kind: "turnReply"; turn: SessionTurn; reply: number }
+    | { kind: "turnQueued"; turn: SessionTurn; queued: number }
     | { kind: "run"; run: Run; ended: boolean }
     | { kind: "delegated"; delegation: Delegation };
   // a run starts before the turns and the reports it brings, and ends
@@ -276,6 +282,7 @@ export function timeline(
     message: 5,
     delegated: 5,
     turnReply: 6,
+    turnQueued: 6,
     turn: 6,
   } as const;
   const all: { at: number; happened: Happened }[] = [];
@@ -326,6 +333,13 @@ export function timeline(
     earlier.forEach((reply, i) =>
       all.push({ at: Date.parse(reply.at), happened: { kind: "turnReply", turn: shown, reply: i } }),
     );
+    // each message queued in the terminal meanwhile, where it was queued,
+    // unless the person's message shows it already
+    (turn.queued ?? []).forEach((queued, i) => {
+      const asTurn = { ...turn, started_at: queued.at, prompt: queued.text, prompt_cut: queued.cut };
+      if (withoutTypedPrompt(asTurn, typed).prompt === null) return;
+      all.push({ at: Date.parse(queued.at), happened: { kind: "turnQueued", turn: shown, queued: i } });
+    });
     if ((shown.ended_at || shown.reply !== null) && !closedByPrompt)
       all.push({
         at: Date.parse(shown.ended_at ?? shown.started_at),
@@ -365,6 +379,8 @@ export function timeline(
     else if (happened.kind === "turn") entries.push({ kind: "turn", turn: happened.turn, part: happened.part });
     else if (happened.kind === "turnReply")
       entries.push({ kind: "turnReply", turn: happened.turn, reply: happened.reply });
+    else if (happened.kind === "turnQueued")
+      entries.push({ kind: "turnQueued", turn: happened.turn, queued: happened.queued });
     else if (happened.kind === "run") entries.push({ kind: "run", run: happened.run, ended: happened.ended });
     else if (happened.kind === "delegated") entries.push({ kind: "delegated", delegation: happened.delegation });
     else if (happened.kind === "itemEvent") {

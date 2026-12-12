@@ -22,7 +22,7 @@ import {
   WithdrawnLine,
 } from "./messages";
 import { QuestionSet } from "./QuestionSet";
-import { DelegatedLine, RunLine, TurnEntry, TurnReplyEntry } from "./runLines";
+import { DelegatedLine, RunLine, TurnEntry, TurnQueuedEntry, TurnReplyEntry } from "./runLines";
 
 type Props = {
   entries: Entry[];
@@ -103,6 +103,8 @@ export const ThreadEntries = memo(function ThreadEntries({
           );
         if (entry.kind === "turnReply")
           return <TurnReplyEntry key={entryKey(entry)} turn={entry.turn} reply={entry.reply} agent={agent} />;
+        if (entry.kind === "turnQueued")
+          return <TurnQueuedEntry key={entryKey(entry)} turn={entry.turn} queued={entry.queued} />;
         if (entry.kind === "run") return <RunLine key={entryKey(entry)} run={entry.run} ended={entry.ended} />;
         if (entry.kind === "delegated") return <DelegatedLine key={entryKey(entry)} delegation={entry.delegation} />;
         if (entry.kind === "note")

@@ -679,4 +679,78 @@ mod tests {
             .unwrap();
         assert_eq!(rows, 1);
     }
+
+    /// Every prompt and reply of a turn moves to the turn's messages, in
+    /// order: its prompt first, where the turn started, then its replies in
+    /// the order they were kept, each with its time and whether it was cut.
+    /// A turn whose prompt was not kept has no prompt message.
+    #[test]
+    fn the_prompts_and_replies_of_turns_become_their_messages() {
+        let conn = Connection::open_in_memory().unwrap();
+        let before: Vec<Migration> = MIGRATIONS
+            .iter()
+            .filter(|m| m.0 < 20261213130000)
+            .copied()
+            .collect();
+        run(&conn, &before).unwrap();
+        conn.execute_batch(
+            "INSERT INTO sessions (agent, id, first_at, last_at) \
+             VALUES ('claude-code', 's1', '2026-12-01T10:00:00Z', '2026-12-01T10:00:00.000Z'); \
+             INSERT INTO session_turns (id, agent, session, turn, started_at) VALUES \
+               (1, 'claude-code', 's1', 1, '2026-12-01T10:00:00Z'), \
+               (2, 'claude-code', 's1', 2, '2026-12-01T11:00:00Z'), \
+               (3, 'claude-code', 's1', 3, '2026-12-01T12:00:00Z'), \
+               (4, 'claude-code', 's1', 4, '2026-12-01T13:00:00Z'); \
+             INSERT INTO session_turn_texts (turn_id, prompt, prompt_cut) VALUES \
+               (1, 'Go', 0), (3, 'Long', 1), (4, NULL, 0); \
+             INSERT INTO session_turn_replies (id, turn_id, at, reply, reply_cut) VALUES \
+               (5, 1, '2026-12-01T10:05:00Z', 'Second', 1), \
+               (2, 1, '2026-12-01T10:01:00Z', 'First', 0), \
+               (9, 2, '2026-12-01T11:01:00Z', 'Only a reply', 0);",
+        )
+        .unwrap();
+        run(&conn, MIGRATIONS).unwrap();
+        let rows: Vec<String> = conn
+            .prepare(
+                "SELECT turn_id || ' ' || seq || ' ' || kind || ' ' || at || ' ' || text || ' ' || cut \
+                 FROM session_turn_messages ORDER BY turn_id, seq",
+            )
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(
+            rows,
+            [
+                "1 1 prompt 2026-12-01T10:00:00Z Go 0",
+                "1 2 reply 2026-12-01T10:01:00Z First 0",
+                "1 3 reply 2026-12-01T10:05:00Z Second 1",
+                "2 1 reply 2026-12-01T11:01:00Z Only a reply 0",
+                "3 1 prompt 2026-12-01T12:00:00Z Long 1",
+            ]
+        );
+        for table in ["session_turn_texts", "session_turn_replies"] {
+            let left: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE name = ?1",
+                    [table],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(left, 0, "{table}");
+        }
+        // and a turn's messages go with it
+        conn.execute("PRAGMA foreign_keys = ON", []).unwrap();
+        conn.execute("DELETE FROM session_turns WHERE id = 1", [])
+            .unwrap();
+        let left: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM session_turn_messages WHERE turn_id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(left, 0);
+    }
 }

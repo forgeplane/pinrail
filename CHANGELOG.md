@@ -59,6 +59,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Fixed
 
+- Show messages that you queue in Claude Code's terminal while it works
+  in the session's thread. Each one is marked as queued until Claude Code
+  takes it. An edited message shows again with its new text.
 - Fix tables in a session's thread that were cut off at the right when
   their cells held long paths or URLs. Such cells now wrap after a slash.
 

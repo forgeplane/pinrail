@@ -534,6 +534,19 @@ function ThreadEntry({ entry, canAnswer, onAnswered }: { entry: Entry; canAnswer
       const reply = entry.turn.replies?.[entry.reply];
       return reply ? <Reply text={reply.text} /> : null;
     }
+    case "turnQueued": {
+      const queued = entry.turn.queued?.[entry.queued];
+      const said = withoutAttachments(queued?.text ?? "").trim();
+      if (!said) return null;
+      return (
+        <div className="entry entry-message" data-testid="queued-message">
+          <div className="entry-person">
+            <Clamped text={said} pills />
+          </div>
+          {queued?.taken_at ? null : <span className="entry-meta">Queued in the terminal</span>}
+        </div>
+      );
+    }
     case "statuses":
       return (
         <>

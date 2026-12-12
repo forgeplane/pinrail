@@ -662,6 +662,10 @@ export type SessionTurn = {
   /** every reply, oldest first: more than one when the turn went on after
    *  it finished, as when a background job ends */
   replies?: { at: string; text: string; cut: boolean }[];
+  /** the messages the person queued in the agent's terminal while it
+   *  worked on the turn, oldest first, each with when it was queued and
+   *  when the agent took it, as a tool call finished or the turn ended */
+  queued?: { at: string; text: string; cut: boolean; taken_at?: string | null }[];
 };
 
 export type SessionStatus = {

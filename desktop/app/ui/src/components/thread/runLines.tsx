@@ -5,6 +5,7 @@ import {
   CircleSlash,
   CircleX,
   CornerDownRight,
+  Hourglass,
   KeyRound,
   MessageCircleQuestion,
   Play,
@@ -311,6 +312,38 @@ export const TurnEntry = memo(function TurnEntry({
         // agent wrote nothing
         <TurnEndLine turn={turn} name={name} />
       ) : null}
+    </div>
+  );
+});
+
+/** A message the person queued in the agent's terminal while it worked
+ *  on a turn: shown where it was queued, as their messages are. */
+export const TurnQueuedEntry = memo(function TurnQueuedEntry({
+  turn,
+  queued,
+}: {
+  turn: SessionTurn;
+  /** which of the turn's queued messages */
+  queued: number;
+}) {
+  const shown = turn.queued?.[queued];
+  if (!shown) return null;
+  return (
+    <div className="thread-turn" data-testid="turn-queued">
+      <div className="thread-turn-prompt is-queued" aria-label="You queued" title={stamp(shown.at)}>
+        <div className="thread-message-row">
+          <div className="thread-message-bubble">
+            <Excerpt text={shown.text} cut={shown.cut} />
+          </div>
+        </div>
+        {shown.taken_at ? null : (
+          // until the agent takes it, as a tool call finishes or the turn ends
+          <span className="thread-message-state">
+            <Hourglass size={12} aria-hidden />
+            Queued in the terminal
+          </span>
+        )}
+      </div>
     </div>
   );
 });

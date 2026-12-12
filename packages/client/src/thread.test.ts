@@ -565,6 +565,46 @@ describe("an agent's turn", () => {
     expect(kinds(entries)).toEqual(["turn prompt", "turnReply", "statuses", "turn end"]);
   });
 
+  test("shows each message queued in the terminal where it was queued", () => {
+    const entries = timeline(
+      [],
+      [status(1, "Running the tests", "2026-11-15T10:03:00.000Z")],
+      [],
+      [],
+      [],
+      [
+        turn({
+          ended_at: "2026-11-15T10:05:00.000Z",
+          end_kind: "done",
+          reply: "Done.",
+          queued: [{ at: "2026-11-15T10:02:00.000Z", text: "Also add tests", cut: false }],
+        }),
+      ],
+    );
+    expect(kinds(entries)).toEqual(["turn prompt", "turnQueued", "statuses", "turn end"]);
+  });
+
+  test("shows a queued message once when it is a message sent from Pinrail", () => {
+    const sent = {
+      id: 1,
+      text: "Also add tests",
+      sent_by: "pnezis",
+      sent_at: "2026-11-15T10:02:01.000Z",
+      delivered_at: "2026-11-15T10:02:01.000Z",
+      state: "delivered",
+      route: "type",
+    } as SessionMessage;
+    const entries = timeline(
+      [],
+      [],
+      [sent],
+      [],
+      [],
+      [turn({ queued: [{ at: "2026-11-15T10:02:00.000Z", text: "Also add tests", cut: false }] })],
+    );
+    expect(kinds(entries)).toEqual(["turn prompt", "message"]);
+  });
+
   test("shows nothing while it runs with its prompt shown as a message", () => {
     expect(timeline([], [], [], [], [], [turn({ prompt: null })])).toEqual([]);
   });
