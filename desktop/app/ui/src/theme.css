@@ -6074,6 +6074,17 @@ button.thread-line:hover strong {
   padding: 3px 8px;
   font-size: var(--text-xs);
 }
+/* Settings › Running agents: Open and Stop at the end of each row */
+.running-agents-actions {
+  display: flex;
+  gap: 6px;
+}
+.running-agents-empty {
+  padding: 28px 14px;
+  color: var(--dim);
+  font-size: var(--text-sm);
+  text-align: center;
+}
 .settings-plugin + .settings-plugin {
   border-top: 1px solid var(--border);
 }

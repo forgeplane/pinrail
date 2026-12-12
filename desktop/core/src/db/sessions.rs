@@ -244,6 +244,8 @@ pub struct SessionFilters {
     pub parent: Option<(String, String)>,
     /// only sessions with something waiting for the person
     pub waiting: bool,
+    /// only sessions whose agent runs in Pinrail's terminal host
+    pub running: bool,
     /// only sessions that ask one of these attentions of the person
     pub attention: Vec<String>,
     /// those that need the person first, then those finished unseen,
@@ -691,6 +693,14 @@ impl Db {
         }
         if filters.waiting {
             wheres.push(format!("{WAITING} > 0"));
+        }
+        if filters.running {
+            wheres.push(
+                "EXISTS (SELECT 1 FROM run_sessions b JOIN runs r ON r.id = b.run_id
+                 WHERE b.agent = s.agent AND b.session = s.id AND b.unbound_at IS NULL
+                   AND r.state != 'ended')"
+                    .to_string(),
+            );
         }
         if !filters.attention.is_empty() {
             let mut slots = Vec::new();

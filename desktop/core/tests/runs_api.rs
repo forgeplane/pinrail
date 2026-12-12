@@ -2407,3 +2407,44 @@ async fn a_session_lists_the_runs_it_started_the_messages_it_sent_and_who_stoppe
     .await;
     assert_eq!(none, json!({"runs": [], "sent": []}));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_sessions_list_can_show_only_those_whose_agent_runs() {
+    let app = linked().await;
+    let folder = folder(&app, "app");
+    let stopped = stopped_session(&app, &folder).await;
+    let (status, started) = call(
+        &app,
+        "POST",
+        "/api/v1/runs",
+        Some(json!({"agent": "claude-code", "folder": folder})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{started}");
+    let running = started["session"]["id"].as_str().unwrap().to_string();
+    // a session Pinrail did not start
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/api/v1/sessions/claude-code/s-1/status",
+        Some(json!({"kind": "step", "text": "working"})),
+    )
+    .await;
+    assert!(status.is_success());
+
+    let ids = |list: &Value| -> Vec<String> {
+        list["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["id"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let (_, all) = call(&app, "GET", "/api/v1/sessions?limit=50", None).await;
+    assert_eq!(ids(&all).len(), 3, "{all}");
+    assert!(ids(&all).contains(&stopped));
+    let (status, list) = call(&app, "GET", "/api/v1/sessions?running=true", None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert_eq!(ids(&list), [running]);
+    assert_eq!(list["total"], 1);
+}

@@ -719,6 +719,7 @@ async fn sessions(
         project: text("project"),
         text: text("q"),
         waiting: params.get("waiting").is_some_and(|v| v == "true"),
+        running: params.get("running").is_some_and(|v| v == "true"),
         attention: match text("attention") {
             None => Vec::new(),
             Some(list) => list

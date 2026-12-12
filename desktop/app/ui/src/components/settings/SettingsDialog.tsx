@@ -14,6 +14,7 @@ import {
   Palette,
   Settings2,
   ShieldCheck,
+  Activity,
   SquareTerminal,
   X,
 } from "lucide-react";
@@ -39,6 +40,7 @@ import { UpdatesRows } from "./UpdatesRow";
 import { PluginsSection } from "./PluginsSection";
 import { PrivacySection } from "./PrivacySection";
 import { TerminalSection } from "./TerminalSection";
+import { RunningAgentsSection } from "./RunningAgentsSection";
 import { useCopy } from "../../lib/useCopy";
 import { Dialog } from "../Dialog";
 
@@ -48,6 +50,7 @@ export type SettingsSection =
   | "appearance"
   | "items"
   | "terminal"
+  | "running"
   | "shortcuts"
   | "agents"
   | "browser"
@@ -62,6 +65,7 @@ const SECTIONS: { key: SettingsSection; label: string; icon: ReactNode }[] = [
   { key: "appearance", label: "Appearance", icon: <Palette size={15} /> },
   { key: "items", label: "Work items", icon: <ListChecks size={15} /> },
   { key: "terminal", label: "Terminal", icon: <SquareTerminal size={15} /> },
+  { key: "running", label: "Running agents", icon: <Activity size={15} /> },
   { key: "shortcuts", label: "Shortcuts", icon: <Keyboard size={15} /> },
   { key: "agents", label: "Agents", icon: <Bot size={15} /> },
   { key: "browser", label: "Browser", icon: <Globe size={15} /> },
@@ -378,6 +382,11 @@ export function SettingsDialog({
           </SettingsPage>
         ) : null}
         {section === "terminal" ? <TerminalSection /> : null}
+        {section === "running" ? (
+          <SettingsPage title="Running agents">
+            <RunningAgentsSection open={open} onClose={onClose} />
+          </SettingsPage>
+        ) : null}
         {section === "appearance" ? (
           <SettingsPage title="Appearance">
             <SettingsGroup>

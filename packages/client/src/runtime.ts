@@ -44,6 +44,13 @@ export type Run = {
   args?: string[];
 };
 
+/** The terminal host, as the app reads it for diagnosis. */
+export type HostStatus = {
+  id: string;
+  link: { enabled: boolean; state: string };
+  info?: { version: string; started_at: string; terminals: number };
+};
+
 /** A message a session's agent sent another session, with the session it
  *  went to. */
 export type SentMessage = { to: { agent: string; id: string; name: string }; message: SessionMessage };
@@ -118,6 +125,9 @@ export const runtime = {
       ...body,
     }),
   status: () => request<{ enabled: boolean; state?: string }>("GET", "/api/v1/runtime"),
+  /** The local terminal host: what it says of itself, while the app is
+   *  linked to it. */
+  host: () => request<HostStatus>("GET", "/api/v1/hosts/local"),
   run: (id: string) => request<Run>("GET", `/api/v1/runs/${seg(id)}`),
   runs: (filter: { state?: "live" | "ended"; session?: string } = {}) => {
     const q = new URLSearchParams(Object.entries(filter).filter(([, v]) => v) as [string, string][]);

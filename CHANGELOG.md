@@ -13,6 +13,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Added
 
+- Add a Running agents page to Settings that lists every agent running in
+  the terminal host. You can open each agent's session, stop it, or stop
+  them all.
 - Pin a session with **Pin** in its menu to keep it at the top of the
   sidebar, in a **Pinned** group. The browser extension lists pinned
   sessions first too.
