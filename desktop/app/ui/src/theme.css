@@ -4448,6 +4448,8 @@ body.is-resizing iframe {
   max-width: min(70%, 560px);
 }
 .thread-message-bubble {
+  /* shrinks to the row, where a work item's pill shortens its title */
+  min-width: 0;
   padding: 8px 12px;
   border-radius: var(--radius-xl) var(--radius-xl) var(--radius-sm) var(--radius-xl);
   background: var(--accent-bg);

@@ -5,6 +5,7 @@ import { page } from "vitest/browser";
 import type { SessionMessage } from "../../api/types";
 import { core } from "../../testing/core";
 import { cleanup, render } from "../../testing/render";
+import { setItemPrefixes } from "../../lib/markdown";
 import { MessageBubble, MessageQueue } from "./messages";
 
 vi.mock("../../api/client", async (real) => (await import("../../testing/core")).fakeClient(await real()));
@@ -114,4 +115,27 @@ test("a waiting message shows the elements picked in the browser as pills", asyn
   const line = page.getByTestId("waiting-message");
   await expect.element(line.getByLabelText("Pick 1: div#kpis")).toBeVisible();
   await expect.element(line).not.toHaveTextContent("<pinrail-pick");
+});
+
+test("a sent message that names a work item stays inside a narrow thread", async () => {
+  await import("../../theme.css");
+  setItemPrefixes(["PIN"]);
+  core.answer("item", {
+    key: "PIN-1264",
+    title: "Add retry, dialog and long-answer rules to the delegating skill",
+    status: "in_progress",
+    repo: "forgeplane/pinrail",
+  });
+  await render(
+    <div className="thread-items" style={{ width: 460, height: 300 }}>
+      <MessageBubble
+        message={message({ text: "Do PIN-1264 short and concise" })}
+        session={session}
+        onDeleted={() => {}}
+      />
+    </div>,
+  );
+  await expect.element(page.getByRole("link", { name: /PIN-1264/ })).toBeVisible();
+  const thread = document.querySelector(".thread-items")!;
+  expect(thread.scrollWidth).toBeLessThanOrEqual(thread.clientWidth);
 });
