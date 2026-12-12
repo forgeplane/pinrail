@@ -424,7 +424,10 @@ source with `pinrail browser console`, `network`, `storage`, `dom`,
 `styles`, `source`, and `wait`, rather than asking the person to copy
 them, and scroll it with `scroll`. When the person allows actions on a
 tab, prefer `click`, `hover`, `type`, `press`, `select`, `upload`,
-`drag`, and `dialog` over `eval`. When the
+`drag`, and `dialog` over `eval`. Pass `--title "<what it does>"` to
+every command that runs in the tab, such as `eval`, `dom`, `click` or
+`screenshot`: the person sees that title in the side panel's list of what
+you did in the tab, instead of the command. When the
 person lets agents open tabs, open a page in a tab of your own with
 `pinrail browser open <url>`, and close it with `pinrail browser close`
 when you are done. See [the person's browser](references/browser.md).
