@@ -85,6 +85,8 @@ export default {
     const working = new Set();
     const replies = new Map();
     const calls = new Map();
+    // the messages sent while OpenCode works that it has not delivered yet
+    const queued = new Set();
     let shown = null;
     // the session on screen, which changes with /new, with a session opened
     // from the list, and when a first prompt creates one
@@ -113,8 +115,13 @@ export default {
       if (!session || session !== shown) return;
       switch (details.type) {
         case "session.inbox.enqueued":
-          if (data.item?.type === "user")
-            send("prompt", session, { prompt: data.item.payload?.text ?? null, working: working.has(session) });
+          if (data.item?.type !== "user") break;
+          if (working.has(session)) queued.add(data.inboxID);
+          send("prompt", session, { prompt: data.item.payload?.text ?? null, working: working.has(session) });
+          break;
+        // OpenCode delivers a queued message to the running execution
+        case "session.inbox.delivered":
+          if (queued.delete(data.inboxID)) send("taken", session);
           break;
         case "session.execution.started":
           working.add(session);

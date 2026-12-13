@@ -980,6 +980,11 @@ fn opencode_reports_each_event_of_its_session_through_pinrail_s_plugin() {
         queued.detail.prompt.as_deref(),
         Some("Also check the linter.")
     );
+    // and OpenCode delivers it to the execution later
+    assert_eq!(
+        event("opencode", "taken", "taken"),
+        Some(HookEvent::Working)
+    );
     assert_eq!(event("opencode", "tool", "tool"), Some(HookEvent::Working));
     let permission = parse("opencode", "waiting", "waiting-permission").unwrap();
     assert_eq!(
