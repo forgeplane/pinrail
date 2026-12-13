@@ -14,6 +14,12 @@ function browser(): "webkit" | "chromium" | "firefox" {
   return process.platform === "win32" ? "chromium" : "webkit";
 }
 
+/** The files that measure how long frames and terminal switches take. */
+const TIMED = [
+  "../../packages/terminal/src/terminalPool.browser.test.ts",
+  "../../packages/terminal/src/renderers/ghostty/view.browser.test.ts",
+];
+
 export default defineConfig({
   // what the app serves, such as libghostty-vt's WebAssembly, which
   // scripts/ghostty-wasm.sh builds there
@@ -40,20 +46,38 @@ export default defineConfig({
     dedupe: SHARED,
   },
   test: {
-    include: [
-      "ui/src/**/*.browser.test.ts",
-      "ui/src/**/*.browser.test.tsx",
-      "../../packages/*/src/**/*.browser.test.ts",
-      "../../packages/*/src/**/*.browser.test.tsx",
-    ],
-    // one file at a time: the files share the page's main thread, so one
-    // file's work would delay another's frames and fail its timing checks
-    fileParallelism: false,
     browser: {
       enabled: true,
       provider: playwright(),
       headless: true,
       instances: [{ browser: browser() }],
     },
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "browser",
+          include: [
+            "ui/src/**/*.browser.test.ts",
+            "ui/src/**/*.browser.test.tsx",
+            "../../packages/*/src/**/*.browser.test.ts",
+            "../../packages/*/src/**/*.browser.test.tsx",
+          ],
+          exclude: TIMED,
+        },
+      },
+      {
+        // the files run in one page and share its main thread, so the
+        // ones that time frames and switches run one at a time, after the
+        // others, with nothing beside them to delay their frames
+        extends: true,
+        test: {
+          name: "timed",
+          include: TIMED,
+          fileParallelism: false,
+          sequence: { groupOrder: 1 },
+        },
+      },
+    ],
   },
 });
