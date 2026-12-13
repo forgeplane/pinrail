@@ -1078,3 +1078,11 @@ fn a_message_sent_while_pi_works_is_reported_as_queued_with_its_text() {
     assert_eq!(report.detail.prompt.as_deref(), Some("Also add tests"));
     assert_eq!(report.to_body()["event"], "queued");
 }
+
+#[test]
+fn pi_taking_a_queued_message_is_reported_as_work_on_the_turn() {
+    let pi = adapter("pi").unwrap();
+    let input = serde_json::json!({"session_id": "s-1"});
+    let report = pi.parse_hook("taken", &input, &|_| None).unwrap();
+    assert_eq!(report.event, HookEvent::Working);
+}

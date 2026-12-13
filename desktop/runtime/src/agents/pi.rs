@@ -71,7 +71,8 @@ impl Agent for Pi {
                 detail.prompt = text(input, "prompt");
                 HookEvent::Prompt
             }
-            "tool" | "answered" => HookEvent::Working,
+            // Pi took a queued message into the turn
+            "tool" | "answered" | "taken" => HookEvent::Working,
             // a dialog of an extension: Pi has no permission checks of its
             // own, and calls a confirmation one
             "waiting" => {

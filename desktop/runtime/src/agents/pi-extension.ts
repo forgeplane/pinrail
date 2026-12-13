@@ -21,6 +21,7 @@ interface Message {
   content?: { type: string; text?: string }[];
 }
 interface PiEvent {
+  message?: Message;
   reason?: string;
   text?: string;
   source?: string;
@@ -110,11 +111,21 @@ export default function (pi: Pi) {
   pi.on("session_start", (e, ctx) => report("session-start", ctx, { reason: e.reason }));
   // what the hook of the last prompt prints, read when its turn starts
   let note: Promise<string> | null = null;
+  // the messages sent while Pi works that it has not taken yet
+  let queued = 0;
   pi.on("input", (e, ctx) => {
     if (e.source === "extension") return;
     const fields = { prompt: e.text, streaming: e.streamingBehavior ?? null };
-    if (e.streamingBehavior) report("prompt", ctx, fields);
-    else note = printed("prompt", ctx, fields);
+    if (e.streamingBehavior) {
+      queued += 1;
+      report("prompt", ctx, fields);
+    } else note = printed("prompt", ctx, fields);
+  });
+  // Pi adds a queued message to the conversation when it takes it
+  pi.on("message_start", (e, ctx) => {
+    if (queued === 0 || e.message?.role !== "user") return;
+    queued -= 1;
+    report("taken", ctx, {});
   });
   pi.on("before_agent_start", async (e) => {
     const waiting = note;
@@ -140,6 +151,7 @@ export default function (pi: Pi) {
   pi.on("agent_settled", (e, ctx) => {
     report("stop", ctx, { aborted: e.aborted, ...last });
     last = {};
+    queued = 0;
   });
   pi.on("session_shutdown", (e, ctx) => report("session-end", ctx, { reason: e.reason }, true));
 }
