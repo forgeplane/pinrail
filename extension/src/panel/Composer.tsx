@@ -285,11 +285,17 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
       setDrawn(null);
     };
     const redraw = () => drawCaret();
+    // the box changes size as the text wraps, as it empties after a send
+    // and as a queued message shows above the field
+    const resized = new ResizeObserver(redraw);
+    resized.observe(field.current!);
+    if (field.current!.parentElement) resized.observe(field.current!.parentElement);
     chrome.runtime.onMessage.addListener(listen);
     window.addEventListener("focus", stopDrawing);
     window.addEventListener("resize", redraw);
     field.current!.addEventListener("scroll", redraw);
     return () => {
+      resized.disconnect();
       chrome.runtime.onMessage.removeListener(listen);
       window.removeEventListener("focus", stopDrawing);
       window.removeEventListener("resize", redraw);

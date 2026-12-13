@@ -818,6 +818,56 @@ test("while picking, the arrow keys walk the pick even with the caret in the mes
   await expect(box).toContainText("Space");
 });
 
+test("after a message typed in the page is sent, the box draws its caret at its start", async ({
+  context,
+  worker,
+  extensionId,
+  site,
+}) => {
+  const agentSession = `type-send-${Date.now()}`;
+  const env = { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: agentSession };
+  expect(pinrail(["status", "--start", "Send what was typed"], { env }).code).toBe(0);
+  const panel = await pairedPanel(context, worker, extensionId, SCOPES);
+  await panel.getByRole("button", { name: /Send what was typed/ }).click();
+  const page = await context.newPage();
+  await page.goto(`${site.url}/picker.html`);
+  await page.bringToFront();
+  const box = panel.getByRole("textbox", { name: "Message to the agent" });
+
+  await panel.getByRole("button", { name: "Pick", exact: true }).click();
+  await expect(page.locator("pinrail-picker")).toBeAttached();
+  await panel.evaluate(() => (document.hasFocus = () => false));
+  await page.locator("button.save").click();
+  await page.keyboard.press("Escape");
+  await expect(box.getByLabel("Pick 1: button.save")).toBeVisible();
+  // long enough to wrap, which moves the buttons to a row of their own
+  await page.keyboard.type("is too small and its label is cut off on narrow screens, see the footer too");
+  const caret = panel.locator(".compose-caret");
+  await expect(caret).toBeVisible();
+  // the box grew to two lines, and the caret is drawn on the second, after the text
+  const inField = async () => {
+    const field = (await box.boundingBox())!;
+    const drawn = (await caret.boundingBox())!;
+    return drawn.y >= field.y && drawn.y + drawn.height <= field.y + field.height;
+  };
+  await expect(box).toContainText("see the footer too");
+  // checked once: a later redraw would hide a caret left where the box was
+  await panel.waitForTimeout(300);
+  expect(await inField()).toBe(true);
+
+  await page.keyboard.press("Enter");
+  await expect(box.getByLabel("Pick 1: button.save")).toHaveCount(0);
+  await expect(box).toHaveText("");
+  // the caret is drawn on the empty box's first line, at its start
+  const at = async () => {
+    const field = (await box.boundingBox())!;
+    const drawn = (await caret.boundingBox())!;
+    return { x: Math.round(drawn.x - field.x), y: Math.round(drawn.y - field.y) };
+  };
+  await panel.waitForTimeout(300);
+  expect(await at()).toEqual({ x: 6, y: 4 });
+});
+
 test("after a pick, what the person types in the page goes after its pill in the box", async ({
   context,
   worker,
