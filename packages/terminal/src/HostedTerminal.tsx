@@ -43,16 +43,20 @@ export function terminalPool(): TerminalPool {
 const none = () => () => {};
 
 /** A hosted terminal; with `autoFocus`, it takes the keyboard once it is
- *  shown. `hints` are the page's keys shown in the bar. */
+ *  shown, and with `takeControl`, control of the terminal once it is
+ *  connected, so that the terminal fits it. `hints` are the page's keys
+ *  shown in the bar. */
 export function HostedTerminal({
   terminal,
   settings,
   autoFocus = false,
+  takeControl = false,
   hints = [],
 }: {
   terminal: string;
   settings: TerminalSettings;
   autoFocus?: boolean;
+  takeControl?: boolean;
   hints?: KeyHint[];
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -159,6 +163,17 @@ export function HostedTerminal({
     entry ? (listener) => entry.subscribe(listener) : none,
     () => entry?.state ?? null,
   );
+
+  // control is taken once, when the terminal is first connected
+  const tookControl = useRef(false);
+  useEffect(() => {
+    tookControl.current = false;
+  }, [terminal]);
+  useEffect(() => {
+    if (!takeControl || tookControl.current || !entry || state?.stream !== "live" || !state.role) return;
+    tookControl.current = true;
+    entry.takeControl();
+  }, [takeControl, entry, state]);
 
   return (
     <div className="terminal-pane">

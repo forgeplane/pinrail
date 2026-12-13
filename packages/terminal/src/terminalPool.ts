@@ -103,16 +103,19 @@ export class PooledTerminal {
       },
     });
     // a click in an observer's terminal takes control, as a key does
-    const take = () => {
-      if (this.current.role === "observer" && !this.current.exit) this.stream.control(true);
-    };
-    this.element.addEventListener("pointerdown", take);
+    this.element.addEventListener("pointerdown", () => this.takeControl());
     // files and images on the clipboard, before the renderer sees the paste
     this.element.addEventListener("paste", (event) => pasteInto(this.view, event), { capture: true });
     // files dropped on it, by their paths
     this.element.addEventListener("dragover", allowFileDrop);
     this.element.addEventListener("drop", (event) => dropInto(this.view, event));
     this.stream.start();
+  }
+
+  /** Takes control of the terminal while this viewer only watches it, so
+   *  that the terminal takes the size this view fits. */
+  takeControl() {
+    if (this.current.role === "observer" && !this.current.exit) this.stream.control(true);
   }
 
   /** The app's theme changed: the view takes its colours and font, and the

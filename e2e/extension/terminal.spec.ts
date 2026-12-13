@@ -32,8 +32,9 @@ async function startedSession(task: string, steps = 0) {
   return sessions.find((s) => s.agent_session === agentSession)!.id;
 }
 
-/** Stands in for the session's live run and its terminal on `panel`. */
-async function standInRun(panel: Page, session: string) {
+/** Stands in for the session's live run and its terminal on `panel`. The
+ *  control requests the panel sends go into `controls`. */
+async function standInRun(panel: Page, session: string, controls: boolean[] = []) {
   const run = {
     id: "run_1",
     host: "local",
@@ -63,7 +64,12 @@ async function standInRun(panel: Page, session: string) {
     ws.send(Buffer.concat([Buffer.from([0x02]), Buffer.from("\x1b[1mClaude Code\x1b[0m ready\r\n> ")]));
     ws.send(JSON.stringify({ t: "snapshot_end" }));
     ws.onMessage((message) => {
-      if (typeof message === "string" || message[0] !== 0x10) return;
+      if (typeof message === "string") {
+        const sent = JSON.parse(message) as { t: string; take?: boolean };
+        if (sent.t === "control") controls.push(sent.take === true);
+        return;
+      }
+      if (message[0] !== 0x10) return;
       const text = message.subarray(1).toString();
       received.push(text);
       output(text);
@@ -95,6 +101,69 @@ test("a session's live terminal shows in the side panel, and takes typing", asyn
   // the thread is a click away, and opens at its newest entry
   await panel.getByRole("tab", { name: "Thread" }).click();
   await expect(panel.getByLabel("Thread").getByText("Step 40", { exact: true })).toBeInViewport();
+});
+
+test("a session started in the side panel takes control of its terminal, which fits the panel", async ({
+  context,
+  worker,
+  extensionId,
+}) => {
+  const session = await startedSession("Start from the panel");
+  const controls: boolean[] = [];
+  const panel = await pairedPanel(
+    context,
+    worker,
+    extensionId,
+    [...BASE, "terminals:attach", "runs:control"],
+    async (page) => {
+      await standInRun(page, session, controls);
+      await page.route(/\/api\/v1\/agents\/startable/, (route) =>
+        route.fulfill({
+          json: {
+            agents: [
+              {
+                id: "claude-code",
+                name: "Claude Code",
+                program: "claude",
+                installed: true,
+                version: "2.0",
+                preferred: true,
+              },
+            ],
+          },
+        }),
+      );
+      await page.route(/\/api\/v1\/runs$/, (route) =>
+        route.fulfill({
+          status: 201,
+          json: {
+            run: { id: "run_1", host: "local", agent: "claude-code", state: "running", terminal: "local:t_1" },
+            session: { agent: "claude-code", id: session, agent_session: null },
+          },
+        }),
+      );
+    },
+  );
+  await panel.getByRole("button", { name: "New session" }).click();
+  await panel.getByRole("button", { name: "Folder", exact: true }).click();
+  await panel.keyboard.type("/work");
+  await panel.keyboard.press("Enter");
+  await panel.getByRole("button", { name: "Start" }).click();
+
+  await expect(panel.getByRole("tab", { name: "Terminal" })).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => controls).toEqual([true]);
+});
+
+test("a session opened from the list only watches its terminal", async ({ context, worker, extensionId }) => {
+  const session = await startedSession("Watch from the panel");
+  const controls: boolean[] = [];
+  const panel = await pairedPanel(context, worker, extensionId, [...BASE, "terminals:attach"], async (page) => {
+    await standInRun(page, session, controls);
+  });
+  await panel.getByRole("button", { name: /Watch from the panel/ }).click();
+  await expect(panel.getByTestId("terminal-bar").getByRole("status")).toHaveText(/click to take control/);
+  await panel.waitForTimeout(500);
+  expect(controls).toEqual([]);
 });
 
 test("a browser not granted terminals shows the thread alone", async ({ context, worker, extensionId }) => {
