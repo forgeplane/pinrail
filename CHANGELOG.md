@@ -68,6 +68,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   session's thread, marked as queued until OpenCode takes them.
 - Fix tables in a session's thread that were cut off at the right when
   their cells held long paths or URLs. Such cells now wrap after a slash.
+- Show the Terminal view of a session opened in the inbox's side panel,
+  with **Open the terminal** when its agent waits for an answer there.
 
 ## [0.7.0]
 

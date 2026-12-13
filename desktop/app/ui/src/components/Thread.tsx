@@ -252,8 +252,9 @@ export function Thread({
   const composeTo = session ? { agent: session.agent, id: session.id } : named?.id.startsWith("ses_") ? named : null;
   const [place] = useState(() => (kept && placeKey && !focus && !stage ? places.get(placeKey) : undefined));
   useMarkSeen(session);
-  // a session's page shows its live run's terminal beside the summary
-  const onPage = !focus && !inPanel;
+  // a session's thread, on its page or in a side panel, shows its live
+  // run's terminal beside the summary; a review's thread does not
+  const ofSession = !focus;
   const {
     live,
     failed,
@@ -262,29 +263,29 @@ export function Thread({
     movedTo,
     reload: reloadRuns,
     loaded: runsLoaded,
-  } = useSessionRun(onPage ? named : null, true);
+  } = useSessionRun(ofSession ? named : null, true);
   const terminal = live?.terminal ?? null;
   // the sessions its agent started, messaged and stopped
   const delegated = useDelegated(named);
   // until its runs have loaded, whether it runs in Pinrail is not known: the
   // terminal's place shows that it loads, and nothing offers to open or
   // resume it
-  const runsLoading = onPage && !!named && !runsLoaded;
+  const runsLoading = ofSession && !!named && !runsLoaded;
   // a stopped session can be resumed in Pinrail, also one that ran outside it
-  const resumable = !runsLoading && onPage && canResume(session, runs);
+  const resumable = !runsLoading && ofSession && canResume(session, runs);
   // the run went on in another session, as after /clear, and the terminal
   // with it
   const movedOn = !live && movedTo?.session ? movedTo.session : null;
   // one still running in another terminal can be opened here, after a
   // warning, unless what runs is Pinrail's run, which went on elsewhere
-  const openable = !runsLoading && onPage && !movedOn && canOpenWhileRunning(session, runs);
+  const openable = !runsLoading && ofSession && !movedOn && canOpenWhileRunning(session, runs);
   // without hooks, nothing tells whether it still runs there
   const unsure = openable && !session?.presence;
   const [askingOpen, setAskingOpen] = useState(false);
   // a session Pinrail never ran: its Terminal view says why it has no
   // terminal or Stop here, and offers to open or resume it where it can
   const outside: Outside | null =
-    runsLoading || !onPage || !session || movedOn
+    runsLoading || !ofSession || !session || movedOn
       ? null
       : openable
         ? "open"
@@ -305,7 +306,7 @@ export function Thread({
   useNotice((notice) => {
     const to = notice.kind === "run_bound" ? notice.run?.session : null;
     const from = notice.run?.previous;
-    if (!onPage || !named || !to || !from || !onMoved) return;
+    if (!ofSession || !named || !to || !from || !onMoved) return;
     if (from.agent !== named.agent || from.id !== named.id || to.id === named.id) return;
     carryRun(named, to);
     onMoved(to, view);

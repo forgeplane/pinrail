@@ -365,6 +365,21 @@ test("the summary shows a question the agent asks in its terminal, and opens the
   await expect(page.getByTestId("terminal-bar")).toBeVisible();
 });
 
+test("a session opened in the inbox's side panel shows its terminal", async ({ page }) => {
+  const { session } = await sessionWithRun(page);
+  const report = (data: unknown) =>
+    page.request.post(`${core}/api/v1/sessions/claude-code/${session}/reports`, { data });
+  await report({ event: "prompt", detail: { prompt: "Ask me something" } });
+  await report({ event: "needs_input", wait: "question", detail: { summary: "Which branch?" } });
+  await page.goto(`/#/?open=session:claude-code/${await sessionId(page.request, "claude-code", session)}`);
+
+  const panel = page.getByTestId("thread");
+  const waiting = panel.getByTestId("waiting-line");
+  await expect(waiting).toContainText("Claude Code asks");
+  await waiting.getByRole("button", { name: "Open the terminal" }).click();
+  await expect(page.getByTestId("terminal-bar")).toBeVisible();
+});
+
 test("the summary shows what an agent in a terminal of its own waits for, and where to answer it", async ({ page }) => {
   // a session Pinrail knows only from its hooks
   const session = `s-outside-${Date.now()}`;
