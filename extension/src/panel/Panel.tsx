@@ -4,8 +4,9 @@
 
 import { ApiError, api } from "@pinrail/client";
 import { useCallback, useEffect, useState } from "react";
-import { probe } from "../shared/app";
+import { probe, savedPort } from "../shared/app";
 import { connectClient, saveToken, savedConnection, type Connection } from "../shared/connection";
+import { watchApp } from "../shared/watchApp";
 import { ClearMarkersButton } from "./ClearMarkers";
 import { Connect } from "./Connect";
 import { PickBar, PickButton, usePicking } from "./PickBar";
@@ -46,6 +47,13 @@ export function Panel() {
   useEffect(() => {
     void check();
   }, [check]);
+
+  // the app may quit or start while the panel is open
+  const up = state.kind === "checking" ? null : state.kind !== "offline";
+  useEffect(() => {
+    if (up === null) return;
+    return watchApp({ up, port: savedPort, changed: () => void check() });
+  }, [up, check]);
 
   /** The app no longer takes the token: the person removed this browser. */
   const lost = useCallback(
