@@ -440,3 +440,98 @@ fn a_new_host_shows_the_last_screen_of_a_terminal_that_ended_under_the_last() {
         (Some(80), Some(24))
     );
 }
+
+/// The released host that `PINRAIL_HOST_RELEASED` names, which CI
+/// downloads from the latest release on Linux and macOS; none elsewhere.
+fn released_host() -> Option<std::path::PathBuf> {
+    match std::env::var_os("PINRAIL_HOST_RELEASED") {
+        Some(path) => Some(path.into()),
+        None => {
+            assert!(
+                std::env::var_os("CI").is_none() || cfg!(windows),
+                "CI must name the last release's pinrail-host in PINRAIL_HOST_RELEASED"
+            );
+            eprintln!("skipped: PINRAIL_HOST_RELEASED names no released pinrail-host");
+            None
+        }
+    }
+}
+
+/// The holder's protocol is frozen: after an update, this build's host
+/// takes over the terminals that the last release's holder keeps, and
+/// again after it is restarted itself.
+#[test]
+fn a_host_adopts_the_terminals_of_the_last_releases_holder() {
+    let Some(released) = released_host() else {
+        return;
+    };
+    let folders = folders();
+    let mut old = common::serve_of(&released, &folders, &[]);
+    let mut client = connect(&old);
+    let spawned = client
+        .call(
+            "terminal.spawn",
+            json!({"argv": common::shell("echo ready; read line; echo got:$line; read line; exit 3"),
+                   "cwd": folders.runtime, "cols": 80, "rows": 24,
+                   "env": {"PATH": common::path()}, "env_base": "host"}),
+        )
+        .unwrap();
+    let terminal = spawned["terminal"].as_str().unwrap().to_string();
+    let pid = spawned["pid"].as_u64().unwrap();
+    wait_for(&mut client, &terminal, "ready");
+
+    // the update: the released host goes, and its holder stays
+    let _ = old.child.kill();
+    let _ = old.child.wait();
+    drop(client);
+    let _holders = common::KillsHolders(old.holders.clone());
+    old.holders = folders.data.join("none");
+    drop(old);
+
+    // this build's host adopts the terminal, with its screen
+    let mut new = serve(&folders, &[]);
+    let mut client = connect(&new);
+    let terminals = listed(&mut client);
+    assert_eq!(terminals.len(), 1, "{terminals:?}");
+    assert_eq!(terminals[0]["terminal"], terminal.as_str());
+    assert_eq!(terminals[0]["pid"], pid);
+    wait_for(&mut client, &terminal, "ready");
+    client
+        .call(
+            "terminal.submit",
+            json!({"terminal": terminal, "text": "hello", "bracketed": false, "anyway": true}),
+        )
+        .unwrap();
+    wait_for(&mut client, &terminal, "got:hello");
+
+    // and once more after it is killed itself; the screen is rebuilt from
+    // the output ring, which may lack the last 2 ms of output before a kill
+    let _ = new.child.kill();
+    let _ = new.child.wait();
+    drop(client);
+    new.holders = folders.data.join("none");
+    drop(new);
+    let again = serve(&folders, &[]);
+    let mut client = connect(&again);
+    assert_eq!(listed(&mut client).len(), 1);
+    wait_for(&mut client, &terminal, "ready");
+
+    // the program's exit reaches the host through the old holder
+    client
+        .call(
+            "terminal.submit",
+            json!({"terminal": terminal, "text": "bye", "bracketed": false, "anyway": true}),
+        )
+        .unwrap();
+    let deadline = Instant::now() + common::within(15);
+    loop {
+        let terminals = listed(&mut client);
+        if let Some(exit) = terminals[0].get("exit") {
+            assert_eq!(exit, &json!({"code": 3}), "{terminals:?}");
+            break;
+        }
+        assert!(Instant::now() < deadline, "no exit in {terminals:?}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    drop(again);
+}

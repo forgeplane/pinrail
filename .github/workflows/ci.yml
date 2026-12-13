@@ -241,6 +241,29 @@ jobs:
       - uses: taiki-e/install-action@76c2e6406e52637deed7160d77bded76bd83e06e # v2.87.14
         with:
           tool: cargo-nextest@0.9.152
+      # the latest release's terminal host, whose holders this build's host
+      # must adopt after an update. On Windows it ships only inside the
+      # installer, so it is not tested there.
+      - name: Download the latest release's terminal host
+        if: runner.os != 'Windows'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dir="$RUNNER_TEMP/released"
+          mkdir -p "$dir"
+          cd "$dir"
+          if [ "$RUNNER_OS" = macOS ]; then
+            gh release download --repo "$GITHUB_REPOSITORY" --pattern 'pinrail-app-universal.app.tar.gz'
+            tar -xzf pinrail-app-universal.app.tar.gz
+            host="$dir/Pinrail.app/Contents/Helpers/Pinrail Host.app/Contents/MacOS/pinrail-host"
+          else
+            arch=$([ "$RUNNER_ARCH" = ARM64 ] && echo arm64 || echo amd64)
+            gh release download --repo "$GITHUB_REPOSITORY" --pattern "pinrail-app-$arch.deb"
+            dpkg-deb -x "pinrail-app-$arch.deb" deb
+            host="$dir/deb/usr/bin/pinrail-host"
+          fi
+          test -x "$host"
+          echo "PINRAIL_HOST_RELEASED=$host" >> "$GITHUB_ENV"
       # every test binary of both workspaces, so that one run shows every
       # failure; the step fails at the end if any did. The build reports
       # clippy's findings as errors. nextest runs the desktop's test
