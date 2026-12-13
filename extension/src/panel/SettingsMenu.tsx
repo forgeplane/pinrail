@@ -1,10 +1,11 @@
 // The side panel's settings button and dropdown menu: quick toggles for
-// extension preferences (such as attaching screenshots with picks and
-// Follow agent) plus a link to full extension options.
+// extension preferences (such as attaching screenshots with picks, Follow
+// agent and the production site warnings) plus a link to full extension
+// options.
 
 import { ExternalLink, Settings } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { PICK_SCREENSHOT, savePickScreenshot } from "../shared/preferences";
+import { PICK_SCREENSHOT, PRODUCTION_WARNING, savePickScreenshot, saveProductionWarning } from "../shared/preferences";
 import { FOLLOW_AGENT, saveFollowAgent } from "../shared/spotlight";
 import { useLocalStored } from "../shared/stored";
 
@@ -22,6 +23,7 @@ export function SettingsMenu() {
   const trigger = useRef<HTMLButtonElement>(null);
   const pickScreenshot = useLocalStored<boolean>(PICK_SCREENSHOT, true);
   const followAgent = useLocalStored<boolean>(FOLLOW_AGENT, true);
+  const productionWarning = useLocalStored<boolean>(PRODUCTION_WARNING, true);
 
   useEffect(() => {
     if (!open) return;
@@ -56,6 +58,13 @@ export function SettingsMenu() {
       detail: "Outline elements in the page as the agent reads or acts on them.",
       checked: followAgent,
       set: (on) => void saveFollowAgent(on),
+    },
+    {
+      id: "production-warning",
+      label: "Warn about production sites",
+      detail: "Show a warning when an agent can act on a site that looks like production.",
+      checked: productionWarning,
+      set: (on) => void saveProductionWarning(on),
     },
   ];
 

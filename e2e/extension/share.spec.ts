@@ -2519,3 +2519,54 @@ test("the Share button shares with actions, and remembers how each site was shar
   await stop.click();
   await expect(panel.getByRole("button", { name: "Share for debugging" })).toBeVisible();
 });
+
+test("the production site warning can be dismissed for a site, and turned off in the settings", async ({
+  context,
+  extensionId,
+  worker,
+}) => {
+  await pair(worker, extensionId, ["sessions:read", "sessions:message", "browser:link", "runs:control"]);
+  await context.route("https://shop.acme.com/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<title>Shop</title><h1>Shop</h1>" }),
+  );
+  const page = await context.newPage();
+  await page.goto("https://shop.acme.com/");
+  const tabId = await worker.evaluate(
+    async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id,
+    page.url(),
+  );
+  const panel = await context.newPage();
+  await panel.setViewportSize({ width: 400, height: 720 });
+  await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
+  await panel.getByRole("button", { name: "New session" }).click();
+  const warning = panel.getByText("shop.acme.com looks like a production site.");
+  await expect(warning).toBeVisible();
+  if (shots) await panel.screenshot({ path: `${shots}/production-warning.png` });
+
+  // dismissed, it stays hidden for the site
+  await panel.getByRole("button", { name: "Dismiss the warning for shop.acme.com" }).click();
+  await expect(warning).toHaveCount(0);
+  await panel.reload();
+  await panel.getByRole("button", { name: "New session" }).click();
+  await expect(panel.getByRole("textbox", { name: "Task" })).toBeVisible();
+  await expect(warning).toHaveCount(0);
+
+  // turning the warnings off and on again shows the dismissed ones
+  const settings = panel.getByRole("button", { name: "Settings" });
+  const toggle = panel.getByRole("menuitemcheckbox", { name: /Warn about production sites/ });
+  await settings.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  if (shots) await panel.screenshot({ path: `${shots}/production-warning-setting.png` });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await panel.keyboard.press("Escape");
+  await expect(warning).toBeVisible();
+
+  // turned off, no warning shows
+  await settings.click();
+  await toggle.click();
+  await panel.keyboard.press("Escape");
+  await expect(warning).toHaveCount(0);
+});

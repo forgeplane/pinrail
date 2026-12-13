@@ -2038,3 +2038,31 @@ html body {
 .new-session-note {
   margin: 0;
 }
+
+/* the warning that a site looks like production, with its dismiss button */
+.production-warning > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.production-warning-dismiss {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin: -1px -2px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.production-warning-dismiss:hover,
+.production-warning-dismiss:focus-visible {
+  background: var(--bg-hover);
+  opacity: 1;
+}

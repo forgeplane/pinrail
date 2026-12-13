@@ -22,7 +22,6 @@ import { PICK_NUMBER_FROM } from "../shared/messages";
 import type { SessionRef } from "../shared/originMemory";
 import {
   DEFAULT_SHARE_LEVEL,
-  looksLikeProduction,
   rememberSiteLevel,
   SHARE_LEVELS,
   sendShare,
@@ -32,6 +31,7 @@ import {
 import { allowSharing } from "./allowSharing";
 import { batchStore, useBatch } from "./batch";
 import { Composer, type ComposerHandle } from "./Composer";
+import { ProductionWarning } from "./ProductionWarning";
 import { dropDrafts, useDrafts } from "./Record";
 import { sendComposed } from "./sendComposed";
 import { useActiveTab } from "./useTab";
@@ -421,11 +421,8 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
             foot={site ? <SharePicker site={site} choice={share} onChoose={setShare} /> : null}
           />
         </div>
-        {origin && share !== "none" && share !== "read" && looksLikeProduction(origin) ? (
-          <p className="notice notice-warning new-session-note" role="status">
-            <TriangleAlert size={14} />
-            <span>{site} looks like a production site. The agent's actions there change real data.</span>
-          </p>
+        {origin && share !== "none" && share !== "read" ? (
+          <ProductionWarning origin={origin} className="notice notice-warning new-session-note" />
         ) : null}
         {notice ? (
           <p className="notice notice-warning new-session-note" role="status">

@@ -8,7 +8,6 @@
 import { FrameworkBadge, useFramework } from "./Framework";
 import { activitySummary } from "../shared/activityRows";
 import {
-  AlertTriangle,
   Check,
   ChevronDown,
   ChevronRight,
@@ -31,7 +30,6 @@ import {
   SHARES,
   SHARE_LEVELS,
   levelOf,
-  looksLikeProduction,
   otherSessions,
   rememberSiteLevel,
   rememberedShare,
@@ -50,6 +48,7 @@ import { useStored } from "../shared/stored";
 import { useMinute } from "../shared/useMinute";
 import { ActivityList } from "./Activity";
 import { allowSharing } from "./allowSharing";
+import { ProductionWarning } from "./ProductionWarning";
 import type { ActiveTab } from "./useTab";
 import "./share.css";
 
@@ -73,10 +72,6 @@ const BUTTON_LABELS: Record<ShareLevel, string> = {
   actions: "Share with actions",
   full: "Share for debugging",
 };
-
-/** The warning for actions on a site that looks like production. */
-const productionWarning = (origin: string) =>
-  `${site(origin)} looks like a production site. The agent's actions there change real data.`;
 
 /**
  * The Share button, with a menu of the ways to share: the button shares
@@ -446,12 +441,7 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
             </span>
           </button>
         ) : null}
-        {mine.actions && !paused && looksLikeProduction(share.origin) ? (
-          <p className="share-warn">
-            <AlertTriangle size={12} aria-hidden />
-            {productionWarning(share.origin)}
-          </p>
-        ) : null}
+        {mine.actions && !paused ? <ProductionWarning origin={share.origin} className="share-warn" /> : null}
         {failure}
         {showActivity && !paused ? <ActivityList entries={entries} /> : null}
       </section>
@@ -472,12 +462,7 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
               : "It will also be able to act in the tab: click, type, open pages and run JavaScript."}
           </p>
         ) : null}
-        {chosen !== "read" && looksLikeProduction(origin) ? (
-          <p className="share-warn">
-            <AlertTriangle size={12} aria-hidden />
-            {productionWarning(origin)}
-          </p>
-        ) : null}
+        {chosen !== "read" ? <ProductionWarning origin={origin} className="share-warn" /> : null}
         <p className="muted">
           What the agent reads can be sent to the provider of its model. Cookie values, authorization headers, and
           token-like storage entries are hidden. Requests made before sharing are not captured, so reload the page to
