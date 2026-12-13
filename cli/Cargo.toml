@@ -64,6 +64,10 @@ windows-sys = { version = "0.61", features = [
 [target.'cfg(windows)'.dev-dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Security", "Win32_System_Pipes"] }
 
+# dependencies build without debug info; our own crates keep it
+[profile.dev.package."*"]
+debug = false
+
 # attachments are hashed with SHA-256, which is slow unoptimised
 [profile.dev.package.sha2]
 opt-level = 3
