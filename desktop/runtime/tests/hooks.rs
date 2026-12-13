@@ -973,10 +973,12 @@ fn opencode_reports_each_event_of_its_session_through_pinrail_s_plugin() {
         prompt.detail.prompt.as_deref(),
         Some("Run the tests and tell me what fails.")
     );
-    // a message sent while it works joins the running execution
+    // a message sent while it works is queued for the running execution
+    let queued = parse("opencode", "prompt", "prompt-while-working").unwrap();
+    assert_eq!(queued.event, HookEvent::Queued);
     assert_eq!(
-        event("opencode", "prompt", "prompt-while-working"),
-        Some(HookEvent::Working)
+        queued.detail.prompt.as_deref(),
+        Some("Also check the linter.")
     );
     assert_eq!(event("opencode", "tool", "tool"), Some(HookEvent::Working));
     let permission = parse("opencode", "waiting", "waiting-permission").unwrap();

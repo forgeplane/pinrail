@@ -48,9 +48,11 @@ impl Agent for OpenCode {
                     _ => StartSource::Startup,
                 },
             },
-            // a message sent while OpenCode works joins the running execution
+            // a message sent while OpenCode works is queued for the running
+            // execution
             "prompt" if input.get("working").and_then(Value::as_bool) == Some(true) => {
-                HookEvent::Working
+                detail.prompt = text(input, "prompt");
+                HookEvent::Queued
             }
             "prompt" => {
                 detail.prompt = text(input, "prompt");

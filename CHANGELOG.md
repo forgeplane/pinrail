@@ -64,6 +64,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   takes it. An edited message shows again with its new text.
 - Show messages that you send to Pi while it works in the session's
   thread, marked as queued until Pi takes them.
+- Show messages that you send to OpenCode while it works in the
+  session's thread, marked as queued until OpenCode takes them.
 - Fix tables in a session's thread that were cut off at the right when
   their cells held long paths or URLs. Such cells now wrap after a slash.
 
