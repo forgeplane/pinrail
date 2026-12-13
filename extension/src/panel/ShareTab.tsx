@@ -14,6 +14,7 @@ import {
   ChevronRight,
   CircleStop,
   EyeOff,
+  Gauge,
   Globe,
   MousePointerClick,
   Radio,
@@ -38,6 +39,7 @@ import {
   sendShare,
   sessionKey,
   sessionOf,
+  throttleText,
   type Activities,
   type ShareRequest,
   type ShareLevel,
@@ -407,6 +409,23 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
             <CircleStop size={15} aria-hidden />
           </button>
         </div>
+        {share.throttle && !paused ? (
+          <p className="share-throttle" role="status" aria-label="Slowed by the agent">
+            <Gauge size={12} aria-hidden />
+            <span>
+              Slowed by the agent: <strong>{throttleText(share.throttle)}</strong>
+            </span>
+            <button
+              type="button"
+              className="share-throttle-stop"
+              title="Set the network and the CPU back to full speed"
+              disabled={busy}
+              onClick={() => void ask({ type: "stop-throttle", tabId: tab.id })}
+            >
+              Stop
+            </button>
+          </p>
+        ) : null}
         {latest && !paused ? (
           <button
             type="button"

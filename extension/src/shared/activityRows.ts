@@ -6,7 +6,19 @@
 import type { Activity } from "./share";
 
 /** The commands that act on the page, which the person allows per session. */
-export const ACTIONS = ["navigate", "eval", "click", "hover", "type", "press", "select", "upload", "drag", "dialog"];
+export const ACTIONS = [
+  "navigate",
+  "eval",
+  "click",
+  "hover",
+  "type",
+  "press",
+  "select",
+  "upload",
+  "drag",
+  "dialog",
+  "throttle",
+];
 
 /** Options the CLI sends at their default values, which say nothing. */
 const DEFAULTS: Record<string, string[]> = { dom: ["--depth 4"] };

@@ -48,8 +48,55 @@ export type Share = {
   recording?: boolean;
   /** the framework the page is a development build of, such as `react` */
   framework?: string;
+  /** the slower network or CPU an agent set on the tab, while it is on */
+  throttle?: Throttle;
   sharedAt: number;
 };
+
+/** The networks an agent can emulate on a tab, by the names the CLI takes. */
+export type NetworkPreset = "fast-4g" | "slow-4g" | "3g" | "offline";
+
+/** A slower network, a slower CPU, or both, on a shared tab. */
+export type Throttle = {
+  network?: NetworkPreset;
+  /** how many times slower the CPU runs, 2 or more */
+  cpu?: number;
+};
+
+/** Each network as the side panel names it, and as the browser emulates it:
+ *  the latency in milliseconds and the throughputs in bytes a second, as
+ *  Chrome's DevTools set them. */
+export const NETWORKS: Record<
+  NetworkPreset,
+  { label: string; offline: boolean; latency: number; download: number; upload: number }
+> = {
+  "fast-4g": {
+    label: "Fast 4G",
+    offline: false,
+    latency: 165,
+    download: (9_000_000 * 0.9) / 8,
+    upload: (1_500_000 * 0.9) / 8,
+  },
+  "slow-4g": {
+    label: "Slow 4G",
+    offline: false,
+    latency: 562.5,
+    download: (1_600_000 * 0.9) / 8,
+    upload: (750_000 * 0.9) / 8,
+  },
+  "3g": { label: "3G", offline: false, latency: 2000, download: (400_000 * 0.9) / 8, upload: (400_000 * 0.9) / 8 },
+  offline: { label: "Offline", offline: true, latency: 0, download: 0, upload: 0 },
+};
+
+/** What a throttle does, as the side panel says it, such as `Slow 4G · CPU 4× slower`. */
+export function throttleText(throttle: Throttle): string {
+  return [
+    throttle.network ? NETWORKS[throttle.network].label : null,
+    throttle.cpu ? `CPU ${throttle.cpu}× slower` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 /** Something the agent did with a shared tab. */
 export type Activity = {
@@ -106,7 +153,9 @@ export type ShareRequest =
   /** record what the person does in the tab, for every session it is shared with */
   | { type: "set-recording"; tabId: number; recording: boolean }
   /** the person sent the session a message: its recorded tabs mark the moment */
-  | { type: "mark-sent"; session: SessionRef };
+  | { type: "mark-sent"; session: SessionRef }
+  /** the network and the CPU of the tab go back to normal */
+  | { type: "stop-throttle"; tabId: number };
 
 /** Whether the service worker did it, or why not. */
 export type ShareAnswer = { ok: true } | { ok: false; error: string };

@@ -33,6 +33,9 @@ describe("activityLabel", () => {
     expect(activityLabel("drag", { source: ".card", target: ".done" })).toBe("Dragged .card to .done");
     expect(activityLabel("dialog", { action: "accept", text: "secret-answer" })).toBe("Accepted dialog");
     expect(activityLabel("dialog", { action: "dismiss" })).toBe("Dismissed dialog");
+    expect(activityLabel("throttle", { network: "slow-4g", cpu: 4 })).toBe("Slowed network to slow-4g and CPU 4×");
+    expect(activityLabel("throttle", { cpu: 6 })).toBe("Slowed CPU 6×");
+    expect(activityLabel("throttle", {})).toBe("Set the network and CPU back to normal");
     expect(activityLabel("wait", { selector: ".toast", text: "Saved" })).toBe('Waited for .toast "Saved"');
     expect(activityLabel("wait", { selector: ".spinner", gone: true })).toBe("Waited for .spinner to disappear");
     expect(activityLabel("dom", { selector: "h1" })).toBeUndefined();

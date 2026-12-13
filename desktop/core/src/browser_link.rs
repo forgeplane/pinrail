@@ -1363,6 +1363,7 @@ impl BrowserLink {
                     | "upload"
                     | "drag"
                     | "dialog"
+                    | "throttle"
             ) && !held.allows_actions(agent, session)
             {
                 let (extension, number) = (held.extension.clone(), held.tab);

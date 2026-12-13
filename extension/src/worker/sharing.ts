@@ -16,6 +16,7 @@ import { originOf, type SessionRef } from "../shared/originMemory";
 import {
   ACTIVITY,
   LINK_PROBLEM,
+  NETWORKS,
   SHARES,
   otherSessions,
   redacts,
@@ -33,6 +34,7 @@ import {
   type ShareSession,
   type SharedWith,
   type Shares,
+  type Throttle,
 } from "../shared/share";
 import type { ConsoleEntry } from "../shared/capture";
 import { RECORD_REQUESTS, RECORDING_NOW, type RecordingNow, type RecordRequest, type Step } from "../shared/recording";
@@ -227,6 +229,11 @@ async function run(command: Command): Promise<CommandResult> {
     if (ACTIONS.includes(command.command) && !entry.actions)
       throw new CommandError("actions_not_allowed", "The person has not allowed actions on this tab.");
     const share = shares[command.tab];
+    if (command.command === "throttle") {
+      const answer = await throttle(command.tab, throttleOf(command.params));
+      record(command.tab, session, { ...done, ms: Date.now() - started });
+      return answer;
+    }
     if (share.mode !== "full" && command.command === "body")
       throw new CommandError(
         "invalid",
@@ -402,7 +409,8 @@ async function refusedFullCapture(tabId: number, error: unknown): Promise<string
 const holding = new Map<number, number>();
 
 async function detachIfIdle(tabId: number) {
-  if (shares[tabId]?.mode === "full" || (holding.get(tabId) ?? 0) > 0 || openDialogs.has(tabId)) return;
+  const share = shares[tabId];
+  if (share?.mode === "full" || share?.throttle || (holding.get(tabId) ?? 0) > 0 || openDialogs.has(tabId)) return;
   if (!attached.has(tabId)) return;
   attached.delete(tabId);
   await chrome.debugger.detach({ tabId }).catch(() => {});
@@ -498,6 +506,8 @@ function onDetach(source: chrome.debugger.Debuggee) {
     attached.delete(source.tabId);
     openDialogs.delete(source.tabId);
     if (shares[source.tabId]?.mode === "full") void forget(source.tabId);
+    // the browser undoes the emulation with the debugger
+    else if (shares[source.tabId]?.throttle) void dropThrottle(source.tabId);
   }
 }
 
@@ -764,6 +774,10 @@ async function onRequest(request: ShareRequest): Promise<ShareAnswer> {
       return changeSession(request.tabId, request.session, { actions: request.actions });
     case "set-recording":
       return setRecording(request.tabId, request.recording);
+    case "stop-throttle":
+      if (!shares[request.tabId]) return NOT_SHARED;
+      await throttle(request.tabId, {});
+      return { ok: true };
     case "mark-sent": {
       const recorded = Object.values(shares).filter(
         (share) => share.recording && share.state === "shared" && sessionOf(share, request.session),
@@ -783,6 +797,7 @@ const REQUESTS = [
   "set-mode",
   "set-recording",
   "mark-sent",
+  "stop-throttle",
 ];
 
 /** The tab the Record button records, kept in step with the extension's session storage. */
@@ -928,6 +943,75 @@ async function onMoved(tabId: number, url: string) {
   link.sendTabs();
 }
 
+/** The throttle an agent asked for: a network by its name, and a CPU slowed 2 times or more. */
+function throttleOf(params: Params): Throttle {
+  const network = params.network == null ? undefined : String(params.network);
+  if (network !== undefined && !(network in NETWORKS))
+    throw new CommandError("invalid", `${network} is not a network: use ${Object.keys(NETWORKS).join(", ")}.`);
+  const cpu = params.cpu == null ? undefined : Number(params.cpu);
+  if (cpu !== undefined && !(cpu >= 1 && cpu <= 20))
+    throw new CommandError("invalid", "The CPU slowdown is a number from 1, for none, to 20.");
+  return {
+    ...(network ? { network: network as Throttle["network"] } : {}),
+    ...(cpu && cpu > 1 ? { cpu } : {}),
+  };
+}
+
+/**
+ * Slows the tab's network and CPU, or sets them back to normal with an
+ * empty throttle. The debugger stays attached while either is slowed, as
+ * the browser undoes the emulation when it detaches.
+ */
+async function throttle(tabId: number, wanted: Throttle): Promise<CommandResult> {
+  const on = Boolean(wanted.network || wanted.cpu);
+  if (on && !attached.has(tabId)) {
+    listen();
+    await chrome.debugger.attach({ tabId }, PROTOCOL);
+    attached.add(tabId);
+  }
+  if (attached.has(tabId)) {
+    const network = wanted.network ? NETWORKS[wanted.network] : null;
+    await send(tabId)("Network.enable");
+    await send(tabId)("Network.emulateNetworkConditions", {
+      offline: network?.offline ?? false,
+      latency: network?.latency ?? 0,
+      downloadThroughput: network ? network.download : -1,
+      uploadThroughput: network ? network.upload : -1,
+    });
+    await send(tabId)("Emulation.setCPUThrottlingRate", { rate: wanted.cpu ?? 1 });
+  }
+  const { throttle: _was, ...rest } = shares[tabId];
+  shares = { ...shares, [tabId]: on ? { ...rest, throttle: wanted } : rest };
+  await save();
+  link.sendTabs();
+  if (!on) await detachIfIdle(tabId);
+  return { result: { tab: tabId, network: wanted.network ?? null, cpu: wanted.cpu ?? 1 } };
+}
+
+/** Forgets the throttle of a tab whose debugger detached, which undid it. */
+async function dropThrottle(tabId: number) {
+  await ready;
+  const share = shares[tabId];
+  if (!share?.throttle) return;
+  const { throttle: _gone, ...rest } = share;
+  shares = { ...shares, [tabId]: rest };
+  await save();
+  link.sendTabs();
+}
+
+/** Takes up a throttled tab after the worker restarted: the debugger is
+ *  still attached and the browser still slows it. */
+async function keepThrottle(tabId: number) {
+  try {
+    listen();
+    await send(tabId)("Runtime.evaluate", { expression: "1" });
+    attached.add(tabId);
+  } catch {
+    const { throttle: _gone, ...rest } = shares[tabId];
+    shares = { ...shares, [tabId]: rest };
+  }
+}
+
 /** Reads the shared tabs a stopped worker left, and takes them up again. */
 async function restore() {
   const stored = await chrome.storage.session.get([SHARES, ACTIVITY, RECORDING_NOW]);
@@ -943,7 +1027,10 @@ async function restore() {
       if (share.mode === "full") {
         await send(share.tabId)("Page.enable");
         attached.add(share.tabId);
-      } else await registerCapture(share.origin);
+      } else {
+        await registerCapture(share.origin);
+        if (share.throttle) await keepThrottle(share.tabId);
+      }
     } catch {
       const { [share.tabId]: _gone, ...left } = shares;
       shares = left;

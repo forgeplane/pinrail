@@ -64,6 +64,12 @@ export function activityLabel(command: string, params: Record<string, unknown>):
     case "dialog": {
       return params.action === "dismiss" ? "Dismissed dialog" : "Accepted dialog";
     }
+    case "throttle": {
+      const network = typeof params.network === "string" ? params.network : "";
+      const cpu = Number(params.cpu ?? 1);
+      const slowed = [network ? `network to ${network}` : "", cpu > 1 ? `CPU ${cpu}×` : ""].filter(Boolean);
+      return slowed.length ? `Slowed ${slowed.join(" and ")}` : "Set the network and CPU back to normal";
+    }
     case "wait": {
       const sel = typeof params.selector === "string" && params.selector.trim() ? clip(params.selector, 32) : "";
       const txt = typeof params.text === "string" && params.text ? `"${clip(params.text, 28)}"` : "";

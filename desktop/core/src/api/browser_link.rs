@@ -50,7 +50,7 @@ const LONGEST_WAIT: u64 = 15;
 /// The most of a command's title kept for the person's list.
 const TITLE_CHARS: usize = 120;
 
-const COMMANDS: [&str; 23] = [
+const COMMANDS: [&str; 24] = [
     "open",
     "close",
     "capture",
@@ -74,6 +74,7 @@ const COMMANDS: [&str; 23] = [
     "drag",
     "dialog",
     "eval",
+    "throttle",
 ];
 /// The header that carries a screenshot's result beside its bytes.
 const RESULT_HEADER: &str = "x-pinrail-result";

@@ -497,6 +497,29 @@ enum BrowserCommand {
         #[arg(long)]
         steps: Option<u32>,
     },
+    /// Slow the shared tab's network or CPU, to reproduce loading states, timeouts and races
+    ///
+    /// Each call replaces the last: a network or CPU you leave out runs at
+    /// full speed. It stays on until you turn it off, the person stops it in
+    /// the side panel, or sharing stops, and Chrome shows its debugging bar
+    /// meanwhile. Needs the person's permission for actions on the tab.
+    ///
+    ///     pinrail browser throttle --network slow-4g
+    ///     pinrail browser throttle --network offline
+    ///     pinrail browser throttle --cpu 4
+    ///     pinrail browser throttle --off
+    #[command(verbatim_doc_comment)]
+    Throttle {
+        /// The network to emulate
+        #[arg(long, value_enum, required_unless_present_any = ["cpu", "off"])]
+        network: Option<Network>,
+        /// How many times slower the CPU runs, from 2 to 20
+        #[arg(long, value_parser = clap::value_parser!(u32).range(2..=20))]
+        cpu: Option<u32>,
+        /// Set the network and the CPU back to full speed
+        #[arg(long, conflicts_with_all = ["network", "cpu"])]
+        off: bool,
+    },
     /// Answer an open JavaScript alert, confirm, prompt or beforeunload dialog
     ///
     /// Needs the person's permission for actions on the tab.
@@ -592,6 +615,33 @@ fn screen_width(value: &str) -> Result<u32, String> {
                     .into(),
             ),
         },
+    }
+}
+
+/// The networks `pinrail browser throttle` emulates, as Chrome's DevTools set them.
+#[derive(Copy, Clone, Debug, ValueEnum)]
+enum Network {
+    /// 9 Mbit/s down, 1.5 Mbit/s up, 165 ms latency
+    #[value(name = "fast-4g")]
+    Fast4g,
+    /// 1.6 Mbit/s down, 750 kbit/s up, 563 ms latency
+    #[value(name = "slow-4g")]
+    Slow4g,
+    /// 400 kbit/s each way, 2 s latency
+    #[value(name = "3g")]
+    ThreeG,
+    /// no network at all
+    Offline,
+}
+
+impl Network {
+    fn name(self) -> &'static str {
+        match self {
+            Network::Fast4g => "fast-4g",
+            Network::Slow4g => "slow-4g",
+            Network::ThreeG => "3g",
+            Network::Offline => "offline",
+        }
     }
 }
 
@@ -991,6 +1041,15 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
                     text(&a["capture"])
                 )
             });
+        }
+        BrowserCommand::Throttle { network, cpu, off } => {
+            let params = if off {
+                json!({})
+            } else {
+                json!({ "network": network.map(Network::name), "cpu": cpu })
+            };
+            let answer = session.command("throttle", params)?.0;
+            output.data(&answer, throttled);
         }
         BrowserCommand::Close => {
             let answer = session.command("close", json!({}))?.0;
@@ -2858,6 +2917,28 @@ fn dragged(answer: &Value) -> String {
     let mut out = format!("Dragged `{source}` to `{target}`{mode}.\n");
     dialog_notice(answer, &mut out);
     out
+}
+
+/// What `pinrail browser throttle` set, in a sentence.
+fn throttled(answer: &Value) -> String {
+    let network = answer["network"].as_str();
+    let cpu = answer["cpu"].as_u64().unwrap_or(1);
+    let mut slowed = Vec::new();
+    if let Some(network) = network {
+        slowed.push(format!("the network to {network}"));
+    }
+    if cpu > 1 {
+        slowed.push(format!("the CPU {cpu} times"));
+    }
+    if slowed.is_empty() {
+        format!("Tab {} runs at full speed again.\n", answer["tab"])
+    } else {
+        format!(
+            "Slowed {} in tab {}. Turn it off with pinrail browser throttle --off when you are done.\n",
+            slowed.join(" and "),
+            answer["tab"]
+        )
+    }
 }
 
 fn dialog_handled(answer: &Value) -> String {

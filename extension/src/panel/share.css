@@ -524,6 +524,35 @@ button.activity-title:hover {
 }
 
 /* actions allowed on a site that looks like production */
+/* a slower network or CPU that an agent set on the tab */
+.share-throttle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 0;
+  color: var(--warn);
+  font-size: var(--text-xs);
+}
+
+.share-throttle svg {
+  flex: none;
+}
+
+.share-throttle-stop {
+  margin-left: auto;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.share-throttle-stop:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
 .share-warn {
   display: flex;
   align-items: flex-start;

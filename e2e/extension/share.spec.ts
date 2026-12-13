@@ -645,6 +645,60 @@ test("the agent opens pages and runs JavaScript in a tab only once the person al
   await expect(panel.getByLabel("Shared tab")).toContainText("navigate");
 });
 
+test("the agent slows a tab's network and CPU once actions are allowed, and the person stops it", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  const shared = await beside(context, extensionId, worker, site, "throttled");
+  const { page, panel, env } = shared;
+  await share(shared);
+  const fetched = () =>
+    page.evaluate(() =>
+      fetch(location.href, { cache: "no-store" }).then(
+        () => "ok",
+        () => "failed",
+      ),
+    );
+
+  const refused = pinrail(["browser", "throttle", "--network", "offline"], { env });
+  expect(refused.code).toBe(2);
+  expect(refused.stderr).toContain("actions");
+
+  const allow = panel.getByRole("button", { name: "Allow actions" });
+  await allow.click();
+  await expect.poll(() => pinrailJson(["browser", "tabs"], { env }).tabs[0].actions).toBe(true);
+  expect(pinrailJson(["browser", "throttle", "--network", "offline"], { env })).toMatchObject({
+    network: "offline",
+    cpu: 1,
+  });
+  expect(await fetched()).toBe("failed");
+  const slowed = panel.getByRole("status", { name: "Slowed by the agent" });
+  await expect(slowed).toContainText("Offline");
+
+  // it outlasts the agent's other commands, which let the debugger go
+  expect(pinrail(["browser", "dom", "h1"], { env }).code).toBe(0);
+  expect(await fetched()).toBe("failed");
+
+  // a call replaces the last, and --off sets both back
+  expect(pinrailJson(["browser", "throttle", "--network", "slow-4g", "--cpu", "4"], { env })).toMatchObject({
+    network: "slow-4g",
+    cpu: 4,
+  });
+  await expect(slowed).toContainText("Slow 4G · CPU 4× slower");
+  if (shots) await panel.screenshot({ path: `${shots}/share-throttle.png` });
+  expect(await fetched()).toBe("ok");
+  expect(pinrailJson(["browser", "throttle", "--off"], { env })).toMatchObject({ network: null, cpu: 1 });
+  await expect(slowed).toHaveCount(0);
+
+  // the person stops it from the side panel
+  expect(pinrail(["browser", "throttle", "--network", "offline"], { env }).code).toBe(0);
+  await slowed.getByRole("button", { name: "Stop" }).click();
+  await expect(slowed).toHaveCount(0);
+  expect(await fetched()).toBe("ok");
+});
+
 test("styles include inherited custom properties, clean shorthands and Vite stylesheet sources", async ({
   context,
   extensionId,

@@ -56,6 +56,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Choose how a session started from the side panel shares the tab
   beside it, from a menu under the task. It offers the same ways as the
   **Share** button, and **Don't share**.
+- Let an agent slow a shared tab's network or CPU with `pinrail browser
+  throttle`, such as to Slow 4G or offline, when actions are allowed. The
+  side panel shows what is slowed, with **Stop**.
 
 ### Fixed
 

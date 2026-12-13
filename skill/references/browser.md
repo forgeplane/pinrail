@@ -194,6 +194,8 @@ pinrail browser navigate http://localhost:5173/settings
 pinrail browser eval "document.title"
 pinrail browser eval --file probe.js
 cat probe.js | pinrail browser eval -
+pinrail browser throttle --network slow-4g --cpu 4
+pinrail browser throttle --off
 ```
 
 - `hover` moves the pointer over an element, which opens menus and
@@ -209,6 +211,12 @@ cat probe.js | pinrail browser eval -
   last statement, and a promise is awaited. A value over 64 KB is cut;
   `--out <file>` saves all of it to the file, a string as it is and any
   other value as JSON.
+- `throttle` slows the tab's network (`--network fast-4g`, `slow-4g`,
+  `3g` or `offline`), its CPU (`--cpu 2` to `20` times slower), or both,
+  to reproduce loading states, timeouts and races. Each call replaces the
+  last. It stays on until `throttle --off`, until the person stops it in
+  the side panel, or until sharing stops, and Chrome shows its debugging
+  bar meanwhile, so turn it off once you are done.
 
 Without the person's permission they are refused: ask the person to
 allow actions in the side panel only when you need them.

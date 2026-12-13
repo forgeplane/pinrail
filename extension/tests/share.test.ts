@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  throttleText,
   ACTIVITY_KEPT,
   levelOf,
   looksLikeProduction,
@@ -147,5 +148,13 @@ describe("levelOf", () => {
     expect(levelOf({})).toBe("read");
     expect(levelOf({ actions: true })).toBe("actions");
     expect(levelOf({ actions: true, full: true })).toBe("full");
+  });
+});
+
+describe("throttleText", () => {
+  it("names the network and how much slower the CPU runs", () => {
+    expect(throttleText({ network: "slow-4g", cpu: 4 })).toBe("Slow 4G · CPU 4× slower");
+    expect(throttleText({ network: "offline" })).toBe("Offline");
+    expect(throttleText({ cpu: 2 })).toBe("CPU 2× slower");
   });
 });
