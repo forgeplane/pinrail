@@ -52,7 +52,9 @@ pub fn next(
             _ => plain("idle"),
         },
         ReportEvent::TurnEnded { .. } => plain("idle"),
-        ReportEvent::Prompt { .. } | ReportEvent::Working => plain("working"),
+        ReportEvent::Prompt { .. } | ReportEvent::Working | ReportEvent::Queued { .. } => {
+            plain("working")
+        }
         ReportEvent::NeedsInput {
             kind,
             tool,

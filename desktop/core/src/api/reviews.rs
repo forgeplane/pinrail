@@ -1345,6 +1345,11 @@ fn parse_report(body: &Value) -> Result<Report, Error> {
                 .filter(|p| !p.is_empty()),
         },
         Some("working") => ReportEvent::Working,
+        Some("queued") => ReportEvent::Queued {
+            prompt: detail("prompt")
+                .map(|p| crate::preamble::without(&p))
+                .filter(|p| !p.is_empty()),
+        },
         Some("needs_input") => ReportEvent::NeedsInput {
             kind: one_of("wait", &["permission", "question"])?,
             tool: detail("tool").map(|s| s.chars().take(200).collect()),
@@ -1361,7 +1366,7 @@ fn parse_report(body: &Value) -> Result<Report, Error> {
         _ => {
             return Err(Error::invalid(
                 "event",
-                "must be started, prompt, working, needs_input, turn_ended or ended",
+                "must be started, prompt, working, queued, needs_input, turn_ended or ended",
             ));
         }
     };

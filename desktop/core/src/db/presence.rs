@@ -75,6 +75,11 @@ pub enum ReportEvent {
         prompt: Option<String>,
     },
     Working,
+    /// A message the person sent while the agent works on a turn, which the
+    /// turn keeps.
+    Queued {
+        prompt: Option<String>,
+    },
     NeedsInput {
         kind: String,
         tool: Option<String>,
@@ -849,7 +854,10 @@ fn record_turns(
             // a queued message is news for the thread at once
             let queued = keep_texts
                 && match prompt {
-                    Some(prompt) => queue_prompt(conn, agent, id, report, prompt, at)?,
+                    Some(prompt) => {
+                        let turn = report.agent_turn.as_deref();
+                        queue_prompt(conn, agent, id, turn, report, prompt, at)?
+                    }
                     None => false,
                 };
             match queued {
@@ -964,6 +972,18 @@ fn record_turns(
             }
             None => None,
         },
+        // a message the agent says it queued goes to its latest turn
+        ReportEvent::Queued { prompt } => {
+            let queued = keep_texts
+                && match prompt {
+                    Some(prompt) => queue_prompt(conn, agent, id, None, report, prompt, at)?,
+                    None => false,
+                };
+            match queued {
+                true => Some((latest_turn(conn, agent, id)?, None)),
+                false => None,
+            }
+        }
         ReportEvent::Started { .. } | ReportEvent::Working | ReportEvent::NeedsInput { .. } => None,
     };
     // the agent takes the messages queued before a tool call finished, as
@@ -1183,29 +1203,36 @@ fn add_message(
     Ok(())
 }
 
-/// Keeps `prompt` as a message queued in the turn the report names, unless
-/// it is the turn's own prompt or the message the turn queued last.
-/// Answers whether it kept it.
+/// Keeps `prompt` as a message queued in the turn the agent's `turn` id
+/// names, or without one in the session's latest turn, unless it is the
+/// turn's own prompt or the message the turn queued last. Answers whether
+/// it kept it.
 fn queue_prompt(
     conn: &Connection,
     agent: &str,
     id: &str,
+    turn: Option<&str>,
     report: &Report,
     prompt: &str,
     at: &str,
 ) -> rusqlite::Result<bool> {
-    let (turn_id, own, last): (i64, Option<String>, Option<String>) = conn.query_row(
-        "SELECT t.id,
-           (SELECT m.text FROM session_turn_messages m
-            WHERE m.turn_id = t.id AND m.kind = 'prompt'),
-           (SELECT m.text FROM session_turn_messages m
-            WHERE m.turn_id = t.id AND m.kind = 'queued' ORDER BY m.seq DESC LIMIT 1)
-         FROM session_turns t
-         WHERE t.agent = ?1 AND t.session = ?2 AND t.agent_turn = ?3
-         ORDER BY t.turn DESC LIMIT 1",
-        params![agent, id, report.agent_turn],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-    )?;
+    let found: Option<(i64, Option<String>, Option<String>)> = conn
+        .query_row(
+            "SELECT t.id,
+               (SELECT m.text FROM session_turn_messages m
+                WHERE m.turn_id = t.id AND m.kind = 'prompt'),
+               (SELECT m.text FROM session_turn_messages m
+                WHERE m.turn_id = t.id AND m.kind = 'queued' ORDER BY m.seq DESC LIMIT 1)
+             FROM session_turns t
+             WHERE t.agent = ?1 AND t.session = ?2 AND (?3 IS NULL OR t.agent_turn = ?3)
+             ORDER BY t.started_at DESC, t.turn DESC LIMIT 1",
+            params![agent, id, turn],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?;
+    let Some((turn_id, own, last)) = found else {
+        return Ok(false);
+    };
     let whole = Some(prompt.to_string());
     let text = cut(&whole, PROMPT_CHARS).unwrap_or_default();
     // the transcript's prompt has no preamble, and the hook's may have one

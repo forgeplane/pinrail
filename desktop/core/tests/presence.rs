@@ -1231,6 +1231,35 @@ async fn a_queued_message_is_taken_when_a_tool_finishes_or_the_turn_ends() {
     assert_eq!(taken(), [Some(at(3)), Some(at(5))]);
 }
 
+#[tokio::test]
+async fn a_queued_report_keeps_its_message_in_the_running_turn() {
+    let app = app();
+    report(
+        &app,
+        "s-1",
+        "prompt",
+        1,
+        json!({"detail": {"prompt": "Go"}}),
+    )
+    .await;
+    // an agent that says the message was sent while it works, as Pi does
+    report(
+        &app,
+        "s-1",
+        "queued",
+        2,
+        json!({"detail": {"prompt": "Also add tests"}}),
+    )
+    .await;
+    let turns = db(&app)
+        .turns("claude-code", &common::sid(&app, "claude-code", "s-1"))
+        .unwrap();
+    assert_eq!(turns.len(), 1);
+    assert_eq!(turns[0].end_kind, None);
+    let queued: Vec<&str> = turns[0].queued.iter().map(|q| q.text.as_str()).collect();
+    assert_eq!(queued, ["Also add tests"]);
+}
+
 /// One step of a sequence: the event, the second its hook fired, and what
 /// the report adds.
 type Step = (&'static str, i64, Value);

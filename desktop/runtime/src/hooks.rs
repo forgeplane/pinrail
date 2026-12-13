@@ -20,6 +20,9 @@ pub enum HookEvent {
     /// The agent works on the turn, such as running a tool. It also ends a
     /// wait for the person, once they answered.
     Working,
+    /// The person sent a message while the agent works on a turn, which
+    /// the agent queues and takes into that turn.
+    Queued,
     /// The agent waits for the person.
     NeedsInput { kind: WaitKind },
     /// The turn ended, and the agent waits for the next prompt.
@@ -176,6 +179,7 @@ impl HookReport {
             }
             HookEvent::Prompt => "prompt",
             HookEvent::Working => "working",
+            HookEvent::Queued => "queued",
             HookEvent::NeedsInput { kind } => {
                 body.insert("wait".into(), json!(kind.as_str()));
                 "needs_input"
