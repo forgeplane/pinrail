@@ -162,22 +162,114 @@ async function screenshot(target: Target, params: Params): Promise<CommandResult
   }
 }
 
+/**
+ * Brings an element into view for its picture: centred when it fits on the
+ * screen, or with its top at the top of the screen when it is taller. Then
+ * waits a while for its images to load and decode, the lazy ones
+ * too, and answers how many are still loading.
+ */
+const FRAME_ELEMENT = `async function (within, margin) {
+  const fits = this.getBoundingClientRect().height <= innerHeight - margin;
+  this.scrollIntoView({ block: fits ? "center" : "start", inline: "nearest", behavior: "instant" });
+  const images = [this, ...this.querySelectorAll("img")].filter((e) => e instanceof HTMLImageElement);
+  for (const image of images) if (image.loading === "lazy" && !image.complete) image.loading = "eager";
+  const loaded = (image) =>
+    (image.complete ? Promise.resolve() : new Promise((done) => {
+      image.addEventListener("load", done, { once: true });
+      image.addEventListener("error", done, { once: true });
+    })).then(() => image.decode().catch(() => {}));
+  await Promise.race([Promise.all(images.map(loaded)), new Promise((done) => setTimeout(done, within))]);
+  await new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); setTimeout(done, 100); });
+  return images.filter((image) => !image.complete).length;
+}`;
+
+/** How long a screenshot waits for the images of its element, in milliseconds. */
+const IMAGES_WITHIN = 3_000;
+
+/** The page's scroll position, as a script that scrolls back to it. */
+async function scrolledBack(send: Send): Promise<string> {
+  const scroll = await send("Runtime.evaluate", { expression: "[scrollX, scrollY]", returnByValue: true });
+  const [x, y] = (scroll.result?.value as number[] | undefined) ?? [0, 0];
+  return `scrollTo({ left: ${x}, top: ${y}, behavior: "instant" })`;
+}
+
+/** Takes a screenshot of the screen, the page or an element. An element is
+ *  left in view, as the person's Follow agent shows it. */
 async function capture({ send }: Target, params: Params): Promise<CommandResult> {
-  let clip: { x: number; y: number; width: number; height: number };
-  let zoom: number;
+  const back = params.full_page ? await scrolledBack(send) : "";
+  try {
+    return await captureArea(send, params);
+  } finally {
+    await send("Runtime.evaluate", { expression: `(${SHOW_FIXED})(); ${back}` }).catch(() => {});
+  }
+}
+
+/** Hides the fixed and sticky elements outside the one pictured, such as a
+ *  page's header, which would cover it, or show again in each slice of a
+ *  tall picture. */
+const HIDE_FIXED = `function () {
+  const pictured = this instanceof Element ? this : null;
+  for (const element of document.querySelectorAll("body *")) {
+    if (element.hasAttribute("data-pinrail-hidden")) continue;
+    if (pictured && (pictured.contains(element) || element.contains(pictured))) continue;
+    const { position } = getComputedStyle(element);
+    if (position !== "fixed" && position !== "sticky") continue;
+    element.setAttribute("data-pinrail-hidden", element.style.getPropertyValue("visibility"));
+    element.style.setProperty("visibility", "hidden", "important");
+  }
+}`;
+
+const SHOW_FIXED = `function () {
+  for (const element of document.querySelectorAll("[data-pinrail-hidden]")) {
+    element.style.setProperty("visibility", element.getAttribute("data-pinrail-hidden"));
+    element.removeAttribute("data-pinrail-hidden");
+  }
+}`;
+
+type Clip = { x: number; y: number; width: number; height: number };
+
+/**
+ * How much of the screen's bottom a picture leaves out, in CSS pixels. When
+ * Chrome's debugging bar opens above the page, the browser paints less than
+ * the page is told for a moment, and repeats the top below that.
+ */
+const MARGIN = 100;
+/** How many slices of a tall picture are taken again, at most, because the screen changed. */
+const MAX_RETAKES = 5;
+/** The tallest picture, in CSS pixels; a taller element is cut at its bottom. */
+const MAX_HEIGHT = 16_000;
+/** The most pixels a picture joined from slices has before it is scaled down. */
+const MAX_PIXELS = 40_000_000;
+
+async function captureArea(send: Send, params: Params): Promise<CommandResult> {
+  let loading = 0;
+  let objectId: string | null = null;
   if (params.selector) {
-    const { objectId } = await element(send, String(params.selector));
-    await send("DOM.scrollIntoViewIfNeeded", { objectId }).catch(() => {});
+    objectId = (await element(send, String(params.selector))).objectId;
+    const framed = await send("Runtime.callFunctionOn", {
+      objectId,
+      functionDeclaration: FRAME_ELEMENT,
+      arguments: [{ value: IMAGES_WITHIN }, { value: MARGIN }],
+      awaitPromise: true,
+      returnByValue: true,
+    }).catch(() => null);
+    loading = Number(framed?.result?.value ?? 0);
+    await send("Runtime.callFunctionOn", { objectId, functionDeclaration: HIDE_FIXED });
+    await relayout(send);
+  } else if (params.full_page) {
+    // from the top, where a sticky header belongs
+    await send("Runtime.evaluate", { expression: `scrollTo({ top: 0, behavior: "instant" })` });
+  }
+  const { cssVisualViewport: view, cssContentSize: content } = await send("Page.getLayoutMetrics");
+  const zoom: number = view.zoom ?? 1;
+  let clip: Clip;
+  if (objectId) {
     const { model } = await send("DOM.getBoxModel", { objectId }).catch(() => {
       throw new CommandError("invalid", `The element ${params.selector} is not shown, so it has no picture.`);
     });
-    const { cssVisualViewport: view } = await send("Page.getLayoutMetrics");
-    zoom = view.zoom ?? 1;
     const [x1, y1, , , x2, y2] = model.border as number[];
     clip = { x: x1 + view.pageX, y: y1 + view.pageY, width: x2 - x1, height: y2 - y1 };
   } else {
-    const { cssVisualViewport: view, cssContentSize: content } = await send("Page.getLayoutMetrics");
-    zoom = view.zoom ?? 1;
     clip = params.full_page
       ? { x: 0, y: 0, width: content.width, height: content.height }
       : { x: view.pageX, y: view.pageY, width: view.clientWidth, height: view.clientHeight };
@@ -185,6 +277,28 @@ async function capture({ send }: Target, params: Params): Promise<CommandResult>
   if (clip.width < 1 || clip.height < 1) {
     throw new CommandError("invalid", "There is nothing to picture: the element has no size.");
   }
+  const cut = clip.height > MAX_HEIGHT;
+  if (cut) clip.height = MAX_HEIGHT;
+  const shown = clip.y >= view.pageY - 0.5 && clip.y + clip.height <= view.pageY + view.clientHeight - MARGIN + 0.5;
+  const taken = shown
+    ? await captureShown(send, clip, zoom)
+    : ((await captureSlices(send, clip, zoom, objectId)) ?? (await captureShown(send, clip, zoom)));
+  return {
+    result: {
+      width: Math.round(clip.width),
+      height: Math.round(clip.height),
+      scale: taken.scale,
+      scaled_down: taken.scale < 1,
+      bytes: taken.binary.length,
+      ...(cut ? { cut: true } : {}),
+      ...(loading ? { images_loading: loading } : {}),
+    },
+    binary: taken.binary,
+  };
+}
+
+/** Pictures an area that the screen shows whole, halving the scale until it fits. */
+async function captureShown(send: Send, clip: Clip, zoom: number): Promise<{ binary: Uint8Array; scale: number }> {
   let scale = 1;
   for (;;) {
     const { data } = await send("Page.captureScreenshot", {
@@ -194,18 +308,86 @@ async function capture({ send }: Target, params: Params): Promise<CommandResult>
       captureBeyondViewport: true,
     });
     const binary = decode(data);
-    if (binary.length <= MAX_SCREENSHOT || scale <= 0.125) {
-      return {
-        result: {
-          width: Math.round(clip.width),
-          height: Math.round(clip.height),
-          scale,
-          scaled_down: scale < 1,
-          bytes: binary.length,
-        },
-        binary,
-      };
+    if (binary.length <= MAX_SCREENSHOT || scale <= 0.125) return { binary, scale };
+    scale /= 2;
+  }
+}
+
+/**
+ * Pictures an area taller than the screen a screen at a time, scrolling the
+ * page down between slices, and joins them. The browser pictures only what
+ * the screen shows, and repeats it past the screen's bottom. Answers null
+ * when the page does not scroll to the area, as when it is in a scrolled box.
+ */
+async function captureSlices(
+  send: Send,
+  clip: Clip,
+  zoom: number,
+  objectId: string | null,
+): Promise<{ binary: Uint8Array; scale: number } | null> {
+  const slices: { top: number; data: Uint8Array }[] = [];
+  let covered = 0;
+  let retakes = 0;
+  const back = await scrolledBack(send);
+  try {
+    // the element's top, which moves when the page above it changes, as when its images load
+    const top = async () => {
+      if (!objectId) return clip.y;
+      const { model } = await send("DOM.getBoxModel", { objectId });
+      const { cssVisualViewport: view } = await send("Page.getLayoutMetrics");
+      return (model.border[1] as number) + view.pageY;
+    };
+    while (covered < clip.height - 0.5) {
+      await send("Runtime.evaluate", {
+        expression: `scrollTo({ top: ${(await top()) + covered}, behavior: "instant" })`,
+      });
+      // a page's header shows once, at its top
+      if (slices.length === 1 && !objectId)
+        await send("Runtime.evaluate", { expression: `(${HIDE_FIXED}).call(null)` });
+      await relayout(send);
+      const start = await top();
+      const { cssVisualViewport: view } = await send("Page.getLayoutMetrics");
+      const from = start + covered;
+      // all of the screen at the page's bottom, past which it does not scroll
+      const bottom = view.pageY + Math.max(view.clientHeight - MARGIN, 100);
+      const to = Math.min(start + clip.height, bottom > from + 0.5 ? bottom : view.pageY + view.clientHeight);
+      if (from < view.pageY - 0.5 || to <= from) return null;
+      const area = { x: clip.x * zoom, y: from * zoom, width: clip.width * zoom, height: (to - from) * zoom, scale: 1 };
+      const { data } = await send("Page.captureScreenshot", { format: "png", clip: area });
+      // again when the screen changed meanwhile, as when Chrome's debugging bar opens above the page
+      const { cssVisualViewport: after } = await send("Page.getLayoutMetrics");
+      if ((after.clientHeight !== view.clientHeight || after.pageY !== view.pageY) && ++retakes <= MAX_RETAKES)
+        continue;
+      slices.push({ top: covered, data: decode(data) });
+      covered = to - start;
     }
+  } finally {
+    await send("Runtime.evaluate", { expression: back }).catch(() => {});
+  }
+  const pictures = await Promise.all(
+    slices.map((slice) => createImageBitmap(new Blob([slice.data as BlobPart], { type: "image/png" }))),
+  );
+  // the window's pixels per CSS pixel
+  const ratio = pictures[0].width / clip.width;
+  let scale = Math.min(
+    1,
+    32_000 / (clip.height * ratio),
+    Math.sqrt(MAX_PIXELS / (clip.width * clip.height * ratio ** 2)),
+  );
+  for (;;) {
+    const canvas = new OffscreenCanvas(Math.round(clip.width * ratio * scale), Math.round(clip.height * ratio * scale));
+    const drawn = canvas.getContext("2d")!;
+    slices.forEach((slice, i) =>
+      drawn.drawImage(
+        pictures[i],
+        0,
+        Math.round(slice.top * ratio * scale),
+        canvas.width,
+        Math.round(pictures[i].height * scale),
+      ),
+    );
+    const binary = new Uint8Array(await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer());
+    if (binary.length <= MAX_SCREENSHOT || scale <= 0.125) return { binary, scale };
     scale /= 2;
   }
 }

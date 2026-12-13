@@ -13,7 +13,17 @@ const pages = path.join(__dirname, "pages");
 /** Serves the test pages on a free port of this computer. */
 function servePages(): Promise<http.Server> {
   const server = http.createServer((request, response) => {
-    const name = path.basename(new URL(request.url ?? "/", "http://localhost").pathname);
+    const address = new URL(request.url ?? "/", "http://localhost");
+    const name = path.basename(address.pathname);
+    if (name === "late.svg") {
+      // an image that arrives late, as a large one over a slow network does
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="rgb(0,128,0)"/></svg>`;
+      setTimeout(
+        () => response.writeHead(200, { "Content-Type": "image/svg+xml", "Cache-Control": "no-store" }).end(svg),
+        Number(address.searchParams.get("ms") ?? 0),
+      );
+      return;
+    }
     const file = path.join(pages, name);
     if (!fs.existsSync(file)) {
       response.writeHead(404).end();
@@ -48,6 +58,8 @@ type Fixtures = {
   scheme: "light" | "dark";
   /** Whether another extension puts a frame of its own on every page, as a password manager does. */
   otherExtension: boolean;
+  /** Whether pages are laid out at the window's size, as Chrome's debugger leaves them, rather than at an emulated one. */
+  windowSize: boolean;
   context: BrowserContext;
   worker: Worker;
   extensionId: string;
@@ -60,7 +72,8 @@ export const test = base.extend<Fixtures>({
   granted: [[], { option: true }],
   scheme: ["light", { option: true }],
   otherExtension: [false, { option: true }],
-  context: async ({ granted, scheme, otherExtension }, use) => {
+  windowSize: [false, { option: true }],
+  context: async ({ granted, scheme, otherExtension, windowSize }, use) => {
     if (!fs.existsSync(path.join(dist, "manifest.json"))) {
       throw new Error("extension/dist is missing: run `npm run build` in extension/");
     }
@@ -71,6 +84,7 @@ export const test = base.extend<Fixtures>({
     const context = await chromium.launchPersistentContext("", {
       channel: "chromium",
       colorScheme: scheme,
+      ...(windowSize ? { viewport: null } : {}),
       // shop.test is a site the extension has no access to, served by the test pages
       args: [
         `--disable-extensions-except=${loaded}`,

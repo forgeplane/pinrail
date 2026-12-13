@@ -1,0 +1,57 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Shots</title>
+    <style>
+      body {
+        margin: 0;
+        font: 14px sans-serif;
+        background: rgb(221, 221, 221);
+      }
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        height: 60px;
+        background: rgb(0, 0, 0);
+      }
+      .gap {
+        height: 1200px;
+      }
+      #picture {
+        height: 400px;
+        background: rgb(255, 0, 0);
+      }
+      #picture img {
+        display: block;
+        width: 200px;
+        height: 200px;
+      }
+      #rows div {
+        height: 150px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>Shots</header>
+    <div class="gap"></div>
+    <section id="picture"><img loading="lazy" src="late.svg?ms=400" alt="" /></section>
+    <div class="gap"></div>
+    <section id="rows">
+      <div style="background: rgb(255, 0, 0)"></div>
+      <div style="background: rgb(0, 128, 0)"></div>
+      <div style="background: rgb(0, 0, 255)"></div>
+      <div style="background: rgb(255, 255, 0)"></div>
+      <div style="background: rgb(0, 255, 255)"></div>
+      <div style="background: rgb(255, 0, 255)"></div>
+      <div style="background: rgb(128, 0, 0)"></div>
+      <div style="background: rgb(0, 0, 128)"></div>
+      <div style="background: rgb(128, 128, 0)"></div>
+      <div style="background: rgb(0, 128, 128)"></div>
+      <div style="background: rgb(128, 0, 128)"></div>
+      <div style="background: rgb(255, 128, 0)"></div>
+    </section>
+    <div class="gap"></div>
+  </body>
+</html>

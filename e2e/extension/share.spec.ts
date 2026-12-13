@@ -1228,6 +1228,98 @@ test("a screenshot of an element shows that element when the browser is zoomed",
   expect(seen.colors).toEqual(["0,0,255", "0,0,255", "0,0,255"]);
 });
 
+test.describe(() => {
+  // a screenshot pictures what the window paints, which an emulated, taller page would leave out
+  test.use({ windowSize: true });
+
+  test("screenshots show late images, a tall element once, and a sticky header only at the top of the page", async ({
+    context,
+    extensionId,
+    site,
+    worker,
+  }) => {
+    await pair(worker, extensionId, ["sessions:read", "sessions:message", "browser:link"]);
+    const env = agent(`shots-${Date.now()}`);
+    expect(pinrail(["status", "--start", "Fix the screenshots"], { env }).code).toBe(0);
+    const page = await context.newPage();
+    await page.goto(`${site.url}/shots.html`);
+    const tabId = await worker.evaluate(
+      async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id,
+      page.url(),
+    );
+    const panel = await context.newPage();
+    await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
+    await panel.getByRole("button", { name: /Fix the screenshots/ }).click();
+    await share({ panel, host: new URL(site.url).host } as Shared);
+    await page.bringToFront();
+    // sharing reloads the page
+    await expect
+      .poll(() =>
+        page
+          .evaluate(() => (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming).type)
+          .catch(() => ""),
+      )
+      .toBe("reload");
+    await page.waitForLoadState();
+    const dir = scratch("pinrail-shot-");
+    /** The colour down the middle of a screenshot, every 10 CSS pixels, as "r,g,b". */
+    const column = async (args: string[]) => {
+      const out = path.join(dir, `${args.join("-").replace(/\W+/g, "")}.png`);
+      const taken = pinrail(["browser", "screenshot", ...args, "--out", out], { env });
+      expect(taken.code, taken.stderr).toBe(0);
+      return page.evaluate(async (png) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${png}`;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const drawn = canvas.getContext("2d")!;
+        drawn.drawImage(image, 0, 0);
+        const ratio = devicePixelRatio;
+        const colors: string[] = [];
+        for (let y = 5; y * ratio < image.height; y += 10)
+          colors.push(
+            Array.from(drawn.getImageData(Math.floor(50 * ratio), Math.floor(y * ratio), 1, 1).data.slice(0, 3)).join(
+              ",",
+            ),
+          );
+        return colors;
+      }, fs.readFileSync(out).toString("base64"));
+    };
+    /** Colours as runs of the same one, such as "255,0,0×15". */
+    const runs = (colors: string[]) =>
+      colors.reduce<string[]>((all, color, i) => {
+        if (color === colors[i - 1]) all[all.length - 1] = `${color}×${Number(all.at(-1)!.split("×")[1]) + 1}`;
+        else all.push(`${color}×1`);
+        return all;
+      }, []);
+
+    // each row once, in order, and no header
+    const rows = await page.evaluate(() =>
+      Array.from(document.querySelectorAll("#rows div"), (row) =>
+        getComputedStyle(row).backgroundColor.slice(4, -1).replace(/ /g, ""),
+      ),
+    );
+    for (const args of [["#rows"], ["#rows", "--width", "phone"]]) {
+      const seen = await column(args);
+      expect(runs(seen), args.join(" ")).toEqual(rows.map((color) => `${color}×15`));
+    }
+
+    // the image below the fold loads late, and still shows
+    const picture = await column(["#picture"]);
+    expect(picture.slice(0, 20)).toEqual(Array(20).fill("0,128,0"));
+    expect(picture.slice(20)).toEqual(Array(20).fill("255,0,0"));
+
+    // the whole page has its header once, at its top, and is scrolled back after
+    const scrolled = await page.evaluate(() => scrollY);
+    const whole = await column(["--full-page"]);
+    expect(runs(whole).slice(0, 2)).toEqual(["0,0,0×6", "221,221,221×120"]);
+    expect(whole.slice(6).filter((color) => color === "0,0,0")).toEqual([]);
+    expect(await page.evaluate(() => scrollY)).toBe(scrolled);
+  });
+});
+
 test("Follow agent outlines elements the agent reads, scrolls off-screen targets, stays out of screenshots, and toggles off", async ({
   context,
   extensionId,

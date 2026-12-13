@@ -2353,12 +2353,25 @@ fn screenshot(taken: &Value) -> String {
             if at.is_empty() { ", in" } else { " in" }
         ));
     }
-    format!(
+    let mut saved = format!(
         "Saved the screenshot to {} ({} × {} CSS pixels{at}{scaled}).\n",
         text(&taken["path"]),
         taken["width"],
         taken["height"],
-    )
+    );
+    if taken["cut"] == true {
+        saved.push_str(
+            "The element is taller than 16,000 CSS pixels, so the screenshot shows its top only.\n",
+        );
+    }
+    if let Some(loading) = taken["images_loading"].as_u64() {
+        saved.push_str(&format!(
+            "{loading} {} of the element had not loaded after 3 seconds, so {} blank in the screenshot.\n",
+            if loading == 1 { "image" } else { "images" },
+            if loading == 1 { "it may be" } else { "they may be" },
+        ));
+    }
+    saved
 }
 
 /// How much a replay reads, from `90s`, `3m` or a number of seconds, in
@@ -3094,5 +3107,19 @@ mod tests {
         assert!(!printed.contains("No rule of the page sets them."));
         assert!(!printed.contains("Matched rules"));
         assert!(printed.contains("Inherited rules, the later ones winning:\n- `body`"));
+    }
+
+    #[test]
+    fn a_screenshot_says_when_images_had_not_loaded_or_it_was_cut() {
+        let printed = screenshot(&json!({
+            "path": "/tmp/a.png", "width": 800, "height": 16000, "cut": true, "images_loading": 2
+        }));
+        assert!(printed.contains("shows its top only"));
+        assert!(printed.contains("2 images of the element had not loaded after 3 seconds"));
+        let plain = screenshot(&json!({ "path": "/tmp/a.png", "width": 800, "height": 600 }));
+        assert_eq!(
+            plain,
+            "Saved the screenshot to /tmp/a.png (800 × 600 CSS pixels).\n"
+        );
     }
 }

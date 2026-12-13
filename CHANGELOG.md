@@ -62,6 +62,10 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Fixed
 
+- Fix screenshots from `pinrail browser screenshot` that showed
+  empty boxes for images still loading, the page's sticky header across
+  an element, or repeated strips of an element or page taller than the
+  screen.
 - Show messages that you queue in Claude Code's terminal while it works
   in the session's thread. Each one is marked as queued until Claude Code
   takes it. An edited message shows again with its new text.
