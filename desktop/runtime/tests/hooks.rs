@@ -808,10 +808,10 @@ fn pi_reports_each_event_of_its_session_through_pinrail_s_extension() {
         prompt.detail.prompt.as_deref(),
         Some("Say hello in one word.\nThen say bye.")
     );
-    // a message sent while it works joins the running turn
+    // a message sent while it works is queued for the running turn
     assert_eq!(
         event("pi", "prompt", "prompt-steer"),
-        Some(HookEvent::Working)
+        Some(HookEvent::Queued)
     );
     assert_eq!(event("pi", "tool", "tool"), Some(HookEvent::Working));
     // an extension's dialog: a confirmation asks a permission, the others a
@@ -1066,4 +1066,15 @@ fn a_prompt_claude_code_scheduled_for_itself_is_work_not_the_person_s_prompt() {
     let report = report.unwrap();
     assert_eq!(report.event, HookEvent::Prompt);
     assert_eq!(report.detail.prompt.as_deref(), Some(typed));
+}
+
+#[test]
+fn a_message_sent_while_pi_works_is_reported_as_queued_with_its_text() {
+    let pi = adapter("pi").unwrap();
+    let input =
+        serde_json::json!({"session_id": "s-1", "prompt": "Also add tests", "streaming": "steer"});
+    let report = pi.parse_hook("prompt", &input, &|_| None).unwrap();
+    assert_eq!(report.event, HookEvent::Queued);
+    assert_eq!(report.detail.prompt.as_deref(), Some("Also add tests"));
+    assert_eq!(report.to_body()["event"], "queued");
 }

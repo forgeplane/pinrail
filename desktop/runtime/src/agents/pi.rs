@@ -60,8 +60,13 @@ impl Agent for Pi {
                     _ => StartSource::Startup,
                 },
             },
-            // a message sent while Pi works joins the running turn
-            "prompt" if text(input, "streaming").is_some() => HookEvent::Working,
+            // a message sent while Pi works joins the running turn: Pi
+            // steers it in once the running tool calls finish, or takes it
+            // as a follow-up when the turn ends
+            "prompt" if text(input, "streaming").is_some() => {
+                detail.prompt = text(input, "prompt");
+                HookEvent::Queued
+            }
             "prompt" => {
                 detail.prompt = text(input, "prompt");
                 HookEvent::Prompt
