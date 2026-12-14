@@ -1123,7 +1123,9 @@ impl Db {
             EventSubject::Session(session) => {
                 // the session's own read state: the turns since it was seen.
                 // The turns and the presence are keyed by agent first, so
-                // the agent is looked up to use their indexes.
+                // the agent is looked up to use their indexes. The last
+                // reply is found by turn number, which grows with time, so
+                // that the turns' index is read from its end.
                 let (turns, reply): (i64, Option<String>) = conn.query_row(
                     "WITH k AS (SELECT agent FROM sessions WHERE id = ?1)
                      SELECT count(*),
@@ -1132,7 +1134,7 @@ impl Db {
                                  ON x.turn_id = u.id AND x.kind = 'reply'
                               WHERE u.agent = (SELECT agent FROM k) AND u.session = ?1
                                 AND u.end_kind = 'done'
-                              ORDER BY x.at DESC, x.id DESC LIMIT 1)
+                              ORDER BY u.turn DESC, x.seq DESC LIMIT 1)
                        FROM session_turns t
                       WHERE t.agent = (SELECT agent FROM k) AND t.session = ?1
                         AND t.end_kind = 'done'
