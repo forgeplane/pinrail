@@ -37,8 +37,9 @@ export type Summary = {
   verdict?: { label: string; tone: Tone };
 };
 
-/** A plugin's review, or questions an agent asked with `pinrail ask`. */
-export type Kind = "review" | "question";
+/** A plugin's review, questions an agent asked with `pinrail ask`, or a
+ *  feedback report an agent sent with `pinrail feedback`. */
+export type Kind = "review" | "question" | "feedback";
 
 export type Review = {
   id: string;
@@ -937,7 +938,7 @@ export type ItemDetail = WorkItem & {
     id: string;
     title: string;
     plugin: string;
-    kind: "review" | "question";
+    kind: Kind;
     status: Status;
     requested_by: string | null;
     /** the agent's session it was sent from */

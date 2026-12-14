@@ -26,7 +26,7 @@ export function usePluginView(review: Review | null, onMoved: (review: Review) =
   const [resolved, setResolved] = useState<Resolved | null>(null);
   const wanted = useLatest(review?.id);
   // questions have no plugin: the thread shows them
-  const pluginKey = review && review.kind !== "question" ? `${review.plugin}@${review.plugin_bundle}` : null;
+  const pluginKey = review && review.kind === "review" ? `${review.plugin}@${review.plugin_bundle}` : null;
   // what was resolved for the last review counts only when it is for this one
   const current = resolved && resolved.key === pluginKey ? resolved : null;
 

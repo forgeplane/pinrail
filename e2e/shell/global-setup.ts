@@ -127,6 +127,8 @@ export default async function globalSetup(config: FullConfig) {
               // would outlive the specs
               PINRAIL_HOST_SOCKET: path.join(data, "no-host.sock"),
               PINRAIL_HOST_SECRET: "none",
+              // agents' feedback goes nowhere: nothing answers on port 9
+              PINRAIL_FEEDBACK_URL: "http://127.0.0.1:9/v1/feedback",
             },
           },
         );

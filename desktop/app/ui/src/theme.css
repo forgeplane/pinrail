@@ -5399,6 +5399,25 @@ button.thread-line:hover strong {
   border-color: color-mix(in srgb, var(--sev-major) 75%, var(--border));
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--sev-major) 12%, transparent);
 }
+/* an agent's feedback report: its form while it waits, what was sent after */
+.feedback-report.is-pending .msg-body {
+  border-color: color-mix(in srgb, var(--sev-major) 40%, var(--border));
+}
+.feedback-report-form {
+  gap: 12px;
+}
+.feedback-report-added {
+  margin: 0;
+}
+.feedback-report-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.feedback-report-sent p {
+  margin: 0;
+  white-space: pre-wrap;
+}
 /* the question's place among several, as 2/3 */
 .msg-number {
   display: inline-block;

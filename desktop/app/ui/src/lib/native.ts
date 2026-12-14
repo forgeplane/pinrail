@@ -101,13 +101,14 @@ export function useExternalLinks() {
   }, []);
 }
 
-/** Where a link to a review leads: a question to its session's page, at
- *  the question, and any other review where the person opens reviews. */
+/** Where a link to a review leads: questions and a feedback report to their
+ *  session's page, at them, and any other review where the person opens
+ *  reviews. */
 export function reviewDestination(
   review: Review,
   openIn: "panel" | "page",
 ): { path: string; state?: { question: string } } {
-  const session = review.kind === "question" ? sessionOf(review) : null;
+  const session = review.kind !== "review" ? sessionOf(review) : null;
   if (session) return { path: sessionPath(session), state: { question: review.id } };
   return { path: reviewPath(review.id, openIn) };
 }

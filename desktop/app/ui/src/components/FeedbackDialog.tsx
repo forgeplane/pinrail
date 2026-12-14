@@ -21,7 +21,8 @@ export const MAX_FILES_BYTES = 10 * 1024 * 1024;
 
 const EMAIL_KEY = "pinrail.feedback.email";
 
-const remembered = () => {
+/** The reply address the person last sent feedback with, or none. */
+export const remembered = () => {
   try {
     return localStorage.getItem(EMAIL_KEY) ?? "";
   } catch {
@@ -39,7 +40,7 @@ export const rememberFeedbackEmail = (email: string) => {
 };
 
 /** The diagnostics text, from what the core and the shell say; a part that cannot be read is left out. */
-async function gatherDiagnostics(): Promise<string> {
+export async function gatherDiagnostics(): Promise<string> {
   const quietly = <T,>(promise: Promise<T>) => promise.catch(() => null);
   const [info, plugins, settings, cli] = await Promise.all([
     quietly(api.info()),

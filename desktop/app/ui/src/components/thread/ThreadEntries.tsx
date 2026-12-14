@@ -21,6 +21,7 @@ import {
   StatusGroup,
   WithdrawnLine,
 } from "./messages";
+import { FeedbackReport } from "./FeedbackReport";
 import { QuestionSet } from "./QuestionSet";
 import { DelegatedLine, RunLine, TurnEntry, TurnQueuedEntry, TurnReplyEntry } from "./runLines";
 
@@ -114,6 +115,7 @@ export const ThreadEntries = memo(function ThreadEntries({
         if (entry.kind === "withdrawn")
           return <WithdrawnLine key={entryKey(entry)} entry={entry} onOpen={panelMode ? showReview : undefined} />;
         const item = entry.review;
+        if (item.kind === "feedback") return <FeedbackReport key={entryKey(entry)} review={item} onDone={load} />;
         return item.kind === "question" ? (
           <QuestionSet
             key={entryKey(entry)}

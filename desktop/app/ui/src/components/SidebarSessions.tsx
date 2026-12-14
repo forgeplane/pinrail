@@ -109,7 +109,7 @@ function useSteadyGroups(groups: Group[], hovering: boolean): Group[] {
  * session's row then goes to the same page and keeps the thread drawn.
  */
 const linkOf = (review: Review) =>
-  review.kind === "question" && review.requested_by && review.session
+  review.kind !== "review" && review.requested_by && review.session
     ? sessionPath({ agent: review.requested_by, id: review.session })
     : `/reviews/${review.id}`;
 // a review under its session names the session in its breadcrumb
@@ -117,8 +117,8 @@ const reviewLink = (review: Review, shown: string | null, session?: Session) => 
   <Link
     key={review.id}
     to={linkOf(review)}
-    state={session && review.kind !== "question" ? fromSession(session) : undefined}
-    className={`sidebar-review sidebar-child ${review.kind === "question" ? "is-question" : ""} ${shown === review.id ? "active" : ""}`}
+    state={session && review.kind === "review" ? fromSession(session) : undefined}
+    className={`sidebar-review sidebar-child ${review.kind !== "review" ? "is-question" : ""} ${shown === review.id ? "active" : ""}`}
     aria-current={shown === review.id ? "page" : undefined}
     data-testid="waiting-review"
   >

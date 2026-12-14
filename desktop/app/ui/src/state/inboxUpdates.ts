@@ -8,7 +8,9 @@ export function reasonOf(n: Notification): string {
   const status = n.subject.kind === "item" ? n.subject.item.status : null;
   switch (n.reason) {
     case "review_requested":
-      return "A review waits for you";
+      return n.subject.kind === "review" && n.subject.review.kind === "feedback"
+        ? "Feedback waits for you to send it"
+        : "A review waits for you";
     case "new_round":
       return "A new round waits for you";
     case "question_asked":

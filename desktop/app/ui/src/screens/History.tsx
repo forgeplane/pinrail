@@ -296,7 +296,7 @@ export function History() {
           align="right"
           onClose={() => setMenu(null)}
           entries={[
-            ...(menu.review.kind === "question"
+            ...(menu.review.kind !== "review"
               ? []
               : [
                   {
@@ -307,7 +307,12 @@ export function History() {
                   { kind: "separator" } as MenuEntry,
                 ]),
             {
-              label: menu.review.kind === "question" ? "Delete questions…" : "Delete review…",
+              label:
+                menu.review.kind === "question"
+                  ? "Delete questions…"
+                  : menu.review.kind === "feedback"
+                    ? "Delete report…"
+                    : "Delete review…",
               icon: Trash2,
               danger: true,
               onPick: () => setDeleting(menu.review),

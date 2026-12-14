@@ -261,7 +261,7 @@ function ReviewBody({
     }
     if (hasMod(event) && event.shiftKey && !event.altKey && (event.key === "s" || event.key === "S")) {
       event.preventDefault();
-      if (review.kind !== "question") toggleStar(review);
+      if (review.kind === "review") toggleStar(review);
       return;
     }
     if (hasMod(event) && event.shiftKey && !event.altKey && (event.key === "m" || event.key === "M")) {
@@ -425,7 +425,8 @@ function ReviewBody({
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [note, dictation.listening]);
 
-  if (review.kind === "question")
+  // questions and feedback reports are answered in their session's thread
+  if (review.kind !== "review")
     return (
       <div className={`review-page thread-page ${inPanel ? "in-panel" : ""}`}>
         <Thread key={review.id} focus={review} inPanel={inPanel} onClose={onClose} />

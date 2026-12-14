@@ -108,7 +108,7 @@ export function ThreadDetails({
         {waiting.map((r) => (
           <a
             key={r.id}
-            href={r.kind === "question" ? `#set-${r.id}` : `#/reviews/${r.id}`}
+            href={r.kind === "review" ? `#/reviews/${r.id}` : `#set-${r.id}`}
             className="thread-waiting-item"
             data-testid="waiting-item"
             onClick={(e) => {
@@ -120,7 +120,7 @@ export function ThreadDetails({
             <span className="thread-waiting-item-text">
               <span className="text">{r.title}</span>
               <span className="faint" title={stamp(r.created_at)}>
-                {r.kind === "question" ? "questions" : reviewLabel(r)} · {age(r.created_at)} ago
+                {reviewLabel(r)} · {age(r.created_at)} ago
               </span>
             </span>
             <StarMark review={r} />

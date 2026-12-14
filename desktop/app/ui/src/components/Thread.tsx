@@ -1035,8 +1035,8 @@ export function Thread({
                 stage={stage}
                 entries={entries}
                 onWaiting={(r) => {
-                  if (r.kind !== "question" && panelMode) showReview(r.id);
-                  else if (r.kind !== "question") navigate(`/reviews/${r.id}`, { state: from });
+                  if (r.kind === "review" && panelMode) showReview(r.id);
+                  else if (r.kind === "review") navigate(`/reviews/${r.id}`, { state: from });
                   else jumpInSummary(`set-${r.id}`, "start");
                 }}
                 onJump={(id) => jumpInSummary(id, "center")}

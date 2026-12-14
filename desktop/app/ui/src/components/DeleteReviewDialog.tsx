@@ -17,6 +17,7 @@ export function DeleteReviewDialog({
   onDone: () => void;
 }) {
   const question = review.kind === "question";
+  const report = review.kind === "feedback";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cancel = useRef<HTMLButtonElement>(null);
@@ -37,7 +38,9 @@ export function DeleteReviewDialog({
   return (
     <Dialog labelledBy="delete-review-title" className="discard-dialog" initialFocus={cancel} onClose={onClose}>
       <div className="dialog-head">
-        <h2 id="delete-review-title">{question ? "Delete these questions?" : "Delete this review?"}</h2>
+        <h2 id="delete-review-title">
+          {question ? "Delete these questions?" : report ? "Delete this report?" : "Delete this review?"}
+        </h2>
       </div>
       <p className="dim discard-what truncate" title={review.title}>
         {review.title}
@@ -45,11 +48,17 @@ export function DeleteReviewDialog({
       <p className="dim">
         {question
           ? "The questions and their answers are deleted from Pinrail. This cannot be undone."
-          : "Every round of the review is deleted from Pinrail, with its decisions and comments. This cannot be undone."}
+          : report
+            ? "The feedback report is deleted from Pinrail. This cannot be undone."
+            : "Every round of the review is deleted from Pinrail, with its decisions and comments. This cannot be undone."}
       </p>
       {review.status === "pending" ? (
         <p className="dim" data-testid="delete-review-waiting">
-          {question ? "They still wait" : "It still waits"}: the agent is told to stop first.
+          {question
+            ? "They still wait: the agent is told to stop first."
+            : report
+              ? "It has not been sent to the Pinrail team."
+              : "It still waits: the agent is told to stop first."}
         </p>
       ) : null}
       {review.starred ? <p className="dim">The review is starred.</p> : null}
@@ -59,7 +68,7 @@ export function DeleteReviewDialog({
           Cancel
         </button>
         <button type="button" className="chrome-button button-danger" onClick={confirm} disabled={busy}>
-          {question ? "Delete questions" : "Delete review"}
+          {question ? "Delete questions" : report ? "Delete report" : "Delete review"}
         </button>
       </div>
     </Dialog>

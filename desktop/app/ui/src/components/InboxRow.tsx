@@ -41,6 +41,8 @@ type Props = {
 function whatHappened(review: Review): string {
   const by = review.requested_by;
   if (review.kind === "question") return by ? `${by} asks you` : "A question for you";
+  if (review.kind === "feedback")
+    return by ? `${by} has feedback for the Pinrail team` : "Feedback for the Pinrail team";
   if (review.revises) return by ? `${by} sent a new round` : "A new round";
   return by ? `${by} requested a review` : "A review for you";
 }
@@ -110,7 +112,7 @@ export const InboxRow = memo(function InboxRow({ review, here, focused, open, sh
         <time className="review-row-time" dateTime={review.created_at}>
           {age(review.created_at)}
         </time>
-        {review.kind === "question" ? null : <StarButton review={review} inRow ofReview />}
+        {review.kind === "review" ? <StarButton review={review} inRow ofReview /> : null}
         <Tooltip label="Discard: the agent is told to stop" keys={[MOD, "D"]} side="top">
           <button
             type="button"

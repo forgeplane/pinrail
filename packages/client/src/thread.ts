@@ -289,8 +289,9 @@ export function timeline(
   for (const review of items) {
     all.push({ at: Date.parse(review.created_at), happened: { kind: "review", review } });
     // a line where the agent withdrew it. A new round withdraws the one it
-    // replaces, which needs no line, and a question says so itself
-    if (review.status !== "withdrawn" || !review.withdrawn_at || review.kind === "question") continue;
+    // replaces, which needs no line, and questions and a feedback report
+    // say so themselves
+    if (review.status !== "withdrawn" || !review.withdrawn_at || review.kind !== "review") continue;
     const chain = rounds.get(review.id)!;
     const next = chain[chain.indexOf(review) + 1];
     if (next && review.withdrawn_reason === `superseded by ${next.id}`) continue;
@@ -448,7 +449,7 @@ export function stageReviews(entries: ThreadEntry[]): Map<number, Review[]> {
     if (entry.kind === "started") {
       stage = entry.status.id;
       out.set(stage, []);
-    } else if (entry.kind === "item" && stage !== null && entry.review.kind !== "question") {
+    } else if (entry.kind === "item" && stage !== null && entry.review.kind === "review") {
       out.get(stage)!.push(entry.review);
     }
   }
