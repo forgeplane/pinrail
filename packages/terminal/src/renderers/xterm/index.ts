@@ -12,6 +12,7 @@
 // view allows it; they can never read the clipboard.
 
 import { MIN_CONTRAST } from "../../contrast";
+import { copyText } from "../../host";
 import "@xterm/xterm/css/xterm.css";
 import { Terminal, type IDisposable, type ITheme } from "@xterm/xterm";
 import { ClipboardAddon, type ClipboardSelectionType } from "@xterm/addon-clipboard";
@@ -138,7 +139,7 @@ class XtermView implements TerminalView, BenchHooks {
         // never read: a program cannot learn what the person copied
         readText: () => "",
         writeText: (_selection: ClipboardSelectionType, text: string) => {
-          if (this.allowWrite && text.length <= CLIPBOARD_MAX) void navigator.clipboard?.writeText(text);
+          if (this.allowWrite && text.length <= CLIPBOARD_MAX) copyText(text);
         },
       }),
     );

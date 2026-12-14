@@ -28,6 +28,10 @@ export type TerminalHost = {
    *  the last drag, for a page that can read them, as the app's window
    *  can. Without them, a paste or a drop gives what the browser gives. */
   files?: { copied(): Promise<string[]>; dragged(dropped?: FileList): Promise<string[]> };
+  /** Copies text to the clipboard, for a page whose web clipboard needs a
+   *  click or a key press, as the app's window does. Without it, terminals
+   *  copy through the browser's clipboard. */
+  copyText?(text: string): Promise<void>;
 };
 
 import type { Registry } from "./view";
@@ -48,4 +52,11 @@ export function terminalHost(): TerminalHost {
 /** The page's host, if it registered one. */
 export function registeredHost(): TerminalHost | undefined {
   return current;
+}
+
+/** Copies text to the clipboard through the page's host, or through the
+ *  browser's clipboard when the host has no way of its own. */
+export function copyText(text: string): void {
+  const copy = current?.copyText ?? ((t: string) => navigator.clipboard.writeText(t));
+  copy(text).catch((error: unknown) => console.warn("Could not copy to the clipboard:", error));
 }

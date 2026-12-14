@@ -4,6 +4,7 @@
 import { HostedTerminal, RENDERERS, setTerminalHost } from "@pinrail/terminal";
 import { inTauri } from "../../api/client";
 import { runtime } from "../../api/runtime";
+import { copyText } from "../../lib/clipboard";
 import { openAgentLink, revealFile } from "../../lib/native";
 import { useSettings } from "../../state/settings";
 
@@ -47,6 +48,7 @@ setTerminalHost({
   attachUrl: runtime.attachUrl,
   openLink: (uri) => openTerminalLink(uri),
   files: inTauri() ? { copied: copiedFiles, dragged: draggedFiles } : undefined,
+  copyText,
 });
 
 const HINTS = [{ keys: ["Ctrl", "`"], label: "Summary" }];

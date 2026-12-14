@@ -57,11 +57,13 @@ The `pinrail` command ships inside the app and carries the app's version.
   beside it, from a menu under the task. It offers the same ways as the
   **Share** button, and **Don't share**.
 - Let an agent slow a shared tab's network or CPU with `pinrail browser
-  throttle`, such as to Slow 4G or offline, when actions are allowed. The
+throttle`, such as to Slow 4G or offline, when actions are allowed. The
   side panel shows what is slowed, with **Stop**.
 
 ### Fixed
 
+- Fix copying from programs in a session's terminal, such as tmux copy
+  mode or vim over ssh, which left the clipboard unchanged in the app.
 - Fix screenshots from `pinrail browser screenshot` that showed
   empty boxes for images still loading, the page's sticky header across
   an element, or repeated strips of an element or page taller than the

@@ -6,6 +6,7 @@
 // restores the host's binary snapshot exactly, and a `vt` paint otherwise.
 
 import "./ghostty.css";
+import { copyText } from "../../host";
 import { isMac } from "../../lib/keys";
 import { onWindows } from "../../lib/platform";
 import type {
@@ -146,7 +147,7 @@ class GhosttyView implements TerminalView, BenchHooks {
     this.clipboardWrite = options.clipboardWrite ?? true;
     this.core.onClipboardWrite((text) => {
       if (!this.clipboardWrite) return false;
-      void navigator.clipboard?.writeText(text);
+      copyText(text);
       return true;
     });
     this.keyboard = new Keyboard(element, this.core, (bytes, kind) => this.input(bytes, kind), {
@@ -154,7 +155,7 @@ class GhosttyView implements TerminalView, BenchHooks {
       windows: onWindows,
       optionAsMeta: options.optionAsMeta ?? "off",
       newline: null,
-      copy: (text) => void navigator.clipboard?.writeText(text),
+      copy: copyText,
     });
     this.keyboard.input.addEventListener("focus", () => this.setFocused(true));
     this.keyboard.input.addEventListener("blur", () => this.setFocused(false));

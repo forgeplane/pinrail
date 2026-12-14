@@ -1,5 +1,6 @@
 // The xterm.js adapter, with xterm.js itself, in WebKit.
 import { expect, test } from "vitest";
+import { setTerminalHost } from "../../host";
 import type { InputKind } from "../../view";
 import { xtermRenderer } from "./index";
 
@@ -77,6 +78,33 @@ test("a reply parsed just after one of the person's events is still a reply", as
   await new Promise((r) => setTimeout(r, 50));
   expect(inputs).toEqual([]);
   expect(replies).toEqual(["\x1b[?1;2c"]);
+  view.dispose();
+  host.remove();
+});
+
+test("a program's copy reaches the host's clipboard", async () => {
+  const written: string[] = [];
+  setTerminalHost({
+    renderers: {},
+    ticket: async () => "",
+    attachUrl: async () => "",
+    openLink: () => {},
+    copyText: async (text) => void written.push(text),
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const view = xtermRenderer.create();
+  await view.mount(host, {
+    cols: 40,
+    rows: 10,
+    scrollback: 100,
+    theme: { foreground: "#e6e6e6", background: "#101010", cursor: "#e6e6e6" },
+    font: { family: "monospace", size: 13 },
+  });
+  // "copied", base64
+  await new Promise<void>((resolve) => view.write(new TextEncoder().encode("\x1b]52;c;Y29waWVk\x07"), resolve));
+  await new Promise((r) => setTimeout(r, 50));
+  expect(written).toEqual(["copied"]);
   view.dispose();
   host.remove();
 });
