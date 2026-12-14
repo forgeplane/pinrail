@@ -1,7 +1,9 @@
-//! Feedback the person sends from the app, passed on to the Pinrail team's
-//! feedback service. The dialog builds the form, the subject, the message,
-//! the reply address and the attached files, and hands it over as it would
-//! go over HTTP; this adds what the app knows of itself and sends it.
+//! Feedback for the Pinrail team's feedback service. The app's dialog
+//! builds its form, the subject, the message, the reply address and the
+//! attached files, and hands it over as it would go over HTTP. A report
+//! the core sends itself, such as an agent's, is built here as a
+//! [`Report`]. Either way, this adds what the app knows of itself and
+//! sends it.
 
 use std::time::Duration;
 
@@ -57,6 +59,92 @@ pub fn send(url: &str, content_type: &str, body: &[u8]) -> Result<(), String> {
             response.status()
         ),
     })
+}
+
+/// A report the core builds itself, as the feedback service takes it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Report {
+    pub subject: String,
+    pub message: String,
+    /// `problem` or `idea`.
+    pub kind: String,
+    /// Who sent it, such as `agent:claude-code`.
+    pub source: String,
+    /// Where to reply, when the person gave an address.
+    pub email: Option<String>,
+    /// The app's diagnostics, when the person included them.
+    pub diagnostics: Option<String>,
+    pub files: Vec<ReportFile>,
+}
+
+/// A file sent with a report.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReportFile {
+    pub name: String,
+    pub media_type: String,
+    pub bytes: Vec<u8>,
+}
+
+impl Report {
+    /// The report as a multipart form: its content type, with the
+    /// boundary, and its body.
+    pub fn form(&self) -> (String, Vec<u8>) {
+        let mut random = [0u8; 16];
+        getrandom::fill(&mut random).expect("the system's random numbers");
+        let boundary: String = random.iter().map(|b| format!("{b:02x}")).collect();
+        let boundary = format!("pinrail-{boundary}");
+        let mut body = Vec::new();
+        let mut field = |name: &str, value: &str| {
+            body.extend_from_slice(
+                format!(
+                    "--{boundary}\r\ncontent-disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
+                )
+                .as_bytes(),
+            );
+        };
+        field("subject", &self.subject);
+        field("message", &self.message);
+        field("kind", &self.kind);
+        field("source", &self.source);
+        if let Some(email) = &self.email {
+            field("email", email);
+        }
+        if let Some(diagnostics) = &self.diagnostics {
+            field("diagnostics", diagnostics);
+        }
+        for file in &self.files {
+            // a name with a quote or a line break would end the header early
+            let name: String = file
+                .name
+                .chars()
+                .map(|c| {
+                    if matches!(c, '"' | '\r' | '\n') {
+                        '_'
+                    } else {
+                        c
+                    }
+                })
+                .collect();
+            body.extend_from_slice(
+                format!(
+                    "--{boundary}\r\ncontent-disposition: form-data; name=\"file\"; filename=\"{name}\"\r\ncontent-type: {}\r\n\r\n",
+                    file.media_type
+                )
+                .as_bytes(),
+            );
+            body.extend_from_slice(&file.bytes);
+            body.extend_from_slice(b"\r\n");
+        }
+        body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+        (format!("multipart/form-data; boundary={boundary}"), body)
+    }
+
+    /// Sends the report to `url`. The error is a sentence to show the
+    /// person.
+    pub fn send(&self, url: &str) -> Result<(), String> {
+        let (content_type, body) = self.form();
+        send(url, &content_type, &body)
+    }
 }
 
 /// The operating system's name and version, as people know it: "macOS
@@ -245,6 +333,53 @@ mod tests {
         if cfg!(target_os = "linux") {
             assert!(line.contains(", kernel "), "{line}");
         }
+    }
+
+    #[test]
+    fn a_report_the_core_builds_carries_its_fields_and_files() {
+        let (url, request) = service("200 OK", r#"{"ok":true}"#);
+        let report = Report {
+            subject: "An unclear error".into(),
+            message: "pinrail ask said: bad input".into(),
+            kind: "problem".into(),
+            source: "agent:claude-code".into(),
+            email: None,
+            diagnostics: None,
+            files: vec![ReportFile {
+                name: "out\"put.log".into(),
+                media_type: "text/plain".into(),
+                bytes: b"the output".to_vec(),
+            }],
+        };
+        report.send(&url).unwrap();
+        let request = request.join().unwrap();
+        let field = |name: &str, value: &str| {
+            format!("content-disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
+        };
+        for (name, value) in [
+            ("subject", "An unclear error"),
+            ("message", "pinrail ask said: bad input"),
+            ("kind", "problem"),
+            ("source", "agent:claude-code"),
+        ] {
+            assert!(request.contains(&field(name, value)), "{name}: {request}");
+        }
+        assert!(!request.contains("name=\"email\""), "{request}");
+        assert!(!request.contains("name=\"diagnostics\""), "{request}");
+        assert!(
+            request.contains(
+                "name=\"file\"; filename=\"out_put.log\"\r\ncontent-type: text/plain\r\n\r\nthe output\r\n"
+            ),
+            "{request}"
+        );
+        let boundary = request
+            .lines()
+            .find_map(|line| line.strip_prefix("content-type: multipart/form-data; boundary="))
+            .expect("the form's boundary");
+        assert!(
+            request.ends_with(&format!("--{boundary}--\r\n")),
+            "{request}"
+        );
     }
 
     #[test]

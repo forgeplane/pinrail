@@ -11,7 +11,6 @@ mod cli_install;
 mod clipboard_mac;
 #[cfg(windows)]
 mod clipboard_windows;
-mod feedback;
 mod headless;
 mod native;
 #[cfg(target_os = "linux")]
@@ -281,7 +280,7 @@ async fn send_feedback(request: tauri::ipc::Request<'_>) -> Result<(), String> {
         .to_string();
     let body = body.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        feedback::send(&feedback::endpoint(), &content_type, &body)
+        pinrail_core::feedback::send(&pinrail_core::feedback::endpoint(), &content_type, &body)
     })
     .await
     .map_err(|e| e.to_string())?

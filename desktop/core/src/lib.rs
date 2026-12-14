@@ -22,6 +22,7 @@ pub mod docs;
 pub mod elements;
 pub mod error;
 pub mod events;
+pub mod feedback;
 pub mod folders;
 pub mod id;
 pub mod items;
