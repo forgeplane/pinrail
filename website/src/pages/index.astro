@@ -27,6 +27,12 @@ import { downloadPage } from "../components/index/content";
   description="Run the coding CLIs you already use. Review diffs, designs and plans, send decisions straight back to your agents, and keep sessions running even when you quit Pinrail."
   ogDescription="Run your favorite coding CLIs side by side. Review their work and send precise feedback straight back to each agent."
 >
+      <a class="browser-notice" href="/browser/">
+        <b>NEW!</b>
+        <span>Pinrail for Chrome<span class="notice-detail"> · Automate the web without MCP</span></span>
+        <span aria-hidden="true">→</span>
+      </a>
+
       <section class="summit">
         <div class="panorama">
           <Alpine />
@@ -299,6 +305,35 @@ import { downloadPage } from "../components/index/content";
 
   .landing:has(.summit) { --pine: #102a39; }
   :root[data-theme="dark"] .landing:has(.summit) { --pine: #091c29; }
+
+  .browser-notice {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--l-line);
+    background: color-mix(in oklab, var(--l-hot) 9%, var(--l-bg));
+    font: 650 14px/1.4 var(--l-sans);
+    text-decoration: none;
+  }
+  .browser-notice b {
+    padding: 3px 8px;
+    border-radius: 5px;
+    background: var(--l-hot);
+    color: var(--l-bg);
+    font: 800 11px/1.3 var(--l-mono);
+    letter-spacing: .06em;
+  }
+  .browser-notice .notice-detail { font-weight: 500; color: var(--l-ink2); }
+  .browser-notice [aria-hidden] { color: var(--l-hot); font-size: 19px; }
+  .browser-notice:is(:hover, :focus-visible) {
+    background: color-mix(in oklab, var(--l-hot) 16%, var(--l-bg));
+  }
+  @media (max-width: 520px) {
+    .browser-notice .notice-detail { display: none; }
+  }
 
   .summit {
     position: relative;
