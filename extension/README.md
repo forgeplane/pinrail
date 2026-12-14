@@ -13,7 +13,7 @@ mise run build:extension
 The build is written to `extension/dist`. To load it, open
 `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**
 and choose `extension/dist`. The extension's id is
-`ompeehkpcmgjbffafjikiobifcjnnffg` on every computer, because the manifest
+`njhbicmfpplaomkcjfhilpoalfbcgkjp` on every computer, because the manifest
 has a fixed `key`.
 
 The extension looks for the app on port 4747. If the app uses another port,

@@ -7,7 +7,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { expect, test, type APIRequestContext } from "../fixtures";
 import { core, sessionId } from "../helpers";
 
-const origin = "chrome-extension://ompeehkpcmgjbffafjikiobifcjnnffg";
+const origin = "chrome-extension://njhbicmfpplaomkcjfhilpoalfbcgkjp";
 const shots = process.env.PANEL_SHOTS;
 
 /** Pairs an extension that may open the browser link, and answers its token. */

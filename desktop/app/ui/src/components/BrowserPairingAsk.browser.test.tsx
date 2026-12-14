@@ -18,7 +18,7 @@ const pairing = (over: Partial<BrowserPairing> = {}): BrowserPairing => ({
   id: "pair_1",
   name: "Pinrail",
   browser: "Chrome on macOS",
-  origin: "chrome-extension://ompeehkpcmgjbffafjikiobifcjnnffg",
+  origin: "chrome-extension://njhbicmfpplaomkcjfhilpoalfbcgkjp",
   scopes: ["sessions:read", "sessions:message", "sessions:files", "browser:link", "terminals:attach"],
   code: "K7Q2MD",
   expires_at: new Date(Date.now() + 120_000).toISOString(),

@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { expect, test } from "../fixtures";
 import { core, settingsDialog, settingsSection } from "../helpers";
 
-const origin = "chrome-extension://ompeehkpcmgjbffafjikiobifcjnnffg";
+const origin = "chrome-extension://njhbicmfpplaomkcjfhilpoalfbcgkjp";
 const shots = process.env.PAIRING_SHOTS;
 
 test("a browser extension pairs once the person approves it in the app", async ({ page, playwright }) => {

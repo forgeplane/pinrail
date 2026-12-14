@@ -6,7 +6,7 @@ import { expect, test } from "./fixtures";
 test("the extension's id is fixed by the key in its manifest", async ({ extensionId }) => {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "extension", "public", "manifest.json"), "utf8"));
   expect(manifest.key).toBeTruthy();
-  expect(extensionId).toBe("ompeehkpcmgjbffafjikiobifcjnnffg");
+  expect(extensionId).toBe("njhbicmfpplaomkcjfhilpoalfbcgkjp");
 });
 
 test("the side panel finds the app on the port set in the options, and offers to connect", async ({
