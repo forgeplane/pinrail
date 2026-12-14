@@ -60,6 +60,25 @@ In *Settings › Privacy*, **Show what is sent** shows the install id, the event
 
 To watch the batches instead of sending them, start Pinrail with `PINRAIL_TELEMETRY_DEBUG=1`. Each batch is then printed to standard error and not sent.
 
+## Browser extension
+
+The Pinrail browser extension connects only to the Pinrail desktop app running on your own computer (`localhost` or `127.0.0.1`). It does not send browser data, analytics, or telemetry to Pinrail's servers or any third party, and it does not sell user data or use it for advertising or creditworthiness.
+
+The extension reads page data only when you ask it to:
+
+- **Element picks**: when you click **Pick** or press the picker shortcut, the extension reads the selected element's selector, HTML, computed styles, framework source location in supported development builds, and a cropped screenshot so you can send them to your local Pinrail session or copy them to your clipboard.
+- **Shared tabs**: when you explicitly share a tab with a session, the extension uses the browser's debugger to read the tab's address, title, console messages, network requests, WebSocket frames, storage entries, DOM, styles, and screenshots, and forwards them to the local Pinrail app.
+- **Action replay and recordings**: when you turn on **Record what happens** or click **Record**, the extension records recent clicks, navigations, and form inputs on that tab (and step screenshots for deliberate recordings) in local memory.
+- **Local settings**: the extension stores your local server port, pairing credentials, and per-site sharing preferences in the browser's local extension storage.
+
+Sensitive values are redacted before they leave the browser:
+
+- The values of `Cookie`, `Set-Cookie`, `Authorization`, and `Proxy-Authorization` headers, cookie values, and token-like entries in `localStorage` and `sessionStorage` are replaced with `[redacted]` unless you turn off redaction for a shared tab. Request and response bodies are passed through unchanged.
+- During action replay, password, email, and payment fields record only the length of the input, never the typed value.
+- Turning off action replay clears its local buffer. Stopping tab sharing, closing the tab, or quitting the Pinrail app discards captured console messages and network requests from memory.
+
+Data you pick or share is passed only to your local Pinrail app and the local coding agent session you chose. What that agent reads may be sent to the AI model provider you configured for it.
+
 ## Other connections
 
 Pinrail connects to the internet in two other cases:
