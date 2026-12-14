@@ -15,6 +15,8 @@ pub use store::reference;
 /// of the values someone changed; the shape of the values is the
 /// plugin's schema, checked by the settings service.
 pub const PLUGINS: &str = "/plugins";
+/// What happens to an agent's feedback report: `ask`, `send` or `off`.
+pub const FEEDBACK_FROM_AGENTS: &str = "/feedback/from_agents";
 /// Where each plugin's permission to open links lives: the origins it may
 /// open without asking, and the source it was installed from when they
 /// were allowed. The app writes it; a plugin's view cannot.

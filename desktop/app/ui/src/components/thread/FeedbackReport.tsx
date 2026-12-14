@@ -16,7 +16,7 @@ import { gatherDiagnostics, rememberFeedbackEmail, remembered } from "../Feedbac
 import { NoteFiles, useReviewFileUrl, useSaveReviewFile } from "../NoteFiles";
 
 type Report = { subject?: string; message?: string; kind?: "problem" | "idea"; cli_version?: string };
-type Sent = { subject?: string; message?: string; files?: string[]; email?: string };
+type Sent = { subject?: string; message?: string; files?: string[]; email?: string; automatic?: boolean };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -157,7 +157,10 @@ function ReportForm({ review, report, onDone }: { review: Review; report: Report
         <input type="checkbox" checked={includeDiagnostics} onChange={(e) => setIncludeDiagnostics(e.target.checked)} />
         Include diagnostics: how Pinrail is installed, its plugins and its settings
       </label>
-      <p className="dim feedback-report-added">Pinrail adds {added.join(", ")}.</p>
+      <p className="dim feedback-report-added">
+        Pinrail adds {added.join(", ")}. You can have reports sent without asking, or turn them off, in Settings ›
+        Privacy.
+      </p>
       {problem ? <p className="notice notice-danger">{problem}</p> : null}
       <div className="feedback-report-actions">
         <button type="button" className="chrome-button" onClick={skip} disabled={busy}>
@@ -208,7 +211,9 @@ function Ended({ review }: { review: Review }) {
       <p className="set-ended">
         <span className="status-badge status-decided">Sent</span>
         <span className="dim">
-          {review.decision?.decided_by ?? "You"} sent it to the Pinrail team {age(review.decision?.decided_at)} ago.
+          {sent.automatic
+            ? `Sent to the Pinrail team automatically ${age(review.decision?.decided_at)} ago, as Settings › Privacy says.`
+            : `${review.decision?.decided_by ?? "You"} sent it to the Pinrail team ${age(review.decision?.decided_at)} ago.`}
         </span>
       </p>
     </>

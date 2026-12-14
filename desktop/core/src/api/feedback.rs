@@ -1,7 +1,8 @@
 //! `/api/v1/feedback`: an agent's feedback report for the Pinrail team,
 //! which `pinrail feedback` sends. The report is stored as a review of the
 //! kind `feedback` for the person to read, edit and send. Deciding it sends
-//! it: see [`send_decided`].
+//! it: see [`send_decided`]. The person's setting can instead send each
+//! report at once, or refuse them.
 
 use std::sync::Arc;
 
@@ -19,25 +20,57 @@ use super::parse_body;
 use crate::Pinrail;
 use crate::error::Error;
 use crate::feedback::{Report, ReportFile};
-use crate::reviews::{Kind, Review};
+use crate::reviews::{Kind, Review, Source, Via};
+use crate::settings::FEEDBACK_FROM_AGENTS;
 
 pub fn routes() -> Router<ApiState> {
     Router::new().route("/api/v1/feedback", post(submit))
 }
 
-/// Stores the report for the person: 201 with `status: pending` and the
-/// review, or 200 for the same report still pending.
+/// Stores the report for the person, as their setting says: 201 with
+/// `status: pending` and the review, or 200 for the same report still
+/// pending; `status: sent` with the review when it is sent at once; or 200
+/// with `status: off` and nothing stored.
 async fn submit(State(state): State<Arc<Pinrail>>, body: Bytes) -> Result<Response, ApiError> {
     let mut body = parse_body(&body)?;
     let Some(attrs) = body.as_object_mut() else {
         return Err(Error::invalid("", "must be a JSON object").into());
     };
+    let mode = state.settings().value(FEEDBACK_FROM_AGENTS);
+    if mode == "off" {
+        return Ok(Json(json!({ "status": "off" })).into_response());
+    }
     attrs.insert("kind".into(), json!(Kind::Feedback.as_str()));
     // the subject names the report in the inbox
     if let Some(subject) = attrs.get("payload").and_then(|p| p.get("subject")).cloned() {
         attrs.entry("title").or_insert(subject);
     }
     let (review, created) = state.reviews().submit_once(&body, None)?;
+    if mode == "send" && created {
+        let payload = review.payload.as_ref().unwrap_or(&Value::Null);
+        let data = json!({
+            "subject": payload["subject"],
+            "message": payload["message"],
+            "files": review.attachments.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(),
+            "automatic": true,
+        });
+        match send_decided(&state, &review, &data).await {
+            Ok(()) => {
+                let source = Source {
+                    via: Via::Api,
+                    session: None,
+                    by: Some("Pinrail".into()),
+                };
+                let sent = state
+                    .reviews()
+                    .decide(&review.id, &data, None, None, &source)?;
+                let answer = json!({ "status": "sent", "review": sent.to_json(true) });
+                return Ok((StatusCode::CREATED, Json(answer)).into_response());
+            }
+            // the report waits for the person instead, who sees why
+            Err(error) => tracing::warn!("an agent's feedback report was not sent: {error:?}"),
+        }
+    }
     let status = if created {
         StatusCode::CREATED
     } else {

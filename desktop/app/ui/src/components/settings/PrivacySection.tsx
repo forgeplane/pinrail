@@ -1,11 +1,18 @@
 // Settings › Privacy: the switches for anonymous usage data and crash
-// reports, and what is waiting to be sent and was sent last, as JSON.
+// reports, what is waiting to be sent and was sent last, as JSON, and what
+// happens to the problems agents report to the Pinrail team.
 
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { TelemetryStatus } from "../../api/types";
 import { useSettings } from "../../state/settings";
-import { Toggle } from "./controls";
+import { Segmented, Toggle } from "./controls";
+
+const FEEDBACK_CHOICES = {
+  ask: "Each report waits in your inbox. You can edit it, then send it or not.",
+  send: "Each report is sent as the agent wrote it, without diagnostics or your email address. It shows in the agent's session.",
+  off: "Agents cannot report problems or ideas.",
+} as const;
 import { SettingsGroup, SettingsPage, SettingsRow } from "./layout";
 
 export function PrivacySection() {
@@ -90,6 +97,20 @@ export function PrivacySection() {
             )}
           </pre>
         ) : null}
+      </SettingsGroup>
+      <SettingsGroup caption="Agents can report a problem they hit with Pinrail, or an idea for it, to the Pinrail team. A report can quote your project's paths or output.">
+        <SettingsRow label="Feedback from agents" description={FEEDBACK_CHOICES[settings.feedback.from_agents]}>
+          <Segmented
+            label="Feedback from agents"
+            value={settings.feedback.from_agents}
+            onChange={(v) => update({ feedback: { from_agents: v } })}
+            options={[
+              { value: "ask", label: "Ask me" },
+              { value: "send", label: "Send automatically" },
+              { value: "off", label: "Off" },
+            ]}
+          />
+        </SettingsRow>
       </SettingsGroup>
     </SettingsPage>
   );

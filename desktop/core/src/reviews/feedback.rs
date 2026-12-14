@@ -61,6 +61,10 @@ static DECISION: LazyLock<Schema> = LazyLock::new(|| {
                 "items": { "type": "string" }
             },
             "email": { "type": "string", "maxLength": 200 },
+            "automatic": {
+                "description": "Sent as soon as the agent sent it, as the person's setting says",
+                "type": "boolean"
+            },
             "diagnostics": { "type": "string", "maxLength": 100_000 }
         }
     }))

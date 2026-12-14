@@ -792,6 +792,8 @@ export type ServerSettings = {
   welcome?: { seen: boolean };
   /** usage data and crash reports, and when the notice about them was shown */
   telemetry?: { usage: boolean; crashes: boolean; notice_shown: string | null };
+  /** what happens to an agent's feedback report */
+  feedback?: { from_agents: "ask" | "send" | "off" };
   runtime?: {
     terminal?: {
       renderer?: string[];

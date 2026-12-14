@@ -219,3 +219,72 @@ async fn a_decision_naming_a_file_the_report_lacks_is_refused_unsent() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
     assert_eq!(refused["violations"][0]["path"], "/files/0");
 }
+
+async fn reports_are(app: &App, mode: &str) {
+    let (status, body) = call(
+        app,
+        "PATCH",
+        "/api/v1/settings",
+        Some(json!({"feedback": {"from_agents": mode}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+#[tokio::test]
+async fn with_reports_off_nothing_is_stored() {
+    let app = app();
+    reports_are(&app, "off").await;
+    let (status, answer) = call(&app, "POST", "/api/v1/feedback", Some(report())).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(answer, json!({"status": "off"}));
+    let (_, thread) = call(
+        &app,
+        "GET",
+        "/api/v1/sessions/claude-code/s-1?include=items",
+        None,
+    )
+    .await;
+    assert_eq!(
+        thread["items"].as_array().map_or(0, Vec::len),
+        0,
+        "{thread}"
+    );
+}
+
+#[tokio::test]
+async fn sent_at_once_a_report_goes_as_the_agent_wrote_it_and_ends_sent() {
+    let (url, request) = service("200 OK", r#"{"ok":true}"#);
+    let app = app_with(|config| config.feedback_url = Some(url));
+    reports_are(&app, "send").await;
+    let (status, answer) = call(&app, "POST", "/api/v1/feedback", Some(report())).await;
+    assert_eq!(status, StatusCode::CREATED, "{answer}");
+    assert_eq!(answer["status"], "sent");
+    let review = &answer["review"];
+    assert_eq!(review["status"], "decided");
+    assert_eq!(review["decision"]["decided_by"], "Pinrail");
+    assert_eq!(review["decision"]["data"]["automatic"], true);
+    let request = request.join().unwrap();
+    assert_eq!(
+        field(&request, "subject"),
+        Some("pinrail ask --context @FILE fails with a relative path")
+    );
+    assert_eq!(
+        field(&request, "message"),
+        Some("Run from a subfolder, the file was not found.")
+    );
+    // no reply address and no diagnostics the person did not see
+    assert_eq!(field(&request, "email"), None);
+    assert_eq!(field(&request, "diagnostics"), None);
+}
+
+#[tokio::test]
+async fn a_report_that_cannot_be_sent_at_once_waits_for_the_person() {
+    let app =
+        app_with(|config| config.feedback_url = Some("http://127.0.0.1:9/v1/feedback".into()));
+    reports_are(&app, "send").await;
+    let (status, answer) = call(&app, "POST", "/api/v1/feedback", Some(report())).await;
+    assert_eq!(status, StatusCode::CREATED, "{answer}");
+    assert_eq!(answer["status"], "pending");
+    assert_eq!(answer["review"]["status"], "pending");
+}

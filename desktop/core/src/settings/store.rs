@@ -478,6 +478,12 @@ const LEAVES: &[Leaf] = &[
         "Send a report when Pinrail crashes, with file paths and quoted text removed. `DO_NOT_TRACK` or `PINRAIL_TELEMETRY`, set to any value, turns it off.",
     ),
     (
+        "/feedback/from_agents",
+        Kind::Enum(&["ask", "send", "off"]),
+        || json!("ask"),
+        "What happens to a problem or an idea an agent reports to the Pinrail team with `pinrail feedback`: it waits for you to send it (`ask`), it is sent at once (`send`), or agents cannot report (`off`). A report can quote your project's paths or output.",
+    ),
+    (
         "/telemetry/notice_shown",
         Kind::NullableTime,
         || Value::Null,

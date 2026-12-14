@@ -113,4 +113,18 @@ describe("an agent's feedback report", () => {
     await expect.element(page.getByText("screen.png")).not.toBeInTheDocument();
     await expect.element(page.getByText(/sent it to the Pinrail team/)).toBeVisible();
   });
+
+  test("sent automatically, says so", async () => {
+    await open(
+      report({
+        status: "decided",
+        decision: {
+          decided_by: "Pinrail",
+          decided_at: "2026-12-14T09:00:01Z",
+          data: { subject: "A subject", message: "A message", files: [], automatic: true },
+        },
+      } as Partial<Review>),
+    );
+    await expect.element(page.getByText(/sent to the Pinrail team automatically/i)).toBeVisible();
+  });
 });
