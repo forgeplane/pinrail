@@ -19,13 +19,13 @@ test("the ghost train appears once after one minute on the 404 page", async ({ p
   const ghost = page.locator(".phantom");
   await expect(ghost).toHaveCSS("animation-delay", "60s");
   await expect(ghost).toHaveCSS("opacity", "0");
-  await ghost.evaluate(el => {
+  await ghost.evaluate((el) => {
     const animation = el.getAnimations()[0];
     animation.pause();
     animation.currentTime = 64000;
   });
   await expect(ghost).toHaveCSS("opacity", "0.8");
-  await ghost.evaluate(el => el.getAnimations()[0].finish());
+  await ghost.evaluate((el) => el.getAnimations()[0].finish());
   await expect(ghost).toHaveCSS("opacity", "0");
 });
 
@@ -39,7 +39,7 @@ test("choochoo runs one agent train outside text fields", async ({ page }) => {
   await page.keyboard.type("choochoochoochoo");
   await expect(train).toBeVisible();
   await expect(train.locator("image")).toHaveCount(6);
-  await train.evaluate(el => el.getAnimations()[0].finish());
+  await train.evaluate((el) => el.getAnimations()[0].finish());
   await expect(train).toHaveCount(0);
 });
 
