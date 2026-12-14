@@ -711,7 +711,7 @@ impl Db {
             wheres.push(format!("({ATTENTION}) IN ({})", slots.join(", ")));
         }
         let wheres = format!(" WHERE {}", wheres.join(" AND "));
-        let sessions = format!("{}{wheres}", select());
+        let sessions = format!("{}{wheres}", select(false));
         let conn = self.read();
         let total: i64 = conn.query_row(
             &format!("SELECT COUNT(*) FROM ({sessions})"),
@@ -746,7 +746,7 @@ impl Db {
         id: &str,
         now: DateTime<Utc>,
     ) -> rusqlite::Result<Option<SessionRow>> {
-        let sql = format!("{} WHERE s.agent = ?2 AND s.id = ?3", select());
+        let sql = format!("{} WHERE s.agent = ?2 AND s.id = ?3", select(true));
         let conn = self.read();
         conn.query_row(
             &sql,
@@ -1045,7 +1045,16 @@ const ATTENTION: &str = "CASE \
 /// The sessions with what their reviews hold, before the `WHERE`; `?1` is
 /// the time now, for what still waits. The reviews are counted once per
 /// session, in `c`, and each status is read once per session.
-fn select() -> String {
+///
+/// With `one`, `?2` and `?3` name the session's agent and id, and `c`
+/// counts only that session's reviews. SQLite builds `c` in full before it
+/// joins it, so without this one session would cost as much as all.
+fn select(one: bool) -> String {
+    let only = if one {
+        " AND r.requested_by = ?2 AND r.session = ?3"
+    } else {
+        ""
+    };
     let pending = "(o.review_id IS NULL AND (r.expires_at IS NULL OR r.expires_at > ?1))";
     // a review counts once, by its newest round
     let newest = "NOT EXISTS (SELECT 1 FROM reviews n WHERE n.revises = r.id)";
@@ -1065,7 +1074,7 @@ fn select() -> String {
       SUM(r.kind = 'question' AND {pending}) AS waiting_questions,
       SUM(r.kind = 'review' AND {pending}) AS waiting_reviews
     FROM reviews r LEFT JOIN outcomes o ON o.review_id = r.id
-    WHERE r.session IS NOT NULL
+    WHERE r.session IS NOT NULL{only}
     GROUP BY r.requested_by, r.session
   )
   SELECT s.agent, s.id, {repo} AS repo, s.ref, s.folder, s.first_at, s.last_at,

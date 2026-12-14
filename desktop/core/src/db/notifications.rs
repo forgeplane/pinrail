@@ -1121,18 +1121,24 @@ impl Db {
                     .optional()?;
             }
             EventSubject::Session(session) => {
-                // the session's own read state: the turns since it was seen
+                // the session's own read state: the turns since it was seen.
+                // The turns and the presence are keyed by agent first, so
+                // the agent is looked up to use their indexes.
                 let (turns, reply): (i64, Option<String>) = conn.query_row(
-                    "SELECT count(*),
+                    "WITH k AS (SELECT agent FROM sessions WHERE id = ?1)
+                     SELECT count(*),
                             (SELECT x.text FROM session_turns u
                                JOIN session_turn_messages x
                                  ON x.turn_id = u.id AND x.kind = 'reply'
-                              WHERE u.session = ?1 AND u.end_kind = 'done'
+                              WHERE u.agent = (SELECT agent FROM k) AND u.session = ?1
+                                AND u.end_kind = 'done'
                               ORDER BY x.at DESC, x.id DESC LIMIT 1)
                        FROM session_turns t
-                      WHERE t.session = ?1 AND t.end_kind = 'done'
+                      WHERE t.agent = (SELECT agent FROM k) AND t.session = ?1
+                        AND t.end_kind = 'done'
                         AND t.ended_at > COALESCE((SELECT p.seen_at FROM session_presence p
-                                                    WHERE p.session = ?1), '')",
+                                                    WHERE p.agent = (SELECT agent FROM k)
+                                                      AND p.session = ?1), '')",
                     params![session],
                     |r| Ok((r.get(0)?, r.get(1)?)),
                 )?;
