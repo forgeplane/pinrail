@@ -13,6 +13,7 @@ mod crashes;
 mod db;
 mod delivery;
 mod events;
+mod feedback;
 mod item_search;
 mod items;
 mod items_api;

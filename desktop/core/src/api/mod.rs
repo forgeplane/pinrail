@@ -5,6 +5,7 @@ mod attachments;
 mod browser;
 mod browser_link;
 mod error;
+mod feedback;
 mod files;
 mod guard;
 mod items;
@@ -90,6 +91,7 @@ fn router_with(state: ApiState) -> Router {
         .route("/api/v1/info", get(info))
         .route("/api/v1/runtime", get(runtime))
         .merge(reviews::routes())
+        .merge(feedback::routes())
         .merge(projects::routes())
         .merge(items::routes())
         .merge(notifications::routes())

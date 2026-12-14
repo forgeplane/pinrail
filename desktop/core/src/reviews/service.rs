@@ -14,7 +14,7 @@ use chrono::{DateTime, Datelike, Utc};
 use serde_json::{Map, Value};
 
 use super::model::{Decision, Kind, Review, Source, Via, parse_datetime};
-use super::questions;
+use super::{feedback, questions};
 use crate::attachments::{Attachments, Presence, ReviewAttachment};
 use crate::db::{
     Db, Deleted, Event, EventActor, EventSubject, Filters, MessageRow, NewEvent, NotStored,
@@ -250,7 +250,8 @@ impl Reviews {
                 .request
                 .as_ref()
                 .and_then(|rules| rules.derive(&payload)),
-            None => questions::request_summary(&payload),
+            None if kind == Kind::Question => questions::request_summary(&payload),
+            None => None,
         };
         let review = Review {
             id: crate::id::next(),
@@ -441,11 +442,12 @@ impl Reviews {
                 self.capture(plugin_name)?;
                 Some(self.registry.fetch(plugin_name)?)
             }
-            Kind::Question => None,
+            Kind::Question | Kind::Feedback => None,
         };
-        let violations: Vec<Violation> = match &plugin {
-            Some(plugin) => plugin.validate_payload(&payload),
-            None => questions::check_payload(&payload),
+        let violations: Vec<Violation> = match (&plugin, kind) {
+            (Some(plugin), _) => plugin.validate_payload(&payload),
+            (None, Kind::Feedback) => feedback::check_payload(&payload),
+            (None, _) => questions::check_payload(&payload),
         }
         .into_iter()
         .map(|v| Violation::new(format!("/payload{}", v.path), v.message))
@@ -458,6 +460,9 @@ impl Reviews {
                 self.attachments
                     .check_questions(attrs.get("attachments"), &payload, presence)?
             }
+            Kind::Feedback => self
+                .attachments
+                .check_feedback(attrs.get("attachments"), presence)?,
             Kind::Review => self.attachments.check(
                 attrs.get("attachments"),
                 plugin.as_ref().and_then(|p| p.attachments.as_ref()),
@@ -564,7 +569,7 @@ impl Reviews {
             .into_iter()
             .filter(|review| only.is_none_or(|ids| ids.contains(&review.id)))
             .map(|review| match review.kind {
-                Kind::Question => self.get(&review.id),
+                Kind::Question | Kind::Feedback => self.get(&review.id),
                 Kind::Review => Ok(review),
             })
             .collect()
@@ -1131,9 +1136,10 @@ impl Reviews {
     /// `refused` says why. An ended review keeps its version.
     pub fn open(&self, id: &str) -> Result<Opened, Error> {
         let review = self.get(id)?;
-        if review.kind == Kind::Question {
+        if !review.kind.has_plugin() {
             return Err(Error::NotFound(format!(
-                "a view for {id}: questions are shown with the app's own form"
+                "a view for {id}: {} are shown with the app's own form",
+                plural(review.kind)
             )));
         }
         let mut refused = None;
@@ -1245,6 +1251,10 @@ impl Reviews {
                     questions::outcome_summary(data),
                 )
             }
+            Kind::Feedback => {
+                let files: Vec<&str> = review.attachments.iter().map(|a| a.name.as_str()).collect();
+                (feedback::check_decision(&files, data), None)
+            }
             Kind::Review => {
                 let plugin = self
                     .registry
@@ -1276,6 +1286,7 @@ impl Reviews {
             return Ok(());
         };
         let event = match review.kind {
+            Kind::Feedback => return Ok(()),
             Kind::Question => {
                 let payload = review.payload.as_ref().unwrap_or(&Value::Null);
                 let answers = decision.data["answers"].as_array();
@@ -1390,8 +1401,11 @@ impl Reviews {
     /// round again keeps its first time. Questions cannot be starred.
     pub fn star(&self, id: &str, starred: bool) -> Result<(), Error> {
         let review = self.get(id)?;
-        if review.kind == Kind::Question {
-            return Err(Error::invalid("/kind", "a question cannot be starred"));
+        if !review.kind.has_plugin() {
+            return Err(Error::invalid(
+                "/kind",
+                format!("{} cannot be starred", plural(review.kind)),
+            ));
         }
         self.db.set_star(id, starred.then(Utc::now))?;
         let kind = if starred {
@@ -1630,9 +1644,12 @@ impl Reviews {
         // an unknown kind is said alone: whether a plugin is needed depends on it
         let required: &[&str] = match kind {
             Some(Kind::Review) => &["plugin", "title"],
-            Some(Kind::Question) => &["title"],
+            Some(Kind::Question | Kind::Feedback) => &["title"],
             None => {
-                violations.push(Violation::new("/kind", "must be review or question"));
+                violations.push(Violation::new(
+                    "/kind",
+                    "must be review, question or feedback",
+                ));
                 &["title"]
             }
         };
@@ -1643,17 +1660,21 @@ impl Reviews {
                 _ => violations.push(Violation::new(format!("/{key}"), "is required")),
             }
         }
-        if kind == Kind::Question {
+        if !kind.has_plugin() {
+            let what = plural(kind);
             if attrs.get("plugin").is_some_and(|p| !p.is_null()) {
                 violations.push(Violation::new(
                     "/plugin",
-                    "is not taken by questions, which the app shows with its own form",
+                    format!("is not taken by {what}, which the app shows with its own form"),
                 ));
             }
             if attrs.get("revises").is_some_and(|r| !r.is_null()) {
                 violations.push(Violation::new(
                     "/revises",
-                    "is not taken by questions; withdraw them and ask again",
+                    match kind {
+                        Kind::Feedback => "is not taken by feedback reports",
+                        _ => "is not taken by questions; withdraw them and ask again",
+                    },
                 ));
             }
         }
@@ -1672,7 +1693,7 @@ impl Reviews {
         // round revises the latest round, never one that has a newer round
         match attrs.get("revises") {
             None | Some(Value::Null) => {}
-            Some(_) if kind == Kind::Question => {}
+            Some(_) if !kind.has_plugin() => {}
             Some(Value::String(id)) => match self.db.plugin_of(id)? {
                 None => {
                     violations.push(Violation::new("/revises", format!("unknown review {id}")));
@@ -1815,5 +1836,13 @@ impl SessionWait {
             }
             _ => true,
         }
+    }
+}
+
+/// How errors name the reviews of a kind that has no plugin.
+fn plural(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Feedback => "feedback reports",
+        _ => "questions",
     }
 }

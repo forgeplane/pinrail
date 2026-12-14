@@ -1,5 +1,6 @@
 //! Review models and application operations.
 
+pub mod feedback;
 mod model;
 pub mod questions;
 mod service;

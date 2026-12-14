@@ -230,6 +230,49 @@ mod tests {
         assert!(insert("r_other", "list", Some("message")).is_err());
     }
 
+    /// A feedback report has no plugin, like a question, and the reviews
+    /// stored before it keep their rows and what refers to them.
+    #[test]
+    fn a_feedback_report_has_no_plugin_and_older_reviews_stay() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute("PRAGMA foreign_keys = ON", []).unwrap();
+        let before: Vec<Migration> = MIGRATIONS
+            .iter()
+            .filter(|m| m.1 != "feedback_kind")
+            .copied()
+            .collect();
+        run(&conn, &before).unwrap();
+        let insert = |id: &str, plugin: &str, kind: &str| {
+            conn.execute(
+                "INSERT INTO reviews (id, plugin, title, origin, created_at, kind) \
+                 VALUES (?1, ?2, 't', '{}', '2026-12-14T00:00:00Z', ?3)",
+                params![id, plugin, kind],
+            )
+        };
+        insert("r_review", "list", "review").unwrap();
+        insert("r_question", "", "question").unwrap();
+        conn.execute(
+            "INSERT INTO outcomes (review_id, kind, at, by, data) \
+             VALUES ('r_review', 'decided', '2026-12-14T00:00:00Z', 'tester', '{}')",
+            [],
+        )
+        .unwrap();
+        run(&conn, MIGRATIONS).unwrap();
+
+        let count = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
+        assert_eq!(count("SELECT COUNT(*) FROM reviews"), 2);
+        assert_eq!(count("SELECT COUNT(*) FROM outcomes"), 1);
+        insert("r_feedback", "", "feedback").unwrap();
+        assert!(insert("r_plugin_feedback", "list", "feedback").is_err());
+        assert!(insert("r_no_plugin", "", "review").is_err());
+        assert!(insert("r_plugin_question", "list", "question").is_err());
+        assert!(insert("r_other", "", "message").is_err());
+        let check: String = conn
+            .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(check, "ok");
+    }
+
     /// The sessions the reviews named before the table are its rows, with
     /// the newest review's project and branch, and the time of their newest
     /// event other than a review being viewed, to the millisecond.

@@ -83,6 +83,11 @@ pub fn routes() -> Router<ApiState> {
 
 async fn submit(State(state): State<Arc<Pinrail>>, body: Bytes) -> Result<Response, ApiError> {
     let body = parse_body(&body)?;
+    if body.get("kind").and_then(Value::as_str) == Some(Kind::Feedback.as_str()) {
+        return Err(
+            Error::invalid("/kind", "feedback reports are sent to /api/v1/feedback").into(),
+        );
+    }
     // the same submission as a review still pending answers that review
     let (review, created) = state.reviews().submit_once(&body, None)?;
     let status = if created {
@@ -101,7 +106,10 @@ async fn validate(State(state): State<Arc<Pinrail>>, body: Bytes) -> Result<Json
     let plugin = state.reviews().validate(&body)?;
     Ok(Json(json!({
         "valid": true,
-        "kind": if plugin.is_some() { Kind::Review } else { Kind::Question }.as_str(),
+        "kind": match &plugin {
+            Some(_) => Kind::Review.as_str(),
+            None => body.get("kind").and_then(Value::as_str).unwrap_or(Kind::Question.as_str()),
+        },
         "plugin": plugin.as_ref().map(|p| p.name.clone()),
         "plugin_version": plugin.as_ref().map(|p| p.version.clone()),
     })))
@@ -204,6 +212,7 @@ async fn review_response(
         .flatten();
     let template = match review.kind {
         Kind::Question => Some(crate::reviews::questions::TEMPLATE.to_string()),
+        Kind::Feedback => Some(crate::reviews::feedback::TEMPLATE.to_string()),
         Kind::Review => state
             .plugins()
             .fetch_review(&review.plugin, review.plugin_bundle.as_deref())
@@ -324,6 +333,15 @@ async fn decide(
     if params.get("dry_run").is_some_and(|v| v == "true") {
         state.reviews().check_decision(&id, data)?;
         return Ok(Json(json!({ "valid": true, "data": data })).into_response());
+    }
+    // a feedback report is sent first: one the service refuses stays pending
+    let review = state.reviews().get(&id)?;
+    if review.kind == Kind::Feedback {
+        state.reviews().check_decision(&id, data)?;
+        if !review.is_pending(chrono::Utc::now()) {
+            return Err(Error::NotPending(id).into());
+        }
+        super::feedback::send_decided(&state, &review, data).await?;
     }
     let note = body.get("agent_note").and_then(Value::as_str);
     // the bundle the person's view showed, when the app sends it
@@ -1027,7 +1045,7 @@ async fn session(
             .session_items(&agent, &id, reviews.as_deref())?;
         thread["items"] = items
             .iter()
-            .map(|r| r.to_json(r.kind == Kind::Question))
+            .map(|r| r.to_json(!r.kind.has_plugin()))
             .collect();
     }
     // the stages come from every status, whatever the lists asked for

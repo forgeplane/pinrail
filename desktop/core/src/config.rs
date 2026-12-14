@@ -31,6 +31,10 @@ pub struct Config {
     /// endpoint in a release build. `None` sends nothing, as a development
     /// build and the tests do, so they never reach the real endpoint.
     pub telemetry_url: Option<String>,
+    /// Where agents' feedback reports are sent: `PINRAIL_FEEDBACK_URL`,
+    /// else the Pinrail team's feedback service. `None` sends nothing, as
+    /// the tests do unless they stand in a service of their own.
+    pub feedback_url: Option<String>,
     /// What the app's window proves it acts for the person with: 32 random
     /// bytes in hex, new on every start, and never written to disk by the
     /// core. Person actions need it as `Authorization: Bearer <token>`.
@@ -108,6 +112,7 @@ impl Config {
             .ok()
             .filter(|url| !url.trim().is_empty())
             .or_else(|| (!cfg!(debug_assertions)).then(|| crate::telemetry::ENDPOINT.to_string()));
+        config.feedback_url = Some(crate::feedback::endpoint());
         config
     }
 
@@ -121,6 +126,7 @@ impl Config {
             max_attachment_bytes: MAX_ATTACHMENT_BYTES,
             telemetry_env: true,
             telemetry_url: None,
+            feedback_url: None,
             person_token: new_token(),
             host_binary: None,
             host_socket: None,

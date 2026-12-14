@@ -28,6 +28,10 @@ pub const NOTE_MAX_COUNT: usize = 10;
 pub const NOTE_MAX_BYTES: u64 = 100 * 1024 * 1024;
 /// The most a note's files may add up to: 200 MB.
 pub const NOTE_MAX_TOTAL_BYTES: u64 = 200 * 1024 * 1024;
+/// The most files a feedback report carries, and their bytes, as the
+/// feedback service takes them.
+pub const FEEDBACK_MAX_COUNT: usize = 5;
+pub const FEEDBACK_MAX_TOTAL_BYTES: u64 = 10 * 1024 * 1024;
 /// How a payload names a file the review carries: an object with this one
 /// key, `{ "$attachment": "pivot.glb" }`, which no text can be mistaken for.
 pub const REFERENCE: &str = "$attachment";
@@ -444,6 +448,30 @@ impl Attachments {
                 }
             }
         }
+        if violations.is_empty() {
+            Ok(attachments)
+        } else {
+            Err(Error::Invalid(violations))
+        }
+    }
+
+    /// Checks the files of an agent's feedback report against the feedback
+    /// service's limits.
+    pub fn check_feedback(
+        &self,
+        declared: Option<&Value>,
+        presence: Presence,
+    ) -> Result<Vec<ReviewAttachment>, Error> {
+        let mut violations = Vec::new();
+        let empty = Map::new();
+        let map = declared_map(declared, &empty)?;
+        let limits = Limits {
+            max_size: FEEDBACK_MAX_TOTAL_BYTES.min(self.max_bytes),
+            max_count: FEEDBACK_MAX_COUNT,
+            max_total: FEEDBACK_MAX_TOTAL_BYTES,
+            whose: "a feedback report's files",
+        };
+        let attachments = self.entries(map, &limits, None, presence, &mut violations)?;
         if violations.is_empty() {
             Ok(attachments)
         } else {

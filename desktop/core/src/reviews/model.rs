@@ -41,13 +41,16 @@ impl Status {
     }
 }
 
-/// What a review is: a plugin's review, or questions an agent asks with
-/// `pinrail ask`, which have no plugin and the app's own form.
+/// What a review is: a plugin's review, questions an agent asks with
+/// `pinrail ask`, or a feedback report an agent sends to the Pinrail team
+/// with `pinrail feedback`. Questions and reports have no plugin, and the
+/// app shows them with its own form.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Kind {
     #[default]
     Review,
     Question,
+    Feedback,
 }
 
 impl Kind {
@@ -55,6 +58,7 @@ impl Kind {
         match self {
             Kind::Review => "review",
             Kind::Question => "question",
+            Kind::Feedback => "feedback",
         }
     }
 
@@ -62,8 +66,15 @@ impl Kind {
         match s {
             "review" => Some(Kind::Review),
             "question" => Some(Kind::Question),
+            "feedback" => Some(Kind::Feedback),
             _ => None,
         }
+    }
+
+    /// Whether a plugin shows it; the app shows the others with its own
+    /// form.
+    pub fn has_plugin(self) -> bool {
+        self == Kind::Review
     }
 }
 
