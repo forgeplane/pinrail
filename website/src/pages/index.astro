@@ -18,6 +18,7 @@ import Alpine from "../components/landing/Alpine.astro";
 import Zoom from "../components/index/Zoom.astro";
 import Lightbox from "../components/index/Lightbox.astro";
 import AppDemo from "../components/landing/AppDemo.astro";
+import BrowserClip from "../components/landing/BrowserClip.astro";
 import { downloadPage } from "../components/index/content";
 ---
 
@@ -117,10 +118,46 @@ import { downloadPage } from "../components/index/content";
         </div>
       </section>
 
+      <section class="l-band" id="browser">
+        <div class="l-wrap l-inner">
+          <p class="l-kick">03 · Browser extension</p>
+          <h2>Your coding agent, <em>live inside Chrome.</em></h2>
+          <p class="l-lead"><strong>No MCP server needed.</strong> Run your agent’s terminal in Chrome’s side panel. With <code>pinrail browser</code>, it can read the page, click and type, and automate a workflow across pages.</p>
+          <div class="l-duo">
+            <div class="l-duo-a">
+              <BrowserClip
+                name="pick"
+                tag="Chrome side panel"
+                alt="Pinrail Chrome extension: picking a React revenue chart straight to src/components/RevenueChart.tsx and watching the live Vite HMR update."
+              />
+            </div>
+            <ul class="l-duo-side l-points">
+              <li>
+                <span class="l-points-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M2 12h4M18 12h4" /><circle cx="12" cy="12" r="5" /></svg></span>
+                <div><strong>Pick elements to source</strong>Detect 12 frameworks (React, Vue, Svelte, Astro, LiveView &amp; more) and send the exact component file, styles, and screenshot to your agent.</div>
+              </li>
+              <li>
+                <span class="l-points-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none" /></svg></span>
+                <div><strong>5-minute action replay DVR</strong>Record clicks, inputs, and errors in a rolling tab buffer. Ask what broke and <code>pinrail browser replay</code> hands your agent the exact trail.</div>
+              </li>
+              <li>
+                <span class="l-points-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6z" /><path d="m9 12 2 2 4-4" /></svg></span>
+                <div><strong>Real-tab automation &amp; audit log</strong>Run trusted clicks, screenshots, and live <code>eval</code> previews in your real tab — with cookies redacted and every command logged in the side panel.</div>
+              </li>
+            </ul>
+          </div>
+          <div class="l-browser-links">
+            <a class="l-more" href="/browser/">Explore the browser extension <span aria-hidden="true">→</span></a>
+            {/* TODO(PIN-1077): swap href to the Chrome Web Store listing URL once approved */}
+            <a class="l-more l-more-muted" href="/browser/#install">Chrome Web Store (in review) <span aria-hidden="true">↗</span></a>
+          </div>
+        </div>
+      </section>
+
       <div class="l-band">
         <div class="l-wrap l-inner l-pair l-site">
           <section id="inbox">
-            <p class="l-kick">03 · Inbox</p>
+            <p class="l-kick">04 · Inbox</p>
             <h2>One inbox <em>across projects.</em></h2>
             <p class="l-lead">Reviews, questions, and permission requests come first. Catch up on progress when you’re ready.</p>
             <div class="l-beam">
@@ -131,7 +168,7 @@ import { downloadPage } from "../components/index/content";
             <a class="l-more" href="/docs/using/inbox/">Explore the inbox <span aria-hidden="true">→</span></a>
           </section>
           <section id="work">
-            <p class="l-kick">04 · Work items</p>
+            <p class="l-kick">05 · Work items</p>
             <h2>Tasks <em>built for agents.</em></h2>
             <p class="l-lead">Agents break tasks into steps and claim work as dependencies clear. Each task keeps its sessions and reviews together.</p>
             <div class="l-beam">
@@ -145,7 +182,7 @@ import { downloadPage } from "../components/index/content";
       </div>
       <section class="l-band" id="faq">
         <div class="l-wrap l-inner">
-          <p class="l-kick">05 · Questions</p>
+          <p class="l-kick">06 · Questions</p>
           <h2>Common <em>questions.</em></h2>
           <div class="l-faq">
             <div class="l-faq-group">
@@ -338,6 +375,10 @@ import { downloadPage } from "../components/index/content";
 
   .summit ~ #review h2 { font-size: clamp(40px, 6vw, 88px); max-width: 13em; }
   .summit ~ #run h2 { font-size: clamp(38px, 5vw, 74px); max-width: 12em; }
+  .summit ~ #browser h2 { font-size: clamp(38px, 5vw, 74px); max-width: 13em; }
+  .l-browser-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; }
+  .landing .l-more-muted { color: var(--l-ink2); }
+  .landing .l-more-muted:hover { color: var(--l-ink); }
   .summit ~ #run .speed { margin: 56px 0 0; max-width: 22em; }
   .summit .l-demo-tabs button[aria-selected="true"] { background: var(--l-ink); color: var(--sky); }
   .l-end:has(.return-train) { padding-bottom: 0; overflow: hidden; }

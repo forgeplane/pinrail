@@ -1,7 +1,7 @@
 ---
 import GhostTrain from "./GhostTrain.astro";
 
-interface Props { scene: "sessions" | "reviews" | "work" | "plugins" | "blog" | "terminus" }
+interface Props { scene: "sessions" | "reviews" | "work" | "plugins" | "browser" | "blog" | "terminus" }
 const { scene } = Astro.props;
 ---
 <svg class="railway" viewBox="0 0 440 280" aria-hidden="true">
@@ -28,11 +28,22 @@ const { scene } = Astro.props;
       <path stroke="#ffac74" d="M2 24h91"/>
       <path stroke="#102735" stroke-width="5" d="M9 34h17m43 0h17"/>
     </g>
+    {(scene === "sessions" || scene === "browser") && (
+      <g id="express">
+        <use href="#car" x="159" y="150"/><use href="#car" x="254" y="150"/>
+        <path fill="#f45327" d="M57 179q15-29 53-29h47v31H57Z"/>
+        <path fill="#fff1d2" d="M64 170q8-10 21-14h72v14Z"/>
+        <path fill="#152b38" d="M64 170q8-10 21-14h17l-15 14zm41-11h13v8h-13zm18 0h13v8h-13zm17 0h11v8h-11zM59 181h99v6H69Z"/>
+        <path d="M63 175h95m-60-23h58" stroke="#ffac74" stroke-width="2"/>
+        <path d="M58 177h9" stroke="#fff9df" stroke-width="3"/>
+        <path d="m200 150-10-10 14-7h-13" fill="none" stroke="#122d3e" stroke-width="2"/>
+      </g>
+    )}
   </defs>
   <g clip-path="url(#horizon)">
-    <circle cx="238" cy="126" r="108" fill="url(#evening)"/>
+    <circle cx={scene === "browser" ? 193 : 238} cy="126" r="108" fill="url(#evening)"/>
     <path fill="var(--l-bg)" d="m106 69 84-3 16 4-100 2zm150 20 73-3 44 5-101 1Z"/>
-    <path d="M74 78q6 0 10 5 3-7 10-8m3-22q5 0 8 4 3-5 8-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+    <path transform={scene === "browser" ? "translate(-40 -39)" : undefined} d="M74 78q6 0 10 5 3-7 10-8m3-22q5 0 8 4 3-5 8-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
     <path fill="#94abb9" d="M20 242 129 114l35 18 42-46 78 76 48-57 96 137Z"/>
     <path fill="#ffedce" d="m83 168 46-54 35 18 42-46 45 44-38-22 8 22-18-20-45 44 2-12-27-15-9 24-2-16Z"/>
     <path fill="#7492a2" d="m206 86 78 76-72-49 14 22-29-26ZM129 114l35 18 10 32-35-32 9 24Z"/>
@@ -55,13 +66,7 @@ const { scene } = Astro.props;
           <path d={`M${x-4} 241v-14a31 31 0 0 1 62 0v14`} stroke="#39586b" stroke-width="5" fill="none"/>
         ))}
         <path d="M35 197h370" stroke="#718691" stroke-width="2"/>
-        <use href="#car" x="159" y="150"/><use href="#car" x="254" y="150"/>
-        <path fill="#f45327" d="M57 179q15-29 53-29h47v31H57Z"/>
-        <path fill="#fff1d2" d="M64 170q8-10 21-14h72v14Z"/>
-        <path fill="#152b38" d="M64 170q8-10 21-14h17l-15 14zm41-11h13v8h-13zm18 0h13v8h-13zm17 0h11v8h-11zM59 181h99v6H69Z"/>
-        <path d="M63 175h95m-60-23h58" stroke="#ffac74" stroke-width="2"/>
-        <path d="M58 177h9" stroke="#fff9df" stroke-width="3"/>
-        <path d="m200 150-10-10 14-7h-13" fill="none" stroke="#122d3e" stroke-width="2"/>
+        <use href="#express"/>
       </g>
     )}
     {scene === "reviews" && (
@@ -159,6 +164,45 @@ const { scene } = Astro.props;
         <path stroke="#132f40" stroke-width="4" fill="none" d="M212 116v16l11 6"/>
       </g>
     )}
+    {scene === "browser" && (
+      <g>
+        {/* The landscape is the page. Pick the express on the viaduct. */}
+        <path fill="#102b3c" d="M56 185h222v54H56z"/>
+        {[72, 126, 180, 234].map(x => (
+          <g transform={`translate(${x} 223)`}>
+            <path fill="#416479" d="M-23 16V0a23 23 0 0 1 46 0v16Z"/>
+            <path fill="#214457" d="M-18 16V0a18 18 0 0 1 36 0v16Z"/>
+          </g>
+        ))}
+        <path stroke="#ffba7d" stroke-width="3" d="M56 190h222"/>
+        <use href="#express" transform="translate(51 74) scale(.596)"/>
+        <rect x="55" y="55" width="330" height="180" rx="14" fill="none" stroke="#102b3c" stroke-width="9"/>
+        <path fill="#ffedce" d="M55 83V69q0-14 14-14h302q14 0 14 14v14Z"/>
+        {[74,87,100].map((x,i) => <circle cx={x} cy="69" r="4" fill={["#ed5027","#eaa24e","#386174"][i]}/>)}
+        <rect x="118" y="63" width="197" height="12" rx="6" fill="#d9b891"/>
+        <path fill="#102b3c" d="M278 83h107v138q0 14-14 14h-93Z"/>
+        <path stroke="#ffedce" stroke-width="3" d="M278 82v153"/>
+        <rect x="55" y="55" width="330" height="180" rx="14" fill="none" stroke="#ffedce" stroke-width="4"/>
+        <rect x="345" y="62" width="22" height="14" rx="3" fill="none" stroke="#132f40" stroke-width="2.5"/>
+        <path stroke="#132f40" stroke-width="3" d="M359 63v12"/>
+        <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path stroke="#ff6938" stroke-width="5" d="m297 103 9 8-9 8m17 0h12"/>
+          <path stroke="#ffedce" stroke-width="4" d="M297 137h45m-45 12h26m10 0h31m-67 30h53"/>
+          <path stroke="#80a4b4" stroke-width="4" d="M297 161h61m-61 30h29"/>
+          <path stroke="#ff6938" stroke-width="4" d="m297 211 5 5 10-12"/>
+          <path stroke="#80a4b4" stroke-width="4" d="M321 211h41"/>
+        </g>
+        <g stroke="#fff4d8" stroke-width="2">
+          <rect x="76" y="147" width="192" height="45" fill="none"/>
+          {[76,268].map(x => [147,192].map(y => (
+            <rect x={x-4} y={y-4} width="8" height="8" fill="#fa5526"/>
+          )))}
+        </g>
+        <g class="pick-pointer" stroke-linejoin="round">
+          <path fill="#ff602c" stroke="#fff4d8" stroke-width="3" d="m208 173 39 27-17 2 9 18-11 5-9-18-11 13Z"/>
+        </g>
+      </g>
+    )}
     {scene === "terminus" && <GhostTrain />}
     <g fill="#102b3c">
       <use href="#pine" transform="translate(42 249) scale(.72)"/>
@@ -188,6 +232,12 @@ const { scene } = Astro.props;
   .railway { display: block; width: 100%; }
   .beacon { opacity: 0; }
   @media (prefers-reduced-motion: no-preference) {
+    .pick-pointer { animation: pick 1.4s ease-out; }
+    @keyframes pick {
+      from { transform: translate(32px, 16px); }
+      65% { transform: translate(0, 0); }
+      80% { transform: translate(3px, 3px); }
+    }
     .beacon { animation: signal 2.4s ease-in-out infinite; }
     @keyframes signal { 50% { opacity: .48; } }
   }

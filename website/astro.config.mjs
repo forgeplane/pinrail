@@ -37,6 +37,7 @@ export default defineConfig({
           fileURLToPath(new URL("../agent-docs/promo-video/out", import.meta.url)),
           fileURLToPath(new URL("../agent-docs/blog-sessions", import.meta.url)),
           fileURLToPath(new URL("../agent-docs/blog-run-agents", import.meta.url)),
+          fileURLToPath(new URL("../agent-docs/browser-extension-videos", import.meta.url)),
         ],
       },
     },

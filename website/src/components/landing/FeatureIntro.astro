@@ -3,7 +3,7 @@ import Download from "../Download.astro";
 import Railway from "./Railway.astro";
 
 interface Props {
-  scene: "sessions" | "reviews" | "work" | "plugins";
+  scene: "sessions" | "reviews" | "work" | "plugins" | "browser";
   label: string;
   title: string;
   accent: string;
@@ -18,7 +18,14 @@ const { scene, label, title, accent, href, link } = Astro.props;
     <h1>{title}<br /><em>{accent}</em></h1>
     <p class="l-lead"><slot /></p>
     <div class="l-ctas">
-      {scene === "plugins" ? <a class="l-btn" href="#with-the-app">Browse plugins ↓</a> : <Download />}
+      {scene === "plugins" ? (
+        <a class="l-btn" href="#with-the-app">Browse plugins ↓</a>
+      ) : scene === "browser" ? (
+        // TODO(PIN-1077): swap href to the Chrome Web Store listing URL once approved
+        <a class="l-btn" href="#install">Get the extension ↓</a>
+      ) : (
+        <Download />
+      )}
       <a class="l-btn ghost" href={href}>{link}</a>
     </div>
   </div>

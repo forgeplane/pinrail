@@ -117,7 +117,7 @@
 
 /* below this width the menu's links do not fit beside the longest download
    label, so they move into a panel under the bar that the menu button opens */
-@media (max-width: 1020px) {
+@media (max-width: 1080px) {
   .l-nav nav {
     display: none;
   }

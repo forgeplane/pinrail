@@ -1,0 +1,341 @@
+---
+// A video clip on the /browser/ page and homepage browser band.
+// Posters are bundled in src/assets/browser so cards render sharp immediately;
+// MP4s play from agent-docs/browser-extension-videos in dev and from
+// media.pinrail.dev in production builds (uploaded via upload.sh).
+import launchPoster from "../../assets/browser/launch-poster.jpg";
+import pickPoster from "../../assets/browser/pick-poster.jpg";
+import replayPoster from "../../assets/browser/replay-poster.jpg";
+import evalPoster from "../../assets/browser/eval-poster.jpg";
+
+type ClipName = "launch" | "pick" | "replay" | "eval";
+
+interface Chapter {
+  at: number;
+  time: string;
+  title: string;
+}
+
+interface Props {
+  name: ClipName;
+  tag: string;
+  alt: string;
+  controls?: boolean;
+  chapters?: Chapter[];
+  duration?: string;
+}
+
+const { name, tag, alt, controls = false, chapters, duration } = Astro.props;
+const version = "v1";
+const posters: Record<ClipName, string> = {
+  launch: launchPoster.src,
+  pick: pickPoster.src,
+  replay: replayPoster.src,
+  eval: evalPoster.src,
+};
+const localDir = new URL("../../../../agent-docs/browser-extension-videos/", import.meta.url).pathname;
+const src = import.meta.env.DEV
+  ? `/@fs${localDir}${name}.mp4`
+  : `https://media.pinrail.dev/browser-${name}-${version}.mp4`;
+const poster = posters[name];
+---
+
+<div class="b-clip-shell" data-browser-clip data-mode={controls ? "controls" : "loop"}>
+  {chapters && chapters.length > 0 && (
+    <ol class="b-chapters" aria-label={tag}>
+      {chapters.map((c, idx) => (
+        <li>
+          <button type="button" class="b-chap-btn" data-jump={c.at} aria-pressed={idx === 0 ? "true" : "false"}>
+            <span class="b-chap-time">{c.time}</span>
+            <span class="b-chap-title">{c.title}</span>
+          </button>
+        </li>
+      ))}
+    </ol>
+  )}
+  <div class="l-beam l-tagged">
+    {!chapters?.length && <span class="l-tag">{tag}</span>}
+    <figure class="l-win b-clip-win">
+      {controls ? (
+        <video controls playsinline preload="none" poster={poster} aria-label={alt} width="1920" height="1080">
+          <source src={src} type="video/mp4" />
+        </video>
+      ) : (
+        <video data-loop muted loop playsinline preload="none" poster={poster} aria-label={alt} width="1920" height="1080">
+          <source src={src} type="video/mp4" />
+        </video>
+      )}
+      {controls && (
+        <button type="button" class="b-clip-overlay" data-play-start aria-label={`Play video: ${alt}`}>
+          <span class="b-clip-play" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor">
+              <path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z" />
+            </svg>
+          </span>
+          <span class="b-clip-play-label">Watch the demo{duration ? ` · ${duration}` : ""}</span>
+        </button>
+      )}
+      {!controls && (
+        <button type="button" class="b-clip-badge" data-loop-toggle aria-label="Pause or play clip">
+          <svg class="ico-pause" viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
+            <rect x="6" y="4" width="4" height="16" rx="1" />
+            <rect x="14" y="4" width="4" height="16" rx="1" />
+          </svg>
+          <svg class="ico-play" viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
+            <path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z" />
+          </svg>
+        </button>
+      )}
+    </figure>
+  </div>
+</div>
+
+<script>
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+  for (const shell of document.querySelectorAll<HTMLElement>("[data-browser-clip]")) {
+    if (shell.dataset.bound === "1") continue;
+    shell.dataset.bound = "1";
+    const video = shell.querySelector<HTMLVideoElement>("video");
+    if (!video) continue;
+
+    if (shell.dataset.mode === "controls") {
+      const overlay = shell.querySelector<HTMLButtonElement>("[data-play-start]");
+      const jumpButtons = [...shell.querySelectorAll<HTMLButtonElement>("[data-jump]")];
+
+      if (overlay) video.controls = false;
+
+      const revealPlayer = () => {
+        overlay?.setAttribute("hidden", "");
+        video.controls = true;
+      };
+      overlay?.addEventListener("click", () => {
+        revealPlayer();
+        void video.play().catch(() => {});
+      });
+      video.addEventListener("play", revealPlayer);
+
+      for (const btn of jumpButtons) {
+        btn.addEventListener("click", () => {
+          const at = Number(btn.dataset.jump || "0");
+          revealPlayer();
+          const seek = () => {
+            video.currentTime = at;
+            void video.play().catch(() => {});
+          };
+          if (video.readyState >= 1) {
+            seek();
+          } else {
+            video.addEventListener("loadedmetadata", seek, { once: true });
+            video.load();
+          }
+        });
+      }
+
+      if (jumpButtons.length > 0) {
+        video.addEventListener("timeupdate", () => {
+          const now = video.currentTime;
+          let active = 0;
+          for (let i = 0; i < jumpButtons.length; i++) {
+            if (now >= Number(jumpButtons[i].dataset.jump || "0") - 0.15) active = i;
+          }
+          jumpButtons.forEach((b, i) => b.setAttribute("aria-pressed", String(i === active)));
+        });
+      }
+    } else {
+      const toggle = shell.querySelector<HTMLButtonElement>("[data-loop-toggle]");
+      let userPaused = reduceMotion.matches;
+
+      const sync = () => {
+        shell.toggleAttribute("data-paused", video.paused);
+        toggle?.setAttribute("aria-label", video.paused ? "Play clip" : "Pause clip");
+      };
+
+      const togglePlay = () => {
+        if (video.paused) {
+          userPaused = false;
+          void video.play().catch(() => {});
+        } else {
+          userPaused = true;
+          video.pause();
+        }
+        sync();
+      };
+
+      video.addEventListener("click", togglePlay);
+      toggle?.addEventListener("click", togglePlay);
+      video.addEventListener("play", sync);
+      video.addEventListener("pause", sync);
+      sync();
+
+      if (!reduceMotion.matches && "IntersectionObserver" in window) {
+        const io = new IntersectionObserver(
+          ([entry]) => {
+            if (entry.isIntersecting && !userPaused) {
+              void video.play().catch(() => {});
+            } else if (!entry.isIntersecting && !video.paused) {
+              video.pause();
+            }
+          },
+          { threshold: 0.25 },
+        );
+        io.observe(video);
+      }
+    }
+  }
+</script>
+
+<style>
+  .b-clip-shell {
+    position: relative;
+  }
+  .b-clip-win {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    background: #07080b;
+  }
+  .b-clip-win video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .b-clip-win video[data-loop] {
+    cursor: pointer;
+  }
+
+  .b-clip-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    border: 0;
+    background: radial-gradient(circle at center, rgba(7, 8, 11, 0.28), rgba(7, 8, 11, 0.56));
+    color: #fff;
+    cursor: pointer;
+    transition: background 0.18s ease;
+  }
+  .b-clip-overlay[hidden] {
+    display: none;
+  }
+  .b-clip-overlay:hover {
+    background: radial-gradient(circle at center, rgba(7, 8, 11, 0.18), rgba(7, 8, 11, 0.46));
+  }
+  .b-clip-play {
+    display: grid;
+    place-items: center;
+    width: 74px;
+    height: 74px;
+    border-radius: 50%;
+    background: var(--l-hot);
+    color: #fff;
+    box-shadow:
+      0 18px 46px rgba(0, 0, 0, 0.55),
+      0 0 0 6px rgba(255, 106, 69, 0.24);
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+  }
+  .b-clip-overlay:hover .b-clip-play {
+    transform: scale(1.06);
+    box-shadow:
+      0 22px 54px rgba(0, 0, 0, 0.65),
+      0 0 0 10px rgba(255, 106, 69, 0.28);
+  }
+  .b-clip-play svg {
+    margin-left: 3px;
+  }
+  .b-clip-play-label {
+    padding: 7px 15px;
+    border-radius: 999px;
+    background: rgba(7, 8, 11, 0.84);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    font: 600 13.5px var(--l-sans);
+    letter-spacing: -0.01em;
+    color: #f8fafc;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  }
+
+  .b-clip-badge {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 50%;
+    background: rgba(7, 8, 11, 0.78);
+    color: #f8fafc;
+    cursor: pointer;
+    opacity: 0.72;
+    transition: opacity 0.15s ease, transform 0.15s ease;
+  }
+  .b-clip-badge:hover,
+  .b-clip-shell[data-paused] .b-clip-badge {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+  .b-clip-badge .ico-play {
+    display: none;
+    margin-left: 1px;
+  }
+  .b-clip-shell[data-paused] .b-clip-badge .ico-pause {
+    display: none;
+  }
+  .b-clip-shell[data-paused] .b-clip-badge .ico-play {
+    display: block;
+  }
+
+  .b-clip-shell .b-chapters {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(6px, 1.4vw, 20px);
+    margin-bottom: 16px;
+  }
+  .b-chap-btn {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 14px 0;
+    border: 0;
+    border-top: 3px solid var(--l-line2);
+    background: transparent;
+    color: var(--l-ink2);
+    text-align: left;
+    font: 600 clamp(14px, 1.3vw, 17px) var(--l-sans);
+    cursor: pointer;
+  }
+  .b-chap-btn:is(:hover, [aria-pressed="true"]) {
+    border-color: var(--l-hot);
+    color: var(--l-ink);
+  }
+  .b-chap-time {
+    font: 600 13px var(--l-mono);
+    color: var(--l-hot);
+  }
+  @media (max-width: 640px) {
+    .b-chap-btn {
+      flex-direction: column;
+      align-items: start;
+      gap: 5px;
+      padding: 10px 0 0;
+    }
+    .b-clip-play {
+      width: 56px;
+      height: 56px;
+    }
+    .b-clip-play svg {
+      width: 22px;
+      height: 22px;
+    }
+    .b-clip-play-label {
+      font-size: 12px;
+      padding: 6px 12px;
+    }
+  }
+</style>

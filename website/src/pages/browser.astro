@@ -1,0 +1,554 @@
+---
+// The Browser extension page: your real coding agent CLI running inside
+// Chrome's side panel — picking elements straight to source files across 12
+// frameworks, replaying bugs with a 5-minute action DVR, and automating or
+// inspecting your real signed-in tab with zero MCP token bloat.
+import LandingLayout from "../components/landing/LandingLayout.astro";
+import FeatureIntro from "../components/landing/FeatureIntro.astro";
+import BrowserClip from "../components/landing/BrowserClip.astro";
+import DownloadBand from "../components/landing/DownloadBand.astro";
+import "../styles/cli-session.css";
+
+// TODO(PIN-1077): Replace this placeholder with the live Chrome Web Store
+// listing URL once the extension review is approved.
+const chromeStoreUrl = "/docs/using/browser-extension/#install-and-connect";
+
+const heroChapters = [
+  { at: 0, title: "Pick a chart", time: "0:00" },
+  { at: 22.3, title: "Replay a bug", time: "0:22" },
+  { at: 46.2, title: "Restyle a page", time: "0:46" },
+];
+
+// Local SVG marks from Simple Icons 14.15.0 (CC0), https://simpleicons.org
+const marks = import.meta.glob<string>("../assets/frameworks/*.svg", {
+  query: "?raw", import: "default", eager: true,
+});
+const frameworks = [
+  ["React", "react", "#35b9dc"],
+  ["Vue", "vuedotjs", "#42b883"],
+  ["Svelte", "svelte", "#ff5425"],
+  ["Angular", "angular", "#ef3567"],
+  ["SolidJS", "solid", "#598fce"],
+  ["Astro", "astro", "var(--l-ink)"],
+  ["Phoenix LiveView", "phoenixframework", "#f86b36"],
+  ["Rails", "rubyonrails", "#ee4245"],
+  ["Preact", "preact", "#9872e9"],
+  ["Qwik", "qwik", "#a57bf3"],
+  ["Lit", "lit", "#547dff"],
+  ["Livewire", "livewire", "#ec679a"],
+];
+
+const ico = {
+  pick: '<path d="M12 2v4M12 18v4M2 12h4M18 12h4" /><circle cx="12" cy="12" r="5" />',
+  diff: '<rect x="3" y="4" width="8" height="16" rx="2" /><rect x="13" y="4" width="8" height="16" rx="2" />',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />',
+  rec: '<circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none" />',
+  film: '<rect x="3" y="5" width="18" height="14" rx="2" /><path d="M7 5v14M17 5v14M3 10h4M17 10h4M3 14h4M17 14h4" />',
+  lock: '<rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" />',
+  term: '<rect x="3" y="4.5" width="18" height="15" rx="3" /><path d="m7.5 10 3 2.5-3 2.5M13 15h3.5" />',
+  spark: '<path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z" />',
+  shield: '<path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6z" /><path d="m9 12 2 2 4-4" />',
+};
+---
+
+<LandingLayout
+  title="Pinrail — your coding agents, live inside Chrome"
+  description="Run your coding agent in Chrome’s side panel. Read pages, interact with elements and automate the web with pinrail browser. No MCP server needed."
+>
+  <section class="l-wrap feature">
+    <FeatureIntro
+      scene="browser"
+      label="Browser extension"
+      title="Your coding agent."
+      accent="Inside Chrome."
+      href="/docs/using/browser-extension/"
+      link="Read the guide"
+    >
+      <strong class="b-no-mcp">No MCP server needed.</strong> Run Claude Code, Codex, Antigravity or OpenCode in Chrome’s side panel. With <code>pinrail browser</code>, your agent can read pages, interact with elements and automate entire workflows in the tab you share.
+    </FeatureIntro>
+
+    <div class="b-hero-video">
+      <BrowserClip
+        name="launch"
+        tag="Chrome side panel · 1:15 demo"
+        alt="Pinrail Chrome extension demo: picking a React chart straight to its source file, replaying a 500 bug with action DVR, and restyling live Hacker News with Antigravity CLI."
+        controls={true}
+        duration="1:15"
+        chapters={heroChapters}
+      />
+      <p class="b-hero-note">
+        Works in <strong>Chrome, Brave, Arc &amp; Edge</strong> · Synced live with your local Pinrail app · <span>Chrome Web Store listing in review</span>
+      </p>
+    </div>
+  </section>
+
+  <section class="l-band" id="pick">
+    <div class="l-wrap l-inner">
+      <p class="l-kick">01 · Pick &amp; source-map</p>
+      <h2>Pick an element. <em>Find its source.</em></h2>
+      <p class="l-lead">
+        Click <strong>Pick</strong> or press <kbd>Alt+Shift+P</kbd>, then select the chart. Your agent gets the selector and a screenshot. In a supported development build, it also sees which file to edit.
+      </p>
+
+      <div class="l-sx b-media-row">
+        <BrowserClip
+          name="pick"
+          tag="Pick a chart"
+          alt="Picking section.revenue-chart on localhost:3000. Pinrail detects React, opens src/components/RevenueChart.tsx, and updates the chart live via Vite HMR."
+        />
+        <ul class="l-points">
+          <li>
+            <span class="l-points-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" set:html={ico.pick} />
+            </span>
+            <div>
+              <strong>Frameworks detected automatically</strong>
+              On a React page, for example, your agent can go straight from a chart to <code>RevenueChart.tsx</code>. Lit and Livewire provide the component name only.
+            </div>
+          </li>
+          <li>
+            <span class="l-points-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" set:html={ico.diff} />
+            </span>
+            <div>
+              <strong>Compare before and after</strong>
+              Picks stay numbered across reloads. Click <b>Check again</b> to see the old and new screenshots side by side.
+            </div>
+          </li>
+          <li>
+            <span class="l-points-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" set:html={ico.copy} />
+            </span>
+            <div>
+              <strong>DevTools pane &amp; instant Markdown copy</strong>
+              Select hidden elements in the Pinrail pane in DevTools. Press <kbd>C</kbd> while picking to copy the selector, source, styles and HTML.
+            </div>
+          </li>
+        </ul>
+      </div>
+
+      <div class="b-fw-strip">
+        <div class="b-fw-heading">
+          <h3>12 supported frameworks</h3>
+          <button type="button" aria-expanded="false" aria-controls="frameworks">Show all</button>
+        </div>
+        <div class="l-marquee" id="frameworks">
+          {[false, true].map((duplicate) => (
+            <ul class="l-marquee-row" aria-hidden={duplicate ? "true" : undefined}>
+              {frameworks.map(([name, icon, color]) => (
+                <li>
+                  <span class="l-mark" aria-hidden="true" style={`fill:${color}`} set:html={marks[`../assets/frameworks/${icon}.svg`]} />
+                  {name}
+                </li>
+              ))}
+            </ul>
+          ))}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="l-band" id="replay">
+    <div class="l-wrap l-inner">
+      <p class="l-kick">02 · Action replay</p>
+      <h2>Export failed? <em>Replay the last two minutes.</em></h2>
+      <p class="l-lead">
+        With <strong>Record what happens</strong> on, ask “Why did Export CSV fail?” Your agent can trace the click to the failed request and see the error, even if you’ve already left the page.
+      </p>
+
+      <div class="l-sx b-media-row">
+        <BrowserClip
+          name="replay"
+          tag="Replay a bug"
+          alt="Triggering a 500 error on Export CSV, asking Claude Code what happened, and watching pinrail browser replay recount the exact clicks and pinpoint src/server/export.ts:25."
+        />
+        <ul class="l-points">
+          <li>
+            <span class="l-points-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" set:html={ico.rec} />
+            </span>
+            <div>
+              <strong>Five minutes of history</strong>
+              Chrome keeps the last five minutes locally. By default, <code>pinrail browser replay</code> reads the two minutes before your message.
+            </div>
+          </li>
+          <li>
+            <span class="l-points-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" set:html={ico.film} />
+            </span>
+            <div>
+              <strong>Record a specific flow</strong>
+              Click <b>Record</b>, walk through a flow and click <b>Stop</b>. Send the recording with your prompt, including screenshots of each step.
+            </div>
+          </li>
+          <li>
+            <span class="l-points-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" set:html={ico.lock} />
+            </span>
+            <div>
+              <strong>Sensitive inputs stay redacted</strong>
+              For password, email and payment fields, Pinrail records only the length of the input. Turning off replay clears the buffer.
+            </div>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="l-band" id="automate">
+    <div class="l-wrap l-inner">
+      <p class="l-kick">03 · Live JavaScript</p>
+      <h2>Run JavaScript<br /><em>on any page you share.</em></h2>
+      <p class="l-lead">
+        Ask your agent to restyle Hacker News, extract links from a live site or test a function on localhost. With <code>pinrail browser eval</code>, it runs JavaScript directly in the tab you share.
+      </p>
+
+      <div class="l-sx b-media-row">
+        <BrowserClip
+          name="eval"
+          tag="Restyle Hacker News"
+          alt="Starting Antigravity CLI inside Chrome's side panel, running pinrail browser eval to restyle live Hacker News, and inspecting every command in the activity audit log."
+        />
+        <ul class="l-points">
+          <li>
+            <span class="l-points-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" set:html={ico.term} />
+            </span>
+            <div>
+              <strong>Real agent CLI in the side panel</strong>
+              Watch your local session, type into the terminal or switch to <b>Thread</b> for the conversation. The desktop app stays in sync.
+            </div>
+          </li>
+          <li>
+            <span class="l-points-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" set:html={ico.spark} />
+            </span>
+            <div>
+              <strong>Try an idea on a live site</strong>
+              Change the layout, filter a list or highlight matching text in your tab. You don’t need access to the site’s source code.
+            </div>
+          </li>
+          <li>
+            <span class="l-points-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" set:html={ico.shield} />
+            </span>
+            <div>
+              <strong>Follow each command</strong>
+              Choose what each tab allows. Follow the highlighted elements on the page and review commands in the side panel.
+            </div>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="l-band" id="inspect">
+    <div class="l-wrap l-inner">
+      <p class="l-kick">04 · Browser automation</p>
+      <h2>Automate the web. <em>No MCP server needed.</em></h2>
+      <p class="l-lead">
+        Your agent runs <code>pinrail browser</code> commands directly from the terminal. It can inspect a page and act on it without installing Playwright MCP or Chrome DevTools MCP.
+      </p>
+
+      <div class="l-rv-cli">
+        <ul class="l-ax">
+          <li>
+            <b>Automate the tab you share.</b> Start with read-only access. Allow actions to let your agent navigate to a form, type into fields, click Submit and wait for confirmation.
+          </li>
+          <li>
+            <b>Responsive screenshot matrices.</b> Capture <code>phone</code>, <code>tablet</code>, and <code>desktop</code> across both <code>light</code> and <code>dark</code> schemes in a single command.
+          </li>
+          <li>
+            <b>Console and network.</b> Trace a failed request, read console errors or inspect WebSocket frames with full capture.
+          </li>
+          <li>
+            <b>Redaction by default.</b> Pinrail hides cookie values, authorization headers and token-like storage entries. Request and response bodies pass through unchanged.
+          </li>
+          <li>
+            <b>Separate tabs.</b> Enable <b>Let agents open tabs</b> so your agent can check a change in its own tab and close it afterwards.
+          </li>
+        </ul>
+        <div class="l-site">
+          <div class="terminal cli-session">
+            <div class="term-bar"><span></span><span></span><span></span><b>agent — pinrail browser</b></div>
+            <pre><span class="t-dim"># read the page and submit a search</span>
+<span class="t-cmd">$ pinrail browser dom main</span>
+<span class="t-cmd">$ pinrail browser type 'input[name=q]' 'Pinrail'</span>
+<span class="t-cmd">$ pinrail browser click 'button[type=submit]'</span>
+<span class="t-cmd">$ pinrail browser wait '#results'</span>
+
+<span class="t-dim"># responsive light + dark matrix in one command</span>
+<span class="t-cmd">$ pinrail browser screenshot \
+    --width phone,tablet,desktop --scheme light,dark \
+    --out screenshots</span>
+
+<span class="t-dim"># replay the last 2 minutes &amp; inspect failed requests</span>
+<span class="t-cmd">$ pinrail browser replay</span>
+<span class="t-cmd">$ pinrail browser console --level error</span>
+<span class="t-cmd">$ pinrail browser network --failed</span>
+
+<span class="t-dim"># WebSocket frames, redacted storage &amp; live previews</span>
+<span class="t-cmd">$ pinrail browser frames r_12 --limit 20</span>
+<span class="t-cmd">$ pinrail browser storage --kind local</span>
+<span class="t-cmd">$ pinrail browser eval --file preview-card.js</span></pre>
+          </div>
+        </div>
+      </div>
+      <a class="l-more" href="/docs/reference/cli/">Explore all <code>pinrail browser</code> commands <span aria-hidden="true">→</span></a>
+    </div>
+  </section>
+
+  <section class="l-band" id="install">
+    <div class="l-wrap l-inner">
+      <p class="l-kick">05 · Install &amp; permissions</p>
+      <h2>Connect Chrome <em>to Pinrail.</em></h2>
+      <p class="l-lead">
+        Choose whether the browser can type into terminals, answer questions, start agents or add work items. You can disconnect it any time in Settings.
+      </p>
+
+      <ol class="b-steps">
+        <li>
+          <svg viewBox="0 0 112 86" aria-hidden="true">
+            <path fill="#64869b" d="M47 58h18l3 17H44z"/>
+            <rect x="34" y="73" width="44" height="5" rx="2.5" fill="currentColor"/>
+            <rect x="10" y="8" width="92" height="57" rx="7" fill="#132f40" stroke="currentColor" stroke-width="3"/>
+            <path fill="#36596c" d="M17 51V15h57L36 51z"/>
+            <path stroke="#fff1d2" stroke-width="5" stroke-linecap="round" d="M39 37h34M45 21v27m22-27v27"/>
+            <path stroke="#ff6535" stroke-width="5" stroke-linecap="round" d="M61 21 51 49"/>
+            <path stroke="currentColor" stroke-width="3" d="M11 56h90"/>
+            <circle cx="56" cy="61" r="1.7" fill="#ff6535"/>
+          </svg>
+          <div>
+            <h3>Install Pinrail</h3>
+            <p>Open the desktop app on macOS, Linux or Windows. Download and unzip the browser extension from the same release.</p>
+          </div>
+        </li>
+        <li>
+          <svg viewBox="0 0 112 86" aria-hidden="true">
+            <rect x="9" y="9" width="88" height="62" rx="7" fill="#18374a" stroke="currentColor" stroke-width="3"/>
+            <path fill="#ffedce" d="M11 25v-9q0-5 5-5h74q5 0 5 5v9Z"/>
+            <circle cx="19" cy="18" r="2.5" fill="#ef5128"/>
+            <circle cx="27" cy="18" r="2.5" fill="#d39a66"/>
+            <circle cx="35" cy="18" r="2.5" fill="#416479"/>
+            <path stroke="#83a6b8" stroke-width="4" stroke-linecap="round" d="M20 38h21m-21 9h15m-15 9h20"/>
+            <path fill="#ff6535" stroke="#fff1d2" stroke-width="3" stroke-linejoin="round" d="M53 39h14a8 8 0 1 1 15 0h13v13a8 8 0 1 1 0 15v11H81a8 8 0 1 0-15 0H53V66a8 8 0 1 0 0-15Z"/>
+          </svg>
+          <div>
+            <h3>Add the extension</h3>
+            <p>Open <code>chrome://extensions</code>, turn on <b>Developer mode</b> and click <b>Load unpacked</b>. Choose the unzipped folder.</p>
+          </div>
+        </li>
+        <li>
+          <svg viewBox="0 0 112 86" aria-hidden="true">
+            <rect x="8" y="10" width="78" height="46" rx="6" fill="#385d74" stroke="currentColor" stroke-width="3"/>
+            <rect x="24" y="27" width="79" height="43" rx="6" fill="#132f40" stroke="currentColor" stroke-width="3"/>
+            {[0,1,2,3,4,5].map(i => <circle cx={35+i*10} cy="48" r="3" fill="#ffedce"/>)}
+            <circle cx="89" cy="63" r="18" fill="#f45327" stroke="#fff1d2" stroke-width="3"/>
+            <path d="m81 63 6 6 11-13" fill="none" stroke="#fff1d2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <div>
+            <h3>Confirm the code</h3>
+            <p>Click <b>Connect to Pinrail</b> in the side panel. Check that the codes match, choose permissions and click <b>Connect</b>.</p>
+          </div>
+        </li>
+      </ol>
+
+      <div class="b-store-bar">
+        <div class="b-store-copy">
+          <span class="b-store-pill">Chrome Web Store · In review</span>
+          <p>
+            Use the unpacked extension in Chrome, Brave, Arc or Edge while the listing is in review.
+          </p>
+        </div>
+        <div class="l-ctas">
+          {/* TODO(PIN-1077): swap href & label to "Add to Chrome" once Chrome Web Store URL is live */}
+          <a class="l-btn" href={chromeStoreUrl}>Installation guide →</a>
+          <a class="l-btn ghost" href="/docs/using/browser-extension/#what-a-connected-browser-may-do">Permissions</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <DownloadBand>Put your agents <em>in Chrome.</em></DownloadBand>
+</LandingLayout>
+
+<script>
+  const toggle = document.querySelector<HTMLButtonElement>(".b-fw-heading button");
+  toggle?.addEventListener("click", () => {
+    const expanded = toggle.getAttribute("aria-expanded") === "true";
+    toggle.setAttribute("aria-expanded", String(!expanded));
+    toggle.textContent = expanded ? "Show all" : "Resume";
+  });
+</script>
+
+<style>
+  .b-no-mcp { color: var(--l-ink); }
+  .b-hero-video {
+    margin-top: clamp(28px, 3.6vw, 48px);
+  }
+  .b-hero-video .b-hero-note {
+    margin-top: clamp(16px, 1.5vw, 22px);
+    font: 500 13.5px var(--l-sans);
+    color: var(--l-dim);
+  }
+  .b-hero-note strong {
+    color: var(--l-ink2);
+    font-weight: 600;
+  }
+  .b-hero-note span {
+    color: var(--l-hot);
+    font-weight: 600;
+  }
+
+  @media (min-width: 961px) {
+    #replay .b-media-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); }
+    #replay .l-points { grid-area: 1 / 1; }
+  }
+  #install .b-steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-top: clamp(36px, 4vw, 56px);
+    counter-reset: step;
+  }
+  .b-steps li {
+    position: relative;
+    counter-increment: step;
+    text-align: center;
+  }
+  .b-steps li:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: 42px;
+    left: calc(50% + 74px);
+    width: calc(100% - 148px);
+    border-top: 2px dashed var(--l-line2);
+  }
+  .b-steps svg { display: block; width: 112px; margin: 0 auto 18px; }
+  .b-steps h3 {
+    max-width: none;
+    font: 700 clamp(19px, 1.65vw, 23px)/1.25 var(--l-sans);
+    letter-spacing: -.025em;
+  }
+  .b-steps h3::before {
+    content: counter(step, decimal-leading-zero);
+    color: var(--l-hot);
+    font: 700 14px var(--l-mono);
+    margin-right: 10px;
+    vertical-align: 2px;
+  }
+  .b-steps p {
+    text-wrap: balance;
+    margin: 10px auto 0;
+    max-width: min(90%, 36ch);
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--l-ink2);
+  }
+  .b-steps b { color: var(--l-ink); font-weight: 600; }
+  .b-steps code { font: .9em var(--l-mono); }
+  @media (max-width: 860px) {
+    #install .b-steps { grid-template-columns: 1fr; gap: 30px; }
+    .b-steps li {
+      display: grid;
+      grid-template-columns: 68px minmax(0, 1fr);
+      gap: 16px;
+      text-align: left;
+    }
+    .b-steps svg { width: 100%; margin: 0; }
+    .b-steps p { text-wrap: pretty; max-width: 54ch; margin: 6px 0 0; }
+    .b-steps li:not(:last-child)::after {
+      top: 62px;
+      bottom: -20px;
+      left: 33px;
+      width: 0;
+      border-top: 0;
+      border-left: 2px dashed var(--l-line2);
+    }
+  }
+
+  .b-fw-strip {
+    margin-top: clamp(32px, 4vw, 56px);
+    padding-top: 24px;
+    border-top: 1px solid var(--l-line);
+  }
+  .b-fw-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .b-fw-heading h3 {
+    max-width: none;
+    font: 700 12px var(--l-mono);
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--l-dim);
+  }
+  .b-fw-heading button {
+    background: transparent;
+    border: 0;
+    color: var(--l-hot);
+    font: 600 14px var(--l-sans);
+    padding: 8px;
+    cursor: pointer;
+  }
+  .b-fw-strip .l-marquee { margin-top: 20px; }
+  .l-marquee-row { animation-duration: 42s; }
+  .l-marquee-row span { width: 30px; height: 30px; }
+  .b-fw-strip:has(:focus-visible) .l-marquee-row { animation-play-state: paused; }
+  .b-fw-strip:has([aria-expanded="true"]) .l-marquee { mask-image: none; }
+  .b-fw-strip:has([aria-expanded="true"]) .l-marquee-row {
+    animation: none;
+    flex: 1;
+    flex-wrap: wrap;
+    row-gap: 18px;
+  }
+  .b-fw-strip:has([aria-expanded="true"]) [aria-hidden="true"].l-marquee-row { display: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .b-fw-heading button { display: none; }
+  }
+
+  .b-store-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px 32px;
+    margin-top: clamp(28px, 3.6vw, 44px);
+    padding: clamp(20px, 2.6vw, 28px);
+    border: 1px solid var(--l-line2);
+    border-radius: 16px;
+    background: var(--l-card);
+  }
+  .b-store-copy {
+    max-width: 56ch;
+  }
+  .b-store-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 11px;
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--l-hot) 14%, transparent);
+    border: 1px solid color-mix(in oklab, var(--l-hot) 40%, transparent);
+    font: 700 11px var(--l-mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--l-hot);
+    margin-bottom: 10px;
+  }
+  .b-store-copy p {
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--l-ink2);
+  }
+  .b-store-copy code {
+    font: 0.88em var(--l-mono);
+    color: var(--l-ink);
+  }
+
+  @media (max-width: 760px) {
+    .b-store-bar {
+      padding: 18px;
+    }
+  }
+</style>
