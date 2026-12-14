@@ -246,14 +246,11 @@ impl Db {
     pub fn project_of_repo(&self, repo: &str) -> rusqlite::Result<Option<ProjectRef>> {
         let conn = self.read();
         let json: Option<Option<String>> = conn
-            .query_row(
-                &format!(
-                    "SELECT {}",
-                    project_json("(SELECT id FROM repos WHERE name = ?1)")
-                ),
-                params![repo],
-                |row| row.get(0),
-            )
+            .prepare_cached(&format!(
+                "SELECT {}",
+                project_json("(SELECT id FROM repos WHERE name = ?1)")
+            ))?
+            .query_row(params![repo], |row| row.get(0))
             .optional()?;
         Ok(ProjectRef::from_column(json.flatten()))
     }

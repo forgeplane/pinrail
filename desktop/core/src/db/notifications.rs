@@ -1051,7 +1051,7 @@ impl Db {
         let mut new = New::default();
         match &n.subject {
             EventSubject::Item(item) => {
-                let mut stmt = conn.prepare(
+                let mut stmt = conn.prepare_cached(
                     "SELECT id, actor, json_extract(attrs, '$.change'), json_extract(attrs, '$.excerpt')
                        FROM events
                       WHERE item_id = ?1 AND kind = ?2 AND id > ?3
@@ -1067,7 +1067,7 @@ impl Db {
                 // from the item's sub-items, then each one's events: CROSS
                 // JOIN keeps that order, where SQLite would otherwise walk
                 // every item_changed event of every item
-                let mut stmt = conn.prepare(
+                let mut stmt = conn.prepare_cached(
                     "SELECT e.id, g.prefix || '-' || w.number, w.title
                        FROM work_items w CROSS JOIN events e ON e.item_id = w.id
                        JOIN repos g ON g.id = w.repo_id
@@ -1111,13 +1111,12 @@ impl Db {
                 new.breakdown = created && new.sub_items > 0;
                 new.latest = last.1;
                 new.parent = conn
-                    .query_row(
+                    .prepare_cached(
                         "SELECT g.prefix || '-' || p.number FROM work_items i
                            JOIN work_items p ON p.id = i.parent JOIN repos g ON g.id = p.repo_id
                           WHERE i.id = ?1",
-                        params![item],
-                        |r| r.get(0),
-                    )
+                    )?
+                    .query_row(params![item], |r| r.get(0))
                     .optional()?;
             }
             EventSubject::Session(session) => {
@@ -1126,8 +1125,9 @@ impl Db {
                 // the agent is looked up to use their indexes. The last
                 // reply is found by turn number, which grows with time, so
                 // that the turns' index is read from its end.
-                let (turns, reply): (i64, Option<String>) = conn.query_row(
-                    "WITH k AS (SELECT agent FROM sessions WHERE id = ?1)
+                let (turns, reply): (i64, Option<String>) = conn
+                    .prepare_cached(
+                        "WITH k AS (SELECT agent FROM sessions WHERE id = ?1)
                      SELECT count(*),
                             (SELECT x.text FROM session_turns u
                                JOIN session_turn_messages x
@@ -1141,9 +1141,8 @@ impl Db {
                         AND t.ended_at > COALESCE((SELECT p.seen_at FROM session_presence p
                                                     WHERE p.agent = (SELECT agent FROM k)
                                                       AND p.session = ?1), '')",
-                    params![session],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
-                )?;
+                    )?
+                    .query_row(params![session], |r| Ok((r.get(0)?, r.get(1)?)))?;
                 new.turns = turns;
                 new.reply = reply.as_deref().and_then(first_line);
             }
@@ -1155,12 +1154,9 @@ impl Db {
     /// The agent of the session of this id, by Pinrail's id.
     pub fn session_agent(&self, id: &str) -> rusqlite::Result<Option<String>> {
         let conn = self.read();
-        conn.query_row(
-            "SELECT agent FROM sessions WHERE id = ?1",
-            params![id],
-            |r| r.get(0),
-        )
-        .optional()
+        conn.prepare_cached("SELECT agent FROM sessions WHERE id = ?1")?
+            .query_row(params![id], |r| r.get(0))
+            .optional()
     }
 
     /// The id of the newest event recorded, or 0.

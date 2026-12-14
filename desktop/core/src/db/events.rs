@@ -300,12 +300,9 @@ impl Db {
     /// The event of this id, if it is still recorded.
     pub fn event(&self, id: i64) -> rusqlite::Result<Option<Event>> {
         let conn = self.read();
-        conn.query_row(
-            &format!("{SELECT} WHERE e.id = ?1"),
-            params![id],
-            row_to_event,
-        )
-        .optional()
+        conn.prepare_cached(&format!("{SELECT} WHERE e.id = ?1"))?
+            .query_row(params![id], row_to_event)
+            .optional()
     }
 }
 

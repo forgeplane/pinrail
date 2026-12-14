@@ -385,7 +385,8 @@ impl Db {
             .collect::<Vec<_>>()
             .join(", ");
         let conn = self.read();
-        let mut stmt = conn.prepare(&format!("{} WHERE r.id IN ({marks})", select(false)))?;
+        let mut stmt =
+            conn.prepare_cached(&format!("{} WHERE r.id IN ({marks})", select(false)))?;
         let rows = stmt.query_map(rusqlite::params_from_iter(ids.iter()), |row| {
             row_to_review(row, false)
         })?;

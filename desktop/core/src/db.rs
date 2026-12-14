@@ -168,6 +168,7 @@ impl Db {
                 OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
             )?;
             reader.execute_batch("PRAGMA busy_timeout = 5000;")?;
+            keep_plans(&reader)?;
             names::register(&reader)?;
             db.readers.push(Mutex::new(reader));
         }
@@ -181,6 +182,7 @@ impl Db {
     }
 
     fn init(conn: Connection) -> rusqlite::Result<Db> {
+        keep_plans(&conn)?;
         migrate(&conn)?;
         names::register(&conn)?;
         notifications::prepare(&conn)?;
@@ -193,9 +195,43 @@ impl Db {
     }
 }
 
+/// Keeps each statement's query plan whatever values are bound to it.
+/// Without this, the bundled SQLite, built with `SQLITE_ENABLE_STAT4`,
+/// prepares a statement again on its next use when it compares a parameter
+/// with an indexed column, so a statement from the cache is parsed anew
+/// every time. The database has no statistics that a bound value could
+/// improve a plan with.
+fn keep_plans(conn: &Connection) -> rusqlite::Result<()> {
+    conn.set_db_config(
+        rusqlite::config::DbConfig::SQLITE_DBCONFIG_ENABLE_QPSG,
+        true,
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cached_statement_is_reused_without_being_prepared_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(&dir.path().join("pinrail.db")).unwrap();
+        // parameters compared with the columns of an index that is not
+        // unique, as the session's latest status is read
+        let sql = "SELECT text FROM session_statuses WHERE agent = ?1 AND session = ?2 \
+                   AND kind <> 'note' ORDER BY id DESC LIMIT 1";
+        let conn = db.read();
+        for session in ["s1", "s2", "s3"] {
+            let mut stmt = conn.prepare_cached(sql).unwrap();
+            let mut rows = stmt
+                .query(rusqlite::params!["claude-code", session])
+                .unwrap();
+            while rows.next().unwrap().is_some() {}
+        }
+        let stmt = conn.prepare_cached(sql).unwrap();
+        assert_eq!(stmt.get_status(rusqlite::StatementStatus::RePrepare), 0);
+    }
 
     #[test]
     fn a_panic_while_the_database_is_in_use_does_not_take_it_down() {

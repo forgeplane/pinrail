@@ -748,12 +748,9 @@ impl Db {
     ) -> rusqlite::Result<Option<SessionRow>> {
         let sql = format!("{} WHERE s.agent = ?2 AND s.id = ?3", select(true));
         let conn = self.read();
-        conn.query_row(
-            &sql,
-            params![crate::reviews::iso(now), agent, id],
-            row_to_session,
-        )
-        .optional()
+        conn.prepare_cached(&sql)?
+            .query_row(params![crate::reviews::iso(now), agent, id], row_to_session)
+            .optional()
     }
 
     /// Records what the agent says it is doing, creating its session if it

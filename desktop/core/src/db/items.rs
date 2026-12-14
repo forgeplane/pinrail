@@ -528,11 +528,8 @@ pub(super) fn sort_key(key: &str) -> (String, i64) {
 pub(super) fn resolve(conn: &Connection, item: &ItemRef, repo: Option<&str>) -> Outcome<String> {
     let found: Option<String> = match item {
         ItemRef::Id(id) => conn
-            .query_row(
-                "SELECT id FROM work_items WHERE id = ?1",
-                params![id],
-                |r| r.get(0),
-            )
+            .prepare_cached("SELECT id FROM work_items WHERE id = ?1")?
+            .query_row(params![id], |r| r.get(0))
             .optional()?,
         ItemRef::Number(n) => {
             let Some(repo) = repo else {
@@ -871,12 +868,9 @@ impl Db {
             Ok(id) => id,
             Err(refused) => return Ok(Err(refused)),
         };
-        conn.query_row(
-            &format!("{} WHERE i.id = ?1", select()),
-            params![id],
-            row_to_item,
-        )
-        .map(Ok)
+        conn.prepare_cached(&format!("{} WHERE i.id = ?1", select()))?
+            .query_row(params![id], row_to_item)
+            .map(Ok)
     }
 
     /// The items the filters keep, by repository and number.
