@@ -85,3 +85,4 @@ Pinrail connects to the internet in two other cases:
 
 - **Updates**: while *Check automatically* is on, Pinrail looks for a new version on GitHub when it starts and every few hours. See [About](/docs/using/settings/#about).
 - **Send feedback**: what you write in *Send feedback*, the files you attach, and the diagnostics unless you leave them out, are sent to our server only when you send them, with the version of Pinrail and of the operating system.
+- **Feedback from agents**: an agent can report a problem it hit with Pinrail with `pinrail feedback`. By default the report waits in your inbox, and nothing is sent until you send it. You can edit it first, since it can quote your project's paths or output. In Settings › Privacy, *Send automatically* sends each report as the agent wrote it, with the agent's name and the versions of Pinrail and of the operating system, but without the diagnostics or your email address. *Off* turns reports off.

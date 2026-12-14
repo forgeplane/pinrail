@@ -13,6 +13,10 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Added
 
+- Agents can report a problem they hit with Pinrail, or an idea for it,
+  with `pinrail feedback`. The report waits in your inbox, where you can
+  edit it and send it to the Pinrail team. Settings › Privacy can send
+  reports without asking, or turn them off.
 - Add `--handle` to `pinrail start`, which gives the session a handle that the
   agent that started it can use in place of its run in `pinrail send`,
   `session`, `output` and `stop`.

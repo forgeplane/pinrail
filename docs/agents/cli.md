@@ -170,6 +170,18 @@ Use the v2 endpoint, the v1 one is going away.
 
 The agent should act on a message before it goes on, and say what it did in its next status.
 
+## Reporting a problem with Pinrail
+
+`pinrail feedback` reports a problem an agent hit with Pinrail, or an idea for it, to the Pinrail team:
+
+```sh
+pinrail feedback "pinrail ask --context @FILE fails in a subfolder" \
+  --message "Run from src/, it says notes.md does not exist; the file is there."
+pinrail feedback "Let items list filter by label" --kind idea --file idea.md
+```
+
+The report waits in your inbox, where you can edit it, remove its files, add your email address and the diagnostics, and then send it or not. In Settings › Privacy, **Feedback from agents** can instead send each report as the agent wrote it, or turn reports off. The command does not wait: it prints one line that says whether the report waits for you, was sent, or is turned off. `--kind idea` marks an idea rather than a problem, and `--attach` sends up to five files.
+
 ## The person's browser
 
 The person may use the [Pinrail browser extension](/docs/using/browser-extension/) beside the page they are developing. A message from them may name elements they picked, by number, and end with `pinrail browser picks`, which prints each pick in full: its CSS selector, the person's comment, its component and source file in a development build, its styles and HTML, and its screenshot's path.
@@ -391,6 +403,7 @@ JSON is for a script or a tool that processes the result rather than reads it: t
 |---|---|
 | `pinrail ask <question>` | Ask the person one or more questions, wait for the answers and print them. See [Asking questions](#asking-questions). |
 | `pinrail status <text>` | Say what the agent is doing in its session's thread, and receive the person's messages: `--start` for a new stage of work, which names the session, `--done` when it has finished, and `--note` for a message in Markdown, with files. See [Reporting progress](#reporting-progress). |
+| `pinrail feedback <subject>` | Report a problem with Pinrail, or an idea for it, to the Pinrail team. See [Reporting a problem with Pinrail](#reporting-a-problem-with-pinrail). |
 | `pinrail submit <plugin>` | Submit a review. |
 | `pinrail items <command>` | Add, take, change and close [work items](/docs/using/work-items/): `add`, `list`, `search`, `next`, `show`, `edit`, `comment` and `done`. See [Work items](#work-items). |
 | `pinrail agents`, `start`, `runs`, `output`, `attach`, `stop`, `host status` | List the agents Pinrail can start, and start, list, read, attach to and stop the agents Pinrail runs. See [Running agents](#running-agents). |

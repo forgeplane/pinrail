@@ -122,6 +122,29 @@ pinrail status --note "Kept the old endpoint: the nightly job still calls it."
   Every file is also listed under the note.
 - A note is at most 10,000 characters, with at most 10 files.
 
+## Reporting a problem with Pinrail
+
+When Pinrail itself gets in your way, report it to the Pinrail team with
+`pinrail feedback`:
+
+```sh
+pinrail feedback "pinrail ask --context @FILE fails in a subfolder" \
+  --message "Run from src/, it says notes.md does not exist; the file is there."
+pinrail feedback "Let items list filter by label" --kind idea --file idea.md
+```
+
+- Report a `pinrail` command that fails in a way its error does not
+  explain, an option or a command you needed that is missing, or this
+  skill or the CLI's help saying something that turns out to be wrong.
+- Report only problems with Pinrail, never with the person's project.
+  Report each problem once.
+- Say what you ran, what you expected and what happened. Leave out the
+  person's code, secrets and private data, and quote only what shows the
+  problem. `--attach` sends a file that shows it, such as a log.
+- The command returns at once, with one line that says whether the report
+  waits for the person, was sent, or is turned off. Do not wait for it or
+  mention it again unless the person asks.
+
 ## Submitting
 
 ```sh
