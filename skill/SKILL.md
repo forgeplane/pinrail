@@ -72,9 +72,10 @@ pinrail ask "Deploy to staging or production?" \
   another's answer goes in a later `pinrail ask`. For questions that
   depend on each other or need long explanations, use the `feedback`
   plugin.
-- The command waits, then prints each answer under its question. The
-  person may answer in their own words, add notes, comment on them all,
-  or leave a question unanswered, which is not a decision.
+- The command waits, then prints each answer under its question. With
+  one question, it prints only the answer. The person may answer in
+  their own words, add notes, comment on them all, or leave a question
+  unanswered, which is not a decision.
 - The person may take a while to answer. If your shell can run a command
   in the background and tell you when it ends, run `pinrail ask` there,
   so that you can still answer the person in chat meanwhile. Do not act
