@@ -75,7 +75,8 @@ describe("an agent's feedback report", () => {
   test("says what Pinrail adds, and fills in the reply address last used", async () => {
     localStorage.setItem("pinrail.feedback.email", "me@example.com");
     await open(report());
-    await expect.element(page.getByText(/Pinrail adds claude-code, pinrail CLI 0\.9\.0/)).toBeVisible();
+    await expect.element(page.getByText("Pinrail adds")).toBeVisible();
+    await expect.element(page.getByText("pinrail CLI 0.9.0")).toBeVisible();
     await expect.element(page.getByRole("textbox", { name: "Reply address" })).toHaveValue("me@example.com");
   });
 

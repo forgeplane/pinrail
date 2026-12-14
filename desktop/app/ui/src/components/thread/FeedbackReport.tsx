@@ -1,19 +1,21 @@
-// A feedback report an agent sent with `pinrail feedback`, as the agent's
-// message in its session's thread. While it waits, the person can edit the
-// subject and the message, remove files, include the diagnostics and give a
-// reply address, then send it to the Pinrail team or not. Once it has ended,
-// it shows what was sent, or that it was not.
+// A feedback report an agent sent with `pinrail feedback`, in its session's
+// thread, drawn as a ticket: a stub that says what it is, who it is for and
+// what Pinrail adds, beside the report itself. While it waits, the person
+// can edit the subject and the message, remove files, give a reply address
+// and include the diagnostics, then send it to the Pinrail team or not.
+// Once sent, the stub is stamped and the report shows as it was sent; a
+// report that was not sent shrinks to one line.
 
 import { AgentIcon } from "@pinrail/agent-icons";
-import { MessageSquareWarning, X } from "lucide-react";
-import { memo, useState } from "react";
+import { FileText, Lightbulb, MessageSquareWarning, Send, X } from "lucide-react";
+import { memo, useState, type ReactNode } from "react";
 import { api } from "../../api/client";
 import type { Review } from "../../api/types";
 import { age, size, stamp } from "../../lib/format";
 import { useConnected } from "../../state/live";
 import { useToast } from "../../state/toasts";
 import { gatherDiagnostics, rememberFeedbackEmail, remembered } from "../FeedbackDialog";
-import { NoteFiles, useReviewFileUrl, useSaveReviewFile } from "../NoteFiles";
+import { useReviewFileUrl, useSaveReviewFile } from "../NoteFiles";
 
 type Report = { subject?: string; message?: string; kind?: "problem" | "idea"; cli_version?: string };
 type Sent = { subject?: string; message?: string; files?: string[]; email?: string; automatic?: boolean };
@@ -22,34 +24,69 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const FeedbackReport = memo(function FeedbackReport({ review, onDone }: { review: Review; onDone: () => void }) {
   const report = (review.payload ?? {}) as Report;
-  const pending = review.status === "pending";
-  const agent = review.requested_by ?? "The agent";
+  if (review.status === "pending") return <Pending review={review} report={report} onDone={onDone} />;
+  if (review.status === "decided") return <Sent review={review} report={report} />;
+  return <NotSent review={review} report={report} />;
+});
+
+/** The ticket: its stub, then the report. */
+function Ticket({
+  review,
+  report,
+  className = "",
+  stub,
+  children,
+}: {
+  review: Review;
+  report: Report;
+  className?: string;
+  stub: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <section
       id={`set-${review.id}`}
-      className={`feedback-report msg ${pending ? "is-pending" : ""}`}
-      aria-label={review.title}
+      className={`feedback-ticket ${className}`}
+      aria-label={`Feedback report: ${review.title}`}
       data-testid="feedback-report"
     >
-      <span className="msg-avatar">
-        <AgentIcon requestedBy={review.requested_by} size={14} />
-      </span>
-      <div className="msg-col">
-        <div className="msg-meta">
-          <span className="text">{agent}</span> {pending ? "has" : "had"}{" "}
-          {report.kind === "idea" ? "an idea" : "a problem"} to report to the Pinrail team ·{" "}
-          <span className="thread-age" title={stamp(review.created_at)}>
-            {age(review.created_at)} ago
-          </span>
-          {pending ? <span className="msg-waiting">waiting for you</span> : null}
-        </div>
-        {pending ? <ReportForm review={review} report={report} onDone={onDone} /> : <Ended review={review} />}
-      </div>
+      <aside className="feedback-ticket-stub">
+        <span className="feedback-ticket-icon" aria-hidden>
+          {report.kind === "idea" ? <Lightbulb size={15} /> : <MessageSquareWarning size={15} />}
+        </span>
+        <span className="feedback-ticket-kind">{report.kind === "idea" ? "Idea" : "Problem report"}</span>
+        <span className="feedback-ticket-to">To the Pinrail team</span>
+        <span className="feedback-ticket-from" title={stamp(review.created_at)}>
+          <AgentIcon requestedBy={review.requested_by} size={12} />
+          <span className="truncate">{review.requested_by ?? "An agent"}</span>
+          <span className="faint">· {age(review.created_at)}</span>
+        </span>
+        {stub}
+      </aside>
+      <div className="feedback-ticket-main">{children}</div>
     </section>
   );
-});
+}
 
-function ReportForm({ review, report, onDone }: { review: Review; report: Report; onDone: () => void }) {
+/** What Pinrail adds to the report, at the foot of the stub. */
+function Adds({ review, report, sent }: { review: Review; report: Report; sent?: boolean }) {
+  const added = [
+    review.requested_by,
+    report.cli_version ? `pinrail CLI ${report.cli_version}` : null,
+    "app version",
+    "your OS",
+  ].filter(Boolean);
+  return (
+    <div className="feedback-ticket-adds">
+      <span className="feedback-ticket-caption">{sent ? "Pinrail added" : "Pinrail adds"}</span>
+      {added.map((what) => (
+        <span key={what}>{what}</span>
+      ))}
+    </div>
+  );
+}
+
+function Pending({ review, report, onDone }: { review: Review; report: Report; onDone: () => void }) {
   const connected = useConnected();
   const toast = useToast();
   const [subject, setSubject] = useState(report.subject ?? "");
@@ -95,74 +132,81 @@ function ReportForm({ review, report, onDone }: { review: Review; report: Report
     }
   };
 
-  const added = [
-    review.requested_by,
-    report.cli_version ? `pinrail CLI ${report.cli_version}` : null,
-    "the app's version and your operating system",
-  ].filter(Boolean);
   return (
-    <div className="msg-body feedback-report-form">
-      <label className="feedback-field">
-        <span>Subject</span>
-        <input
-          type="text"
-          className="feedback-input"
-          maxLength={200}
-          value={subject}
-          onChange={(e) => setSubject(e.target.value)}
-        />
-      </label>
-      <label className="feedback-field">
-        <span>Message</span>
-        <textarea
-          className="feedback-input feedback-message"
-          rows={6}
-          maxLength={10_000}
-          value={message}
-          onChange={(e) => setMessage(e.target.value)}
-        />
-      </label>
+    <Ticket
+      review={review}
+      report={report}
+      className="is-pending"
+      stub={
+        <>
+          <span className="msg-waiting feedback-ticket-state">waiting for you</span>
+          <span className="feedback-ticket-note">
+            Settings › Privacy can send reports without asking, or turn them off.
+          </span>
+          <Adds review={review} report={report} />
+        </>
+      }
+    >
+      <input
+        type="text"
+        className="feedback-ticket-subject"
+        aria-label="Subject"
+        placeholder="Subject"
+        maxLength={200}
+        value={subject}
+        onChange={(e) => setSubject(e.target.value)}
+      />
+      <textarea
+        className="feedback-ticket-message"
+        aria-label="Message"
+        placeholder="What happened"
+        rows={6}
+        maxLength={10_000}
+        value={message}
+        onChange={(e) => setMessage(e.target.value)}
+      />
       {kept.length ? (
-        <ul className="feedback-files" aria-label="Files">
+        <ul className="feedback-ticket-files" aria-label="Files">
           {kept.map((file) => (
-            <li key={file.name} className="feedback-file">
-              <span className="feedback-file-name truncate" title={file.name}>
+            <li key={file.name} className="feedback-ticket-file">
+              <FileText size={12} aria-hidden />
+              <span className="truncate" title={file.name}>
                 {file.name}
               </span>
-              <span className="dim">{size(file.size)}</span>
+              <span className="faint">{size(file.size)}</span>
               <button
                 type="button"
-                className="feedback-file-remove"
+                className="feedback-ticket-file-remove"
                 aria-label={`Remove ${file.name}`}
                 onClick={() => setFiles((current) => current.filter((name) => name !== file.name))}
               >
-                <X size={12} />
+                <X size={11} />
               </button>
             </li>
           ))}
         </ul>
       ) : null}
-      <label className="feedback-field">
-        <span>Reply address</span>
+      <div className="feedback-ticket-options">
         <input
           type="email"
-          className="feedback-input"
-          placeholder="Optional: where the Pinrail team can reply"
+          className="feedback-ticket-email"
+          aria-label="Reply address"
+          placeholder="Reply address (optional)"
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
         />
-      </label>
-      <label className="feedback-check">
-        <input type="checkbox" checked={includeDiagnostics} onChange={(e) => setIncludeDiagnostics(e.target.checked)} />
-        Include diagnostics: how Pinrail is installed, its plugins and its settings
-      </label>
-      <p className="dim feedback-report-added">
-        Pinrail adds {added.join(", ")}. You can have reports sent without asking, or turn them off, in Settings ›
-        Privacy.
-      </p>
+        <label className="feedback-check" title="How Pinrail is installed, its plugins and its settings">
+          <input
+            type="checkbox"
+            checked={includeDiagnostics}
+            onChange={(e) => setIncludeDiagnostics(e.target.checked)}
+          />
+          Include diagnostics
+        </label>
+      </div>
       {problem ? <p className="notice notice-danger">{problem}</p> : null}
-      <div className="feedback-report-actions">
+      <div className="feedback-ticket-foot">
         <button type="button" className="chrome-button" onClick={skip} disabled={busy}>
           Don't send
         </button>
@@ -172,50 +216,82 @@ function ReportForm({ review, report, onDone }: { review: Review; report: Report
           onClick={send}
           disabled={busy || !ready || !connected}
         >
-          <MessageSquareWarning size={13} /> {busy ? "Sending…" : "Send to the Pinrail team"}
+          <Send size={13} /> {busy ? "Sending…" : "Send to the Pinrail team"}
         </button>
       </div>
-    </div>
+    </Ticket>
   );
 }
 
-/** What was sent, or that the report was not. */
-function Ended({ review }: { review: Review }) {
+function Sent({ review, report }: { review: Review; report: Report }) {
   const url = useReviewFileUrl(review.id);
   const save = useSaveReviewFile(review.id, url);
-  if (review.status !== "decided") {
-    const said =
-      review.status === "withdrawn"
-        ? `${review.withdrawn_by ?? "The agent"} withdrew it ${age(review.withdrawn_at)} ago`
-        : review.status === "discarded"
-          ? `${review.discarded_by ?? "You"} chose not to send it ${age(review.discarded_at)} ago`
-          : "It expired before it was sent";
-    return (
-      <p className="set-ended">
-        <span className="status-badge status-discarded">Not sent</span>
-        <span className="dim">
-          <span className="text">{review.title}</span>. {said}.
-        </span>
-      </p>
-    );
-  }
   const sent = (review.decision?.data ?? {}) as Sent;
   const files = (review.attachments ?? []).filter((file) => sent.files?.includes(file.name));
+  const when = age(review.decision?.decided_at);
   return (
-    <>
-      <div className="msg-body feedback-report-sent">
-        <strong>{sent.subject}</strong>
-        <p>{sent.message}</p>
-      </div>
-      <NoteFiles files={files} url={url} onSave={(name) => void save(name)} />
-      <p className="set-ended">
-        <span className="status-badge status-decided">Sent</span>
-        <span className="dim">
-          {sent.automatic
-            ? `Sent to the Pinrail team automatically ${age(review.decision?.decided_at)} ago, as Settings › Privacy says.`
-            : `${review.decision?.decided_by ?? "You"} sent it to the Pinrail team ${age(review.decision?.decided_at)} ago.`}
+    <Ticket
+      review={review}
+      report={report}
+      className="is-sent"
+      stub={
+        <>
+          <span className="feedback-ticket-stamp">Sent</span>
+          <span className="feedback-ticket-when">
+            {sent.automatic
+              ? `Sent to the Pinrail team automatically ${when} ago, as Settings › Privacy says.`
+              : `${review.decision?.decided_by ?? "You"} sent it to the Pinrail team ${when} ago.`}
+          </span>
+          <Adds review={review} report={report} sent />
+        </>
+      }
+    >
+      <p className="feedback-ticket-sent-subject">{sent.subject}</p>
+      <p className="feedback-ticket-sent-message">{sent.message}</p>
+      {files.length ? (
+        <ul className="feedback-ticket-files" aria-label="Files">
+          {files.map((file) => (
+            <li key={file.name} className="feedback-ticket-file">
+              <FileText size={12} aria-hidden />
+              <button type="button" className="feedback-ticket-file-open" onClick={() => void save(file.name)}>
+                {file.name}
+              </button>
+              <span className="faint">{size(file.size)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </Ticket>
+  );
+}
+
+/** A report that was not sent: one line. */
+function NotSent({ review, report }: { review: Review; report: Report }) {
+  const said =
+    review.status === "withdrawn"
+      ? `${review.withdrawn_by ?? "The agent"} withdrew it ${age(review.withdrawn_at)} ago`
+      : review.status === "discarded"
+        ? `${review.discarded_by ?? "You"} chose not to send it ${age(review.discarded_at)} ago`
+        : "It expired before it was sent";
+  return (
+    <section
+      id={`set-${review.id}`}
+      className="feedback-ticket is-not-sent"
+      aria-label={`Feedback report: ${review.title}`}
+      data-testid="feedback-report"
+    >
+      <aside className="feedback-ticket-stub">
+        <span className="feedback-ticket-icon" aria-hidden>
+          {report.kind === "idea" ? <Lightbulb size={13} /> : <MessageSquareWarning size={13} />}
         </span>
-      </p>
-    </>
+        <span className="feedback-ticket-kind">{report.kind === "idea" ? "Idea" : "Problem report"}</span>
+      </aside>
+      <div className="feedback-ticket-main">
+        <span className="feedback-ticket-not-text dim">
+          <span className="text">{review.title}</span>. {said}.
+        </span>
+        <span className="status-badge status-discarded">Not sent</span>
+      </div>
+    </section>
   );
 }
