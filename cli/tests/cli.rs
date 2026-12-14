@@ -7746,3 +7746,100 @@ fn an_agent_names_the_session_it_started_by_its_handle() {
         "{stderr}"
     );
 }
+
+#[test]
+fn feedback_sends_the_report_for_no_work_item_and_says_what_became_of_it() {
+    let sent = Arc::new(Mutex::new(Vec::<(String, serde_json::Value)>::new()));
+    let seen = sent.clone();
+    let answers = Arc::new(Mutex::new(vec!["off", "sent", "pending"]));
+    let server = MockServer::start(Box::new(move |_, path, body| {
+        seen.lock()
+            .unwrap()
+            .push((path.to_string(), serde_json::from_str(body).unwrap()));
+        let status = answers.lock().unwrap().pop().unwrap();
+        (201, format!(r#"{{"status":"{status}"}}"#))
+    }));
+    let report = |args: &[&str]| {
+        let mut cmd = pinrail();
+        cmd.arg("feedback")
+            .args(args)
+            .args(["--no-start", "--requested-by", "claude-code"])
+            .env("PINRAIL_URL", &server.url)
+            .env("CLAUDECODE", "1")
+            .env("CLAUDE_CODE_SESSION_ID", "s-1")
+            .current_dir(std::env::temp_dir());
+        let out = cmd.output().unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    };
+    assert_eq!(
+        report(&[
+            "An unclear error",
+            "--message",
+            "  pinrail ask said: bad input\n"
+        ]),
+        "Sent for the person's approval."
+    );
+    assert_eq!(
+        report(&[
+            "Filter items by label",
+            "--message",
+            "It would help.",
+            "--kind",
+            "idea"
+        ]),
+        "Sent to the Pinrail team."
+    );
+    assert_eq!(
+        report(&["Another", "--message", "text"]),
+        "The person has turned off feedback from agents."
+    );
+    let sent = sent.lock().unwrap();
+    let (path, body) = &sent[0];
+    assert_eq!(path, "/api/v1/feedback");
+    assert_eq!(body["requested_by"], "claude-code");
+    assert_eq!(body["session"], "s-1");
+    assert_eq!(body["items"], serde_json::json!([]));
+    assert_eq!(body["payload"]["subject"], "An unclear error");
+    assert_eq!(body["payload"]["message"], "pinrail ask said: bad input");
+    assert_eq!(body["payload"]["kind"], "problem");
+    assert_eq!(body["payload"]["cli_version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(sent[1].1["payload"]["kind"], "idea");
+}
+
+#[test]
+fn feedback_reads_the_report_from_stdin() {
+    let sent = Arc::new(Mutex::new(None::<serde_json::Value>));
+    let seen = sent.clone();
+    let server = MockServer::start(Box::new(move |_, _, body| {
+        *seen.lock().unwrap() = Some(serde_json::from_str(body).unwrap());
+        (201, r#"{"status":"pending"}"#.to_string())
+    }));
+    let mut child = pinrail()
+        .args(["feedback", "From stdin", "--file", "-", "--no-start"])
+        .env("PINRAIL_URL", &server.url)
+        .current_dir(std::env::temp_dir())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"What I ran, and what happened.")
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let body = sent.lock().unwrap().clone().unwrap();
+    assert_eq!(body["payload"]["message"], "What I ran, and what happened.");
+}

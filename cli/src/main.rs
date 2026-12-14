@@ -12,6 +12,7 @@ mod browser;
 mod describe;
 #[cfg(feature = "docs")]
 mod docs;
+mod feedback;
 mod groups;
 mod hook;
 mod items;
@@ -250,6 +251,26 @@ enum Command {
     /// no stage is open, followed by any messages from the person.
     #[command(verbatim_doc_comment)]
     Status(StatusArgs),
+    /// Report a problem with Pinrail, or an idea for it, to the Pinrail team
+    ///
+    /// The person reads the report in the app, and can edit it before they
+    /// send it to the Pinrail team, or not send it. They may have chosen to
+    /// have reports sent without asking, or to turn them off.
+    ///
+    ///     pinrail feedback "pinrail ask --context @FILE fails in a subfolder" \
+    ///       --message "Run from src/, it says the file does not exist."
+    ///     pinrail feedback "Let items list filter by label" --kind idea --file idea.md
+    ///
+    /// Report a problem with Pinrail itself, never with the person's
+    /// project: a command that fails in a way its error does not explain, an
+    /// option you needed that is missing, or help that turns out to be
+    /// wrong. Say what you ran, what you expected and what happened, and
+    /// leave out the person's code, secrets and private data.
+    ///
+    /// The command does not wait for the person. It prints one line, which
+    /// says whether the report waits for the person, was sent, or is off.
+    #[command(verbatim_doc_comment)]
+    Feedback(feedback::FeedbackArgs),
     /// Report what an agent's hook says about its session to the app
     ///
     /// The hooks Pinrail installs in an agent run this command, with the
@@ -1226,6 +1247,7 @@ fn run(cli: Cli) -> Result<u8> {
         Command::Submit(args) => !args.no_start,
         Command::Ask(args) => !args.no_start,
         Command::Status(args) => !args.no_start,
+        Command::Feedback(args) => !args.no_start,
         Command::Items(_) => true,
         Command::Plugins(args) => {
             matches!(
@@ -1249,6 +1271,10 @@ fn run(cli: Cli) -> Result<u8> {
             },
         ),
         Command::Status(args) => status(&client, args, output),
+        Command::Feedback(args) => {
+            let by = requester(args.requested_by.as_deref());
+            feedback::run(&client, args, by, agent::session())
+        }
         Command::Items(args) => items::run(&client, args, output),
         Command::Start(args) => runs::start(&runs::as_person(client)?, args, output),
         Command::Attach(args) => {

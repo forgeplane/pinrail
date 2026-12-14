@@ -19,7 +19,7 @@ pub const GROUPS: &[Group] = &[
     Group {
         title: "Sessions and questions",
         commands: &[
-            "ask", "browser", "hook", "send", "session", "sessions", "status",
+            "ask", "browser", "feedback", "hook", "send", "session", "sessions", "status",
         ],
     },
     Group {
