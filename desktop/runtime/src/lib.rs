@@ -12,6 +12,7 @@ pub mod integration;
 pub mod process;
 pub mod registry;
 pub mod scrub;
+pub mod setup;
 pub mod skills;
 
 pub use agent::{

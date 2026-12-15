@@ -19,10 +19,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use pinrail_runtime::Agent;
-use pinrail_runtime::connection::{PLUGINS, SkillFiles, SkillState, front_matter_value};
+use pinrail_runtime::connection::{PLUGINS, SkillFiles};
+pub use pinrail_runtime::setup::AgentStatus;
+use pinrail_runtime::setup::Machine;
 use pinrail_runtime::skills::skill_text;
-use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 /// The app's own files of the skill: each one's path in the skill's folder,
@@ -159,56 +159,6 @@ impl Skill {
     }
 }
 
-/// One agent, as Settings shows it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct AgentStatus {
-    pub id: &'static str,
-    pub name: &'static str,
-    /// its configuration folder is there
-    pub found: bool,
-    /// where the skill goes
-    pub skill: String,
-    /// the connection as a whole: the skill, and the hooks, extension or
-    /// plugin for an agent whose status Pinrail reports
-    pub state: State,
-    /// the skill alone, which is `theirs` when the person's own is kept
-    pub skill_state: State,
-    /// the other agents whose skill folders this one also reads
-    pub also_reads: Vec<&'static str>,
-    /// What connecting installs for the agent's status, for an agent
-    /// Pinrail can report the status of
-    pub integration: Option<Integration>,
-    /// Pinrail can start the agent, so the person's arguments for it apply
-    pub starts: bool,
-    /// the flag of the person's arguments that turns the agent's permission
-    /// checks off, if one does
-    pub skips_checks: Option<String>,
-    /// an example of arguments for the agent, from its `--help`
-    pub args_example: Option<&'static str>,
-}
-
-/// What connecting installs for one agent's status: hooks, an extension
-/// or a plugin, the file it goes in, and what the file holds of it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Integration {
-    pub kind: &'static str,
-    pub file: String,
-    pub state: &'static str,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum State {
-    /// no `pinrail` skill
-    Absent,
-    /// the app's skill, as this version writes it
-    Connected,
-    /// the app's skill, with other contents than this version's
-    Outdated,
-    /// a `pinrail` skill that is not the app's
-    Theirs,
-}
-
 /// Replaces each markdown link whose target starts with `prefix` and ends
 /// with `suffix` by the command `command` makes of the part between.
 fn links_to_commands(
@@ -236,21 +186,6 @@ fn links_to_commands(
     out
 }
 
-/// Every agent the app installs the skill for, in the order Settings lists
-/// them.
-fn agents() -> impl Iterator<Item = &'static dyn Agent> {
-    pinrail_runtime::all()
-        .iter()
-        .filter(|agent| agent.folders.is_some())
-        .filter_map(|agent| pinrail_runtime::connector(agent.id))
-}
-
-fn find(id: &str) -> Result<&'static dyn Agent, String> {
-    agents()
-        .find(|agent| agent.spec().id == id)
-        .ok_or_else(|| format!("Pinrail does not know an agent called {id}"))
-}
-
 /// The environment variable `key`, which can move an agent's folders, such
 /// as `XDG_CONFIG_HOME`. A test sees none, so that it never reaches the
 /// person's own folders.
@@ -261,11 +196,6 @@ fn env(key: &str) -> Option<String> {
     std::env::var(key).ok()
 }
 
-/// Every agent the app knows, found or not.
-pub fn status(home: &Path, skill: &Skill) -> Vec<AgentStatus> {
-    status_with(home, skill, &|_| Vec::new())
-}
-
 /// Every agent the app knows, with what the person's arguments for each,
 /// as `args` gives them, say about its permission checks.
 pub fn status_with(
@@ -273,52 +203,17 @@ pub fn status_with(
     skill: &Skill,
     args: &dyn Fn(&str) -> Vec<String>,
 ) -> Vec<AgentStatus> {
-    agents()
-        .map(|agent| {
-            let spec = agent.spec();
-            let folders = spec
-                .folders
-                .as_ref()
-                .expect("an agent that takes the skill");
-            AgentStatus {
-                id: spec.id,
-                name: spec.label,
-                found: agent.found(home, &env),
-                skill: agent
-                    .skill_path(home, &env)
-                    .map(|p| p.display().to_string())
-                    .unwrap_or_default(),
-                state: overall(agent, home, skill),
-                skill_state: agent.skill_state(home, &env, &skill.sha).into(),
-                also_reads: folders
-                    .also_reads
-                    .iter()
-                    .filter_map(|id| pinrail_runtime::find(id))
-                    .map(|a| a.label)
-                    .collect(),
-                integration: agent.integration(home, &env).map(|plan| Integration {
-                    kind: plan.kind.as_str(),
-                    file: plan.file.display().to_string(),
-                    state: pinrail_runtime::integration::file_state(&plan).as_str(),
-                }),
-                starts: pinrail_runtime::adapter(spec.id).is_some(),
-                skips_checks: pinrail_runtime::skips_checks(agent, &args(spec.id))
-                    .map(str::to_string),
-                args_example: agent.args_example(),
-            }
-        })
-        .collect()
+    with_machine(home, |machine| machine.status(&skill.sha, args))
 }
 
-/// The state of an agent's connection as a whole, as the runtime decides
-/// it against the skill as the app writes it now.
-fn overall(agent: &dyn Agent, home: &Path, skill: &Skill) -> State {
-    match agent.connection_state(home, &env, &skill.sha) {
-        SkillState::Absent => State::Absent,
-        SkillState::Connected => State::Connected,
-        SkillState::Outdated => State::Outdated,
-        SkillState::Theirs => State::Theirs,
-    }
+/// Runs `f` with this computer's agents under `home`.
+fn with_machine<T>(home: &Path, f: impl FnOnce(&Machine) -> T) -> T {
+    let shell = |line: &str| in_login_shell(home, line);
+    f(&Machine {
+        home,
+        env: &env,
+        shell: &shell,
+    })
 }
 
 /// A command that runs `line` in the person's login shell, from their home
@@ -363,21 +258,14 @@ fn in_login_shell(_home: &Path, _line: &str) -> std::process::Command {
 /// skill, and the hooks, extension or plugin that report its status. A
 /// `pinrail` skill of the person's own is never replaced.
 pub fn connect(home: &Path, id: &str, skill: &Skill) -> Result<(), String> {
-    find(id)?.connect(home, &env, &skill.files(), &|line| {
-        in_login_shell(home, line)
-    })
+    with_machine(home, |machine| machine.connect(id, &skill.files()))
 }
 
 /// Brings every agent's outdated skill up to date, and returns the names of
 /// the agents it updated. An agent whose skill is missing, current or the
 /// person's own is left as it is.
 pub fn update_outdated(home: &Path, skill: &Skill) -> Vec<&'static str> {
-    status(home, skill)
-        .into_iter()
-        .filter(|a| a.found && a.state == State::Outdated)
-        .filter(|a| connect(home, a.id, skill).is_ok())
-        .map(|a| a.name)
-        .collect()
+    with_machine(home, |machine| machine.update_outdated(&skill.files()))
 }
 
 /// Rewrites each agent's skill that differs from `skill` only in its
@@ -385,47 +273,29 @@ pub fn update_outdated(home: &Path, skill: &Skill) -> Vec<&'static str> {
 /// the names of the agents it rewrote. A skill an older app wrote waits for
 /// the person, or for the update at start when they asked for one.
 pub fn refresh_plugins(home: &Path, skill: &Skill) -> Vec<&'static str> {
-    agents()
-        .filter(|agent| agent.found(home, &env))
-        .filter(|agent| {
-            agent.skill_state(home, &env, &skill.sha) == SkillState::Outdated
-                && agent
-                    .skill_path(home, &env)
-                    .and_then(|path| fs::read_to_string(path).ok())
-                    .is_some_and(|text| front_matter_value(&text, "base") == Some(BASE))
-        })
-        .filter(|agent| {
-            agent
-                .connect(home, &env, &skill.files(), &|line| {
-                    in_login_shell(home, line)
-                })
-                .is_ok()
-        })
-        .map(|agent| agent.spec().label)
-        .collect()
+    with_machine(home, |machine| {
+        machine.refresh_plugins(&skill.files(), BASE)
+    })
 }
 
 /// Removes what connecting an agent added: the skill, its folder when
 /// nothing else is in it, and Pinrail's hooks, extension or plugin. A skill
 /// of the person's own stays, and so does a file Pinrail cannot read.
 pub fn disconnect(home: &Path, id: &str) -> Result<(), String> {
-    find(id)?.disconnect(home, &env, &|line| in_login_shell(home, line))
-}
-
-impl From<SkillState> for State {
-    fn from(state: SkillState) -> State {
-        match state {
-            SkillState::Absent => State::Absent,
-            SkillState::Connected => State::Connected,
-            SkillState::Outdated => State::Outdated,
-            SkillState::Theirs => State::Theirs,
-        }
-    }
+    with_machine(home, |machine| machine.disconnect(id))
 }
 
 #[cfg(test)]
 mod tests {
+    use pinrail_runtime::connection::front_matter_value;
+    use pinrail_runtime::setup::State;
+
     use super::*;
+
+    /// Every agent the app knows, found or not.
+    fn status(home: &Path, skill: &Skill) -> Vec<AgentStatus> {
+        status_with(home, skill, &|_| Vec::new())
+    }
 
     fn home_with(agents: &[&str]) -> tempfile::TempDir {
         let home = tempfile::tempdir().unwrap();
