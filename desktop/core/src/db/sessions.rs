@@ -282,8 +282,9 @@ pub(super) fn touch(
     let field = |key: &str| origin.get(key).and_then(Value::as_str);
     let repo_id = super::repos::ensure(conn, field("repo"), at)?;
     let folder = field("folder");
-    let checkout = folder.filter(|f| crate::folders::in_checkout(f));
-    let loose = folder.filter(|f| !crate::folders::in_checkout(f));
+    let in_checkout = |f: &&str| pinrail_runtime::checkout::in_checkout(std::path::Path::new(f));
+    let checkout = folder.filter(in_checkout);
+    let loose = folder.filter(|f| !in_checkout(f));
     conn.execute(
         "INSERT INTO sessions (agent, id, repo_id, ref, folder, first_at, last_at)
          VALUES (?1, ?2, ?3, ?4, COALESCE(?5, ?8), ?6, ?7)
