@@ -344,14 +344,14 @@ impl Logins {
     }
 
     /// Installs this version of `pinrail-host` and `pinrail` on the server
-    /// at `target`, which has to be logged in to and probed, from the
-    /// archives in `local` or the release, then probes it again.
+    /// at `target`, which has to be logged in to and probed, then probes it
+    /// again: on Linux from the archives in `sources` or the release, on a
+    /// Mac this Mac's own.
     pub async fn install(
         &self,
         host: &str,
         target: &str,
-        local: Option<&Path>,
-        cache: &Path,
+        sources: &crate::ssh_install::Sources,
     ) -> Result<crate::ssh_install::Link, crate::error::Error> {
         use crate::error::Error;
         use crate::ssh_install::Stage;
@@ -367,16 +367,14 @@ impl Logins {
                 ));
             }
         };
-        let linux_target = match probe.system.as_str() {
-            "Linux" => crate::ssh_install::linux_target(&probe.arch),
-            _ => None,
-        }
-        .ok_or_else(|| {
-            Error::Conflict(format!(
-                "Pinrail cannot be installed on {} {} yet.",
+        let linux_target = crate::ssh_install::linux_target(&probe.arch);
+        let mac = probe.system == "Darwin";
+        if !(probe.system == "Linux" && linux_target.is_some() || mac) {
+            return Err(Error::Conflict(format!(
+                "Pinrail cannot be installed on {} {}.",
                 probe.system, probe.arch
-            ))
-        })?;
+            )));
+        }
         {
             let mut installing = self.installing();
             if installing.contains_key(host) {
@@ -397,9 +395,31 @@ impl Logins {
             })
         };
         let installed = async {
-            let archive =
-                crate::ssh_install::archive(local, cache, crate::VERSION, linux_target, &report)
-                    .await?;
+            let archive = match linux_target.filter(|_| !mac) {
+                Some(linux) => {
+                    crate::ssh_install::archive(
+                        sources.archives.as_deref(),
+                        &sources.cache,
+                        crate::VERSION,
+                        linux,
+                        &report,
+                    )
+                    .await?
+                }
+                None => {
+                    let cli = sources
+                        .cli_binary
+                        .clone()
+                        .ok_or("This build of Pinrail has no pinrail command to copy.")?;
+                    let host_binary = sources.host_binary.clone();
+                    let cpu = probe.arch.clone();
+                    tokio::task::spawn_blocking(move || {
+                        crate::ssh_install::mac_archive(&host_binary, &cli, &cpu)
+                    })
+                    .await
+                    .map_err(|e| e.to_string())??
+                }
+            };
             crate::ssh_install::install(
                 &self.ssh,
                 self.shared_args(),

@@ -1,11 +1,13 @@
-//! Installing `pinrail-host` and the `pinrail` command on a Linux server,
-//! in `~/.local/share/pinrail/bin`, with `pinrail` linked into
+//! Installing `pinrail-host` and the `pinrail` command on a server, in
+//! `~/.local/share/pinrail/bin`, with `pinrail` linked into
 //! `~/.local/bin`.
 //!
-//! The programs come from the release's archive for the server's CPU,
-//! `pinrail-host-<version>-<target>.tar.gz`, whose signature is checked
-//! with the updater's key, or from a folder of archives that a development
-//! build names. The archive is streamed over the server's shared SSH
+//! On a Linux server, the programs come from the release's archive for the
+//! server's CPU, `pinrail-host-<version>-<target>.tar.gz`, whose signature
+//! is checked with the updater's key, or from a folder of archives that a
+//! development build names. On a Mac, they are this Mac's own:
+//! `Pinrail Host.app`, whole, and the `pinrail` command, when their build
+//! includes the server's CPU. The archive is streamed over the server's shared SSH
 //! connection into a temporary folder, unpacked there, and each program is
 //! run once before it is renamed into place, so that a copy cut short or a
 //! program that does not run there changes nothing.
@@ -186,7 +188,10 @@ pub enum Link {
 }
 
 /// The script that installs an archive of `size` bytes, read from standard
-/// input, whose programs report `version`. It has no single quote, so that
+/// input, whose programs report `version`. The archive holds `pinrail` and
+/// either `pinrail-host` or, from a Mac, `Pinrail Host.app`, which keeps
+/// the bundle's signature; `pinrail-host` is then a link into it. It has
+/// no single quote, so that
 /// it can be passed quoted as one argument, and it prints `link=` and
 /// `installed=` once it is done.
 pub fn script(size: usize, version: &str) -> String {
@@ -199,9 +204,19 @@ trap "rm -rf \"$t\"" EXIT
 head -c {size} > "$t/archive.tar.gz"
 [ $(($(wc -c < "$t/archive.tar.gz"))) -eq {size} ] || {{ echo "The copy arrived incomplete." >&2; exit 3; }}
 tar -xzf "$t/archive.tar.gz" -C "$t"
-[ "$("$t/pinrail-host" --version 2>&1)" = "pinrail-host/{version}" ] || {{ echo "The pinrail-host copied does not run there." >&2; exit 4; }}
+b="$t/Pinrail Host.app"
+if [ -d "$b" ]; then h="$b/Contents/MacOS/pinrail-host"; else h="$t/pinrail-host"; fi
+[ "$("$h" --version 2>&1)" = "pinrail-host/{version}" ] || {{ echo "The pinrail-host copied does not run there." >&2; exit 4; }}
 [ "$("$t/pinrail" --version 2>&1)" = "pinrail {version}" ] || {{ echo "The pinrail copied does not run there." >&2; exit 4; }}
-mv -f "$t/pinrail-host" "$d/pinrail-host"
+if [ -d "$b" ]; then
+  rm -rf "$d/.previous.app"
+  if [ -e "$d/Pinrail Host.app" ]; then mv "$d/Pinrail Host.app" "$d/.previous.app"; fi
+  mv "$b" "$d/Pinrail Host.app"
+  rm -rf "$d/.previous.app"
+  ln -sfn "Pinrail Host.app/Contents/MacOS/pinrail-host" "$d/pinrail-host"
+else
+  mv -f "$t/pinrail-host" "$d/pinrail-host"
+fi
 mv -f "$t/pinrail" "$d/pinrail"
 l="$HOME/.local/bin/pinrail"
 if [ -L "$l" ] && [ "$(readlink "$l")" = "$d/pinrail" ]; then
@@ -298,6 +313,122 @@ pub async fn install(
     })
 }
 
+/// The CPUs a Mach-O program is built for, by the names `uname -m` gives
+/// on a Mac, or `None` for a file that is not one, such as a script.
+pub fn macho_cpus(path: &Path) -> Option<Vec<&'static str>> {
+    use std::io::Read;
+    const ARM64: u32 = 0x0100_000c;
+    const X86_64: u32 = 0x0100_0007;
+    let name = |cpu: u32| match cpu {
+        ARM64 => Some("arm64"),
+        X86_64 => Some("x86_64"),
+        _ => None,
+    };
+    let mut head = vec![0u8; 4096];
+    let n = std::fs::File::open(path).ok()?.read(&mut head).ok()?;
+    head.truncate(n);
+    let word = |at: usize, big: bool| -> Option<u32> {
+        let b: [u8; 4] = head.get(at..at + 4)?.try_into().ok()?;
+        Some(if big {
+            u32::from_be_bytes(b)
+        } else {
+            u32::from_le_bytes(b)
+        })
+    };
+    match word(0, true)? {
+        // a universal binary: its architectures follow, in big-endian
+        0xcafe_babe => {
+            let count = word(4, true)? as usize;
+            Some(
+                (0..count.min(16))
+                    .filter_map(|i| word(8 + i * 20, true).and_then(name))
+                    .collect(),
+            )
+        }
+        // a thin 64-bit binary, in the machine's own byte order
+        0xcffa_edfe => Some(word(4, false).and_then(name).into_iter().collect()),
+        _ => None,
+    }
+}
+
+/// The name `uname -m` gives on a Mac for this Mac's CPU.
+fn own_cpu() -> &'static str {
+    match std::env::consts::ARCH {
+        "aarch64" => "arm64",
+        other => other,
+    }
+}
+
+/// An archive of this Mac's `pinrail-host`, whole with its bundle when it
+/// is `Pinrail Host.app/Contents/MacOS/pinrail-host`, and its `pinrail`
+/// command `cli`, for a Mac server whose CPU `uname -m` names as `cpu`.
+pub fn mac_archive(host: &Path, cli: &Path, cpu: &str) -> Result<Vec<u8>, String> {
+    let cpu = if cpu == "aarch64" { "arm64" } else { cpu };
+    for program in [host, cli] {
+        if !program.is_file() {
+            return Err(format!("{} is not there to copy.", program.display()));
+        }
+        // a program of no known format runs on this Mac's CPU, as a test's
+        // script does
+        let cpus = macho_cpus(program).unwrap_or_else(|| vec![own_cpu()]);
+        if !cpus.contains(&cpu) {
+            return Err(format!(
+                "This Mac's {} is built for {}, not for the server's {cpu}.",
+                program.file_name().unwrap_or_default().to_string_lossy(),
+                cpus.join(" and ")
+            ));
+        }
+    }
+    let staging = tempfile::tempdir().map_err(|e| e.to_string())?;
+    std::fs::copy(cli, staging.path().join("pinrail")).map_err(|e| e.to_string())?;
+    let bundle = host
+        .ancestors()
+        .nth(3)
+        .filter(|b| b.file_name().is_some_and(|n| n == "Pinrail Host.app"));
+    let mut tar = std::process::Command::new("tar");
+    // macOS's tar leaves out its ._ metadata files
+    tar.env("COPYFILE_DISABLE", "1").arg("-czf").arg("-");
+    match bundle {
+        Some(bundle) => {
+            tar.arg("-C")
+                .arg(bundle.parent().unwrap_or(Path::new("/")))
+                .arg("Pinrail Host.app");
+        }
+        None => {
+            std::fs::copy(host, staging.path().join("pinrail-host")).map_err(|e| e.to_string())?;
+            tar.arg("-C").arg(staging.path()).arg("pinrail-host");
+        }
+    }
+    let out = tar
+        .arg("-C")
+        .arg(staging.path())
+        .arg("pinrail")
+        .output()
+        .map_err(|e| format!("tar could not be run: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "tar failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    Ok(out.stdout)
+}
+
+/// Where the programs installed on a server come from.
+#[derive(Debug, Clone)]
+pub struct Sources {
+    /// A development build's folder of Linux archives, used instead of the
+    /// release's.
+    pub archives: Option<PathBuf>,
+    /// Where downloaded archives are kept.
+    pub cache: PathBuf,
+    /// This computer's `pinrail-host`, for a Mac server.
+    pub host_binary: PathBuf,
+    /// This computer's `pinrail` command, for a Mac server, if the app
+    /// carries one.
+    pub cli_binary: Option<PathBuf>,
+}
+
 /// The cache of downloaded archives, in the data folder.
 pub fn cache_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("host-archives")
@@ -375,6 +506,17 @@ mod tests {
     #[test]
     fn the_script_has_no_single_quote() {
         assert!(!script(1, "0.7.0").contains('\''));
+    }
+
+    #[test]
+    fn a_program_names_the_cpus_it_is_built_for() {
+        let this = std::env::current_exe().unwrap();
+        if cfg!(target_os = "macos") {
+            assert_eq!(macho_cpus(&this), Some(vec![own_cpu()]));
+        }
+        let script = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(script.path(), "#!/bin/sh\n").unwrap();
+        assert_eq!(macho_cpus(script.path()), None);
     }
 
     #[test]

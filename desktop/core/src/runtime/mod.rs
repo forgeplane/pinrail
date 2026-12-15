@@ -608,7 +608,7 @@ fn host_env(vars: impl Iterator<Item = (String, String)>) -> Vec<(String, String
 }
 
 /// The `pinrail-host` the app carries.
-fn bundled_host() -> std::path::PathBuf {
+pub(crate) fn bundled_host() -> std::path::PathBuf {
     std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(|dir| host_beside(dir, &|p| p.is_file())))

@@ -211,15 +211,16 @@ async fn install(
 ) -> Result<Json<Value>, ApiError> {
     let (host, target) = server(&state, &id)?;
     let config = state.config();
-    let link = state
-        .logins()
-        .install(
-            &id,
-            &target,
-            config.host_archives.as_deref(),
-            &crate::ssh_install::cache_dir(&config.data_dir),
-        )
-        .await?;
+    let sources = crate::ssh_install::Sources {
+        archives: config.host_archives.clone(),
+        cache: crate::ssh_install::cache_dir(&config.data_dir),
+        host_binary: config
+            .host_binary
+            .clone()
+            .unwrap_or_else(crate::runtime::bundled_host),
+        cli_binary: config.cli_binary.clone(),
+    };
+    let link = state.logins().install(&id, &target, &sources).await?;
     let mut answer = host_json(&state, &host);
     answer["linked"] = json!(link != crate::ssh_install::Link::Other);
     Ok(Json(answer))

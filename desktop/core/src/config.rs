@@ -68,6 +68,10 @@ pub struct Config {
     /// of the release's: `PINRAIL_HOST_ARCHIVES`, else, in a development
     /// build, the folder `mise run host:archive` builds them in.
     pub host_archives: Option<PathBuf>,
+    /// The `pinrail` command copied to a Mac server: `PINRAIL_CLI_BIN`,
+    /// else `pinrail-cli` beside the app's binary, as the macOS bundle has
+    /// it, else, in a development build, the CLI's own debug build.
+    pub cli_binary: Option<PathBuf>,
 }
 
 /// 100 MB: a model, a recording, a document with its images.
@@ -130,6 +134,17 @@ impl Config {
         config.agent_history = home_dir();
         config.ssh_home = home_dir();
         config.ssh_program = find_ssh();
+        config.cli_binary = env::var_os("PINRAIL_CLI_BIN")
+            .map(PathBuf::from)
+            .or_else(|| {
+                let beside = env::current_exe().ok()?.parent()?.join("pinrail-cli");
+                beside.is_file().then_some(beside)
+            })
+            .or_else(|| {
+                cfg!(debug_assertions).then(|| {
+                    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../cli/target/debug/pinrail")
+                })
+            });
         config.host_archives = env::var_os("PINRAIL_HOST_ARCHIVES")
             .map(PathBuf::from)
             .or_else(|| {
@@ -169,6 +184,7 @@ impl Config {
             ssh_home: None,
             ssh_program: PathBuf::from("ssh"),
             host_archives: None,
+            cli_binary: None,
         }
     }
 

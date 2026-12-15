@@ -542,3 +542,60 @@ async fn a_server_not_logged_in_to_is_not_installed_on() {
     let (status, _) = call(&app, "POST", &format!("/api/v1/hosts/{pw}/install"), None).await;
     assert_eq!(status, StatusCode::CONFLICT);
 }
+
+#[tokio::test]
+async fn a_mac_server_gets_this_macs_host_bundle_and_pinrail() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let ssh = stand_in_ssh(dir.path());
+    // the stand-in server says it is a Mac with this computer's CPU
+    let cpu = if std::env::consts::ARCH == "aarch64" {
+        "arm64"
+    } else {
+        std::env::consts::ARCH
+    };
+    let uname = dir.path().join("state/home/tools/uname");
+    std::fs::write(
+        &uname,
+        format!("#!/bin/sh\ncase \"$1\" in -m) echo {cpu} ;; *) echo Darwin ;; esac\n"),
+    )
+    .unwrap();
+    std::fs::set_permissions(&uname, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // this Mac's programs: the host in its bundle, and the CLI
+    let mine = dir.path().join("mine");
+    let host = mine.join("Pinrail Host.app/Contents/MacOS/pinrail-host");
+    std::fs::create_dir_all(host.parent().unwrap()).unwrap();
+    std::fs::write(
+        mine.join("Pinrail Host.app/Contents/Info.plist"),
+        "<plist/>\n",
+    )
+    .unwrap();
+    let version = pinrail_core::VERSION;
+    let cli = mine.join("pinrail-cli");
+    for (path, says) in [
+        (&host, format!("pinrail-host/{version}")),
+        (&cli, format!("pinrail {version}")),
+    ] {
+        std::fs::write(path, format!("#!/bin/sh\necho '{says}'\n")).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let app = common::app_with(move |config| {
+        config.ssh_program = ssh;
+        config.host_binary = Some(host);
+        config.cli_binary = Some(cli);
+    });
+    let mac = add(&app, "p@key-mac").await;
+    let (_, before) = call(&app, "POST", &format!("/api/v1/hosts/{mac}/check"), None).await;
+    assert_eq!(before["link"]["install"], "needed", "{before}");
+    let (status, after) = call(&app, "POST", &format!("/api/v1/hosts/{mac}/install"), None).await;
+    assert_eq!(status, StatusCode::OK, "{after}");
+    let bin = dir.path().join("state/home/.local/share/pinrail/bin");
+    // the bundle arrives whole, and pinrail-host is a link into it
+    assert!(bin.join("Pinrail Host.app/Contents/Info.plist").is_file());
+    assert_eq!(
+        std::fs::read_link(bin.join("pinrail-host")).unwrap(),
+        std::path::Path::new("Pinrail Host.app/Contents/MacOS/pinrail-host")
+    );
+    assert!(bin.join("pinrail").is_file());
+    assert_eq!(after["link"]["probe"]["host_version"], version, "{after}");
+}
