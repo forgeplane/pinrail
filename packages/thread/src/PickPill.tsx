@@ -5,7 +5,7 @@
 
 import { splitPicks, type PickRef } from "@pinrail/client";
 import { Tooltip } from "@pinrail/terminal/ui/Tooltip";
-import type { ReactNode } from "react";
+import type { HTMLAttributes, ReactNode, Ref } from "react";
 
 const label = (pick: PickRef) =>
   pick.recording ? `Recording ${pick.number}: ${pick.label}` : `Pick ${pick.number}: ${pick.label}`;
@@ -15,11 +15,29 @@ const shown = (pick: PickRef) => (pick.recording ? `Recording · ${pick.label}` 
 export function PickPill({ pick }: { pick: PickRef }) {
   return (
     <Tooltip label={pick.selector} side="top">
-      <span className={`pick-pill${pick.recording ? " is-recording" : ""}`} aria-label={label(pick)} tabIndex={0}>
-        <i aria-hidden>{pick.number}</i>
-        {shown(pick)}
-      </span>
+      <PickPillBody pick={pick} focusable />
     </Tooltip>
+  );
+}
+
+/** The pill alone, without the tooltip: inside a link or a tooltip, it
+ *  cannot take the focus either. The rest of the props, such as those a
+ *  tooltip gives its anchor, go to the pill. */
+export function PickPillBody({
+  pick,
+  focusable = false,
+  ...rest
+}: { pick: PickRef; focusable?: boolean; ref?: Ref<HTMLSpanElement> } & HTMLAttributes<HTMLSpanElement>) {
+  return (
+    <span
+      {...rest}
+      className={`pick-pill${pick.recording ? " is-recording" : ""}`}
+      aria-label={label(pick)}
+      tabIndex={focusable ? 0 : undefined}
+    >
+      <i aria-hidden>{pick.number}</i>
+      {shown(pick)}
+    </span>
   );
 }
 

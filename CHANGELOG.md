@@ -70,6 +70,8 @@ throttle`, such as to Slow 4G or offline, when actions are allowed. The
 
 ### Fixed
 
+- Show the elements picked in the browser as pills in the Waiting on the
+  agent list of a session's details.
 - Fix copying from programs in a session's terminal, such as tmux copy
   mode or vim over ssh, which left the clipboard unchanged in the app.
 - Fix screenshots from `pinrail browser screenshot` that showed

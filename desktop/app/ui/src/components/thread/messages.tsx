@@ -2,7 +2,6 @@
 // what its agent did to work items, its comments and notes, the cards of
 // the reviews it sent, and the person's messages.
 
-import { PickText } from "@pinrail/thread";
 import {
   Activity,
   ArrowUp,
@@ -50,7 +49,7 @@ import { Tooltip } from "../Tooltip";
 import { MarkdownHtml } from "../MarkdownHtml";
 import { attachedParts, waitsUntil } from "@pinrail/client";
 import { AttachedText } from "./AttachedText";
-import { RefText } from "../RefPill";
+import { MessageText } from "./MessageText";
 import { sessionPath } from "../Thread";
 
 /** How a status reads on its own: a step as it is, the start of a stage, which
@@ -610,7 +609,7 @@ function QueuedText({ text }: { text: string }) {
   const files = parts.files.length;
   return (
     <span className="message-queue-text">
-      <PickText text={parts.text} renderText={(part, key) => <RefText key={key} text={part} inLink />} />
+      <MessageText text={parts.text} inLink />
       {files ? (
         <span className="message-queue-files" aria-label={files === 1 ? "1 file" : `${files} files`}>
           <Paperclip size={12} aria-hidden />
@@ -682,7 +681,7 @@ function Queue({ messages, session, onChanged }: QueueProps) {
               label={
                 <span className="message-queue-tip">
                   <span className="message-queue-tip-text">
-                    <PickText text={attachedParts(message.text).text} />
+                    <MessageText text={attachedParts(message.text).text} inLink />
                   </span>
                   <span className={`message-queue-tip-state ${warn ? "is-warning" : ""}`}>
                     {icon}

@@ -4,13 +4,12 @@
 // [Image #N]. The elements the person picked in the browser show as pills.
 
 import { attachedParts, isImage, type AttachedFile } from "@pinrail/client";
-import { PickText } from "@pinrail/thread";
 import { Image } from "lucide-react";
 import { useEffect, useState } from "react";
 import { inTauri, serverUrl } from "../../api/client";
 import { revealFile } from "../../lib/native";
 import { NoteFiles } from "../NoteFiles";
-import { RefText } from "../RefPill";
+import { MessageText } from "./MessageText";
 
 /** Where the thread reads an attached file from. */
 function useFileUrl(): (file: AttachedFile) => string | null {
@@ -80,19 +79,13 @@ export function AttachedBadges({ files, images }: { files: AttachedFile[]; image
   );
 }
 
-/** Text with the picks in it, which the browser extension writes as tags,
- *  shown as pills, and the work items and reviews it names as pills too. */
-export function WithPicks({ text }: { text: string }) {
-  return <PickText text={text} renderText={(part, key) => <RefText key={key} text={part} />} />;
-}
-
 /** A text with its attached paths and image placeholders as badges, and
- *  the work items, reviews and picked elements it names as pills. */
+ *  the picked elements, work items, reviews and sessions it names as pills. */
 export function AttachedText({ text }: { text: string }) {
   const parts = attachedParts(text);
   return (
     <>
-      <WithPicks text={parts.text} />
+      <MessageText text={parts.text} />
       <AttachedBadges files={parts.files} images={parts.images} />
     </>
   );

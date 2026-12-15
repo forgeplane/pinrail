@@ -30,7 +30,8 @@ import { FromAvatar, FromSession, ThreadLine } from "./messages";
 import { Link } from "react-router";
 import { sessionPath } from "../Thread";
 import { attachedParts } from "@pinrail/client";
-import { AttachedBadges, WithPicks } from "./AttachedText";
+import { AttachedBadges } from "./AttachedText";
+import { MessageText } from "./MessageText";
 import { watchSize } from "../../lib/watchSize";
 
 /** How long something lasted, in the largest unit that fits. */
@@ -43,8 +44,8 @@ export function lasted(ms: number): string {
   return m % 60 ? `${h} h ${m % 60} min` : `${h} h`;
 }
 
-/** An excerpt, folded to four lines until it is opened, with the work
- *  items and reviews it names as pills. */
+/** An excerpt, folded to four lines until it is opened, with what it
+ *  names as pills. */
 function Excerpt({ text: whole, cut }: { text: string; cut: boolean }) {
   const [open, setOpen] = useState(false);
   // the attached files and images show as badges under the text
@@ -54,7 +55,7 @@ function Excerpt({ text: whole, cut }: { text: string; cut: boolean }) {
   return (
     <div className={`thread-turn-text ${open ? "is-open" : ""}`}>
       <p>
-        <WithPicks text={text} />
+        <MessageText text={text} />
         {cut && open ? "…" : null}
       </p>
       <AttachedBadges files={attached.files} images={attached.images} />

@@ -2,6 +2,7 @@
 // the agent, the work items it worked on, the starred reviews, its stages,
 // the reviews that ended, and the session's facts.
 
+import { attachedParts } from "@pinrail/client";
 import { Check, ChevronRight, Clock } from "lucide-react";
 import { useMemo, useState, type MouseEvent } from "react";
 import { Link, type To } from "react-router";
@@ -14,7 +15,7 @@ import { ItemStatusIcon, STATUS_LABEL } from "../ItemStatusIcon";
 import { ReviewIcon, reviewLabel } from "../ReviewIcon";
 import { Tooltip } from "../Tooltip";
 import { StarMark } from "./messages";
-import { RefText } from "../RefPill";
+import { MessageText } from "./MessageText";
 import { store, stored } from "./storage";
 import { useNow } from "../../lib/useNow";
 
@@ -145,7 +146,7 @@ export function ThreadDetails({
               <Clock size={14} className="thread-queued-icon" aria-hidden />
               <span className="thread-waiting-item-text">
                 <span className="text">
-                  <RefText text={m.text} inLink />
+                  <MessageText text={attachedParts(m.text).text} inLink />
                 </span>
                 <span className="faint" title={stamp(m.sent_at)}>
                   {waitingWord(m)} · {age(m.sent_at)} ago
