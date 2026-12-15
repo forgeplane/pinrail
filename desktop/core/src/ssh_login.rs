@@ -162,6 +162,8 @@ pub fn classify(code: Option<i32>, stderr: &str) -> LoginState {
 #[derive(Debug)]
 struct Entry {
     state: LoginState,
+    /// what the server has, once a probe read it; or why it failed
+    probe: Option<Result<crate::ssh_probe::Probe, String>>,
     /// failed logins in a row
     failures: u32,
     next_check: Instant,
@@ -196,6 +198,11 @@ impl Logins {
         self.entries.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// The options that make `ssh` go through a server's shared connection.
+    pub fn shared_args(&self) -> Vec<String> {
+        shared(&self.dir)
+    }
+
     /// The program and arguments of a login terminal for `target`.
     pub fn login_argv(&self, target: &str) -> Vec<String> {
         let mut argv = vec![self.ssh.to_string_lossy().into_owned()];
@@ -228,7 +235,7 @@ impl Logins {
             .next_check
             .saturating_duration_since(Instant::now())
             .as_secs();
-        match &entry.state {
+        let mut status = match &entry.state {
             LoginState::Checking => json!({"enabled": true, "state": "checking"}),
             LoginState::LoggedIn => json!({"enabled": true, "state": "logged_in"}),
             LoginState::LoginNeeded(message) => json!({
@@ -243,7 +250,14 @@ impl Logins {
                 "message": message,
                 "next_try_in": next_try_in,
             }),
+        };
+        // what the server had when it was last probed
+        match &entry.probe {
+            Some(Ok(probe)) => status["probe"] = json!(probe),
+            Some(Err(error)) => status["probe_error"] = json!(error),
+            None => {}
         }
+        status
     }
 
     /// Checks the server at `target` now, unless a check of it is under
@@ -253,6 +267,7 @@ impl Logins {
             let mut entries = self.entries();
             let entry = entries.entry(host.to_string()).or_insert(Entry {
                 state: LoginState::Checking,
+                probe: None,
                 failures: 0,
                 next_check: Instant::now(),
                 checking: false,
@@ -275,12 +290,23 @@ impl Logins {
             Ok(Err(error)) => LoginState::Unreachable(format!("ssh could not be run: {error}")),
             Err(_) => LoginState::Unreachable("The server did not answer in time.".into()),
         };
+        // a server is probed when it is first logged in to, and after each
+        // new login, since what it has may have changed meanwhile
+        let probed = match state {
+            LoginState::LoggedIn if self.needs_probe(host) => {
+                Some(crate::ssh_probe::probe(&self.ssh, self.shared_args(), target).await)
+            }
+            _ => None,
+        };
         let mut entries = self.entries();
         // the host may have been removed meanwhile
         let Some(entry) = entries.get_mut(host) else {
             return state;
         };
         entry.checking = false;
+        if let Some(probed) = probed {
+            entry.probe = Some(probed);
+        }
         let wait = match &state {
             LoginState::LoggedIn | LoginState::Checking => {
                 entry.failures = 0;
@@ -295,6 +321,14 @@ impl Logins {
         entry.next_check = Instant::now() + wait;
         entry.state = state.clone();
         state
+    }
+
+    /// Whether the server has no probe yet, or was not logged in when it
+    /// was last checked.
+    fn needs_probe(&self, host: &str) -> bool {
+        self.entries()
+            .get(host)
+            .is_none_or(|e| e.probe.is_none() || e.state != LoginState::LoggedIn)
     }
 
     /// The servers whose next check is due, of `hosts`.

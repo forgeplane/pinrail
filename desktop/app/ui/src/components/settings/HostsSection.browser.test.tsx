@@ -260,3 +260,61 @@ test("adding a server that needs a password opens its login, which closes once i
   // a login that finished is not stopped
   expect(fake.stoppedLogins).toEqual([]);
 });
+
+const probe = {
+  system: "Linux",
+  arch: "x86_64",
+  supported: true,
+  user: "root",
+  home: "/root",
+  host_version: null,
+  pinrail_path: null,
+  pinrail_version: null,
+  linger: false,
+  tailscale: [],
+  agents: [
+    { id: "claude-code", label: "Claude Code", path: "/usr/bin/claude" },
+    { id: "codex", label: "Codex", path: "/usr/bin/codex" },
+  ],
+};
+
+test("a probed server shows its system, its agents and whether Pinrail is installed", async () => {
+  fake.hosts = [
+    local,
+    { ...box, link: { enabled: true, state: "logged_in", probe } },
+    {
+      ...box,
+      id: "h_lab",
+      name: "lab",
+      link: { enabled: true, state: "logged_in", probe: { ...probe, agents: [], host_version: "0.7.0" } },
+    },
+  ];
+  await render(<HostsSection open />);
+  await expect.element(page.getByText("Linux x86_64 · Claude Code, Codex · Pinrail is not installed")).toBeVisible();
+  await expect.element(page.getByText("Linux x86_64 · No agents found · Pinrail 0.7.0")).toBeVisible();
+});
+
+test("a server Pinrail cannot run on says so, and so does a failed probe", async () => {
+  fake.hosts = [
+    local,
+    {
+      ...box,
+      link: {
+        enabled: true,
+        state: "logged_in",
+        probe: { ...probe, system: "FreeBSD", arch: "amd64", supported: false },
+      },
+    },
+    {
+      ...box,
+      id: "h_lab",
+      name: "lab",
+      link: { enabled: true, state: "logged_in", probe_error: "The server's shell did not finish the probe." },
+    },
+  ];
+  await render(<HostsSection open />);
+  await expect
+    .element(page.getByText("FreeBSD amd64 is not supported. Pinrail runs on Linux and macOS, on x86-64 and arm64."))
+    .toBeVisible();
+  await expect.element(page.getByText("The server's shell did not finish the probe.")).toBeVisible();
+});

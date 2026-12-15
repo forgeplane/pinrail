@@ -51,6 +51,26 @@ const needsLogin = (host: Host) => host.link.state === "login_needed" || host.li
 /** What ssh said, ending as a sentence ends. */
 const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
 
+/** What the probe found on a server, as one line: its system, its agents
+ *  and whether Pinrail is installed; or why Pinrail cannot run there. */
+function facts(host: Host): { text: string; problem: boolean } | null {
+  const { probe, probe_error } = host.link;
+  if (probe_error) return { text: probe_error, problem: true };
+  if (!probe) return null;
+  if (!probe.supported) {
+    return {
+      text: `${probe.system} ${probe.arch} is not supported. Pinrail runs on Linux and macOS, on x86-64 and arm64.`,
+      problem: true,
+    };
+  }
+  const agents = probe.agents.length ? probe.agents.map((a) => a.label).join(", ") : "No agents found";
+  const pinrail = probe.host_version ? `Pinrail ${probe.host_version}` : "Pinrail is not installed";
+  return { text: [`${systemName(probe.system)} ${probe.arch}`, agents, pinrail].join(" · "), problem: false };
+}
+
+/** A system's usual name: macOS for Darwin. */
+const systemName = (system: string) => (system === "Darwin" ? "macOS" : system);
+
 /** When Pinrail tries the server again, in words. */
 function nextTry(seconds: number | undefined): string {
   if (seconds === undefined) return "";
@@ -113,10 +133,14 @@ export function HostsSection({ open }: { open: boolean }) {
                 icon={local ? <Laptop size={15} /> : <Server size={15} />}
                 description={local ? "Agents run here." : <span className="mono">{host.target}</span>}
                 note={
-                  !local && needsLogin(host) && host.link.message ? (
+                  local ? undefined : needsLogin(host) && host.link.message ? (
                     <span className="host-problem">
                       {sentence(host.link.message)}
                       {nextTry(host.link.next_try_in)}
+                    </span>
+                  ) : host.link.state === "logged_in" && facts(host) ? (
+                    <span className={facts(host)!.problem ? "host-problem is-danger" : "host-facts"}>
+                      {facts(host)!.text}
                     </span>
                   ) : undefined
                 }

@@ -63,7 +63,33 @@ export type Host = {
   /** the link's state: `ready` for this computer once its host runs; for
    *  a server, `checking`, `logged_in`, `login_needed` or `unreachable`,
    *  with what ssh said and the seconds until the next try */
-  link: { enabled: boolean; state: string; message?: string; next_try_in?: number };
+  link: {
+    enabled: boolean;
+    state: string;
+    message?: string;
+    next_try_in?: number;
+    /** what the server had when it was last probed, or why the probe failed */
+    probe?: HostProbe;
+    probe_error?: string;
+  };
+};
+
+/** What a server has, as a probe over SSH read it. */
+export type HostProbe = {
+  system: string;
+  arch: string;
+  /** whether Pinrail runs on this system and CPU */
+  supported: boolean;
+  user: string;
+  home: string;
+  /** the version of the pinrail-host Pinrail installed there */
+  host_version: string | null;
+  /** the pinrail the login shell finds, and its version */
+  pinrail_path: string | null;
+  pinrail_version: string | null;
+  linger: boolean | null;
+  tailscale: string[];
+  agents: { id: string; label: string; path: string }[];
 };
 
 /** A `Host` entry of the person's SSH config, with `added` when a host

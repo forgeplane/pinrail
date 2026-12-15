@@ -144,7 +144,15 @@ fn stand_in_ssh(dir: &std::path::Path) -> std::path::PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let script = dir.join("ssh");
     let state = dir.join("state");
-    std::fs::create_dir_all(&state).unwrap();
+    let tools = state.join("home/tools");
+    std::fs::create_dir_all(&tools).unwrap();
+    std::fs::write(tools.join("claude"), "#!/bin/sh\n").unwrap();
+    std::fs::set_permissions(tools.join("claude"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(
+        state.join("home/.profile"),
+        format!("PATH=\"{}:$PATH\"\n", tools.display()),
+    )
+    .unwrap();
     std::fs::write(
         &script,
         format!(
@@ -159,6 +167,12 @@ case "$1" in
       case "$target" in *slow*) exec sleep 30 ;; esac
       touch "$state/$target"; exit 0 ;;
   -O) exit 0 ;;
+esac
+case "$last" in
+  true) ;;
+  # a probe: its command runs here, in a home whose profile puts a
+  # stand-in claude on the PATH
+  *) export HOME="$state/home" SHELL=/bin/sh; cd "$HOME"; exec sh -c "$last" ;;
 esac
 case "$target" in
   *key*) exit 0 ;;
@@ -218,8 +232,9 @@ async fn a_check_logs_in_with_a_key_and_says_when_a_login_is_needed() {
 
     // every check goes through the shared connection, and never prompts
     let calls = std::fs::read_to_string(dir.path().join("state/calls")).unwrap();
-    assert_eq!(calls.lines().count(), 3);
-    for line in calls.lines() {
+    let checks: Vec<&str> = calls.lines().filter(|l| l.ends_with(" true")).collect();
+    assert_eq!(checks.len(), 3, "{calls}");
+    for line in checks {
         assert!(line.contains("BatchMode=yes"), "{line}");
         assert!(line.contains("ControlMaster=auto"), "{line}");
         assert!(line.contains("ControlPersist=yes"), "{line}");
@@ -361,4 +376,33 @@ async fn a_finished_login_leaves_no_terminal_behind() {
         assert!(Instant::now() < deadline, "{terminal} is still listed");
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+}
+
+#[tokio::test]
+async fn a_server_logged_in_to_is_probed_through_its_login_shell() {
+    let dir = tempfile::tempdir().unwrap();
+    let ssh = stand_in_ssh(dir.path());
+    let app = common::app_with(move |config| config.ssh_program = ssh);
+    let key = add(&app, "p@key-box").await;
+    let (_, host) = call(&app, "POST", &format!("/api/v1/hosts/{key}/check"), None).await;
+    let probe = &host["link"]["probe"];
+    assert_eq!(probe["supported"], true, "{host}");
+    assert!(
+        probe["system"].as_str().is_some_and(|s| !s.is_empty()),
+        "{probe}"
+    );
+    assert_eq!(
+        probe["home"],
+        dir.path().join("state/home").to_str().unwrap()
+    );
+    // the profile's PATH, which only a login shell reads, finds the agent
+    assert_eq!(probe["agents"][0]["id"], "claude-code", "{probe}");
+    assert_eq!(probe["agents"][0]["label"], "Claude Code");
+    assert_eq!(probe["host_version"], serde_json::Value::Null);
+
+    // checked again while logged in, it is not probed again
+    call(&app, "POST", &format!("/api/v1/hosts/{key}/check"), None).await;
+    let calls = std::fs::read_to_string(dir.path().join("state/calls")).unwrap();
+    let probes = calls.lines().filter(|l| !l.ends_with(" true")).count();
+    assert_eq!(probes, 1, "{calls}");
 }

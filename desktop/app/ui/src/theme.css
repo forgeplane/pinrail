@@ -6507,6 +6507,13 @@ button.thread-line:hover strong {
   color: var(--dim);
   font-size: var(--text-sm);
 }
+.host-problem.is-danger {
+  color: var(--danger);
+}
+.host-facts {
+  color: var(--dim);
+  font-size: var(--text-sm);
+}
 /* the Add a host, Log in, Rename and Remove dialogs */
 .host-dialog {
   width: 520px;
