@@ -50,6 +50,7 @@ import { Tooltip } from "../Tooltip";
 import { MarkdownHtml } from "../MarkdownHtml";
 import { attachedParts, waitsUntil } from "@pinrail/client";
 import { AttachedText } from "./AttachedText";
+import { RefText } from "../RefPill";
 import { sessionPath } from "../Thread";
 
 /** How a status reads on its own: a step as it is, the start of a stage, which
@@ -609,7 +610,7 @@ function QueuedText({ text }: { text: string }) {
   const files = parts.files.length;
   return (
     <span className="message-queue-text">
-      <PickText text={parts.text} />
+      <PickText text={parts.text} renderText={(part, key) => <RefText key={key} text={part} inLink />} />
       {files ? (
         <span className="message-queue-files" aria-label={files === 1 ? "1 file" : `${files} files`}>
           <Paperclip size={12} aria-hidden />

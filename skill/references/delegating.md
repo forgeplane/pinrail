@@ -51,6 +51,8 @@ pinrail start codex --folder ~/code/app --handle login-fix --name "Login fix" --
   `pinrail stop`. A handle is lowercase letters, digits, `-` and `_`, such
   as `login-fix`. It never changes, only you can use it, and each agent you
   are running needs its own.
+- A session the person named in a message, such as `ses_01J…`, takes its
+  id in place of a handle in `pinrail send` and `pinrail session`.
 - `--wait` waits until the agent has worked on its task and is finished,
   idle, needs the person or has stopped, then prints its session as
   `pinrail session show` does.

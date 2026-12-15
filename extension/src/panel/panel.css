@@ -1577,7 +1577,8 @@ html body {
 }
 
 .markdown a.item-ref,
-.markdown a.review-ref {
+.markdown a.review-ref,
+.markdown a.session-ref {
   white-space: nowrap;
   padding: 0 4px;
   border-radius: var(--radius-sm);

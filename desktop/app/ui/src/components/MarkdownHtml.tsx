@@ -1,6 +1,6 @@
 // Markdown, or plain text with its links, rendered once for its text and the
-// known key prefixes. A link to a work item or a review opens it in the
-// app, a link to a file on this machine shows it in its folder, any other
+// known key prefixes. A link to a work item, a review or a session opens it
+// in the app, a link to a file on this machine shows it in its folder, any other
 // link opens in the browser, and a link to an attached file goes to
 // `onAttachment`.
 
@@ -9,22 +9,25 @@ import { renderAs, stepDiff, useItemPrefixes, type MarkdownMode } from "../lib/m
 import { openAgentLink, revealFile } from "../lib/native";
 import { useOpenItem } from "./ItemChip";
 import { useOpenReview } from "./ReviewOpener";
+import { useOpenSession } from "./RefPill";
 
-/** Follows a link in what an agent wrote: a work item's key or a review's
- *  id opens it in the app, a file is shown in its folder rather than
+/** Follows a link in what an agent wrote: a work item's key, a review's id
+ *  or a session's id opens it in the app, a file is shown in its folder rather than
  *  opened, since an agent can name any file, an app among them, and any
  *  other link opens in the browser. */
 export function useFollowLink() {
   const openItem = useOpenItem();
   const openReview = useOpenReview();
+  const openSession = useOpenSession();
   return useCallback(
     (link: HTMLAnchorElement) => {
       if (link.dataset.item) openItem(link.dataset.item);
       else if (link.dataset.review) openReview(link.dataset.review);
+      else if (link.dataset.session) openSession(link.dataset.session);
       else if (link.dataset.file) revealFile(link.dataset.file);
       else openAgentLink(link.href);
     },
-    [openItem, openReview],
+    [openItem, openReview, openSession],
   );
 }
 

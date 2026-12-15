@@ -393,6 +393,29 @@ pinrail stop login-fix
 [Delegating to other agents](references/delegating.md) covers each step,
 with how to write a task and how to run several agents at once.
 
+## Sessions named in a message
+
+An id such as `ses_01J…` in the person's message names another session in
+Pinrail, such as an agent the person started on its own. Read it, and send
+it a message, by its id:
+
+```sh
+pinrail session show ses_01J…                    # where it stands, and its latest notes
+pinrail session outline ses_01J…                 # its stages, a line each
+pinrail send ses_01J… "Which port does your dev server use?" --wait
+```
+
+- **Read it before you write to it.** Its state, stage and notes may
+  already answer what the person asked.
+- **Say who you are and what you need back.** The session receives your
+  message as the person's, so start it with what you work on, and say what
+  the answer should be.
+- **Message only the sessions the person named,** unless they ask you to
+  find others.
+- `pinrail send` acts as the person, so it needs the setting
+  `/runtime/cli_control` on. If it is off, the error says so: ask the person
+  to turn it on.
+
 ## Choosing a plugin
 
 ```sh

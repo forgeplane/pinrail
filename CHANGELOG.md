@@ -13,6 +13,10 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Added
 
+- Name another session in a message by typing `@`: the list shows the
+  sessions whose agents still run above the reviews. A named session shows
+  as a pill with its name and state, and the agent can read it and send it
+  a message with `pinrail session show` and `pinrail send`.
 - Agents can report a problem they hit with Pinrail, or an idea for it,
   with `pinrail feedback`. The report waits in your inbox, where you can
   edit it and send it to the Pinrail team. Settings › Privacy can send

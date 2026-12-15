@@ -9,7 +9,7 @@ import { useToast } from "../../state/toasts";
 import { ComposeField } from "../ComposeField";
 import type { TextBox } from "../PillField";
 import { useItemPicker } from "../ItemPicker";
-import { useReviewPicker } from "../ReviewPicker";
+import { useMentionPicker } from "../MentionPicker";
 import { withReviewHint } from "../../lib/reviewPicker";
 import type { SessionMessage } from "../../api/types";
 import { MessageQueue } from "./messages";
@@ -24,7 +24,7 @@ const draftKey = (session: { agent: string; id: string }) => `pinrail:draft:mess
 /** The box under the thread while no question waits: a message to the
  *  agent, typed into its terminal as a prompt when Pinrail runs it
  *  (`typed`), and otherwise received with its next status. `#` lists the
- *  work items, those of `repo` first, and `@` the reviews. The messages that still wait on the
+ *  work items, those of `repo` first, and `@` the other sessions and the reviews. The messages that still wait on the
  *  agent show at the top of the box, and Up and Down recall the messages
  *  sent before. */
 export function MessageComposer({
@@ -58,7 +58,7 @@ export function MessageComposer({
   };
   const box = useRef<TextBox>(null);
   const picker = useItemPicker({ box, value: text, onChange: setText, repo });
-  const reviewPicker = useReviewPicker({ box, value: text, onChange: setText, repo });
+  const mentionPicker = useMentionPicker({ box, value: text, onChange: setText, repo, session });
   const history = useMessageHistory({ box, key, sent, text, setText });
   const [busy, setBusy] = useState(false);
   const attached = useMessageFiles(sessionStore(session), (message) => toast(message));
@@ -117,7 +117,7 @@ export function MessageComposer({
         }}
       />
       {picker}
-      {reviewPicker}
+      {mentionPicker}
       <p className="thread-composer-hint faint">
         {typed
           ? "Sends to the agent's terminal as your prompt. Paste or drop files to attach them."

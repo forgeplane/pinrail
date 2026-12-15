@@ -14,6 +14,7 @@ import { ItemStatusIcon, STATUS_LABEL } from "../ItemStatusIcon";
 import { ReviewIcon, reviewLabel } from "../ReviewIcon";
 import { Tooltip } from "../Tooltip";
 import { StarMark } from "./messages";
+import { RefText } from "../RefPill";
 import { store, stored } from "./storage";
 import { useNow } from "../../lib/useNow";
 
@@ -143,7 +144,9 @@ export function ThreadDetails({
             >
               <Clock size={14} className="thread-queued-icon" aria-hidden />
               <span className="thread-waiting-item-text">
-                <span className="text">{m.text}</span>
+                <span className="text">
+                  <RefText text={m.text} inLink />
+                </span>
                 <span className="faint" title={stamp(m.sent_at)}>
                   {waitingWord(m)} · {age(m.sent_at)} ago
                 </span>

@@ -18,7 +18,7 @@ import { AgentIcon } from "@pinrail/agent-icons";
 import { Tooltip } from "./Tooltip";
 import { useItemPicker } from "./ItemPicker";
 import { PillField, type TextBox } from "./PillField";
-import { useReviewPicker } from "./ReviewPicker";
+import { useMentionPicker } from "./MentionPicker";
 import { withReviewHint } from "../lib/reviewPicker";
 import { PopoverMenu, type MenuEntry } from "./PopoverMenu";
 import { startRun } from "./session/startRun";
@@ -167,8 +167,8 @@ export function NewSession() {
   const folderGone = !!known && !known.exists;
   // # lists the work items, the folder's repository's first
   const picker = useItemPicker({ box: message, value: task, onChange: setTask, repo: known?.repo ?? null });
-  // @ lists the reviews
-  const reviewPicker = useReviewPicker({ box: message, value: task, onChange: setTask, repo: known?.repo ?? null });
+  // @ lists the sessions and the reviews
+  const mentionPicker = useMentionPicker({ box: message, value: task, onChange: setTask, repo: known?.repo ?? null });
   // an agent that chooses its own session's id tells Pinrail only through
   // its hooks: without them, its session would never show
   const needsReports = !!chosen?.installed && chosen.names_session === false && chosen.reports === false;
@@ -319,7 +319,7 @@ export function NewSession() {
             }}
           />
           {picker}
-          {reviewPicker}
+          {mentionPicker}
           <div className="new-session-box-foot">
             <AttachButton
               label="Attach files"

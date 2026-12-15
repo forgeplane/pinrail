@@ -1,7 +1,8 @@
 // A list under a text field, opened by typing a trigger, such as `#`, at the
 // start of a word: the text after it narrows the list, arrow keys move
 // through it, Enter or Tab puts the chosen entry's text in place of what was
-// typed, and Esc closes it. The work item and review pickers are built on it.
+// typed, and Esc closes it. Entries can come in groups, each under a
+// heading. The work item and mention pickers are built on it.
 
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
@@ -56,6 +57,7 @@ export function useTextPicker<T>({
   empty,
   feature,
   spaces = false,
+  groupOf,
   onQuery,
   offers,
   keyOf,
@@ -70,9 +72,13 @@ export function useTextPicker<T>({
   label: string;
   /** what the list says when nothing matches */
   empty: string;
-  feature: Feature;
+  /** the feature a choice counts as used, for every entry or by entry */
+  feature: Feature | ((offer: T) => Feature);
   /** lets the query hold several words, separated by single spaces */
   spaces?: boolean;
+  /** the heading of the group an entry is in; entries of a group come
+   *  together, and its heading shows above the first */
+  groupOf?: (offer: T) => string;
   onQuery?: (query: string | null) => void;
   offers: (query: string) => T[] | null;
   keyOf: (offer: T) => string;
@@ -123,7 +129,7 @@ export function useTextPicker<T>({
     caret.current = next.cursor;
     onChange(next.text);
     setOpen(null);
-    countFeature(feature);
+    countFeature(typeof feature === "function" ? feature(offer) : feature);
   };
 
   // before the field's own keys, which save, cancel or leave on them
@@ -202,20 +208,30 @@ export function useTextPicker<T>({
       ) : shown.length === 0 ? (
         <div className="item-picker-empty">{empty}</div>
       ) : (
-        shown.map((offer, i) => (
-          <div
-            key={keyOf(offer)}
-            role="option"
-            aria-selected={i === active}
-            className={`item-picker-row ${i === active ? "is-active" : ""}`}
-            // keeps the focus in the field
-            onMouseDown={(event) => event.preventDefault()}
-            onMouseEnter={() => setActive(i)}
-            onClick={() => choose(offer)}
-          >
-            {row(offer)}
-          </div>
-        ))
+        shown.map((offer, i) => {
+          const group = groupOf?.(offer);
+          const heading = group && (i === 0 || groupOf?.(shown[i - 1]) !== group);
+          return (
+            <Fragment key={keyOf(offer)}>
+              {heading && (
+                <div className="item-picker-group" role="presentation" onMouseDown={(event) => event.preventDefault()}>
+                  {group}
+                </div>
+              )}
+              <div
+                role="option"
+                aria-selected={i === active}
+                className={`item-picker-row ${i === active ? "is-active" : ""}`}
+                // keeps the focus in the field
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseEnter={() => setActive(i)}
+                onClick={() => choose(offer)}
+              >
+                {row(offer)}
+              </div>
+            </Fragment>
+          );
+        })
       )}
     </div>,
     document.body,

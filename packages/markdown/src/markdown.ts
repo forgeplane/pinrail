@@ -57,14 +57,21 @@ function fileLinks(markdown: typeof md) {
 }
 
 // A work item's key, such as PIN-42, in plain text or alone in inline code
-// becomes a link to the item when its prefix is a repository's, and a review's
-// id, such as r_01M95JC1DSDFWZSDR00000004T, a link to the review; in code
-// commands, fenced blocks and links they stay as written.
+// becomes a link to the item when its prefix is a repository's, a review's
+// id, such as r_01M95JC1DSDFWZSDR00000004T, a link to the review, and a
+// session's id, such as ses_01M9EJEEHF581KQCG000000001, a link to the
+// session; in code commands, fenced blocks and links they stay as written.
 let prefixes = new Set<string>();
 let prefixVersion = 0;
 const prefixListeners = new Set<() => void>();
-const KEY = /\b([A-Z]{2,5})-([1-9][0-9]{0,8})\b|\br_[0-9A-Z]{26}\b/g;
-const SOLO_KEY = /^(?:([A-Z]{2,5})-([1-9][0-9]{0,8})|r_[0-9A-Z]{26})$/;
+const KEY = /\b([A-Z]{2,5})-([1-9][0-9]{0,8})\b|\b(r|ses)_[0-9A-Z]{26}\b/g;
+const SOLO_KEY = /^(?:([A-Z]{2,5})-([1-9][0-9]{0,8})|(r|ses)_[0-9A-Z]{26})$/;
+
+type KeyKind = "item" | "review" | "session";
+
+/** What a match of KEY or SOLO_KEY names. */
+const kindOf = (match: RegExpMatchArray): KeyKind =>
+  match[1] !== undefined ? "item" : match[3] === "ses" ? "session" : "review";
 
 /** The repositories' key prefixes the app knows, for the links to items. */
 export function setItemPrefixes(next: string[]) {
@@ -101,12 +108,17 @@ fileLinks(md);
 type Rules = (typeof md)["core"]["ruler"];
 function linkKeys(rules: Rules) {
   rules.push("item_keys", (state) => {
-    const keyLink = (id: string, review: boolean) => {
+    const keyLink = (id: string, kind: KeyKind) => {
       const open = new state.Token("link_open", "a", 1);
-      if (review) {
+      if (kind === "review") {
         open.attrSet("href", `#/reviews/${id}`);
         open.attrSet("class", "review-ref");
         open.attrSet("data-review", id);
+      } else if (kind === "session") {
+        // a session's page names its agent too, which the app looks up
+        open.attrSet("href", "#");
+        open.attrSet("class", "session-ref");
+        open.attrSet("data-session", id);
       } else {
         open.attrSet("href", `#/items?open=${id}`);
         open.attrSet("class", "item-ref");
@@ -130,9 +142,9 @@ function linkKeys(rules: Rules) {
         }
         if (token.type === "code_inline") {
           const match = SOLO_KEY.exec(token.content.trim());
-          const review = match ? !match[1] : false;
-          if (match && (review || prefixes.has(match[1]))) {
-            out.push(...keyLink(match[0], review));
+          const kind = match ? kindOf(match) : "item";
+          if (match && (kind !== "item" || prefixes.has(match[1]))) {
+            out.push(...keyLink(match[0], kind));
           } else {
             out.push(token);
           }
@@ -144,15 +156,15 @@ function linkKeys(rules: Rules) {
         }
         let at = 0;
         for (const match of token.content.matchAll(KEY)) {
-          const review = !match[1];
-          if (!review && !prefixes.has(match[1])) continue;
+          const kind = kindOf(match);
+          if (kind === "item" && !prefixes.has(match[1])) continue;
           const start = match.index ?? 0;
           if (start > at) {
             const before = new state.Token("text", "", 0);
             before.content = token.content.slice(at, start);
             out.push(before);
           }
-          out.push(...keyLink(match[0], review));
+          out.push(...keyLink(match[0], kind));
           at = start + match[0].length;
         }
         if (at === 0) out.push(token);

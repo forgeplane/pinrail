@@ -117,6 +117,29 @@ test("a waiting message shows the elements picked in the browser as pills", asyn
   await expect.element(line).not.toHaveTextContent("<pinrail-pick");
 });
 
+test("a waiting message shows a session it names as a pill with the session's name", async () => {
+  core.answer("sessions", {
+    sessions: [
+      {
+        agent: "codex",
+        id: "ses_01M9EJEEHF581KQCG000000001",
+        name: "Calm Neon",
+        title: null,
+        last_at: "2026-12-01T00:00:00Z",
+        archived_at: null,
+        waiting: { questions: 0, reviews: 0 },
+      },
+    ],
+    total: 1,
+    facets: { repos: [], unassigned: false },
+  });
+  const text = "ses_01M9EJEEHF581KQCG000000001 say hi to the agent";
+  await render(<MessageQueue messages={[message({ text })]} session={session} onChanged={() => {}} />);
+  const line = page.getByTestId("waiting-message");
+  await expect.element(line.getByText("Calm Neon")).toBeVisible();
+  await expect.element(line).not.toHaveTextContent("ses_01M9EJEEHF581KQCG000000001");
+});
+
 test("a sent message that names a work item stays inside a narrow thread", async () => {
   await import("../../theme.css");
   setItemPrefixes(["PIN"]);

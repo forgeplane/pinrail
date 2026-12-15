@@ -128,6 +128,21 @@ describe("review ids", () => {
   });
 });
 
+describe("session ids", () => {
+  test("a session's id links in text and lone inline code, and stays as written in commands and fences", () => {
+    setItemPrefixes([]);
+    const html = renderMarkdown(
+      "Ask ses_01M9EJEEHF581KQCG000000001 and `ses_01M9EJEEHF581KQCG000000002`, not `pinrail send ses_01M9EJEEHF581KQCG000000003`.\n\n```\nses_01M9EJEEHF581KQCG000000004\n```\n",
+    );
+    expect(html).toContain(
+      '<a href="#" class="session-ref" data-session="ses_01M9EJEEHF581KQCG000000001">ses_01M9EJEEHF581KQCG000000001</a>',
+    );
+    expect(html).toContain('data-session="ses_01M9EJEEHF581KQCG000000002"');
+    expect(html).not.toContain('data-session="ses_01M9EJEEHF581KQCG000000003"');
+    expect(html).not.toContain('data-session="ses_01M9EJEEHF581KQCG000000004"');
+  });
+});
+
 describe("work item keys", () => {
   test("a key whose prefix is a repository's links to the item", () => {
     setItemPrefixes(["PIN", "PP"]);

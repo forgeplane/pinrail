@@ -1001,6 +1001,27 @@ h1 {
   padding: 6px 8px;
   color: var(--dim);
 }
+/* the heading of a group of entries, such as Sessions or Reviews */
+.item-picker-group {
+  padding: 6px 8px 3px;
+  color: var(--faint);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+/* a session the @ picker offers: its stage after its name, and its state */
+.session-picker-stage {
+  color: var(--faint);
+}
+.session-picker-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  color: var(--dim);
+  font-size: var(--text-xs);
+}
 /* a text field that shows the work items and reviews its text names as
    pills; it keeps the text's spaces and lines as a textarea does */
 .pill-field {
@@ -1031,7 +1052,9 @@ h1 {
   -webkit-user-select: all;
 }
 .ref-pill > svg,
-.ref-pill > .plugin-icon {
+.ref-pill > .plugin-icon,
+.ref-pill > .agent-icon,
+.ref-pill > .state-mark {
   flex: none;
 }
 .ref-pill-key {
@@ -9169,11 +9192,12 @@ body:has(.menu-popup) .review-row:hover:not(.is-focused) .review-row-end .bar-bu
   align-items: center;
   gap: 5px;
 }
-/* a work item's key or a review's id in Markdown, linking to it; it stays
-   whole, also in a table's narrow column, which would otherwise break it
-   at the hyphen */
+/* a work item's key, a review's id or a session's id in Markdown, linking
+   to it; it stays whole, also in a table's narrow column, which would
+   otherwise break it at the hyphen */
 a.item-ref,
-a.review-ref {
+a.review-ref,
+a.session-ref {
   white-space: nowrap;
   padding: 0 4px;
   border-radius: var(--radius-sm);

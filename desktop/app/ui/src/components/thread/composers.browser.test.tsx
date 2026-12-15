@@ -23,6 +23,7 @@ const session = { agent: "claude-code", id: "ses_1" };
 /** The box, against a core that saves each file in the session's folder. */
 async function open(sent: string[] = []) {
   core.answer("items", { items: [] });
+  core.answer("sessions", { sessions: [], total: 0, facets: { repos: [], unassigned: false } });
   core.answer("saveSessionFile", (_agent: unknown, _id: unknown, file: unknown) => {
     const name = (file as File).name;
     return { name, path: `/data/sessions/claude-code/ses_1/files/${name}` };
@@ -207,7 +208,7 @@ test("@ lists the reviews, and a chosen one goes in the message with how to read
   await open();
   await box().click();
   await userEvent.keyboard("Follow @exp");
-  const list = page.getByRole("listbox", { name: "Reviews" });
+  const list = page.getByRole("listbox", { name: "Sessions and reviews" });
   await expect
     .poll(() =>
       list
@@ -227,6 +228,90 @@ test("@ lists the reviews, and a chosen one goes in the message with how to read
   expect(core.calls("sendMessage")[0][2]).toBe(
     "Follow r_01M95JC1DSDFWZSDR00000004T\n\nTo read a review named here, run `pinrail show <id>`.",
   );
+});
+
+/** A session the @ list offers, as the core lists it. */
+const listed = (id: string, name: string, more: Record<string, unknown> = {}) => ({
+  agent: "codex",
+  id,
+  name,
+  title: null,
+  repo: null,
+  last_at: "2026-12-01T00:00:00Z",
+  archived_at: null,
+  attention: "working",
+  presence: { state: "working" },
+  waiting: { questions: 0, reviews: 0 },
+  ...more,
+});
+
+test("@ lists the other sessions above the reviews, and a chosen one shows as a pill with its name", async () => {
+  core.answer("listReviews", {
+    reviews: [
+      {
+        id: "r_01M95JC1DSDFWZSDR00000004T",
+        kind: "review",
+        plugin: "markdown",
+        title: "Neon sign spec",
+        origin: { repo: null },
+        requested_by: "codex",
+        created_at: "2026-11-01T00:00:00Z",
+      },
+    ],
+    total: 1,
+    has_more: false,
+    next_cursor: null,
+  });
+  await open();
+  core.answer("sessions", {
+    sessions: [
+      listed("ses_01M9EJEEHF581KQCG000000001", "Calm Neon", { title: "Dev server and proxy" }),
+      // the session the message goes to is never offered
+      listed("ses_1", "Brave Neodymium", { agent: "claude-code" }),
+    ],
+    total: 2,
+    facets: { repos: [], unassigned: false },
+  });
+  await box().click();
+  await userEvent.keyboard("Ask @neon");
+  const list = page.getByRole("listbox", { name: "Sessions and reviews" });
+  await expect
+    .poll(() =>
+      list
+        .getByRole("option")
+        .elements()
+        .map((o) => o.textContent),
+    )
+    .toEqual([expect.stringContaining("Calm Neon"), expect.stringContaining("Neon sign spec")]);
+  await expect.element(list.getByText("Sessions", { exact: true })).toBeVisible();
+  await expect.element(list.getByText("Reviews", { exact: true })).toBeVisible();
+  // the core was asked for the sessions an agent still runs
+  expect(core.calls("sessions")[0][0]).toEqual({ attention: "needs_you,finished,working,idle,unknown", limit: "100" });
+
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => textOf(box().element())).toBe("Ask ses_01M9EJEEHF581KQCG000000001 ");
+  // the session shows as a pill with its name
+  await expect.element(box().getByText("Calm Neon")).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => core.calls("sendMessage").length).toBe(1);
+  // the message holds the id alone: the pinrail skill says how to address it
+  expect(core.calls("sendMessage")[0][2]).toBe("Ask ses_01M9EJEEHF581KQCG000000001");
+});
+
+test("a session id typed in the message becomes a pill with the session's name", async () => {
+  await open();
+  core.answer("sessions", (params: unknown) => ({
+    sessions:
+      (params as { q?: string }).q === "ses_01M9EJEEHF581KQCG000000002"
+        ? [listed("ses_01M9EJEEHF581KQCG000000002", "Quiet Argon")]
+        : [],
+    total: 1,
+    facets: { repos: [], unassigned: false },
+  }));
+  await box().click();
+  await userEvent.keyboard("Ask ses_01M9EJEEHF581KQCG000000002 now");
+  await expect.element(box().getByText("Quiet Argon")).toBeVisible();
+  await expect.poll(() => textOf(box().element())).toBe("Ask ses_01M9EJEEHF581KQCG000000002 now");
 });
 
 test("a pill is one piece of the text: Backspace deletes it whole", async () => {

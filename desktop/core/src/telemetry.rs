@@ -140,6 +140,7 @@ pub const WINDOW_FEATURES: &[&str] = &[
     "list_filter",
     "item_picker",
     "review_picker",
+    "session_picker",
     "quick_add",
     "page_inbox",
     "page_sessions",
