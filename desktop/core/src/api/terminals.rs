@@ -21,7 +21,6 @@ use serde_json::{Value, json};
 
 use super::ApiState;
 use super::guard::{Authorized, TerminalsAttach, refuse};
-use crate::runtime::LOCAL;
 
 /// How long a ticket opens an attach.
 const TICKET_FOR: Duration = Duration::from_secs(30);
@@ -123,12 +122,11 @@ async fn ticket(
         .into_response()
 }
 
-/// The host's own id of `<host>:<terminal id>`, on the one host so far.
-fn host_terminal(terminal: &str) -> Option<&str> {
+/// The host and the host's own terminal id of `<host>:<terminal id>`.
+fn host_terminal(terminal: &str) -> Option<(&str, &str)> {
     terminal
-        .strip_prefix(LOCAL)?
-        .strip_prefix(':')
-        .filter(|id| !id.is_empty())
+        .split_once(':')
+        .filter(|(host, id)| !host.is_empty() && !id.is_empty())
 }
 
 /// Upgrades to the attach socket. A socket that may not attach is opened
@@ -188,12 +186,12 @@ async fn relay(
     terminal: &str,
     query: &HashMap<String, String>,
 ) {
-    let Some(id) = host_terminal(terminal) else {
+    let Some((host, id)) = host_terminal(terminal) else {
         return close_with(&mut socket, close::UNKNOWN_TERMINAL, "unknown terminal").await;
     };
     let Some(link) = app
         .runtime()
-        .host()
+        .link(host)
         .filter(|l| matches!(l.state(), HostState::Ready { .. }))
     else {
         return close_with(&mut socket, close::HOST_OFFLINE, "host offline").await;

@@ -106,6 +106,7 @@ impl Setup {
 
 fn start(agent: &str, folder: &Path) -> Start {
     Start {
+        host: runtime::LOCAL.to_string(),
         agent: agent.to_string(),
         folder: folder.to_string_lossy().into_owned(),
         task: Some("fix the login".to_string()),
@@ -571,14 +572,18 @@ async fn a_run_started_after_the_terminals_were_listed_is_not_reconciled_away() 
     // the list does not have its terminal
     let run = runtime.start(&start("claude-code", &folder)).await.unwrap();
 
-    let reconciled = runtime.reconcile(&listed, listing).unwrap();
+    let reconciled = runtime
+        .reconcile(runtime::LOCAL, pinrail_host::boot_id(), &listed, listing)
+        .unwrap();
     assert!(reconciled.ended.is_empty(), "{:?}", reconciled.ended);
     assert!(reconciled.orphans.is_empty(), "{:?}", reconciled.orphans);
     let run = setup.db().run(&run.id).unwrap().unwrap();
     assert_eq!(run.state, "running");
     // a list taken since has it
     let listing = runtime.before_listing();
-    let reconciled = runtime.reconcile(&json!([]), listing).unwrap();
+    let reconciled = runtime
+        .reconcile(runtime::LOCAL, pinrail_host::boot_id(), &json!([]), listing)
+        .unwrap();
     assert_eq!(reconciled.ended[0].end_reason.as_deref(), Some("host_lost"));
 }
 
@@ -599,7 +604,9 @@ async fn runs_started_while_the_core_reconciles_stay_live() {
                 .call("terminal.list", json!({}))
                 .await
             {
-                runtime.reconcile(&listed, listing).unwrap();
+                runtime
+                    .reconcile(runtime::LOCAL, pinrail_host::boot_id(), &listed, listing)
+                    .unwrap();
             }
         }
     });

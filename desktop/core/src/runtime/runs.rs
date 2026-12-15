@@ -26,6 +26,8 @@ pub const TOKEN_VARIABLE: &str = "PINRAIL_RUN_TOKEN";
 /// What to start.
 #[derive(Debug, Clone)]
 pub struct Start {
+    /// The host to start on: [`LOCAL`], or the id of a server.
+    pub host: String,
     pub agent: String,
     pub folder: String,
     /// The first task, typed in as the agent's first prompt.
@@ -258,7 +260,17 @@ impl super::Runtime {
         if start.folder.trim().is_empty() {
             return Err(RunError::invalid("folder", "name the folder to start in"));
         }
-        let link = self.ready_host().ok_or(RunError::HostOffline)?;
+        let remote = start.host != LOCAL;
+        if remote && self.db.host(&start.host)?.is_none_or(|h| h.kind != "ssh") {
+            return Err(RunError::invalid("host", format!("no host {}", start.host)));
+        }
+        if remote && start.files.as_ref().is_some_and(|f| !f.names.is_empty()) {
+            return Err(RunError::invalid(
+                "files",
+                "files cannot be attached to a session on a server yet",
+            ));
+        }
+        let link = self.ready_link(&start.host).ok_or(RunError::HostOffline)?;
         // the session has Pinrail's id from the start; the agent's own id
         // is the one Pinrail chose, or comes with the agent's first report
         let session = crate::id::next_session();
@@ -292,10 +304,17 @@ impl super::Runtime {
             RunError::invalid("agent", format!("Pinrail cannot start {}", start.agent))
         })?;
 
-        let argv = self.with_session_files(agent, plan.argv);
+        // the session's files and the checkout are on this computer
+        let (argv, checkout) = if remote {
+            (plan.argv, None)
+        } else {
+            (
+                self.with_session_files(agent, plan.argv),
+                checkout_of(&start.folder).await,
+            )
+        };
         let id = crate::id::next_run();
         let token = new_token();
-        let checkout = checkout_of(&start.folder).await;
         let run = {
             // recorded and marked as being spawned under one lock, so that
             // reconciling never sees the run without its spawn
@@ -303,7 +322,7 @@ impl super::Runtime {
             let run = self.db.insert_run(
                 &NewRun {
                     id: &id,
-                    host: LOCAL,
+                    host: &start.host,
                     agent: &start.agent,
                     kind: "start",
                     folder: &start.folder,
@@ -455,11 +474,31 @@ impl super::Runtime {
         let argv = agent
             .resume_with(&agent_session, &resume.agent_args)
             .ok_or_else(cannot)?;
-        let argv = self.with_session_files(agent, argv);
-        let link = self.ready_host().ok_or(RunError::HostOffline)?;
+        // the host of the session's latest run, which has its folder
+        let host = self
+            .db
+            .runs(&RunFilters {
+                session: Some(key.clone()),
+                ..RunFilters::default()
+            })?
+            .into_iter()
+            .next()
+            .map_or_else(|| LOCAL.to_string(), |run| run.host);
+        let remote = host != LOCAL;
+        let argv = if remote {
+            argv
+        } else {
+            self.with_session_files(agent, argv)
+        };
+        let link = self.ready_link(&host).ok_or(RunError::HostOffline)?;
         // an agent of this session that a lost host left running answers it
-        // beside the one resumed, and no viewer can reach it: it is stopped
-        let lost = self.stop_lost(&key).await?;
+        // beside the one resumed, and no viewer can reach it: it is stopped.
+        // The processes of a server are not this computer's to look at.
+        let lost = if remote {
+            Vec::new()
+        } else {
+            self.stop_lost(&key).await?
+        };
         let token = new_token();
         let run = {
             // checked and recorded under one lock, so that two resumes of
@@ -486,6 +525,7 @@ impl super::Runtime {
             let outside = self
                 .db
                 .session_process(&resume.agent, &resume.session)?
+                .filter(|_| !remote)
                 .filter(|process| !lost.contains(process))
                 .filter(|(pid, started)| crate::presence::alive(*pid, started));
             if let Some((pid, _)) = outside
@@ -513,7 +553,8 @@ impl super::Runtime {
                         RunError::NotResumable("Pinrail does not know the session's folder.".into())
                     })?,
             };
-            if !std::path::Path::new(&folder).is_dir() {
+            // a server's host says when the folder is gone
+            if !remote && !std::path::Path::new(&folder).is_dir() {
                 return Err(RunError::FolderMissing(folder));
             }
             if let Some(chosen) = &chosen {
@@ -524,15 +565,13 @@ impl super::Runtime {
             // a session started before its folder was read, or outside
             // Pinrail with no hooks, learns its repository now; git answers
             // in milliseconds, and the start waits for the lock anyway
-            let checkout = session
-                .repo
-                .is_none()
+            let checkout = (session.repo.is_none() && !remote)
                 .then(|| pinrail_runtime::checkout::of(std::path::Path::new(&folder)))
                 .flatten();
             let run = self.db.insert_run(
                 &NewRun {
                     id: &id,
-                    host: LOCAL,
+                    host: &host,
                     agent: &resume.agent,
                     kind: "resume",
                     folder: &folder,
@@ -581,7 +620,7 @@ impl super::Runtime {
         let plan = pinrail_runtime::adapter(&row.agent)
             .and_then(|a| a.submit())
             .ok_or(RunError::NotTyped("not_typed"))?;
-        let link = self.ready_host().ok_or(RunError::HostOffline)?;
+        let link = self.ready_link(&row.host).ok_or(RunError::HostOffline)?;
         let reply = link
             .call(
                 "terminal.submit",
@@ -627,7 +666,7 @@ impl super::Runtime {
         let plan = pinrail_runtime::adapter(&row.agent)
             .and_then(|a| a.submit())
             .ok_or(RunError::NotTyped("not_typed"))?;
-        let link = self.ready_host().ok_or(RunError::HostOffline)?;
+        let link = self.ready_link(&row.host).ok_or(RunError::HostOffline)?;
         link.call(
             "terminal.submit",
             json!({
@@ -668,7 +707,12 @@ impl super::Runtime {
     ) -> Result<RunRow, RunError> {
         let id = run.id.clone();
         let folder = run.folder.clone();
-        let mut env: BTreeMap<String, String> = self.run_env.clone();
+        // what the app's own environment says is of this computer
+        let mut env: BTreeMap<String, String> = if run.host == LOCAL {
+            self.run_env.clone()
+        } else {
+            BTreeMap::new()
+        };
         // what the agent needs of its terminal, as Cursor its TERM_PROGRAM
         if let Some(agent) = pinrail_runtime::adapter(&run.agent) {
             for (name, value) in agent.run_env() {
@@ -792,7 +836,7 @@ impl super::Runtime {
             self.end(run, "stopped", None, None)?;
             return Ok(());
         };
-        let link = self.ready_host().ok_or(RunError::HostOffline)?;
+        let link = self.ready_link(&row.host).ok_or(RunError::HostOffline)?;
         let grace = if force { 0 } else { STOP_GRACE_MS };
         match link
             .call(
@@ -1016,7 +1060,13 @@ impl super::Runtime {
     /// stopped. A run being spawned right now is left alone, and so is one
     /// whose spawn the host answered after the mark, which the list may
     /// not have.
-    pub fn reconcile(&self, terminals: &Value, listing: u64) -> Result<Reconciled, RunError> {
+    pub fn reconcile(
+        &self,
+        host: &str,
+        boot: Option<String>,
+        terminals: &Value,
+        listing: u64,
+    ) -> Result<Reconciled, RunError> {
         let terminals = terminals.as_array().cloned().unwrap_or_default();
         let by_run: HashMap<&str, &Value> = terminals
             .iter()
@@ -1030,10 +1080,11 @@ impl super::Runtime {
         // and its spawn's answer is recorded under it
         let (runs, spawning) = {
             let mut spawns = self.spawns();
-            let runs = self.live_runs()?;
+            let every = self.live_runs()?;
             spawns
                 .answered
-                .retain(|id, _| runs.iter().any(|run| run.id == *id));
+                .retain(|id, _| every.iter().any(|run| run.id == *id));
+            let runs: Vec<RunRow> = every.into_iter().filter(|r| r.host == host).collect();
             let mut spawning = spawns.running.clone();
             spawning.extend(
                 spawns
@@ -1044,9 +1095,8 @@ impl super::Runtime {
             );
             (runs, spawning)
         };
-        // a host in a new boot of the computer: its agents ended with it
-        let boot = pinrail_host::boot_id();
-        let restarted = match (&boot, self.db.host_boot(LOCAL)?) {
+        // a host in a new boot of its computer: its agents ended with it
+        let restarted = match (&boot, self.db.host_boot(host)?) {
             (Some(now), Some(before)) => *now != before,
             _ => false,
         };
@@ -1097,7 +1147,7 @@ impl super::Runtime {
             .filter_map(|t| t["terminal"].as_str().map(str::to_string))
             .collect();
         if let Some(boot) = boot {
-            self.db.set_host_boot(LOCAL, &boot)?;
+            self.db.set_host_boot(host, &boot)?;
         }
         Ok(done)
     }
@@ -1129,7 +1179,7 @@ impl super::Runtime {
         let terminal = run
             .terminal
             .ok_or_else(|| RunError::NotFound(format!("the terminal of run {id}")))?;
-        let link = self.ready_host().ok_or(RunError::HostOffline)?;
+        let link = self.ready_link(&run.host).ok_or(RunError::HostOffline)?;
         let reply = match link
             .call(
                 "terminal.text",
@@ -1154,7 +1204,7 @@ impl super::Runtime {
         let terminal = run
             .terminal
             .ok_or_else(|| RunError::NotFound(format!("the terminal of run {id}")))?;
-        let link = self.ready_host().ok_or(RunError::HostOffline)?;
+        let link = self.ready_link(&run.host).ok_or(RunError::HostOffline)?;
         match link
             .call("terminal.screen", json!({ "terminal": terminal }))
             .await
@@ -1238,7 +1288,7 @@ impl super::Runtime {
     /// What the host finds of each agent's program now.
     async fn find_startable(&self) -> Result<Vec<Value>, RunError> {
         let agents = startable_agents();
-        let link = self.ready_host().ok_or(RunError::HostOffline)?;
+        let link = self.ready_link(LOCAL).ok_or(RunError::HostOffline)?;
         let names: Vec<&str> = agents.iter().map(|a| a.program.as_str()).collect();
         let mut params = json!({ "names": names });
         // Windows names it Path as often as PATH
@@ -1277,9 +1327,9 @@ impl super::Runtime {
         self.startable.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// The link, when the host is connected.
-    fn ready_host(&self) -> Option<HostLink> {
-        self.host()
+    /// The link to `host`, when the host is connected.
+    pub(crate) fn ready_link(&self, host: &str) -> Option<HostLink> {
+        self.link(host)
             .filter(|link| matches!(link.state(), HostState::Ready { .. }))
     }
 
@@ -1338,10 +1388,10 @@ impl super::Runtime {
         failed.map_or(Ok(()), Err)
     }
 
+    /// The live runs on every host.
     fn live_runs(&self) -> Result<Vec<RunRow>, RunError> {
         Ok(self.db.runs(&RunFilters {
             live: Some(true),
-            host: Some(LOCAL.to_string()),
             ..RunFilters::default()
         })?)
     }

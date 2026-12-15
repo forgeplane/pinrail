@@ -24,6 +24,8 @@ pub use tokens::{Admitted, Mismatch, digest};
 /// starts.
 pub struct Runtime {
     link: Mutex<Option<pinrail_host::link::HostLink>>,
+    /// The links to the hosts of servers, by host id.
+    servers: Mutex<std::collections::HashMap<String, pinrail_host::link::HostLink>>,
     db: Arc<Db>,
     bus: Bus,
     /// Variables added to every run's environment, from the config.
@@ -57,6 +59,7 @@ impl Runtime {
     ) -> Self {
         Runtime {
             link: Mutex::new(None),
+            servers: Mutex::default(),
             db,
             bus,
             run_env,
@@ -73,6 +76,29 @@ impl Runtime {
     /// The link to the host, while the runtime is on.
     pub fn host(&self) -> Option<pinrail_host::link::HostLink> {
         self.link.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// The link to `host`: this computer's, or a server's while the core
+    /// links to it.
+    pub fn link(&self, host: &str) -> Option<pinrail_host::link::HostLink> {
+        if host == LOCAL {
+            return self.host();
+        }
+        self.servers().get(host).cloned()
+    }
+
+    /// Stops the link to the server `host`, as when it is removed.
+    pub fn unlink(&self, host: &str) {
+        if let Some(link) = self.servers().remove(host) {
+            link.stop();
+        }
+    }
+
+    fn servers(
+        &self,
+    ) -> std::sync::MutexGuard<'_, std::collections::HashMap<String, pinrail_host::link::HostLink>>
+    {
+        self.servers.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// The runs that match `filters`, latest first.
@@ -150,26 +176,38 @@ impl Runtime {
 
     /// The host's state, for the window and for tests.
     pub fn status(&self) -> Value {
-        use pinrail_host::link::HostState;
-        let Some(link) = self.host() else {
-            return json!({"enabled": false});
-        };
-        match link.state() {
-            HostState::Connecting => json!({"enabled": true, "state": "connecting"}),
-            HostState::Ready { instance } => {
-                json!({"enabled": true, "state": "ready", "instance": instance})
-            }
-            HostState::Reconnecting {
-                attempt,
-                next_in,
-                reason,
-            } => json!({"enabled": true, "state": "reconnecting", "attempt": attempt,
-                        "next_in": next_in, "reason": reason}),
-            HostState::Incompatible { reason } => {
-                json!({"enabled": true, "state": "incompatible", "reason": reason})
-            }
-            HostState::Offline => json!({"enabled": true, "state": "offline"}),
+        match self.host() {
+            Some(link) => link_status(&link),
+            None => json!({"enabled": false}),
         }
+    }
+
+    /// The state of the link to the server `host`, while the core links to
+    /// it.
+    pub fn server_status(&self, host: &str) -> Option<Value> {
+        self.servers().get(host).map(link_status)
+    }
+}
+
+/// A link's state: `connecting`, `ready`, `reconnecting`, `incompatible`
+/// or `offline`.
+fn link_status(link: &pinrail_host::link::HostLink) -> Value {
+    use pinrail_host::link::HostState;
+    match link.state() {
+        HostState::Connecting => json!({"enabled": true, "state": "connecting"}),
+        HostState::Ready { instance } => {
+            json!({"enabled": true, "state": "ready", "instance": instance})
+        }
+        HostState::Reconnecting {
+            attempt,
+            next_in,
+            reason,
+        } => json!({"enabled": true, "state": "reconnecting", "attempt": attempt,
+                    "next_in": next_in, "reason": reason}),
+        HostState::Incompatible { reason } => {
+            json!({"enabled": true, "state": "incompatible", "reason": reason})
+        }
+        HostState::Offline => json!({"enabled": true, "state": "offline"}),
     }
 }
 
@@ -178,6 +216,7 @@ impl Runtime {
 pub fn watch(app: Arc<Pinrail>) {
     use tokio::sync::broadcast;
     connect(&app);
+    link_servers(app.clone());
     cli_control(&app);
     let mut notices = app.events().subscribe();
     tokio::spawn(async move {
@@ -227,9 +266,53 @@ fn connect(app: &Arc<Pinrail>) {
     let mut link = app.runtime().link.lock().unwrap_or_else(|e| e.into_inner());
     if link.is_none() {
         let started = start(app);
-        tokio::spawn(follow(app.clone(), started.clone()));
+        tokio::spawn(follow(app.clone(), LOCAL.to_string(), started.clone()));
         *link = Some(started);
     }
+}
+
+/// How often the links to servers are brought in line with the servers.
+const LINK_SERVERS_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Links to each server that is logged in and has Pinrail's host, over
+/// `ssh`, and drops the link of a server that was removed or logged out.
+/// A link, once made, reconnects by itself while the server is down.
+fn link_servers(app: Arc<Pinrail>) {
+    use pinrail_host::link::{Connector, HostLink};
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(LINK_SERVERS_EVERY);
+        loop {
+            tick.tick().await;
+            let Ok(hosts) = app.runtime().hosts().hosts() else {
+                continue;
+            };
+            let servers: std::collections::HashMap<String, String> = hosts
+                .into_iter()
+                .filter(|h| h.kind == "ssh")
+                .filter_map(|h| Some((h.id, h.target?)))
+                .collect();
+            let mut linked = app.runtime().servers();
+            linked.retain(|id, link| {
+                let keep = servers.contains_key(id) && app.logins().known(id);
+                if !keep {
+                    link.stop();
+                }
+                keep
+            });
+            for (id, target) in servers {
+                if linked.contains_key(&id) || !app.logins().linkable(&id) {
+                    continue;
+                }
+                let (program, args) = app.logins().link_command(&target);
+                let link = HostLink::start(
+                    Connector::Command { program, args },
+                    &format!("pinrail-core/{}", crate::VERSION),
+                );
+                tokio::spawn(follow(app.clone(), id.clone(), link.clone()));
+                linked.insert(id, link);
+            }
+        }
+    });
 }
 
 fn start(app: &Pinrail) -> pinrail_host::link::HostLink {
@@ -371,15 +454,18 @@ fn record_program_status(app: &Arc<Pinrail>, params: &Value) {
 /// Follows the host until the link stops: reconciles the runs with the
 /// host's terminals on every connect, ends the run of a terminal that
 /// exits, and forgets the tokens of runs that ended long enough ago.
-async fn follow(app: Arc<Pinrail>, link: pinrail_host::link::HostLink) {
+async fn follow(app: Arc<Pinrail>, host: String, link: pinrail_host::link::HostLink) {
     use pinrail_host::link::{HostEvent, HostState};
     use tokio::sync::broadcast::error::RecvError;
+    let local = host == LOCAL;
     let mut events = link.events();
     let mut state = link.watch();
     // a link that connected before this listened
     if matches!(link.state(), HostState::Ready { .. }) {
-        reconcile_listed(&app, &link).await;
-        check_startable_later(app.clone(), just_before());
+        reconcile_listed(&app, &host, &link).await;
+        if local {
+            check_startable_later(app.clone(), just_before());
+        }
     }
     let mut sweep = tokio::time::interval(std::time::Duration::from_secs(60));
     // typed messages unconfirmed after 10 seconds, held ones after 30 minutes
@@ -393,11 +479,13 @@ async fn follow(app: Arc<Pinrail>, link: pinrail_host::link::HostLink) {
                     pending_auth.clear();
                     // listed again: the event's list is as old as the
                     // connect, and runs may have started since
-                    reconcile_listed(&app, &link).await;
+                    reconcile_listed(&app, &host, &link).await;
                     // the agents this host finds, for the Start an agent
                     // dialog; a connect can be seen twice, as a ready
                     // link and as its event, and checks once
-                    check_startable_later(app.clone(), just_before());
+                    if local {
+                        check_startable_later(app.clone(), just_before());
+                    }
                 }
                 Ok(HostEvent::Event { method, params }) if method == "program_status" => {
                     if let Some(params) = pending_auth.handle(params, tokio::time::Instant::now()) {
@@ -422,7 +510,7 @@ async fn follow(app: Arc<Pinrail>, link: pinrail_host::link::HostLink) {
                     if let Some(terminal) = params["terminal"].as_str() {
                         pending_auth.cancel(terminal);
                         // a login terminal's end: check the server at once
-                        if let Some(host) = app.logins().login_ended(terminal) {
+                        if let Some(host) = app.logins().login_ended(terminal).filter(|_| local) {
                             crate::ssh_login::check_later(&app, &host);
                         }
                     }
@@ -440,7 +528,7 @@ async fn follow(app: Arc<Pinrail>, link: pinrail_host::link::HostLink) {
                 // events were missed: the host's list says where things are
                 Err(RecvError::Lagged(_)) => {
                     pending_auth.clear();
-                    reconcile_listed(&app, &link).await;
+                    reconcile_listed(&app, &host, &link).await;
                 }
                 Err(RecvError::Closed) => break,
             },
@@ -459,12 +547,12 @@ async fn follow(app: Arc<Pinrail>, link: pinrail_host::link::HostLink) {
                     break;
                 }
             }
-            _ = messages.tick() => {
+            _ = messages.tick(), if local => {
                 if let Err(error) = app.runtime().sweep_messages().await {
                     tracing::warn!("sweeping the messages failed: {error}");
                 }
             }
-            _ = sweep.tick() => {
+            _ = sweep.tick(), if local => {
                 if let Err(error) = app.runtime().forget_tokens() {
                     tracing::warn!("forgetting run tokens failed: {error}");
                 }
@@ -494,10 +582,19 @@ fn just_before() -> chrono::DateTime<chrono::Utc> {
     chrono::Utc::now() - chrono::TimeDelta::seconds(1)
 }
 
-async fn reconcile_listed(app: &Arc<Pinrail>, link: &pinrail_host::link::HostLink) {
+async fn reconcile_listed(app: &Arc<Pinrail>, host: &str, link: &pinrail_host::link::HostLink) {
+    // the boot of the host's computer, which ends its agents when it changes
+    let boot = if host == LOCAL {
+        pinrail_host::boot_id()
+    } else {
+        match link.call("host.info", json!({})).await {
+            Ok(info) => info["boot_id"].as_str().map(str::to_string),
+            Err(_) => return,
+        }
+    };
     let listing = app.runtime().before_listing();
     if let Ok(terminals) = link.call("terminal.list", json!({})).await {
-        reconcile(app, link, &terminals, listing).await;
+        reconcile(app, host, boot, link, &terminals, listing).await;
     }
 }
 
@@ -505,11 +602,13 @@ async fn reconcile_listed(app: &Arc<Pinrail>, link: &pinrail_host::link::HostLin
 /// and stops the terminals of runs Pinrail no longer knows as live.
 async fn reconcile(
     app: &Arc<Pinrail>,
+    host: &str,
+    boot: Option<String>,
     link: &pinrail_host::link::HostLink,
     terminals: &Value,
     listing: u64,
 ) {
-    let reconciled = match app.runtime().reconcile(terminals, listing) {
+    let reconciled = match app.runtime().reconcile(host, boot, terminals, listing) {
         Ok(reconciled) => reconciled,
         Err(error) => {
             tracing::warn!("reconciling the runs failed: {error}");

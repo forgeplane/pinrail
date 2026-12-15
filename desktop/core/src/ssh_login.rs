@@ -64,6 +64,10 @@ pub fn control_dir(data_dir: &Path, uid: u32) -> PathBuf {
 
 /// The options that make `ssh` use the server's shared connection at
 /// `dir`, creating it when it is not there.
+/// The remote command of the link: the login shell, which then runs the
+/// installed host's `connect`.
+const LINK_REMOTE: &str = r#"exec sh -c 'exec "${SHELL:-/bin/sh}" -l -c "exec ~/.local/share/pinrail/bin/pinrail-host connect --start"'"#;
+
 fn shared(dir: &Path) -> Vec<String> {
     vec![
         "-o".into(),
@@ -204,6 +208,41 @@ impl Logins {
     /// The options that make `ssh` go through a server's shared connection.
     pub fn shared_args(&self) -> Vec<String> {
         shared(&self.dir)
+    }
+
+    /// The program and arguments that reach the host on `target` through
+    /// its shared connection, starting it when none runs: the login shell
+    /// runs `pinrail-host connect --start`, so that the host and the
+    /// agents it starts see the `PATH` the person's login sets.
+    pub fn link_command(&self, target: &str) -> (PathBuf, Vec<String>) {
+        let mut args = vec![
+            "-o".to_string(),
+            "BatchMode=yes".to_string(),
+            "-T".to_string(),
+        ];
+        args.extend(shared(&self.dir));
+        args.extend([
+            "--".to_string(),
+            target.to_string(),
+            LINK_REMOTE.to_string(),
+        ]);
+        (self.ssh.clone(), args)
+    }
+
+    /// Whether the server was checked since Pinrail started, and not
+    /// forgotten since.
+    pub fn known(&self, host: &str) -> bool {
+        self.entries().contains_key(host)
+    }
+
+    /// Whether the core links to the host on the server now: the server is
+    /// logged in, and has a host of Pinrail's that no install is replacing.
+    pub fn linkable(&self, host: &str) -> bool {
+        let entries = self.entries();
+        entries.get(host).is_some_and(|entry| {
+            entry.state == LoginState::LoggedIn
+                && matches!(&entry.probe, Some(Ok(probe)) if probe.supported && probe.host_version.is_some())
+        }) && !self.installing().contains_key(host)
     }
 
     /// The program and arguments of a login terminal for `target`.

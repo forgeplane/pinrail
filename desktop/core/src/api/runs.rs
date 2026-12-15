@@ -380,11 +380,11 @@ fn parse_start(body: &Value) -> Result<Start, RunError> {
         message: message.to_string(),
     };
     let text = |key: &str| body.get(key).and_then(Value::as_str);
-    if let Some(host) = body.get("host")
-        && host != LOCAL
-    {
-        return Err(invalid("host", "must be local"));
-    }
+    let host = match body.get("host") {
+        None | Some(Value::Null) => LOCAL.to_string(),
+        Some(Value::String(host)) => host.clone(),
+        Some(_) => return Err(invalid("host", "must be a host's id")),
+    };
     if body.get("worktree").is_some_and(|w| !w.is_null()) {
         return Err(invalid("worktree", "is not supported yet"));
     }
@@ -398,6 +398,7 @@ fn parse_start(body: &Value) -> Result<Start, RunError> {
         Some(_) => return Err(invalid("args", "must be a list of strings")),
     };
     Ok(Start {
+        host,
         agent: text("agent")
             .ok_or_else(|| invalid("agent", "is required"))?
             .to_string(),

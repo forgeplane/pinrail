@@ -36,12 +36,17 @@ pub fn routes() -> Router<ApiState> {
 /// A host as Settings shows it, with its state: this computer's from its
 /// link, and a server's from its login: `checking`, `logged_in`,
 /// `login_needed` or `unreachable`, with what `ssh` said and when it is
-/// tried again.
+/// tried again, and its `connection`, the state of the link to its host,
+/// once the core links to it.
 fn host_json(state: &Pinrail, host: &HostRow) -> Value {
     let link = if host.id == LOCAL {
         state.runtime().status()
     } else {
-        state.logins().status(&host.id)
+        let mut link = state.logins().status(&host.id);
+        if let Some(connection) = state.runtime().server_status(&host.id) {
+            link["connection"] = connection;
+        }
+        link
     };
     json!({
         "id": host.id,
@@ -168,6 +173,8 @@ async fn remove(
         .hosts()
         .remove_host(&id)
         .map_err(host_error)?;
+    // the link goes first, or it would open the shared connection again
+    state.runtime().unlink(&id);
     if let Some(target) = target {
         state.logins().forget(&id, &target).await;
     }

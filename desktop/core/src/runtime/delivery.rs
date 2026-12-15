@@ -18,7 +18,7 @@ use chrono::Utc;
 use crate::db::{MessageChange, MessageRow, RunFilters, RunRow, message_notice};
 use crate::events::{Notice, SESSION_MESSAGE_STATE};
 
-use super::runs::{LOCAL, RunError};
+use super::runs::RunError;
 
 /// How long a typed message waits for its prompt hook before it shows as
 /// unconfirmed.
@@ -121,7 +121,6 @@ impl super::Runtime {
             .db
             .runs(&RunFilters {
                 live: Some(true),
-                host: Some(LOCAL.to_string()),
                 ..RunFilters::default()
             })?
             .into_iter()

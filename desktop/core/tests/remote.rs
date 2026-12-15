@@ -1,0 +1,449 @@
+//! Agents on a server: the core links to the server's host over `ssh`,
+//! starts, attaches to and stops runs there, and after a dropped link
+//! reconnects, and a window resumes the output where it stopped.
+//!
+//! The server is a stand-in: an `ssh` that runs the remote command in a
+//! home folder of the test's, where the real `pinrail-host` is installed
+//! as Pinrail installs it, and the stand-in agent is on the login shell's
+//! `PATH`.
+
+#![cfg(unix)]
+
+use crate::common;
+
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
+use futures_util::{SinkExt, StreamExt};
+use pinrail_core::runtime;
+use serde_json::{Value, json};
+use tokio::net::TcpStream;
+use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
+
+use common::{App, call};
+
+type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
+
+/// The `pinrail-host` program, built once for the tests that run it as a
+/// server's host.
+fn host_program() -> PathBuf {
+    static BUILT: OnceLock<PathBuf> = OnceLock::new();
+    BUILT
+        .get_or_init(|| {
+            let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+            let status = std::process::Command::new(cargo)
+                .args([
+                    "build",
+                    "--quiet",
+                    "-p",
+                    "pinrail-host",
+                    "--bin",
+                    "pinrail-host",
+                ])
+                .current_dir(env!("CARGO_MANIFEST_DIR"))
+                .status()
+                .unwrap();
+            assert!(status.success(), "building pinrail-host failed");
+            // the test runs from target/<profile>/deps
+            let exe = std::env::current_exe().unwrap();
+            let program = exe.parent().unwrap().parent().unwrap().join("pinrail-host");
+            assert!(program.is_file(), "{}", program.display());
+            program
+        })
+        .clone()
+}
+
+fn kill(pid: u32) {
+    let _ = std::process::Command::new("kill")
+        .args(["-9", &pid.to_string()])
+        .stderr(std::process::Stdio::null())
+        .status();
+}
+
+/// A server in `dir`: a stand-in `ssh` that logs every target in, and runs
+/// the remote command in `dir/state/home`, whose host is the real
+/// `pinrail-host`, installed where Pinrail installs it.
+struct Server {
+    ssh: PathBuf,
+    state: PathBuf,
+}
+
+impl Server {
+    fn new(dir: &Path) -> Server {
+        use std::os::unix::fs::PermissionsExt;
+        let state = dir.join("state");
+        let home = state.join("home");
+        let bin = home.join(".local/share/pinrail/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::create_dir_all(state.join("run")).unwrap();
+        std::os::unix::fs::symlink(host_program(), bin.join("pinrail-host")).unwrap();
+        // the login shell finds the stand-in agent as `claude`
+        let path = common::stand_in_path_as(&home, &["claude"]);
+        std::fs::write(home.join(".profile"), format!("PATH=\"{path}\"\n")).unwrap();
+        let ssh = dir.join("ssh");
+        std::fs::write(
+            &ssh,
+            format!(
+                r#"#!/bin/sh
+state='{state}'
+for last; do :; done
+case "$1" in -M|-O) exit 0 ;; esac
+[ "$last" = true ] && exit 0
+export HOME="$state/home" SHELL=/bin/sh TMPDIR="$state/run" XDG_RUNTIME_DIR="$state/run"
+export PINRAIL_DATA_DIR="$HOME/.local/share/pinrail" PINRAIL_HOST_START=detached
+cd "$HOME"
+# the link's connection, which a test drops by its process id
+case "$last" in *connect*) echo $$ > "$state/link.pid" ;; esac
+exec sh -c "$last"
+"#,
+                state = state.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
+        Server { ssh, state }
+    }
+
+    /// Drops the link's connection, as a network that goes away does.
+    fn drop_link(&self) {
+        let pid = std::fs::read_to_string(self.state.join("link.pid")).unwrap();
+        kill(pid.trim().parse().unwrap());
+    }
+}
+
+impl Drop for Server {
+    /// Stops the host the test's link started, and its holders.
+    fn drop(&mut self) {
+        let data = self.state.join("home/.local/share/pinrail");
+        if let Some(registration) =
+            pinrail_host::registration::Registration::read(&data.join("host/host.json"))
+        {
+            kill(registration.pid);
+        }
+        if let Ok(holders) = std::fs::read_dir(data.join("host/holders")) {
+            for holder in holders.flatten() {
+                if let Some(pid) = std::fs::read_to_string(holder.path())
+                    .ok()
+                    .and_then(|s| s.lines().next()?.trim().parse().ok())
+                {
+                    kill(pid);
+                }
+            }
+        }
+    }
+}
+
+/// A core with a server added and linked, served on a port of its own.
+struct Linked {
+    app: App,
+    port: u16,
+    host: String,
+    server: Server,
+    _dir: tempfile::TempDir,
+}
+
+async fn linked() -> Linked {
+    let dir = tempfile::tempdir().unwrap();
+    let local = dir.path().join("local");
+    let registration = common::host(&local);
+    let server = Server::new(dir.path());
+    let ssh = server.ssh.clone();
+    let app = common::app_with(move |config| {
+        config.ssh_program = ssh;
+        config.host_socket = Some((registration.socket.clone(), registration.secret.clone()));
+    });
+    runtime::watch(app.state.clone());
+    let (status, added) = call(
+        &app,
+        "POST",
+        "/api/v1/hosts",
+        Some(json!({"target": "p@box"})),
+    )
+    .await;
+    assert_eq!(status, 201, "{added}");
+    let host = added["id"].as_str().unwrap().to_string();
+    let (_, checked) = call(&app, "POST", &format!("/api/v1/hosts/{host}/check"), None).await;
+    assert_eq!(checked["link"]["install"], "current", "{checked}");
+    linked_within(&app, &host).await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let router = app.router.clone();
+    tokio::spawn(async move { axum::serve(listener, router).await });
+    Linked {
+        app,
+        port,
+        host,
+        server,
+        _dir: dir,
+    }
+}
+
+/// Waits until the core's link to `host` is ready.
+async fn linked_within(app: &App, host: &str) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let ready = app.state.runtime().link(host).is_some_and(|link| {
+            matches!(link.state(), pinrail_host::link::HostState::Ready { .. })
+        });
+        if ready {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the server's host did not link: {:?}",
+            app.state.runtime().link(host).map(|link| link.state())
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+impl Linked {
+    async fn start(&self, folder: &Path) -> Value {
+        let (status, run) = call(
+            &self.app,
+            "POST",
+            "/api/v1/runs",
+            Some(json!({"host": self.host, "agent": "claude-code",
+                        "folder": folder, "cols": 80, "rows": 24})),
+        )
+        .await;
+        assert_eq!(status, 201, "{run}");
+        run["run"].clone()
+    }
+
+    async fn run(&self, id: &str) -> Value {
+        let (status, run) = call(&self.app, "GET", &format!("/api/v1/runs/{id}"), None).await;
+        assert_eq!(status, 200, "{run}");
+        run
+    }
+
+    async fn attach(&self, terminal: &str, query: &str) -> Socket {
+        let (status, body) = call(
+            &self.app,
+            "POST",
+            &format!("/api/v1/terminals/{terminal}/tickets"),
+            None,
+        )
+        .await;
+        assert_eq!(status, 201, "{body}");
+        let url = format!(
+            "ws://127.0.0.1:{}/api/v1/terminals/{terminal}/attach?ticket={}&cols=80&rows=24&{query}",
+            self.port,
+            body["ticket"].as_str().unwrap()
+        );
+        let mut request = url.into_client_request().unwrap();
+        request
+            .headers_mut()
+            .insert("origin", "tauri://localhost".parse().unwrap());
+        tokio_tungstenite::connect_async(request).await.unwrap().0
+    }
+}
+
+/// What the window reads.
+#[derive(Debug)]
+enum Read {
+    Text(Value),
+    Output(u64, Vec<u8>),
+    Snapshot,
+    Closed(Option<u16>),
+}
+
+async fn read(socket: &mut Socket) -> Read {
+    let message = tokio::time::timeout(Duration::from_secs(10), socket.next())
+        .await
+        .expect("nothing came within 10 seconds");
+    match message {
+        Some(Ok(Message::Text(text))) => Read::Text(serde_json::from_str(&text).unwrap()),
+        Some(Ok(Message::Binary(bytes))) => match bytes[0] {
+            0x01 => Read::Output(
+                u64::from_le_bytes(bytes[1..9].try_into().unwrap()),
+                bytes[9..].to_vec(),
+            ),
+            0x02 => Read::Snapshot,
+            other => panic!("binary message {other:#x}"),
+        },
+        Some(Ok(Message::Close(frame))) => Read::Closed(frame.map(|f| u16::from(f.code))),
+        None | Some(Err(_)) => Read::Closed(None),
+        Some(Ok(other)) => panic!("{other:?}"),
+    }
+}
+
+/// Reads until a text message of type `t`, and returns it.
+async fn text(socket: &mut Socket, t: &str) -> Value {
+    loop {
+        match read(socket).await {
+            Read::Text(value) if value["t"] == t => return value,
+            Read::Closed(code) => panic!("closed with {code:?} before {t}"),
+            _ => {}
+        }
+    }
+}
+
+/// Reads output until it holds `wanted`, checking that each piece starts
+/// where the last ended, and returns the offset after it and what came.
+async fn output_until(socket: &mut Socket, mut offset: u64, wanted: &str) -> (u64, String) {
+    let mut seen = Vec::new();
+    loop {
+        match read(socket).await {
+            Read::Output(at, bytes) => {
+                assert_eq!(at, offset, "output out of order");
+                offset += bytes.len() as u64;
+                socket
+                    .send(Message::Text(
+                        json!({"t": "credit", "bytes": bytes.len()})
+                            .to_string()
+                            .into(),
+                    ))
+                    .await
+                    .unwrap();
+                seen.extend(bytes);
+                let text = String::from_utf8_lossy(&seen).into_owned();
+                if text.contains(wanted) {
+                    return (offset, text);
+                }
+            }
+            Read::Closed(code) => panic!("closed with {code:?} before {wanted:?}"),
+            _ => {}
+        }
+    }
+}
+
+/// Waits until the file `name` in `folder` exists, and returns it.
+async fn written(folder: &Path, name: &str) -> String {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        if let Ok(text) = std::fs::read_to_string(folder.join(name)) {
+            return text;
+        }
+        assert!(Instant::now() < deadline, "the agent wrote no {name}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_on_a_server_starts_attaches_and_stops_through_its_host() {
+    let linked = linked().await;
+    let folder = linked.server.state.join("home/project");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("records"), "").unwrap();
+
+    // Settings shows that the core is linked to the server's host
+    let (_, shown) = call(
+        &linked.app,
+        "GET",
+        &format!("/api/v1/hosts/{}", linked.host),
+        None,
+    )
+    .await;
+    assert_eq!(shown["link"]["connection"]["state"], "ready", "{shown}");
+
+    let run = linked.start(&folder).await;
+    assert_eq!(run["host"], linked.host.as_str());
+    let id = run["id"].as_str().unwrap();
+    // the agent runs on the server, in its folder, with its run token,
+    // and with the server's data folder, not this computer's
+    assert!(!written(&folder, "token").await.is_empty());
+    assert_eq!(
+        written(&folder, "data_dir").await,
+        linked
+            .server
+            .state
+            .join("home/.local/share/pinrail")
+            .to_string_lossy()
+    );
+    let terminal = linked.run(id).await["terminal"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(
+        terminal.starts_with(&format!("{}:t_", linked.host)),
+        "{terminal}"
+    );
+
+    // a window attaches to its terminal and types to it
+    let mut socket = linked.attach(&terminal, "history=100").await;
+    let hello = text(&mut socket, "hello").await;
+    assert_eq!(hello["terminal"], terminal.as_str());
+    socket
+        .send(Message::Binary(b"\x10hello\r".to_vec().into()))
+        .await
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !std::fs::read_to_string(folder.join("heard")).is_ok_and(|h| h.contains("hello")) {
+        assert!(Instant::now() < deadline, "the agent heard nothing");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    let (status, _) = call(
+        &linked.app,
+        "POST",
+        &format!("/api/v1/runs/{id}/stop"),
+        None,
+    )
+    .await;
+    assert!(status.is_success(), "{status}");
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while linked.run(id).await["state"] != "ended" {
+        assert!(Instant::now() < deadline, "the run did not end");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(linked.run(id).await["end_reason"], "stopped");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn after_a_dropped_link_a_window_resumes_the_output_where_it_stopped() {
+    let linked = linked().await;
+    let folder = linked.server.state.join("home/project");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("records"), "").unwrap();
+    let run = linked.start(&folder).await;
+    let id = run["id"].as_str().unwrap();
+    written(&folder, "token").await;
+    let terminal = linked.run(id).await["terminal"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let mut socket = linked.attach(&terminal, "history=100").await;
+    text(&mut socket, "hello").await;
+    let begin = text(&mut socket, "snapshot_begin").await;
+    loop {
+        if let Read::Text(value) = read(&mut socket).await
+            && value["t"] == "snapshot_end"
+        {
+            break;
+        }
+    }
+    let cut = begin["cut"].as_u64().unwrap();
+    std::fs::write(folder.join("notify"), "first").unwrap();
+    let (offset, _) = output_until(&mut socket, cut, "first").await;
+
+    // the link drops: the window's socket closes as the host goes offline
+    linked.server.drop_link();
+    loop {
+        if let Read::Closed(code) = read(&mut socket).await {
+            assert_eq!(code, Some(4010));
+            break;
+        }
+    }
+    // the agent goes on while the link is down
+    std::fs::write(folder.join("notify"), "second").unwrap();
+    while folder.join("notify").exists() {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    // the link comes back, and the window resumes from where it stopped:
+    // what it missed comes once, and nothing it had comes again
+    linked_within(&linked.app, &linked.host).await;
+    let mut socket = linked
+        .attach(&terminal, &format!("history=100&resume_from={offset}"))
+        .await;
+    text(&mut socket, "hello").await;
+    let resume = text(&mut socket, "resume").await;
+    assert_eq!(resume["offset"], offset);
+    let (_, missed) = output_until(&mut socket, offset, "second").await;
+    assert!(!missed.contains("first"), "{missed:?}");
+}
