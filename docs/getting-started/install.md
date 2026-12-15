@@ -11,10 +11,6 @@ Pinrail has three parts. Installing the app gives you all of them.
 | **The terminal host** | A separate program, Pinrail Host, that runs the agents you start in Pinrail and keeps them running when the app quits. The app starts it when the app starts. See [The terminal host](/docs/concepts/terminal-host/). |
 | **The `pinrail` command** | What agents and scripts run to reach the app. The app carries it, and installs it in its setup. |
 
-:::note[Early development]
-Pinrail is in early development. Expect rough edges, and expect things to change between releases.
-:::
-
 ## The app
 
 Download it from [the download page](/download/), which has every system and format.

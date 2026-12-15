@@ -13,8 +13,7 @@ questions into one inbox, and tracks their work items.
 Pinrail works with any agent that can run a command. It also starts and
 resumes Claude Code, Codex, OpenCode, Copilot CLI, Cursor, Grok CLI, Pi and
 Antigravity CLI, and shows their status. It runs on macOS, Linux and
-Windows, and it is free and open source. Pinrail is in early development,
-so expect rough edges and changes between releases.
+Windows, and it is free and open source.
 
 ## Run your agents
 
