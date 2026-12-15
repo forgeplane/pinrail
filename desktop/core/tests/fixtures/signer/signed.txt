@@ -1,0 +1,1 @@
+A file signed for the tests of the server archive signature.

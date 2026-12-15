@@ -68,6 +68,16 @@ function facts(host: Host): { text: string; problem: boolean } | null {
   return { text: [`${systemName(probe.system)} ${probe.arch}`, agents, pinrail].join(" · "), problem: false };
 }
 
+/** When Pinrail is installed but the login shell finds another pinrail, or
+ *  none, the line to add to the shell profile; agents started outside
+ *  Pinrail need it for their hooks. */
+function pathHint(host: Host): boolean {
+  const probe = host.link.probe;
+  if (!probe?.host_version) return false;
+  const ours = [`${probe.home}/.local/bin/pinrail`, `${probe.home}/.local/share/pinrail/bin/pinrail`];
+  return !probe.pinrail_path || !ours.includes(probe.pinrail_path);
+}
+
 /** A system's usual name: macOS for Darwin. */
 const systemName = (system: string) => (system === "Darwin" ? "macOS" : system);
 
@@ -86,6 +96,9 @@ export function HostsSection({ open }: { open: boolean }) {
   const [renaming, setRenaming] = useState<Host | null>(null);
   const [removing, setRemoving] = useState<Host | null>(null);
   const [loggingIn, setLoggingIn] = useState<Host | null>(null);
+  const [installing, setInstalling] = useState<Host | null>(null);
+  // a server just added goes on to the install once it is logged in to
+  const added = useRef<string | null>(null);
 
   const load = useCallback(
     () =>
@@ -139,8 +152,17 @@ export function HostsSection({ open }: { open: boolean }) {
                       {nextTry(host.link.next_try_in)}
                     </span>
                   ) : host.link.state === "logged_in" && facts(host) ? (
-                    <span className={facts(host)!.problem ? "host-problem is-danger" : "host-facts"}>
-                      {facts(host)!.text}
+                    <span className="host-notes">
+                      <span className={facts(host)!.problem ? "host-problem is-danger" : "host-facts"}>
+                        {facts(host)!.text}
+                      </span>
+                      {pathHint(host) ? (
+                        <span className="host-problem">
+                          Your login shell does not find <span className="mono">pinrail</span>. Add{" "}
+                          <span className="mono">export PATH="$HOME/.local/bin:$PATH"</span> to your shell profile, so
+                          that agents you start yourself can report to Pinrail.
+                        </span>
+                      ) : null}
                     </span>
                   ) : undefined
                 }
@@ -157,6 +179,21 @@ export function HostsSection({ open }: { open: boolean }) {
                           onClick={() => setLoggingIn(host)}
                         >
                           Log in
+                        </button>
+                      ) : null}
+                      {host.link.state === "logged_in" && host.link.install === "installing" ? (
+                        <button type="button" className="chrome-button" disabled>
+                          Installing…
+                        </button>
+                      ) : host.link.state === "logged_in" &&
+                        (host.link.install === "needed" || host.link.install === "upgrade") ? (
+                        <button
+                          type="button"
+                          className="chrome-button button-primary"
+                          aria-label={`${host.link.install === "needed" ? "Install Pinrail on" : "Upgrade Pinrail on"} ${host.name}`}
+                          onClick={() => setInstalling(host)}
+                        >
+                          {host.link.install === "needed" ? "Install" : "Upgrade"}
                         </button>
                       ) : null}
                       <button
@@ -194,8 +231,11 @@ export function HostsSection({ open }: { open: boolean }) {
           onAdded={(host) => {
             setAdding(false);
             void load();
-            // a server that a key does not log in to opens its login at once
+            // a server that a key does not log in to opens its login at once,
+            // and the install follows, as it does for one a key logs in to
+            added.current = host.id;
             if (needsLogin(host)) setLoggingIn(host);
+            else if (host.link.install === "needed") setInstalling(host);
           }}
           onClose={() => setAdding(false)}
         />
@@ -213,8 +253,18 @@ export function HostsSection({ open }: { open: boolean }) {
       {loggingIn ? (
         <LoginDialog
           host={loggingIn}
-          onDone={() => {
+          onDone={(loggedIn) => {
             setLoggingIn(null);
+            void load();
+            if (loggedIn?.id === added.current && loggedIn.link.install === "needed") setInstalling(loggedIn);
+          }}
+        />
+      ) : null}
+      {installing ? (
+        <InstallDialog
+          host={installing}
+          onDone={() => {
+            setInstalling(null);
             void load();
           }}
         />
@@ -435,7 +485,7 @@ function RemoveHostDialog({ host, onRemoved, onClose }: { host: Host; onRemoved:
 /** A terminal running ssh, where the person answers what the server asks.
  *  It closes once the server is logged in. Closing it first stops the
  *  login, so that no prompt is left waiting. */
-function LoginDialog({ host, onDone }: { host: Host; onDone: () => void }) {
+function LoginDialog({ host, onDone }: { host: Host; onDone: (loggedIn?: Host) => void }) {
   const [terminal, setTerminal] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -451,7 +501,8 @@ function LoginDialog({ host, onDone }: { host: Host; onDone: () => void }) {
     if (!terminal) return;
     const timer = setInterval(() => {
       void runtime.hosts().then((hosts) => {
-        if (hosts.find((h) => h.id === host.id)?.link.state === "logged_in") onDone();
+        const now = hosts.find((h) => h.id === host.id);
+        if (now?.link.state === "logged_in") onDone(now);
       });
     }, 1_000);
     return () => clearInterval(timer);
@@ -485,6 +536,106 @@ function LoginDialog({ host, onDone }: { host: Host; onDone: () => void }) {
       <div className="dialog-actions">
         <button type="button" className="chrome-button" onClick={close}>
           Close
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Megabytes, to one decimal. */
+const megabytes = (bytes: number) => (bytes / 1_000_000).toFixed(1);
+
+/** What an install is doing, in words, with the share done when it is
+ *  known. */
+export function installProgress(host: Host): { text: string; share: number | null } {
+  const progress = host.link.progress;
+  const amount = (done = 0, total = 0) =>
+    total ? ` · ${megabytes(done)} of ${megabytes(total)} MB` : done ? ` · ${megabytes(done)} MB` : "";
+  const share = progress?.total ? Math.min(1, (progress.done ?? 0) / progress.total) : null;
+  switch (progress?.stage) {
+    case "downloading":
+      return { text: `Downloading Pinrail${amount(progress.done, progress.total)}`, share };
+    case "copying":
+      return { text: `Copying to ${host.name}${amount(progress.done, progress.total)}`, share };
+    case "checking":
+      return { text: `Checking the programs on ${host.name}…`, share: null };
+    case "probing":
+      return { text: `Reading what ${host.name} has now…`, share: null };
+    default:
+      return { text: "Preparing the programs…", share: null };
+  }
+}
+
+/** Asks before Pinrail installs or upgrades its programs on a server, and
+ *  says what it puts where. While it installs, it shows how far it got. */
+function InstallDialog({ host, onDone }: { host: Host; onDone: () => void }) {
+  const cancel = useRef<HTMLButtonElement>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState<Host>(host);
+  const upgrade = host.link.install === "upgrade";
+
+  // the install reports where it is through the host's state
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setInterval(() => {
+      void runtime.hosts().then((hosts) => {
+        const found = hosts.find((h) => h.id === host.id);
+        if (found) setNow(found);
+      });
+    }, 500);
+    return () => clearInterval(timer);
+  }, [busy, host.id]);
+  const progress = busy ? installProgress(now) : null;
+
+  const install = async () => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await runtime.installHost(host.id);
+      onDone();
+    } catch (e) {
+      setProblem(errorMessage(e));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog labelledBy="install-host-title" className="host-dialog" initialFocus={cancel} onClose={onDone}>
+      <div className="dialog-head">
+        <h2 id="install-host-title">
+          {upgrade ? "Upgrade" : "Install"} Pinrail on {host.name}?
+        </h2>
+      </div>
+      {upgrade ? (
+        <p className="dim">
+          This replaces <span className="mono">pinrail-host</span> and the <span className="mono">pinrail</span> command
+          in <span className="mono">~/.local/share/pinrail/bin</span> with the version of this app.
+        </p>
+      ) : (
+        <p className="dim">
+          This puts <span className="mono">pinrail-host</span> and the <span className="mono">pinrail</span> command in{" "}
+          <span className="mono">~/.local/share/pinrail/bin</span> and links <span className="mono">pinrail</span> into{" "}
+          <span className="mono">~/.local/bin</span>. Pinrail needs them to start agents on the server.
+        </p>
+      )}
+      {progress ? (
+        <div className="host-install-progress" role="status">
+          <span>{progress.text}</span>
+          <progress
+            aria-label={progress.text}
+            max={1}
+            {...(progress.share === null ? {} : { value: progress.share })}
+          />
+        </div>
+      ) : null}
+      {problem ? <p className="notice notice-danger">{problem}</p> : null}
+      <div className="dialog-actions">
+        <button ref={cancel} type="button" className="chrome-button" onClick={onDone}>
+          {busy ? "Close" : "Cancel"}
+        </button>
+        <button type="button" className="chrome-button button-primary" disabled={busy} onClick={() => void install()}>
+          {busy ? (upgrade ? "Upgrading…" : "Installing…") : upgrade ? "Upgrade" : "Install"}
         </button>
       </div>
     </Dialog>

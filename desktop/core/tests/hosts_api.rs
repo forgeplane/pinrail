@@ -406,3 +406,139 @@ async fn a_server_logged_in_to_is_probed_through_its_login_shell() {
     let probes = calls.lines().filter(|l| !l.ends_with(" true")).count();
     assert_eq!(probes, 1, "{calls}");
 }
+
+/// Makes the stand-in server's login shell say it runs Linux on x86-64.
+fn as_linux(dir: &std::path::Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let uname = dir.join("state/home/tools/uname");
+    std::fs::write(
+        &uname,
+        "#!/bin/sh\ncase \"$1\" in -m) echo x86_64 ;; *) echo Linux ;; esac\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&uname, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// A folder of server archives, as `mise run host:archive` writes them,
+/// with an x86-64 archive whose programs report `version`.
+fn archives(dir: &std::path::Path, version: &str) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let staging = dir.join("staging");
+    std::fs::create_dir_all(&staging).unwrap();
+    for (program, says) in [
+        ("pinrail-host", format!("pinrail-host/{version}")),
+        ("pinrail", format!("pinrail {version}")),
+    ] {
+        let path = staging.join(program);
+        std::fs::write(&path, format!("#!/bin/sh\necho '{says}'\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let out = dir.join("archives");
+    std::fs::create_dir_all(&out).unwrap();
+    let archive = out.join(format!(
+        "pinrail-host-{}-x86_64-unknown-linux-musl.tar.gz",
+        pinrail_core::VERSION
+    ));
+    let status = std::process::Command::new("tar")
+        .arg("-czf")
+        .arg(&archive)
+        .arg("-C")
+        .arg(&staging)
+        .args(["pinrail-host", "pinrail"])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    out
+}
+
+#[tokio::test]
+async fn installing_puts_both_programs_on_the_server_and_links_pinrail() {
+    let dir = tempfile::tempdir().unwrap();
+    let ssh = stand_in_ssh(dir.path());
+    as_linux(dir.path());
+    let folder = archives(dir.path(), pinrail_core::VERSION);
+    let app = common::app_with(move |config| {
+        config.ssh_program = ssh;
+        config.host_archives = Some(folder);
+    });
+    let key = add(&app, "p@key-box").await;
+    let (_, host) = call(&app, "POST", &format!("/api/v1/hosts/{key}/check"), None).await;
+    assert_eq!(host["link"]["install"], "needed", "{host}");
+
+    let (status, host) = call(&app, "POST", &format!("/api/v1/hosts/{key}/install"), None).await;
+    assert_eq!(status, StatusCode::OK, "{host}");
+    let home = dir.path().join("state/home");
+    let bin = home.join(".local/share/pinrail/bin");
+    assert!(bin.join("pinrail-host").is_file());
+    assert!(bin.join("pinrail").is_file());
+    assert_eq!(
+        std::fs::read_link(home.join(".local/bin/pinrail")).unwrap(),
+        bin.join("pinrail")
+    );
+    // nothing of the copy is left behind
+    let left: Vec<_> = std::fs::read_dir(&bin)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name())
+        .collect();
+    assert_eq!(left.len(), 2, "{left:?}");
+    // probed again, the server has this version
+    assert_eq!(host["linked"], true);
+    assert_eq!(host["link"]["install"], "current", "{host}");
+    assert_eq!(host["link"]["probe"]["host_version"], pinrail_core::VERSION);
+}
+
+#[tokio::test]
+async fn another_pinrail_on_the_server_is_left_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let ssh = stand_in_ssh(dir.path());
+    as_linux(dir.path());
+    let folder = archives(dir.path(), pinrail_core::VERSION);
+    let theirs = dir.path().join("state/home/.local/bin/pinrail");
+    std::fs::create_dir_all(theirs.parent().unwrap()).unwrap();
+    std::fs::write(&theirs, "someone else's\n").unwrap();
+    let app = common::app_with(move |config| {
+        config.ssh_program = ssh;
+        config.host_archives = Some(folder);
+    });
+    let key = add(&app, "p@key-box").await;
+    call(&app, "POST", &format!("/api/v1/hosts/{key}/check"), None).await;
+    let (status, host) = call(&app, "POST", &format!("/api/v1/hosts/{key}/install"), None).await;
+    assert_eq!(status, StatusCode::OK, "{host}");
+    assert_eq!(host["linked"], false);
+    assert_eq!(
+        std::fs::read_to_string(&theirs).unwrap(),
+        "someone else's\n"
+    );
+}
+
+#[tokio::test]
+async fn programs_that_do_not_report_this_version_are_not_installed() {
+    let dir = tempfile::tempdir().unwrap();
+    let ssh = stand_in_ssh(dir.path());
+    as_linux(dir.path());
+    // an archive whose programs are of another version
+    let folder = archives(dir.path(), "0.0.1");
+    let app = common::app_with(move |config| {
+        config.ssh_program = ssh;
+        config.host_archives = Some(folder);
+    });
+    let key = add(&app, "p@key-box").await;
+    call(&app, "POST", &format!("/api/v1/hosts/{key}/check"), None).await;
+    let (status, error) = call(&app, "POST", &format!("/api/v1/hosts/{key}/install"), None).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{error}");
+    assert!(error.to_string().contains("does not run there"), "{error}");
+    let bin = dir.path().join("state/home/.local/share/pinrail/bin");
+    assert_eq!(std::fs::read_dir(&bin).unwrap().count(), 0);
+}
+
+#[tokio::test]
+async fn a_server_not_logged_in_to_is_not_installed_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let ssh = stand_in_ssh(dir.path());
+    let app = common::app_with(move |config| config.ssh_program = ssh);
+    let pw = add(&app, "p@pw-box").await;
+    call(&app, "POST", &format!("/api/v1/hosts/{pw}/check"), None).await;
+    let (status, _) = call(&app, "POST", &format!("/api/v1/hosts/{pw}/install"), None).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+}

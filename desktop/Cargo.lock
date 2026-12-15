@@ -3560,6 +3560,7 @@ name = "pinrail-core"
 version = "0.8.1"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "chrono",
  "futures-util",
  "getrandom 0.3.4",
@@ -3568,6 +3569,7 @@ dependencies = [
  "jsonschema",
  "mime_guess",
  "minijinja",
+ "minisign-verify",
  "pinrail-format",
  "pinrail-host",
  "pinrail-runtime",

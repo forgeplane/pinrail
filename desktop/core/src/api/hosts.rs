@@ -30,6 +30,7 @@ pub fn routes() -> Router<ApiState> {
         )
         .route("/api/v1/hosts/{host}/check", post(check))
         .route("/api/v1/hosts/{host}/login", post(login).delete(stop_login))
+        .route("/api/v1/hosts/{host}/install", post(install))
 }
 
 /// A host as Settings shows it, with its state: this computer's from its
@@ -197,6 +198,31 @@ async fn check(
     let (host, target) = server(&state, &id)?;
     state.logins().check(&id, &target).await;
     Ok(Json(host_json(&state, &host)))
+}
+
+/// Installs this version of `pinrail-host` and `pinrail` on a server that
+/// is logged in to, or upgrades them, and answers with the host as it is
+/// probed afterwards, with `linked` saying whether `~/.local/bin/pinrail`
+/// is Pinrail's.
+async fn install(
+    State(state): State<Arc<Pinrail>>,
+    _person: Person,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let (host, target) = server(&state, &id)?;
+    let config = state.config();
+    let link = state
+        .logins()
+        .install(
+            &id,
+            &target,
+            config.host_archives.as_deref(),
+            &crate::ssh_install::cache_dir(&config.data_dir),
+        )
+        .await?;
+    let mut answer = host_json(&state, &host);
+    answer["linked"] = json!(link != crate::ssh_install::Link::Other);
+    Ok(Json(answer))
 }
 
 /// Opens a terminal on this computer that logs in to the server with

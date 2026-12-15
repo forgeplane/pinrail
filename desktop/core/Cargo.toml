@@ -36,6 +36,9 @@ rusqlite = { version = "0.41", features = ["bundled", "functions"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
+# checks the signature of the server archives, as the app's updater does
+minisign-verify = "0.3"
+base64 = "0.22"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "net", "process", "sync", "time"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
 tokio-util = { version = "0.7", features = ["io"] }

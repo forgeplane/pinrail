@@ -71,6 +71,15 @@ export type Host = {
     /** what the server had when it was last probed, or why the probe failed */
     probe?: HostProbe;
     probe_error?: string;
+    /** whether Pinrail is to be installed or upgraded there */
+    install?: "needed" | "upgrade" | "current" | "unsupported" | "installing";
+    /** while installing, where the install is, with the bytes so far and in
+     *  all while downloading or copying */
+    progress?: {
+      stage: "preparing" | "downloading" | "copying" | "checking" | "probing";
+      done?: number;
+      total?: number;
+    };
   };
 };
 
@@ -188,6 +197,9 @@ export const runtime = {
   checkHost: (id: string) => request<Host>("POST", `/api/v1/hosts/${seg(id)}/check`),
   loginHost: (id: string) => request<{ terminal: string }>("POST", `/api/v1/hosts/${seg(id)}/login`),
   stopLogin: (id: string) => request<void>("DELETE", `/api/v1/hosts/${seg(id)}/login`),
+  /** Installs or upgrades pinrail-host and pinrail on a server; `linked`
+   *  says whether ~/.local/bin/pinrail is Pinrail's. */
+  installHost: (id: string) => request<Host & { linked: boolean }>("POST", `/api/v1/hosts/${seg(id)}/install`),
   run: (id: string) => request<Run>("GET", `/api/v1/runs/${seg(id)}`),
   runs: (filter: { state?: "live" | "ended"; session?: string } = {}) => {
     const q = new URLSearchParams(Object.entries(filter).filter(([, v]) => v) as [string, string][]);

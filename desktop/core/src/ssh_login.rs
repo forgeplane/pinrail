@@ -181,6 +181,8 @@ pub struct Logins {
     /// Held while a login terminal is looked up and spawned, so that two
     /// requests at once open one terminal.
     pub opening: tokio::sync::Mutex<()>,
+    /// the servers Pinrail is installing on, with where each install is
+    installing: Arc<Mutex<HashMap<String, crate::ssh_install::Stage>>>,
 }
 
 impl Logins {
@@ -191,6 +193,7 @@ impl Logins {
             entries: Mutex::default(),
             terminals: Mutex::default(),
             opening: tokio::sync::Mutex::new(()),
+            installing: Arc::default(),
         }
     }
 
@@ -251,9 +254,22 @@ impl Logins {
                 "next_try_in": next_try_in,
             }),
         };
-        // what the server had when it was last probed
+        // what the server had when it was last probed, and whether Pinrail
+        // is to be installed or upgraded there
         match &entry.probe {
-            Some(Ok(probe)) => status["probe"] = json!(probe),
+            Some(Ok(probe)) => {
+                status["probe"] = json!(probe);
+                status["install"] = json!(match &probe.host_version {
+                    _ if !probe.supported => "unsupported",
+                    None => "needed",
+                    Some(there) if crate::ssh_install::older(there, crate::VERSION) => "upgrade",
+                    Some(_) => "current",
+                });
+                if let Some(stage) = self.installing().get(host) {
+                    status["install"] = json!("installing");
+                    status["progress"] = stage.json();
+                }
+            }
             Some(Err(error)) => status["probe_error"] = json!(error),
             None => {}
         }
@@ -321,6 +337,88 @@ impl Logins {
         entry.next_check = Instant::now() + wait;
         entry.state = state.clone();
         state
+    }
+
+    fn installing(&self) -> std::sync::MutexGuard<'_, HashMap<String, crate::ssh_install::Stage>> {
+        self.installing.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Installs this version of `pinrail-host` and `pinrail` on the server
+    /// at `target`, which has to be logged in to and probed, from the
+    /// archives in `local` or the release, then probes it again.
+    pub async fn install(
+        &self,
+        host: &str,
+        target: &str,
+        local: Option<&Path>,
+        cache: &Path,
+    ) -> Result<crate::ssh_install::Link, crate::error::Error> {
+        use crate::error::Error;
+        use crate::ssh_install::Stage;
+        let probe = match self.entries().get(host) {
+            Some(Entry {
+                state: LoginState::LoggedIn,
+                probe: Some(Ok(probe)),
+                ..
+            }) => probe.clone(),
+            _ => {
+                return Err(Error::Conflict(
+                    "Pinrail can install only on a server it is logged in to.".into(),
+                ));
+            }
+        };
+        let linux_target = match probe.system.as_str() {
+            "Linux" => crate::ssh_install::linux_target(&probe.arch),
+            _ => None,
+        }
+        .ok_or_else(|| {
+            Error::Conflict(format!(
+                "Pinrail cannot be installed on {} {} yet.",
+                probe.system, probe.arch
+            ))
+        })?;
+        {
+            let mut installing = self.installing();
+            if installing.contains_key(host) {
+                return Err(Error::Conflict(
+                    "Pinrail is already being installed there.".into(),
+                ));
+            }
+            installing.insert(host.to_string(), Stage::Preparing);
+        }
+        let report: crate::ssh_install::Report = {
+            let installing = self.installing.clone();
+            let host = host.to_string();
+            Arc::new(move |stage| {
+                let mut installing = installing.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(at) = installing.get_mut(&host) {
+                    *at = stage;
+                }
+            })
+        };
+        let installed = async {
+            let archive =
+                crate::ssh_install::archive(local, cache, crate::VERSION, linux_target, &report)
+                    .await?;
+            crate::ssh_install::install(
+                &self.ssh,
+                self.shared_args(),
+                target,
+                &archive,
+                crate::VERSION,
+                &report,
+            )
+            .await
+        }
+        .await;
+        // what the server has now, installed or not
+        report(Stage::Probing);
+        let probed = crate::ssh_probe::probe(&self.ssh, self.shared_args(), target).await;
+        if let Some(entry) = self.entries().get_mut(host) {
+            entry.probe = Some(probed);
+        }
+        self.installing().remove(host);
+        installed.map_err(Error::Unavailable)
     }
 
     /// Whether the server has no probe yet, or was not logged in when it

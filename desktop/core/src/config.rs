@@ -64,6 +64,10 @@ pub struct Config {
     pub ssh_home: Option<PathBuf>,
     /// The `ssh` program that logs in to the servers: the one on `PATH`.
     pub ssh_program: PathBuf,
+    /// A folder of the archives Pinrail installs on a server, used instead
+    /// of the release's: `PINRAIL_HOST_ARCHIVES`, else, in a development
+    /// build, the folder `mise run host:archive` builds them in.
+    pub host_archives: Option<PathBuf>,
 }
 
 /// 100 MB: a model, a recording, a document with its images.
@@ -126,6 +130,13 @@ impl Config {
         config.agent_history = home_dir();
         config.ssh_home = home_dir();
         config.ssh_program = find_ssh();
+        config.host_archives = env::var_os("PINRAIL_HOST_ARCHIVES")
+            .map(PathBuf::from)
+            .or_else(|| {
+                cfg!(debug_assertions).then(|| {
+                    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../target/host-archives")
+                })
+            });
         config.host_binary = env::var_os("PINRAIL_HOST_BIN").map(PathBuf::from);
         config.host_socket = env::var_os("PINRAIL_HOST_SOCKET")
             .map(PathBuf::from)
@@ -157,6 +168,7 @@ impl Config {
             agent_history: None,
             ssh_home: None,
             ssh_program: PathBuf::from("ssh"),
+            host_archives: None,
         }
     }
 

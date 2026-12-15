@@ -31,6 +31,11 @@ const fake = vi.hoisted(() => ({
   checks: {} as Record<string, Host["link"]>,
   logins: [] as string[],
   stoppedLogins: [] as string[],
+  installs: [] as string[],
+  /** why an install fails, if it does */
+  refuseInstall: null as string | null,
+  /** while set, an install waits for it */
+  holdInstall: null as Promise<void> | null,
 }));
 
 vi.mock("../../api/runtime", async (real) => {
@@ -78,6 +83,17 @@ vi.mock("../../api/runtime", async (real) => {
         return { terminal: "local:t_login" };
       },
       stopLogin: async (id: string) => void fake.stoppedLogins.push(id),
+      installHost: async (id: string) => {
+        fake.installs.push(id);
+        if (fake.holdInstall) await fake.holdInstall;
+        if (fake.refuseInstall) throw new ApiError(502, { error: "unavailable", message: fake.refuseInstall });
+        fake.hosts = fake.hosts.map((h) =>
+          h.id === id && h.link.probe
+            ? { ...h, link: { ...h.link, install: "current", probe: { ...h.link.probe, host_version: "0.7.0" } } }
+            : h,
+        );
+        return { ...fake.hosts.find((h) => h.id === id)!, linked: true };
+      },
       removeHost: async (id: string) => {
         if (fake.refuseRemove) throw new ApiError(409, { error: "conflict", message: fake.refuseRemove });
         fake.hosts = fake.hosts.filter((h) => h.id !== id);
@@ -94,6 +110,9 @@ afterEach(() => {
   fake.checks = {};
   fake.logins = [];
   fake.stoppedLogins = [];
+  fake.installs = [];
+  fake.refuseInstall = null;
+  fake.holdInstall = null;
   cleanup();
 });
 
@@ -317,4 +336,86 @@ test("a server Pinrail cannot run on says so, and so does a failed probe", async
     .element(page.getByText("FreeBSD amd64 is not supported. Pinrail runs on Linux and macOS, on x86-64 and arm64."))
     .toBeVisible();
   await expect.element(page.getByText("The server's shell did not finish the probe.")).toBeVisible();
+});
+
+const notInstalled: Host["link"] = { enabled: true, state: "logged_in", install: "needed", probe };
+
+test("Install asks first, then installs Pinrail on the server", async () => {
+  fake.hosts = [local, { ...box, link: notInstalled }];
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Install Pinrail on box" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect.element(dialog.getByRole("heading", { name: "Install Pinrail on box?" })).toBeVisible();
+  await expect.element(dialog.getByText("~/.local/share/pinrail/bin")).toBeVisible();
+  // cancelling installs nothing
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(fake.installs).toEqual([]);
+
+  await page.getByRole("button", { name: "Install Pinrail on box" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Install", exact: true }).click();
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  expect(fake.installs).toEqual(["h_box"]);
+  await expect.element(page.getByText("Linux x86_64 · Claude Code, Codex · Pinrail 0.7.0")).toBeVisible();
+});
+
+test("a server with an older version offers Upgrade, and a failed install says why", async () => {
+  fake.hosts = [
+    local,
+    {
+      ...box,
+      link: { enabled: true, state: "logged_in", install: "upgrade", probe: { ...probe, host_version: "0.6.0" } },
+    },
+  ];
+  fake.refuseInstall = "The pinrail-host copied does not run there.";
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Upgrade Pinrail on box" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect.element(dialog.getByRole("heading", { name: "Upgrade Pinrail on box?" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Upgrade", exact: true }).click();
+  await expect.element(dialog.getByText("The pinrail-host copied does not run there.")).toBeVisible();
+});
+
+test("adding a server a key logs in to goes on to the install", async () => {
+  fake.hosts = [local];
+  fake.checks["p@box"] = notInstalled;
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Add a host" }).click();
+  await page.getByRole("dialog").getByLabelText("Destination").fill("p@box");
+  await page.getByRole("dialog").getByRole("button", { name: "Add host" }).click();
+  await expect
+    .element(page.getByRole("dialog").getByRole("heading", { name: "Install Pinrail on box?" }))
+    .toBeVisible();
+});
+
+test("a server whose login shell does not find pinrail shows the line to add", async () => {
+  fake.hosts = [
+    local,
+    { ...box, link: { ...notInstalled, install: "current", probe: { ...probe, host_version: "0.7.0" } } },
+  ];
+  await render(<HostsSection open />);
+  await expect.element(page.getByText('export PATH="$HOME/.local/bin:$PATH"')).toBeVisible();
+});
+
+test("while Pinrail installs, the dialog shows how far it got", async () => {
+  fake.hosts = [local, { ...box, link: notInstalled }];
+  let finish = () => {};
+  fake.holdInstall = new Promise((resolve) => (finish = resolve));
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Install Pinrail on box" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Install", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect.element(dialog.getByText("Preparing the programs…")).toBeVisible();
+
+  const installing = (progress: Host["link"]["progress"]) =>
+    (fake.hosts = fake.hosts.map((h) =>
+      h.id === "h_box" ? { ...h, link: { ...notInstalled, install: "installing", progress } } : h,
+    ));
+  installing({ stage: "copying", done: 2_100_000, total: 6_500_000 });
+  await expect.element(dialog.getByText("Copying to box · 2.1 of 6.5 MB")).toBeVisible();
+  installing({ stage: "checking" });
+  await expect.element(dialog.getByText("Checking the programs on box…")).toBeVisible();
+
+  fake.hosts = [local, { ...box, link: notInstalled }];
+  finish();
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 });
