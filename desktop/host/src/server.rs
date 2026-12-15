@@ -166,6 +166,10 @@ struct Shared {
     /// program can end before the spawn that started it adds its terminal.
     /// Kept under the lock of `terminals`.
     early_exits: Mutex<BTreeMap<String, Exit>>,
+    /// The terminals spawned as ephemeral, such as a login's, which are
+    /// forgotten as soon as their exit is reported rather than kept with
+    /// their final screens. Kept under the lock of `terminals`.
+    ephemeral: Mutex<BTreeSet<String>>,
     context: terminal::Context,
     probe: Probe,
     /// The holders that keep the terminals' PTYs open.
@@ -209,6 +213,7 @@ async fn run(
         ping_every,
         terminals: Mutex::new(BTreeMap::new()),
         early_exits: Mutex::new(BTreeMap::new()),
+        ephemeral: Mutex::new(BTreeSet::new()),
         probe: Probe::default(),
         context: terminal::Context {
             events: Arc::new(Events::default().logging_to(Log::open(&paths.log()))),
@@ -399,6 +404,13 @@ fn adopt(shared: &Arc<Shared>) {
             }
         };
         let labels = record["labels"].clone();
+        if record["ephemeral"] == true {
+            shared
+                .ephemeral
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(id.clone());
+        }
         let forget = {
             let (holders, holder, id) = (shared.holders.clone(), holder.clone(), id.clone());
             Box::new(move || holders.forget(&holder, &id))
@@ -921,9 +933,23 @@ impl Shared {
     }
 
     /// Forgets ended terminals beyond the newest 200 or older than 24
-    /// hours, with their final screens.
+    /// hours, with their final screens, and the ephemeral terminals whose
+    /// exit is reported.
     fn prune(&self) {
         let mut terminals = self.terminals.lock().unwrap_or_else(|e| e.into_inner());
+        let mut ephemeral = self.ephemeral.lock().unwrap_or_else(|e| e.into_inner());
+        let done: Vec<String> = ephemeral
+            .iter()
+            .filter(|id| terminals.get(*id).is_none_or(Terminal::exit_reported))
+            .cloned()
+            .collect();
+        for id in done {
+            ephemeral.remove(&id);
+            terminals.remove(&id);
+            self.context.records.remove(&id);
+            let _ = fs::remove_file(self.context.screens.join(format!("{id}.snap")));
+        }
+        drop(ephemeral);
         let mut ended: Vec<(String, String)> = terminals
             .values()
             .filter_map(|t| {
@@ -999,6 +1025,7 @@ fn spawn(params: &Value, shared: &Shared) -> Result<Value, Failure> {
             .unwrap_or_default()
     };
     let labels = params.get("labels").cloned().unwrap_or_else(|| json!({}));
+    let ephemeral = params.get("ephemeral").and_then(Value::as_bool) == Some(true);
     let open_files = OPEN_FILES.get().copied().unwrap_or(256);
     let most = terminal_limit(open_files);
     if shared.live_terminals() >= most {
@@ -1036,6 +1063,9 @@ fn spawn(params: &Value, shared: &Shared) -> Result<Value, Failure> {
         "ended_at": null,
         "exit": null,
     });
+    if ephemeral {
+        record["ephemeral"] = json!(true);
+    }
     // written before the program starts, so a host that crashes during a
     // spawn leaves a record of it
     shared
@@ -1095,6 +1125,13 @@ fn spawn(params: &Value, shared: &Shared) -> Result<Value, Failure> {
     )
     .map_err(|e| Failure("spawn_failed", e.to_string()))?;
     let info = terminal.info();
+    if ephemeral {
+        shared
+            .ephemeral
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id.clone());
+    }
     shared.add_terminal(id.clone(), terminal);
     shared.context.events.emit(
         "spawned",

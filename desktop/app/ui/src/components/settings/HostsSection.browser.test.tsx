@@ -30,6 +30,7 @@ const fake = vi.hoisted(() => ({
   /** the state a check finds, by target */
   checks: {} as Record<string, Host["link"]>,
   logins: [] as string[],
+  stoppedLogins: [] as string[],
 }));
 
 vi.mock("../../api/runtime", async (real) => {
@@ -76,6 +77,7 @@ vi.mock("../../api/runtime", async (real) => {
         fake.logins.push(id);
         return { terminal: "local:t_login" };
       },
+      stopLogin: async (id: string) => void fake.stoppedLogins.push(id),
       removeHost: async (id: string) => {
         if (fake.refuseRemove) throw new ApiError(409, { error: "conflict", message: fake.refuseRemove });
         fake.hosts = fake.hosts.filter((h) => h.id !== id);
@@ -91,6 +93,7 @@ afterEach(() => {
   fake.refuseRemove = null;
   fake.checks = {};
   fake.logins = [];
+  fake.stoppedLogins = [];
   cleanup();
 });
 
@@ -233,6 +236,11 @@ test("a server that needs a login says why, when it is tried again, and offers L
   await expect.element(page.getByRole("dialog").getByRole("heading", { name: "Log in to box" })).toBeVisible();
   await expect.element(page.getByTestId("login-terminal")).toHaveTextContent("local:t_login");
   expect(fake.logins).toEqual(["h_box"]);
+
+  // closing it before logging in stops the login
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  expect(fake.stoppedLogins).toEqual(["h_box"]);
 });
 
 test("adding a server that needs a password opens its login, which closes once it is logged in", async () => {
@@ -249,4 +257,6 @@ test("adding a server that needs a password opens its login, which closes once i
   fake.hosts = fake.hosts.map((h) => (h.kind === "ssh" ? { ...h, link: { enabled: true, state: "logged_in" } } : h));
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   await expect.element(page.getByText("Logged in")).toBeVisible();
+  // a login that finished is not stopped
+  expect(fake.stoppedLogins).toEqual([]);
 });

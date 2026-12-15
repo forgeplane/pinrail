@@ -409,7 +409,8 @@ function RemoveHostDialog({ host, onRemoved, onClose }: { host: Host; onRemoved:
 }
 
 /** A terminal running ssh, where the person answers what the server asks.
- *  It closes once the server is logged in. */
+ *  It closes once the server is logged in. Closing it first stops the
+ *  login, so that no prompt is left waiting. */
 function LoginDialog({ host, onDone }: { host: Host; onDone: () => void }) {
   const [terminal, setTerminal] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -432,11 +433,16 @@ function LoginDialog({ host, onDone }: { host: Host; onDone: () => void }) {
     return () => clearInterval(timer);
   }, [terminal, host.id, onDone]);
 
+  const close = () => {
+    void runtime.stopLogin(host.id).catch(() => {});
+    onDone();
+  };
+
   return (
     <Dialog
       labelledBy="login-host-title"
       className="host-dialog host-login-dialog"
-      onClose={onDone}
+      onClose={close}
       closeOnBackdrop={false}
     >
       <div className="dialog-head">
@@ -453,7 +459,7 @@ function LoginDialog({ host, onDone }: { host: Host; onDone: () => void }) {
         </div>
       ) : null}
       <div className="dialog-actions">
-        <button type="button" className="chrome-button" onClick={onDone}>
+        <button type="button" className="chrome-button" onClick={close}>
           Close
         </button>
       </div>

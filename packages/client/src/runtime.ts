@@ -161,6 +161,7 @@ export const runtime = {
   removeHost: (id: string) => request<void>("DELETE", `/api/v1/hosts/${seg(id)}`),
   checkHost: (id: string) => request<Host>("POST", `/api/v1/hosts/${seg(id)}/check`),
   loginHost: (id: string) => request<{ terminal: string }>("POST", `/api/v1/hosts/${seg(id)}/login`),
+  stopLogin: (id: string) => request<void>("DELETE", `/api/v1/hosts/${seg(id)}/login`),
   run: (id: string) => request<Run>("GET", `/api/v1/runs/${seg(id)}`),
   runs: (filter: { state?: "live" | "ended"; session?: string } = {}) => {
     const q = new URLSearchParams(Object.entries(filter).filter(([, v]) => v) as [string, string][]);

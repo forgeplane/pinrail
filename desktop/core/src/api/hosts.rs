@@ -29,7 +29,7 @@ pub fn routes() -> Router<ApiState> {
             get(show).patch(rename).delete(remove),
         )
         .route("/api/v1/hosts/{host}/check", post(check))
-        .route("/api/v1/hosts/{host}/login", post(login))
+        .route("/api/v1/hosts/{host}/login", post(login).delete(stop_login))
 }
 
 /// A host as Settings shows it, with its state: this computer's from its
@@ -200,8 +200,9 @@ async fn check(
 }
 
 /// Opens a terminal on this computer that logs in to the server with
-/// `ssh -M`, where the person answers what it asks. Answers 201 with the
-/// terminal. Once it exits, the server is checked at once.
+/// `ssh -M`, where the person answers what it asks, or answers with the
+/// one already open. Answers 201 with the terminal. Once it exits, the
+/// server is checked at once, and the host forgets the terminal.
 async fn login(
     State(state): State<Arc<Pinrail>>,
     _person: Person,
@@ -212,6 +213,14 @@ async fn login(
         .runtime()
         .host()
         .ok_or_else(|| Error::Unavailable("The terminal host is not running.".into()))?;
+    let _opening = state.logins().opening.lock().await;
+    if let Some(terminal) = state.logins().login_terminal(&id) {
+        return Ok((
+            StatusCode::CREATED,
+            Json(json!({ "terminal": format!("{LOCAL}:{terminal}") })),
+        )
+            .into_response());
+    }
     let reply = link
         .call(
             "terminal.spawn",
@@ -223,6 +232,8 @@ async fn login(
                 "cols": 100,
                 "rows": 24,
                 "labels": {"login": id},
+                // nothing of a login is worth keeping once it ends
+                "ephemeral": true,
             }),
         )
         .await
@@ -271,4 +282,25 @@ async fn ssh_hosts(
         })
         .collect();
     Ok(Json(json!({ "hosts": hosts })))
+}
+
+/// Stops the server's login terminal, when the person closes it before
+/// logging in, so that no prompt is left waiting.
+async fn stop_login(
+    State(state): State<Arc<Pinrail>>,
+    _person: Person,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    server(&state, &id)?;
+    if let Some(terminal) = state.logins().login_terminal(&id)
+        && let Some(link) = state.runtime().host()
+    {
+        let _ = link
+            .call(
+                "terminal.stop",
+                json!({"terminal": terminal, "grace_ms": 2_000}),
+            )
+            .await;
+    }
+    Ok(StatusCode::NO_CONTENT)
 }

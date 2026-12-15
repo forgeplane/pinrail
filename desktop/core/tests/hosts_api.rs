@@ -154,7 +154,10 @@ echo "$*" >> "$state/calls"
 for last; do :; done
 target=$(echo "$*" | sed 's/.* -- \([^ ]*\).*/\1/')
 case "$1" in
-  -M) echo "p@pw's password: "; touch "$state/$target"; exit 0 ;;
+  -M) echo "p@pw's password: "
+      # a login that waits for its answer
+      case "$target" in *slow*) exec sleep 30 ;; esac
+      touch "$state/$target"; exit 0 ;;
   -O) exit 0 ;;
 esac
 case "$target" in
@@ -278,4 +281,84 @@ async fn removing_a_server_closes_its_shared_connection() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     let calls = std::fs::read_to_string(dir.path().join("state/calls")).unwrap();
     assert!(calls.lines().any(|l| l.starts_with("-O exit")), "{calls}");
+}
+
+/// A core linked to a host, whose `ssh` is the stand-in in `dir`.
+async fn linked_with_ssh(dir: &std::path::Path) -> common::App {
+    use std::time::{Duration, Instant};
+    let ssh = stand_in_ssh(dir);
+    let registration = common::host(dir);
+    let app = common::app_with(move |config| {
+        config.ssh_program = ssh;
+        config.host_socket = Some((registration.socket.clone(), registration.secret.clone()));
+    });
+    pinrail_core::runtime::watch(app.state.clone());
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while app.state.runtime().status()["state"] != "ready" {
+        assert!(Instant::now() < deadline, "the host did not connect");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    app
+}
+
+/// Whether the host still lists the terminal `id`, as `local:<id>`.
+async fn listed(app: &common::App, terminal: &str) -> bool {
+    let (_, host) = call(app, "GET", "/api/v1/hosts/local", None).await;
+    host["terminals"]["terminals"]
+        .as_array()
+        .or(host["terminals"].as_array())
+        .into_iter()
+        .flatten()
+        .any(|t| format!("local:{}", t["terminal"].as_str().unwrap_or("")) == terminal)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn opening_a_login_twice_gives_the_same_terminal() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = linked_with_ssh(dir.path()).await;
+    let pw = add(&app, "p@slow-pw-box").await;
+    let path = format!("/api/v1/hosts/{pw}/login");
+    let (_, first) = call(&app, "POST", &path, None).await;
+    let (_, second) = call(&app, "POST", &path, None).await;
+    assert!(first["terminal"].is_string(), "{first}");
+    assert_eq!(first["terminal"], second["terminal"], "{first} {second}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn closing_an_unfinished_login_stops_its_terminal() {
+    use std::time::{Duration, Instant};
+    let dir = tempfile::tempdir().unwrap();
+    let app = linked_with_ssh(dir.path()).await;
+    let pw = add(&app, "p@slow-pw-box").await;
+    let path = format!("/api/v1/hosts/{pw}/login");
+    let (_, login) = call(&app, "POST", &path, None).await;
+    let terminal = login["terminal"].as_str().unwrap().to_string();
+    assert!(listed(&app, &terminal).await);
+
+    let (status, _) = call(&app, "DELETE", &path, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    // the login is gone, and the host keeps nothing of it
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while listed(&app, &terminal).await {
+        assert!(Instant::now() < deadline, "{terminal} is still listed");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    // a new login starts afresh
+    let (_, again) = call(&app, "POST", &path, None).await;
+    assert_ne!(again["terminal"], terminal.as_str());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_finished_login_leaves_no_terminal_behind() {
+    use std::time::{Duration, Instant};
+    let dir = tempfile::tempdir().unwrap();
+    let app = linked_with_ssh(dir.path()).await;
+    let pw = add(&app, "p@pw-box").await;
+    let (_, login) = call(&app, "POST", &format!("/api/v1/hosts/{pw}/login"), None).await;
+    let terminal = login["terminal"].as_str().unwrap().to_string();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while listed(&app, &terminal).await {
+        assert!(Instant::now() < deadline, "{terminal} is still listed");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
 }

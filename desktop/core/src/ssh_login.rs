@@ -176,6 +176,9 @@ pub struct Logins {
     entries: Mutex<HashMap<String, Entry>>,
     /// the login terminals open, by the host's terminal id, with their server
     terminals: Mutex<HashMap<String, String>>,
+    /// Held while a login terminal is looked up and spawned, so that two
+    /// requests at once open one terminal.
+    pub opening: tokio::sync::Mutex<()>,
 }
 
 impl Logins {
@@ -185,6 +188,7 @@ impl Logins {
             dir: control_dir(data_dir, owner(data_dir)),
             entries: Mutex::default(),
             terminals: Mutex::default(),
+            opening: tokio::sync::Mutex::new(()),
         }
     }
 
@@ -314,6 +318,16 @@ impl Logins {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert(terminal.to_string(), host.to_string());
+    }
+
+    /// The login terminal open for `host`, if one is.
+    pub fn login_terminal(&self, host: &str) -> Option<String> {
+        self.terminals
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .find(|(_, h)| *h == host)
+            .map(|(terminal, _)| terminal.clone())
     }
 
     /// The server whose login terminal `terminal` was, once it exits.
