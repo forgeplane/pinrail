@@ -7,6 +7,9 @@ import type { Host, SshConfigHost } from "../../api/runtime";
 import { cleanup, render } from "../../testing/render";
 import { HostsSection, defaultName } from "./HostsSection";
 
+vi.mock("../terminal/TerminalPane", () => ({
+  TerminalPane: ({ terminal }: { terminal: string }) => <output data-testid="login-terminal">{terminal}</output>,
+}));
 vi.mock("../../api/client", async (real) => (await import("../../testing/core")).fakeClient(await real()));
 
 const local: Host = {
@@ -24,6 +27,9 @@ const fake = vi.hoisted(() => ({
   config: [] as SshConfigHost[],
   added: [] as [string, string | undefined][],
   refuseRemove: null as string | null,
+  /** the state a check finds, by target */
+  checks: {} as Record<string, Host["link"]>,
+  logins: [] as string[],
 }));
 
 vi.mock("../../api/runtime", async (real) => {
@@ -36,7 +42,7 @@ vi.mock("../../api/runtime", async (real) => {
     target,
     created_at: "2026-12-15T00:00:00Z",
     last_seen_at: null,
-    link: { enabled: false, state: "not_connected" },
+    link: { enabled: true, state: "checking" },
   });
   return {
     ...actual,
@@ -60,6 +66,16 @@ vi.mock("../../api/runtime", async (real) => {
         fake.hosts = fake.hosts.map((h) => (h.id === id ? { ...h, name } : h));
         return fake.hosts.find((h) => h.id === id)!;
       },
+      checkHost: async (id: string) => {
+        fake.hosts = fake.hosts.map((h) =>
+          h.id === id ? { ...h, link: fake.checks[h.target ?? ""] ?? { enabled: true, state: "logged_in" } } : h,
+        );
+        return fake.hosts.find((h) => h.id === id)!;
+      },
+      loginHost: async (id: string) => {
+        fake.logins.push(id);
+        return { terminal: "local:t_login" };
+      },
       removeHost: async (id: string) => {
         if (fake.refuseRemove) throw new ApiError(409, { error: "conflict", message: fake.refuseRemove });
         fake.hosts = fake.hosts.filter((h) => h.id !== id);
@@ -73,6 +89,8 @@ afterEach(() => {
   fake.config = [];
   fake.added = [];
   fake.refuseRemove = null;
+  fake.checks = {};
+  fake.logins = [];
   cleanup();
 });
 
@@ -82,7 +100,7 @@ const box: Host = {
   name: "box",
   kind: "ssh",
   target: "root@204.168.232.241",
-  link: { enabled: false, state: "not_connected" },
+  link: { enabled: true, state: "logged_in" },
 };
 
 test("lists this computer first, then each server with its destination and state", async () => {
@@ -91,7 +109,7 @@ test("lists this computer first, then each server with its destination and state
   await expect.element(page.getByText("This computer")).toBeVisible();
   await expect.element(page.getByText("Connected", { exact: true })).toBeVisible();
   await expect.element(page.getByText("root@204.168.232.241")).toBeVisible();
-  await expect.element(page.getByText("Not connected")).toBeVisible();
+  await expect.element(page.getByText("Logged in")).toBeVisible();
   // this computer cannot be renamed or removed
   expect(page.getByRole("button", { name: /^Remove/ }).elements()).toHaveLength(1);
 });
@@ -118,6 +136,8 @@ test("adds a host picked from the SSH config, named after its alias", async () =
   await dialog.getByRole("button", { name: "Add host" }).click();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   expect(fake.added).toEqual([["lab", "lab"]]);
+  // a key logged in: no login opens
+  expect(fake.logins).toEqual([]);
   await expect.element(page.getByRole("button", { name: "Remove lab" })).toBeVisible();
 });
 
@@ -171,4 +191,62 @@ test("a destination's default name is its address or first label", () => {
   expect(defaultName("ssh://p@box:22/")).toBe("box");
   expect(defaultName("p@[::1]:2222")).toBe("::1");
   expect(defaultName("p@fe80::1")).toBe("fe80::1");
+});
+
+const passwordBox: Host = {
+  ...box,
+  link: {
+    enabled: true,
+    state: "login_needed",
+    message: "root@204.168.232.241: Permission denied (publickey,password).",
+    next_try_in: 118,
+  },
+};
+
+test("a server that needs a login says why, when it is tried again, and offers Log in", async () => {
+  fake.hosts = [
+    local,
+    passwordBox,
+    {
+      ...box,
+      id: "h_pi",
+      name: "pi",
+      link: {
+        enabled: true,
+        state: "unreachable",
+        message: "ssh: connect to host pi port 22: Connection refused",
+        next_try_in: 40,
+      },
+    },
+  ];
+  await render(<HostsSection open />);
+  await expect.element(page.getByText("Log in needed")).toBeVisible();
+  await expect
+    .element(
+      page.getByText("Permission denied (publickey,password). Pinrail tries again in 2 minutes.", { exact: false }),
+    )
+    .toBeVisible();
+  await expect
+    .element(page.getByText("Connection refused. Pinrail tries again in under a minute.", { exact: false }))
+    .toBeVisible();
+  await page.getByRole("button", { name: "Log in to box" }).click();
+  await expect.element(page.getByRole("dialog").getByRole("heading", { name: "Log in to box" })).toBeVisible();
+  await expect.element(page.getByTestId("login-terminal")).toHaveTextContent("local:t_login");
+  expect(fake.logins).toEqual(["h_box"]);
+});
+
+test("adding a server that needs a password opens its login, which closes once it is logged in", async () => {
+  fake.hosts = [local];
+  fake.checks["p@pw"] = { enabled: true, state: "login_needed", message: "p@pw: Permission denied (password)." };
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Add a host" }).click();
+  await page.getByRole("dialog").getByLabelText("Destination").fill("p@pw");
+  await page.getByRole("dialog").getByRole("button", { name: "Add host" }).click();
+  await expect.element(page.getByRole("dialog").getByRole("heading", { name: "Log in to pw" })).toBeVisible();
+  await expect.element(page.getByTestId("login-terminal")).toBeVisible();
+
+  // the person answered in the terminal, and the check after it logged in
+  fake.hosts = fake.hosts.map((h) => (h.kind === "ssh" ? { ...h, link: { enabled: true, state: "logged_in" } } : h));
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await expect.element(page.getByText("Logged in")).toBeVisible();
 });

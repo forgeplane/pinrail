@@ -46,6 +46,7 @@ pub struct Pinrail {
     bundles: Bundles,
     telemetry: Arc<Telemetry>,
     runtime: crate::runtime::Runtime,
+    logins: crate::ssh_login::Logins,
     /// The data directory's lock, held until the application is dropped
     _lock: File,
 }
@@ -132,6 +133,11 @@ impl Pinrail {
     /// The agent runtime: the link to the terminal host.
     pub fn runtime(&self) -> &crate::runtime::Runtime {
         &self.runtime
+    }
+
+    /// The logins of the servers reached with SSH.
+    pub fn logins(&self) -> &crate::ssh_login::Logins {
+        &self.logins
     }
 
     /// The bundled themes and the person's own.
@@ -292,8 +298,10 @@ impl Pinrail {
             crate::session_files::root(&config.data_dir),
             browser_link.clone(),
         );
+        let logins = crate::ssh_login::Logins::new(config.ssh_program.clone(), &config.data_dir);
         Ok(Self {
             config,
+            logins,
             events,
             settings,
             themes,

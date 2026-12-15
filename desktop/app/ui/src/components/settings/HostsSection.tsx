@@ -1,11 +1,12 @@
 // Settings › Hosts: this computer and the servers the person added, with
-// Add a host, Rename and Remove.
+// their login states, and Add a host, Log in, Rename and Remove.
 
 import { Laptop, Server } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { errorMessage } from "../../api/client";
 import { runtime, type Host, type SshConfigHost } from "../../api/runtime";
 import { Dialog } from "../Dialog";
+import { TerminalPane } from "../terminal/TerminalPane";
 import { SettingsGroup, SettingsRow } from "./layout";
 
 /** The name a host gets from a destination unless the person gives one:
@@ -24,12 +25,38 @@ export function defaultName(destination: string): string {
   return host.split(".")[0];
 }
 
+/** How often the hosts are read again while the section is open. */
+const REFRESH_MS = 3_000;
+
 /** A host's state, as the chip at the end of its row says it. */
 function stateOf(host: Host): { label: string; ok: boolean } {
   if (host.kind === "local") {
     return host.link.state === "ready" ? { label: "Connected", ok: true } : { label: "Starting", ok: false };
   }
-  return { label: "Not connected", ok: false };
+  switch (host.link.state) {
+    case "logged_in":
+      return { label: "Logged in", ok: true };
+    case "login_needed":
+      return { label: "Log in needed", ok: false };
+    case "unreachable":
+      return { label: "Unreachable", ok: false };
+    default:
+      return { label: "Checking…", ok: false };
+  }
+}
+
+/** Whether the server needs the person to log in. */
+const needsLogin = (host: Host) => host.link.state === "login_needed" || host.link.state === "unreachable";
+
+/** What ssh said, ending as a sentence ends. */
+const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
+
+/** When Pinrail tries the server again, in words. */
+function nextTry(seconds: number | undefined): string {
+  if (seconds === undefined) return "";
+  if (seconds < 60) return " Pinrail tries again in under a minute.";
+  const minutes = Math.round(seconds / 60);
+  return ` Pinrail tries again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`;
 }
 
 export function HostsSection({ open }: { open: boolean }) {
@@ -38,6 +65,7 @@ export function HostsSection({ open }: { open: boolean }) {
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<Host | null>(null);
   const [removing, setRemoving] = useState<Host | null>(null);
+  const [loggingIn, setLoggingIn] = useState<Host | null>(null);
 
   const load = useCallback(
     () =>
@@ -51,7 +79,10 @@ export function HostsSection({ open }: { open: boolean }) {
     [],
   );
   useEffect(() => {
-    if (open) void load();
+    if (!open) return;
+    void load();
+    const timer = setInterval(() => void load(), REFRESH_MS);
+    return () => clearInterval(timer);
   }, [open, load]);
 
   const servers = (hosts ?? []).filter((h) => h.kind !== "local");
@@ -81,11 +112,29 @@ export function HostsSection({ open }: { open: boolean }) {
                 label={host.name}
                 icon={local ? <Laptop size={15} /> : <Server size={15} />}
                 description={local ? "Agents run here." : <span className="mono">{host.target}</span>}
+                note={
+                  !local && needsLogin(host) && host.link.message ? (
+                    <span className="host-problem">
+                      {sentence(host.link.message)}
+                      {nextTry(host.link.next_try_in)}
+                    </span>
+                  ) : undefined
+                }
               >
                 <div className="host-actions">
                   <span className={`host-state ${state.ok ? "is-ok" : ""}`}>{state.label}</span>
                   {local ? null : (
                     <>
+                      {needsLogin(host) ? (
+                        <button
+                          type="button"
+                          className="chrome-button button-primary"
+                          aria-label={`Log in to ${host.name}`}
+                          onClick={() => setLoggingIn(host)}
+                        >
+                          Log in
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         className="chrome-button"
@@ -118,9 +167,11 @@ export function HostsSection({ open }: { open: boolean }) {
       ) : null}
       {adding ? (
         <AddHostDialog
-          onAdded={() => {
+          onAdded={(host) => {
             setAdding(false);
             void load();
+            // a server that a key does not log in to opens its login at once
+            if (needsLogin(host)) setLoggingIn(host);
           }}
           onClose={() => setAdding(false)}
         />
@@ -133,6 +184,15 @@ export function HostsSection({ open }: { open: boolean }) {
             void load();
           }}
           onClose={() => setRenaming(null)}
+        />
+      ) : null}
+      {loggingIn ? (
+        <LoginDialog
+          host={loggingIn}
+          onDone={() => {
+            setLoggingIn(null);
+            void load();
+          }}
         />
       ) : null}
       {removing ? (
@@ -149,7 +209,7 @@ export function HostsSection({ open }: { open: boolean }) {
   );
 }
 
-function AddHostDialog({ onAdded, onClose }: { onAdded: () => void; onClose: () => void }) {
+function AddHostDialog({ onAdded, onClose }: { onAdded: (host: Host) => void; onClose: () => void }) {
   const [config, setConfig] = useState<SshConfigHost[] | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
@@ -182,8 +242,9 @@ function AddHostDialog({ onAdded, onClose }: { onAdded: () => void; onClose: () 
     if (!target || busy) return;
     setBusy(true);
     try {
-      await runtime.addHost(target, name.trim() || undefined);
-      onAdded();
+      const host = await runtime.addHost(target, name.trim() || undefined);
+      // logging in with a key, or finding that a login is needed
+      onAdded(await runtime.checkHost(host.id));
     } catch (e) {
       setProblem(errorMessage(e));
       setBusy(false);
@@ -257,7 +318,7 @@ function AddHostDialog({ onAdded, onClose }: { onAdded: () => void; onClose: () 
             Cancel
           </button>
           <button type="submit" className="chrome-button button-primary" disabled={!target || busy}>
-            Add host
+            {busy ? "Connecting…" : "Add host"}
           </button>
         </div>
       </form>
@@ -341,6 +402,59 @@ function RemoveHostDialog({ host, onRemoved, onClose }: { host: Host; onRemoved:
         </button>
         <button type="button" className="chrome-button button-danger" onClick={() => void remove()}>
           Remove
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** A terminal running ssh, where the person answers what the server asks.
+ *  It closes once the server is logged in. */
+function LoginDialog({ host, onDone }: { host: Host; onDone: () => void }) {
+  const [terminal, setTerminal] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    runtime.loginHost(host.id).then(
+      (opened) => setTerminal(opened.terminal),
+      (e: unknown) => setProblem(errorMessage(e)),
+    );
+  }, [host.id]);
+
+  // the login ends when ssh exits; the server is then checked at once
+  useEffect(() => {
+    if (!terminal) return;
+    const timer = setInterval(() => {
+      void runtime.hosts().then((hosts) => {
+        if (hosts.find((h) => h.id === host.id)?.link.state === "logged_in") onDone();
+      });
+    }, 1_000);
+    return () => clearInterval(timer);
+  }, [terminal, host.id, onDone]);
+
+  return (
+    <Dialog
+      labelledBy="login-host-title"
+      className="host-dialog host-login-dialog"
+      onClose={onDone}
+      closeOnBackdrop={false}
+    >
+      <div className="dialog-head">
+        <h2 id="login-host-title">Log in to {host.name}</h2>
+      </div>
+      <p className="dim">
+        Answer what <span className="mono">ssh</span> asks, such as a password or a two-factor code. Pinrail keeps the
+        connection open, so you log in once.
+      </p>
+      {problem ? <p className="notice notice-danger">{problem}</p> : null}
+      {terminal ? (
+        <div className="host-login-terminal">
+          <TerminalPane terminal={terminal} autoFocus />
+        </div>
+      ) : null}
+      <div className="dialog-actions">
+        <button type="button" className="chrome-button" onClick={onDone}>
+          Close
         </button>
       </div>
     </Dialog>

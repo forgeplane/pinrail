@@ -6503,9 +6503,22 @@ button.thread-line:hover strong {
   font-size: var(--text-sm);
   line-height: 1.5;
 }
-/* the Add a host, Rename and Remove dialogs */
+.host-problem {
+  color: var(--dim);
+  font-size: var(--text-sm);
+}
+/* the Add a host, Log in, Rename and Remove dialogs */
 .host-dialog {
   width: 520px;
+}
+.host-login-dialog {
+  width: 760px;
+}
+.host-login-terminal {
+  height: 340px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
 }
 .host-dialog form {
   display: grid;

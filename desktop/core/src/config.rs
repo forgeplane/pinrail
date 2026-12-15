@@ -62,10 +62,23 @@ pub struct Config {
     /// Hosts offers to add: the person's. `None` lists none, as in the
     /// tests.
     pub ssh_home: Option<PathBuf>,
+    /// The `ssh` program that logs in to the servers: the one on `PATH`.
+    pub ssh_program: PathBuf,
 }
 
 /// 100 MB: a model, a recording, a document with its images.
 pub use pinrail_format::attachments::MAX_ATTACHMENT_BYTES;
+
+/// The `ssh` program on `PATH`, by its full path, since a login terminal
+/// runs it in the host, whose `PATH` can differ; `ssh` when none is found.
+fn find_ssh() -> PathBuf {
+    env::var_os("PATH")
+        .iter()
+        .flat_map(env::split_paths)
+        .map(|dir| dir.join("ssh"))
+        .find(|path| path.is_file())
+        .unwrap_or_else(|| PathBuf::from("ssh"))
+}
 
 /// The user's home folder: `HOME`, or `USERPROFILE` where Windows sets only that.
 pub fn home_dir() -> Option<PathBuf> {
@@ -112,6 +125,7 @@ impl Config {
         config.sdk_dir = env::var_os("PINRAIL_SDK_DIR").map(PathBuf::from);
         config.agent_history = home_dir();
         config.ssh_home = home_dir();
+        config.ssh_program = find_ssh();
         config.host_binary = env::var_os("PINRAIL_HOST_BIN").map(PathBuf::from);
         config.host_socket = env::var_os("PINRAIL_HOST_SOCKET")
             .map(PathBuf::from)
@@ -142,6 +156,7 @@ impl Config {
             run_env: Default::default(),
             agent_history: None,
             ssh_home: None,
+            ssh_program: PathBuf::from("ssh"),
         }
     }
 

@@ -44,6 +44,7 @@ pub mod server_info;
 pub mod session_files;
 pub mod settings;
 pub mod ssh_config;
+pub mod ssh_login;
 pub mod stages;
 pub mod telemetry;
 pub mod themes;

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::{Value, json};
 
@@ -28,15 +28,19 @@ pub fn routes() -> Router<ApiState> {
             "/api/v1/hosts/{host}",
             get(show).patch(rename).delete(remove),
         )
+        .route("/api/v1/hosts/{host}/check", post(check))
+        .route("/api/v1/hosts/{host}/login", post(login))
 }
 
 /// A host as Settings shows it, with its state: this computer's from its
-/// link, and `not_connected` for a server until Pinrail connects to one.
+/// link, and a server's from its login: `checking`, `logged_in`,
+/// `login_needed` or `unreachable`, with what `ssh` said and when it is
+/// tried again.
 fn host_json(state: &Pinrail, host: &HostRow) -> Value {
     let link = if host.id == LOCAL {
         state.runtime().status()
     } else {
-        json!({"enabled": false, "state": "not_connected"})
+        state.logins().status(&host.id)
     };
     json!({
         "id": host.id,
@@ -152,12 +156,86 @@ async fn remove(
     _person: Person,
     Path(id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
+    let target = state
+        .runtime()
+        .hosts()
+        .host(&id)
+        .map_err(Error::Database)?
+        .and_then(|h| h.target);
     state
         .runtime()
         .hosts()
         .remove_host(&id)
         .map_err(host_error)?;
+    if let Some(target) = target {
+        state.logins().forget(&id, &target).await;
+    }
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// A server, and its target: this computer has none.
+fn server(state: &Pinrail, id: &str) -> Result<(HostRow, String), ApiError> {
+    let host = state
+        .runtime()
+        .hosts()
+        .host(id)
+        .map_err(Error::Database)?
+        .ok_or_else(|| Error::NotFound(format!("host {id}")))?;
+    match host.target.clone() {
+        Some(target) if host.kind == "ssh" => Ok((host, target)),
+        _ => Err(Error::invalid("host", "This computer needs no login.").into()),
+    }
+}
+
+/// Checks a server's login now, without prompting, and answers with the
+/// host as it then stands.
+async fn check(
+    State(state): State<Arc<Pinrail>>,
+    _person: Person,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let (host, target) = server(&state, &id)?;
+    state.logins().check(&id, &target).await;
+    Ok(Json(host_json(&state, &host)))
+}
+
+/// Opens a terminal on this computer that logs in to the server with
+/// `ssh -M`, where the person answers what it asks. Answers 201 with the
+/// terminal. Once it exits, the server is checked at once.
+async fn login(
+    State(state): State<Arc<Pinrail>>,
+    _person: Person,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    let (_, target) = server(&state, &id)?;
+    let link = state
+        .runtime()
+        .host()
+        .ok_or_else(|| Error::Unavailable("The terminal host is not running.".into()))?;
+    let reply = link
+        .call(
+            "terminal.spawn",
+            json!({
+                "argv": state.logins().login_argv(&target),
+                "cwd": crate::config::home_dir()
+                    .unwrap_or_else(|| std::path::PathBuf::from("/"))
+                    .to_string_lossy(),
+                "cols": 100,
+                "rows": 24,
+                "labels": {"login": id},
+            }),
+        )
+        .await
+        .map_err(|e| Error::Unavailable(format!("The login terminal could not be opened: {e}")))?;
+    let terminal = reply["terminal"]
+        .as_str()
+        .ok_or_else(|| Error::Internal("the host named no terminal".into()))?;
+    state.logins().login_started(&id, terminal);
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({ "terminal": format!("{LOCAL}:{terminal}") })),
+    )
+        .into_response())
 }
 
 /// The named hosts of the person's SSH config, each with `added` when a

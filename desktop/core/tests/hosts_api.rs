@@ -29,7 +29,7 @@ async fn the_person_adds_renames_and_removes_a_server() {
     assert_eq!(added["name"], "box");
     assert_eq!(added["kind"], "ssh");
     assert_eq!(added["target"], "ssh://deploy@box.example.com:2222");
-    assert_eq!(added["link"]["state"], "not_connected");
+    assert_eq!(added["link"]["state"], "checking");
     let id = added["id"].as_str().unwrap();
 
     let (status, renamed) = call(
@@ -135,4 +135,147 @@ async fn only_the_person_reads_and_changes_the_hosts() {
         let (status, _) = call_as(&app, method, path, Some(json!({"target": "p@box"})), &[]).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{method} {path}");
     }
+}
+
+/// A stand-in `ssh` in `dir`: a target with `key` logs in, one with `pw`
+/// needs a password until a login with `-M` has run, and any other is
+/// unreachable. It records each call's arguments in `calls`.
+fn stand_in_ssh(dir: &std::path::Path) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let script = dir.join("ssh");
+    let state = dir.join("state");
+    std::fs::create_dir_all(&state).unwrap();
+    std::fs::write(
+        &script,
+        format!(
+            r#"#!/bin/sh
+state='{state}'
+echo "$*" >> "$state/calls"
+for last; do :; done
+target=$(echo "$*" | sed 's/.* -- \([^ ]*\).*/\1/')
+case "$1" in
+  -M) echo "p@pw's password: "; touch "$state/$target"; exit 0 ;;
+  -O) exit 0 ;;
+esac
+case "$target" in
+  *key*) exit 0 ;;
+  *pw*) [ -e "$state/$target" ] && exit 0
+        echo "$target: Permission denied (publickey,password)." >&2; exit 255 ;;
+  *) echo "ssh: connect to host $target port 22: Connection refused" >&2; exit 255 ;;
+esac
+"#,
+            state = state.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    script
+}
+
+async fn add(app: &common::App, target: &str) -> String {
+    let (status, added) = call(
+        app,
+        "POST",
+        "/api/v1/hosts",
+        Some(json!({"target": target})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{added}");
+    added["id"].as_str().unwrap().to_string()
+}
+
+#[tokio::test]
+async fn a_check_logs_in_with_a_key_and_says_when_a_login_is_needed() {
+    let dir = tempfile::tempdir().unwrap();
+    let ssh = stand_in_ssh(dir.path());
+    let app = common::app_with(move |config| config.ssh_program = ssh);
+    let key = add(&app, "p@key-box").await;
+    let pw = add(&app, "p@pw-box").await;
+    let down = add(&app, "p@down-box").await;
+
+    let (_, listed) = call(&app, "GET", "/api/v1/hosts", None).await;
+    assert_eq!(listed["hosts"][1]["link"]["state"], "checking");
+
+    let (status, host) = call(&app, "POST", &format!("/api/v1/hosts/{key}/check"), None).await;
+    assert_eq!(status, StatusCode::OK, "{host}");
+    assert_eq!(host["link"]["state"], "logged_in");
+
+    let (_, host) = call(&app, "POST", &format!("/api/v1/hosts/{pw}/check"), None).await;
+    assert_eq!(host["link"]["state"], "login_needed");
+    assert_eq!(
+        host["link"]["message"],
+        "p@pw-box: Permission denied (publickey,password)."
+    );
+    // a failed login is not tried again for 2 minutes
+    let wait = host["link"]["next_try_in"].as_u64().unwrap();
+    assert!((110..=120).contains(&wait), "{wait}");
+
+    let (_, host) = call(&app, "POST", &format!("/api/v1/hosts/{down}/check"), None).await;
+    assert_eq!(host["link"]["state"], "unreachable");
+
+    // every check goes through the shared connection, and never prompts
+    let calls = std::fs::read_to_string(dir.path().join("state/calls")).unwrap();
+    assert_eq!(calls.lines().count(), 3);
+    for line in calls.lines() {
+        assert!(line.contains("BatchMode=yes"), "{line}");
+        assert!(line.contains("ControlMaster=auto"), "{line}");
+        assert!(line.contains("ControlPersist=yes"), "{line}");
+    }
+    let (status, _) = call(&app, "POST", "/api/v1/hosts/local/check", None).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_login_in_a_terminal_logs_the_server_in_once_it_exits() {
+    use std::time::{Duration, Instant};
+    let dir = tempfile::tempdir().unwrap();
+    let ssh = stand_in_ssh(dir.path());
+    let registration = common::host(dir.path());
+    let app = common::app_with(move |config| {
+        config.ssh_program = ssh;
+        config.host_socket = Some((registration.socket.clone(), registration.secret.clone()));
+    });
+    pinrail_core::runtime::watch(app.state.clone());
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while app.state.runtime().status()["state"] != "ready" {
+        assert!(Instant::now() < deadline, "the host did not connect");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let pw = add(&app, "p@pw-box").await;
+    let (_, host) = call(&app, "POST", &format!("/api/v1/hosts/{pw}/check"), None).await;
+    assert_eq!(host["link"]["state"], "login_needed");
+
+    let (status, login) = call(&app, "POST", &format!("/api/v1/hosts/{pw}/login"), None).await;
+    assert_eq!(status, StatusCode::CREATED, "{login}");
+    assert!(
+        login["terminal"].as_str().unwrap().starts_with("local:t_"),
+        "{login}"
+    );
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let (_, host) = call(&app, "GET", &format!("/api/v1/hosts/{pw}"), None).await;
+        if host["link"]["state"] == "logged_in" {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{host}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let calls = std::fs::read_to_string(dir.path().join("state/calls")).unwrap();
+    let login = calls.lines().find(|l| l.starts_with("-M")).unwrap();
+    assert!(!login.contains("BatchMode"), "{login}");
+    assert!(login.ends_with("-- p@pw-box true"), "{login}");
+}
+
+#[tokio::test]
+async fn removing_a_server_closes_its_shared_connection() {
+    let dir = tempfile::tempdir().unwrap();
+    let ssh = stand_in_ssh(dir.path());
+    let app = common::app_with(move |config| config.ssh_program = ssh);
+    let key = add(&app, "p@key-box").await;
+    call(&app, "POST", &format!("/api/v1/hosts/{key}/check"), None).await;
+    let (status, _) = call(&app, "DELETE", &format!("/api/v1/hosts/{key}"), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let calls = std::fs::read_to_string(dir.path().join("state/calls")).unwrap();
+    assert!(calls.lines().any(|l| l.starts_with("-O exit")), "{calls}");
 }

@@ -60,9 +60,10 @@ export type Host = {
   target: string | null;
   created_at: string;
   last_seen_at: string | null;
-  /** the link's state: `ready` for this computer once its host runs, and
-   *  `not_connected` for a server until Pinrail connects to one */
-  link: { enabled: boolean; state: string };
+  /** the link's state: `ready` for this computer once its host runs; for
+   *  a server, `checking`, `logged_in`, `login_needed` or `unreachable`,
+   *  with what ssh said and the seconds until the next try */
+  link: { enabled: boolean; state: string; message?: string; next_try_in?: number };
 };
 
 /** A `Host` entry of the person's SSH config, with `added` when a host
@@ -158,6 +159,8 @@ export const runtime = {
   addHost: (target: string, name?: string) => request<Host>("POST", "/api/v1/hosts", { target, name }),
   renameHost: (id: string, name: string) => request<Host>("PATCH", `/api/v1/hosts/${seg(id)}`, { name }),
   removeHost: (id: string) => request<void>("DELETE", `/api/v1/hosts/${seg(id)}`),
+  checkHost: (id: string) => request<Host>("POST", `/api/v1/hosts/${seg(id)}/check`),
+  loginHost: (id: string) => request<{ terminal: string }>("POST", `/api/v1/hosts/${seg(id)}/login`),
   run: (id: string) => request<Run>("GET", `/api/v1/runs/${seg(id)}`),
   runs: (filter: { state?: "live" | "ended"; session?: string } = {}) => {
     const q = new URLSearchParams(Object.entries(filter).filter(([, v]) => v) as [string, string][]);

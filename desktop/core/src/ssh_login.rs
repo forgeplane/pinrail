@@ -1,0 +1,467 @@
+//! Logging in to the servers the person added: one shared SSH connection
+//! per server, which every later `ssh` command goes through with
+//! `BatchMode=yes`, so none of them prompts.
+//!
+//! A server whose key logs in gets its shared connection from the first
+//! check. One that needs a password, a two-factor code or a host key
+//! decision shows **Log in**, which opens a Pinrail terminal running
+//! `ssh -M`, where the person answers. A failed login is tried again after
+//! 2 minutes, then 5, then every 10, and never prompts.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use tokio::time::Instant;
+
+use crate::Pinrail;
+
+/// The longest Unix socket path the system accepts, without the final NUL.
+const MAX_SOCKET_PATH: usize = if cfg!(target_os = "macos") { 103 } else { 107 };
+/// What `%C` in a `ControlPath` expands to: a 40-character hash.
+const HASH_LEN: usize = 40;
+/// What `ssh` adds to the socket's name while it creates it: a dot and 16
+/// random characters, before it renames the socket into place.
+const TEMP_SUFFIX_LEN: usize = 17;
+/// How long a check waits for the server.
+const CONNECT_TIMEOUT_SECS: u64 = 15;
+/// How long a check may take in all.
+const CHECK_FOR: Duration = Duration::from_secs(30);
+/// How often a server that is logged in is checked again.
+const RECHECK_EVERY: Duration = Duration::from_secs(60);
+/// How long an unreachable server waits before the next check.
+const UNREACHABLE_WAIT: Duration = Duration::from_secs(60);
+/// How often the watcher looks for checks that are due.
+const TICK: Duration = Duration::from_secs(5);
+
+/// The wait after the `failures`-th failed login in a row: 2 minutes, then
+/// 5, then every 10.
+pub fn login_retry_after(failures: u32) -> Duration {
+    Duration::from_secs(match failures {
+        0 | 1 => 2 * 60,
+        2 => 5 * 60,
+        _ => 10 * 60,
+    })
+}
+
+/// Where a server's shared connection has its socket, with `%C` for `ssh`
+/// to fill in: under `data_dir` when the path fits a Unix socket, otherwise
+/// in `/tmp/pinrail-<uid>`, a folder only this user can open.
+pub fn control_dir(data_dir: &Path, uid: u32) -> PathBuf {
+    let own = data_dir.join("ssh");
+    // the socket's name is the hash, with a suffix while it is created
+    let fits = own.as_os_str().len() + 1 + HASH_LEN + TEMP_SUFFIX_LEN <= MAX_SOCKET_PATH;
+    // a quote or a % would need escaping in the ControlPath option
+    let plain = !own.to_string_lossy().contains(['"', '%']);
+    if fits && plain {
+        own
+    } else {
+        PathBuf::from(format!("/tmp/pinrail-{uid}/ssh"))
+    }
+}
+
+/// The options that make `ssh` use the server's shared connection at
+/// `dir`, creating it when it is not there.
+fn shared(dir: &Path) -> Vec<String> {
+    vec![
+        "-o".into(),
+        "ControlMaster=auto".into(),
+        "-o".into(),
+        "ControlPersist=yes".into(),
+        "-o".into(),
+        // quoted, as the data folder can hold a space
+        format!("ControlPath=\"{}/%C\"", dir.display()),
+    ]
+}
+
+/// The arguments of a check: `true` on the server through its shared
+/// connection, with no prompt.
+pub fn check_args(dir: &Path, target: &str) -> Vec<String> {
+    let mut args = vec![
+        "-o".into(),
+        "BatchMode=yes".into(),
+        "-o".into(),
+        format!("ConnectTimeout={CONNECT_TIMEOUT_SECS}"),
+    ];
+    args.extend(shared(dir));
+    args.extend(["--".into(), target.into(), "true".into()]);
+    args
+}
+
+/// The arguments of a login in a terminal: the person answers what `ssh`
+/// asks, and the shared connection it opens stays after it exits.
+pub fn login_args(dir: &Path, target: &str) -> Vec<String> {
+    let mut args = vec!["-M".into()];
+    // -M makes this ssh the shared connection; ControlMaster=auto would not
+    // change that, as the first value given wins
+    args.extend(shared(dir).into_iter().skip(2));
+    args.extend(["--".into(), target.into(), "true".into()]);
+    args
+}
+
+/// The arguments that close the server's shared connection.
+fn exit_args(dir: &Path, target: &str) -> Vec<String> {
+    let mut args = vec!["-O".into(), "exit".into()];
+    args.extend(shared(dir));
+    args.extend(["--".into(), target.into()]);
+    args
+}
+
+/// Where a server stands with logging in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LoginState {
+    /// The first check has not ended yet.
+    Checking,
+    /// `ssh` reaches the server without prompting.
+    LoggedIn,
+    /// The server needs a password, a code or a host key decision, as the
+    /// message from `ssh` says.
+    LoginNeeded(String),
+    /// The server could not be reached, as the message from `ssh` says.
+    Unreachable(String),
+}
+
+/// What a check's exit says: logged in, a login needed, or unreachable.
+pub fn classify(code: Option<i32>, stderr: &str) -> LoginState {
+    if code == Some(0) {
+        return LoginState::LoggedIn;
+    }
+    let lines: Vec<&str> = stderr
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with("Warning: Permanently added"))
+        .collect();
+    let said = lines
+        .last()
+        .map(|l| l.to_string())
+        .unwrap_or_else(|| match code {
+            Some(code) => format!("ssh exited with code {code}."),
+            None => "ssh was stopped.".to_string(),
+        });
+    let lower = stderr.to_ascii_lowercase();
+    let login = [
+        "permission denied",
+        "host key verification failed",
+        "authenticity of host",
+        "remote host identification has changed",
+        "password",
+        "keyboard-interactive",
+        "verification code",
+        "too many authentication failures",
+    ];
+    if login.iter().any(|l| lower.contains(l)) {
+        LoginState::LoginNeeded(said)
+    } else {
+        LoginState::Unreachable(said)
+    }
+}
+
+/// A server's login, as the watcher keeps it.
+#[derive(Debug)]
+struct Entry {
+    state: LoginState,
+    /// failed logins in a row
+    failures: u32,
+    next_check: Instant,
+    checking: bool,
+}
+
+/// The logins of the servers, kept in memory: each starts as checking.
+#[derive(Debug)]
+pub struct Logins {
+    ssh: PathBuf,
+    dir: PathBuf,
+    entries: Mutex<HashMap<String, Entry>>,
+    /// the login terminals open, by the host's terminal id, with their server
+    terminals: Mutex<HashMap<String, String>>,
+}
+
+impl Logins {
+    pub fn new(ssh: PathBuf, data_dir: &Path) -> Self {
+        Logins {
+            ssh,
+            dir: control_dir(data_dir, owner(data_dir)),
+            entries: Mutex::default(),
+            terminals: Mutex::default(),
+        }
+    }
+
+    fn entries(&self) -> std::sync::MutexGuard<'_, HashMap<String, Entry>> {
+        self.entries.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The program and arguments of a login terminal for `target`.
+    pub fn login_argv(&self, target: &str) -> Vec<String> {
+        let mut argv = vec![self.ssh.to_string_lossy().into_owned()];
+        argv.extend(login_args(&self.dir, target));
+        argv
+    }
+
+    /// Creates the folder of the shared connections, which only this user
+    /// can open.
+    fn create_dir(&self) {
+        let _ = std::fs::create_dir_all(&self.dir);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let private = std::fs::Permissions::from_mode(0o700);
+            if let Some(parent) = self.dir.parent().filter(|p| p.starts_with("/tmp/pinrail-")) {
+                let _ = std::fs::set_permissions(parent, private.clone());
+            }
+            let _ = std::fs::set_permissions(&self.dir, private);
+        }
+    }
+
+    /// The server's state, as the hosts list shows it.
+    pub fn status(&self, host: &str) -> Value {
+        let entries = self.entries();
+        let Some(entry) = entries.get(host) else {
+            return json!({"enabled": true, "state": "checking"});
+        };
+        let next_try_in = entry
+            .next_check
+            .saturating_duration_since(Instant::now())
+            .as_secs();
+        match &entry.state {
+            LoginState::Checking => json!({"enabled": true, "state": "checking"}),
+            LoginState::LoggedIn => json!({"enabled": true, "state": "logged_in"}),
+            LoginState::LoginNeeded(message) => json!({
+                "enabled": true,
+                "state": "login_needed",
+                "message": message,
+                "next_try_in": next_try_in,
+            }),
+            LoginState::Unreachable(message) => json!({
+                "enabled": true,
+                "state": "unreachable",
+                "message": message,
+                "next_try_in": next_try_in,
+            }),
+        }
+    }
+
+    /// Checks the server at `target` now, unless a check of it is under
+    /// way, and records what it found.
+    pub async fn check(&self, host: &str, target: &str) -> LoginState {
+        {
+            let mut entries = self.entries();
+            let entry = entries.entry(host.to_string()).or_insert(Entry {
+                state: LoginState::Checking,
+                failures: 0,
+                next_check: Instant::now(),
+                checking: false,
+            });
+            if entry.checking {
+                return entry.state.clone();
+            }
+            entry.checking = true;
+        }
+        self.create_dir();
+        let run = tokio::process::Command::new(&self.ssh)
+            .args(check_args(&self.dir, target))
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .kill_on_drop(true)
+            .output();
+        let state = match tokio::time::timeout(CHECK_FOR, run).await {
+            Ok(Ok(out)) => classify(out.status.code(), &String::from_utf8_lossy(&out.stderr)),
+            Ok(Err(error)) => LoginState::Unreachable(format!("ssh could not be run: {error}")),
+            Err(_) => LoginState::Unreachable("The server did not answer in time.".into()),
+        };
+        let mut entries = self.entries();
+        // the host may have been removed meanwhile
+        let Some(entry) = entries.get_mut(host) else {
+            return state;
+        };
+        entry.checking = false;
+        let wait = match &state {
+            LoginState::LoggedIn | LoginState::Checking => {
+                entry.failures = 0;
+                RECHECK_EVERY
+            }
+            LoginState::LoginNeeded(_) => {
+                entry.failures += 1;
+                login_retry_after(entry.failures)
+            }
+            LoginState::Unreachable(_) => UNREACHABLE_WAIT,
+        };
+        entry.next_check = Instant::now() + wait;
+        entry.state = state.clone();
+        state
+    }
+
+    /// The servers whose next check is due, of `hosts`.
+    fn due(&self, hosts: &[(String, String)]) -> Vec<(String, String)> {
+        let entries = self.entries();
+        let now = Instant::now();
+        hosts
+            .iter()
+            .filter(|(id, _)| {
+                entries
+                    .get(id)
+                    .is_none_or(|e| !e.checking && e.next_check <= now)
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// Records that the terminal `terminal` logs in to `host`.
+    pub fn login_started(&self, host: &str, terminal: &str) {
+        self.terminals
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(terminal.to_string(), host.to_string());
+    }
+
+    /// The server whose login terminal `terminal` was, once it exits.
+    pub fn login_ended(&self, terminal: &str) -> Option<String> {
+        self.terminals
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(terminal)
+    }
+
+    /// Forgets the server and closes its shared connection.
+    pub async fn forget(&self, host: &str, target: &str) {
+        self.entries().remove(host);
+        let close = tokio::process::Command::new(&self.ssh)
+            .args(exit_args(&self.dir, target))
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .status();
+        let _ = tokio::time::timeout(Duration::from_secs(5), close).await;
+    }
+}
+
+/// The owner of the data folder: the person Pinrail runs as.
+fn owner(data_dir: &Path) -> u32 {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        std::fs::metadata(data_dir).map(|m| m.uid()).unwrap_or(0)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = data_dir;
+        0
+    }
+}
+
+/// Checks the server `host` now, in the background.
+pub fn check_later(app: &Arc<Pinrail>, host: &str) {
+    let Ok(Some(row)) = app.runtime().hosts().host(host) else {
+        return;
+    };
+    let Some(target) = row.target else {
+        return;
+    };
+    let (app, host) = (app.clone(), host.to_string());
+    tokio::spawn(async move {
+        app.logins().check(&host, &target).await;
+    });
+}
+
+/// Checks each server when it is added and when its next check is due.
+pub fn watch(app: Arc<Pinrail>) {
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(TICK);
+        loop {
+            tick.tick().await;
+            let Ok(hosts) = app.runtime().hosts().hosts() else {
+                continue;
+            };
+            let servers: Vec<(String, String)> = hosts
+                .into_iter()
+                .filter(|h| h.kind == "ssh")
+                .filter_map(|h| Some((h.id, h.target?)))
+                .collect();
+            for (id, target) in app.logins().due(&servers) {
+                let app = app.clone();
+                tokio::spawn(async move {
+                    app.logins().check(&id, &target).await;
+                });
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_shared_connection_lives_in_the_data_folder_when_its_path_fits() {
+        assert_eq!(
+            control_dir(Path::new("/home/p/.local/share/pinrail"), 501),
+            PathBuf::from("/home/p/.local/share/pinrail/ssh")
+        );
+        let long = format!("/Users/p/{}", "x".repeat(80));
+        assert_eq!(
+            control_dir(Path::new(&long), 501),
+            PathBuf::from("/tmp/pinrail-501/ssh")
+        );
+        // the path fits the hash, but not the suffix ssh adds while it
+        // creates the socket
+        let near = format!("/{}", "x".repeat(MAX_SOCKET_PATH - 1 - 4 - HASH_LEN - 1));
+        assert_eq!(
+            control_dir(Path::new(&near), 7),
+            PathBuf::from("/tmp/pinrail-7/ssh")
+        );
+        assert_eq!(
+            control_dir(Path::new("/data/100%"), 7),
+            PathBuf::from("/tmp/pinrail-7/ssh")
+        );
+    }
+
+    #[test]
+    fn a_check_never_prompts_and_ends_its_options_before_the_target() {
+        let args = check_args(Path::new("/d/ssh"), "p@box");
+        assert!(args.windows(2).any(|w| w == ["-o", "BatchMode=yes"]));
+        assert!(args.contains(&"ControlPath=\"/d/ssh/%C\"".to_string()));
+        assert_eq!(&args[args.len() - 3..], ["--", "p@box", "true"]);
+        let login = login_args(Path::new("/d/ssh"), "p@box");
+        assert_eq!(login[0], "-M");
+        assert!(!login.contains(&"BatchMode=yes".to_string()));
+        assert!(login.contains(&"ControlPersist=yes".to_string()));
+    }
+
+    #[test]
+    fn a_failed_check_says_whether_a_login_would_help() {
+        assert_eq!(classify(Some(0), ""), LoginState::LoggedIn);
+        assert_eq!(
+            classify(
+                Some(255),
+                "p@box: Permission denied (publickey,password).\n"
+            ),
+            LoginState::LoginNeeded("p@box: Permission denied (publickey,password).".into())
+        );
+        assert!(matches!(
+            classify(Some(255), "Host key verification failed.\n"),
+            LoginState::LoginNeeded(_)
+        ));
+        assert_eq!(
+            classify(
+                Some(255),
+                "ssh: connect to host box port 22: Connection refused\n"
+            ),
+            LoginState::Unreachable("ssh: connect to host box port 22: Connection refused".into())
+        );
+        assert_eq!(
+            classify(Some(1), ""),
+            LoginState::Unreachable("ssh exited with code 1.".into())
+        );
+    }
+
+    #[test]
+    fn a_failed_login_is_tried_again_after_2_then_5_then_every_10_minutes() {
+        let minutes: Vec<u64> = (1..=5)
+            .map(|n| login_retry_after(n).as_secs() / 60)
+            .collect();
+        assert_eq!(minutes, [2, 5, 10, 10, 10]);
+    }
+}

@@ -421,6 +421,10 @@ async fn follow(app: Arc<Pinrail>, link: pinrail_host::link::HostLink) {
                 Ok(HostEvent::Event { method, params }) if method == "exited" => {
                     if let Some(terminal) = params["terminal"].as_str() {
                         pending_auth.cancel(terminal);
+                        // a login terminal's end: check the server at once
+                        if let Some(host) = app.logins().login_ended(terminal) {
+                            crate::ssh_login::check_later(&app, &host);
+                        }
                     }
                     match app.runtime().exited(&params) {
                         Ok(Some(run)) => {

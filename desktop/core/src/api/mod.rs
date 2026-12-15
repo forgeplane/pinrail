@@ -225,6 +225,8 @@ pub async fn serve(
     crate::activity::watch_runtime(tokio::runtime::Handle::current());
     // the link to the terminal host
     crate::runtime::watch(state.app.clone());
+    // the logins of the servers reached with SSH
+    crate::ssh_login::watch(state.app.clone());
     server_info::write(state.app.config(), state.started_at)?;
     // a first launch counts once the person has seen the notice
     state
