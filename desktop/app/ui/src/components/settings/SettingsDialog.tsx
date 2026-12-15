@@ -15,6 +15,7 @@ import {
   ListChecks,
   Palette,
   Settings2,
+  Server,
   ShieldCheck,
   Activity,
   SquareTerminal,
@@ -44,6 +45,7 @@ import { PrivacySection } from "./PrivacySection";
 import { TerminalSection } from "./TerminalSection";
 import { RunningAgentsSection } from "./RunningAgentsSection";
 import { ProjectsSection } from "./ProjectsSection";
+import { HostsSection } from "./HostsSection";
 import { useCopy } from "../../lib/useCopy";
 import { Dialog } from "../Dialog";
 
@@ -54,6 +56,7 @@ export type SettingsSection =
   | "items"
   | "terminal"
   | "running"
+  | "hosts"
   | "shortcuts"
   | "agents"
   | "projects"
@@ -70,6 +73,7 @@ const SECTIONS: { key: SettingsSection; label: string; icon: ReactNode }[] = [
   { key: "items", label: "Work items", icon: <ListChecks size={15} /> },
   { key: "terminal", label: "Terminal", icon: <SquareTerminal size={15} /> },
   { key: "running", label: "Running agents", icon: <Activity size={15} /> },
+  { key: "hosts", label: "Hosts", icon: <Server size={15} /> },
   { key: "shortcuts", label: "Shortcuts", icon: <Keyboard size={15} /> },
   { key: "agents", label: "Agents", icon: <Bot size={15} /> },
   { key: "projects", label: "Projects", icon: <LayoutGrid size={15} /> },
@@ -403,6 +407,11 @@ export function SettingsDialog({
           {section === "running" ? (
             <SettingsPage title="Running agents">
               <RunningAgentsSection open={open} onClose={onClose} />
+            </SettingsPage>
+          ) : null}
+          {section === "hosts" ? (
+            <SettingsPage title="Hosts">
+              <HostsSection open={open} />
             </SettingsPage>
           ) : null}
           {section === "appearance" ? (

@@ -25,6 +25,9 @@ The `pinrail` command ships inside the app and carries the app's version.
   page, the history and the Work items page then show its work alone.
   You manage workspaces in Settings › Projects, where a workspace can stay
   quiet while another is selected.
+- Add a Hosts page to Settings that lists the machines Pinrail starts
+  agents on. You can add a server from your SSH config or by its SSH
+  destination, and rename or remove it.
 
 ### Changed
 

@@ -14,6 +14,7 @@ mod db;
 mod delivery;
 mod events;
 mod feedback;
+mod hosts_api;
 mod item_search;
 mod items;
 mod items_api;

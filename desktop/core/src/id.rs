@@ -65,6 +65,11 @@ pub fn next_pairing() -> String {
     format!("bp_{}", &next()[PREFIX.len()..])
 }
 
+/// The next host id: `h_` and a ULID from the same sequence.
+pub fn next_host() -> String {
+    format!("h_{}", &next()[PREFIX.len()..])
+}
+
 /// The next id for a clock that reads `ms`.
 fn next_at(ms: u64) -> String {
     let ms = ms & ((1 << 48) - 1);

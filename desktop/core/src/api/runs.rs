@@ -40,30 +40,6 @@ pub fn routes() -> Router<ApiState> {
             "/api/v1/runtime/restarted",
             get(restarted).delete(dismiss_restart),
         )
-        .route("/api/v1/hosts/{host}", get(host))
-}
-
-/// A host, for diagnosis: the link's state, what the host says of itself,
-/// and its terminals. Only the person reads it, as the terminals' labels
-/// and processes describe every agent.
-async fn host(
-    State(state): State<Arc<Pinrail>>,
-    _person: Person,
-    Path(host): Path<String>,
-) -> Result<Json<Value>, ApiError> {
-    if host != LOCAL {
-        return Err(Error::NotFound(format!("host {host}")).into());
-    }
-    let mut value = json!({"id": LOCAL, "link": state.runtime().status()});
-    if let Some(link) = state.runtime().host() {
-        if let Ok(info) = link.call("host.info", json!({})).await {
-            value["info"] = info;
-        }
-        if let Ok(terminals) = link.call("terminal.list", json!({})).await {
-            value["terminals"] = terminals;
-        }
-    }
-    Ok(Json(value))
 }
 
 /// Starts `agent` in `folder`, with an optional first `task`, extra `args`

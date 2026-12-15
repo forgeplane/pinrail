@@ -83,6 +83,12 @@ impl Runtime {
         Ok(self.db.runs(filters)?)
     }
 
+    /// The hosts agents run on, and Settings › Hosts changes: this
+    /// computer and the servers the person added.
+    pub fn hosts(&self) -> &Db {
+        &self.db
+    }
+
     /// The folders agents worked in lately, for the Start an agent dialog:
     /// those Pinrail has seen, and those in the agents' own history under
     /// `history`, the person's home folder.

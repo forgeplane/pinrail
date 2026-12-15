@@ -51,6 +51,30 @@ export type HostStatus = {
   info?: { version: string; started_at: string; terminals: number };
 };
 
+/** A host agents run on, as Settings › Hosts lists it: this computer, or
+ *  a server the person added, reached with SSH at `target`. */
+export type Host = {
+  id: string;
+  name: string;
+  kind: "local" | "ssh" | "relay";
+  target: string | null;
+  created_at: string;
+  last_seen_at: string | null;
+  /** the link's state: `ready` for this computer once its host runs, and
+   *  `not_connected` for a server until Pinrail connects to one */
+  link: { enabled: boolean; state: string };
+};
+
+/** A `Host` entry of the person's SSH config, with `added` when a host
+ *  already has it as its destination. */
+export type SshConfigHost = {
+  alias: string;
+  hostname: string | null;
+  user: string | null;
+  port: number | null;
+  added: boolean;
+};
+
 /** A message a session's agent sent another session, with the session it
  *  went to. */
 export type SentMessage = { to: { agent: string; id: string; name: string }; message: SessionMessage };
@@ -127,7 +151,13 @@ export const runtime = {
   status: () => request<{ enabled: boolean; state?: string }>("GET", "/api/v1/runtime"),
   /** The local terminal host: what it says of itself, while the app is
    *  linked to it. */
-  host: () => request<HostStatus>("GET", "/api/v1/hosts/local"),
+  host: () => request<HostStatus>("GET", "/api/v1/hosts/local", undefined, { asPerson: true }),
+  hosts: async () => (await request<{ hosts: Host[] }>("GET", "/api/v1/hosts", undefined, { asPerson: true })).hosts,
+  sshConfigHosts: async () =>
+    (await request<{ hosts: SshConfigHost[] }>("GET", "/api/v1/hosts/ssh-config", undefined, { asPerson: true })).hosts,
+  addHost: (target: string, name?: string) => request<Host>("POST", "/api/v1/hosts", { target, name }),
+  renameHost: (id: string, name: string) => request<Host>("PATCH", `/api/v1/hosts/${seg(id)}`, { name }),
+  removeHost: (id: string) => request<void>("DELETE", `/api/v1/hosts/${seg(id)}`),
   run: (id: string) => request<Run>("GET", `/api/v1/runs/${seg(id)}`),
   runs: (filter: { state?: "live" | "ended"; session?: string } = {}) => {
     const q = new URLSearchParams(Object.entries(filter).filter(([, v]) => v) as [string, string][]);

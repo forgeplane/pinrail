@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import { ApiError, errorMessage, request, setServerSource, subscribe } from "./client";
+import { runtime } from "./runtime";
 import eventsSource from "../../../../core/src/events.rs?raw";
 
 /** Stands in for the browser's EventSource: records the listeners the client adds. */
@@ -165,6 +166,26 @@ describe("setServerSource", () => {
     expect(calls.map((c) => [c.url, (c.init.headers as Record<string, string>).authorization])).toEqual([
       ["http://127.0.0.1:5000/api/v1/things", "Bearer first"],
       ["http://127.0.0.1:6000/api/v1/things", "Bearer second"],
+    ]);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("runtime", () => {
+  test("reads the hosts with the person token, as only the person may", async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return new Response('{"hosts":[]}', { status: 200 });
+    });
+    setServerSource(async () => ({ url: "http://127.0.0.1:5000", token: "person" }));
+    await runtime.host();
+    await runtime.hosts();
+    await runtime.sshConfigHosts();
+    expect(calls.map((c) => [c.url, (c.init.headers as Record<string, string>).authorization])).toEqual([
+      ["http://127.0.0.1:5000/api/v1/hosts/local", "Bearer person"],
+      ["http://127.0.0.1:5000/api/v1/hosts", "Bearer person"],
+      ["http://127.0.0.1:5000/api/v1/hosts/ssh-config", "Bearer person"],
     ]);
     vi.unstubAllGlobals();
   });

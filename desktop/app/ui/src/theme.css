@@ -6479,6 +6479,92 @@ button.thread-line:hover strong {
   font-size: var(--text-sm);
   text-align: center;
 }
+/* Settings › Hosts: each host's state and its Rename and Remove */
+.host-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.host-state {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--dim);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.host-state.is-ok {
+  border-color: color-mix(in srgb, var(--ok) 40%, transparent);
+  color: var(--ok);
+}
+.hosts-empty {
+  padding: 22px 18px;
+  color: var(--dim);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+/* the Add a host, Rename and Remove dialogs */
+.host-dialog {
+  width: 520px;
+}
+.host-dialog form {
+  display: grid;
+  gap: 14px;
+}
+.host-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.host-field-label {
+  color: var(--dim);
+  font-size: var(--text-sm);
+}
+.host-field .settings-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.ssh-config-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.ssh-config-host {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.ssh-config-host + .ssh-config-host {
+  border-top: 1px solid var(--border);
+}
+.ssh-config-host.is-selected {
+  background: var(--accent-bg);
+}
+.ssh-config-host:has(input:disabled) {
+  cursor: default;
+}
+.ssh-config-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ssh-config-alias {
+  font-weight: 600;
+}
+.ssh-config-where {
+  color: var(--dim);
+  font-size: var(--text-sm);
+}
+.ssh-config-added {
+  margin-left: auto;
+  color: var(--dim);
+  font-size: var(--text-sm);
+}
 .settings-plugin + .settings-plugin {
   border-top: 1px solid var(--border);
 }

@@ -8,6 +8,7 @@ mod error;
 mod feedback;
 mod files;
 mod guard;
+mod hosts;
 mod items;
 mod notifications;
 mod picks;
@@ -91,6 +92,7 @@ fn router_with(state: ApiState) -> Router {
         .route("/api/v1/info", get(info))
         .route("/api/v1/runtime", get(runtime))
         .merge(reviews::routes())
+        .merge(hosts::routes())
         .merge(feedback::routes())
         .merge(projects::routes())
         .merge(items::routes())

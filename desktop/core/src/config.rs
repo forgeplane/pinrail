@@ -58,6 +58,10 @@ pub struct Config {
     /// a session in: the person's. `None` reads none, as the tests do, so
     /// that they do not depend on the computer they run on.
     pub agent_history: Option<PathBuf>,
+    /// The home folder whose `.ssh/config` lists the hosts Settings ›
+    /// Hosts offers to add: the person's. `None` lists none, as in the
+    /// tests.
+    pub ssh_home: Option<PathBuf>,
 }
 
 /// 100 MB: a model, a recording, a document with its images.
@@ -107,6 +111,7 @@ impl Config {
             .unwrap_or_else(|| "pinrail".to_string());
         config.sdk_dir = env::var_os("PINRAIL_SDK_DIR").map(PathBuf::from);
         config.agent_history = home_dir();
+        config.ssh_home = home_dir();
         config.host_binary = env::var_os("PINRAIL_HOST_BIN").map(PathBuf::from);
         config.host_socket = env::var_os("PINRAIL_HOST_SOCKET")
             .map(PathBuf::from)
@@ -136,6 +141,7 @@ impl Config {
             host_socket: None,
             run_env: Default::default(),
             agent_history: None,
+            ssh_home: None,
         }
     }
 
