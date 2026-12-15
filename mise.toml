@@ -103,6 +103,11 @@ run = [
   "npx tauri build --config src-tauri/tauri.release.conf.json --config '{\"bundle\":{\"createUpdaterArtifacts\":false}}'",
 ]
 
+[tasks."host:archive"]
+description = "The archive Pinrail installs on a Linux server, built in Docker as the release builds it, in desktop/target/host-archives: mise run host:archive [aarch64|x86_64], for this computer's own CPU"
+dir = "{{config_root}}"
+run = "sh scripts/host-archive-docker.sh {{arg(name='arch', default='aarch64')}}"
+
 [tasks."bench:host"]
 description = "Terminal host: check the performance budgets; --baseline <file> also compares with a baseline"
 dir = "{{config_root}}/desktop"
