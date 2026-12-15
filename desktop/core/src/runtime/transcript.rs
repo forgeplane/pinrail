@@ -40,14 +40,9 @@ impl Runtime {
         let Some(adapter) = pinrail_runtime::adapter(agent) else {
             return (None, false);
         };
-        if let ReportEvent::TurnEnded { end, reply } = &mut report.event
-            && end == "done"
-            && reply.is_none()
-            && !ended
-            && let Some(found) = adapter.turn_reply(std::path::Path::new(&path), latest.as_deref())
+        if matches!(&report.event, ReportEvent::TurnEnded { .. })
+            && read_turn_reply(adapter, &path, latest.as_deref(), report)
         {
-            *reply = Some(found);
-            report.cut = false;
             return (None, true);
         }
         let Some(turn) = adapter.transcript_turn(std::path::Path::new(&path)) else {
@@ -93,12 +88,13 @@ impl Runtime {
     /// Antigravity's `initialNumSteps`) to collect multiple responses emitted
     /// before `Stop` fired.
     pub fn complete_turn_reply(&self, agent: &str, session: &str, report: &mut Report) {
-        let ReportEvent::TurnEnded { end, reply } = &mut report.event else {
+        let ReportEvent::TurnEnded { end, reply } = &report.event else {
             return;
         };
         if end != "done" {
             return;
         }
+        let has_reply = reply.is_some();
         let Some(adapter) = pinrail_runtime::adapter(agent) else {
             return;
         };
@@ -113,15 +109,32 @@ impl Runtime {
         if ended {
             return;
         }
-        let Some(path) = report.transcript_path.as_deref().or(transcript.as_deref()) else {
+        let Some(path) = report.transcript_path.clone().or(transcript) else {
             return;
         };
-        if agent_turn.is_none() && reply.is_some() {
+        if agent_turn.is_none() && has_reply {
             return;
         }
-        if let Some(full) = adapter.turn_reply(std::path::Path::new(path), agent_turn.as_deref()) {
-            *reply = Some(full);
-            report.cut = false;
-        }
+        read_turn_reply(adapter, &path, agent_turn.as_deref(), report);
     }
+}
+
+/// Sets the reply of `report`, a turn end, to the reply of the turn that
+/// `agent_turn` opened in the agent's `transcript`, when the adapter reads
+/// one there. Answers whether it did.
+fn read_turn_reply(
+    adapter: &dyn pinrail_runtime::Agent,
+    transcript: &str,
+    agent_turn: Option<&str>,
+    report: &mut Report,
+) -> bool {
+    let ReportEvent::TurnEnded { reply, .. } = &mut report.event else {
+        return false;
+    };
+    let Some(found) = adapter.turn_reply(std::path::Path::new(transcript), agent_turn) else {
+        return false;
+    };
+    *reply = Some(found);
+    report.cut = false;
+    true
 }
