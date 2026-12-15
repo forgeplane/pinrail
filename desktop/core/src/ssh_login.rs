@@ -221,7 +221,13 @@ impl Logins {
         {
             use std::os::unix::fs::PermissionsExt;
             let private = std::fs::Permissions::from_mode(0o700);
-            if let Some(parent) = self.dir.parent().filter(|p| p.starts_with("/tmp/pinrail-")) {
+            // compared as text: as a path, /tmp/pinrail-501 does not start
+            // with /tmp/pinrail-
+            if let Some(parent) = self
+                .dir
+                .parent()
+                .filter(|p| p.to_string_lossy().starts_with("/tmp/pinrail-"))
+            {
                 let _ = std::fs::set_permissions(parent, private.clone());
             }
             let _ = std::fs::set_permissions(&self.dir, private);
@@ -559,6 +565,26 @@ pub fn watch(app: Arc<Pinrail>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn the_folder_of_the_shared_connections_in_tmp_is_private() {
+        use std::os::unix::fs::PermissionsExt;
+        // a data folder too long for a socket's path
+        let data = std::env::temp_dir().join("x".repeat(100));
+        std::fs::create_dir_all(&data).unwrap();
+        let logins = Logins::new(PathBuf::from("ssh"), &data);
+        let tmp = logins.dir.parent().unwrap().to_path_buf();
+        assert!(
+            tmp.to_string_lossy().starts_with("/tmp/pinrail-"),
+            "{}",
+            tmp.display()
+        );
+        logins.create_dir();
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&tmp), 0o700);
+        assert_eq!(mode(&logins.dir), 0o700);
+    }
 
     #[test]
     fn the_shared_connection_lives_in_the_data_folder_when_its_path_fits() {
