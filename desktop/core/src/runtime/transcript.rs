@@ -37,9 +37,20 @@ impl Runtime {
         if !missing {
             return (None, false);
         }
-        let Some(turn) = pinrail_runtime::adapter(agent)
-            .and_then(|a| a.transcript_turn(std::path::Path::new(&path)))
-        else {
+        let Some(adapter) = pinrail_runtime::adapter(agent) else {
+            return (None, false);
+        };
+        if let ReportEvent::TurnEnded { end, reply } = &mut report.event
+            && end == "done"
+            && reply.is_none()
+            && !ended
+            && let Some(found) = adapter.turn_reply(std::path::Path::new(&path), latest.as_deref())
+        {
+            *reply = Some(found);
+            report.cut = false;
+            return (None, true);
+        }
+        let Some(turn) = adapter.transcript_turn(std::path::Path::new(&path)) else {
             return (None, false);
         };
         let same = turn.agent_turn.is_some() && turn.agent_turn == latest;
@@ -74,6 +85,43 @@ impl Runtime {
                 (Some(prompt), false)
             }
             _ => (None, false),
+        }
+    }
+
+    /// Reads the complete reply of an open turn from the agent's transcript
+    /// when the adapter uses the turn's stored `agent_turn` boundary (such as
+    /// Antigravity's `initialNumSteps`) to collect multiple responses emitted
+    /// before `Stop` fired.
+    pub fn complete_turn_reply(&self, agent: &str, session: &str, report: &mut Report) {
+        let ReportEvent::TurnEnded { end, reply } = &mut report.event else {
+            return;
+        };
+        if end != "done" {
+            return;
+        }
+        let Some(adapter) = pinrail_runtime::adapter(agent) else {
+            return;
+        };
+        let Ok(Some(crate::db::LatestTurn {
+            agent_turn,
+            ended,
+            transcript,
+        })) = self.db.latest_turn(agent, session)
+        else {
+            return;
+        };
+        if ended {
+            return;
+        }
+        let Some(path) = report.transcript_path.as_deref().or(transcript.as_deref()) else {
+            return;
+        };
+        if agent_turn.is_none() && reply.is_some() {
+            return;
+        }
+        if let Some(full) = adapter.turn_reply(std::path::Path::new(path), agent_turn.as_deref()) {
+            *reply = Some(full);
+            report.cut = false;
         }
     }
 }

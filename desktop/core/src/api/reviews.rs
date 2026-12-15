@@ -1234,7 +1234,7 @@ async fn report(
     headers: axum::http::HeaderMap,
     Json(body): Json<Value>,
 ) -> Result<Response, ApiError> {
-    let report = parse_report(&body)?;
+    let mut report = parse_report(&body)?;
     let keep_texts = state
         .settings()
         .value("/runtime/record_turns")
@@ -1279,6 +1279,11 @@ async fn report(
         state.reviews().report(agent, cleared, &ended, false, now)?;
     }
     let id = admitted.session;
+    if keep_texts {
+        state
+            .runtime()
+            .complete_turn_reply(&agent, &id, &mut report);
+    }
     state
         .reviews()
         .report(&agent, &id, &report, keep_texts, now)?;

@@ -320,6 +320,14 @@ pub trait Agent: Send + Sync {
         None
     }
 
+    /// The reply of the turn that `agent_turn` opened in `transcript`, when
+    /// the hook's stop event carries no turn boundary and the transcript may
+    /// hold more than one response for the turn. `None` for an agent whose
+    /// stop hook already carries the complete reply.
+    fn turn_reply(&self, _transcript: &Path, _agent_turn: Option<&str>) -> Option<String> {
+        None
+    }
+
     /// Checks a terminal's OSC 7501 `blocked` record (`kind` and `summary`)
     /// against the session's `transcript`, when known. By default every
     /// `blocked` record means the agent is waiting for input.

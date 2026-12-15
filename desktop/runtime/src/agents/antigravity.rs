@@ -49,10 +49,15 @@ impl Agent for Antigravity {
             "session-start" => HookEvent::Started {
                 source: StartSource::Startup,
             },
-            // each model call; the first of a turn carries its prompt,
-            // except in a turn that a system message started, such as a
-            // background task's end, where agy repeats the last prompt
+            // each model call; the first of a turn carries its prompt and the
+            // step count where the turn begins in the transcript, except in a
+            // turn that a system message started, such as a background task's
+            // end, where agy repeats the last prompt
             "invocation" if input.get("invocationNum")?.as_i64()? == 0 => {
+                detail.turn_id = input
+                    .get("initialNumSteps")
+                    .and_then(Value::as_u64)
+                    .map(|n| n.to_string());
                 let prompt = text(input, "lastUserInput");
                 let woken = match (&detail.transcript_path, &prompt) {
                     (Some(path), Some(prompt)) => woken_after(Path::new(path), prompt),
@@ -189,6 +194,11 @@ impl Agent for Antigravity {
         true
     }
 
+    fn turn_reply(&self, transcript: &Path, agent_turn: Option<&str>) -> Option<String> {
+        let since = agent_turn.and_then(|s| s.parse::<u64>().ok());
+        reply_since(transcript, since)
+    }
+
     /// Antigravity CLI emits OSC 7501 `blocked:kind=permission:msg=Approve plan`
     /// whenever an unreviewed `userFacing` Markdown artifact exists in the
     /// conversation's brain folder, even if `RequestFeedback` was `false` or
@@ -268,14 +278,74 @@ fn request(content: &str) -> &str {
         .map_or(content, |(said, _)| said)
 }
 
-/// The agent's last message, from the transcript agy keeps: the content of
-/// the last `PLANNER_RESPONSE` step that has any. The file is
-/// undocumented, so anything unexpected gives no reply.
+/// The agent's reply from the transcript agy keeps, without a stored turn
+/// boundary (used standalone by `parse_hook("stop")`): scans back only to the
+/// newest `USER_INPUT` or `SYSTEM_MESSAGE` so an empty turn never leaks a
+/// prior turn's reply and a wake-up turn never duplicates the turn before it.
 fn reply(transcript: &Path) -> Option<String> {
-    last_steps(transcript)?
-        .into_iter()
-        .filter(|step| step.get("type").and_then(Value::as_str) == Some("PLANNER_RESPONSE"))
-        .find_map(|step| text(&step, "content"))
+    reply_since(transcript, None)
+}
+
+/// The agent's reply text for the current turn from the transcript agy keeps.
+///
+/// When `since_step` is known (from `PreInvocation`'s `initialNumSteps`),
+/// collects every final (no-tool-call) `PLANNER_RESPONSE` with non-empty text
+/// at `step_index >= since_step` in chronological order, joined with a blank
+/// line. This preserves earlier replies in the same turn even when a
+/// background task's `SYSTEM_MESSAGE` arrived mid-turn before `Stop` fired,
+/// while excluding earlier turns that ended with their own `Stop`. If no
+/// tool-less response in the turn carries text, falls back to the last
+/// response in the turn that has any text.
+fn reply_since(transcript: &Path, since_step: Option<u64>) -> Option<String> {
+    let steps = last_steps(transcript)?;
+    let mut turn_steps: Vec<&Value> = Vec::new();
+    for step in &steps {
+        if let Some(start) = since_step {
+            match step.get("step_index").and_then(Value::as_u64) {
+                Some(idx) if idx < start => break,
+                Some(_) => {}
+                None if matches!(
+                    step.get("type").and_then(Value::as_str),
+                    Some("USER_INPUT" | "SYSTEM_MESSAGE")
+                ) =>
+                {
+                    break;
+                }
+                None => {}
+            }
+        } else if matches!(
+            step.get("type").and_then(Value::as_str),
+            Some("USER_INPUT" | "SYSTEM_MESSAGE")
+        ) {
+            break;
+        }
+        turn_steps.push(step);
+    }
+    turn_steps.reverse();
+
+    let mut final_replies: Vec<String> = Vec::new();
+    let mut last_any: Option<String> = None;
+    for step in turn_steps {
+        if step.get("type").and_then(Value::as_str) != Some("PLANNER_RESPONSE") {
+            continue;
+        }
+        let Some(content) = text(step, "content").filter(|c| !c.trim().is_empty()) else {
+            continue;
+        };
+        let has_tool_calls = step
+            .get("tool_calls")
+            .and_then(Value::as_array)
+            .is_some_and(|calls| !calls.is_empty());
+        if !has_tool_calls {
+            final_replies.push(content.clone());
+        }
+        last_any = Some(content);
+    }
+    if !final_replies.is_empty() {
+        Some(final_replies.join("\n\n"))
+    } else {
+        last_any
+    }
 }
 
 /// Whether the latest user turn in `steps` (newest first, up to the newest
@@ -591,6 +661,97 @@ mod tests {
         assert_eq!(
             Antigravity.check_blocked("permission", Some("Approve plan"), None),
             BlockedCheck::Waiting
+        );
+    }
+
+    #[test]
+    fn empty_reply_turn_does_not_leak_previous_turn_reply() {
+        let file = write_transcript(&[
+            r#"{"step_index":0,"type":"USER_INPUT","status":"DONE","content":"First prompt"}"#,
+            r#"{"step_index":1,"type":"PLANNER_RESPONSE","status":"DONE","content":"Earlier reply."}"#,
+            r#"{"step_index":2,"type":"USER_INPUT","status":"DONE","content":"Second prompt"}"#,
+            r#"{"step_index":3,"type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"run_command"}]}"#,
+            r#"{"step_index":4,"type":"GENERIC","status":"DONE","content":"ok"}"#,
+        ]);
+        assert_eq!(reply(file.path()), None);
+    }
+
+    #[test]
+    fn first_invocation_records_initial_num_steps_as_turn_id() {
+        let input = serde_json::json!({
+            "conversationId": "conv-1",
+            "cwd": "/work/app",
+            "invocationNum": 0,
+            "initialNumSteps": 2054,
+            "lastUserInput": "Give me instructions",
+        });
+        let report = Antigravity
+            .parse_hook("invocation", &input, &|k| {
+                (k == "ANTIGRAVITY_CONVERSATION_ID").then(|| "conv-1".to_string())
+            })
+            .unwrap();
+        assert_eq!(report.event, HookEvent::Prompt);
+        assert_eq!(report.detail.turn_id.as_deref(), Some("2054"));
+    }
+
+    #[test]
+    fn turn_reply_joins_multiple_replies_across_mid_turn_system_message() {
+        let file = write_transcript(&[
+            r#"{"step_index":2053,"type":"USER_INPUT","status":"DONE","content":"Give me CWS instructions"}"#,
+            r#"{"step_index":2054,"type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"run_command"}]}"#,
+            r#"{"step_index":2063,"type":"PLANNER_RESPONSE","status":"DONE","content":"Here is the full step-by-step guide."}"#,
+            r#"{"step_index":2064,"type":"SYSTEM_MESSAGE","status":"DONE","content":"Background task finished."}"#,
+            r#"{"step_index":2065,"type":"PLANNER_RESPONSE","status":"DONE","content":"Quick note from the repo check."}"#,
+        ]);
+        assert_eq!(
+            Antigravity.turn_reply(file.path(), Some("2054")).as_deref(),
+            Some("Here is the full step-by-step guide.\n\nQuick note from the repo check.")
+        );
+    }
+
+    #[test]
+    fn turn_reply_does_not_duplicate_earlier_turn_across_wakeup_stop() {
+        let file = write_transcript(&[
+            r#"{"step_index":2309,"type":"USER_INPUT","status":"DONE","content":"Send for review"}"#,
+            r#"{"step_index":2310,"type":"PLANNER_RESPONSE","status":"DONE","content":"Submitted review."}"#,
+            r#"{"step_index":2311,"type":"SYSTEM_MESSAGE","status":"DONE","content":"Review approved."}"#,
+            r#"{"step_index":2312,"type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"run_command"}]}"#,
+            r#"{"step_index":2313,"type":"GENERIC","status":"DONE","content":"Done."}"#,
+            r#"{"step_index":2314,"type":"PLANNER_RESPONSE","status":"DONE","content":"Marked item done."}"#,
+        ]);
+        // Turn 2 opened after step 2311 (initialNumSteps = 2312), so step 2310
+        // from Turn 1 must not be repeated.
+        assert_eq!(
+            Antigravity.turn_reply(file.path(), Some("2312")).as_deref(),
+            Some("Marked item done.")
+        );
+        // Standalone reply() without a stored turn_id also stops at SYSTEM_MESSAGE.
+        assert_eq!(reply(file.path()).as_deref(), Some("Marked item done."));
+    }
+
+    #[test]
+    fn turn_reply_prefers_final_replies_over_tool_call_progress_text() {
+        let file = write_transcript(&[
+            r#"{"step_index":10,"type":"USER_INPUT","status":"DONE","content":"Implement feature"}"#,
+            r#"{"step_index":11,"type":"PLANNER_RESPONSE","status":"DONE","content":"Audited files. Next, I'll edit.","tool_calls":[{"name":"update_steps"},{"name":"edit_file"}]}"#,
+            r#"{"step_index":12,"type":"GENERIC","status":"DONE","content":"Edited."}"#,
+            r#"{"step_index":13,"type":"PLANNER_RESPONSE","status":"DONE","content":"Feature implemented and verified."}"#,
+        ]);
+        assert_eq!(
+            Antigravity.turn_reply(file.path(), Some("11")).as_deref(),
+            Some("Feature implemented and verified.")
+        );
+
+        // If a turn only produced text alongside tool calls, fall back to it.
+        let tool_only = write_transcript(&[
+            r#"{"step_index":10,"type":"USER_INPUT","status":"DONE","content":"Check status"}"#,
+            r#"{"step_index":11,"type":"PLANNER_RESPONSE","status":"DONE","content":"Started background check.","tool_calls":[{"name":"run_command"}]}"#,
+        ]);
+        assert_eq!(
+            Antigravity
+                .turn_reply(tool_only.path(), Some("11"))
+                .as_deref(),
+            Some("Started background check.")
         );
     }
 }

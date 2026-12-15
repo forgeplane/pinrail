@@ -1825,3 +1825,249 @@ async fn an_antigravity_run_moves_to_a_resumed_conversation_on_a_prompt_hook() {
     assert_eq!(turns[0].replies.len(), 1);
     assert_eq!(turns[0].replies[0].text, "Checked and verified.");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn antigravity_preserves_multiple_replies_in_one_turn_without_duplicating_wakeups() {
+    let setup = Setup::new();
+    setup.turn_on().await;
+    let db = setup.db();
+    let folder = setup.folder("app");
+    let run = setup
+        .app
+        .runtime()
+        .start(&start("antigravity", &folder))
+        .await
+        .unwrap();
+    let token = file(folder.join("token")).await;
+    let process = db.run(&run.id).unwrap().unwrap().process.unwrap();
+    let conv = "agy-multi-reply-1286";
+    let transcript = setup.dir.path().join("transcript_full.jsonl");
+    let adapter = pinrail_runtime::adapter("antigravity").unwrap();
+    let parse_body = |event: &str, input: serde_json::Value| {
+        adapter
+            .parse_hook(event, &input, &|k| {
+                (k == "ANTIGRAVITY_CONVERSATION_ID").then(|| conv.to_string())
+            })
+            .unwrap()
+            .to_body()
+    };
+
+    // Turn 1: agent writes a long guide, a background task finishes mid-turn
+    // (SYSTEM_MESSAGE) before Stop fires, and the agent adds a short postscript.
+    std::fs::write(
+        &transcript,
+        concat!(
+            r#"{"step_index":0,"type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>\nGive me instructions\n</USER_REQUEST>"}"#,
+            "\n",
+        ),
+    )
+    .unwrap();
+    let (status, body) = post_report(
+        &setup.app,
+        "antigravity",
+        conv,
+        &token,
+        &process,
+        parse_body(
+            "invocation",
+            json!({
+                "conversationId": conv,
+                "cwd": folder.to_string_lossy(),
+                "invocationNum": 0,
+                "initialNumSteps": 1,
+                "lastUserInput": "Give me instructions",
+                "transcriptPath": transcript.to_string_lossy(),
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::NO_CONTENT, "{body}");
+
+    std::fs::write(
+        &transcript,
+        concat!(
+            r#"{"step_index":0,"type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>\nGive me instructions\n</USER_REQUEST>"}"#,
+            "\n",
+            r#"{"step_index":1,"type":"PLANNER_RESPONSE","status":"DONE","content":"Here is the complete guide."}"#,
+            "\n",
+            r#"{"step_index":2,"type":"SYSTEM_MESSAGE","status":"DONE","content":"Background task finished."}"#,
+            "\n",
+            r#"{"step_index":3,"type":"PLANNER_RESPONSE","status":"DONE","content":"Quick follow-up note."}"#,
+            "\n",
+        ),
+    )
+    .unwrap();
+    let (status, body) = post_report(
+        &setup.app,
+        "antigravity",
+        conv,
+        &token,
+        &process,
+        parse_body(
+            "stop",
+            json!({
+                "conversationId": conv,
+                "cwd": folder.to_string_lossy(),
+                "lastUserInput": "Give me instructions",
+                "terminationReason": "NO_TOOL_CALL",
+                "transcriptPath": transcript.to_string_lossy(),
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::NO_CONTENT, "{body}");
+
+    // Turn 2: a later background task wakes agy AFTER Stop #1 fired, opening a
+    // new turn at initialNumSteps = 5; Stop #2 must not repeat Turn 1's replies.
+    std::fs::write(
+        &transcript,
+        concat!(
+            r#"{"step_index":0,"type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>\nGive me instructions\n</USER_REQUEST>"}"#,
+            "\n",
+            r#"{"step_index":1,"type":"PLANNER_RESPONSE","status":"DONE","content":"Here is the complete guide."}"#,
+            "\n",
+            r#"{"step_index":2,"type":"SYSTEM_MESSAGE","status":"DONE","content":"Background task finished."}"#,
+            "\n",
+            r#"{"step_index":3,"type":"PLANNER_RESPONSE","status":"DONE","content":"Quick follow-up note."}"#,
+            "\n",
+            r#"{"step_index":4,"type":"SYSTEM_MESSAGE","status":"DONE","content":"Review approved."}"#,
+            "\n",
+        ),
+    )
+    .unwrap();
+    let (status, body) = post_report(
+        &setup.app,
+        "antigravity",
+        conv,
+        &token,
+        &process,
+        parse_body(
+            "invocation",
+            json!({
+                "conversationId": conv,
+                "cwd": folder.to_string_lossy(),
+                "invocationNum": 0,
+                "initialNumSteps": 5,
+                "lastUserInput": "Give me instructions",
+                "transcriptPath": transcript.to_string_lossy(),
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::NO_CONTENT, "{body}");
+
+    std::fs::write(
+        &transcript,
+        concat!(
+            r#"{"step_index":0,"type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>\nGive me instructions\n</USER_REQUEST>"}"#,
+            "\n",
+            r#"{"step_index":1,"type":"PLANNER_RESPONSE","status":"DONE","content":"Here is the complete guide."}"#,
+            "\n",
+            r#"{"step_index":2,"type":"SYSTEM_MESSAGE","status":"DONE","content":"Background task finished."}"#,
+            "\n",
+            r#"{"step_index":3,"type":"PLANNER_RESPONSE","status":"DONE","content":"Quick follow-up note."}"#,
+            "\n",
+            r#"{"step_index":4,"type":"SYSTEM_MESSAGE","status":"DONE","content":"Review approved."}"#,
+            "\n",
+            r#"{"step_index":5,"type":"PLANNER_RESPONSE","status":"DONE","content":"Marked done."}"#,
+            "\n",
+        ),
+    )
+    .unwrap();
+    let (status, body) = post_report(
+        &setup.app,
+        "antigravity",
+        conv,
+        &token,
+        &process,
+        parse_body(
+            "stop",
+            json!({
+                "conversationId": conv,
+                "cwd": folder.to_string_lossy(),
+                "lastUserInput": "Give me instructions",
+                "terminationReason": "NO_TOOL_CALL",
+                "transcriptPath": transcript.to_string_lossy(),
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::NO_CONTENT, "{body}");
+
+    // Turn 3: a new prompt whose turn produces no reply text must not leak Turn 2's reply.
+    std::fs::write(
+        &transcript,
+        concat!(
+            r#"{"step_index":0,"type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>\nGive me instructions\n</USER_REQUEST>"}"#,
+            "\n",
+            r#"{"step_index":1,"type":"PLANNER_RESPONSE","status":"DONE","content":"Here is the complete guide."}"#,
+            "\n",
+            r#"{"step_index":2,"type":"SYSTEM_MESSAGE","status":"DONE","content":"Background task finished."}"#,
+            "\n",
+            r#"{"step_index":3,"type":"PLANNER_RESPONSE","status":"DONE","content":"Quick follow-up note."}"#,
+            "\n",
+            r#"{"step_index":4,"type":"SYSTEM_MESSAGE","status":"DONE","content":"Review approved."}"#,
+            "\n",
+            r#"{"step_index":5,"type":"PLANNER_RESPONSE","status":"DONE","content":"Marked done."}"#,
+            "\n",
+            r#"{"step_index":6,"type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>\nSilent turn\n</USER_REQUEST>"}"#,
+            "\n",
+        ),
+    )
+    .unwrap();
+    let (status, body) = post_report(
+        &setup.app,
+        "antigravity",
+        conv,
+        &token,
+        &process,
+        parse_body(
+            "invocation",
+            json!({
+                "conversationId": conv,
+                "cwd": folder.to_string_lossy(),
+                "invocationNum": 0,
+                "initialNumSteps": 7,
+                "lastUserInput": "Silent turn",
+                "transcriptPath": transcript.to_string_lossy(),
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::NO_CONTENT, "{body}");
+
+    let (status, body) = post_report(
+        &setup.app,
+        "antigravity",
+        conv,
+        &token,
+        &process,
+        parse_body(
+            "stop",
+            json!({
+                "conversationId": conv,
+                "cwd": folder.to_string_lossy(),
+                "lastUserInput": "Silent turn",
+                "terminationReason": "NO_TOOL_CALL",
+                "transcriptPath": transcript.to_string_lossy(),
+            }),
+        ),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::NO_CONTENT, "{body}");
+
+    let (_, session_id) = db.run(&run.id).unwrap().unwrap().session.unwrap();
+    let turns = db.turns("antigravity", &session_id).unwrap();
+    assert_eq!(turns.len(), 3);
+    assert_eq!(turns[0].prompt.as_deref(), Some("Give me instructions"));
+    assert_eq!(turns[0].replies.len(), 1);
+    assert_eq!(
+        turns[0].replies[0].text,
+        "Here is the complete guide.\n\nQuick follow-up note."
+    );
+    assert_eq!(turns[1].prompt, None);
+    assert_eq!(turns[1].replies.len(), 1);
+    assert_eq!(turns[1].replies[0].text, "Marked done.");
+    assert_eq!(turns[2].prompt.as_deref(), Some("Silent turn"));
+    assert!(turns[2].replies.is_empty());
+}
