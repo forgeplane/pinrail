@@ -23,6 +23,12 @@ const BACKOFF: [u64; 7] = [1, 2, 4, 8, 16, 30, 60];
 const SILENCE: Duration = Duration::from_secs(45);
 /// How long the hello may take.
 const HELLO_WITHIN: Duration = Duration::from_secs(10);
+/// How long a command may take to reach its host and print [`LINK_MARKER`]:
+/// long enough for a host to start on a busy server.
+const COMMAND_WITHIN: Duration = Duration::from_secs(40);
+/// The line `pinrail-host connect` prints before its frames, which the link
+/// reads up to, past whatever a login shell printed first.
+pub const LINK_MARKER: &[u8] = b"PINRAIL-LINK/1\n";
 
 /// Where the link finds its host.
 #[derive(Clone)]
@@ -31,6 +37,10 @@ pub enum Connector {
     Launch(Arc<Launcher>),
     /// A host someone else started, such as a test.
     Socket { socket: PathBuf, secret: String },
+    /// A program whose standard input and output reach a host, such as
+    /// `ssh box pinrail-host connect --start`: it prints [`LINK_MARKER`],
+    /// then carries the frames, and presents the host's secret itself.
+    Command { program: PathBuf, args: Vec<String> },
 }
 
 /// What the link knows of its host.
@@ -338,6 +348,12 @@ impl HostLink {
     async fn connect_once(&self, resume: &mut Option<(String, u64)>) -> Result<String, Failure> {
         self.inner.state.send_replace(HostState::Connecting);
         let (socket, secret) = match &self.inner.connector {
+            Connector::Command { program, args } => {
+                let (child, reader, writer) = command(program, args).await.map_err(Retry)?;
+                // the program ends with the connection
+                let _child = child;
+                return self.serve(reader, writer, String::new(), resume).await;
+            }
             Connector::Socket { socket, secret } => (socket.clone(), secret.clone()),
             Connector::Launch(launcher) => {
                 let launcher = launcher.clone();
@@ -355,7 +371,22 @@ impl HostLink {
         let stream = crate::net::connect_async(&socket)
             .await
             .map_err(|e| Retry(format!("{}: {e}", socket.display())))?;
-        let (mut reader, mut writer) = crate::net::split(stream);
+        let (reader, writer) = crate::net::split(stream);
+        self.serve(reader, writer, secret, resume).await
+    }
+
+    /// Says hello on a connection, then serves it until it ends.
+    async fn serve<R, W>(
+        &self,
+        mut reader: R,
+        mut writer: W,
+        secret: String,
+        resume: &mut Option<(String, u64)>,
+    ) -> Result<String, Failure>
+    where
+        R: tokio::io::AsyncRead + Unpin + Send + 'static,
+        W: tokio::io::AsyncWrite + Unpin + Send + 'static,
+    {
         let hello = json!({"jsonrpc": "2.0", "id": 0, "method": "hello", "params": {
             "secret": secret,
             "client": self.inner.client,
@@ -555,6 +586,79 @@ enum Failure {
 use Failure::{Fatal, Retry};
 
 /// The delay before attempt `attempt`, with up to 20 % jitter either way.
+/// Starts `program` with `args`, and reads its output up to
+/// [`LINK_MARKER`]. Answers the running program, and its output and input
+/// for the frames, or why it did not reach its host, from what it said on
+/// its error output.
+async fn command(
+    program: &std::path::Path,
+    args: &[String],
+) -> Result<
+    (
+        tokio::process::Child,
+        tokio::process::ChildStdout,
+        tokio::process::ChildStdin,
+    ),
+    String,
+> {
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt};
+    let mut child = tokio::process::Command::new(program)
+        .args(args)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|e| format!("{}: {e}", program.display()))?;
+    let mut stdout = child.stdout.take().expect("stdout is piped");
+    let stdin = child.stdin.take().expect("stdin is piped");
+    // the last line it wrote on its error output, which says why it failed
+    let said = Arc::new(Mutex::new(String::new()));
+    if let Some(stderr) = child.stderr.take() {
+        let said = said.clone();
+        tokio::spawn(async move {
+            let mut lines = tokio::io::BufReader::new(stderr).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                if !line.trim().is_empty() {
+                    *said.lock().unwrap_or_else(|e| e.into_inner()) = line.trim().to_string();
+                }
+            }
+        });
+    }
+    // byte by byte, so that nothing of the first frame is read with it
+    let marked = async {
+        let mut seen = Vec::new();
+        let mut byte = [0u8; 1];
+        while !seen.ends_with(LINK_MARKER) {
+            if stdout
+                .read(&mut byte)
+                .await
+                .ok()
+                .filter(|&n| n == 1)
+                .is_none()
+                || seen.len() > 1 << 20
+            {
+                return false;
+            }
+            seen.push(byte[0]);
+        }
+        true
+    };
+    let reached = tokio::time::timeout(COMMAND_WITHIN, marked).await;
+    if reached == Ok(true) {
+        return Ok((child, stdout, stdin));
+    }
+    // give its error output a moment to arrive
+    let _ = tokio::time::timeout(Duration::from_millis(500), child.wait()).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let said = said.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    Err(match (reached, said.is_empty()) {
+        (_, false) => said,
+        (Err(_), true) => "the host did not answer in time".to_string(),
+        (Ok(_), true) => "the connection to the host closed".to_string(),
+    })
+}
+
 fn backoff(attempt: u32) -> Duration {
     let base = BACKOFF[(attempt as usize).min(BACKOFF.len() - 1)] as f64;
     let mut byte = [0u8; 1];

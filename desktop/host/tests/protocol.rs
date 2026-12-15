@@ -4,7 +4,7 @@
 
 use crate::common;
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
@@ -238,6 +238,10 @@ fn connect_brings_a_remote_core_in_with_the_host_s_secret() {
         .unwrap();
     let mut stdin = bridge.stdin.take().unwrap();
     let mut stdout = bridge.stdout.take().unwrap();
+    // the marker line comes first, then the frames
+    let mut marker = vec![0u8; pinrail_host::link::LINK_MARKER.len()];
+    stdout.read_exact(&mut marker).unwrap();
+    assert_eq!(marker, pinrail_host::link::LINK_MARKER);
     // the remote core does not know the secret
     let hello = json!({"jsonrpc": "2.0", "id": 1, "method": "hello",
                        "params": {"secret": "", "client": "pinrail-core/remote"}});

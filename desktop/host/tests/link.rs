@@ -299,3 +299,80 @@ async fn each_reconnect_after_a_ready_connection_starts_the_backoff_again() {
     // every connection became ready, so each retry starts from the first delay
     assert_eq!(attempts, [1, 1, 1]);
 }
+
+/// A link whose connection is `pinrail-host connect --start`, run by a
+/// shell that first prints a greeting, as a login shell may, and writes
+/// its process id to `pid`, which the command keeps.
+fn over_a_command(folders: &Folders, pid: &std::path::Path) -> Connector {
+    let script = r#"echo "Welcome to box"
+echo $$ > "$1"
+export TMPDIR="$2" XDG_RUNTIME_DIR="$2" HOME="$3" SHELL=/bin/sh PINRAIL_HOST_START=detached
+exec "$0" connect --start --data-dir "$4""#;
+    Connector::Command {
+        program: PathBuf::from("/bin/sh"),
+        args: vec![
+            "-c".into(),
+            script.into(),
+            env!("CARGO_BIN_EXE_pinrail-host").into(),
+            pid.to_string_lossy().into_owned(),
+            folders.runtime.to_string_lossy().into_owned(),
+            folders.home.to_string_lossy().into_owned(),
+            folders.data.to_string_lossy().into_owned(),
+        ],
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_over_a_command_starts_the_host_and_reconnects_to_it() {
+    let folders = folders();
+    let _stop = StopHost(folders.data.clone());
+    let pid = folders.runtime.join("connect.pid");
+    let link = HostLink::start(over_a_command(&folders, &pid), "pinrail-core/test");
+    let mut events = link.events();
+    let (first, terminals) = connected(&mut events).await;
+    assert_eq!(terminals, json!([]));
+    assert_eq!(
+        link.call("host.info", json!({})).await.unwrap()["terminals"],
+        0
+    );
+
+    // the connection drops, as when the network goes: the link connects
+    // again to the same host, which kept running
+    let connection: i32 = std::fs::read_to_string(&pid)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    common::kill(connection as u32);
+    let (second, _) = connected(&mut events).await;
+    assert_eq!(second, first);
+    assert!(link.call("host.info", json!({})).await.is_ok());
+    link.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_command_that_fails_says_why_on_its_error_output() {
+    let link = HostLink::start(
+        Connector::Command {
+            program: PathBuf::from("/bin/sh"),
+            args: vec![
+                "-c".into(),
+                "echo 'p@box: Permission denied (publickey).' >&2; exit 255".into(),
+            ],
+        },
+        "pinrail-core/test",
+    );
+    let mut state = link.watch();
+    let reason = tokio::time::timeout(common::within(10), async {
+        loop {
+            if let HostState::Reconnecting { reason, .. } = state.borrow_and_update().clone() {
+                return reason;
+            }
+            state.changed().await.unwrap();
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(reason, "p@box: Permission denied (publickey).");
+    link.stop();
+}

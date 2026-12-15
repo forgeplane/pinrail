@@ -27,7 +27,9 @@ Commands:
   status   Print the running host's registration and terminal count as JSON
   stop     Stop the running host and its terminals
   connect  Bridge standard input and output to the running host's socket,
-           presenting its secret in the first message, for SSH
+           presenting its secret in the first message, for SSH. It
+           first prints the line PINRAIL-LINK/1, after which the frames
+           follow
   formats  Print the snapshot formats this host reads, best first, as
            JSON; an older host hands its screens over in the first it
            can write
@@ -42,6 +44,9 @@ Options:
   --idle-exit <seconds>  With serve: exit after this long with no terminals
                          and no controller (default: 600); with hold: with
                          no terminals and no host (default: 30)
+  --start                With connect: start a host from this binary first
+                         when none of its build runs, as the app does on
+                         its own computer
   --ping-every <seconds> With serve: how often a controller hears from an
                          idle host (default: 15)
   --holder-idle-exit <seconds>
@@ -57,6 +62,7 @@ Options:
         holder_idle_exit: Duration,
         daemonize: bool,
         handshake: Option<PathBuf>,
+        start: bool,
     }
 
     fn parse() -> Result<Args, String> {
@@ -68,6 +74,7 @@ Options:
         let mut holder_idle_exit = pinrail_host::holder::ALONE_EXIT;
         let mut daemonize = false;
         let mut handshake = None;
+        let mut start = false;
         while let Some(arg) = args.next() {
             match arg.as_str() {
                 "--data-dir" => {
@@ -98,6 +105,7 @@ Options:
                     holder_idle_exit = Duration::from_secs(seconds);
                 }
                 "--daemonize" => daemonize = true,
+                "--start" => start = true,
                 "--handshake" => {
                     handshake = Some(PathBuf::from(
                         args.next().ok_or("--handshake needs a socket")?,
@@ -126,6 +134,7 @@ Options:
             holder_idle_exit,
             daemonize,
             handshake,
+            start,
         })
     }
 
@@ -154,7 +163,7 @@ Options:
             }
             "status" => status(&args.data_dir),
             "stop" => stop(&args.data_dir),
-            "connect" => connect(&args.data_dir),
+            "connect" => connect(&args.data_dir, args.start),
             "hold" => match pinrail_host::holder::hold(&args.data_dir, args.idle_exit) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => fail(&error.to_string()),
@@ -255,7 +264,10 @@ Options:
     /// a core that reaches this computer over SSH. The first message, its
     /// `hello`, gets the host's secret, so being able to run this command
     /// as the person is what lets a remote core in.
-    fn connect(data_dir: &std::path::Path) -> ExitCode {
+    fn connect(data_dir: &std::path::Path, start: bool) -> ExitCode {
+        if start && let Err(error) = start_host(data_dir) {
+            return fail(&error);
+        }
         let Some(registration) = Registration::read(&Paths::new(data_dir).registration())
             .filter(Registration::may_be_live)
         else {
@@ -265,6 +277,19 @@ Options:
             Ok(socket) => socket,
             Err(error) => return fail(&error.to_string()),
         };
+        // what a login shell printed before this program ran comes before
+        // this line, which the core reads up to
+        {
+            use std::io::Write;
+            let mut stdout = std::io::stdout().lock();
+            if stdout
+                .write_all(pinrail_host::link::LINK_MARKER)
+                .and_then(|()| stdout.flush())
+                .is_err()
+            {
+                return fail("the output closed");
+            }
+        }
         let mut stdin = std::io::stdin().lock();
         let first = match frame::read_blocking(&mut stdin) {
             Ok(Some(first)) => first,
@@ -315,6 +340,34 @@ Options:
         let _ = writer.shutdown(how);
         let _ = output.join();
         ExitCode::SUCCESS
+    }
+
+    /// Starts a host from this binary when none of its build runs, as the
+    /// app does on its own computer: a host of another build hands its
+    /// terminals over. The host's agents start from this process's
+    /// environment, the login shell's, without what the SSH session set.
+    fn start_host(data_dir: &std::path::Path) -> Result<(), String> {
+        let bundled = std::env::current_exe()
+            .and_then(|exe| exe.canonicalize())
+            .map_err(|e| format!("this program cannot be found: {e}"))?;
+        let launcher = launch::Launcher {
+            bundled,
+            data_dir: data_dir.to_path_buf(),
+            env: std::env::vars()
+                .filter(|(key, _)| !key.starts_with("SSH_"))
+                .collect(),
+            // tests start the host detached, apart from the system's
+            // service manager
+            methods: if std::env::var("PINRAIL_HOST_START").as_deref() == Ok("detached") {
+                vec![launch::Method::Detached]
+            } else {
+                launch::Launcher::methods()
+            },
+        };
+        launcher
+            .ensure(&|line| eprintln!("pinrail-host: {line}"))
+            .map(|_| ())
+            .map_err(|e| e.to_string())
     }
 
     fn stop(data_dir: &std::path::Path) -> ExitCode {
