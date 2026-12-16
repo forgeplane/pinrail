@@ -290,7 +290,9 @@ test("scrolled near the top of a long thread, older entries are drawn above and 
     step(i + 1, `Note ${i + 1}\n\n${"Some words. ".repeat(20)}`, "note"),
   );
   core.answer("session", () => ({
-    session: session({ id: "s-1", title: "Long work" }),
+    // a session of its own: the tests above leave s-1 at a place further up,
+    // where it would open with every entry drawn
+    session: session({ id: "s-long", title: "Long work" }),
     items: [],
     statuses: notes,
     messages: [],
@@ -298,9 +300,9 @@ test("scrolled near the top of a long thread, older entries are drawn above and 
   core.answer("items", { items: [] });
   await render(
     <div style={{ height: 500, display: "flex", flexDirection: "column" }}>
-      <Thread session={{ agent: "claude-code", id: "s-1" }} />
+      <Thread session={{ agent: "claude-code", id: "s-long" }} />
     </div>,
-    { route: "/sessions/claude-code/s-1" },
+    { route: "/sessions/claude-code/s-long" },
   );
   await expect.element(page.getByTestId("thread").getByText("Note 300")).toBeInTheDocument();
   const timeline = document.querySelector<HTMLElement>(".thread-items")!;
