@@ -13,6 +13,7 @@ import workLight from "../assets/screenshots/landing-work-light.png";
 import workDark from "../assets/screenshots/landing-work-dark.png";
 import DownloadBand from "../components/landing/DownloadBand.astro";
 import Download from "../components/Download.astro";
+import ChromeIcon from "../components/ChromeIcon.astro";
 import LandingLayout from "../components/landing/LandingLayout.astro";
 import Alpine from "../components/landing/Alpine.astro";
 import Zoom from "../components/index/Zoom.astro";
@@ -154,7 +155,7 @@ import { chromeWebStore, downloadPage } from "../components/index/content";
           </div>
           <div class="l-browser-links">
             <a class="l-more" href="/browser/">Explore the browser extension <span aria-hidden="true">→</span></a>
-            <a class="l-more l-more-muted" href={chromeWebStore}>Add to Chrome <span aria-hidden="true">↗</span></a>
+            <a class="l-more l-more-muted" href={chromeWebStore}><ChromeIcon size={15} />Add to Chrome <span aria-hidden="true">↗</span></a>
           </div>
         </div>
       </section>
@@ -411,7 +412,7 @@ import { chromeWebStore, downloadPage } from "../components/index/content";
   .summit ~ #run h2 { font-size: clamp(38px, 5vw, 74px); max-width: 12em; }
   .summit ~ #browser h2 { font-size: clamp(38px, 5vw, 74px); max-width: 13em; }
   .l-browser-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; }
-  .landing .l-more-muted { color: var(--l-ink2); }
+  .landing .l-more-muted { display: inline-flex; align-items: center; gap: 7px; color: var(--l-ink2); }
   .landing .l-more-muted:hover { color: var(--l-ink); }
   .summit ~ #run .speed { margin: 56px 0 0; max-width: 22em; }
   .summit .l-demo-tabs button[aria-selected="true"] { background: var(--l-ink); color: var(--sky); }

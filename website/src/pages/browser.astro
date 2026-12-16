@@ -7,6 +7,7 @@ import LandingLayout from "../components/landing/LandingLayout.astro";
 import FeatureIntro from "../components/landing/FeatureIntro.astro";
 import BrowserClip from "../components/landing/BrowserClip.astro";
 import DownloadBand from "../components/landing/DownloadBand.astro";
+import ChromeIcon from "../components/ChromeIcon.astro";
 import { chromeWebStore } from "../components/index/content";
 import "../styles/cli-session.css";
 
@@ -358,7 +359,7 @@ const ico = {
           </p>
         </div>
         <div class="l-ctas">
-          <a class="l-btn" href={chromeWebStore}>Add to Chrome ↗</a>
+          <a class="l-btn" href={chromeWebStore}><ChromeIcon />Add to Chrome</a>
           <a class="l-btn ghost" href="/docs/using/browser-extension/#what-a-connected-browser-may-do">Permissions</a>
         </div>
       </div>

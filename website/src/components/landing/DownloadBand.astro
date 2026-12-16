@@ -1,13 +1,15 @@
 ---
 import Download from "../Download.astro";
+import ChromeIcon from "../ChromeIcon.astro";
 import GitHubIcon from "../GitHubIcon.astro";
-import { repo } from "../index/content";
+import { chromeWebStore, repo } from "../index/content";
 ---
 <section class="l-end">
   <div class="l-wrap">
     <h2><slot /></h2>
     <div class="l-ctas">
       <Download />
+      <a class="l-btn ghost" href={chromeWebStore}><ChromeIcon />Add to Chrome</a>
       <a class="l-btn ghost" href={repo}><GitHubIcon />Star on GitHub</a>
     </div>
     <p class="l-fine">Free and open source · macOS, Linux and Windows (alpha)</p>

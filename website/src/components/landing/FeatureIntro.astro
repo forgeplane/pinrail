@@ -1,5 +1,6 @@
 ---
 import Download from "../Download.astro";
+import ChromeIcon from "../ChromeIcon.astro";
 import Railway from "./Railway.astro";
 import { chromeWebStore } from "../index/content";
 
@@ -22,7 +23,7 @@ const { scene, label, title, accent, href, link } = Astro.props;
       {scene === "plugins" ? (
         <a class="l-btn" href="#with-the-app">Browse plugins ↓</a>
       ) : scene === "browser" ? (
-        <a class="l-btn" href={chromeWebStore}>Add to Chrome ↗</a>
+        <a class="l-btn" href={chromeWebStore}><ChromeIcon />Add to Chrome</a>
       ) : (
         <Download />
       )}
