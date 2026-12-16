@@ -8,13 +8,13 @@ shows nothing, so a patch release normally adds none.
 Pick three to five changes a person would want to see, not the whole
 changelog. Each card has:
 
-| Field | What it holds |
-|---|---|
-| `title` | A short statement of what the person gets. |
-| `text` | One or two sentences. |
-| `image` | Optional. The name of a screenshot scene in `e2e/screenshots/scenes.mjs`. |
-| `alt` | What the picture shows, for a screen reader. Required with `image`. |
-| `action` | Optional. A button that opens the change: `{"label": "Open the inbox", "to": "/"}` for a screen, or `{"label": "Open Plugins", "settings": "plugins"}` for a section of Settings. |
+| Field    | What it holds                                                                                                                                                                                                                                                                                               |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `title`  | A short statement of what the person gets.                                                                                                                                                                                                                                                                  |
+| `text`   | One or two sentences.                                                                                                                                                                                                                                                                                       |
+| `image`  | Optional. The name of a screenshot scene in `e2e/screenshots/scenes.mjs`.                                                                                                                                                                                                                                   |
+| `alt`    | What the picture shows, for a screen reader. Required with `image`.                                                                                                                                                                                                                                         |
+| `action` | Optional. A button that opens the change: `{"label": "Open the inbox", "to": "/"}` for a screen, `{"label": "Open Plugins", "settings": "plugins"}` for a section of Settings, or `{"label": "Get the extension", "url": "https://pinrail.dev/browser"}` for a page on the web, which opens in the browser. |
 
 The screenshot run makes the pictures: a scene whose name a card gives as
 its `image` is saved here as `<version>/<image>-light.webp` and

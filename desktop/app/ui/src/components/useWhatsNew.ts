@@ -10,6 +10,7 @@ import { RELEASES, compareVersions, latestNotes, releasesToShow, type CardAction
 import { useSettings } from "../state/settings";
 import type { SettingsSection } from "./settings/SettingsDialog";
 import { useLatest } from "../lib/useLatest";
+import { openExternal } from "../lib/native";
 
 export function useWhatsNew({ onSettings }: { onSettings: (section: SettingsSection) => void }) {
   const navigate = useNavigate();
@@ -47,6 +48,7 @@ export function useWhatsNew({ onSettings }: { onSettings: (section: SettingsSect
   const openFromWhatsNew = (action: CardAction) => {
     if (action.settings) onSettings(action.settings as SettingsSection);
     else if (action.to) navigate(action.to);
+    else if (action.url) openExternal(action.url);
   };
 
   return { whatsNew, latest, openWhatsNew, openWhatsNewRef, closeWhatsNew, openFromWhatsNew };

@@ -6,8 +6,9 @@
 // app ships the notes of the last few releases only, and
 // scripts/set-version.mjs removes older ones when a release is made.
 
-/** The target of a card's button: a screen of the app, or a section of Settings. */
-export type CardAction = { label: string; to?: string; settings?: string };
+/** The target of a card's button: a screen of the app, a section of
+ *  Settings, or a page on the web, which opens in the browser. */
+export type CardAction = { label: string; to?: string; settings?: string; url?: string };
 
 export type Card = {
   title: string;
