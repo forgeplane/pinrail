@@ -243,7 +243,7 @@ const ico = {
   <section class="l-band" id="inspect">
     <div class="l-wrap l-inner">
       <p class="l-kick">04 · Browser automation</p>
-      <h2>Automate the web. <em>No MCP server needed.</em></h2>
+      <h2>Automate the web.<br /><em>No MCP server needed.</em></h2>
       <p class="l-lead">
         Your agent runs <code>pinrail browser</code> commands directly from the terminal. It can inspect a page and act on it without installing Playwright MCP or Chrome DevTools MCP.
       </p>
@@ -379,6 +379,9 @@ const ico = {
 </script>
 
 <style>
+  @media (max-width: 430px) {
+    #inspect h2 { font-size: 8.4vw; }
+  }
   .b-no-mcp { color: var(--l-ink); }
   .b-hero-video {
     margin-top: clamp(28px, 3.6vw, 48px);
