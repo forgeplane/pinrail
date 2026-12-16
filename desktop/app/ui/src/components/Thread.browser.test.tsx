@@ -308,6 +308,16 @@ test("scrolled near the top of a long thread, older entries are drawn above and 
   const timeline = document.querySelector<HTMLElement>(".thread-items")!;
   const drawn = () => timeline.children.length;
   await expect.poll(drawn).toBeGreaterThan(0);
+  // settled at its end, laid out and with its scroll seen: scrolled up any
+  // sooner, it would still follow its end and go back there
+  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  let height = -1;
+  for (let still = 0; still < 3;) {
+    await frame();
+    const atEnd = timeline.scrollHeight - timeline.clientHeight - timeline.scrollTop < 1;
+    still = atEnd && timeline.scrollHeight === height ? still + 1 : 0;
+    height = timeline.scrollHeight;
+  }
   const before = drawn();
   // the entry at the top of the view, and where it is
   const top = () => timeline.getBoundingClientRect().top + 10;
