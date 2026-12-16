@@ -93,6 +93,26 @@ pub const METHODS: &[Method] = &[
         required: &[],
         optional: &["after", "instance"],
     },
+    Method {
+        name: "api.start",
+        required: &[],
+        optional: &[],
+    },
+    Method {
+        name: "api.pending",
+        required: &[],
+        optional: &[],
+    },
+    Method {
+        name: "api.done",
+        required: &["key"],
+        optional: &[],
+    },
+    Method {
+        name: "api.reply",
+        required: &["id", "status"],
+        optional: &["headers", "body"],
+    },
 ];
 
 /// The events and the fields each always carries, besides `seq`.
@@ -107,6 +127,7 @@ pub const EVENTS: &[(&str, &[&str])] = &[
     ("input", &["terminal", "kind"]),
     ("size", &["terminal", "cols", "rows"]),
     ("missed", &[]),
+    ("api", &["request"]),
     ("ping", &[]),
 ];
 

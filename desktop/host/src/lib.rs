@@ -13,6 +13,7 @@ pub mod fdpass;
 #[path = "fdpass_windows.rs"]
 pub mod fdpass;
 pub mod filter;
+pub mod forward;
 pub mod frame;
 #[cfg(feature = "server")]
 pub mod holder;

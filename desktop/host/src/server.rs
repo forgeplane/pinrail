@@ -178,6 +178,11 @@ struct Shared {
     hand_over_dir: PathBuf,
     /// `host.log`, for what adoption found.
     log: Log,
+    /// The data folder and the host's folder in it, for the forwarder.
+    paths: Paths,
+    /// The forwarder of the `pinrail` command, once a core on another
+    /// computer started it.
+    forwarder: std::sync::OnceLock<Arc<crate::forward::Forwarder>>,
 }
 
 /// The snapshot formats this host reads, best first: the binary snapshot
@@ -224,6 +229,8 @@ async fn run(
         holders: Arc::new(crate::holders::Holders::new(paths.clone(), holder, exits)),
         hand_over_dir: paths.host_dir.join("handover"),
         log: Log::open(&paths.log()),
+        paths: paths.clone(),
+        forwarder: std::sync::OnceLock::new(),
     });
     Registration {
         pid: std::process::id(),
@@ -604,6 +611,12 @@ async fn connection(stream: crate::net::AsyncStream, id: u64, shared: Arc<Shared
     stop_asked.close();
     stop |= stop_asked.try_recv().is_ok();
     shared.context.events.unsubscribe(id);
+    // the requests the core that went away was to answer
+    if !shared.context.events.subscribed()
+        && let Some(forwarder) = shared.forwarder.get()
+    {
+        forwarder.core_gone();
+    }
     {
         let terminals = shared.terminals.lock().unwrap_or_else(|e| e.into_inner());
         for (channel, terminal) in channels.lock().unwrap_or_else(|e| e.into_inner()).iter() {
@@ -662,7 +675,7 @@ fn hello_result(shared: &Shared) -> Value {
         "host": crate::name(),
         "generation": crate::GENERATION,
         "boot_id": shared.boot_id,
-        "features": [],
+        "features": ["api"],
         "os": std::env::consts::OS,
         "arch": std::env::consts::ARCH,
         // Windows names them in USERPROFILE and USERNAME; HOME and USER
@@ -693,6 +706,35 @@ async fn answer(payload: &[u8], shared: &Shared) -> (Option<Value>, bool) {
     };
     let method = message.get("method").and_then(Value::as_str).unwrap_or("");
     match method {
+        "api.start" => (
+            Some(match forwarder(shared) {
+                Ok(forwarder) => result(id, json!({"url": forwarder.url()})),
+                Err(e) => error(id, -32000, "unsupported", &e.to_string()),
+            }),
+            false,
+        ),
+        "api.pending" => (
+            Some(result(
+                id,
+                json!({"requests": shared.forwarder.get().map(|f| f.pending()).unwrap_or_default()}),
+            )),
+            false,
+        ),
+        "api.done" => {
+            if let (Some(forwarder), Some(key)) =
+                (shared.forwarder.get(), params(&message)["key"].as_str())
+            {
+                forwarder.done(key);
+            }
+            (Some(result(id, json!({}))), false)
+        }
+        "api.reply" => {
+            let reply = params(&message);
+            if let (Some(forwarder), Some(call)) = (shared.forwarder.get(), reply["id"].as_u64()) {
+                forwarder.reply(call, reply.clone());
+            }
+            (Some(result(id, json!({}))), false)
+        }
         "host.info" => (
             Some(result(
                 id,
@@ -825,6 +867,27 @@ async fn answer(payload: &[u8], shared: &Shared) -> (Option<Value>, bool) {
 }
 
 /// A call's params, or an empty object.
+/// The forwarder, started the first time a core asks for it.
+fn forwarder(shared: &Shared) -> io::Result<Arc<crate::forward::Forwarder>> {
+    if let Some(forwarder) = shared.forwarder.get() {
+        return Ok(forwarder.clone());
+    }
+    // two starts at once: the second one's forwarder is dropped, and
+    // its listener with it once its accept loop ends
+    let started = crate::forward::Forwarder::start(
+        // the host's folder is `host` in the data folder
+        shared
+            .paths
+            .host_dir
+            .parent()
+            .unwrap_or(&shared.paths.host_dir),
+        &shared.paths.host_dir,
+        shared.context.events.clone(),
+        &shared.instance,
+    )?;
+    Ok(shared.forwarder.get_or_init(|| started).clone())
+}
+
 fn params(message: &Value) -> &Value {
     static EMPTY: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| json!({}));
     message.get("params").unwrap_or(&EMPTY)

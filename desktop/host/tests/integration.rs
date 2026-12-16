@@ -7,6 +7,7 @@ mod adopt;
 mod attach;
 mod filter;
 mod foreground;
+mod forward;
 mod holder;
 mod launch;
 mod link;

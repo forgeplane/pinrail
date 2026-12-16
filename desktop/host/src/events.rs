@@ -103,6 +103,29 @@ impl Events {
         inner.subscriber = Some((connection, out.clone()));
     }
 
+    /// Sends a notification to the subscriber, without a `seq` and
+    /// without keeping it for one that resumes, as a request that must be
+    /// answered once or not at all. Answers whether there was a subscriber
+    /// to send it to.
+    pub fn notify(&self, method: &str, params: Value) -> bool {
+        let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let message = json!({"jsonrpc": "2.0", "method": method, "params": params});
+        let Some((_, out)) = &inner.subscriber else {
+            return false;
+        };
+        out.reply(&message);
+        true
+    }
+
+    /// Whether a connection is subscribed.
+    pub fn subscribed(&self) -> bool {
+        self.inner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .subscriber
+            .is_some()
+    }
+
     /// Ends the subscription of a connection that closed.
     pub fn unsubscribe(&self, connection: u64) {
         let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());

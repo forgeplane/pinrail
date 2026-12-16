@@ -1,0 +1,526 @@
+//! The forwarder: an HTTP address on the loopback of a server, where the
+//! `pinrail` command of the agents there reaches the core on the person's
+//! computer through the link.
+//!
+//! A request becomes an `api` notification to the core, which answers it
+//! with `api.reply`. A hook's report is answered at once with 202, and so
+//! is a status while the link is down or older ones still wait: they wait
+//! in an outbox on disk, in order, until the core takes each with
+//! `api.done`. Any other request answers 503 while no core is connected.
+
+use std::collections::{HashMap, VecDeque};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+use tokio::sync::oneshot;
+
+use crate::events::Events;
+
+/// The most a request's head may be.
+const MAX_HEAD: usize = 64 * 1024;
+/// The most a forwarded body may be: it crosses the link in one frame.
+pub const MAX_BODY: usize = 2 * 1024 * 1024 + 512 * 1024;
+/// The most requests the outbox keeps, and the most bytes: past either,
+/// the oldest are dropped.
+const OUTBOX_REQUESTS: usize = 1_000;
+const OUTBOX_BYTES: usize = 1024 * 1024;
+/// How long a request may wait for the core's answer: longer than the
+/// CLI's longest poll.
+const ANSWER_WITHIN: Duration = Duration::from_secs(10 * 60);
+
+pub struct Forwarder {
+    url: String,
+    events: Arc<Events>,
+    outbox: Mutex<Outbox>,
+    /// The requests waiting for the core's answer, by id.
+    waiting: Mutex<HashMap<u64, oneshot::Sender<Value>>>,
+    next: AtomicU64,
+    /// What each key of this host instance starts with, so that a key is
+    /// never used twice.
+    instance: String,
+}
+
+/// The requests answered at once that the core has not taken yet, and
+/// the file that keeps them.
+struct Outbox {
+    file: PathBuf,
+    entries: VecDeque<Value>,
+    bytes: usize,
+}
+
+impl Outbox {
+    fn load(file: PathBuf) -> Outbox {
+        let entries: VecDeque<Value> = std::fs::read_to_string(&file)
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|line| serde_json::from_str(line).ok())
+            .collect();
+        let bytes = entries.iter().map(|e| e.to_string().len() + 1).sum();
+        let mut outbox = Outbox {
+            file,
+            entries,
+            bytes,
+        };
+        outbox.trim();
+        outbox
+    }
+
+    fn push(&mut self, entry: Value) {
+        let line = entry.to_string();
+        self.bytes += line.len() + 1;
+        self.entries.push_back(entry);
+        if self.trim() {
+            return;
+        }
+        let appended = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.file)
+            .and_then(|mut f| writeln!(f, "{line}"));
+        if appended.is_err() {
+            self.save();
+        }
+    }
+
+    /// Drops the oldest past the bounds, and writes the file again if any
+    /// went.
+    fn trim(&mut self) -> bool {
+        let mut dropped = false;
+        while self.entries.len() > OUTBOX_REQUESTS || self.bytes > OUTBOX_BYTES {
+            let Some(oldest) = self.entries.pop_front() else {
+                break;
+            };
+            self.bytes -= oldest.to_string().len() + 1;
+            dropped = true;
+        }
+        if dropped {
+            self.save();
+        }
+        dropped
+    }
+
+    fn done(&mut self, key: &str) {
+        let before = self.entries.len();
+        self.entries.retain(|e| e["key"] != key);
+        if self.entries.len() != before {
+            self.bytes = self.entries.iter().map(|e| e.to_string().len() + 1).sum();
+            self.save();
+        }
+    }
+
+    fn save(&self) {
+        let mut text = String::new();
+        for entry in &self.entries {
+            text.push_str(&entry.to_string());
+            text.push('\n');
+        }
+        let fresh = self.file.with_extension("part");
+        if std::fs::write(&fresh, text).is_ok() {
+            let _ = std::fs::rename(&fresh, &self.file);
+        }
+    }
+}
+
+impl Forwarder {
+    /// Listens on a free port of `127.0.0.1`, and writes `server.json` in
+    /// `data_dir` for the `pinrail` command there, unless a running core
+    /// of this computer advertises itself in it.
+    pub fn start(
+        data_dir: &Path,
+        host_dir: &Path,
+        events: Arc<Events>,
+        instance: &str,
+    ) -> std::io::Result<Arc<Forwarder>> {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+        listener.set_nonblocking(true)?;
+        let port = listener.local_addr()?.port();
+        let listener = tokio::net::TcpListener::from_std(listener)?;
+        let forwarder = Arc::new(Forwarder {
+            url: format!("http://127.0.0.1:{port}"),
+            events,
+            outbox: Mutex::new(Outbox::load(host_dir.join("outbox.jsonl"))),
+            waiting: Mutex::default(),
+            next: AtomicU64::new(1),
+            instance: instance.to_string(),
+        });
+        advertise(data_dir, &forwarder.url, port);
+        let serving = forwarder.clone();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                tokio::spawn(serving.clone().serve(stream));
+            }
+        });
+        Ok(forwarder)
+    }
+
+    /// The address the `pinrail` command of the server's runs reaches.
+    pub fn url(&self) -> &str {
+        &self.url
+    }
+
+    /// The requests answered at once that the core has not taken, oldest
+    /// first.
+    pub fn pending(&self) -> Vec<Value> {
+        self.outbox().entries.iter().cloned().collect()
+    }
+
+    /// Forgets a request of the outbox that the core took.
+    pub fn done(&self, key: &str) {
+        self.outbox().done(key);
+    }
+
+    /// Answers a waiting request with the core's reply.
+    pub fn reply(&self, id: u64, reply: Value) {
+        let waiting = self
+            .waiting
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&id);
+        if let Some(waiting) = waiting {
+            let _ = waiting.send(reply);
+        }
+    }
+
+    /// Answers 503 to every request waiting for a core that went away.
+    pub fn core_gone(&self) {
+        self.waiting
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+    }
+
+    fn outbox(&self) -> std::sync::MutexGuard<'_, Outbox> {
+        self.outbox.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    async fn serve(self: Arc<Self>, mut stream: TcpStream) {
+        let answer = match read_request(&mut stream).await {
+            Ok(request) => self.answer(request).await,
+            Err((status, message)) => failed(status, "invalid", &message),
+        };
+        let _ = write_response(&mut stream, &answer).await;
+    }
+
+    async fn answer(&self, request: Value) -> Value {
+        let method = request["method"].as_str().unwrap_or("");
+        let path = request["path"].as_str().unwrap_or("");
+        match kind(method, path) {
+            Kind::Report => self.queue(request),
+            // a status answers at once when it cannot be answered in order
+            // now; one with files needs the answer, to send them
+            Kind::Status if !carries_files(&request) => {
+                let waiting = !self.outbox().entries.is_empty();
+                if waiting || !self.events.subscribed() {
+                    self.queue(request)
+                } else {
+                    self.live(request).await
+                }
+            }
+            _ => self.live(request).await,
+        }
+    }
+
+    /// Keeps the request in the outbox, tells the core if one is
+    /// connected, and answers 202.
+    fn queue(&self, request: Value) -> Value {
+        let n = self.next.fetch_add(1, Ordering::Relaxed);
+        let entry = json!({"key": format!("{}-{n}", self.instance), "request": request});
+        self.outbox().push(entry.clone());
+        self.events.notify("api", entry);
+        let body = json!({"queued": true}).to_string();
+        json!({
+            "status": 202,
+            "headers": [["content-type", "application/json"]],
+            "body": BASE64.encode(body),
+        })
+    }
+
+    /// Sends the request to the core, and waits for its answer.
+    async fn live(&self, request: Value) -> Value {
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        let (answered, answer) = oneshot::channel();
+        self.waiting
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id, answered);
+        let unreachable = || {
+            failed(
+                503,
+                "pinrail_unreachable",
+                "Pinrail is not reachable from this machine",
+            )
+        };
+        if !self
+            .events
+            .notify("api", json!({"id": id, "request": request}))
+        {
+            self.waiting
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&id);
+            return unreachable();
+        }
+        match tokio::time::timeout(ANSWER_WITHIN, answer).await {
+            Ok(Ok(reply)) => reply,
+            _ => {
+                self.waiting
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .remove(&id);
+                unreachable()
+            }
+        }
+    }
+}
+
+/// The requests the forwarder answers itself.
+#[derive(PartialEq)]
+enum Kind {
+    Report,
+    Status,
+    Other,
+}
+
+/// `POST /api/v1/sessions/<agent>/<session>/reports` or `/status`.
+fn kind(method: &str, path: &str) -> Kind {
+    let path = path.split('?').next().unwrap_or("");
+    let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
+    match (method, parts.as_slice()) {
+        ("POST", ["api", "v1", "sessions", _, _, "reports"]) => Kind::Report,
+        ("POST", ["api", "v1", "sessions", _, _, "status"]) => Kind::Status,
+        _ => Kind::Other,
+    }
+}
+
+/// Whether a status declares files, which it sends once answered.
+fn carries_files(request: &Value) -> bool {
+    request["body"]
+        .as_str()
+        .and_then(|b| BASE64.decode(b).ok())
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .is_some_and(|body| body.get("attachments").is_some_and(|a| !a.is_null()))
+}
+
+/// An answer the forwarder gives itself: `{"error": {code, message}}`.
+fn failed(status: u16, code: &str, message: &str) -> Value {
+    let body = json!({"error": {"code": code, "message": message}}).to_string();
+    json!({
+        "status": status,
+        "headers": [["content-type", "application/json"]],
+        "body": BASE64.encode(body),
+    })
+}
+
+/// Reads one request: `{method, path, headers, body}`, with the body in
+/// base64; or the status and message to refuse it with.
+async fn read_request(stream: &mut TcpStream) -> Result<Value, (u16, String)> {
+    let mut buffer = Vec::with_capacity(4096);
+    let mut chunk = [0u8; 8192];
+    let head_end = loop {
+        if let Some(end) = buffer.windows(4).position(|w| w == b"\r\n\r\n") {
+            break end + 4;
+        }
+        if buffer.len() > MAX_HEAD {
+            return Err((431, "the request's head is too large".into()));
+        }
+        let read = stream
+            .read(&mut chunk)
+            .await
+            .map_err(|e| (400, e.to_string()))?;
+        if read == 0 {
+            return Err((400, "the request ended early".into()));
+        }
+        buffer.extend_from_slice(&chunk[..read]);
+    };
+    let mut headers = [httparse::EMPTY_HEADER; 64];
+    let mut parsed = httparse::Request::new(&mut headers);
+    parsed
+        .parse(&buffer[..head_end])
+        .map_err(|e| (400, e.to_string()))?;
+    let method = parsed.method.unwrap_or("GET").to_string();
+    let path = parsed.path.unwrap_or("/").to_string();
+    let header = |name: &str| {
+        parsed
+            .headers
+            .iter()
+            .find(|h| h.name.eq_ignore_ascii_case(name))
+            .map(|h| String::from_utf8_lossy(h.value).into_owned())
+    };
+    if header("transfer-encoding").is_some() {
+        return Err((411, "send the body with a Content-Length".into()));
+    }
+    if header("upgrade").is_some() {
+        return Err((501, "a forwarded request cannot upgrade".into()));
+    }
+    let length: usize = match header("content-length") {
+        Some(length) => length
+            .trim()
+            .parse()
+            .map_err(|_| (400, "a bad Content-Length".to_string()))?,
+        None => 0,
+    };
+    if length > MAX_BODY {
+        return Err((
+            413,
+            format!(
+                "a request from a server can carry at most {} MB",
+                MAX_BODY / (1024 * 1024)
+            ),
+        ));
+    }
+    let headers: Vec<Value> = parsed
+        .headers
+        .iter()
+        .map(|h| json!([h.name, String::from_utf8_lossy(h.value)]))
+        .collect();
+    let mut body = buffer[head_end..].to_vec();
+    while body.len() < length {
+        let read = stream
+            .read(&mut chunk)
+            .await
+            .map_err(|e| (400, e.to_string()))?;
+        if read == 0 {
+            return Err((400, "the body ended early".into()));
+        }
+        body.extend_from_slice(&chunk[..read]);
+    }
+    body.truncate(length);
+    Ok(json!({
+        "method": method,
+        "path": path,
+        "headers": headers,
+        "body": BASE64.encode(body),
+    }))
+}
+
+/// Writes `{status, headers, body}` as the response, and closes.
+async fn write_response(stream: &mut TcpStream, answer: &Value) -> std::io::Result<()> {
+    let status = answer["status"].as_u64().unwrap_or(502) as u16;
+    let body = answer["body"]
+        .as_str()
+        .and_then(|b| BASE64.decode(b).ok())
+        .unwrap_or_default();
+    let mut head = format!("HTTP/1.1 {status} {}\r\n", reason(status));
+    for header in answer["headers"].as_array().into_iter().flatten() {
+        let (Some(name), Some(value)) = (header[0].as_str(), header[1].as_str()) else {
+            continue;
+        };
+        // the length and the connection are this response's own
+        if ["content-length", "connection", "transfer-encoding"]
+            .iter()
+            .any(|h| name.eq_ignore_ascii_case(h))
+        {
+            continue;
+        }
+        if name.contains(['\r', '\n']) || value.contains(['\r', '\n']) {
+            continue;
+        }
+        head.push_str(&format!("{name}: {value}\r\n"));
+    }
+    head.push_str(&format!(
+        "content-length: {}\r\nconnection: close\r\n\r\n",
+        body.len()
+    ));
+    stream.write_all(head.as_bytes()).await?;
+    stream.write_all(&body).await?;
+    stream.shutdown().await
+}
+
+fn reason(status: u16) -> &'static str {
+    match status {
+        200 => "OK",
+        201 => "Created",
+        202 => "Accepted",
+        204 => "No Content",
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        403 => "Forbidden",
+        404 => "Not Found",
+        409 => "Conflict",
+        411 => "Length Required",
+        413 => "Payload Too Large",
+        422 => "Unprocessable Entity",
+        431 => "Request Header Fields Too Large",
+        501 => "Not Implemented",
+        503 => "Service Unavailable",
+        _ => "",
+    }
+}
+
+/// Writes `server.json` for the `pinrail` command of this computer, unless
+/// a running core of this computer advertises itself there.
+fn advertise(data_dir: &Path, url: &str, port: u16) {
+    let file = data_dir.join("server.json");
+    let theirs = std::fs::read_to_string(&file)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .filter(|info| info["forwarder"] != true)
+        .and_then(|info| info["pid"].as_u64())
+        .and_then(|pid| u32::try_from(pid).ok())
+        .is_some_and(|pid| pinrail_runtime::process::process(pid).is_some());
+    if theirs {
+        return;
+    }
+    let info = json!({
+        "url": url,
+        "port": port,
+        "pid": std::process::id(),
+        "started_at": crate::now(),
+        "forwarder": true,
+    });
+    let fresh = file.with_extension("part");
+    if std::fs::write(&fresh, format!("{info}\n")).is_ok() {
+        let _ = std::fs::rename(&fresh, &file);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reports_and_statuses_are_told_from_the_rest() {
+        assert!(kind("POST", "/api/v1/sessions/claude-code/abc/reports") == Kind::Report);
+        assert!(kind("POST", "/api/v1/sessions/claude-code/abc/status") == Kind::Status);
+        assert!(kind("POST", "/api/v1/sessions/claude-code/abc/status?x=1") == Kind::Status);
+        assert!(kind("GET", "/api/v1/sessions/claude-code/abc/status") == Kind::Other);
+        assert!(kind("POST", "/api/v1/reviews") == Kind::Other);
+    }
+
+    #[test]
+    fn the_outbox_keeps_its_requests_in_order_across_a_restart_and_drops_the_oldest() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("outbox.jsonl");
+        let mut outbox = Outbox::load(file.clone());
+        for n in 0..3 {
+            outbox.push(json!({"key": format!("i-{n}"), "request": {}}));
+        }
+        outbox.done("i-1");
+        let again = Outbox::load(file.clone());
+        let keys: Vec<&str> = again
+            .entries
+            .iter()
+            .map(|e| e["key"].as_str().unwrap())
+            .collect();
+        assert_eq!(keys, ["i-0", "i-2"]);
+
+        let mut full = Outbox::load(dir.path().join("full.jsonl"));
+        for n in 0..OUTBOX_REQUESTS + 5 {
+            full.push(json!({"key": format!("i-{n}"), "request": {}}));
+        }
+        assert_eq!(full.entries.len(), OUTBOX_REQUESTS);
+        assert_eq!(full.entries[0]["key"], "i-5");
+        assert_eq!(
+            Outbox::load(dir.path().join("full.jsonl")).entries.len(),
+            OUTBOX_REQUESTS
+        );
+    }
+}
