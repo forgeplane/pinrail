@@ -7,12 +7,8 @@ import LandingLayout from "../components/landing/LandingLayout.astro";
 import FeatureIntro from "../components/landing/FeatureIntro.astro";
 import BrowserClip from "../components/landing/BrowserClip.astro";
 import DownloadBand from "../components/landing/DownloadBand.astro";
+import { chromeWebStore } from "../components/index/content";
 import "../styles/cli-session.css";
-
-// TODO(PIN-1077): Replace this placeholder with the live Chrome Web Store
-// listing URL (https://chromewebstore.google.com/detail/pinrail/njhbicmfpplaomkcjfhilpoalfbcgkjp)
-// once the extension review is approved.
-const chromeStoreUrl = "/docs/using/browser-extension/#install-and-connect";
 
 const heroChapters = [
   { at: 0, title: "Pick and fix", time: "0:00" },
@@ -78,7 +74,7 @@ const ico = {
         chapters={heroChapters}
       />
       <p class="b-hero-note">
-        Works in <strong>Chrome, Brave, Arc &amp; Edge</strong> · Synced live with your local Pinrail app · <span>Chrome Web Store listing in review</span>
+        Works in <strong>Chrome, Brave, Arc &amp; Edge</strong> · Synced live with your local Pinrail app · <a href={chromeWebStore}>Available on the Chrome Web Store ↗</a>
       </p>
     </div>
   </section>
@@ -321,7 +317,7 @@ const ico = {
           </svg>
           <div>
             <h3>Install Pinrail</h3>
-            <p>Open the desktop app on macOS, Linux or Windows. Download and unzip the browser extension from the same release.</p>
+            <p>Open the desktop app on macOS, Linux or Windows. The extension connects to it locally on port 4747.</p>
           </div>
         </li>
         <li>
@@ -336,7 +332,7 @@ const ico = {
           </svg>
           <div>
             <h3>Add the extension</h3>
-            <p>Open <code>chrome://extensions</code>, turn on <b>Developer mode</b> and click <b>Load unpacked</b>. Choose the unzipped folder.</p>
+            <p>Install Pinrail from the <a href={chromeWebStore}>Chrome Web Store</a>. Works in Chrome, Brave, Arc and Edge.</p>
           </div>
         </li>
         <li>
@@ -356,14 +352,13 @@ const ico = {
 
       <div class="b-store-bar">
         <div class="b-store-copy">
-          <span class="b-store-pill">Chrome Web Store · In review</span>
+          <span class="b-store-pill">Chrome Web Store</span>
           <p>
-            Use the unpacked extension in Chrome, Brave, Arc or Edge while the listing is in review.
+            Install Pinrail in Chrome, Brave, Arc or Edge in one click, or load the unpacked build from any GitHub release.
           </p>
         </div>
         <div class="l-ctas">
-          {/* TODO(PIN-1077): swap href & label to "Add to Chrome" once Chrome Web Store URL is live */}
-          <a class="l-btn" href={chromeStoreUrl}>Installation guide →</a>
+          <a class="l-btn" href={chromeWebStore}>Add to Chrome ↗</a>
           <a class="l-btn ghost" href="/docs/using/browser-extension/#what-a-connected-browser-may-do">Permissions</a>
         </div>
       </div>
@@ -396,9 +391,14 @@ const ico = {
     color: var(--l-ink2);
     font-weight: 600;
   }
-  .b-hero-note span {
+  .b-hero-note a {
     color: var(--l-hot);
     font-weight: 600;
+    text-decoration: none;
+  }
+  .b-hero-note a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
   @media (min-width: 961px) {
@@ -446,6 +446,8 @@ const ico = {
     color: var(--l-ink2);
   }
   .b-steps b { color: var(--l-ink); font-weight: 600; }
+  .b-steps a { color: var(--l-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+  .b-steps a:hover { color: var(--l-hot); }
   .b-steps code { font: .9em var(--l-mono); }
   @media (max-width: 860px) {
     #install .b-steps { grid-template-columns: 1fr; gap: 30px; }

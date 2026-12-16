@@ -19,7 +19,7 @@ import Zoom from "../components/index/Zoom.astro";
 import Lightbox from "../components/index/Lightbox.astro";
 import AppDemo from "../components/landing/AppDemo.astro";
 import BrowserClip from "../components/landing/BrowserClip.astro";
-import { downloadPage } from "../components/index/content";
+import { chromeWebStore, downloadPage } from "../components/index/content";
 ---
 
 <LandingLayout
@@ -154,8 +154,7 @@ import { downloadPage } from "../components/index/content";
           </div>
           <div class="l-browser-links">
             <a class="l-more" href="/browser/">Explore the browser extension <span aria-hidden="true">→</span></a>
-            {/* TODO(PIN-1077): swap href to the Chrome Web Store listing URL once approved */}
-            <a class="l-more l-more-muted" href="/browser/#install">Chrome Web Store (in review) <span aria-hidden="true">↗</span></a>
+            <a class="l-more l-more-muted" href={chromeWebStore}>Add to Chrome <span aria-hidden="true">↗</span></a>
           </div>
         </div>
       </section>

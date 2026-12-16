@@ -1,6 +1,7 @@
 ---
 import Download from "../Download.astro";
 import Railway from "./Railway.astro";
+import { chromeWebStore } from "../index/content";
 
 interface Props {
   scene: "sessions" | "reviews" | "work" | "plugins" | "browser";
@@ -21,8 +22,7 @@ const { scene, label, title, accent, href, link } = Astro.props;
       {scene === "plugins" ? (
         <a class="l-btn" href="#with-the-app">Browse plugins ↓</a>
       ) : scene === "browser" ? (
-        // TODO(PIN-1077): swap href to the Chrome Web Store listing URL once approved
-        <a class="l-btn" href="#install">Get the extension ↓</a>
+        <a class="l-btn" href={chromeWebStore}>Add to Chrome ↗</a>
       ) : (
         <Download />
       )}

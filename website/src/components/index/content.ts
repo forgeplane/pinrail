@@ -56,6 +56,8 @@ export const downloads = {
 };
 /** Every download, one system a card. */
 export const downloadPage = "/download/";
+export const chromeWebStore =
+  "https://chromewebstore.google.com/detail/pinrail/njhbicmfpplaomkcjfhilpoalfbcgkjp";
 
 export const agents = [
   { name: "Claude Code", icon: "claude" },

@@ -9,7 +9,7 @@ The extension works in Chrome and other Chromium browsers, such as Edge, Brave a
 
 ## Install and connect
 
-1. Install the extension. Until it is in the Chrome Web Store, download the extension's archive from the Pinrail release, unzip it, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the unzipped folder.
+1. Install the extension from the [Chrome Web Store](https://chromewebstore.google.com/detail/pinrail/njhbicmfpplaomkcjfhilpoalfbcgkjp). To load an unpacked build instead, download the extension's archive from the Pinrail release, unzip it, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the unzipped folder.
 2. Click the Pinrail icon in the toolbar. The side panel opens.
 3. Click **Connect to Pinrail**. The side panel shows a code.
 4. In the Pinrail app, a dialog asks to connect the browser and shows the same code. Check that the codes match, choose what the browser may do, and click **Connect**.

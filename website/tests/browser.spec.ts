@@ -1,9 +1,12 @@
 import { expect, test } from "@playwright/test";
 
+const storeUrl = "https://chromewebstore.google.com/detail/pinrail/njhbicmfpplaomkcjfhilpoalfbcgkjp";
+
 test("the /browser/ page renders all sections, videos, frameworks and chapters", async ({ page }) => {
   await page.goto("/browser/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Your coding agent.");
   await expect(page.locator('.l-nav nav a[aria-current="page"]')).toHaveText("Browser");
+  await expect(page.locator(`a[href="${storeUrl}"]`).first()).toBeVisible();
 
   // Hero master video + 3 chapter buttons + 3 section showcase clips
   await expect(page.locator("[data-browser-clip] video")).toHaveCount(4);
@@ -43,4 +46,5 @@ test("the homepage showcases the browser extension and links to /browser/", asyn
   const band = page.locator("#browser");
   await expect(band.getByRole("heading", { level: 2 })).toContainText("live inside Chrome");
   await expect(band.locator('a[href="/browser/"]')).toBeVisible();
+  await expect(band.locator(`a[href="${storeUrl}"]`)).toBeVisible();
 });
