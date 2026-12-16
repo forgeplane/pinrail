@@ -13,6 +13,7 @@ use crate::db::Db;
 use crate::events::Bus;
 
 mod delivery;
+mod forwarded;
 mod runs;
 mod tokens;
 mod transcript;
@@ -26,6 +27,9 @@ pub struct Runtime {
     link: Mutex<Option<pinrail_host::link::HostLink>>,
     /// The links to the hosts of servers, by host id.
     servers: Mutex<std::collections::HashMap<String, pinrail_host::link::HostLink>>,
+    /// The address of each server's forwarder, which its runs' `pinrail`
+    /// command reaches, by host id.
+    forwarders: Mutex<std::collections::HashMap<String, String>>,
     db: Arc<Db>,
     bus: Bus,
     /// Variables added to every run's environment, from the config.
@@ -60,6 +64,7 @@ impl Runtime {
         Runtime {
             link: Mutex::new(None),
             servers: Mutex::default(),
+            forwarders: Mutex::default(),
             db,
             bus,
             run_env,
@@ -85,6 +90,23 @@ impl Runtime {
             return self.host();
         }
         self.servers().get(host).cloned()
+    }
+
+    /// The address of the forwarder of the server `host`, once its host
+    /// started it.
+    pub(crate) fn forwarder(&self, host: &str) -> Option<String> {
+        self.forwarders
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(host)
+            .cloned()
+    }
+
+    fn set_forwarder(&self, host: &str, url: String) {
+        self.forwarders
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(host.to_string(), url);
     }
 
     /// Stops the link to the server `host`, as when it is removed.
@@ -460,8 +482,15 @@ async fn follow(app: Arc<Pinrail>, host: String, link: pinrail_host::link::HostL
     let local = host == LOCAL;
     let mut events = link.events();
     let mut state = link.watch();
+    // the requests of the pinrail command on a server
+    let forwarded = (!local).then(|| forwarded::Forwarded::new(app.clone(), &host));
     // a link that connected before this listened
     if matches!(link.state(), HostState::Ready { .. }) {
+        if let Some(forwarded) = &forwarded
+            && let Some(url) = forwarded.connected(&link).await
+        {
+            app.runtime().set_forwarder(&host, url);
+        }
         reconcile_listed(&app, &host, &link).await;
         if local {
             check_startable_later(app.clone(), just_before());
@@ -477,6 +506,11 @@ async fn follow(app: Arc<Pinrail>, host: String, link: pinrail_host::link::HostL
             event = events.recv() => match event {
                 Ok(HostEvent::Connected { .. }) => {
                     pending_auth.clear();
+                    if let Some(forwarded) = &forwarded
+                        && let Some(url) = forwarded.connected(&link).await
+                    {
+                        app.runtime().set_forwarder(&host, url);
+                    }
                     // listed again: the event's list is as old as the
                     // connect, and runs may have started since
                     reconcile_listed(&app, &host, &link).await;
@@ -485,6 +519,11 @@ async fn follow(app: Arc<Pinrail>, host: String, link: pinrail_host::link::HostL
                     // link and as its event, and checks once
                     if local {
                         check_startable_later(app.clone(), just_before());
+                    }
+                }
+                Ok(HostEvent::Event { method, params }) if method == "api" => {
+                    if let Some(forwarded) = &forwarded {
+                        forwarded.notified(&link, params);
                     }
                 }
                 Ok(HostEvent::Event { method, params }) if method == "program_status" => {
@@ -528,6 +567,9 @@ async fn follow(app: Arc<Pinrail>, host: String, link: pinrail_host::link::HostL
                 // events were missed: the host's list says where things are
                 Err(RecvError::Lagged(_)) => {
                     pending_auth.clear();
+                    if let Some(forwarded) = &forwarded {
+                        forwarded.take_pending(&link).await;
+                    }
                     reconcile_listed(&app, &host, &link).await;
                 }
                 Err(RecvError::Closed) => break,

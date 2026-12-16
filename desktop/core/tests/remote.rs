@@ -451,3 +451,118 @@ async fn after_a_dropped_link_a_window_resumes_the_output_where_it_stopped() {
     let (_, missed) = output_until(&mut socket, offset, "second").await;
     assert!(!missed.contains("first"), "{missed:?}");
 }
+
+/// Sends `body` to `path` of the forwarder at `url` with the run's token,
+/// as the `pinrail` command of the run does, and returns the status and
+/// the body of the response.
+async fn forwarded(url: &str, path: &str, token: Option<&str>, body: Value) -> (u16, Value) {
+    let (url, path, token) = (url.to_string(), path.to_string(), token.map(str::to_string));
+    tokio::task::spawn_blocking(move || {
+        use std::io::{Read, Write};
+        let address = url.trim_start_matches("http://");
+        let mut stream = std::net::TcpStream::connect(address).unwrap();
+        let body = body.to_string();
+        let auth = token
+            .map(|t| format!("authorization: Run {t}\r\n"))
+            .unwrap_or_default();
+        write!(
+            stream,
+            "POST {path} HTTP/1.1\r\nhost: {address}\r\n{auth}content-type: application/json\r\n\
+             content-length: {}\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        let status = response[9..12].parse().unwrap();
+        let body = response
+            .split_once("\r\n\r\n")
+            .map(|(_, b)| b)
+            .unwrap_or("");
+        (status, serde_json::from_str(body).unwrap_or(Value::Null))
+    })
+    .await
+    .unwrap()
+}
+
+/// Whether the core has a stage called `title`.
+async fn has_stage(app: &App, title: &str) -> bool {
+    let (_, found) = call(app, "GET", &format!("/api/v1/stages?q={title}"), None).await;
+    found["stages"]
+        .as_array()
+        .is_some_and(|stages| stages.iter().any(|s| s.to_string().contains(title)))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_pinrail_command_on_a_server_reaches_the_core_and_waits_while_the_link_is_down() {
+    let linked = linked().await;
+    let folder = linked.server.state.join("home/project");
+    std::fs::create_dir_all(&folder).unwrap();
+    let run = linked.start(&folder).await;
+    let token = written(&folder, "token").await;
+    // the run reaches its host's forwarder, which server.json there names
+    let url = written(&folder, "url").await;
+    assert!(url.starts_with("http://127.0.0.1:"), "{url:?}");
+    let info: Value = serde_json::from_str(
+        &std::fs::read_to_string(
+            linked
+                .server
+                .state
+                .join("home/.local/share/pinrail/server.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(info["url"], url.as_str());
+    let session = run["session"]["agent_session"].as_str().unwrap();
+    let status = format!("/api/v1/sessions/claude-code/{session}/status");
+
+    // a status crosses to the core and comes back with its answer
+    let (code, answer) = forwarded(
+        &url,
+        &status,
+        Some(&token),
+        json!({"text": "Readingtheserver", "kind": "start"}),
+    )
+    .await;
+    assert_eq!(code, 200, "{answer}");
+    assert_eq!(answer["stage"]["text"], "Readingtheserver", "{answer}");
+    // without the token of a run on the server, nothing crosses
+    let (code, _) = forwarded(&url, &status, None, json!({"text": "x", "kind": "step"})).await;
+    assert_eq!(code, 401);
+
+    // while the link is down, statuses are answered at once, and reach
+    // the core in order once it is back
+    linked.server.drop_link();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while linked
+        .app
+        .state
+        .runtime()
+        .link(&linked.host)
+        .is_some_and(|l| matches!(l.state(), pinrail_host::link::HostState::Ready { .. }))
+    {
+        assert!(Instant::now() < deadline, "the link did not drop");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    for title in ["Firstwhiledown", "Secondwhiledown"] {
+        let (code, answer) = forwarded(
+            &url,
+            &status,
+            Some(&token),
+            json!({"text": title, "kind": "start"}),
+        )
+        .await;
+        assert_eq!((code, answer), (202, json!({"queued": true})));
+    }
+    linked_within(&linked.app, &linked.host).await;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !has_stage(&linked.app, "Secondwhiledown").await {
+        assert!(
+            Instant::now() < deadline,
+            "the queued statuses did not arrive"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(has_stage(&linked.app, "Firstwhiledown").await);
+}

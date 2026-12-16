@@ -309,9 +309,10 @@ fn carries_files(request: &Value) -> bool {
         .is_some_and(|body| body.get("attachments").is_some_and(|a| !a.is_null()))
 }
 
-/// An answer the forwarder gives itself: `{"error": {code, message}}`.
+/// An answer the forwarder gives itself, worded as the API words a refusal:
+/// `{"error": code, "message": message}`.
 fn failed(status: u16, code: &str, message: &str) -> Value {
-    let body = json!({"error": {"code": code, "message": message}}).to_string();
+    let body = json!({"error": code, "message": message, "violations": []}).to_string();
     json!({
         "status": status,
         "headers": [["content-type", "application/json"]],

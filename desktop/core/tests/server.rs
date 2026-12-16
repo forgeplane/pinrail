@@ -194,6 +194,48 @@ async fn an_agent_runs_on_a_real_server_through_ssh() {
         "{output}"
     );
 
+    // the server's pinrail command finds the forwarder in server.json,
+    // and a status and a hook of the run reach the core
+    let session = started["run"]["session"]["agent_session"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let pinrail = format!(
+        "cd {folder} && export CLAUDECODE=1 CLAUDE_CODE_SESSION_ID={session} \
+         PINRAIL_RUN_TOKEN=$(cat token) && ~/.local/bin/pinrail"
+    );
+    let said = on_server(
+        &ssh,
+        &server,
+        &format!("{pinrail} status --start Checkingoverssh"),
+    );
+    assert!(said.contains("Current stage: Checkingoverssh"), "{said}");
+    on_server(
+        &ssh,
+        &server,
+        &format!(
+            "echo '{{\"session_id\":\"{session}\",\"prompt\":\"Promptfromtheserver\"}}' \
+             | ({pinrail} hook claude-code prompt)"
+        ),
+    );
+    let pinrail_session = started["run"]["session"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    until("the hook's report did not arrive", 15, async || {
+        call(
+            &app,
+            "GET",
+            &format!("/api/v1/sessions/claude-code/{pinrail_session}"),
+            None,
+        )
+        .await
+        .1
+        .to_string()
+        .contains("Promptfromtheserver")
+    })
+    .await;
+
     // the link drops: it comes back to the same host, where the agent runs on
     let link = std::process::Command::new("pgrep")
         .args([

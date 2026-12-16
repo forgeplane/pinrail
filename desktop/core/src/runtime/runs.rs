@@ -720,6 +720,13 @@ impl super::Runtime {
             }
         }
         env.insert(TOKEN_VARIABLE.to_string(), token);
+        // the pinrail command of a run on a server reaches this core
+        // through its host's forwarder
+        if run.host != LOCAL
+            && let Some(url) = self.forwarder(&run.host)
+        {
+            env.insert("PINRAIL_URL".to_string(), url);
+        }
         let reply = link
             .call(
                 "terminal.spawn",
