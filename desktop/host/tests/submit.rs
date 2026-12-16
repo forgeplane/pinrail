@@ -161,10 +161,12 @@ fn a_program_that_reports_focus_is_told_it_has_it_while_a_message_is_typed() {
     let folders = folders();
     let host = serve(&folders, &[]);
     let mut client = Client::connect(&host.registration).unwrap();
-    // asks for focus reports, with no window showing it, then reads
-    // until its input pauses for half a second
+    // asks for focus reports, with no window showing it, then reads until
+    // its input pauses for two seconds: longer than the host waits for
+    // quiet output before the submit keys, which on Windows ConPTY's
+    // redraws can make it wait in full
     let script = "stty raw -echo; printf '\\033[?1004h'; echo ready; stty min 1 time 5; \
-         r=$(dd bs=4096 count=1 2>/dev/null; stty min 0 time 5; dd bs=4096 2>/dev/null); \
+         r=$(dd bs=4096 count=1 2>/dev/null; stty min 0 time 20; dd bs=4096 2>/dev/null); \
          r=$(printf '%s' \"$r\" | od -An -c | tr -s ' \\n' ' '); \
          printf '\\r\\ngot:%s\\r\\n' \"$r\"; sleep 5";
     let (id, pid) = spawn(&mut client, &folders, script);
@@ -185,7 +187,8 @@ fn a_program_that_reports_focus_is_told_it_has_it_while_a_message_is_typed() {
         )
         .unwrap();
     let screen = screen_shows(&mut client, &id, "got:");
-    // focus in, the message, then focus out again, as it is
+    // focus in, the message, then focus out again, as it is; on Windows
+    // ConPTY reports the focus out first, before the host lends it
     assert!(screen.contains("033 [ I h i \\r 033 [ O"), "{screen}");
 }
 
