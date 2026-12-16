@@ -19,7 +19,7 @@ pub const GROUPS: &[Group] = &[
     Group {
         title: "Sessions and questions",
         commands: &[
-            "ask", "browser", "feedback", "hook", "send", "session", "sessions", "status",
+            "ask", "feedback", "hook", "send", "session", "sessions", "status",
         ],
     },
     Group {
@@ -51,6 +51,10 @@ pub const GROUPS: &[Group] = &[
     Group {
         title: "Plugins",
         commands: &["plugins"],
+    },
+    Group {
+        title: "The browser",
+        commands: &["browser"],
     },
     Group {
         title: "The app",

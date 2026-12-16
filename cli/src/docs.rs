@@ -46,7 +46,7 @@ struct GroupNote {
 const GROUP_NOTES: &[GroupNote] = &[
     GroupNote {
         title: "Sessions and questions",
-        about: "What an agent sends from its session: questions that wait for the person's answers, and statuses and notes on its work. An agent runs `ask` and `status`, and the hooks that Pinrail installs when you connect an agent run `hook`. With `browser`, an agent reads the elements you picked with the browser extension and the browser tabs you share with its session.",
+        about: "What an agent sends from its session: questions that wait for the person's answers, and statuses and notes on its work. An agent runs `ask` and `status`, and the hooks that Pinrail installs when you connect an agent run `hook`.",
         see: &[
             ("Sessions", "/docs/concepts/sessions/"),
             ("Asking questions", "/docs/agents/cli/#asking-questions"),
@@ -97,6 +97,15 @@ const GROUP_NOTES: &[GroupNote] = &[
                 "/docs/agents/cli/#learning-what-to-ask",
             ),
             ("Writing a plugin", "/docs/building/writing/"),
+        ],
+    },
+    GroupNote {
+        title: "The browser",
+        about: "What an agent does with the Pinrail browser extension: it reads the elements you picked and the recordings you made, inspects the browser tabs you share with its session, and acts in a tab when you allow actions. An agent runs these.",
+        see: &[
+            ("The browser extension", "/docs/browser/"),
+            ("Share tabs and inspect pages", "/docs/browser/inspecting/"),
+            ("Automate and open tabs", "/docs/browser/automation/"),
         ],
     },
     GroupNote {
@@ -531,6 +540,7 @@ mod tests {
             ("Work items", "work-items"),
             ("Agents in Pinrail", "agents-in-pinrail"),
             ("Plugins", "plugins"),
+            ("The browser", "the-browser"),
             ("The app", "the-app"),
         ];
         let mut last = 0;
