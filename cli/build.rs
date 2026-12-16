@@ -19,6 +19,13 @@ fn main() {
         &out.join("briefs.rs"),
     );
     table(&manifest.join("templates"), None, &out.join("templates.rs"));
+    // Windows gives a program's main thread 1 MB of stack, which the
+    // command's definition and dispatch outgrow in a debug build; Linux and
+    // macOS give 8 MB, as this reserves
+    let windows = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
+    if windows && env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=/STACK:8388608");
+    }
 }
 
 /// Writes the table of the files under `root` to `out`: each one's path
