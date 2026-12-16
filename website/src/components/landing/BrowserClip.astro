@@ -64,6 +64,13 @@ const poster = hosted(`${name}-poster.jpg`);
         </button>
       )}
       {!controls && (
+        <button type="button" class="b-clip-zoom" data-clip-zoom aria-label={`Enlarge: ${alt}`}>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+          </svg>
+        </button>
+      )}
+      {!controls && (
         <button type="button" class="b-clip-badge" data-loop-toggle aria-label="Pause or play clip">
           <svg class="ico-pause" viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
             <rect x="6" y="4" width="4" height="16" rx="1" />
@@ -80,6 +87,48 @@ const poster = hosted(`${name}-poster.jpg`);
 
 <script>
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+  /** The one dialog that a small clip opens into, large and with controls,
+   *  made the first time it is needed. */
+  let lightbox: { dialog: HTMLDialogElement; video: HTMLVideoElement; caption: HTMLElement } | null = null;
+  const openLarge = (small: HTMLVideoElement, alt: string) => {
+    if (!lightbox) {
+      const dialog = document.createElement("dialog");
+      dialog.className = "lightbox clip-lightbox";
+      dialog.setAttribute("aria-label", "Video");
+      dialog.innerHTML =
+        '<figure><video controls loop muted playsinline></video><figcaption></figcaption></figure>' +
+        '<button type="button" class="lightbox-close" aria-label="Close">✕</button>';
+      document.body.append(dialog);
+      const video = dialog.querySelector("video")!;
+      // a click anywhere but the video closes it, as does Escape
+      dialog.addEventListener("click", (e) => {
+        if (e.target !== video) dialog.close();
+      });
+      lightbox = { dialog, video, caption: dialog.querySelector("figcaption")! };
+    }
+    const { dialog, video, caption } = lightbox;
+    const wasPlaying = !small.paused;
+    small.pause();
+    video.poster = small.poster;
+    video.src = small.currentSrc || small.querySelector("source")?.src || "";
+    video.setAttribute("aria-label", alt);
+    caption.textContent = alt;
+    const at = small.currentTime;
+    video.addEventListener("loadedmetadata", () => (video.currentTime = at), { once: true });
+    dialog.showModal();
+    void video.play().catch(() => {});
+    dialog.addEventListener(
+      "close",
+      () => {
+        video.pause();
+        video.removeAttribute("src");
+        video.load();
+        if (wasPlaying) void small.play().catch(() => {});
+      },
+      { once: true },
+    );
+  };
 
   for (const shell of document.querySelectorAll<HTMLElement>("[data-browser-clip]")) {
     if (shell.dataset.bound === "1") continue;
@@ -133,6 +182,9 @@ const poster = hosted(`${name}-poster.jpg`);
     } else {
       const toggle = shell.querySelector<HTMLButtonElement>("[data-loop-toggle]");
       let userPaused = reduceMotion.matches;
+      shell
+        .querySelector<HTMLButtonElement>("[data-clip-zoom]")
+        ?.addEventListener("click", () => openLarge(video, video.getAttribute("aria-label") || ""));
 
       const sync = () => {
         shell.toggleAttribute("data-paused", video.paused);
@@ -243,6 +295,36 @@ const poster = hosted(`${name}-poster.jpg`);
     letter-spacing: -0.01em;
     color: #f8fafc;
     box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  }
+
+  .b-clip-zoom {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 50%;
+    background: rgba(7, 8, 11, 0.78);
+    color: #f8fafc;
+    cursor: zoom-in;
+    opacity: 0;
+    transform: scale(0.9);
+    transition: opacity 0.15s ease, transform 0.15s ease;
+  }
+  .b-clip-win:hover .b-clip-zoom,
+  .b-clip-zoom:focus-visible {
+    opacity: 1;
+    transform: none;
+  }
+  @media (hover: none) {
+    .b-clip-zoom {
+      opacity: 0.85;
+      transform: none;
+    }
   }
 
   .b-clip-badge {

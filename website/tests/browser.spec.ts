@@ -31,6 +31,20 @@ test("the /browser/ page renders all sections, videos, frameworks and chapters",
   }
 });
 
+test("a small clip on the /browser/ page opens large, and closes with Escape", async ({ page }) => {
+  await page.goto("/browser/");
+  const clip = page.locator('[data-browser-clip][data-mode="loop"]').first();
+  await clip.scrollIntoViewIfNeeded();
+  const src = await clip.locator("source").getAttribute("src");
+  await clip.getByRole("button", { name: /^Enlarge: / }).click();
+  const dialog = page.getByRole("dialog", { name: "Video" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator("video")).toHaveAttribute("src", src!);
+  await expect(dialog.locator("video")).toHaveAttribute("controls", "");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});
+
 test("the /browser/ page fits a phone without horizontal overflow", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 390, height: 844 });

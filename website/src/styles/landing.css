@@ -1288,6 +1288,14 @@ body.landing {
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
   cursor: zoom-out;
 }
+.lightbox video {
+  display: block;
+  width: 100%;
+  max-height: calc(94vh - 70px);
+  border-radius: 10px;
+  background: #07080b;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+}
 .lightbox figcaption {
   max-width: 80ch;
   margin: 14px auto 0;
