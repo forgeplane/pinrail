@@ -3,6 +3,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { textOf } from "../PillField";
 import { setItemPrefixes } from "../../lib/markdown";
+import { quotePath } from "../../lib/shell";
 import { page, userEvent } from "vitest/browser";
 import { core } from "../../testing/core";
 import { cleanup, render } from "../../testing/render";
@@ -71,7 +72,8 @@ test("a pasted image and a dropped file show as chips and go after the text as p
   await userEvent.keyboard("What is wrong here?{Enter}");
   await expect.poll(() => core.calls("sendMessage").length).toBe(1);
   const [, , text] = core.calls("sendMessage")[0];
-  expect(text).toBe("What is wrong here?\n\n'/data/sessions/claude-code/ses_1/files/screen shot.png'");
+  // quoted as the platform's shell reads a path with a space: '…' or "…" on Windows
+  expect(text).toBe(`What is wrong here?\n\n${quotePath("/data/sessions/claude-code/ses_1/files/screen shot.png")}`);
   await expect.element(chip("screen shot.png")).not.toBeInTheDocument();
 });
 
