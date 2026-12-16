@@ -115,7 +115,7 @@ export function WorkItems() {
   const live = useLive();
   const toast = useToast();
   const [params, updateParams, currentParams] = useUrlParams();
-  const { settings: prefs, update } = useSettings();
+  const { settings: prefs, update, loaded: prefsLoaded } = useSettings();
   const layout = prefs.items.layout;
   const nested = prefs.items.nesting === "nested";
   const [q, setQ] = useState(params.get("q") ?? "");
@@ -875,7 +875,9 @@ export function WorkItems() {
           }}
         />
         {loadError ? <p className="notice notice-danger">{loadError}</p> : null}
-        {!items ? null : kept.length === 0 ? (
+        {/* drawn before the saved settings are in, the rows would be grouped
+            and ordered by the defaults, and move once they came */}
+        {!items || !prefsLoaded ? null : kept.length === 0 ? (
           <EmptyState
             title={filtered ? "No matching work items" : "No work items yet"}
             icon={filtered ? <SearchX size={28} strokeWidth={1.5} /> : <ListChecks size={28} strokeWidth={1.5} />}

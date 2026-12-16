@@ -2,11 +2,11 @@
 // does with its keys, its filters and the core's notices. What the core
 // answers, such as which items a status returns or the queue's order, stays
 // in the end-to-end specs (e2e/shell/items/work-items.spec.ts).
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { flushSync } from "react-dom";
 import { useLocation } from "react-router";
-import type { Notice, WorkItem } from "../api/types";
+import type { Notice, ServerSettings, WorkItem } from "../api/types";
 import { core } from "../testing/core";
 import { workItem } from "../testing/items";
 import { cleanup, render } from "../testing/render";
@@ -25,6 +25,19 @@ function Where() {
   return <output data-testid="where">{search}</output>;
 }
 
+/** The settings the core serves, with the work items page's own. */
+const served = (items: Record<string, unknown> = {}) =>
+  ({
+    appearance: { theme: "system" },
+    sidebar: { open: true },
+    notifications: { enabled: true, paused_until: null, sound: true, muted_plugins: [] },
+    shortcut: { global: "", global_opens: "oldest" },
+    items,
+    port: 4747,
+  }) as unknown as ServerSettings;
+
+beforeEach(() => core.answer("settings", served()));
+
 /** The page at `/items`, listing `items`, and its rows once they show. */
 async function open(items: WorkItem[], search = "") {
   core.answer("items", { items });
@@ -42,6 +55,23 @@ async function open(items: WorkItem[], search = "") {
 
 const row = (key: string) => page.getByTestId("item-row").filter({ hasText: key });
 const where = () => page.getByTestId("where");
+
+test("the rows show once the saved settings are in, grouped as they say", async () => {
+  let serve = (_: ServerSettings) => {};
+  core.answer("settings", () => new Promise<ServerSettings>((resolve) => (serve = resolve)));
+  core.answer("items", {
+    items: [workItem({ title: "Fix the API" }, "acme/api"), workItem({ title: "Fix the site" }, "acme/web")],
+  });
+  core.answer("queueItem", { items: [] });
+  await render(<WorkItems />, { route: "/items" });
+  await expect.poll(() => core.calls("items").length).toBeGreaterThan(0);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  // drawn with the default grouping, a row would move once they came
+  expect(page.getByTestId("item-row").elements()).toHaveLength(0);
+  serve(served({ layout: "repository" }));
+  await expect.element(page.getByTestId("inbox-group-heading").filter({ hasText: "acme/web" })).toBeVisible();
+  await expect.element(page.getByTestId("item-row").filter({ hasText: "Fix the site" })).toBeVisible();
+});
 
 describe("the list's keys", () => {
   test("J and K move the focus over the rows, from the first, and Enter opens the focused one", async () => {
