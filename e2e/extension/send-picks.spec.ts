@@ -7,6 +7,10 @@ import { loadState } from "../helpers/state";
 import { expect, test } from "./fixtures";
 import { pairedPanel } from "./pairing";
 
+// the path of a pick's screenshot, as the agent reads it: a Windows one
+// has a drive and backslashes
+const SHOT = /(?:[A-Za-z]:)?[\\/]\S+[\\/]feedback-[\d-]+\.png/;
+
 const shots = process.env.PANEL_SHOTS;
 const SCOPES = ["sessions:read", "sessions:message", "sessions:files", "browser:link"];
 
@@ -224,7 +228,7 @@ test.describe("with the permission to capture tabs", () => {
 
     const messages = JSON.parse(pinrail(["status", "Looking"], { env }).stdout).messages;
     // a second screenshot in the same second has a number after its time
-    const shot = /\/\S+\/feedback-[\d-]+\.png/.exec(messages.at(-1).text)![0];
+    const shot = SHOT.exec(messages.at(-1).text)![0];
     const save = (await page.locator("button.save").boundingBox())!;
     // the accent-coloured pixels on the edge of the first pick's element
     const marked = await panel.evaluate(
@@ -326,7 +330,7 @@ test.describe("with the permission to capture tabs", () => {
     await sendPick("input.search", "with shot");
     const second = JSON.parse(pinrail(["status", "Check with screenshot"], { env }).stdout).messages;
     expect(second).toHaveLength(1);
-    expect(second[0].text).toMatch(/\/\S+\/feedback-[\d-]+\.png/);
+    expect(second[0].text).toMatch(SHOT);
   });
 
   test("Cmd/Ctrl+Click, C while picking, and Sent picks copy Markdown context to clipboard", async ({
