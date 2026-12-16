@@ -57,6 +57,16 @@ fn operation() -> impl Strategy<Value = String> {
     ]
 }
 
+/// A scroll region set on the alternate screen with origin mode on, kept
+/// when the program goes back to the primary screen, whose restored cursor
+/// is above the region.
+pub fn origin_mode_and_a_scroll_region_survive_the_first_paint(new: New) {
+    let output = b"\x1b[?6h\x1b[?1049h\x1b[2;3r\x1b[?1049l";
+    if let Err(error) = check(new, output) {
+        panic!("{error}");
+    }
+}
+
 /// Output written to both screens after the paint.
 const AFTER: &[u8] = "after 日\r\n\x1b[Kmore\x1b[3;1Hx".as_bytes();
 

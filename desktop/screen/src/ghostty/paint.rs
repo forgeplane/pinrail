@@ -70,6 +70,7 @@ impl Terminal {
             let extras = ffi::EXTRAS_ALL & !ffi::EXTRA_PALETTE;
             let screen = self.format(ffi::FORMAT_VT, Some(&selection), extras, false);
             out.extend(strip(&screen, &LEFT_OUT));
+            out.extend(self.cursor_outside_region(&screen));
         }
         if let Some(title) = self.title() {
             out.extend(format!("\x1b]2;{title}\x1b\\").as_bytes());
@@ -79,6 +80,45 @@ impl Terminal {
         }
         out
     }
+
+    /// The bytes that put back a cursor left above or below the scroll
+    /// region with origin mode on, which a program reaches by restoring a
+    /// saved cursor. The formatter places the cursor in the region's terms
+    /// there, so it lands inside the region. Only a restored cursor can be
+    /// outside the region in origin mode: these place it with the whole
+    /// screen as the region, save it, set the region and restore it.
+    /// `screen` is the formatter's output, which sets the region.
+    fn cursor_outside_region(&self, screen: &[u8]) -> Vec<u8> {
+        if !self.mode(6, false) {
+            return Vec::new();
+        }
+        let Some((top, bottom)) = last_region(screen) else {
+            return Vec::new();
+        };
+        let cursor = self.cursor();
+        let row = u32::from(cursor.y) + 1;
+        if (top..=bottom).contains(&row) {
+            return Vec::new();
+        }
+        format!(
+            "\x1b[r\x1b[{row};{}H\x1b7\x1b[{top};{bottom}r\x1b8",
+            u32::from(cursor.x) + 1
+        )
+        .into_bytes()
+    }
+}
+
+/// The top and bottom rows, from 1, of the last scroll region `bytes` set
+/// with `CSI top ; bottom r`, or `None` when the last one was a reset.
+fn last_region(bytes: &[u8]) -> Option<(u32, u32)> {
+    let text = String::from_utf8_lossy(bytes);
+    let params = text.rmatch_indices("\x1b[").find_map(|(at, _)| {
+        let rest = &text[at + 2..];
+        let end = rest.find(|c: char| !c.is_ascii_digit() && c != ';')?;
+        rest[end..].starts_with('r').then(|| &rest[..end])
+    })?;
+    let (top, bottom) = params.split_once(';')?;
+    Some((top.parse().ok()?, bottom.parse().ok()?))
 }
 
 /// `haystack` without any of `needles`.

@@ -36,6 +36,7 @@ macro_rules! conformance {
             queries::colour_queries_are_answered_from_the_display_facts,
             queries::mode_and_keyboard_queries_are_answered,
             queries::the_program_status_probe_is_answered,
+            round_trip::origin_mode_and_a_scroll_region_survive_the_first_paint,
             round_trip::random_output_survives_the_first_paint,
             scrollback::history_is_kept_up_to_about_the_line_limit,
             scrollback::a_wide_terminal_stops_at_the_byte_limit,
