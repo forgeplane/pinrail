@@ -1,12 +1,7 @@
 ---
 // A video clip on the /browser/ page and homepage browser band.
-// Posters are bundled in src/assets/browser so cards render sharp immediately;
-// MP4s play from agent-docs/browser-extension-videos in dev and from
-// media.pinrail.dev in production builds (uploaded via upload.sh).
-import launchPoster from "../../assets/browser/launch-poster.jpg";
-import pickPoster from "../../assets/browser/pick-poster.jpg";
-import replayPoster from "../../assets/browser/replay-poster.jpg";
-import evalPoster from "../../assets/browser/eval-poster.jpg";
+// Videos and posters are served from media.pinrail.dev (uploaded via
+// agent-docs/browser-extension-videos/upload.sh); bump `version` for a new cut.
 
 type ClipName = "launch" | "pick" | "replay" | "eval";
 
@@ -27,17 +22,10 @@ interface Props {
 
 const { name, tag, alt, controls = false, chapters, duration } = Astro.props;
 const version = "v1";
-const posters: Record<ClipName, string> = {
-  launch: launchPoster.src,
-  pick: pickPoster.src,
-  replay: replayPoster.src,
-  eval: evalPoster.src,
-};
-const localDir = new URL("../../../../agent-docs/browser-extension-videos/", import.meta.url).pathname;
-const src = import.meta.env.DEV
-  ? `/@fs${localDir}${name}.mp4`
-  : `https://media.pinrail.dev/browser-${name}-${version}.mp4`;
-const poster = posters[name];
+const hosted = (file: string) =>
+  `https://media.pinrail.dev/browser-${file.replace(/(\.\w+)$/, `-${version}$1`)}`;
+const src = hosted(`${name}.mp4`);
+const poster = hosted(`${name}-poster.jpg`);
 ---
 
 <div class="b-clip-shell" data-browser-clip data-mode={controls ? "controls" : "loop"}>

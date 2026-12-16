@@ -19,10 +19,12 @@ test("the /browser/ page renders all sections, videos, frameworks and chapters",
   await page.getByRole("button", { name: "Resume", exact: true }).click();
   await expect(frameworks).toHaveCSS("animation-name", "l-marquee");
 
-  // Every video carries a bundled local poster asset
+  // Every video serves its MP4 and poster from media.pinrail.dev
   for (const video of await page.locator("[data-browser-clip] video").all()) {
     const poster = await video.getAttribute("poster");
-    expect(poster).toMatch(/^\/_astro\/.*\.jpg$/);
+    expect(poster).toMatch(/^https:\/\/media\.pinrail\.dev\/browser-.*-poster-v1\.jpg$/);
+    const src = await video.locator("source").getAttribute("src");
+    expect(src).toMatch(/^https:\/\/media\.pinrail\.dev\/browser-.*-v1\.mp4$/);
   }
 });
 
