@@ -445,6 +445,11 @@ jobs:
       # check that a published release renders Casks/pinrail.rb cleanly
       - name: Homebrew cask rendering
         run: node --test scripts/homebrew-cask.test.mjs
+      # check the unified macOS & Linux install.sh script with shellcheck and end-to-end tests
+      - name: Installer script
+        run: |
+          shellcheck website/public/install.sh
+          node --test scripts/install-script.test.mjs
       # with the packages of the plugins that have a build, which some tests
       # import and a cached view/ leaves uninstalled
       - name: Plugin tests
