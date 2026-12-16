@@ -50,7 +50,14 @@ function pruneRuns(keep = 3) {
     .readdirSync(stateDir)
     .filter((name) => /^run-\d+$/.test(name))
     .sort((a, b) => Number(b.slice(4)) - Number(a.slice(4)));
-  for (const name of runs.slice(keep)) fs.rmSync(path.join(stateDir, name), { recursive: true, force: true });
+  for (const name of runs.slice(keep)) {
+    try {
+      fs.rmSync(path.join(stateDir, name), { recursive: true, force: true });
+    } catch {
+      // on Windows a run's terminal host, which outlives its app for a few
+      // minutes, keeps its program in the run's folder: a later run takes it
+    }
+  }
 }
 
 export default async function globalSetup() {
