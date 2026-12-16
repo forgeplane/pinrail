@@ -33,6 +33,16 @@ function stateOf(host: Host): { label: string; ok: boolean } {
   if (host.kind === "local") {
     return host.link.state === "ready" ? { label: "Connected", ok: true } : { label: "Starting", ok: false };
   }
+  switch (host.link.connection?.state) {
+    case "ready":
+      return { label: "Connected", ok: true };
+    case "connecting":
+      return { label: "Connecting…", ok: false };
+    case "reconnecting":
+      return { label: "Reconnecting", ok: false };
+    case "incompatible":
+      return { label: "Upgrade needed", ok: false };
+  }
   switch (host.link.state) {
     case "logged_in":
       return { label: "Logged in", ok: true };
@@ -43,6 +53,17 @@ function stateOf(host: Host): { label: string; ok: boolean } {
     default:
       return { label: "Checking…", ok: false };
   }
+}
+
+/** Why the link to the server's host is down, and when Pinrail tries
+ *  again, while it reconnects. */
+function reconnecting(host: Host): string | null {
+  const connection = host.link.connection;
+  if (connection?.state !== "reconnecting") return null;
+  const reason = connection.reason ?? "";
+  const why = reason ? ` ${sentence(reason.charAt(0).toUpperCase() + reason.slice(1))}` : "";
+  const seconds = Math.max(1, Math.round(connection.next_in ?? 0));
+  return `The connection to the server dropped.${why} Pinrail tries again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`;
 }
 
 /** Whether the server needs the person to log in. */
@@ -151,6 +172,8 @@ export function HostsSection({ open }: { open: boolean }) {
                       {sentence(host.link.message)}
                       {nextTry(host.link.next_try_in)}
                     </span>
+                  ) : reconnecting(host) ? (
+                    <span className="host-problem">{reconnecting(host)}</span>
                   ) : host.link.state === "logged_in" && facts(host) ? (
                     <span className="host-notes">
                       <span className={facts(host)!.problem ? "host-problem is-danger" : "host-facts"}>

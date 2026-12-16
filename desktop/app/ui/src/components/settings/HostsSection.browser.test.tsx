@@ -313,6 +313,36 @@ test("a probed server shows its system, its agents and whether Pinrail is instal
   await expect.element(page.getByText("Linux x86_64 · No agents found · Pinrail 0.7.0")).toBeVisible();
 });
 
+test("a linked server shows its connection, and why and when it reconnects", async () => {
+  const linked = { probe: { ...probe, host_version: "0.7.0" }, install: "current" as const };
+  fake.hosts = [
+    local,
+    { ...box, link: { enabled: true, state: "logged_in", ...linked, connection: { enabled: true, state: "ready" } } },
+    {
+      ...box,
+      id: "h_lab",
+      name: "lab",
+      link: {
+        enabled: true,
+        state: "logged_in",
+        ...linked,
+        connection: { enabled: true, state: "reconnecting", next_in: 29.6, reason: "the host closed the connection" },
+      },
+    },
+  ];
+  await render(<HostsSection open />);
+  // this computer and box
+  expect(page.getByText("Connected", { exact: true }).elements()).toHaveLength(2);
+  await expect.element(page.getByText("Reconnecting", { exact: true })).toBeVisible();
+  await expect
+    .element(
+      page.getByText(
+        "The connection to the server dropped. The host closed the connection. Pinrail tries again in 30 seconds.",
+      ),
+    )
+    .toBeVisible();
+});
+
 test("a server Pinrail cannot run on says so, and so does a failed probe", async () => {
   fake.hosts = [
     local,

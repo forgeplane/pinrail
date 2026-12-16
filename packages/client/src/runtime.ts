@@ -80,7 +80,20 @@ export type Host = {
       done?: number;
       total?: number;
     };
+    /** the link to the server's host, once Pinrail links to it */
+    connection?: HostConnection;
   };
+};
+
+/** The state of the link to a server's host: while `reconnecting`, the
+ *  seconds until the next try and why the last one failed; `incompatible`
+ *  when the host there speaks another version of the protocol. */
+export type HostConnection = {
+  enabled: boolean;
+  state: "connecting" | "ready" | "reconnecting" | "incompatible" | "offline";
+  attempt?: number;
+  next_in?: number;
+  reason?: string;
 };
 
 /** What a server has, as a probe over SSH read it. */
