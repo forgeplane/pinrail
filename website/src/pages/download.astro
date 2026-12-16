@@ -41,6 +41,14 @@ import { downloads, releases, repo } from "../components/index/content";
         <h1>Download <span>Pinrail</span></h1>
         <p class="c-lede">Get the desktop app and the <code>pinrail</code> CLI in one download. Free and open source, with automatic updates.</p>
         <div class="c-ctas"><Download /></div>
+        <div class="dl-oneliner" data-install-script>
+          <p class="dl-oneliner-label">Or install it from a terminal on macOS or Linux</p>
+          <div class="dl-oneliner-bar">
+            <code data-install-cmd>curl -fsSL https://pinrail.dev/install.sh | sh</code>
+            <button type="button" class="dl-copy" data-copy-install aria-label="Copy install command">Copy</button>
+          </div>
+          <p class="dl-oneliner-note">The script checks each download against the release's <code>SHA256SUMS</code>, then installs the app and the <code>pinrail</code> command. <a href="/install.sh">Read the script</a>.</p>
+        </div>
       </section>
 
       <section class="dl-systems" aria-label="Every download">
@@ -50,8 +58,8 @@ import { downloads, releases, repo } from "../components/index/content";
           <a class="primary big" href={downloads.mac}>pinrail-app-universal.dmg</a>
           <p>Open it and drag Pinrail to Applications. Signed and notarized by Apple.</p>
           <dl class="dl-commands">
-            <dt>Homebrew (also links the <code>pinrail</code> command)</dt>
-            <dd><code>brew install --cask forgeplane/tap/pinrail</code></dd>
+            <dt>Install script, which also links the <code>pinrail</code> command</dt>
+            <dd><code>curl -fsSL https://pinrail.dev/install.sh | sh</code></dd>
           </dl>
         </article>
 
@@ -75,6 +83,8 @@ import { downloads, releases, repo } from "../components/index/content";
             </div>
           </div>
           <dl class="dl-commands">
+            <dt>Install script, which chooses the .deb, the .rpm or the AppImage</dt>
+            <dd><code>curl -fsSL https://pinrail.dev/install.sh | sh</code></dd>
             <dt>AppImage, any distribution</dt>
             <dd><code>chmod +x pinrail-app-amd64.AppImage && ./pinrail-app-amd64.AppImage</code></dd>
             <dt>Debian and Ubuntu</dt>
@@ -104,6 +114,24 @@ import { downloads, releases, repo } from "../components/index/content";
     </main>
 
     <Footer />
+    <script is:inline>
+      (() => {
+        const btn = document.querySelector("[data-copy-install]");
+        const cmd = document.querySelector("[data-install-cmd]");
+        if (!btn || !cmd) return;
+        btn.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(cmd.textContent.trim());
+            btn.textContent = "Copied";
+            setTimeout(() => {
+              btn.textContent = "Copy";
+            }, 1800);
+          } catch {
+            /* clipboard blocked */
+          }
+        });
+      })();
+    </script>
   </body>
 </html>
 
@@ -115,6 +143,26 @@ import { downloads, releases, repo } from "../components/index/content";
   .dl-card .primary { background: var(--l-ink); color: var(--l-bg); border-color: transparent; box-shadow: none; }
   .dl-card .primary:hover { background: var(--action); color: white; }
   .dl-hero h1 { max-width: none; font: 700 clamp(36px, 6vw, 80px)/1.04 var(--l-sans); letter-spacing: -.055em; }
+  .dl-oneliner {
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    width: min(640px, 100%); margin: 22px auto 0;
+  }
+  .dl-oneliner-label { margin: 0; font: 600 12px/1.4 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--faint); }
+  .dl-oneliner-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%;
+    padding: 10px 12px 10px 16px; border: 1px solid var(--rule-strong); border-radius: 10px;
+    background: var(--sheet); text-align: left;
+  }
+  .dl-oneliner-bar code { font: 500 13.5px/1.4 var(--mono); color: var(--ink); overflow-wrap: anywhere; }
+  .dl-copy {
+    flex: none; padding: 6px 12px; border: 1px solid var(--rule-strong); border-radius: 7px;
+    background: color-mix(in oklab, var(--ink) 6%, transparent); color: var(--ink);
+    font: 600 12.5px/1.2 var(--l-sans); cursor: pointer;
+  }
+  .dl-copy:hover { border-color: var(--l-hot); color: var(--l-hot); }
+  .dl-oneliner-note { margin: 0; font-size: 13px; color: var(--faint); line-height: 1.6; }
+  .dl-oneliner-note code { font: 12px var(--mono); padding: 1px 5px; border-radius: 4px; background: color-mix(in oklab, var(--ink) 7%, transparent); white-space: nowrap; }
+  .dl-oneliner-note a { color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
   .dl-systems {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr)); gap: 18px;
     max-width: 1180px; margin: 0 auto; padding: 12px 28px 36px;

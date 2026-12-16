@@ -22,7 +22,14 @@ Free, open source, and local-first on macOS, Linux and Windows.
 
 ### Install
 
-Download an installer for **macOS, Linux or Windows** from
+On **macOS and Linux**, install the desktop app and the `pinrail` CLI in one
+command:
+
+```sh
+curl -fsSL https://pinrail.dev/install.sh | sh
+```
+
+Or download an installer for **macOS, Linux or Windows** from
 [pinrail.dev/download](https://pinrail.dev/download/)
 ([latest release](https://github.com/forgeplane/pinrail/releases/latest)), and
 add the companion extension from the
@@ -190,9 +197,11 @@ which you can turn off.
 
 ## Getting started
 
-1. **Install Pinrail** by downloading an installer for macOS, Linux or
-   Windows from [pinrail.dev/download](https://pinrail.dev/download/) or the
-   [latest release](https://github.com/forgeplane/pinrail/releases/latest).
+1. **Install Pinrail** on macOS or Linux with
+   `curl -fsSL https://pinrail.dev/install.sh | sh`, which installs the app
+   and the `pinrail` command. You can also download an installer for macOS,
+   Linux or Windows from [pinrail.dev/download](https://pinrail.dev/download/)
+   or the [latest release](https://github.com/forgeplane/pinrail/releases/latest).
    On macOS, the app is signed and notarized.
 2. **Click Set up Pinrail** on the welcome screen that opens the first
    time. Pinrail installs the `pinrail` command, connects the agents it

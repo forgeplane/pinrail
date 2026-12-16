@@ -84,11 +84,16 @@ for (const c of cases) {
   });
 }
 
-test("the download page shows the macOS installer and Homebrew command", async ({ browser }) => {
+test("the download page shows the macOS installer and unified install.sh command", async ({ browser, request }) => {
   const page = await visit(browser, "MacIntel", cases[0].ua, "/download/");
   const mac = page.locator('[data-download-card="macos"]');
   await expect(mac.getByRole("link")).toHaveAttribute("href", `${latest}/pinrail-app-universal.dmg`);
-  await expect(mac).toContainText("brew install --cask forgeplane/tap/pinrail");
+  await expect(mac).toContainText("curl -fsSL https://pinrail.dev/install.sh | sh");
+  const heroCmd = page.locator("[data-install-cmd]");
+  await expect(heroCmd).toHaveText("curl -fsSL https://pinrail.dev/install.sh | sh");
+  const script = await request.get("/install.sh");
+  expect(script.status()).toBe(200);
+  expect(await script.text()).toMatch(/^#!\/bin\/sh\n/);
 });
 
 test("the download page lists Linux for x86-64 and ARM64, each in three formats", async ({ browser }) => {
