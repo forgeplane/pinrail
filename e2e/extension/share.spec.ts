@@ -531,7 +531,7 @@ test("a shared tab that stays idle for minutes is still read over the same link"
   site,
   worker,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(150_000);
   // counts the links the worker opens from here on
   await worker.evaluate(() => {
     const counted = globalThis as unknown as { links: number; WebSocket: typeof WebSocket };
@@ -566,8 +566,10 @@ test("a shared tab that stays idle for minutes is still read over the same link"
   const cursor = pinrailJson(["browser", "console"], { env }).cursor;
 
   // nothing happens in the page or the panel, for longer than the browser
-  // lets an idle service worker live, and than the app lets a link stay silent
-  await page.waitForTimeout(150_000);
+  // lets an idle service worker live (30 seconds), than the extension waits
+  // to hear from the app (45 seconds) and than the app lets a link stay
+  // silent (60 seconds)
+  await page.waitForTimeout(75_000);
 
   const links = await worker.evaluate(() => {
     const seen = globalThis as unknown as { links: number; closes?: unknown[]; traffic?: string[] };
