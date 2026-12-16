@@ -48,6 +48,9 @@ export async function buildBench({ quiet = false } = {}) {
     plugins: [inlineStyles, urlImports],
     loader: { ".woff2": "file" },
     publicPath: "/dist",
+    // the shared packages' imports, such as @xterm/xterm in packages/terminal,
+    // resolve to the app's copies, as Vite's dedupe has them in the app
+    nodePaths: [join(here, "..", "..", "..", "node_modules")],
     // as a production build of the app has it
     define: { "import.meta.env": "{}" },
   });
