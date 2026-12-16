@@ -102,6 +102,9 @@ fn the_message_is_pasted_without_its_end_marker_then_submitted() {
     );
 }
 
+// On Windows the host cannot see the mode, which ConPTY keeps to itself,
+// and pastes bracketed whenever the plan says: the test below
+#[cfg(not(windows))]
 #[test]
 fn a_program_that_has_not_turned_on_bracketed_paste_gets_the_text_alone() {
     let folders = folders();
@@ -129,13 +132,15 @@ fn a_program_that_has_not_turned_on_bracketed_paste_gets_the_text_alone() {
     assert!(screen.contains("got: h i \\r"), "{screen}");
 }
 
+#[cfg(windows)]
 #[test]
-fn the_submit_key_follows_the_kitty_keyboard_mode_the_program_turned_on() {
+fn on_windows_the_paste_is_bracketed_as_the_plan_says_whatever_mode_the_program_turned_on() {
     let folders = folders();
     let host = serve(&folders, &[]);
     let mut client = Client::connect(&host.registration).unwrap();
-    // asks for every key as an escape code; "hi", ESC [ 1 3 u
-    let (id, pid) = spawn(&mut client, &folders, &reader(7, "printf '\\033[>8u';"));
+    // ESC [ 200 ~, "hi", ESC [ 201 ~, CR: a program reading raw input gets
+    // the markers, which a Windows console program reads as a paste
+    let (id, pid) = spawn(&mut client, &folders, &reader(15, ""));
     screen_shows(&mut client, &id, "ready");
     client
         .call(
@@ -153,23 +158,20 @@ fn the_submit_key_follows_the_kitty_keyboard_mode_the_program_turned_on() {
         )
         .unwrap();
     let screen = screen_shows(&mut client, &id, "got:");
-    assert!(screen.contains("got: h i 033 [ 1 3 u"), "{screen}");
+    assert!(
+        screen.contains("got: 033 [ 2 0 0 ~ h i 033 [ 2 0 1 ~ \\r"),
+        "{screen}"
+    );
 }
 
 #[test]
-fn a_program_that_reports_focus_is_told_it_has_it_while_a_message_is_typed() {
+fn the_submit_key_follows_the_kitty_keyboard_mode_the_program_turned_on() {
     let folders = folders();
     let host = serve(&folders, &[]);
     let mut client = Client::connect(&host.registration).unwrap();
-    // asks for focus reports, with no window showing it, then reads until
-    // its input pauses for two seconds: longer than the host waits for
-    // quiet output before the submit keys, which on Windows ConPTY's
-    // redraws can make it wait in full
-    let script = "stty raw -echo; printf '\\033[?1004h'; echo ready; stty min 1 time 5; \
-         r=$(dd bs=4096 count=1 2>/dev/null; stty min 0 time 20; dd bs=4096 2>/dev/null); \
-         r=$(printf '%s' \"$r\" | od -An -c | tr -s ' \\n' ' '); \
-         printf '\\r\\ngot:%s\\r\\n' \"$r\"; sleep 5";
-    let (id, pid) = spawn(&mut client, &folders, script);
+    // asks for every key as an escape code; "hi", ESC [ 1 3 u. Typed, not
+    // pasted: on Windows a paste is bracketed whatever the program's mode
+    let (id, pid) = spawn(&mut client, &folders, &reader(7, "printf '\\033[>8u';"));
     screen_shows(&mut client, &id, "ready");
     client
         .call(
@@ -187,8 +189,37 @@ fn a_program_that_reports_focus_is_told_it_has_it_while_a_message_is_typed() {
         )
         .unwrap();
     let screen = screen_shows(&mut client, &id, "got:");
-    // focus in, the message, then focus out again, as it is; on Windows
-    // ConPTY reports the focus out first, before the host lends it
+    assert!(screen.contains("got: h i 033 [ 1 3 u"), "{screen}");
+}
+
+#[test]
+fn a_program_that_reports_focus_is_told_it_has_it_while_a_message_is_typed() {
+    let folders = folders();
+    let host = serve(&folders, &[]);
+    let mut client = Client::connect(&host.registration).unwrap();
+    // asks for focus reports, with no window showing it, and reads the
+    // focus out it is told of at once, then focus in, "hi", CR and focus
+    // out. A count, not a pause: a raw read on Windows does not wait
+    let script = reader(12, "printf '\\033[?1004h';");
+    let (id, pid) = spawn(&mut client, &folders, &script);
+    screen_shows(&mut client, &id, "ready");
+    client
+        .call(
+            "terminal.submit",
+            json!({
+                "terminal": id,
+                "text": "hi",
+                "bracketed": false,
+                "settle_ms": 50,
+                "max_ms": 1000,
+                "startup_quiet_ms": 0,
+                "submit": "\r",
+                "expect_pid": pid,
+            }),
+        )
+        .unwrap();
+    let screen = screen_shows(&mut client, &id, "got:");
+    // focus in, the message, then focus out again, as it is
     assert!(screen.contains("033 [ I h i \\r 033 [ O"), "{screen}");
 }
 
