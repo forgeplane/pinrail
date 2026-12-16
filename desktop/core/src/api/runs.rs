@@ -265,7 +265,7 @@ fn type_first_task(
             if let Some(tab) = &request.browser_tab {
                 state
                     .browser_link()
-                    .remember_message_tab(message.id, tab.tab);
+                    .remember_first_task_tab(message.id, tab.clone());
             }
             super::reviews::deliver_later(state, agent, session);
             Some(message.id)

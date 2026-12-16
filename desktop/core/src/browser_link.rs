@@ -401,6 +401,10 @@ struct Inner {
     /// Optional active browser tab sent with a side-panel message, by
     /// message id, kept in memory only.
     message_tabs: VecDeque<(i64, i64)>,
+    /// The tab an agent was started from, as the start gave it, by the id
+    /// of its first task when that is typed: the extension may share the
+    /// tab with the new session only later
+    first_task_tabs: HashMap<i64, ToldTab>,
     /// What each `(agent, session)` was last told about its shared tabs.
     told: HashMap<(String, String), ToldBrowser>,
     pending: HashMap<u64, Pending>,
@@ -658,9 +662,41 @@ impl BrowserLink {
             .map(|(_, tab)| *tab)
     }
 
+    /// Remembers the tab an agent was started from for its typed first
+    /// task, `message_id`, so that delivery introduces it as the agent's
+    /// command does when it carries the task.
+    pub fn remember_first_task_tab(&self, message_id: i64, tab: ToldTab) {
+        let mut inner = self.inner();
+        inner.message_tabs.retain(|(id, _)| *id != message_id);
+        inner.message_tabs.push_back((message_id, tab.tab));
+        inner.first_task_tabs.insert(message_id, tab);
+        while inner.message_tabs.len() > MAX_MESSAGE_TABS {
+            if let Some((old, _)) = inner.message_tabs.pop_front() {
+                inner.first_task_tabs.remove(&old);
+            }
+        }
+    }
+
+    /// The note for a message, as [`Self::note_for_message`] gives it, or
+    /// for a typed first task whose tab is not shared with the session yet,
+    /// the tab's introduction from the start.
+    pub fn note_for_delivery(
+        &self,
+        agent: &str,
+        session: &str,
+        message_id: i64,
+    ) -> Option<(String, ToldBrowser)> {
+        let tab = self.peek_message_tab(message_id);
+        self.note_for_message(agent, session, tab).or_else(|| {
+            let started = self.inner().first_task_tabs.get(&message_id).cloned()?;
+            Some(introduce(&started))
+        })
+    }
+
     /// Removes and returns the browser tab remembered for `message_id`.
     pub fn take_message_tab(&self, message_id: i64) -> Option<i64> {
         let mut inner = self.inner();
+        inner.first_task_tabs.remove(&message_id);
         let at = inner
             .message_tabs
             .iter()

@@ -260,10 +260,9 @@ impl super::Runtime {
             && !self.db.run_argv(&run.id)?.is_some_and(|argv| noted(&argv))
             && !self.db.typed_in_run(&run.id, message.id)?;
         let session_note = needs_session.then(crate::preamble::for_session);
-        let browser_tab = self.browser_link.peek_message_tab(message.id);
         let browser = self
             .browser_link
-            .note_for_message(agent, session, browser_tab);
+            .note_for_delivery(agent, session, message.id);
         let (browser_note, snapshot) = match browser {
             Some((note, snapshot)) => (Some(note), Some(snapshot)),
             None => (None, None),
