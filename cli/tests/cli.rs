@@ -4168,6 +4168,25 @@ fn status_answers_in_json_and_prints_messages_without_terminal_escapes() {
 }
 
 #[test]
+fn a_command_in_a_run_sends_the_run_s_token() {
+    // the forwarder on a server lets through only the requests of its runs
+    let server = MockServer::start(Box::new(|_, _, _| {
+        (200, r#"{"messages":[],"stage":null}"#.to_string())
+    }));
+    let out = pinrail()
+        .args(["status", "Running the tests", "--no-start"])
+        .env("PINRAIL_URL", &server.url)
+        .env("PINRAIL_RUN_TOKEN", "run-tok")
+        .env("CLAUDECODE", "1")
+        .env("CLAUDE_CODE_SESSION_ID", "c-1")
+        .current_dir(std::env::temp_dir())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(server.authorizations(), ["Run run-tok"]);
+}
+
+#[test]
 fn a_status_a_server_kept_for_later_says_so() {
     // the forwarder on a server answers so while Pinrail is not reachable
     let server = MockServer::start(Box::new(|_, _, _| (202, r#"{"queued":true}"#.to_string())));

@@ -26,7 +26,9 @@ pub fn set_caller(command: &str, agent: Option<&str>) {
     let _ = CALLER.set((command.to_string(), agent.unwrap_or("none").to_string()));
 }
 
-/// Adds the command and agent headers to a request, when `main` set them.
+/// Adds the command and agent headers to a request, when `main` set them,
+/// and the token of the run this command is part of to a request that
+/// carries no other: on a server, Pinrail answers only its runs' requests.
 fn name_caller(
     mut request: ureq::http::Request<ureq::SendBody>,
     next: ureq::middleware::MiddlewareNext,
@@ -38,6 +40,14 @@ fn name_caller(
                 headers.insert(name, value);
             }
         }
+    }
+    let headers = request.headers_mut();
+    if !headers.contains_key("authorization")
+        && let Ok(token) = std::env::var("PINRAIL_RUN_TOKEN")
+        && !token.is_empty()
+        && let Ok(value) = ureq::http::HeaderValue::from_str(&format!("Run {token}"))
+    {
+        headers.insert("authorization", value);
     }
     next.handle(request)
 }
@@ -536,7 +546,7 @@ impl Client {
         within: Duration,
     ) -> Result<Value> {
         let url = format!("{}{}/{rest}", self.base, browser_path(agent, session));
-        let mut request = run_header(Self::agent(within).get(&url));
+        let mut request = Self::agent(within).get(&url);
         for (key, value) in query {
             request = request.query(*key, value);
         }
@@ -554,7 +564,7 @@ impl Client {
         within: Duration,
     ) -> Result<(Value, Option<Vec<u8>>)> {
         let url = format!("{}{}/commands", self.base, browser_path(agent, session));
-        let request = run_header(Self::agent(within).post(&url).header(CLIENT_HEADER, "cli"));
+        let request = Self::agent(within).post(&url).header(CLIENT_HEADER, "cli");
         let mut resp = request.send_json(body).map_err(|e| self.failed(e))?;
         let status = resp.status().as_u16();
         let png = resp
@@ -660,15 +670,6 @@ fn browser_path(agent: &str, session: &str) -> String {
         segment(agent),
         segment(session)
     )
-}
-
-/// Adds the token of the run this command is part of, when Pinrail hosts
-/// the agent, as `Authorization: Run <token>`.
-fn run_header<B>(request: ureq::RequestBuilder<B>) -> ureq::RequestBuilder<B> {
-    match std::env::var("PINRAIL_RUN_TOKEN") {
-        Ok(token) if !token.is_empty() => request.header("authorization", format!("Run {token}")),
-        _ => request,
-    }
 }
 
 /// A value as one path segment: an id or a name, whatever it holds, never
