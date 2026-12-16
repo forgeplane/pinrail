@@ -148,8 +148,9 @@ async fn start(
             let typed = type_first_task(&state, &request, &run);
             if let (Some(tab), Some((agent, session))) = (&request.browser_tab, &run.session) {
                 match typed {
-                    // delivery names the tab before the typed task
-                    Some(message) => state.browser_link().remember_message_tab(message, tab.tab),
+                    // delivery names the tab before the typed task, as
+                    // type_first_task arranged
+                    Some(_) => {}
                     // the task in the agent's command named it
                     None if crate::runtime::noted_task(&request).is_some() => state
                         .browser_link()
@@ -259,6 +260,13 @@ fn type_first_task(
         "type",
     ) {
         Ok(message) => {
+            // delivery names the tab before the typed task, so it must know
+            // the tab before it can start
+            if let Some(tab) = &request.browser_tab {
+                state
+                    .browser_link()
+                    .remember_message_tab(message.id, tab.tab);
+            }
             super::reviews::deliver_later(state, agent, session);
             Some(message.id)
         }
