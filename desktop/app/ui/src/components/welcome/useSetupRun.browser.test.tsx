@@ -32,7 +32,9 @@ function Run() {
 
 test("a recheck while the setup runs starts no second run", async () => {
   await render(<Run />, { bare: true });
-  await vi.waitFor(() => expect(native.calls.map((c) => c.command)).toEqual(["cli_status"]));
+  // the first command loads the native module first, which can take over
+  // the default second while the whole suite runs
+  await vi.waitFor(() => expect(native.calls.map((c) => c.command)).toEqual(["cli_status"]), { timeout: 5000 });
   // the window comes back while the command is still being looked at
   await act(async () => probe.recheck!());
   expect(native.calls.map((c) => c.command)).toEqual(["cli_status"]);
