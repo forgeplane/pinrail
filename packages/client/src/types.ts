@@ -262,6 +262,9 @@ export type Session = {
   types?: boolean;
   /** what its agent's hooks reported, if they ever did */
   presence?: Presence | null;
+  /** the id of the server its latest run is on, whose paths its folder
+   *  names, or null on this computer */
+  host?: string | null;
 };
 
 /** Whether a session needs the person, finished since they last looked,

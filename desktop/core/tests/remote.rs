@@ -347,6 +347,22 @@ async fn a_run_on_a_server_starts_attaches_and_stops_through_its_host() {
     let run = linked.start(&folder).await;
     assert_eq!(run["host"], linked.host.as_str());
     let id = run["id"].as_str().unwrap();
+    // its session names the server, whose folder it is
+    let (_, session) = call(
+        &linked.app,
+        "GET",
+        &format!(
+            "/api/v1/sessions/claude-code/{}",
+            run["session"]["id"].as_str().unwrap()
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(
+        session["session"]["host"],
+        linked.host.as_str(),
+        "{session}"
+    );
     // the agent runs on the server, in its folder, with its run token,
     // and with the server's data folder, not this computer's
     assert!(!written(&folder, "token").await.is_empty());

@@ -66,6 +66,8 @@ pub struct SessionRow {
     /// the session of the agent that started its first run, as `(agent,
     /// id)`, when an agent started it
     pub parent: Option<(String, String)>,
+    /// the server its latest run is on, or `None` on this computer
+    pub host: Option<String>,
 }
 
 /// What a status says: a step of the agent's work, the start of a task,
@@ -1102,7 +1104,10 @@ fn select(one: bool) -> String {
     (SELECT rp.agent FROM run_sessions b JOIN run_parents rp ON rp.run_id = b.run_id
       WHERE b.agent = s.agent AND b.session = s.id ORDER BY b.bound_at LIMIT 1) AS parent_agent,
     (SELECT rp.session FROM run_sessions b JOIN run_parents rp ON rp.run_id = b.run_id
-      WHERE b.agent = s.agent AND b.session = s.id ORDER BY b.bound_at LIMIT 1) AS parent_session
+      WHERE b.agent = s.agent AND b.session = s.id ORDER BY b.bound_at LIMIT 1) AS parent_session,
+    (SELECT r.host_id FROM run_sessions b JOIN runs r ON r.id = b.run_id
+      WHERE b.agent = s.agent AND b.session = s.id
+      ORDER BY r.started_at DESC, r.id DESC LIMIT 1) AS host
   FROM sessions s
   LEFT JOIN c ON c.agent = s.agent AND c.id = s.id
   LEFT JOIN session_presence p ON p.agent = s.agent AND p.session = s.id",
@@ -1174,6 +1179,9 @@ fn row_to_session(row: &rusqlite::Row<'_>) -> rusqlite::Result<SessionRow> {
         parent: row
             .get::<_, Option<String>>("parent_agent")?
             .zip(row.get("parent_session")?),
+        host: row
+            .get::<_, Option<String>>("host")?
+            .filter(|host| host != crate::runtime::LOCAL),
         presence: match row.get::<_, Option<String>>("p_state")? {
             None => None,
             Some(state) => {
