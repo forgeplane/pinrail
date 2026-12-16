@@ -1428,8 +1428,11 @@ impl Actor {
         }
         if text && typing.pasted.is_none() {
             // a program that has not turned on bracketed paste, such as
-            // one still starting, would read the markers as typed keys
-            let bracketed = typing.submit.bracketed && self.screen.modes().bracketed_paste;
+            // one still starting, would read the markers as typed keys. On
+            // Windows, ConPTY keeps the program's mode to itself and reads
+            // the markers as a paste, so they go whenever the plan says
+            let bracketed =
+                typing.submit.bracketed && (cfg!(windows) || self.screen.modes().bracketed_paste);
             let _ = input.send(paste(&typing.submit.text, bracketed));
             typing.pasted = Some(input.sent.get());
             return;
