@@ -9,33 +9,21 @@ wait for a release, and takes the version's name when it is tagged.
 
 The `pinrail` command ships inside the app and carries the app's version.
 
-## [Unreleased]
+## [0.8.0]
 
-### Added
+### Highlight: the browser extension
 
-- Name another session in a message by typing `@`: the list shows the
-  sessions whose agents still run above the reviews. A named session shows
-  as a pill with its name and state, and the agent can read it and send it
-  a message with `pinrail session show` and `pinrail send`.
-- Agents can report a problem they hit with Pinrail, or an idea for it,
-  with `pinrail feedback`. The report waits in your inbox, where you can
-  edit it and send it to the Pinrail team. Settings › Privacy can send
-  reports without asking, or turn them off.
-- Add `--handle` to `pinrail start`, which gives the session a handle that the
-  agent that started it can use in place of its run in `pinrail send`,
-  `session`, `output` and `stop`.
-- Add a Running agents page to Settings that lists every agent running in
-  the terminal host. You can open each agent's session, stop it, or stop
-  them all.
-- Pin a session with **Pin** in its menu to keep it at the top of the
-  sidebar, in a **Pinned** group. The browser extension lists pinned
-  sessions first too.
-- The Pinrail browser extension for Chrome and other Chromium browsers
-  shows your sessions in the browser's side panel, beside the page you
+Pinrail now has an extension for Chrome and other Chromium browsers. It
+brings your sessions into the browser beside the page you are building,
+lets you point an agent at elements on the page, and lets the agent read
+and act in the tabs you share with it. Get it at
+[pinrail.dev/browser](https://pinrail.dev/browser), and read
+[The browser extension](https://pinrail.dev/docs/browser/) to set it up.
+
+- See your sessions in the browser's side panel, beside the page you
   are developing. Message an agent, watch and type into its terminal,
   answer its questions, start and resume agents, and add work items.
-  The number on its icon counts the sessions that need you. See
-  [The browser extension](docs/browser/index.md).
+  The number on its icon counts the sessions that need you.
 - Pick elements on a page with the browser extension, or drag over a
   region, and send them to an agent with your message. The agent gets
   each element's selector, your comment, its component and source file
@@ -68,6 +56,42 @@ The `pinrail` command ships inside the app and carries the app's version.
 throttle`, such as to Slow 4G or offline, when actions are allowed. The
   side panel shows what is slowed, with **Stop**.
 
+### Added
+
+- Name another session in a message by typing `@`: the list shows the
+  sessions whose agents still run above the reviews. A named session shows
+  as a pill with its name and state, and the agent can read it and send it
+  a message with `pinrail session show` and `pinrail send`.
+- Agents can report a problem they hit with Pinrail, or an idea for it,
+  with `pinrail feedback`. The report waits in your inbox, where you can
+  edit it and send it to the Pinrail team. Settings › Privacy can send
+  reports without asking, or turn them off.
+- Add `--handle` to `pinrail start`, which gives the session a handle that the
+  agent that started it can use in place of its run in `pinrail send`,
+  `session`, `output` and `stop`.
+- Add a Running agents page to Settings that lists every agent running in
+  the terminal host. You can open each agent's session, stop it, or stop
+  them all.
+- Pin a session with **Pin** in its menu to keep it at the top of the
+  sidebar, in a **Pinned** group. The browser extension lists pinned
+  sessions first too.
+- Install Pinrail on macOS or Linux with
+  `curl -fsSL https://pinrail.dev/install.sh | sh`. The script checks each
+  download against the release's checksums, then installs the app and the
+  `pinrail` command. On Linux it installs the `.deb` or `.rpm` package, or
+  the AppImage.
+- Correct a comment on a work item with `pinrail items comment --edit`.
+  `pinrail items show` prints each comment's id and marks the edited ones.
+- Show where a link in a session's terminal leads when you point at it.
+- Link work item keys and review ids that an agent writes as inline code.
+- Open the files that Antigravity CLI and Codex link in their replies.
+- Recommend the code-review and markdown plugins in the setup, with list
+  and feedback.
+
+### Changed
+
+- Open the inbox's list of sessions faster.
+
 ### Fixed
 
 - Show the elements picked in the browser as pills in the Waiting on the
@@ -89,6 +113,52 @@ throttle`, such as to Slow 4G or offline, when actions are allowed. The
   their cells held long paths or URLs. Such cells now wrap after a slash.
 - Show the Terminal view of a session opened in the inbox's side panel,
   with **Open the terminal** when its agent waits for an answer there.
+- Fix a sent message that names a work item scrolling the session's thread
+  sideways when the thread is narrow.
+- Fix long messages that stayed in an agent's input until you pressed
+  Enter again.
+- Fix messages typed into an agent that has not turned on bracketed
+  paste, such as one still starting, which arrived with stray
+  characters.
+- Fix messages that were not submitted in an agent that asks for every
+  key as an escape code through the kitty keyboard protocol.
+- Press Enter again in an agent's terminal when a message you sent is
+  still not submitted a few seconds later and the agent is idle.
+- Fix messages that GitHub Copilot did not submit while no window
+  showed its terminal.
+- Fix a session's thread that showed only the last of several replies
+  that Antigravity CLI gave in one turn.
+- Fix a permission banner and an inbox notice that Antigravity CLI
+  caused when a plan was left to review but needed no answer.
+- Fix a prompt that the thread showed again each time Antigravity CLI
+  started a turn on its own after a background task.
+- Fix a reminder that Claude Code scheduled for itself, which the thread
+  showed as a message from you.
+- Remove everything Pinrail added to an agent's settings when you remove
+  the agent: Codex's trust in Pinrail's hooks, OpenCode's empty plugin
+  list, and the empty hooks files of Grok and GitHub Copilot.
+- Fix a second window or the browser extension losing a terminal's
+  scrollback when the main window resized it.
+- Fix `pinrail-host status`, which disconnected the app and made every
+  open terminal connect again.
+- Fix terminals that showed a blank or old screen after the connection
+  dropped, stayed blurry after a move to another display, kept the old
+  size after a resize made while connecting, or shrank to one column
+  while hidden.
+- Tell a program in a terminal when it loses focus, such as when you
+  click outside the terminal or switch to another window.
+- Keep a file that was still uploading when you left a session attached
+  to your message.
+- Keep a session unread when you mark it unread from the sidebar while it
+  is open.
+- Reload an open thread when the app may have missed changes.
+- Focus the reply box when you switch from the terminal back to the
+  summary.
+- Show the errors of every agent after **Update all**, not only the last
+  one.
+- Show images in notes whose link starts with `Attachment:` in capitals.
+- Fix the markdown plugin, which showed a review's context with comment
+  buttons, or showed the previous review's context.
 
 ## [0.7.0]
 
@@ -501,21 +571,6 @@ throttle`, such as to Slow 4G or offline, when actions are allowed. The
 
 ### Fixed
 
-- Fix a sent message that names a work item scrolling the session's thread
-  sideways when the thread is narrow.
-- Fix the pin icon of a pinned session overlapping the session's menu button
-  in the sidebar.
-- Fix long messages that stayed in an agent's input until you pressed
-  Enter again.
-- Fix messages typed into an agent that has not turned on bracketed
-  paste, such as one still starting, which arrived with stray
-  characters.
-- Fix messages that were not submitted in an agent that asks for every
-  key as an escape code through the kitty keyboard protocol.
-- Press Enter again in an agent's terminal when a message you sent is
-  still not submitted a few seconds later and the agent is idle.
-- Fix messages that GitHub Copilot did not submit while no window
-  showed its terminal.
 - Hide the worktrees that Claude Code and Codex create on their own from
   the New session page's folder list.
 - Fix **Choose a folder…** in the New session page's folder list, which
@@ -1280,6 +1335,7 @@ throttle`, such as to Slow 4G or offline, when actions are allowed. The
 
 Initial version of Pinrail.
 
+[0.8.0]: https://github.com/forgeplane/pinrail/releases/tag/v0.8.0
 [0.7.0]: https://github.com/forgeplane/pinrail/releases/tag/v0.7.0
 [0.6.0]: https://github.com/forgeplane/pinrail/releases/tag/v0.6.0
 [0.5.0]: https://github.com/forgeplane/pinrail/releases/tag/v0.5.0

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Pinrail",
   "description": "Work with your Pinrail agent sessions beside the page you are developing.",
-  "version": "0.1.0",
+  "version": "0.8.0",
   "minimum_chrome_version": "118",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAucSPnF61wGUioQ89o37qBiObcl1UOQNM/8ePnN09YtpmUbcVeEBhrPumx+t7Vdc44sCVLL7daKpPzfcdfqv1YNtj7LCFJHifkuvCB6ceWcazI7lXQV/nDsGQ17DhiGdlm1oDEjQUGLwgwY/EuW7nN0wFdcGO/KE34e3ME4c1mhFcii7nkSrx7fOp2/WwrZ3Bv69Hf/1lHSsYT7z2p0K3KBqT02TLj64kGpkxT2wMby/rpgB6Yq7BY2tqiToBrpfigEMCDF/BAxyG8bH4clPxgpX+gP0jppKVIogqlECvunCaMoyAhsYvOTkkxzXHIJyGTDb9P7neuPYsT0Aq9azObwIDAQAB",
   "background": {
@@ -20,7 +20,16 @@
       "32": "icons/icon-32.png"
     }
   },
-  "permissions": ["activeTab", "alarms", "debugger", "scripting", "sidePanel", "storage", "tabGroups", "webRequest"],
+  "permissions": [
+    "activeTab",
+    "alarms",
+    "debugger",
+    "scripting",
+    "sidePanel",
+    "storage",
+    "tabGroups",
+    "webRequest"
+  ],
   "commands": {
     "pick": {
       "suggested_key": {
@@ -29,12 +38,17 @@
       "description": "Pick an element on the page"
     }
   },
-  "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
   "incognito": "not_allowed",
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
   },
-  "optional_host_permissions": ["<all_urls>"],
+  "optional_host_permissions": [
+    "<all_urls>"
+  ],
   "devtools_page": "devtools.html",
   "icons": {
     "16": "icons/icon-16.png",
