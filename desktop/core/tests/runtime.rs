@@ -96,6 +96,12 @@ impl Setup {
     fn client(&self) -> Client {
         Client::connect(&self.registration).unwrap()
     }
+
+    /// A client beside the core's: a second controller would take the
+    /// host from the core, which takes it back and closes this one.
+    fn observer(&self) -> Client {
+        Client::observe(&self.registration).unwrap()
+    }
 }
 
 fn start(agent: &str, folder: &Path) -> Start {
@@ -335,7 +341,7 @@ async fn on_connect_the_runs_are_reconciled_with_the_hosts_terminals() {
     // the terminal of a run Pinrail does not know is stopped
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
-        let list = setup.client().call("terminal.list", json!({})).unwrap();
+        let list = setup.observer().call("terminal.list", json!({})).unwrap();
         let entry = list
             .as_array()
             .unwrap()
