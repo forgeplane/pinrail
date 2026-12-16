@@ -18,6 +18,7 @@ on:
       - "desktop/screen/**"
       - "desktop/host/**"
       - "scripts/ghostty-wasm.sh"
+      - ".github/actions/ghostty-wasm/**"
       - ".github/workflows/bench-terminal.yml"
   pull_request:
     paths:
@@ -27,6 +28,7 @@ on:
       - "desktop/screen/**"
       - "desktop/host/**"
       - "scripts/ghostty-wasm.sh"
+      - ".github/actions/ghostty-wasm/**"
       - ".github/workflows/bench-terminal.yml"
 
 concurrency:
@@ -70,12 +72,14 @@ jobs:
           shared-key: bench-terminal-${{ runner.os }}-${{ runner.arch }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: desktop
-      - name: The shell's packages, WebKit and libghostty-vt's WebAssembly
+      # libghostty-vt as WebAssembly, from main's cache while the pin is
+      # unchanged, as the ci workflow restores it
+      - uses: ./.github/actions/ghostty-wasm # zizmor: ignore[self-repository]
+      - name: The shell's packages and WebKit
         working-directory: desktop/app
         run: |
           npm ci
           npx playwright install --with-deps webkit
-          npm run ghostty:wasm
       # runners of one label have different CPUs, so a run compares with a
       # baseline from the same CPU model
       - name: CPU model
