@@ -1,10 +1,15 @@
 import type { BrowserContext, Page, Worker } from "@playwright/test";
+import { loadState } from "../helpers/state";
 import { expect, test } from "./fixtures";
 
 type Site = { url: string; other: string };
 
 /** Opens the test page and the panel, and presses the panel's Pick button for the page. */
 async function startPicking(context: BrowserContext, extensionId: string, site: Site) {
+  // the panel shows Pick only while it finds an app: the test's, not one
+  // that may run on this computer's default port
+  const { port } = loadState();
+  await context.serviceWorkers()[0].evaluate((port) => chrome.storage.local.set({ port }), port);
   const panel = await context.newPage();
   await panel.goto(`chrome-extension://${extensionId}/panel.html`);
   const page = await context.newPage();
