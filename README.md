@@ -1,19 +1,65 @@
 # Pinrail
 
 [Website](https://pinrail.dev) · [Download](https://pinrail.dev/download/) ·
+[Browser extension](https://pinrail.dev/browser/) ·
 [Documentation](https://pinrail.dev/docs/) ·
 [Plugins](https://pinrail.dev/plugins/) · [Blog](https://pinrail.dev/blog/)
 
-Pinrail is a desktop app for running coding agents in one place and
-reviewing what they make. It runs your agents, brings their reviews and
-questions into one inbox, and tracks their work items.
+Pinrail is a local desktop app for running coding agents in one place and
+reviewing what they make. Run Claude Code, Codex, Antigravity CLI, OpenCode,
+Copilot CLI, Cursor, Grok CLI and Pi in crash-proof Ghostty terminals,
+collect their questions and structured reviews in one inbox, and track shared
+work items.
+
+A companion [Chrome extension](https://pinrail.dev/browser/) brings your
+agents into Chrome's side panel beside the page you are building — pick
+elements straight to source files, record and replay bugs, and let agents
+inspect and automate live tabs without an MCP server.
+
+Free, open source, and local-first on macOS, Linux and Windows.
 
 ![A Claude Code session in Pinrail's split view: the agent's question and a waiting review above its terminal, with the session's work items, stages and details beside it](.github/assets/session.png)
 
-Pinrail works with any agent that can run a command. It also starts and
-resumes Claude Code, Codex, OpenCode, Copilot CLI, Cursor, Grok CLI, Pi and
-Antigravity CLI, and shows their status. It runs on macOS, Linux and
-Windows, and it is free and open source.
+### Install
+
+Download an installer for **macOS, Linux or Windows** from
+[pinrail.dev/download](https://pinrail.dev/download/)
+([latest release](https://github.com/forgeplane/pinrail/releases/latest)), and
+add the companion extension from the
+[Chrome Web Store](https://chromewebstore.google.com/detail/pinrail/njhbicmfpplaomkcjfhilpoalfbcgkjp).
+
+Pinrail also works with any agent that can run a shell command (including
+skill installs for Amp, Augment CLI, Cline, Goose, Hermes Agent and Kiro CLI).
+
+## Work with your agents inside Chrome
+
+Run your coding agent beside the web app you are building, synced live with
+Pinrail — **no Playwright MCP or Chrome DevTools MCP server needed**.
+
+![Chrome running a web app on localhost:3000 beside the Pinrail side panel showing Claude Code's live terminal after updating a picked React chart](.github/assets/browser-extension.png)
+
+- **Real agent CLI in the side panel.** Follow sessions, watch and type into an
+  agent's terminal, start new sessions with tab sharing configured upfront, and
+  answer agent questions without leaving Chrome. Works in Chrome, Brave, Arc
+  and Edge.
+- **Pick elements straight to source files.** Click **Pick** (`Alt+Shift+P`) to
+  send selectors, annotated screenshots, computed styles and component source
+  paths across 12 frameworks (React, Vue, Svelte, Angular, SolidJS, Astro,
+  Preact, Qwik, Phoenix LiveView, Rails, Lit and Livewire), then click
+  **Check again** to compare before and after.
+- **Record workflows and 5-minute action replay.** Record a multi-step flow to
+  reproduce a bug, generate a Playwright test, or turn it into a reusable
+  `pinrail browser` script — or leave 5-minute action replay on and ask your
+  agent what just broke.
+- **Inspect and automate live tabs.** Share a tab (read-only, with actions, or
+  full debugging) so your agent reads console logs, network requests, WebSocket
+  frames, storage, DOM, styles and responsive/dark-mode screenshots, drives
+  trusted clicks and inputs, previews CSS edits live, throttles network and
+  CPU, or opens tabs of its own with `pinrail browser`.
+
+See [Pinrail for Chrome](https://pinrail.dev/browser/) (with demos), the
+[Chrome Web Store](https://chromewebstore.google.com/detail/pinrail/njhbicmfpplaomkcjfhilpoalfbcgkjp),
+and the [browser extension docs](https://pinrail.dev/docs/browser/).
 
 ## Run your agents
 
@@ -30,8 +76,10 @@ Your agents keep working while Pinrail updates and if the app crashes, and
 Each session has three views. The **Terminal** view shows the agent's own
 terminal. The **Summary** view shows the session's thread: the stages,
 notes, questions and reviews the agent reported, without the rest of its
-output. The **Split view** shows both. The Sessions page lists every
-session, with those that wait for you first.
+output. The **Split view** shows both. Pin key sessions to the top of the
+sidebar, mention another session or review with `@` in a message, and inspect
+or stop every running agent from *Settings › Running agents*. The Sessions
+page lists every session, with those that wait for you first.
 
 ![The Sessions page: sessions of Claude Code, Codex, Pi and Antigravity in several repositories, with the ones that wait on a question first](.github/assets/sessions.png)
 
@@ -133,29 +181,29 @@ documentation.
 
 ## Your data stays on your machine
 
-The app serves its API on loopback only, and keeps your sessions, work
-items and reviews locally. It sends anonymous
+The app serves its API on loopback only (`127.0.0.1`), and keeps your sessions,
+work items and reviews locally. The browser extension talks only to your local
+Pinrail app and redacts cookies, authorization headers, token-like storage and
+sensitive form fields before anything leaves Chrome. The app sends anonymous
 [usage data and crash reports](https://pinrail.dev/docs/using/privacy/),
 which you can turn off.
 
 ## Getting started
 
-1. **Install the app** on macOS with Homebrew:
-
-   ```sh
-   brew install --cask forgeplane/tap/pinrail
-   ```
-
-   Or download an installer for macOS, Linux or Windows from the
-   [download page](https://pinrail.dev/download/) or the
+1. **Install Pinrail** by downloading an installer for macOS, Linux or
+   Windows from [pinrail.dev/download](https://pinrail.dev/download/) or the
    [latest release](https://github.com/forgeplane/pinrail/releases/latest).
-   On macOS, the app is signed and notarized, and the Homebrew cask also
-   links the `pinrail` command on your `PATH`.
+   On macOS, the app is signed and notarized.
 2. **Click Set up Pinrail** on the welcome screen that opens the first
    time. Pinrail installs the `pinrail` command, connects the agents it
-   finds on your computer, and installs the recommended plugins.
-3. **Start your first session** from the setup's last screen, or ask an
-   agent in your own terminal for something, in your own words:
+   finds on your computer (installing their skill and session hooks), and
+   installs the recommended plugins.
+3. **Add the Chrome extension** (optional) from the
+   [Chrome Web Store](https://chromewebstore.google.com/detail/pinrail/njhbicmfpplaomkcjfhilpoalfbcgkjp),
+   open the side panel, and click **Connect to Pinrail** to pair it with a
+   matching code.
+4. **Start your first session** from Pinrail or Chrome's side panel — or ask
+   an agent in your own terminal to try a structured review:
 
    ```txt
    Review my uncommitted changes or last commit, and send your comments through Pinrail.
@@ -168,19 +216,22 @@ which you can turn off.
    ```
 
 [Your first review](https://pinrail.dev/docs/getting-started/first-review/)
-walks through this, and
+walks through this,
+[The browser extension](https://pinrail.dev/docs/browser/) covers picking,
+recording and live tabs, and
 [Instructing an agent](https://pinrail.dev/docs/agents/instructing/) shows
 how to make an agent ask at the steps you choose, every time.
 
 ## Plugins
 
 Each kind of review is a plugin: the payload an agent sends, the decision
-you give back, and the view you decide in. Five core plugins come with the
+you give back, and the view you decide in. Six core plugins come with the
 app:
 
 | Plugin | Review |
 |---|---|
 | [`code-review`](plugins/code-review) | A diff with the agent's proposed review comments, each accepted, rejected or edited. |
+| [`change-map`](plugins/change-map) | A pull request mapped by the parts it touches, with diffs, screenshots and diagrams. |
 | [`list`](plugins/list) | Items grouped under headings, each accepted or rejected with a note. |
 | [`feedback`](plugins/feedback) | Questions answered in one pass: choices, yes or no, and free text. |
 | [`markdown`](plugins/markdown) | A document, such as a plan or a spec, read and commented on section by section. |
@@ -219,10 +270,12 @@ built with React, Vue, Svelte or any other framework. See
 |---|---|
 | [`desktop/`](desktop/) | The app: a Rust core (API, storage, plugins), a Tauri shell and a React UI. |
 | [`cli/`](cli/README.md) | The `pinrail` command that agents run. |
+| [`extension/`](extension/README.md) | The Chrome and Chromium browser extension. |
 | [`plugins/`](plugins/README.md) | The core plugins. |
+| [`packages/`](packages/) | Shared UI and client packages (API client, terminal, thread, markdown, agent icons). |
 | [`sdk/`](sdk/README.md) | The plugin SDK, its development shell and its test harness. |
 | [`skill/`](skill/) | The skill that teaches an agent to use Pinrail. |
-| [`e2e/`](e2e/README.md) | End-to-end tests of the CLI and the app's UI against the headless core. |
+| [`e2e/`](e2e/README.md) | End-to-end tests of the CLI, the app UI and the browser extension. |
 | [`docs/`](docs/) | The documentation, published on the website. |
 | [`website/`](website/) | The website. |
 
