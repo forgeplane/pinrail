@@ -25,6 +25,12 @@ pub(crate) fn when(v: &Value) -> String {
 /// The stage a status says is open, for the agent to check against its work;
 /// empty when the app does not say.
 pub fn stage(answer: &Value) -> String {
+    // the forwarder on a server keeps a status while Pinrail is not
+    // reachable, and sends it later
+    if answer["queued"] == true {
+        return "Pinrail is not reachable from this machine now. The status is sent once it is.\n"
+            .to_string();
+    }
     match answer.get("stage") {
         None => String::new(),
         Some(Value::Null) => {

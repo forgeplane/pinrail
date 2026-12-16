@@ -4168,6 +4168,26 @@ fn status_answers_in_json_and_prints_messages_without_terminal_escapes() {
 }
 
 #[test]
+fn a_status_a_server_kept_for_later_says_so() {
+    // the forwarder on a server answers so while Pinrail is not reachable
+    let server = MockServer::start(Box::new(|_, _, _| (202, r#"{"queued":true}"#.to_string())));
+    let out = pinrail()
+        .args(["status", "Running the tests", "--no-start"])
+        .env("PINRAIL_JSON", "0")
+        .env("PINRAIL_URL", &server.url)
+        .env("CLAUDECODE", "1")
+        .env("CLAUDE_CODE_SESSION_ID", "c-1")
+        .current_dir(std::env::temp_dir())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "Pinrail is not reachable from this machine now. The status is sent once it is.\n"
+    );
+}
+
+#[test]
 fn status_prints_the_open_stage_above_the_messages() {
     let answers = vec![
         r#"{"messages":[],"stage":{"text":"Add rate limiting","at":"2026-11-02T10:00:00Z"}}"#
