@@ -7,6 +7,7 @@ use std::time::Duration;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
+use pinrail_core::items::{Actor, Breakdown, BreakdownItem};
 use pinrail_core::{Config, Pinrail, api};
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -148,9 +149,26 @@ async fn a_catch_up_longer_than_a_page_sends_every_missed_event() {
     let app = Arc::new(Pinrail::open(Config::new(dir.path(), 0)).unwrap());
     app.settings().change(&json!({"autostart": true})).unwrap();
     let seen = app.events().after(0, 1).unwrap()[0].event_id;
-    for n in 0..1100 {
-        app.settings()
-            .change(&json!({"notifications": {"sound": n % 2 == 0}}))
+    // 1100 events, in a few breakdowns of work items rather than one write
+    // each
+    for part in 0..11 {
+        let items = (0..100)
+            .map(|n| BreakdownItem {
+                r#ref: format!("i{n}"),
+                title: format!("Item {part}.{n}"),
+                body: String::new(),
+                parent: None,
+                depends_on: Vec::new(),
+                link: None,
+            })
+            .collect();
+        let breakdown = Breakdown {
+            repo: "acme/app".to_string(),
+            parent: None,
+            items,
+        };
+        app.items()
+            .add_breakdown(&breakdown, &Actor::Person)
             .unwrap();
     }
     let missed: Vec<i64> = app
