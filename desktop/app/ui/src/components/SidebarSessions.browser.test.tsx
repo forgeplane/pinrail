@@ -9,6 +9,11 @@ import { cleanup, render } from "../testing/render";
 import { SidebarSessions } from "./SidebarSessions";
 
 vi.mock("../api/client", async (real) => (await import("../testing/core")).fakeClient(await real()));
+vi.mock("../api/runtime", async (real) => {
+  const actual = await real<typeof import("../api/runtime")>();
+  const box = { id: "h_box", name: "box", kind: "ssh", link: { enabled: true, state: "logged_in" } };
+  return { ...actual, runtime: { ...actual.runtime, hosts: async () => [box] } };
+});
 
 afterEach(() => {
   cleanup();
@@ -115,4 +120,14 @@ test("a pinned session's pin stays clear of the menu button on hover", async () 
   const pin = page.getByTestId("sidebar-session-pin").element().getBoundingClientRect();
   const menu = document.querySelector(".sidebar-session-menu")!.getBoundingClientRect();
   expect(pin.right).toBeLessThanOrEqual(menu.left);
+});
+
+test("a session on a server names the server on its row", async () => {
+  const sessions = [session({ id: "s-1", host: "h_box" }), session({ id: "s-2" })];
+  core.answer("sessions", { sessions, total: 2 });
+  core.answer("listReviews", { reviews: [], total: 0 });
+  await render(<SidebarSessions shown={null} />, { route: "/" });
+  const rows = page.getByTestId("sidebar-session");
+  await expect.element(rows.nth(0).getByTitle("Runs on the server box")).toBeVisible();
+  expect(rows.nth(1).getByTitle("Runs on the server box").query()).toBeNull();
 });

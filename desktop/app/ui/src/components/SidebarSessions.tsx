@@ -15,6 +15,7 @@ import {
   GitBranch,
   MoreHorizontal,
   Pin,
+  Server,
   SlidersHorizontal,
 } from "lucide-react";
 import { Fragment, memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -50,6 +51,7 @@ import { useSessionList } from "../lib/useSessionList";
 import { sameItems } from "../lib/reuse";
 import { useSessionsSeen } from "../lib/useSessionsSeen";
 import { useLatest } from "../lib/useLatest";
+import { useHosts } from "../lib/hosts";
 
 /** How often the working marks are checked against the time. */
 const TICK_MS = 30_000;
@@ -161,6 +163,8 @@ const SessionRow = memo(function SessionRow({
   startedFrom,
 }: RowProps) {
   const s = row.session;
+  // the server it runs on, named at the end of the row
+  const hostName = useHosts(Boolean(s.host))?.get(s.host ?? "")?.name;
   // the chosen details, each a part of the line; the repository and the
   // branch with their icons, and the repository only when the groups do
   // not name it
@@ -279,6 +283,12 @@ const SessionRow = memo(function SessionRow({
               </span>
             ) : null}
           </span>
+          {s.host && hostName ? (
+            <span className="sidebar-session-host-label" title={`Runs on the server ${hostName}`}>
+              <Server size={10} aria-hidden />
+              <span className="truncate">{hostName}</span>
+            </span>
+          ) : null}
           {mixed && s.repo ? (
             <span className="sidebar-session-repo-label truncate" title={s.repo}>
               {s.repo.split("/").pop()}

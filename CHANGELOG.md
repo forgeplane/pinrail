@@ -36,7 +36,9 @@ The `pinrail` command ships inside the app and carries the app's version.
   installed, the app connects to the server, and the page shows whether it
   is connected, or when it tries to reconnect. Agents that Pinrail starts
   on a server can run the `pinrail` command there. Their statuses and hook
-  reports reach the app in order once a dropped connection is back.
+  reports reach the app in order once a dropped connection is back. A
+  session on a server shows the server's name in the sidebar, its header
+  and its details, and its header says when the server is not connected.
 
 ### Changed
 

@@ -15,6 +15,8 @@ vi.mock("../api/client", async (real) => (await import("../testing/core")).fakeC
 const delegated = vi.hoisted(() => ({ answer: { runs: [], sent: [] } as unknown, reads: 0 }));
 // the session's own runs, as the test sets them
 const sessionRuns = vi.hoisted(() => ({ runs: [] as unknown[] }));
+// the hosts, as the test sets them
+const hostList = vi.hoisted(() => ({ hosts: [] as unknown[] }));
 vi.mock("../api/runtime", async (real) => {
   const actual = await real<typeof import("../api/runtime")>();
   return {
@@ -22,6 +24,7 @@ vi.mock("../api/runtime", async (real) => {
     runtime: {
       ...actual.runtime,
       runs: async () => ({ runs: structuredClone(sessionRuns.runs) }),
+      hosts: async () => structuredClone(hostList.hosts),
       delegated: async () => {
         delegated.reads++;
         return structuredClone(delegated.answer);
@@ -42,6 +45,7 @@ afterEach(() => {
   delegated.answer = { runs: [], sent: [] };
   delegated.reads = 0;
   sessionRuns.runs = [];
+  hostList.hosts = [];
 });
 
 const step = (id: number, text: string, kind: SessionStatus["kind"] = "step"): SessionStatus => ({
@@ -72,6 +76,42 @@ async function open(statuses: SessionStatus[], fields: Parameters<typeof session
 }
 
 const heading = () => page.getByTestId("thread").getByRole("heading", { level: 1 });
+
+/** The server `box`, with the link to its host in `connection`. */
+const box = (connection: Record<string, unknown>) => ({
+  id: "h_box",
+  name: "box",
+  kind: "ssh",
+  target: "ssh://dev@box",
+  created_at: "2026-11-19T09:00:00Z",
+  last_seen_at: null,
+  link: { enabled: true, state: "logged_in", connection: { enabled: true, ...connection } },
+});
+
+describe("a session on a server", () => {
+  test("names the server in its header and its details", async () => {
+    hostList.hosts = [box({ state: "ready" })];
+    await open([], { id: "s-1", title: "Fix the login", host: "h_box" });
+    await expect.element(page.getByTestId("thread").getByTitle("Runs on the server box")).toBeVisible();
+    const details = page.getByRole("complementary", { name: "Session details" });
+    await expect.element(details.getByText("box", { exact: true })).toBeVisible();
+    expect(document.querySelector("[data-testid=host-state]")).toBeNull();
+  });
+
+  test("its header says when the server is not connected", async () => {
+    hostList.hosts = [box({ state: "reconnecting", next_in: 30, reason: "connection refused" })];
+    await open([], { id: "s-1", title: "Fix the login", host: "h_box" });
+    await expect.element(page.getByTestId("host-state")).toHaveTextContent("Reconnecting to box, next try in 30 s");
+  });
+
+  test("a session on this computer names no host", async () => {
+    hostList.hosts = [box({ state: "ready" })];
+    await open([], { id: "s-1", title: "Fix the login" });
+    const details = page.getByRole("complementary", { name: "Session details" });
+    await expect.element(details.getByText("Folder")).toBeVisible();
+    expect(details.getByText("Host", { exact: true }).query()).toBeNull();
+  });
+});
 
 describe("the thread's header", () => {
   test("names the session by its stage, with its generated name in the details, not the header", async () => {

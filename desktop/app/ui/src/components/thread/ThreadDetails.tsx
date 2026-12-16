@@ -18,6 +18,7 @@ import { StarMark } from "./messages";
 import { MessageText } from "./MessageText";
 import { store, stored } from "./storage";
 import { useNow } from "../../lib/useNow";
+import { useHosts } from "../../lib/hosts";
 
 /** Whether the session's details list the reviews that ended, stored on
  *  this machine; they are folded away until opened. */
@@ -362,6 +363,7 @@ export function ThreadDetails({
                 <dd className="mono">{session.ref}</dd>
               </>
             ) : null}
+            {session.host ? <HostRow host={session.host} /> : null}
             {session.folder ? (
               <>
                 <dt>Folder</dt>
@@ -392,4 +394,16 @@ function waitingWord(message: SessionMessage): string {
     default:
       return message.held ? "waiting" : "queued";
   }
+}
+
+/** The server the session runs on, whose folder the next row names. */
+function HostRow({ host }: { host: string }) {
+  const hosts = useHosts();
+  if (!hosts) return null;
+  return (
+    <>
+      <dt>Host</dt>
+      <dd>{hosts.get(host)?.name ?? "A removed server"}</dd>
+    </>
+  );
 }

@@ -116,7 +116,7 @@ export function HostedTerminal({
   }, [entry, autoFocus]);
 
   // a link Cmd-clicked (Ctrl-clicked on Linux) in the terminal opens
-  useEffect(() => entry?.view.onLink((uri) => terminalHost().openLink(uri)), [entry]);
+  useEffect(() => entry?.view.onLink((uri) => terminalHost().openLink(uri, terminal)), [entry, terminal]);
 
   // find in the screen and the scrollback: the next match is older, as the
   // newest output is at the bottom

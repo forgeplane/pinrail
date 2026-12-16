@@ -22,8 +22,8 @@ export type TerminalHost = {
   ticket(terminal: string): Promise<string>;
   /** The WebSocket address of a terminal's attach, without its query. */
   attachUrl(terminal: string): Promise<string>;
-  /** Opens a link that the person clicked in a terminal. */
-  openLink(uri: string): void;
+  /** Opens a link that the person clicked in `terminal`. */
+  openLink(uri: string, terminal: string): void;
   /** The paths of the files copied to the clipboard and of the files of
    *  the last drag, for a page that can read them, as the app's window
    *  can. Without them, a paste or a drop gives what the browser gives. */

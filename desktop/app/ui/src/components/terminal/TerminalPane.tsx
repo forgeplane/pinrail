@@ -46,7 +46,7 @@ setTerminalHost({
   renderers: RENDERERS,
   ticket: runtime.ticket,
   attachUrl: runtime.attachUrl,
-  openLink: (uri) => openTerminalLink(uri),
+  openLink: (uri, terminal) => openTerminalLink(uri, terminal),
   files: inTauri() ? { copied: copiedFiles, dragged: draggedFiles } : undefined,
   copyText,
 });
@@ -76,9 +76,12 @@ export function TerminalPane({ terminal, autoFocus = false }: { terminal: string
 /** Opens a link from the terminal: a web or mail link in the system's
  *  browser or mail client, as the agent's own links, which may lead to a
  *  server on this machine; a file shown in its folder rather than opened,
- *  since a program's output can name any file, an app among them. */
-export function openTerminalLink(uri: string) {
+ *  since a program's output can name any file, an app among them. A file
+ *  in the terminal of a server, whose id is `<host>:<id>`, is on that
+ *  server, so it is not shown. */
+export function openTerminalLink(uri: string, terminal: string) {
   if (/^file:/i.test(uri)) {
+    if (terminal.includes(":")) return;
     let path: string;
     try {
       path = decodeURIComponent(new URL(uri).pathname);

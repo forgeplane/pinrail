@@ -6055,6 +6055,21 @@ button.thread-line:hover strong {
 .thread-title-row .archived-chip {
   margin-left: 0;
 }
+/* the connection to a session's server, while it is not connected */
+.host-state-chip {
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--attention-warn) 14%, transparent);
+  color: var(--attention-warn);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.thread-meta > .thread-meta-host {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
 .session-row.is-archived:not(.is-focused):not(.is-open) .review-row-main {
   opacity: 0.7;
 }
@@ -8213,6 +8228,19 @@ body:has(.menu-popup) .review-row:hover:not(.is-focused) .review-row-end .bar-bu
   max-width: 72px;
   font-size: var(--text-2xs);
   color: var(--faint);
+}
+/* the server a session runs on, at the end of its row */
+.sidebar-session-host-label {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  max-width: 88px;
+  font-size: var(--text-2xs);
+  color: var(--faint);
+}
+.sidebar-session-host-label svg {
+  flex: none;
 }
 .inbox-repo summary > strong,
 .inbox-repo summary > span:not(.project-avatar) {

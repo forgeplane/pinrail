@@ -7,6 +7,7 @@
 import { useCallback, useMemo, type HTMLAttributes, type Ref } from "react";
 import { renderAs, stepDiff, useItemPrefixes, type MarkdownMode } from "../lib/markdown";
 import { openAgentLink, revealFile } from "../lib/native";
+import { usePathsElsewhere } from "../lib/hosts";
 import { useOpenItem } from "./ItemChip";
 import { useOpenReview } from "./ReviewOpener";
 import { useOpenSession } from "./RefPill";
@@ -14,8 +15,10 @@ import { useOpenSession } from "./RefPill";
 /** Follows a link in what an agent wrote: a work item's key, a review's id
  *  or a session's id opens it in the app, a file is shown in its folder rather than
  *  opened, since an agent can name any file, an app among them, and any
- *  other link opens in the browser. */
+ *  other link opens in the browser. A file of a session on a server is on
+ *  that server, so it is not shown. */
 export function useFollowLink() {
+  const elsewhere = usePathsElsewhere();
   const openItem = useOpenItem();
   const openReview = useOpenReview();
   const openSession = useOpenSession();
@@ -24,10 +27,11 @@ export function useFollowLink() {
       if (link.dataset.item) openItem(link.dataset.item);
       else if (link.dataset.review) openReview(link.dataset.review);
       else if (link.dataset.session) openSession(link.dataset.session);
-      else if (link.dataset.file) revealFile(link.dataset.file);
-      else openAgentLink(link.href);
+      else if (link.dataset.file) {
+        if (!elsewhere) revealFile(link.dataset.file);
+      } else openAgentLink(link.href);
     },
-    [openItem, openReview, openSession],
+    [elsewhere, openItem, openReview, openSession],
   );
 }
 
