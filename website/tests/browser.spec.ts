@@ -62,3 +62,44 @@ test("the homepage showcases the browser extension and links to /browser/", asyn
   await expect(band.locator('a[href="/browser/"]')).toBeVisible();
   await expect(band.locator(`a[href="${storeUrl}"]`)).toBeVisible();
 });
+
+test("the Browser extension docs section renders all six pages, videos, screenshots and redirect", async ({ page }) => {
+  // Old single-page URL redirects cleanly to the new section overview
+  await page.goto("/docs/using/browser-extension/");
+  await expect(page).toHaveURL(/\/docs\/browser\/$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("The browser extension");
+
+  // Sidebar displays the dedicated Browser extension group with all 6 pages
+  const sidebar = page.locator(".sidebar-content ul.top-level");
+  await expect(sidebar.getByText("Browser extension", { exact: true })).toBeVisible();
+  for (const href of [
+    "/docs/browser/",
+    "/docs/browser/picking/",
+    "/docs/browser/recording/",
+    "/docs/browser/inspecting/",
+    "/docs/browser/automation/",
+    "/docs/browser/security/",
+  ]) {
+    await expect(sidebar.locator(`a[href="${href}"]`)).toBeVisible();
+  }
+
+  // Visit each page and verify headings, embedded videos and loaded screenshots
+  const pages = [
+    { path: "/docs/browser/", h1: "The browser extension", videos: 1, shots: 4 },
+    { path: "/docs/browser/picking/", h1: "Pick elements & check changes", videos: 1, shots: 3 },
+    { path: "/docs/browser/recording/", h1: "Record & replay", videos: 1, shots: 1 },
+    { path: "/docs/browser/inspecting/", h1: "Share tabs & inspect pages", videos: 0, shots: 1 },
+    { path: "/docs/browser/automation/", h1: "Automate & open tabs", videos: 1, shots: 3 },
+    { path: "/docs/browser/security/", h1: "Permissions & privacy", videos: 0, shots: 1 },
+  ];
+  for (const p of pages) {
+    await page.goto(p.path);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(p.h1);
+    await expect(page.locator("[data-video]")).toHaveCount(p.videos);
+    await expect(page.locator(".pr-shot-open")).toHaveCount(p.shots);
+    for (const img of await page.locator(".pr-shot-open img:visible").all()) {
+      await img.scrollIntoViewIfNeeded();
+      await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+    }
+  }
+});

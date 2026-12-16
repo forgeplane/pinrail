@@ -20,10 +20,11 @@ import remarkSteps from "./src/plugins/remark-steps.mjs";
 
 export default defineConfig({
   site: "https://pinrail.dev",
-  // the landing page's old addresses
+  // the landing page's old addresses and moved docs pages
   redirects: {
     "/review": "/reviews/",
     "/new": "/",
+    "/docs/using/browser-extension": "/docs/browser/",
   },
   vite: {
     plugins: [tailwindcss()],
@@ -159,7 +160,6 @@ export default defineConfig({
             "docs/using/inbox",
             "docs/using/sessions",
             "docs/using/reviews",
-            "docs/using/browser-extension",
             "docs/using/work-items",
             "docs/using/projects",
             "docs/using/delegation",
@@ -173,6 +173,17 @@ export default defineConfig({
         {
           label: "For agents",
           items: ["docs/agents/supported", "docs/agents/instructing", "docs/agents/cli", "docs/agents/workflows"],
+        },
+        {
+          label: "Browser extension",
+          items: [
+            { label: "Overview", slug: "docs/browser" },
+            "docs/browser/picking",
+            "docs/browser/recording",
+            "docs/browser/inspecting",
+            "docs/browser/automation",
+            "docs/browser/security",
+          ],
         },
         {
           label: "Plugins",

@@ -184,7 +184,7 @@ The report waits in your inbox, where you can edit it, remove its files, add you
 
 ## The person's browser
 
-The person may use the [Pinrail browser extension](/docs/using/browser-extension/) beside the page they are developing. A message from them may name elements they picked, by number, and end with `pinrail browser picks`, which prints each pick in full: its CSS selector, the person's comment, its component and source file in a development build, its styles and HTML, and its screenshot's path.
+The person may use the [Pinrail browser extension](/docs/browser/) beside the page they are developing. A message from them may name elements they picked, by number, and end with `pinrail browser picks`, which prints each pick in full: its CSS selector, the person's comment, its component and source file in a development build, its styles and HTML, and its screenshot's path.
 
 When the person shares a tab with the session, the agent reads the page itself:
 

@@ -35,7 +35,7 @@ The `pinrail` command ships inside the app and carries the app's version.
   are developing. Message an agent, watch and type into its terminal,
   answer its questions, start and resume agents, and add work items.
   The number on its icon counts the sessions that need you. See
-  [The browser extension](docs/using/browser-extension.md).
+  [The browser extension](docs/browser/index.md).
 - Pick elements on a page with the browser extension, or drag over a
   region, and send them to an agent with your message. The agent gets
   each element's selector, your comment, its component and source file

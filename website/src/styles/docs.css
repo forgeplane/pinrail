@@ -472,6 +472,11 @@ starlight-file-tree {
 .pr-shot {
   margin: 1.5rem 0 2rem;
 }
+/* portrait shots, such as Chrome's side panel, sit at their own width instead of stretching */
+.pr-shot--narrow {
+  max-width: 400px;
+  margin-inline: auto;
+}
 /* a screenshot comes in both themes; the reader sees theirs */
 :root[data-theme="light"] .pr-shot-dark,
 :root:not([data-theme="light"]) .pr-shot-light {

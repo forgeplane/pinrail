@@ -49,6 +49,7 @@ A plugin is a manifest, two JSON Schemas and an HTML page, so a view for a new k
 | Follow your agents' sessions | [Sessions](/docs/using/sessions/) |
 | Decide reviews and answer your agents' questions | [Reviews and questions](/docs/using/reviews/) |
 | Plan work for your agents | [Work items](/docs/using/work-items/) |
+| Work with coding agents inside Chrome's side panel | [The browser extension](/docs/browser/) |
 | Tell your agent when to ask you | [Instructing an agent](/docs/agents/instructing/) |
 | Choose a plugin for what your agent does | [Plugins](/docs/plugins/) |
 | Ask a person before a step in a script or a CI job | [Scripts and CI](/docs/agents/workflows/) |

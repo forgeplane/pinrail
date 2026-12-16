@@ -1766,6 +1766,44 @@ export const scenes = [
     },
   },
   {
+    name: "settings-browser",
+    async run({ page, app, shot }) {
+      await page.route("**/api/v1/browser/extensions", (route) =>
+        route.fulfill({
+          json: {
+            extensions: [
+              {
+                id: "ext_chrome",
+                name: "Pinrail",
+                browser: "Chrome on macOS",
+                origin: "chrome-extension://njhbicmfpplaomkcjfhilpoalfbcgkjp",
+                scopes: [
+                  "sessions:read",
+                  "sessions:message",
+                  "sessions:files",
+                  "browser:link",
+                  "terminals:attach",
+                  "questions:answer",
+                  "runs:control",
+                  "items:write",
+                ],
+                created_at: "2026-12-10T10:15:00Z",
+                last_used_at: "2026-12-16T08:40:00Z",
+              },
+            ],
+          },
+        }),
+      );
+      await page.goto(`${app.ui}/#/`);
+      await page.getByTestId("update-row").first().waitFor();
+      await page.keyboard.press("Meta+,");
+      await settingsSection(page, "Browser").click();
+      await page.getByText("Chrome on macOS").waitFor();
+      await settle(page, 500);
+      await shot("settings-browser", page.getByRole("dialog", { name: "Settings", exact: true }));
+    },
+  },
+  {
     // the setup, from its welcome to its last screen: the agents found, the
     // setting-up screen with the command off the PATH, and the first session.
     // The desktop app's native side is answered here, as a computer with

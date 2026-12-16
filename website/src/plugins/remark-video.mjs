@@ -31,19 +31,24 @@ const icons = {
 function player(name, alt, caption) {
   const v = videos[name];
   if (!v) throw new Error(`video:${name} is not in src/videos.mjs`);
-  const marks = v.chapters
+  const list = v.chapters ?? [];
+  const marks = list
     .map(
       (c, i) =>
         // a name near either end of the bar reads inwards, so it stays inside the player
         `<button type="button" class="pr-video-mark${c.at / v.seconds < 0.3 ? " is-start" : c.at / v.seconds > 0.6 ? " is-end" : ""}" data-at="${c.at}" style="left:${((c.at / v.seconds) * 100).toFixed(3)}%" aria-label="${escape(`Chapter ${i + 1}: ${c.title}. ${c.detail}`)}"><span class="pr-video-tip"><b>${escape(c.title)}</b><span>${escape(c.detail)}</span></span></button>`,
     )
     .join("");
-  const chapters = v.chapters
+  const chapters = list
     .map(
       (c) =>
         `<li><button type="button" class="pr-video-jump" data-at="${c.at}"><span>${clock(c.at)}</span>${escape(c.title)}</button></li>`,
     )
     .join("");
+  const first = list[0];
+  const chapterBar = first
+    ? `<span class="pr-video-chapter" aria-live="polite"><b>${escape(first.title)}</b><span>${escape(first.detail)}</span></span>`
+    : `<span class="pr-video-chapter"><b>${escape(v.label)}</b><span></span></span>`;
   return `<figure class="pr-video" data-video data-seconds="${v.seconds}">
 <div class="pr-video-frame not-content">
 <div class="pr-video-shell">
@@ -57,7 +62,7 @@ function player(name, alt, caption) {
 <div class="pr-video-track" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="${Math.round(v.seconds)}" aria-valuenow="0"><span class="pr-video-progress"></span>${marks}</div>
 <button type="button" class="pr-video-button pr-video-toggle" aria-label="Play">${icons.play}${icons.pause}</button>
 <span class="pr-video-time">0:00 / ${clock(v.seconds)}</span>
-<span class="pr-video-chapter" aria-live="polite"><b>${escape(v.chapters[0].title)}</b><span>${escape(v.chapters[0].detail)}</span></span>
+${chapterBar}
 <button type="button" class="pr-video-button pr-video-mute" aria-label="Mute">${icons.sound}${icons.muted}</button>
 <button type="button" class="pr-video-button pr-video-full" aria-label="Full screen">${icons.full}</button>
 <button type="button" class="pr-video-button" data-video-close aria-label="Close the video">${icons.close}</button>
@@ -65,7 +70,7 @@ function player(name, alt, caption) {
 </div>
 </div>
 </div>
-<ol class="pr-video-chapters not-content" aria-label="Chapters">${chapters}</ol>
+${chapters ? `<ol class="pr-video-chapters not-content" aria-label="Chapters">${chapters}</ol>` : ""}
 ${caption ? `<figcaption>${escape(caption)}</figcaption>` : ""}
 </figure>`;
 }

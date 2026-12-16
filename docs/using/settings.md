@@ -128,6 +128,15 @@ Pinrail lists the agents it knows and finds each one by its configuration folder
 
 The hooks let Pinrail show when an agent works, waits for you or finishes, and show its turns, prompts and replies in its session. Pinrail adds them beside your own hooks in the agent's settings file, such as `~/.claude/settings.json`, and removes only its own. Pi takes an extension file and OpenCode a plugin instead. Codex runs a hook only once you have trusted it, so Pinrail trusts its hooks when it connects Codex. For Codex, connecting also writes a rule to `~/.codex/rules/pinrail.rules`, which runs the `pinrail` command outside Codex's sandbox, so that the command reaches the app. If Pinrail cannot read the file, it leaves the file as it is and connects the skill alone.
 
+## Browser
+
+![Settings, Browser: the switch that lets agents open tabs of their own, and Chrome on macOS listed under Connected browsers with its scopes and Remove button.](screenshot:settings-browser)
+
+| Setting | What it does |
+|---|---|
+| **Let agents open tabs** | Allows agents to open pages in tabs of their own in your connected browser with `pinrail browser open`, grouped under each session's name. Off by default. See [Automate & open tabs](/docs/browser/automation/#let-agents-open-tabs). |
+| **Connected browsers** | Lists each paired [browser extension](/docs/browser/), when it was last used and what it may do. Click **Remove** to disconnect a browser and revoke its token immediately. |
+
 ## Plugins
 
 ![Settings, Plugins: the installed plugins with where each came from.](screenshot:settings-plugins "The installed plugins, each with where it came from.")

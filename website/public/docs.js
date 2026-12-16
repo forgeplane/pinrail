@@ -316,7 +316,7 @@ function setUpVideo(root) {
     track.setAttribute("aria-valuenow", String(Math.round(at)));
     track.setAttribute("aria-valuetext", clock(at));
     const now = chapters.filter((c) => c.at <= at + 0.05).pop() ?? chapters[0];
-    if (chapter.firstElementChild.textContent !== now.title) {
+    if (now && chapter.firstElementChild.textContent !== now.title) {
       chapter.firstElementChild.textContent = now.title;
       chapter.lastElementChild.textContent = now.detail;
     }
