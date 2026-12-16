@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Locator, type Page } from "../fixtures";
+import { expect, test, type APIRequestContext, type Locator, type Page, type Request } from "../fixtures";
 import {
   clearInbox,
   core,
@@ -200,10 +200,14 @@ test("a quick second ⌘B is not undone by the reload the first one caused", asy
     await route.fulfill({ response });
   });
 
+  // each reload's response; one still on its way when the page closes at
+  // the end has none, and must not fail the test
   const reloads: Promise<unknown>[] = [];
-  page.on("request", (r) => {
-    if (r.method() === "GET" && new URL(r.url()).pathname === "/api/v1/settings") reloads.push(r.response());
-  });
+  const reloaded = (r: Request) => {
+    if (r.method() === "GET" && new URL(r.url()).pathname === "/api/v1/settings")
+      reloads.push(r.response().catch(() => null));
+  };
+  page.on("request", reloaded);
   const reloading = page.waitForRequest(
     (r) => r.method() === "GET" && new URL(r.url()).pathname === "/api/v1/settings",
   );
@@ -226,6 +230,7 @@ test("a quick second ⌘B is not undone by the reload the first one caused", asy
     }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["aria-label"] });
   });
   await settled(page, (url) => url.pathname === "/api/v1/settings");
+  page.off("request", reloaded);
   await Promise.all(reloads);
   await frames(page);
   expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([]);
