@@ -706,6 +706,20 @@ async fn answer(payload: &[u8], shared: &Shared) -> (Option<Value>, bool) {
     };
     let method = message.get("method").and_then(Value::as_str).unwrap_or("");
     match method {
+        "machine.agents" | "machine.connect" | "machine.disconnect" | "machine.update_skills" => {
+            let params = params(&message).clone();
+            let method = method.to_string();
+            let done = tokio::task::spawn_blocking(move || machine(&method, &params))
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()));
+            (
+                Some(match done {
+                    Ok(value) => result(id, value),
+                    Err(e) => error(id, -32602, "invalid", &e),
+                }),
+                false,
+            )
+        }
         "api.start" => (
             Some(match forwarder(shared) {
                 Ok(forwarder) => result(id, json!({"url": forwarder.url()})),
@@ -867,6 +881,19 @@ async fn answer(payload: &[u8], shared: &Shared) -> (Option<Value>, bool) {
 }
 
 /// A call's params, or an empty object.
+/// A `machine.*` call on the agents here, their skill and their hooks.
+fn machine(method: &str, params: &Value) -> Result<Value, String> {
+    let text = |key: &str| params[key].as_str().unwrap_or_default();
+    match method {
+        "machine.agents" => crate::agents::status(text("sha")),
+        "machine.connect" => {
+            crate::agents::connect(text("agent"), &crate::agents::Skill::from_params(params)?)
+        }
+        "machine.disconnect" => crate::agents::disconnect(text("agent"), text("sha")),
+        _ => crate::agents::update(&crate::agents::Skill::from_params(params)?),
+    }
+}
+
 /// The forwarder, started the first time a core asks for it.
 fn forwarder(shared: &Shared) -> io::Result<Arc<crate::forward::Forwarder>> {
     if let Some(forwarder) = shared.forwarder.get() {

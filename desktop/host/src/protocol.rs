@@ -94,6 +94,26 @@ pub const METHODS: &[Method] = &[
         optional: &["after", "instance"],
     },
     Method {
+        name: "machine.agents",
+        required: &["sha"],
+        optional: &[],
+    },
+    Method {
+        name: "machine.connect",
+        required: &["agent", "files", "sha"],
+        optional: &["base"],
+    },
+    Method {
+        name: "machine.disconnect",
+        required: &["agent", "sha"],
+        optional: &[],
+    },
+    Method {
+        name: "machine.update_skills",
+        required: &["files", "sha", "base"],
+        optional: &[],
+    },
+    Method {
         name: "api.start",
         required: &[],
         optional: &[],

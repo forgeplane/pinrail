@@ -4,6 +4,7 @@
 //!
 //! Agents run in PTYs on Unix and on pseudo consoles (ConPTY) on Windows.
 
+pub mod agents;
 pub mod client;
 pub mod environment;
 pub mod events;
