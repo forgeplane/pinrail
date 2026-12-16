@@ -7,8 +7,9 @@ use crate::common;
 use std::time::Duration;
 
 use axum::http::StatusCode;
-use common::{App, app, call, call_as};
+use common::{App, app_with, call, call_as};
 use futures_util::{SinkExt, StreamExt};
+use pinrail_core::Config;
 use pinrail_core::browser_link::{MAX_TABS, VERSION};
 use serde_json::{Value, json};
 use tokio::net::TcpStream;
@@ -34,7 +35,13 @@ struct Served {
 }
 
 async fn served() -> Served {
-    let app = app();
+    served_with(|_| {}).await
+}
+
+/// The core with its configuration adjusted first, served on a port of
+/// its own.
+async fn served_with(adjust: impl FnOnce(&mut Config)) -> Served {
+    let app = app_with(adjust);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let router = app.router.clone();
@@ -1225,7 +1232,7 @@ async fn a_paused_tab_still_takes_close() {
 
 #[tokio::test]
 async fn a_command_the_extension_does_not_answer_times_out() {
-    let served = served().await;
+    let served = served_with(|c| c.browser_answer_within = Duration::from_millis(300)).await;
     let (mut socket, _, _) = captured(&served).await;
     let asked = command(&served, json!({ "command": "dom" }));
     assert_eq!(hear(&mut socket).await["t"], "command");

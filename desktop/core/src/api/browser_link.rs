@@ -40,9 +40,8 @@ use crate::browser_link::{
 };
 use crate::error::Error;
 
-/// How long the core waits for the extension's answer to a command, and to
-/// a reload that waits for the page.
-const ANSWER_WITHIN: Duration = Duration::from_secs(10);
+/// How long the core waits for a reload that waits for the page. A command's
+/// answer waits as long as the configuration says.
 const RELOAD_WITHIN: Duration = Duration::from_secs(30);
 /// The longest a read waits for a console message, in seconds.
 const LONGEST_WAIT: u64 = 15;
@@ -616,7 +615,7 @@ async fn command(
     let within = if waits || command == "wait" {
         RELOAD_WITHIN
     } else {
-        ANSWER_WITHIN
+        state.config().browser_answer_within
     };
     let reply = link
         .command((&agent, &session), tab, command, params, title, within)
