@@ -33,6 +33,7 @@ mod runs;
 mod runs_api;
 mod runtime;
 mod search_quality;
+mod server;
 mod session_files;
 mod sessions;
 mod settings;

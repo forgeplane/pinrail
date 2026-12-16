@@ -113,6 +113,11 @@ with `npx playwright install chromium` from `e2e/`.
   formatting, key handling, how events change the pending list). The UI's
   screens are tested end to end, by `mise run e2e:shell`. The core's check test compares the Rust plugin check
   with the SDK's, so it needs Node; set `PINRAIL_SKIP_NODE=1` to skip it.
+- **Agents on a server:** `mise run test:server`. It starts a Debian server
+  in Docker with sshd and a stand-in agent, then runs the core's test that
+  installs Pinrail there and starts, attaches to and stops an agent over
+  SSH. On macOS it builds the server archive in Docker for this computer's
+  CPU first. CI runs this test on Linux.
 - **CLI:** `mise run test:cli`. The `pinrail` command against a scripted
   HTTP server, with no app running.
 - **Plugin SDK:** `mise run test:sdk`. Unit tests of `pinrail-sdk` under

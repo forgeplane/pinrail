@@ -81,6 +81,16 @@ description = "Desktop app: core crate tests, the UI's type check and unit tests
 dir = "{{config_root}}/desktop"
 run = ["cargo nextest run --workspace", "npm --prefix app test", "npm --prefix app run test:browser"]
 
+[tasks."test:server"]
+description = "Agents on a server: start the Docker test server of scripts/test-server.sh, run the core's test against it over SSH, and remove the server"
+dir = "{{config_root}}"
+run = """
+set -e
+eval "$(sh scripts/test-server.sh start desktop/target/test-server)"
+trap 'sh scripts/test-server.sh stop' EXIT
+cargo nextest run --manifest-path desktop/Cargo.toml -p pinrail-core --test integration server::
+"""
+
 [tasks."e2e:shell"]
 description = "The desktop shell in a browser against the headless desktop server: settings, installing"
 dir = "{{config_root}}/e2e"

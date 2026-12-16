@@ -25,7 +25,7 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 use common::{App, call};
 
-type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
+pub(crate) type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 /// The `pinrail-host` program, built once for the tests that run it as a
 /// server's host.
@@ -56,7 +56,7 @@ fn host_program() -> PathBuf {
         .clone()
 }
 
-fn kill(pid: u32) {
+pub(crate) fn kill(pid: u32) {
     let _ = std::process::Command::new("kill")
         .args(["-9", &pid.to_string()])
         .stderr(std::process::Stdio::null())
@@ -244,14 +244,14 @@ impl Linked {
 
 /// What the window reads.
 #[derive(Debug)]
-enum Read {
+pub(crate) enum Read {
     Text(Value),
     Output(u64, Vec<u8>),
     Snapshot,
     Closed(Option<u16>),
 }
 
-async fn read(socket: &mut Socket) -> Read {
+pub(crate) async fn read(socket: &mut Socket) -> Read {
     let message = tokio::time::timeout(Duration::from_secs(10), socket.next())
         .await
         .expect("nothing came within 10 seconds");
@@ -272,7 +272,7 @@ async fn read(socket: &mut Socket) -> Read {
 }
 
 /// Reads until a text message of type `t`, and returns it.
-async fn text(socket: &mut Socket, t: &str) -> Value {
+pub(crate) async fn text(socket: &mut Socket, t: &str) -> Value {
     loop {
         match read(socket).await {
             Read::Text(value) if value["t"] == t => return value,
@@ -284,7 +284,11 @@ async fn text(socket: &mut Socket, t: &str) -> Value {
 
 /// Reads output until it holds `wanted`, checking that each piece starts
 /// where the last ended, and returns the offset after it and what came.
-async fn output_until(socket: &mut Socket, mut offset: u64, wanted: &str) -> (u64, String) {
+pub(crate) async fn output_until(
+    socket: &mut Socket,
+    mut offset: u64,
+    wanted: &str,
+) -> (u64, String) {
     let mut seen = Vec::new();
     loop {
         match read(socket).await {
