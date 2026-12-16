@@ -1,0 +1,31 @@
+{
+  "version": "0.8.0",
+  "cards": [
+    {
+      "title": "Your agents beside the page you build",
+      "text": "The Pinrail extension for Chrome and other Chromium browsers shows your sessions in the browser's side panel. Message an agent and watch its terminal, pick elements on the page to show what you mean, and share a tab so that the agent reads its console and network requests.",
+      "image": "browser-extension-card",
+      "alt": "A web page in Chrome with a chart picked, and an agent's session in the Pinrail side panel beside it",
+      "action": {
+        "label": "Get the extension",
+        "url": "https://pinrail.dev/browser"
+      }
+    },
+    {
+      "title": "Name another session in a message",
+      "text": "Type @ in a message to name another session. Your agent can read what that session did and send it a message.",
+      "image": "mention-card",
+      "alt": "A message to an agent with @ typed, and the list of sessions to name open under it"
+    },
+    {
+      "title": "Keep your main sessions at the top",
+      "text": "Pin a session from its menu to keep it in the Pinned group at the top of the sidebar. Settings › Running agents lists every agent that runs, and stops one or all of them.",
+      "image": "pinned-card",
+      "alt": "The sidebar with two sessions in the Pinned group above the others",
+      "action": {
+        "label": "Open Running agents",
+        "settings": "running"
+      }
+    }
+  ]
+}

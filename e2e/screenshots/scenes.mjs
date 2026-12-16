@@ -1125,6 +1125,38 @@ export const scenes = [
     },
   },
   {
+    // What's new in 0.8.0: another session named in a message with @
+    name: "mention-card",
+    async run({ page, app, shot }) {
+      await card(page);
+      await withReportedSessions(page, app, async (session) => {
+        await page.goto(`${app.ui}/#/sessions/${session.agent}/${session.id}`);
+        const box = page.getByRole("textbox", { name: "Message to the agent" });
+        await box.click();
+        await page.keyboard.type("Check how @");
+        await page.locator(".session-picker-state").first().waitFor();
+        await page.mouse.move(5, 570);
+        await settle(page, 800);
+        await shot("mention-card");
+      });
+    },
+  },
+  {
+    // What's new in 0.8.0: sessions pinned at the top of the sidebar
+    name: "pinned-card",
+    async run({ page, app, shot }) {
+      await card(page);
+      await withReportedSessions(page, app, async (session, full) => {
+        for (const s of [full, session]) await app.api("PUT", `/api/v1/sessions/${s.agent}/${s.id}/pin`);
+        await page.goto(`${app.ui}/#/sessions/${full.agent}/${full.id}`);
+        await page.getByText("Pinned", { exact: true }).first().waitFor();
+        await page.mouse.move(5, 570);
+        await settle(page, 800);
+        await shot("pinned-card");
+      });
+    },
+  },
+  {
     name: "inbox",
     async run({ page, app, shot }) {
       await page.goto(`${app.ui}/#/`);
