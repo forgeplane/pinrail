@@ -1177,55 +1177,60 @@ test("a session started with Don't share leaves the tab unshared", async ({ cont
   expect(started.browser_tab).toBeUndefined();
 });
 
-test("a screenshot of an element shows that element when the browser is zoomed", async ({
-  context,
-  extensionId,
-  site,
-  worker,
-}) => {
-  await pair(worker, extensionId, ["sessions:read", "sessions:message", "browser:link"]);
-  const env = agent(`zoomed-${Date.now()}`);
-  expect(pinrail(["status", "--start", "Fix the zoomed rows"], { env }).code).toBe(0);
-  const page = await context.newPage();
-  await page.goto(`${site.url}/rows.html`);
-  const tabId = await worker.evaluate(
-    async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id,
-    page.url(),
-  );
-  const panel = await context.newPage();
-  await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
-  await panel.getByRole("button", { name: /Fix the zoomed rows/ }).click();
-  await share({ panel, host: new URL(site.url).host } as Shared);
-  // zoomed out, as a page on a Retina screen at 50% reports a pixel ratio of 1
-  await worker.evaluate(async (id) => chrome.tabs.setZoom(id!, 0.5), tabId);
-  await page.bringToFront();
-  await expect.poll(() => page.evaluate(() => devicePixelRatio)).toBe(0.5);
+test.describe(() => {
+  // laid out at the window's size, to which the debugger's emulation goes back
+  test.use({ windowSize: true });
 
-  const out = path.join(scratch("pinrail-shot-"), "row.png");
-  expect(pinrail(["browser", "screenshot", "li:nth-child(3)", "--out", out], { env }).code).toBe(0);
-  const seen = await page.evaluate(async (png) => {
-    const image = new Image();
-    image.src = `data:image/png;base64,${png}`;
-    await image.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = image.width;
-    canvas.height = image.height;
-    const drawn = canvas.getContext("2d")!;
-    drawn.drawImage(image, 0, 0);
-    const at = (x: number, y: number) =>
-      Array.from(drawn.getImageData(Math.floor(x), Math.floor(y), 1, 1).data.slice(0, 3)).join(",");
-    const { width, height } = document.querySelector("li:nth-child(3)")!.getBoundingClientRect();
-    const w = image.width;
-    const h = image.height;
-    return {
-      size: [w, h],
-      expected: [Math.round(width * devicePixelRatio), Math.round(height * devicePixelRatio)],
-      colors: [at(w / 4, h / 2), at(w / 2, h / 2), at((3 * w) / 4, h / 2)],
-    };
-  }, fs.readFileSync(out).toString("base64"));
-  // the third row, once, at its size: blue across
-  expect(seen.size).toEqual(seen.expected);
-  expect(seen.colors).toEqual(["0,0,255", "0,0,255", "0,0,255"]);
+  test("a screenshot of an element shows that element when the browser is zoomed", async ({
+    context,
+    extensionId,
+    site,
+    worker,
+  }) => {
+    await pair(worker, extensionId, ["sessions:read", "sessions:message", "browser:link"]);
+    const env = agent(`zoomed-${Date.now()}`);
+    expect(pinrail(["status", "--start", "Fix the zoomed rows"], { env }).code).toBe(0);
+    const page = await context.newPage();
+    await page.goto(`${site.url}/rows.html`);
+    const tabId = await worker.evaluate(
+      async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id,
+      page.url(),
+    );
+    const panel = await context.newPage();
+    await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
+    await panel.getByRole("button", { name: /Fix the zoomed rows/ }).click();
+    await share({ panel, host: new URL(site.url).host } as Shared);
+    // zoomed out, as a page on a Retina screen at 50% reports a pixel ratio of 1
+    await worker.evaluate(async (id) => chrome.tabs.setZoom(id!, 0.5), tabId);
+    await page.bringToFront();
+    await expect.poll(() => page.evaluate(() => devicePixelRatio)).toBe(0.5);
+
+    const out = path.join(scratch("pinrail-shot-"), "row.png");
+    expect(pinrail(["browser", "screenshot", "li:nth-child(3)", "--out", out], { env }).code).toBe(0);
+    const seen = await page.evaluate(async (png) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${png}`;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const drawn = canvas.getContext("2d")!;
+      drawn.drawImage(image, 0, 0);
+      const at = (x: number, y: number) =>
+        Array.from(drawn.getImageData(Math.floor(x), Math.floor(y), 1, 1).data.slice(0, 3)).join(",");
+      const { width, height } = document.querySelector("li:nth-child(3)")!.getBoundingClientRect();
+      const w = image.width;
+      const h = image.height;
+      return {
+        size: [w, h],
+        expected: [Math.round(width * devicePixelRatio), Math.round(height * devicePixelRatio)],
+        colors: [at(w / 4, h / 2), at(w / 2, h / 2), at((3 * w) / 4, h / 2)],
+      };
+    }, fs.readFileSync(out).toString("base64"));
+    // the third row, once, at its size: blue across
+    expect(seen.size).toEqual(seen.expected);
+    expect(seen.colors).toEqual(["0,0,255", "0,0,255", "0,0,255"]);
+  });
 });
 
 test.describe(() => {
@@ -1829,77 +1834,85 @@ test("structured actions click, type, press, select, upload, drag, dialog and wa
   expect(activityText).toContain("Accepted dialog");
 });
 
-test("screenshots of a page at several widths and in each color scheme", async ({
-  context,
-  extensionId,
-  site,
-  worker,
-}) => {
-  await pair(worker, extensionId, ["sessions:read", "sessions:message", "browser:link"]);
-  const env = agent(`widths-${Date.now()}`);
-  expect(pinrail(["status", "--start", "Check the themes"], { env }).code).toBe(0);
-  const page = await context.newPage();
-  await page.goto(`${site.url}/themes.html`);
-  const tabId = await worker.evaluate(
-    async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id,
-    page.url(),
-  );
-  const panel = await context.newPage();
-  await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
-  await panel.getByRole("button", { name: /Check the themes/ }).click();
-  await share({ panel, host: new URL(site.url).host } as Shared);
-  await page.bringToFront();
-  const before = await page.evaluate(() => ({
-    width: innerWidth,
-    dark: matchMedia("(prefers-color-scheme: dark)").matches,
-  }));
+test.describe(() => {
+  // laid out at the window's size, to which the debugger's emulation goes back
+  test.use({ windowSize: true });
 
-  const dir = scratch("pinrail-shots-");
-  const taken = pinrailJson(["browser", "screenshot", "--width", "390,1024", "--scheme", "light,dark", "--out", dir], {
-    env,
-  });
-  const names = ["390-light.png", "390-dark.png", "1024-light.png", "1024-dark.png"];
-  expect(taken.map((shot: any) => [path.basename(shot.path), shot.width])).toEqual(
-    names.map((name) => [name, Number(name.split("-")[0])]),
-  );
-  // each picture at its width, in the page's colours for that width and scheme
-  const seen = await page.evaluate(
-    async (pngs) => {
-      const out = [];
-      for (const png of pngs) {
-        const image = new Image();
-        image.src = `data:image/png;base64,${png}`;
-        await image.decode();
-        const canvas = document.createElement("canvas");
-        canvas.width = image.width;
-        canvas.height = image.height;
-        const drawn = canvas.getContext("2d")!;
-        drawn.drawImage(image, 0, 0);
-        out.push({
-          width: Math.round(image.width / devicePixelRatio),
-          color: Array.from(drawn.getImageData(10, 10, 1, 1).data.slice(0, 3)).join(","),
-        });
-      }
-      return out;
-    },
-    names.map((name) => fs.readFileSync(path.join(dir, name)).toString("base64")),
-  );
-  expect(seen).toEqual([
-    { width: 390, color: "255,0,0" },
-    { width: 390, color: "255,0,0" },
-    { width: 1024, color: "255,255,255" },
-    { width: 1024, color: "0,0,0" },
-  ]);
-  // the tab is as it was
-  expect(
-    await page.evaluate(() => ({ width: innerWidth, dark: matchMedia("(prefers-color-scheme: dark)").matches })),
-  ).toEqual(before);
+  test("screenshots of a page at several widths and in each color scheme", async ({
+    context,
+    extensionId,
+    site,
+    worker,
+  }) => {
+    await pair(worker, extensionId, ["sessions:read", "sessions:message", "browser:link"]);
+    const env = agent(`widths-${Date.now()}`);
+    expect(pinrail(["status", "--start", "Check the themes"], { env }).code).toBe(0);
+    const page = await context.newPage();
+    await page.goto(`${site.url}/themes.html`);
+    const tabId = await worker.evaluate(
+      async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id,
+      page.url(),
+    );
+    const panel = await context.newPage();
+    await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
+    await panel.getByRole("button", { name: /Check the themes/ }).click();
+    await share({ panel, host: new URL(site.url).host } as Shared);
+    await page.bringToFront();
+    const before = await page.evaluate(() => ({
+      width: innerWidth,
+      dark: matchMedia("(prefers-color-scheme: dark)").matches,
+    }));
 
-  // one width alone writes the file named
-  const one = path.join(dir, "phone.png");
-  expect(pinrailJson(["browser", "screenshot", "--width", "phone", "--out", one], { env })).toMatchObject({
-    path: one,
-    width: 390,
+    const dir = scratch("pinrail-shots-");
+    const taken = pinrailJson(
+      ["browser", "screenshot", "--width", "390,1024", "--scheme", "light,dark", "--out", dir],
+      {
+        env,
+      },
+    );
+    const names = ["390-light.png", "390-dark.png", "1024-light.png", "1024-dark.png"];
+    expect(taken.map((shot: any) => [path.basename(shot.path), shot.width])).toEqual(
+      names.map((name) => [name, Number(name.split("-")[0])]),
+    );
+    // each picture at its width, in the page's colours for that width and scheme
+    const seen = await page.evaluate(
+      async (pngs) => {
+        const out = [];
+        for (const png of pngs) {
+          const image = new Image();
+          image.src = `data:image/png;base64,${png}`;
+          await image.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const drawn = canvas.getContext("2d")!;
+          drawn.drawImage(image, 0, 0);
+          out.push({
+            width: Math.round(image.width / devicePixelRatio),
+            color: Array.from(drawn.getImageData(10, 10, 1, 1).data.slice(0, 3)).join(","),
+          });
+        }
+        return out;
+      },
+      names.map((name) => fs.readFileSync(path.join(dir, name)).toString("base64")),
+    );
+    expect(seen).toEqual([
+      { width: 390, color: "255,0,0" },
+      { width: 390, color: "255,0,0" },
+      { width: 1024, color: "255,255,255" },
+      { width: 1024, color: "0,0,0" },
+    ]);
+    // the tab is as it was
+    expect(
+      await page.evaluate(() => ({ width: innerWidth, dark: matchMedia("(prefers-color-scheme: dark)").matches })),
+    ).toEqual(before);
+
+    // one width alone writes the file named
+    const one = path.join(dir, "phone.png");
+    expect(pinrailJson(["browser", "screenshot", "--width", "phone", "--out", one], { env })).toMatchObject({
+      path: one,
+      width: 390,
+    });
   });
 });
 
@@ -2298,46 +2311,51 @@ test("an agent scrolls the shared tab without actions, and hovers an element onc
   await expect(activity).toContainText("scroll #far");
 });
 
-test("an agent reads the page at another screen width, and the tab goes back as it was", async ({
-  context,
-  extensionId,
-  site,
-  worker,
-}) => {
-  const shared = await beside(context, extensionId, worker, site, "widths");
-  const { page, panel, env } = shared;
-  const reloaded = page.waitForEvent("load");
-  await share(shared);
-  await reloaded;
-  const before = await page.evaluate(() => innerWidth);
-  await page.evaluate(() => {
-    const style = document.createElement("style");
-    style.textContent = "#wide { width: 600px } @media (max-width: 500px) { #wide { display: none } }";
-    document.head.append(style);
-    const wide = Object.assign(document.createElement("button"), { id: "wide", textContent: "Only on wide screens" });
-    document.body.append(wide);
+test.describe(() => {
+  // laid out at the window's size, to which the debugger's emulation goes back
+  test.use({ windowSize: true });
+
+  test("an agent reads the page at another screen width, and the tab goes back as it was", async ({
+    context,
+    extensionId,
+    site,
+    worker,
+  }) => {
+    const shared = await beside(context, extensionId, worker, site, "widths");
+    const { page, panel, env } = shared;
+    const reloaded = page.waitForEvent("load");
+    await share(shared);
+    await reloaded;
+    const before = await page.evaluate(() => innerWidth);
+    await page.evaluate(() => {
+      const style = document.createElement("style");
+      style.textContent = "#wide { width: 600px } @media (max-width: 500px) { #wide { display: none } }";
+      document.head.append(style);
+      const wide = Object.assign(document.createElement("button"), { id: "wide", textContent: "Only on wide screens" });
+      document.body.append(wide);
+    });
+    await panel.getByRole("button", { name: "Allow actions" }).click();
+    await expect.poll(() => pinrailJson(["browser", "tabs"], { env }).tabs[0].actions).toBe(true);
+
+    const width = "[innerWidth, getComputedStyle(document.querySelector('#wide')).display]";
+    expect(pinrailJson(["browser", "eval", width, "--width", "phone"], { env }).value).toEqual([390, "none"]);
+    expect(pinrailJson(["browser", "eval", width], { env }).value).toEqual([before, "inline-block"]);
+
+    const styles = pinrailJson(["browser", "styles", "#wide", "--property", "display", "--width", "390"], { env });
+    expect(styles.computed.display).toBe("none");
+    expect(pinrail(["browser", "styles", "#wide", "--width", "390", "--markdown"], { env }).stdout).toContain(
+      "At 390 px wide",
+    );
+
+    const narrow = pinrail(["browser", "dom", "--a11y", "--width", "390", "--markdown"], { env }).stdout;
+    expect(narrow).toContain("At 390 px wide");
+    expect(narrow).not.toContain("Only on wide screens");
+    expect(pinrail(["browser", "dom", "--a11y", "--markdown"], { env }).stdout).toContain("Only on wide screens");
+
+    // the person's tab is as it was
+    expect(await page.evaluate(() => innerWidth)).toBe(before);
+    await expect(page.locator("#wide")).toBeVisible();
   });
-  await panel.getByRole("button", { name: "Allow actions" }).click();
-  await expect.poll(() => pinrailJson(["browser", "tabs"], { env }).tabs[0].actions).toBe(true);
-
-  const width = "[innerWidth, getComputedStyle(document.querySelector('#wide')).display]";
-  expect(pinrailJson(["browser", "eval", width, "--width", "phone"], { env }).value).toEqual([390, "none"]);
-  expect(pinrailJson(["browser", "eval", width], { env }).value).toEqual([before, "inline-block"]);
-
-  const styles = pinrailJson(["browser", "styles", "#wide", "--property", "display", "--width", "390"], { env });
-  expect(styles.computed.display).toBe("none");
-  expect(pinrail(["browser", "styles", "#wide", "--width", "390", "--markdown"], { env }).stdout).toContain(
-    "At 390 px wide",
-  );
-
-  const narrow = pinrail(["browser", "dom", "--a11y", "--width", "390", "--markdown"], { env }).stdout;
-  expect(narrow).toContain("At 390 px wide");
-  expect(narrow).not.toContain("Only on wide screens");
-  expect(pinrail(["browser", "dom", "--a11y", "--markdown"], { env }).stdout).toContain("Only on wide screens");
-
-  // the person's tab is as it was
-  expect(await page.evaluate(() => innerWidth)).toBe(before);
-  await expect(page.locator("#wide")).toBeVisible();
 });
 
 test("the side panel and the app show the framework of a development build", async ({
