@@ -1,6 +1,7 @@
 // The site: the landing page at /, the docs under /docs from the markdown
 // in ../docs. Starlight renders the docs; the landing page is its own.
 import { fileURLToPath } from "node:url";
+import { previewFor } from "./src/components/social/cards.ts";
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 import starlightLinksValidator from "starlight-links-validator";
@@ -17,6 +18,9 @@ import remarkContract from "./src/plugins/remark-contract.mjs";
 import remarkTokens, { stylesheetDigest } from "./src/plugins/remark-tokens.mjs";
 import remarkExamples from "./src/plugins/remark-examples.mjs";
 import remarkSteps from "./src/plugins/remark-steps.mjs";
+
+const docsPreview = previewFor("/docs/");
+const docsImage = new URL(docsPreview.path, "https://pinrail.dev").href;
 
 export default defineConfig({
   site: "https://pinrail.dev",
@@ -87,11 +91,13 @@ export default defineConfig({
       },
       head: [
         { tag: "script", attrs: { src: "/docs.js", defer: true } },
+        { tag: "meta", attrs: { name: "twitter:image", content: docsImage } },
+        { tag: "meta", attrs: { name: "twitter:image:alt", content: docsPreview.alt } },
         // the link preview's image; Starlight sets the page's own title and description
-        { tag: "meta", attrs: { property: "og:image", content: "https://pinrail.dev/og.png" } },
+        { tag: "meta", attrs: { property: "og:image", content: docsImage } },
         { tag: "meta", attrs: { property: "og:image:width", content: "1200" } },
         { tag: "meta", attrs: { property: "og:image:height", content: "630" } },
-        { tag: "meta", attrs: { property: "og:image:alt", content: "Pinrail: put a person in front of your agents." } },
+        { tag: "meta", attrs: { property: "og:image:alt", content: docsPreview.alt } },
         {
           tag: "link",
           attrs: {

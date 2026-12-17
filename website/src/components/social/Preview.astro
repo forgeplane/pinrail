@@ -1,0 +1,41 @@
+---
+import Brand from "../Brand.astro";
+import Alpine from "../landing/Alpine.astro";
+import Railway from "../landing/Railway.astro";
+import type { Card } from "./cards";
+
+type Props = Card | { title: string; screenshot: string };
+const card = Astro.props;
+const split = card.title.lastIndexOf(" ") + 1;
+---
+<main>
+  {"screenshot" in card ? (
+    <div class="window">
+      <div class="bar"><i></i><i></i><i></i></div>
+      <img src={card.screenshot} alt="" />
+    </div>
+  ) : card.scene ? <Railway scene={card.scene} /> : <Alpine />}
+  <Brand />
+  <div class="copy">
+    <p>{"screenshot" in card ? "Pinrail blog" : card.label}</p>
+    {"screenshot" in card ? (
+      <h1>{card.title.slice(0, split)}<em>{card.title.slice(split)}</em></h1>
+    ) : (
+      <h1 class="headline">{card.title}<em>{card.accent}</em></h1>
+    )}
+  </div>
+  {"screenshot" in card || card.scene ? (
+    <svg class="route" viewBox="0 0 1050 20" fill="none" stroke-width="4">
+      <path d="M0 10H1050" stroke="#587587" />
+      <path d="M0 10H255" stroke="#ff7950" />
+      {[8, 131, 255, 378, 501, 624, 747, 870, 1042].map(x =>
+        <circle cx={x} cy="10" r="7" stroke={x <= 255 ? "#ff7950" : "#7995a6"} fill={x === 255 ? "#ff7950" : "#101f2e"}/>
+      )}
+    </svg>
+  ) : (
+    <svg class="valley" viewBox="0 0 1200 210">
+      <path fill="#18384b" d="M0 104Q145 125 218 151T409 129L496 116V210H0Z" />
+      <path fill="#091c29" d="M0 119Q164 181 358 133T631 51L814 165L1033 139L1200 6V210H0Z" />
+    </svg>
+  )}
+</main>

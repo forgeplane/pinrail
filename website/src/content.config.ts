@@ -37,6 +37,8 @@ export const collections = {
       /** the day it was published, as YYYY-MM-DD */
       date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
       kind: z.string(),
+      /** Screenshot for the blog card, relative to the post folder. */
+      social: z.string().default("social.png"),
       minutes: z.number().int().positive(),
     }),
   }),

@@ -1,13 +1,20 @@
 ---
-// The image and card type that link previews in chat apps and social sites
-// show; without them, an app picks the largest image on the page.
-const site = Astro.site!;
+import { previewFor } from "./social/cards";
+
+interface Props { articleTitle?: string }
+const { articleTitle } = Astro.props;
+const url = new URL(Astro.url.pathname, Astro.site!);
+const { path, alt } = previewFor(url.pathname);
+const image = new URL(articleTitle ? "og.png" : path, url).href;
 ---
-<meta property="og:type" content="website" />
-<meta property="og:url" content={new URL(Astro.url.pathname, site).href} />
+<meta property="og:type" content={articleTitle ? "article" : "website"} />
+<meta property="og:url" content={url.href} />
 <meta property="og:site_name" content="Pinrail" />
-<meta property="og:image" content={new URL("/og.png", site).href} />
+<meta property="og:image" content={image} />
+<meta property="og:image:type" content="image/png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
-<meta property="og:image:alt" content="Pinrail: put a person in front of your agents." />
+<meta property="og:image:alt" content={articleTitle ?? alt} />
 <meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:image" content={image} />
+<meta name="twitter:image:alt" content={articleTitle ?? alt} />
