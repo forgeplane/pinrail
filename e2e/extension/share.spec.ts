@@ -1851,7 +1851,8 @@ test.describe(() => {
   }) => {
     await pair(worker, extensionId, ["sessions:read", "sessions:message", "browser:link"]);
     const env = agent(`widths-${Date.now()}`);
-    expect(pinrail(["status", "--start", "Check the themes"], { env }).code).toBe(0);
+    const title = `Check the themes ${Date.now()}`;
+    expect(pinrail(["status", "--start", title], { env }).code).toBe(0);
     const page = await context.newPage();
     await page.goto(`${site.url}/themes.html`);
     const tabId = await worker.evaluate(
@@ -1860,8 +1861,11 @@ test.describe(() => {
     );
     const panel = await context.newPage();
     await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
-    await panel.getByRole("button", { name: /Check the themes/ }).click();
+    await panel.getByRole("button", { name: new RegExp(title) }).click();
+    // Share and reload reloads the page, which may still be loading once the panel says it is shared
+    const reloaded = page.waitForEvent("load");
     await share({ panel, host: new URL(site.url).host } as Shared);
+    await reloaded;
     await page.bringToFront();
     const before = await page.evaluate(() => ({
       width: innerWidth,
