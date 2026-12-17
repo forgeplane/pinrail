@@ -19,5 +19,9 @@
     "typescript": "^5",
     "vite": "^7",
     "vue-tsc": "^3"
+  },
+  "allowScripts": {
+    "esbuild": false,
+    "fsevents": false
   }
 }

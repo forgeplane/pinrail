@@ -36,5 +36,10 @@
     "starlight-links-validator": "^0.26.0",
     "typescript": "^6.0.3",
     "wrangler": "^4.142.0"
+  },
+  "allowScripts": {
+    "esbuild": false,
+    "fsevents": false,
+    "workerd": false
   }
 }

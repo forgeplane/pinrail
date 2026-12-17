@@ -21,5 +21,9 @@
     "@vitejs/plugin-react": "^5",
     "typescript": "^5",
     "vite": "^7"
+  },
+  "allowScripts": {
+    "esbuild": false,
+    "fsevents": false
   }
 }

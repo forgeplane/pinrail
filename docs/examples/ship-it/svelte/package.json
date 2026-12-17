@@ -19,5 +19,9 @@
   },
   "dependencies": {
     "@lucide/svelte": "^1"
+  },
+  "allowScripts": {
+    "esbuild": false,
+    "fsevents": false
   }
 }

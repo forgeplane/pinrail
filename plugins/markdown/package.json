@@ -14,5 +14,9 @@
   },
   "devDependencies": {
     "vite": "^7"
+  },
+  "allowScripts": {
+    "esbuild": false,
+    "fsevents": false
   }
 }
