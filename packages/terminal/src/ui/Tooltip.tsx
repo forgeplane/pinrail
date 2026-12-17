@@ -59,6 +59,8 @@ export function Tooltip({
   const trigger = useRef<HTMLElement | null>(null);
   const tip = useRef<HTMLDivElement | null>(null);
   const timer = useRef<number | undefined>(undefined);
+  // the mouse button is down on the trigger, which a browser may focus
+  const pressed = useRef(false);
 
   const show = useCallback((delay: number) => {
     window.clearTimeout(timer.current);
@@ -114,11 +116,13 @@ export function Tooltip({
     },
     onMouseLeave: (event: MouseEvent) => {
       (child.onMouseLeave as ((e: MouseEvent) => void) | undefined)?.(event);
+      pressed.current = false;
       hide();
     },
     onFocus: (event: FocusEvent) => {
       (child.onFocus as ((e: FocusEvent) => void) | undefined)?.(event);
-      if (!hoverOnly) show(0);
+      // a click focuses a button in some browsers, which is no keyboard focus
+      if (!hoverOnly && !pressed.current) show(0);
     },
     onBlur: (event: FocusEvent) => {
       (child.onBlur as ((e: FocusEvent) => void) | undefined)?.(event);
@@ -126,7 +130,12 @@ export function Tooltip({
     },
     onMouseDown: (event: MouseEvent) => {
       (child.onMouseDown as ((e: MouseEvent) => void) | undefined)?.(event);
+      pressed.current = true;
       hide();
+    },
+    onMouseUp: (event: MouseEvent) => {
+      (child.onMouseUp as ((e: MouseEvent) => void) | undefined)?.(event);
+      pressed.current = false;
     },
   });
 
