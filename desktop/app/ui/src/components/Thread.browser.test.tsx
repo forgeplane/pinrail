@@ -59,7 +59,14 @@ async function open(statuses: SessionStatus[], fields: Parameters<typeof session
   core.answer("renameSession", (_agent: unknown, _id: unknown, name: unknown) => {
     shown.session = { ...shown.session, name: name as string | null };
   });
-  await render(<Thread session={{ agent: "claude-code", id: "s-1" }} />, { route: "/sessions/claude-code/s-1" });
+  // a column of a fixed height, as in the app, where the thread's footer
+  // growing does not grow the thread
+  await render(
+    <div style={{ height: 600, display: "flex", flexDirection: "column" }}>
+      <Thread session={{ agent: "claude-code", id: "s-1" }} />
+    </div>,
+    { route: "/sessions/claude-code/s-1" },
+  );
   await expect.element(heading()).toBeVisible();
   return shown;
 }
