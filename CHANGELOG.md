@@ -38,6 +38,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   Solarized Light. Plugin views do the same with the SDK the app serves.
 - Include a click's screenshot in `pinrail browser replay` when the
   agent asks for the replay right after the click.
+- Keep the first steps of a Record button recording, which the browser
+  extension could drop when a person acted as soon as **Stop** appeared.
 
 ## [0.8.0]
 

@@ -828,12 +828,12 @@ async function onRecordRequest(request: RecordRequest): Promise<unknown> {
     case "start-button-recording": {
       if (buttonNow) return { ok: false, error: "Pinrail is already recording a tab." };
       try {
-        await startButtonRecording(request.tab);
+        await startButtonRecording(request.tab, (now) => (buttonNow = now));
       } catch (error) {
+        buttonNow = null;
         await chrome.storage.session.remove(RECORDING_NOW);
         return { ok: false, error: `The browser did not let Pinrail record this tab: ${(error as Error).message}` };
       }
-      buttonNow = (await chrome.storage.session.get(RECORDING_NOW))[RECORDING_NOW] as RecordingNow;
       return { ok: true };
     }
     case "stop-button-recording": {

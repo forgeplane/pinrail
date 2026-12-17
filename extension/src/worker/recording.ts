@@ -226,10 +226,13 @@ async function shootNow(tabId: number) {
   await shoot(tabId, pending.ids);
 }
 
-/** Starts the Record button's recording of a tab. */
-export async function startButtonRecording(tab: Omit<RecordingNow, "startedAt">) {
+/** Starts the Record button's recording of a tab. `started` is told the
+ *  recording before the recorder is in the page, so that its first steps
+ *  are kept. */
+export async function startButtonRecording(tab: Omit<RecordingNow, "startedAt">, started: (now: RecordingNow) => void) {
   const now: RecordingNow = { ...tab, startedAt: Date.now() };
   await chrome.storage.session.set({ [RECORDING_NOW]: now });
+  started(now);
   await startRecording(tab.tabId, tab.origin);
   await chrome.tabs.sendMessage(tab.tabId, { type: "recording-hint", shown: true }).catch(() => {});
 }

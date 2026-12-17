@@ -2153,7 +2153,16 @@ test("the Record button adds a recording of a tab to the message, which the agen
       }),
   );
 
-  // the tab is not shared
+  // the tab is not shared; the page is slow to show the recording's hint,
+  // and what the person does meanwhile is recorded all the same
+  await worker.evaluate(() => {
+    const send = chrome.tabs.sendMessage.bind(chrome.tabs) as (...args: unknown[]) => Promise<unknown>;
+    (chrome.tabs as any).sendMessage = async (...args: unknown[]) => {
+      if ((args[1] as { type?: string })?.type === "recording-hint")
+        await new Promise((later) => setTimeout(later, 1000));
+      return send(...args);
+    };
+  });
   const record = panel.getByRole("button", { name: "Record", exact: true });
   await record.click();
   const stop = panel.getByRole("button", { name: "Stop", exact: true });
