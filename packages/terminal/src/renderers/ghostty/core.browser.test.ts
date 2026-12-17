@@ -23,7 +23,7 @@ async function terminal() {
 test("each terminal gets an instance of the library with a memory of its own", async () => {
   const a = await terminal();
   const b = await terminal();
-  expect(a.runtime.version).toMatch(/^1\.0\./);
+  expect(a.runtime.version).toMatch(/^1\.1\./);
   expect(a.runtime.memory).not.toBe(b.runtime.memory);
   a.core.dispose();
   b.core.dispose();

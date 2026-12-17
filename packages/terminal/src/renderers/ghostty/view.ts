@@ -40,7 +40,7 @@ export const OUTPUT_INTERVAL_MS = 33;
 export const HIDDEN_QUIET_MS = 100;
 
 /** The binary snapshot of the libghostty-vt build the window loads. */
-export const BINARY_FORMAT = "ghostty-bin;vt-1.0.0";
+export const BINARY_FORMAT = "ghostty-bin;vt-1.1.0";
 const decoder = new TextDecoder();
 
 /** A CSS colour as RGB: `#rgb`, `#rrggbb`, `#rrggbbaa` or `rgb()`. */

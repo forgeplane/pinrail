@@ -51,7 +51,7 @@ export interface SearchResult {
 export type InputKind = "key" | "paste" | "mouse" | "focus";
 
 export interface TerminalView {
-  /** Snapshot formats this renderer reads, best first: ["ghostty-bin;vt-1.0.0", "vt"]. */
+  /** Snapshot formats this renderer reads, best first: ["ghostty-bin;vt-1.1.0", "vt"]. */
   readonly snapshotFormats: readonly string[];
   mount(host: HTMLElement, options: ViewOptions): Promise<void>;
   /** Live output. Calls `consumed` once the bytes are parsed, for credit. */

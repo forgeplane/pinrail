@@ -11,6 +11,15 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ## [Unreleased]
 
+### Changed
+
+- Update libghostty-vt, the terminal emulator in sessions, to 1.1.0.
+  It fixes crashes on resizing or scrolling a terminal that shows many
+  emoji or links, keeps emoji of several characters in a restored
+  terminal, keeps a line's indentation when you copy it with a triple
+  click, and stops `clear` on macOS from pushing the screen into the
+  scrollback.
+
 ### Fixed
 
 - Show the work item list grouped as you set it when the window opens

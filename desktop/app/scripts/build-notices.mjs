@@ -108,7 +108,7 @@ const entries = [
     id: "MIT",
     text: fs.readFileSync(path.join(root, "licenses", "libghostty-vt.txt"), "utf8"),
     packages: [
-      "libghostty-vt 1.0.0, with simdutf, Highway, Wuffs and uucode, in the terminal host and, as WebAssembly, in the window's terminal",
+      "libghostty-vt 1.1.0, with simdutf, Highway, Wuffs and uucode, in the terminal host and, as WebAssembly, in the window's terminal",
     ],
   },
   // the pseudo console the terminal host ships beside it on Windows

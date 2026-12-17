@@ -11,13 +11,14 @@ const NOTICES: &str = include_str!("../../../licenses/libghostty-vt.txt");
 
 /// The heading of the notice each object file of the archive falls under,
 /// by the start of its name.
-const OBJECTS: [(&str, &str); 12] = [
+const OBJECTS: [(&str, &str); 13] = [
     ("ghostty-vt-static_zcu", "Ghostty"),
     ("vt", "Ghostty"),
     ("index_of", "Ghostty"),
     ("codepoint_width", "Ghostty"),
     ("base64", "Ghostty"),
     ("abort", "Ghostty"),
+    ("utf8_count", "Ghostty"),
     ("simdutf", "simdutf"),
     ("highway_zcu", "Highway"),
     ("targets", "Highway"),

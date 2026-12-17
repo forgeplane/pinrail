@@ -23,7 +23,7 @@ use crate::{
 /// ZWJ sequences take the width the agents' renderers expect.
 const GRAPHEME_CLUSTER: ffi::Mode = ffi::mode(2027, false);
 
-/// The version of the linked libghostty-vt, such as "1.0.0".
+/// The version of the linked libghostty-vt, such as "1.1.0".
 pub fn version() -> &'static str {
     // SAFETY: the library returns a pointer to a static, NUL-terminated
     // string that lives as long as the program.

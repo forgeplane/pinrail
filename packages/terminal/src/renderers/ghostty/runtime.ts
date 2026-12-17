@@ -156,7 +156,7 @@ export class GhosttyRuntime {
     const module = await compileGhostty();
     const instance = await WebAssembly.instantiate(module, {});
     const runtime = new GhosttyRuntime(module, instance);
-    if (!runtime.version.startsWith("1.0.")) throw new Error(`expected libghostty-vt 1.0, got ${runtime.version}`);
+    if (!runtime.version.startsWith("1.1.")) throw new Error(`expected libghostty-vt 1.1, got ${runtime.version}`);
     runtime.installTrampolines();
     return runtime;
   }

@@ -1,4 +1,4 @@
-libghostty-vt 1.0.0 and the code built into it
+libghostty-vt 1.1.0 and the code built into it
 
 The terminal host links libghostty-vt statically. The library includes the
 following software, each under the licence shown after its heading.

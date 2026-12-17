@@ -113,7 +113,7 @@ impl Options {
 /// build, which `format` names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BinarySnapshot {
-    /// Such as "ghostty-bin;vt-1.0.0"
+    /// Such as "ghostty-bin;vt-1.1.0"
     pub format: String,
     pub bytes: Vec<u8>,
 }
