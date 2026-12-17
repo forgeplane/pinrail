@@ -1,9 +1,12 @@
 // The newest entries a long thread draws first, at hook level.
 import { useRef, useState, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { session } from "../../testing/items";
 import { cleanup, render } from "../../testing/render";
 import { KeepInPlace, useNewestFirst } from "./useNewestFirst";
+import { useThreadScroll } from "./useThreadScroll";
 
 afterEach(() => cleanup());
 
@@ -72,5 +75,48 @@ test("entries drawn above while the view still counts as following the end, but 
   const at = seen.getBoundingClientRect().top;
   await userEvent.click(page.getByRole("button", { name: "Draw older" }));
   await expect.poll(() => document.querySelectorAll("[data-testid=timeline] > div").length).toBe(60);
+  expect(Math.abs(seen.getBoundingClientRect().top - at)).toBeLessThan(2);
+});
+
+test("a view moved up by the entries drawn above it stops following the end, whenever its scroll event arrives", async () => {
+  const jumping = { current: false };
+  let drawOlder = () => {};
+  const opened = session({ id: "s-1" });
+  function Probe() {
+    const timeline = useRef<HTMLDivElement>(null);
+    const [older, setOlder] = useState(0);
+    drawOlder = () => flushSync(() => setOlder(40));
+    const { pinned } = useThreadScroll(timeline, null, { items: [], session: opened });
+    const entries = [
+      ...Array.from({ length: older }, (_, i) => `older ${i}`),
+      ...Array.from({ length: 40 }, (_, i) => `entry ${i}`),
+    ];
+    return (
+      <>
+        <div ref={timeline} data-testid="timeline" style={{ height: 200, overflowY: "auto", overflowAnchor: "none" }}>
+          {entries.map((e) => (
+            <div key={e} style={{ height: 50 }}>
+              {e}
+            </div>
+          ))}
+        </div>
+        <KeepInPlace timelineRef={timeline} drawn={entries.length} pinned={pinned} jumping={jumping} />
+      </>
+    );
+  }
+  await render(<Probe />, { bare: true });
+  const timeline = document.querySelector<HTMLElement>("[data-testid=timeline]")!;
+  // opened at its end, with its scroll seen
+  await expect.poll(() => timeline.scrollTop).toBe(1800);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  // scrolled up, and the entries above drawn before the scroll event
+  timeline.scrollTop = 500;
+  drawOlder();
+  const seen = page.getByText("entry 10", { exact: true }).element();
+  const at = seen.getBoundingClientRect().top;
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  // an entry under the view lays out again
+  (timeline.lastElementChild as HTMLElement).style.height = "60px";
+  await new Promise((resolve) => setTimeout(resolve, 100));
   expect(Math.abs(seen.getBoundingClientRect().top - at)).toBeLessThan(2);
 });

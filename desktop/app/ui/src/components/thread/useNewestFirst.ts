@@ -183,6 +183,9 @@ export class KeepInPlace extends Component<KeepProps> {
       return;
     }
     if (!kept?.anchor.isConnected) return;
+    // no longer following the end: a scroll event that arrives after this
+    // finds the view further down than before, which is no scroll up
+    this.props.pinned.current = false;
     el.scrollTop += this.topOf(el, kept.anchor) - kept.top;
     // hold it while the entries drawn above it lay out
     this.held = { anchor: kept.anchor, offset: this.offsetOf(el, kept.anchor), width: el.clientWidth };

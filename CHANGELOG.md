@@ -19,6 +19,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   `pinrail browser reload --wait` on a busy computer.
 - Stop a click on a toolbar button from showing its tooltip over the
   menu it opens, on Linux.
+- Keep a long thread where you scrolled to as older entries are drawn
+  above, without a jump back to its end.
 
 ## [0.8.0]
 
