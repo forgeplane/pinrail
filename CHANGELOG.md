@@ -30,6 +30,9 @@ The `pinrail` command ships inside the app and carries the app's version.
   menu it opens, on Linux.
 - Keep a long thread where you scrolled to as older entries are drawn
   above, without a jump back to its end.
+- Draw scrollbars in the theme's colours when macOS shows them always,
+  in place of a light grey track that clashed with themes such as
+  Solarized Light. Plugin views do the same with the SDK the app serves.
 
 ## [0.8.0]
 

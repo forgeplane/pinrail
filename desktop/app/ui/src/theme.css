@@ -208,10 +208,33 @@ a {
 }
 
 /* scrollbars are the system's own: on macOS thin, over the content and
-   shown while scrolling, as the person's settings say. A ::-webkit-scrollbar
-   rule would turn them into classic bars that take room from the content;
-   color-scheme in each theme gives them its colours. Plugin views get the
-   same through the SDK. */
+   shown while scrolling, as the person's settings say, which a
+   ::-webkit-scrollbar rule would turn into classic bars that take room from
+   the content. Where the system draws classic bars anyway, as lib/scrollbars
+   finds, they are drawn in the theme's colours: a thumb on no track, in
+   place of the system's light or dark grey. Browsers with scrollbar-color,
+   as on Windows, take the same colours from it. */
+:root {
+  scrollbar-color: var(--border-strong) transparent;
+}
+:root[data-scrollbars="classic"] ::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+  background: transparent;
+}
+:root[data-scrollbars="classic"] ::-webkit-scrollbar-thumb {
+  background-color: var(--border-strong);
+  background-clip: content-box;
+  border: 3px solid transparent;
+  border-radius: var(--radius-pill);
+  min-height: 32px;
+}
+:root[data-scrollbars="classic"] ::-webkit-scrollbar-thumb:hover {
+  background-color: var(--faint);
+}
+:root[data-scrollbars="classic"] ::-webkit-scrollbar-corner {
+  background: transparent;
+}
 a:hover {
   text-decoration: underline;
 }

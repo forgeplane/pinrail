@@ -4,6 +4,7 @@ import { App } from "./App";
 import { catchWindowErrors } from "./lib/crashes";
 import { limitFramesToServer } from "./lib/frames";
 import { placeWindowButtons } from "./lib/native";
+import { markScrollbars } from "./lib/scrollbars";
 import { applySavedTheme, cachedAppearance } from "./lib/theme";
 import { applyTextSize } from "./state/settings";
 // Inter travels with the app: the weight axis for every script it covers, so
@@ -13,6 +14,7 @@ import "@fontsource-variable/inter/wght.css";
 import "./theme.css";
 
 catchWindowErrors();
+markScrollbars();
 applySavedTheme();
 applyTextSize(cachedAppearance().text_size);
 void placeWindowButtons();
