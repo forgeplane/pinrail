@@ -1,9 +1,17 @@
-import { loadState, serverPid } from "./state";
+import type { FullConfig } from "@playwright/test";
+import { coresPerWorker, loadState, serverPid, type State } from "./state";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export default async function globalTeardown() {
-  const state = loadState();
+export default async function globalTeardown(config: FullConfig) {
+  const states = coresPerWorker
+    ? Array.from({ length: config.workers }, (_, worker) => loadState(worker))
+    : [loadState()];
+  await Promise.all(states.map(stop));
+}
+
+/** Stops the core of `state`, giving it a few seconds to finish first. */
+async function stop(state: State) {
   const pid = serverPid(state);
   if (!pid) return;
   try {

@@ -19,13 +19,23 @@ export type State = {
   desktopBin: string;
 };
 
-export function saveState(state: State) {
+/** Whether each worker has a core of its own, as the extension suite's
+ *  config sets, rather than one core for the whole run. */
+export const coresPerWorker = process.env.E2E_CORE_PER_WORKER === "1";
+
+/** The file of the core of `worker`, or of the run's one core. */
+const stateFileOf = (worker?: number) =>
+  worker === undefined ? stateFile : path.join(stateDir, `current-${worker}.json`);
+
+export function saveState(state: State, worker?: number) {
   fs.mkdirSync(stateDir, { recursive: true });
-  fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
+  fs.writeFileSync(stateFileOf(worker), JSON.stringify(state, null, 2));
 }
 
-export function loadState(): State {
-  return JSON.parse(fs.readFileSync(stateFile, "utf8"));
+/** The core of this worker, or of the run when there is one, or of `worker`. */
+export function loadState(worker?: number): State {
+  const index = worker ?? (coresPerWorker ? Number(process.env.TEST_PARALLEL_INDEX ?? 0) : undefined);
+  return JSON.parse(fs.readFileSync(stateFileOf(index), "utf8"));
 }
 
 /** The env the CLI needs to find (and start) this run's server. */

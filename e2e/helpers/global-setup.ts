@@ -1,9 +1,10 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import type { FullConfig } from "@playwright/test";
+import { execFileSync, spawn, type SpawnOptions } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { stayAwake } from "./awake";
-import { cliEnv, root, saveState, stateDir, type State } from "./state";
+import { cliEnv, coresPerWorker, root, saveState, stateDir, type State } from "./state";
 
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -17,6 +18,29 @@ function freePort(): Promise<number> {
 }
 
 const exe = process.platform === "win32" ? ".exe" : "";
+
+type Ran = { status: number | null; error?: Error; stdout: string; stderr: string };
+
+/** Runs `command` to its end, as spawnSync does, without blocking, so that
+ *  several cores start at once. */
+function runAsync(command: string, args: string[], options: SpawnOptions & { timeout: number }): Promise<Ran> {
+  return new Promise((resolve) => {
+    const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], ...options });
+    let stdout = "";
+    let stderr = "";
+    child.stdout?.on("data", (chunk) => (stdout += chunk));
+    child.stderr?.on("data", (chunk) => (stderr += chunk));
+    const timer = setTimeout(() => child.kill(), options.timeout);
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      resolve({ status: null, error, stdout, stderr });
+    });
+    child.on("close", (status) => {
+      clearTimeout(timer);
+      resolve({ status, stdout, stderr });
+    });
+  });
+}
 
 function buildCli(): string {
   const cli = process.env.PINRAIL_CLI ?? path.join(root, "cli", "target", "debug", `pinrail${exe}`);
@@ -60,13 +84,29 @@ function pruneRuns(keep = 3) {
   }
 }
 
-export default async function globalSetup() {
+export default async function globalSetup(config: FullConfig) {
   stayAwake();
   const cli = buildCli();
   const desktopBin = buildDesktop();
-  const port = await freePort();
   pruneRuns();
   const run = path.join(stateDir, `run-${Date.now()}`);
+  if (!coresPerWorker) {
+    saveState(await startCore(cli, desktopBin, run));
+    return;
+  }
+  // a core for each worker, started at once
+  const cores = await Promise.all(
+    Array.from({ length: config.workers }, (_, worker) =>
+      startCore(cli, desktopBin, path.join(run, `worker-${worker}`)),
+    ),
+  );
+  cores.forEach((state, worker) => saveState(state, worker));
+}
+
+/** A headless core on a free port, with its data in `run`, and the test
+ *  plugins installed. */
+async function startCore(cli: string, desktopBin: string, run: string): Promise<State> {
+  const port = await freePort();
   const state: State = {
     url: `http://127.0.0.1:${port}`,
     port,
@@ -77,7 +117,6 @@ export default async function globalSetup() {
   };
   fs.mkdirSync(state.dataDir, { recursive: true });
   fs.mkdirSync(state.configDir, { recursive: true });
-  saveState(state);
 
   console.log(`e2e: starting the server on ${state.url} (data in ${run})`);
   // The output goes to a file, not a pipe: on Windows the server the
@@ -87,7 +126,7 @@ export default async function globalSetup() {
   const fd = fs.openSync(output, "w");
   // the browser link's pings and endings go to core.log, for a failure of a shared tab
   const env = { ...cliEnv(state), PINRAIL_LOG: process.env.PINRAIL_LOG ?? "info,pinrail_core::browser_link=trace" };
-  const serve = spawnSync(cli, ["serve"], { env, stdio: ["ignore", fd, fd], timeout: 120_000 });
+  const serve = await runAsync(cli, ["serve"], { env, stdio: ["ignore", fd, fd], timeout: 120_000 });
   fs.closeSync(fd);
   if (serve.error || serve.status !== 0) {
     throw new Error(`pinrail serve failed (${serve.error ?? serve.status}):\n${fs.readFileSync(output, "utf8")}`);
@@ -96,26 +135,18 @@ export default async function globalSetup() {
   // One install per test plugin, the way a person installs one: hello is
   // linked, so it is served from its folder, and sampler is copied into the
   // store.
-  const install = (name: string, args: string[], timeout: number) => {
+  const install = async (name: string, args: string[], timeout: number) => {
     const dir = path.join(root, "plugins", name);
-    const done = spawnSync(cli, ["plugins", "install", dir, ...args], {
-      env: cliEnv(state),
-      encoding: "utf8",
-      timeout,
-    });
+    const done = await runAsync(cli, ["plugins", "install", dir, ...args], { env: cliEnv(state), timeout });
     if (done.status !== 0) throw new Error(`pinrail plugins install ${name} failed:\n${done.stdout}\n${done.stderr}`);
   };
-  install("hello", ["--link"], 120_000);
-  install("sampler", [], 120_000);
+  await install("hello", ["--link"], 120_000);
+  await install("sampler", [], 120_000);
 
   // the official plugins the tests use, installed by name as a person would
   for (const name of ["list", "feedback"]) {
-    const done = spawnSync(cli, ["plugins", "install", name], {
-      cwd: run,
-      env: cliEnv(state),
-      encoding: "utf8",
-      timeout: 120_000,
-    });
+    const done = await runAsync(cli, ["plugins", "install", name], { cwd: run, env: cliEnv(state), timeout: 120_000 });
     if (done.status !== 0) throw new Error(`pinrail plugins install ${name} failed:\n${done.stdout}\n${done.stderr}`);
   }
+  return state;
 }
