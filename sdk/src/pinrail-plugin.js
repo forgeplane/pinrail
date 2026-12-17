@@ -1266,6 +1266,24 @@
     setTokens(root.document.documentElement, tokensFromUrl(root));
   }
 
+  /* Whether the system draws classic scrollbars, which take room beside
+     what scrolls, or overlay ones: macOS draws classic ones when its
+     settings say to show scroll bars always, or when a mouse is connected.
+     The root gets data-pinrail-scrollbars, by which the stylesheet draws
+     classic ones in the theme's colours. It is read once, when this script
+     loads, before the view draws: WebKit keeps the style of a scrollbar it
+     has drawn. */
+  function markScrollbars(doc) {
+    const probe = doc.createElement("div");
+    probe.style.cssText =
+      "position:absolute;top:-200px;left:-200px;width:100px;height:100px;overflow:scroll;visibility:hidden";
+    doc.documentElement.appendChild(probe);
+    const classic = probe.offsetWidth - probe.clientWidth > 0;
+    probe.remove();
+    doc.documentElement.dataset.pinrailScrollbars = classic ? "classic" : "overlay";
+  }
+  if (root.document && root.document.documentElement) markScrollbars(root.document);
+
   root.Pinrail = Pinrail;
   if (typeof module !== "undefined" && module.exports) module.exports = Pinrail;
 })(typeof window !== "undefined" ? window : globalThis);

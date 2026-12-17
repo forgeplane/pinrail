@@ -10,6 +10,8 @@ change to the protocol is a new major and a new path.
 
 - A host whose view's page loads again while a decision is on its way
   no longer sends the new page the old hand-over's outcome.
+- Draw a view's scrollbars in the theme's colours when the system shows
+  classic scrollbars, as macOS does when set to show them always.
 
 ## [1.5.2]
 
