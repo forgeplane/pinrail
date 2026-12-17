@@ -41,13 +41,16 @@ async function beside(
   return { page, panel, env, host: new URL(site.url).host, worker };
 }
 
-/** Shares the page with the open session, reloading it. */
-async function share({ panel, host }: Shared) {
+/** Shares the page with the open session, reloading it, and waits for the reload. */
+async function share({ page, panel, host }: Pick<Shared, "page" | "panel" | "host">) {
   await shareReadOnly(panel);
   await expect(panel.getByLabel("Share this tab")).toContainText("console messages, network requests");
   if (shots) await panel.screenshot({ path: `${shots}/share-ask.png` });
+  // the panel can say the tab is shared while the page still loads
+  const reloaded = page.waitForEvent("load");
   await panel.getByRole("button", { name: "Share and reload" }).click();
   await expect(panel.getByLabel("Shared tab")).toContainText(`${host} shared`);
+  await reloaded;
 }
 
 test("an agent reads the console and the network of a tab shared with its session", async ({
@@ -1204,7 +1207,7 @@ test.describe(() => {
     const panel = await context.newPage();
     await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
     await panel.getByRole("button", { name: /Fix the zoomed rows/ }).click();
-    await share({ panel, host: new URL(site.url).host } as Shared);
+    await share({ page, panel, host: new URL(site.url).host });
     // zoomed out, as a page on a Retina screen at 50% reports a pixel ratio of 1
     await worker.evaluate(async (id) => chrome.tabs.setZoom(id!, 0.5), tabId);
     await page.bringToFront();
@@ -1260,7 +1263,7 @@ test.describe(() => {
     const panel = await context.newPage();
     await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
     await panel.getByRole("button", { name: /Fix the screenshots/ }).click();
-    await share({ panel, host: new URL(site.url).host } as Shared);
+    await share({ page, panel, host: new URL(site.url).host });
     await page.bringToFront();
     // sharing reloads the page
     await expect
@@ -1862,10 +1865,7 @@ test.describe(() => {
     const panel = await context.newPage();
     await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
     await panel.getByRole("button", { name: new RegExp(title) }).click();
-    // Share and reload reloads the page, which may still be loading once the panel says it is shared
-    const reloaded = page.waitForEvent("load");
-    await share({ panel, host: new URL(site.url).host } as Shared);
-    await reloaded;
+    await share({ page, panel, host: new URL(site.url).host });
     await page.bringToFront();
     const before = await page.evaluate(() => ({
       width: innerWidth,
@@ -1944,7 +1944,7 @@ test("a screenshot right after a change to the page shows the change", async ({
   const panel = await context.newPage();
   await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
   await panel.getByRole("button", { name: new RegExp(name) }).click();
-  await share({ panel, host: new URL(site.url).host } as Shared);
+  await share({ page, panel, host: new URL(site.url).host });
   await panel.getByRole("button", { name: "Allow actions" }).click();
   await expect.poll(() => pinrailJson(["browser", "tabs"], { env }).tabs[0].actions).toBe(true);
   await page.bringToFront();
@@ -1997,7 +1997,7 @@ test("a recorded tab's steps before the person's message are replayed with their
   const panel = await context.newPage();
   await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
   await panel.getByRole("button", { name: new RegExp(name) }).click();
-  await share({ panel, host: new URL(site.url).host } as Shared);
+  await share({ page, panel, host: new URL(site.url).host });
 
   // nothing is recorded until the person turns it on
   const off = pinrail(["browser", "replay"], { env });
@@ -2089,7 +2089,7 @@ test("a replay asked for right after a click has the click's screenshot", async 
   const panel = await context.newPage();
   await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
   await panel.getByRole("button", { name: new RegExp(name) }).click();
-  await share({ panel, host: new URL(site.url).host } as Shared);
+  await share({ page, panel, host: new URL(site.url).host });
   const record = panel.getByRole("button", { name: "Record what happens" });
   await record.click();
   await expect(record).toHaveAttribute("aria-pressed", "true");
