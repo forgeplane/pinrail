@@ -9,6 +9,13 @@ wait for a release, and takes the version's name when it is tagged.
 
 The `pinrail` command ships inside the app and carries the app's version.
 
+## [Unreleased]
+
+### Fixed
+
+- Show the work item list grouped as you set it when the window opens
+  on it, without a regroup a moment later.
+
 ## [0.8.0]
 
 ### Highlight: the browser extension
