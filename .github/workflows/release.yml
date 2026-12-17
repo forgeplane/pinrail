@@ -282,7 +282,7 @@ jobs:
         working-directory: desktop/app
         run: npm ci
       # the release build writes the third-party notices it bundles
-      - uses: taiki-e/install-action@76c2e6406e52637deed7160d77bded76bd83e06e # v2.87.14
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-about
       # the CLI ships inside the bundle as the pinrail-cli sidecar
