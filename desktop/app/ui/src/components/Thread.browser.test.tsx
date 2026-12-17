@@ -360,12 +360,17 @@ test("a stage not drawn yet, clicked at the thread's end, is scrolled to", async
   expect(document.getElementById("status-1")).toBeNull();
   await userEvent.click(page.getByTestId("stage").first());
   const timeline = document.querySelector<HTMLElement>(".thread-items")!;
+  // a smooth scroll over thousands of pixels, which Chromium takes more
+  // than a second over
   await expect
-    .poll(() => {
-      const target = document.getElementById("status-1")?.getBoundingClientRect();
-      const view = timeline.getBoundingClientRect();
-      return !!target && target.bottom > view.top && target.top < view.bottom;
-    })
+    .poll(
+      () => {
+        const target = document.getElementById("status-1")?.getBoundingClientRect();
+        const view = timeline.getBoundingClientRect();
+        return !!target && target.bottom > view.top && target.top < view.bottom;
+      },
+      { timeout: 5_000 },
+    )
     .toBe(true);
 });
 
