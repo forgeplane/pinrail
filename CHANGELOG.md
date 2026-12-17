@@ -9,14 +9,14 @@ wait for a release, and takes the version's name when it is tagged.
 
 The `pinrail` command ships inside the app and carries the app's version.
 
-## [Unreleased]
+## [0.8.1]
 
 ### Changed
 
-- Update libghostty-vt, the terminal emulator in sessions, to 1.1.0.
 - Ask for the browser extension's access to all sites when it is
   installed. The side panel can then share any site from the new session
   page, and attach a screenshot to picks, with no prompt for each site.
+- Update libghostty-vt, the terminal emulator in sessions, to 1.1.0.
   It fixes crashes on resizing or scrolling a terminal that shows many
   emoji or links, keeps emoji of several characters in a restored
   terminal, keeps a line's indentation when you copy it with a triple
@@ -40,6 +40,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   agent asks for the replay right after the click.
 - Keep the first steps of a Record button recording, which the browser
   extension could drop when a person acted as soon as **Stop** appeared.
+- Draw the cursor on the right row when a terminal is first shown after
+  a program moved it outside its scroll region.
 
 ## [0.8.0]
 
@@ -1367,6 +1369,7 @@ throttle`, such as to Slow 4G or offline, when actions are allowed. The
 
 Initial version of Pinrail.
 
+[0.8.1]: https://github.com/forgeplane/pinrail/releases/tag/v0.8.1
 [0.8.0]: https://github.com/forgeplane/pinrail/releases/tag/v0.8.0
 [0.7.0]: https://github.com/forgeplane/pinrail/releases/tag/v0.7.0
 [0.6.0]: https://github.com/forgeplane/pinrail/releases/tag/v0.6.0
