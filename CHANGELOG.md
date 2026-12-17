@@ -15,6 +15,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 - Show the work item list grouped as you set it when the window opens
   on it, without a regroup a moment later.
+- Include the errors a page logs while it loads in the answer of
+  `pinrail browser reload --wait` on a busy computer.
 
 ## [0.8.0]
 

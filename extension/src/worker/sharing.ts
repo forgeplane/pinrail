@@ -265,6 +265,12 @@ async function run(command: Command): Promise<CommandResult> {
                   ? await runCommand(target(command.tab), command, dialogs)
                   : ((await runWithoutDebugger(command.tab, command)) ??
                     (await whileAttached(command.tab, () => runCommand(target(command.tab), command, dialogs))));
+    // in light capture, what the page logged while it loaded comes from its
+    // content script, behind the debugger's load event: it goes out first
+    if (share.mode !== "full" && (answer.result as { loaded?: boolean } | undefined)?.loaded === true) {
+      await pageLoaded(command.tab, started, PAGE_LOAD_WITHIN);
+      forwarder.flush();
+    }
     const size = resultSize(command.command, answer.result);
     const result = command.command === "eval" ? await keepResult(command.tab, answer.result) : undefined;
     record(command.tab, session, {
@@ -910,8 +916,39 @@ async function applyMode(tabId: number): Promise<ShareAnswer> {
 }
 
 /** What the light capture scripts of a tab caught: the console, and navigations among the requests. */
+/** How long a command that loaded a page waits for the content script's
+ *  word of the load, in milliseconds. */
+const PAGE_LOAD_WITHIN = 2_000;
+/** When the worker last heard of each tab's page load from its content script. */
+const loadsHeard = new Map<number, number>();
+/** Who waits to hear of a tab's page load. */
+const loadWaiters = new Set<(tabId: number) => void>();
+
+/** Resolves once the content script of `tabId` has said that a page loaded
+ *  after `since`, or after `within` milliseconds. Its console entries came
+ *  before the word, in the same order. */
+function pageLoaded(tabId: number, since: number, within: number): Promise<void> {
+  if ((loadsHeard.get(tabId) ?? 0) >= since) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      loadWaiters.delete(heard);
+      resolve();
+    };
+    const heard = (loaded: number) => {
+      if (loaded === tabId) done();
+    };
+    const timer = setTimeout(done, within);
+    loadWaiters.add(heard);
+  });
+}
+
 function onPageConsole(tabId: number | undefined, frameId: number | undefined, entries: ConsoleEntry[]) {
   if (tabId === undefined || frameId !== 0) return;
+  if (entries.some((e) => e.kind === "load")) {
+    loadsHeard.set(tabId, Date.now());
+    for (const heard of [...loadWaiters]) heard(tabId);
+  }
   const share = shares[tabId];
   if (!share || share.mode === "full" || share.state !== "shared") return;
   const markers = entries
@@ -1103,6 +1140,7 @@ export function watchSharing() {
   chrome.tabs.onRemoved.addListener((tabId) => {
     // a recording of a closed tab ends with what it holds
     if (buttonNow?.tabId === tabId) void onRecordRequest({ type: "stop-button-recording" });
+    loadsHeard.delete(tabId);
     void forget(tabId);
   });
   chrome.tabs.onUpdated.addListener((tabId, changed, tab) => {
