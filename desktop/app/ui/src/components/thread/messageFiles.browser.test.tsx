@@ -1,8 +1,8 @@
 // The pictures of attached images, which hold memory until they are
 // revoked.
-import { act, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, render } from "../../testing/render";
+import { cleanup, inAct, render } from "../../testing/render";
 import { MessageFileChips, useMessageFiles, type FileStore } from "./messageFiles";
 
 const probe: {
@@ -28,7 +28,7 @@ const pending = (key: string): FileStore => ({ key, save: () => new Promise(() =
 /** Attaches an image and answers its preview's address. */
 async function attachImage() {
   const create = vi.spyOn(URL, "createObjectURL");
-  await act(async () => probe.attach!([image()]));
+  await inAct(() => probe.attach!([image()]));
   const url = create.mock.results[0].value as string;
   create.mockRestore();
   return url;
@@ -46,7 +46,7 @@ test("the preview of a file that fails to upload is revoked", async () => {
   await render(<Box first={store} />, { bare: true });
   const url = await attachImage();
   const revoke = vi.spyOn(URL, "revokeObjectURL");
-  await act(async () => fail(new Error("disk full")));
+  await inAct(() => fail(new Error("disk full")));
   expect(revoke).toHaveBeenCalledWith(url);
 });
 
@@ -54,7 +54,7 @@ test("the previews of the last session's files are revoked when the session chan
   await render(<Box first={pending("test:a")} />, { bare: true });
   const url = await attachImage();
   const revoke = vi.spyOn(URL, "revokeObjectURL");
-  await act(async () => probe.setStore!(pending("test:b")));
+  await inAct(() => probe.setStore!(pending("test:b")));
   expect(revoke).toHaveBeenCalledWith(url);
 });
 
@@ -78,19 +78,19 @@ const chips = () =>
 test("a file that finishes uploading after the session is left is there on return", async () => {
   const a = held("test:a");
   await render(<Box first={a.store} />, { bare: true });
-  await act(async () => probe.attach!([image()]));
-  await act(async () => probe.setStore!(pending("test:b")));
-  await act(async () => a.finish("/files/shot.png"));
-  await act(async () => probe.setStore!(a.store));
+  await inAct(() => probe.attach!([image()]));
+  await inAct(() => probe.setStore!(pending("test:b")));
+  await inAct(() => a.finish("/files/shot.png"));
+  await inAct(() => probe.setStore!(a.store));
   expect(chips()).toContain("/files/shot.png");
 });
 
 test("a file that finishes uploading after the message box is gone is there when it opens again", async () => {
   const a = held("test:a");
   const { unmount } = await render(<Box first={a.store} />, { bare: true });
-  await act(async () => probe.attach!([image()]));
+  await inAct(() => probe.attach!([image()]));
   unmount();
-  await act(async () => a.finish("/files/shot.png"));
+  await inAct(() => a.finish("/files/shot.png"));
   await render(<Box first={a.store} />, { bare: true });
   expect(chips()).toContain("/files/shot.png");
 });
@@ -98,18 +98,18 @@ test("a file that finishes uploading after the message box is gone is there when
 test("a file that finishes uploading after the person returned is shown", async () => {
   const a = held("test:a");
   await render(<Box first={a.store} />, { bare: true });
-  await act(async () => probe.attach!([image()]));
-  await act(async () => probe.setStore!(pending("test:b")));
-  await act(async () => probe.setStore!(a.store));
-  await act(async () => a.finish("/files/shot.png"));
+  await inAct(() => probe.attach!([image()]));
+  await inAct(() => probe.setStore!(pending("test:b")));
+  await inAct(() => probe.setStore!(a.store));
+  await inAct(() => a.finish("/files/shot.png"));
   expect(chips()).toContain("/files/shot.png");
 });
 
 test("a file removed while it uploads stays removed", async () => {
   const a = held("test:a");
   await render(<Box first={a.store} />, { bare: true });
-  await act(async () => probe.attach!([image()]));
-  await act(async () => probe.removeAll!());
-  await act(async () => a.finish("/files/shot.png"));
+  await inAct(() => probe.attach!([image()]));
+  await inAct(() => probe.removeAll!());
+  await inAct(() => a.finish("/files/shot.png"));
   expect(chips()).not.toContain("/files/shot.png");
 });

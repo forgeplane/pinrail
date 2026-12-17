@@ -17,7 +17,10 @@ import { TopBarProvider } from "../state/topbar";
 // fetch, which the tests wait for as a person would
 const flag = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
-async function inAct(work: () => void) {
+/** Runs `work` in React's act(), as a test that drives a component by
+ *  hand does, with the flag act() needs set only meanwhile: set for the
+ *  whole test, the updates the page's own events make would warn. */
+export async function inAct(work: () => unknown) {
   flag.IS_REACT_ACT_ENVIRONMENT = true;
   try {
     await act(async () => work());

@@ -9,14 +9,25 @@ import type { TerminalState } from "./terminalPool";
 
 let root: Root | undefined;
 
+const flag = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+/** Runs `work` in act(), with the flag act() needs set only meanwhile. */
+async function inAct(work: () => unknown) {
+  flag.IS_REACT_ACT_ENVIRONMENT = true;
+  try {
+    await act(async () => work());
+  } finally {
+    flag.IS_REACT_ACT_ENVIRONMENT = false;
+  }
+}
+
 async function render(ui: ReactNode) {
   const container = document.body.appendChild(document.createElement("div"));
   root = createRoot(container);
-  await act(async () => root!.render(ui));
+  await inAct(() => root!.render(ui));
 }
 
-afterEach(() => {
-  act(() => root?.unmount());
+afterEach(async () => {
+  await inAct(() => root?.unmount());
   document.body.replaceChildren();
 });
 

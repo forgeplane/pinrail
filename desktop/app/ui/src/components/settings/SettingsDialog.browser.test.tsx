@@ -1,10 +1,10 @@
 // The settings dialog against the fake core: a switch saves its setting.
-import { act, useState } from "react";
+import { useState } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { ServerSettings } from "../../api/types";
 import { core } from "../../testing/core";
-import { cleanup, render } from "../../testing/render";
+import { cleanup, inAct, render } from "../../testing/render";
 import { loadRenderer } from "@pinrail/terminal/view";
 import { NotificationsSection } from "./NotificationsSection";
 import { SettingsDialog } from "./SettingsDialog";
@@ -139,8 +139,8 @@ describe("the notifications section", () => {
     }
     await render(<Section />);
     // Settings closes and opens again before the first list arrives
-    await act(async () => probe.setOpen!(false));
-    await act(async () => probe.setOpen!(true));
+    await inAct(() => probe.setOpen!(false));
+    await inAct(() => probe.setOpen!(true));
     await vi.waitFor(() => expect(held.length).toBeGreaterThan(1));
     // the newest answer comes first, then the older ones
     const listing = (name: string) => ({ projects: [{ id: "p1", name, repos: [] }], loose: [] });

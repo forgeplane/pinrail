@@ -1,7 +1,7 @@
 // A session's menu at component level, against the fake core: Copy session
 // id copies the agent's own id, and Delete asks first, and Keep it changes
 // nothing.
-import { act, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -10,7 +10,7 @@ import type { ServerSettings, Session } from "../api/types";
 import { core } from "../testing/core";
 import { session } from "../testing/items";
 import { useToasts } from "../state/toasts";
-import { cleanup, render } from "../testing/render";
+import { cleanup, inAct, render } from "../testing/render";
 import { SessionMenu } from "./SessionMenu";
 import { useMarkSeen } from "./thread/useMarkSeen";
 
@@ -232,12 +232,12 @@ describe("marking a session unread", () => {
     await userEvent.click(page.getByRole("menuitem", { name: "Mark as unread" }));
     expect(seenCalls()).toEqual([false]);
     // the session as it now reads: unread
-    act(() => show(session({ id: "s-1", ...turn(false) })));
+    await inAct(() => show(session({ id: "s-1", ...turn(false) })));
     await new Promise((r) => setTimeout(r, 1300));
     expect(seenCalls()).toEqual([false]);
     // another session, then this one again
-    act(() => show(session({ id: "s-2", ...turn(true) })));
-    act(() => show(session({ id: "s-1", ...turn(false) })));
+    await inAct(() => show(session({ id: "s-2", ...turn(true) })));
+    await inAct(() => show(session({ id: "s-1", ...turn(false) })));
     await expect.poll(seenCalls, { timeout: 3000 }).toEqual([false, true]);
   });
 });
