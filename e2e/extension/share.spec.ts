@@ -1045,13 +1045,19 @@ test("a session started from the side panel gets the tab beside it shared", asyn
   await expect.poll(() => started?.browser_tab).toEqual({ tab: expect.any(Number), url: page.url(), title: "Shop" });
   await expect.poll(() => pinrailJson(["browser", "tabs"], { env }).tabs.length).toBe(1);
   expect(pinrailJson(["browser", "tabs"], { env }).tabs[0]).toMatchObject({ url: page.url(), state: "shared" });
-  const stored = await worker.evaluate(async () => ({
-    shares: (await chrome.storage.session.get("shares")).shares,
-    levels: (await chrome.storage.local.get("siteShareLevels")).siteShareLevels,
-  }));
-  const share = Object.values(stored.shares as Record<string, { sessions: { actions?: boolean }[] }>)[0];
-  expect(share.sessions[0].actions).toBe(false);
-  expect(Object.values(stored.levels as Record<string, string>)).toEqual(["read"]);
+  // the extension stores the choice just after it shares the tab
+  const stored = () =>
+    worker.evaluate(async () => ({
+      shares: (await chrome.storage.session.get("shares")).shares,
+      levels: (await chrome.storage.local.get("siteShareLevels")).siteShareLevels,
+    }));
+  await expect
+    .poll(async () => {
+      const { shares, levels } = await stored();
+      const share = Object.values((shares ?? {}) as Record<string, { sessions: { actions?: boolean }[] }>)[0];
+      return { actions: share?.sessions[0]?.actions, levels: Object.values((levels ?? {}) as Record<string, string>) };
+    })
+    .toEqual({ actions: false, levels: ["read"] });
 });
 
 test("a pick on the new session page shows in the task, and reaches the agent once it starts", async ({
@@ -2006,6 +2012,11 @@ test("a recorded tab's steps before the person's message are replayed with their
   await page.bringToFront();
   await page.locator("input.search").fill("red shoes");
   await page.locator("input.search").press("Enter");
+  // the steps within a moment share a screenshot: the click comes after
+  // the typing's, so that it has one of its own
+  const early = scratch("pinrail-replay-");
+  const last = () => pinrailJson(["browser", "replay", "--out", early], { env }).steps.at(-1);
+  await expect.poll(last).toMatchObject({ kind: "press", shot: expect.any(String) });
   await page.locator("button.save").click();
   // a link to another page of the site, followed at once
   await page.evaluate(() => {
@@ -2017,7 +2028,7 @@ test("a recorded tab's steps before the person's message are replayed with their
   await page.getByRole("link", { name: "Themes" }).click();
   await page.waitForURL(/themes\.html/);
   // the screenshot of the last step is taken a moment after it
-  await page.waitForTimeout(1_500);
+  await expect.poll(last).toMatchObject({ kind: "navigation", shot: expect.any(String) });
 
   // the person sends a message; what they do after it is not part of the replay
   const box = panel.getByRole("textbox", { name: "Message to the agent" });
