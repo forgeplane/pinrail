@@ -6,9 +6,6 @@ import { pinrail, pinrailJson, pinrailWhileLoading } from "../helpers/pinrail";
 import { scratch } from "../helpers/scratch";
 import { loadState } from "../helpers/state";
 import { expect, test } from "./fixtures";
-
-// the light capture reads the shared site through its access, granted here as the person would
-test.use({ granted: ["<all_urls>"] });
 import { pair, shareReadOnly } from "./pairing";
 import { socketServer } from "./socketServer";
 

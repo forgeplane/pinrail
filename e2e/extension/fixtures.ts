@@ -34,9 +34,13 @@ function servePages(): Promise<http.Server> {
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
 }
 
-/** A copy of the build whose manifest grants these optional permissions from the start. */
-function withGranted(permissions: string[]): string {
-  if (permissions.length === 0) return dist;
+/**
+ * A copy of the build whose manifest grants these optional permissions from
+ * the start, or, with `localOnly`, reads only localhost and 127.0.0.1, as when
+ * the person limits Pinrail's site access in Chrome.
+ */
+function withGranted(permissions: string[], localOnly: boolean): string {
+  if (permissions.length === 0 && !localOnly) return dist;
   const copy = path.join(scratch("pinrail-extension-"), "dist");
   fs.cpSync(dist, copy, { recursive: true });
   const file = path.join(copy, "manifest.json");
@@ -45,7 +49,10 @@ function withGranted(permissions: string[]): string {
   const hosts = permissions.filter((p) => p.includes("://") || p === "<all_urls>");
   const apis = permissions.filter((p) => !hosts.includes(p));
   manifest.permissions = [...manifest.permissions, ...apis];
-  manifest.host_permissions = [...manifest.host_permissions, ...hosts];
+  manifest.host_permissions = localOnly
+    ? ["http://127.0.0.1/*", "http://localhost/*", ...hosts]
+    : [...manifest.host_permissions, ...hosts];
+  if (localOnly) manifest.optional_host_permissions = ["<all_urls>"];
   manifest.optional_permissions = (manifest.optional_permissions ?? []).filter((p: string) => !apis.includes(p));
   fs.writeFileSync(file, JSON.stringify(manifest));
   return copy;
@@ -54,6 +61,8 @@ function withGranted(permissions: string[]): string {
 type Fixtures = {
   /** The optional permissions that the person has granted, such as `debugger` or `<all_urls>`. */
   granted: string[];
+  /** Whether the extension may read only localhost and 127.0.0.1, as when the person limits its site access. */
+  localOnly: boolean;
   /** The browser's colour scheme. */
   scheme: "light" | "dark";
   /** Whether another extension puts a frame of its own on every page, as a password manager does. */
@@ -70,14 +79,15 @@ type Fixtures = {
 /** A Chromium profile with the unpacked extension, and its service worker. */
 export const test = base.extend<Fixtures>({
   granted: [[], { option: true }],
+  localOnly: [false, { option: true }],
   scheme: ["light", { option: true }],
   otherExtension: [false, { option: true }],
   windowSize: [false, { option: true }],
-  context: async ({ granted, scheme, otherExtension, windowSize }, use) => {
+  context: async ({ granted, localOnly, scheme, otherExtension, windowSize }, use) => {
     if (!fs.existsSync(path.join(dist, "manifest.json"))) {
       throw new Error("extension/dist is missing: run `npm run build` in extension/");
     }
-    const extensions = [withGranted(granted)];
+    const extensions = [withGranted(granted, localOnly)];
     if (otherExtension) extensions.push(path.join(__dirname, "other-extension"));
     const loaded = extensions.join(",");
     // the bundled Chromium loads extensions headless
@@ -85,7 +95,7 @@ export const test = base.extend<Fixtures>({
       channel: "chromium",
       colorScheme: scheme,
       ...(windowSize ? { viewport: null } : {}),
-      // shop.test is a site the extension has no access to, served by the test pages
+      // shop.test is a site outside localhost, served by the test pages
       args: [
         `--disable-extensions-except=${loaded}`,
         `--load-extension=${loaded}`,

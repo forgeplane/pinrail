@@ -98,7 +98,7 @@ pinrail browser close --tab 1234
 ```
 
 - **Background tab groups.** Each tab opens in the background inside a Chrome tab group named after the agent's session, shared with that session with actions allowed.
-- **Automatic capture mode.** An agent-opened tab uses light capture on sites Pinrail already has access to, and full capture otherwise (since Chrome only prompts for site access on a user click). The agent can switch modes with `pinrail browser capture full` or `light`.
+- **Automatic capture mode.** An agent-opened tab uses light capture on sites that Pinrail has access to, and full capture on sites where you have limited its site access in Chrome. The agent can switch modes with `pinrail browser capture full` or `light`.
 - **Where you see them.** The side panel lists a session's tabs under **Tabs the agent opened** (click one to jump to it, or **×** to close it). In the desktop app, the session header shows each tab with a bot icon and **Close**.
 - **Closing or keeping a tab.** Agents close their tabs with `pinrail browser close`, and Pinrail closes any remaining tabs when you archive or delete the session. To keep a tab open, drag it out of the session's tab group — it becomes a regular shared tab whose sharing simply stops when the session ends.
 

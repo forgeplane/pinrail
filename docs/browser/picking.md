@@ -48,7 +48,7 @@ In development builds of supported frameworks, Pinrail automatically resolves th
 
 Pinrail also reads `data-source` attributes when present. On a shared tab, agents can resolve any element's source without a pick first using `pinrail browser source <selector>` (add `--debugger` for plain HTML and script event listeners).
 
-Chrome allows the extension to capture a tab after you trigger the picking shortcut on it, or once you grant tab capture permission. If a batch of picks is sent without a screenshot, the side panel offers **Allow screenshots**. To send picks without screenshots, open the **Settings** menu in the side panel's header and turn off **Attach screenshot with picks**.
+The extension attaches a screenshot of the tab to each batch of picks. If you have limited Pinrail's site access in Chrome, a batch may be sent without a screenshot, and the side panel offers **Allow screenshots**. To send picks without screenshots, open the **Settings** menu in the side panel's header and turn off **Attach screenshot with picks**.
 
 ## Picking hidden elements in DevTools
 

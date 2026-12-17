@@ -60,3 +60,10 @@ test("the service worker's JSON requests to the app are not held to CORS", async
   expect(answer.status).toBe(403);
   expect(answer.body.error).toBe("unpaired_extension");
 });
+
+test("the extension may read every site from install, with no prompt for each", async ({ worker }) => {
+  const allowed = await worker.evaluate(() =>
+    chrome.permissions.contains({ origins: ["https://example.com/*", "http://shop.test/*"] }),
+  );
+  expect(allowed).toBe(true);
+});

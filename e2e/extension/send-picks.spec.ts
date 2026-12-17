@@ -80,10 +80,6 @@ test("picked elements go to the agent with a message, and in full for the CLI", 
   await panel.getByRole("button", { name: "Send" }).click();
 
   await expect(box).toHaveText("");
-  // Chrome captures a tab only with the person's permission, which a test
-  // cannot give; EXTENSION_CAPTURES runs a build that holds it
-  const captures = !!process.env.EXTENSION_CAPTURES;
-  if (!captures) await expect(panel.getByRole("status").filter({ hasText: "without a screenshot" })).toBeVisible();
   const message = panel.getByTestId("waiting-message");
   await expect(message.getByLabel("Pick 1: button.save")).toBeVisible();
   await expect(message.getByLabel("Pick 2: input.search")).toBeVisible();
@@ -97,7 +93,7 @@ test("picked elements go to the agent with a message, and in full for the CLI", 
   );
   expect(text).not.toContain("Picked on");
   const shot = /\/[^\s"\\]+\/feedback-\d+\.png/.exec(delivered.stdout)?.[0];
-  expect(!!shot).toBe(captures);
+  expect(shot).toBeTruthy();
   if (shot && shots) fs.copyFileSync(shot, `${shots}/feedback-annotated.png`);
 
   const { url } = loadState();
@@ -132,23 +128,21 @@ test("picked elements go to the agent with a message, and in full for the CLI", 
   await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(3000);
 
   // the element changes, or goes: Check again shows it now, and says which
-  if (captures) {
-    await page.evaluate(() => {
-      const button = document.querySelector<HTMLElement>("button.save")!;
-      button.style.background = "#5b5fc7";
-      button.style.color = "white";
-    });
-    await page.bringToFront();
-    await sent.getByRole("button", { name: "Check again" }).click();
-    await expect(sent.getByRole("img", { name: "Pick 1 now" })).toBeVisible();
-    await expect(row).toContainText("Changed");
-    if (shots) await panel.screenshot({ path: `${shots}/panel-check-again.png` });
-  }
+  await page.evaluate(() => {
+    const button = document.querySelector<HTMLElement>("button.save")!;
+    button.style.background = "#5b5fc7";
+    button.style.color = "white";
+  });
+  await page.bringToFront();
+  await sent.getByRole("button", { name: "Check again" }).click();
+  await expect(sent.getByRole("img", { name: "Pick 1 now" })).toBeVisible();
+  await expect(row).toContainText("Changed");
+  if (shots) await panel.screenshot({ path: `${shots}/panel-check-again.png` });
   await page.evaluate(() => document.querySelector("button.save")!.remove());
   await page.bringToFront();
   await sent.getByRole("button", { name: "Check again" }).click();
   await expect(row).toContainText("Gone");
-  if (captures) await expect(sent.getByRole("img", { name: "Pick 1 as sent" })).toBeVisible();
+  await expect(sent.getByRole("img", { name: "Pick 1 as sent" })).toBeVisible();
   if (shots) await panel.screenshot({ path: `${shots}/panel-sent-picks.png` });
 
   // a newer message's pick numbers on from the session's picks, also when
@@ -193,8 +187,6 @@ test("picked elements go to the agent with a message, and in full for the CLI", 
 });
 
 test.describe("with the permission to capture tabs", () => {
-  test.use({ granted: ["<all_urls>"] });
-
   test("the screenshot of a message shows its own picks, not the markers of the one before", async ({
     context,
     worker,

@@ -10,7 +10,7 @@ Share the tab you are developing with a session, and its agent reads console mes
 :::steps
 1. Open the session in the side panel beside the tab you want to share.
 2. Click **Share with actions** (the default), or open the menu beside it to choose **Share read only** or **Share for full debugging**. Next time, the button remembers the mode you last used on that site.
-3. Click **Share and reload** (or **Share without reloading** to preserve the current page state). On the first share for a site, Chrome asks you to grant Pinrail access to it. Reloading lets the extension capture console logs and requests from page load.
+3. Click **Share and reload** (or **Share without reloading** to preserve the current page state). If you have limited Pinrail's site access in Chrome, Chrome asks you to allow access to the site the first time you share it. Reloading lets the extension capture console logs and requests from page load.
 :::
 
 Once shared, the tab bar shows the site name, any detected framework badge, four quick toggle icons (**Hide cookie and authorization headers**, **Allow actions**, **Full capture** and **Record what happens**), **Stop sharing**, and an expandable summary of every command the agent runs on the tab.

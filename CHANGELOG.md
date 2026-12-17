@@ -14,6 +14,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 ### Changed
 
 - Update libghostty-vt, the terminal emulator in sessions, to 1.1.0.
+- Ask for the browser extension's access to all sites when it is
+  installed. The side panel can then share any site from the new session
+  page, and attach a screenshot to picks, with no prompt for each site.
   It fixes crashes on resizing or scrolling a terminal that shows many
   emoji or links, keeps emoji of several characters in a restored
   terminal, keeps a line's indentation when you copy it with a triple

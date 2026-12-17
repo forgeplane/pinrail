@@ -23,7 +23,7 @@ To see every connected browser, check what it may do, toggle **Let agents open t
 
 Sharing a tab is explicit and scoped to one tab and one site at a time:
 
-- **Per-site browser consent.** Chrome asks you to allow access to a site the first time you share or record on it. If a shared tab navigates to another site, sharing pauses automatically until you choose to share the new site.
+- **Site access.** When you install the extension, Chrome asks you to allow it to read and change data on all sites. The extension reads a page only when you share, record or pick on it, or when an agent works in a tab you shared or let it open. To limit the extension to some sites, open `chrome://extensions`, click **Details** under Pinrail, and change **Site access**. If a shared tab navigates to another site, sharing pauses automatically until you choose to share the new site.
 - **Read-only by default when needed.** Choose **Share read only** to let an agent inspect a page without clicking, typing or running JavaScript, or toggle **Allow actions** off at any time from the shared-tab bar.
 - **Production-site warnings.** Whenever actions are allowed on a site that looks like a live production site (rather than a local development server), the side panel displays a warning banner. You can turn this reminder on or off under **Settings › Warn about production sites** in the side panel.
 - **Full activity log.** Every command an agent runs on a shared tab is listed in the side panel with its duration and size. Expand any `eval` entry to inspect or copy the exact JavaScript that ran.
