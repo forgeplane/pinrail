@@ -17,6 +17,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   on it, without a regroup a moment later.
 - Include the errors a page logs while it loads in the answer of
   `pinrail browser reload --wait` on a busy computer.
+- Stop a click on a toolbar button from showing its tooltip over the
+  menu it opens, on Linux.
 
 ## [0.8.0]
 
