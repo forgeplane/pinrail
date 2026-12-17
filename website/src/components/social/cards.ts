@@ -19,7 +19,7 @@ export const cards = {
 
 export function previewFor(pathname: string) {
   const section = pathname.split("/")[1];
-  const key = Object.hasOwn(cards, section) ? section as keyof typeof cards : "home";
+  const key = Object.hasOwn(cards, section) ? (section as keyof typeof cards) : "home";
   const { label, title, accent } = cards[key];
   return { path: `/social/${key}.png`, alt: `Pinrail — ${label}. ${title} ${accent}` };
 }
