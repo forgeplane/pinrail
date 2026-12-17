@@ -39,8 +39,18 @@ const served = (items: Record<string, unknown> = {}) =>
 beforeEach(() => core.answer("settings", served()));
 
 /** The page at `/items`, listing `items`, and its rows once they show. */
+/** Answers a query with `items`, and one for the closed items, which the
+ *  list asks for apart, with those of them that are closed, as the core
+ *  does. */
+const withStatus = (items: WorkItem[]) => (query: unknown) => ({
+  items:
+    (query as { status?: string } | undefined)?.status === "done,cancelled"
+      ? items.filter((i) => i.status === "done" || i.status === "cancelled")
+      : items,
+});
+
 async function open(items: WorkItem[], search = "") {
-  core.answer("items", { items });
+  core.answer("items", withStatus(items));
   core.answer("editItem", (key: unknown) => ({ item: items.find((i) => i.key === key) }));
   core.answer("queueItem", { items: [] });
   await render(
@@ -165,7 +175,7 @@ describe("the filters", () => {
 
   test("in title mode, the closed sub-items also match on the title only", async () => {
     const one = workItem({ title: "One", number: 1 });
-    core.answer("searchItems", { items: [one] });
+    core.answer("searchItems", withStatus([one]));
     await open([one], "?q=one&closed=1");
     await userEvent.click(page.getByLabelText("Search work items"));
     await userEvent.keyboard("{Alt>}t{/Alt}");
@@ -193,7 +203,7 @@ describe("the filters", () => {
 
   test("Clear filters also empties the search field", async () => {
     const one = workItem({ title: "One", number: 1 });
-    core.answer("searchItems", { items: [one] });
+    core.answer("searchItems", withStatus([one]));
     await open([one], "?q=one&status=done&closed=1");
     await expect.element(page.getByLabelText("Search work items")).toHaveValue("one");
     await userEvent.click(page.getByRole("button", { name: "Clear filters" }));
