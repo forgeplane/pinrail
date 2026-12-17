@@ -36,6 +36,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Draw scrollbars in the theme's colours when macOS shows them always,
   in place of a light grey track that clashed with themes such as
   Solarized Light. Plugin views do the same with the SDK the app serves.
+- Include a click's screenshot in `pinrail browser replay` when the
+  agent asks for the replay right after the click.
 
 ## [0.8.0]
 

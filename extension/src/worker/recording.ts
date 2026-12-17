@@ -174,10 +174,25 @@ async function shoot(tabId: number, ids: number[]) {
   if (shot) for (const id of ids) await attachShot(id, shot);
 }
 
+/** The steps of each tab still being kept, which a replay waits for. */
+const keeping = new Map<number, Set<Promise<void>>>();
+
 /** Keeps a step of a recorded tab and takes its screenshot. The steps of
  *  the last five minutes are kept, and all those of a recording the Record
  *  button makes. */
 export async function recordStep(tabId: number, step: Step, shootFirst = false) {
+  const work = keepStep(tabId, step, shootFirst);
+  const tab = keeping.get(tabId) ?? new Set();
+  keeping.set(tabId, tab.add(work));
+  try {
+    await work;
+  } finally {
+    tab.delete(work);
+    if (!tab.size) keeping.delete(tabId);
+  }
+}
+
+async function keepStep(tabId: number, step: Step, shootFirst: boolean) {
   // the page as it was, taken before a link or button can change it
   // too soon after the last screenshot, that one shows the page as it was
   const before = shootFirst
@@ -364,6 +379,9 @@ export async function runReplayCommand(
   const last = Math.min(Number(params.last_ms) || REPLAYED, KEPT_FOR);
   const sent = ((await chrome.storage.session.get(SENT))[SENT] as Record<number, number> | undefined)?.[tabId] ?? null;
   const span = replayWindow(Date.now(), last, sent);
+  // the newest steps may still be kept, or wait for their screenshot: it is taken now
+  await Promise.allSettled(keeping.get(tabId) ?? []);
+  await shootNow(tabId).catch(() => {});
   const kept = await stepsOf(tabId, span.from, span.to);
   // the screenshots of the newest steps, while they fit
   let room = MAX_SHOTS;

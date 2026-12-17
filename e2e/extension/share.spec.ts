@@ -2066,6 +2066,41 @@ test("a recorded tab's steps before the person's message are replayed with their
   expect(pinrail(["browser", "replay"], { env }).code).toBe(2);
 });
 
+test("a replay asked for right after a click has the click's screenshot", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  await pair(worker, extensionId, ["sessions:read", "sessions:message", "browser:link"]);
+  const name = `Check the click ${Date.now()}`;
+  const env = agent(`replay-click-${Date.now()}`);
+  expect(pinrail(["status", "--start", name], { env }).code).toBe(0);
+  const page = await context.newPage();
+  await page.goto(`${site.url}/picker.html`);
+  const tabId = await worker.evaluate(
+    async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id,
+    page.url(),
+  );
+  const panel = await context.newPage();
+  await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
+  await panel.getByRole("button", { name: new RegExp(name) }).click();
+  await share({ panel, host: new URL(site.url).host } as Shared);
+  const record = panel.getByRole("button", { name: "Record what happens" });
+  await record.click();
+  await expect(record).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => pinrailJson(["browser", "tabs"], { env }).tabs[0].recording).toBe(true);
+
+  await page.bringToFront();
+  await page.locator("button.save").click();
+  const dir = scratch("pinrail-replay-");
+  let click: any;
+  await expect
+    .poll(() => (click = pinrailJson(["browser", "replay", "--out", dir], { env }).steps.at(-1)))
+    .toMatchObject({ kind: "click" });
+  expect(click.shot).toEqual(expect.any(String));
+});
+
 test("the Record button adds a recording of a tab to the message, which the agent reads", async ({
   context,
   extensionId,
