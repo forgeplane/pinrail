@@ -101,5 +101,11 @@ export default defineConfig({
   ],
   clearScreen: false,
   server: { port: 5173, strictPort: true, fs: { allow: [searchForWorkspaceRoot(process.cwd()), host, packages] } },
-  build: { outDir: "../dist", emptyOutDir: true },
+  build: {
+    outDir: "../dist",
+    emptyOutDir: true,
+    // the app loads its scripts from disk, where splitting the main chunk,
+    // about 1.2 MB, made no measurable difference to the window's start
+    chunkSizeWarningLimit: 1_500,
+  },
 });
