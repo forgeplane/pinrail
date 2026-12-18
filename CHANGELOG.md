@@ -11,6 +11,12 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ## [Unreleased]
 
+### Fixed
+
+- Draw scrollbars as thin bars in the theme's colours, in the app and in
+  plugin views. The system's grey track no longer shows when the pointer
+  is over a scrollbar.
+
 ### Added
 
 - Add workspaces, such as Work and Personal, which group projects and
