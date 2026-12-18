@@ -1127,6 +1127,15 @@ a.ref-pill:hover {
   max-height: calc(100vh - 16px);
   overflow-y: auto;
 }
+/* a submenu's commands, such as Manage projects…, under its choices as
+   they scroll */
+.menu-actions {
+  position: sticky;
+  bottom: -5px;
+  margin-bottom: -5px;
+  padding-bottom: 5px;
+  background: var(--bg-panel);
+}
 .menu-item {
   display: flex;
   align-items: center;
@@ -7744,8 +7753,28 @@ button.setup-tile[aria-disabled="true"] {
   color: var(--ok);
 }
 
-/* the Projects page: one list, a heading per project with its repositories
-   as rows, and the repositories in no project last */
+/* the Projects section of Settings: one list, a heading per project with
+   its repositories as rows, and the repositories in no project last */
+.projects-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.projects-bar .search-field {
+  flex: 1;
+}
+.projects-bar input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 30px;
+  padding: 5px 9px 5px 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  color: var(--text);
+  font-size: var(--text-md);
+}
 .projects-intro {
   display: flex;
   align-items: flex-start;
@@ -7755,7 +7784,7 @@ button.setup-tile[aria-disabled="true"] {
   border: 1px dashed var(--border);
   border-radius: var(--radius-lg);
 }
-.projects-intro h2 {
+.projects-intro h3 {
   margin: 0 0 2px;
   font-size: var(--text-lg);
   font-weight: 600;
@@ -7783,13 +7812,13 @@ button.setup-tile[aria-disabled="true"] {
   padding: 7px 4px;
   border-bottom: 1px solid var(--border);
 }
-.project-group-head h2 {
+.project-group-head h3 {
   margin: 0;
   font-size: var(--text-base);
   font-weight: 600;
   white-space: nowrap;
 }
-.is-loose .project-group-head h2 {
+.is-loose .project-group-head h3 {
   color: var(--dim);
 }
 .project-fold {
@@ -7816,6 +7845,7 @@ button.setup-tile[aria-disabled="true"] {
 .project-group-meta {
   display: flex;
   gap: 10px;
+  margin-left: auto;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -7829,7 +7859,69 @@ button.setup-tile[aria-disabled="true"] {
 .project-group-actions {
   display: flex;
   gap: 2px;
-  margin-left: auto;
+}
+/* the prefix of a repository's work item keys, such as PIN */
+.project-prefix {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  color: var(--dim);
+}
+.project-repo.is-editing {
+  align-items: flex-start;
+  cursor: default;
+  background: var(--bg-hover);
+}
+.project-repo.is-editing .project-grip,
+.project-repo.is-editing .project-repo-icon {
+  margin-top: 6px;
+}
+.prefix-edit {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.prefix-edit-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.prefix-edit-input {
+  width: 84px;
+  font-family: var(--mono);
+}
+/* a new project, or one being changed, in the list's place for it */
+.project-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+}
+.project-form h3 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+.project-form .dialog-actions {
+  margin-top: 0;
+}
+.project-form-row {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+.project-form-row > :last-child {
+  flex: 1;
 }
 .project-repos {
   list-style: none;
@@ -7921,9 +8013,6 @@ body:has(.menu-popup) .review-row:hover:not(.is-focused) .review-row-end .bar-bu
 }
 .menu-item.is-danger {
   color: var(--danger);
-}
-.projects-page .inbox-controls input {
-  width: 260px;
 }
 /* in a project with several repositories, which one a session works in */
 .sidebar-session-repo-label {

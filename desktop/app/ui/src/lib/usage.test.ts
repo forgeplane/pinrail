@@ -11,7 +11,6 @@ describe("pageFeature", () => {
     expect(pageFeature("/sessions", "")).toBe("page_sessions");
     expect(pageFeature("/sessions/claude-code/s-1", "?view=terminal")).toBe("page_sessions");
     expect(pageFeature("/items", "?repo=acme")).toBe("page_items");
-    expect(pageFeature("/projects", "")).toBe("page_projects");
   });
 
   test("leaves out the pages that are not counted", async () => {

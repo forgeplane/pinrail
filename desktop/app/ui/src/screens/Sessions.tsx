@@ -23,7 +23,7 @@ import { Thread, sessionPath } from "../components/Thread";
 import { statusLine } from "../components/thread/messages";
 import { age, stamp } from "../lib/format";
 import { modalOpen, isTyping } from "../lib/keys";
-import { scopeOf, scopeOptions, setScope, useUrlParams } from "../lib/url";
+import { scopeOf, MANAGE_PROJECTS, scopeOptions, setScope, useUrlParams } from "../lib/url";
 import { useLive, aboutSessions, useNoticeCount } from "../state/live";
 import { STATE_LABEL, stateOf } from "../lib/sidebarSessions";
 import { useSettings } from "../state/settings";
@@ -271,6 +271,7 @@ export function Sessions() {
     {
       key: "scope",
       label: "Project or repository",
+      action: MANAGE_PROJECTS,
       value: scope,
       off: "",
       searchable: true,

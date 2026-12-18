@@ -2054,8 +2054,8 @@ export const scenes = [
     },
   },
   {
-    // the Projects page: two projects of several repositories, and the
-    // repositories in no project below them
+    // the Projects section of Settings: two projects of several
+    // repositories, and the repositories in no project below them
     name: "projects",
     async run({ page, app, shot }) {
       await withProjects(app, async () => {
@@ -2063,7 +2063,7 @@ export const scenes = [
         await page.getByTestId("project-group").first().waitFor();
         await page.mouse.move(5, 600);
         await settle(page, 500);
-        await shot("projects");
+        await shot("projects", page.getByRole("dialog", { name: "Settings", exact: true }));
       });
     },
   },

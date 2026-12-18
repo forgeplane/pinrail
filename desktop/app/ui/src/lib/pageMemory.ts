@@ -7,7 +7,7 @@
 import type { To } from "react-router";
 
 /** The pages whose query is kept, by path. */
-const PAGES = ["/", "/sessions", "/items", "/projects"];
+const PAGES = ["/", "/sessions", "/items"];
 /** What a page's query keeps of the address. */
 const DROPPED: Record<string, string[]> = {
   "/": ["tab"],

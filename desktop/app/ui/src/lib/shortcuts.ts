@@ -30,7 +30,7 @@ export const SHORTCUTS: Shortcut[] = [
   },
   { section: "General", what: "Work items", keys: [[MOD, "2"]] },
   { section: "General", what: "Sessions", keys: [[MOD, "3"]] },
-  { section: "General", what: "Projects", keys: [[MOD, "4"]] },
+  { section: "General", what: "Manage projects", keys: [[MOD, "4"]] },
   {
     section: "General",
     what: "History / Plugins",

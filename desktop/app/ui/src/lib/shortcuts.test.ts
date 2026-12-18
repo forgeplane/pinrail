@@ -116,6 +116,6 @@ describe("sectionsOf", () => {
     expect(sectionsOf("/reviews/r_1", "")).toEqual(["Review", "General"]);
     expect(sectionsOf("/sessions/claude-code/s-1", "?review=r_1")).toEqual(["Sessions", "Review", "General"]);
     expect(sectionsOf("/items", "?open=PIN-1")).toEqual(["Work items", "General"]);
-    expect(sectionsOf("/projects", "")).toEqual(["General"]);
+    expect(sectionsOf("/elements", "")).toEqual(["General"]);
   });
 });

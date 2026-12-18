@@ -105,6 +105,13 @@ export const inScope = (repo: string | null | undefined, project: { id: string }
 
 /** The combined filter's choices: every project, then the repositories, then
  *  none when some have none. */
+/** The command at the end of a project filter, which opens the Projects
+ *  section of Settings. */
+export const MANAGE_PROJECTS = {
+  label: "Manage projects…",
+  onPick: () => window.dispatchEvent(new CustomEvent("pinrail:settings", { detail: "projects" })),
+};
+
 export function scopeOptions<P extends { id: string; name: string }>(
   projects: P[],
   repos: string[],

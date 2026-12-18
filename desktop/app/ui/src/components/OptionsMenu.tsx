@@ -32,6 +32,9 @@ export type MenuOption = {
   /** a heading that starts a section of its own with this option, after
    *  a separator */
   section?: string;
+  /** a command after the choices, such as Manage projects…: it follows a
+   *  separator, checks nothing, and stays when a search hides the choices */
+  action?: boolean;
 };
 
 /** Moves a submenu up, beside its item, as far as it runs past the
@@ -148,10 +151,12 @@ export function useOptionsMenu(anchor: HTMLElement, onClose: () => void) {
   /** The options of a list, under a search field when it is searchable. */
   const list = (text: string, all: MenuOption[], searchable = false) => {
     const words = query.trim().toLowerCase();
-    const options = searchable && words ? all.filter((o) => o.label.toLowerCase().includes(words)) : all;
+    const options = searchable && words ? all.filter((o) => o.action || o.label.toLowerCase().includes(words)) : all;
+    const choices = all.filter((o) => !o.action);
+    const shownChoices = options.filter((o) => !o.action);
     return (
       <>
-        {searchable && all.length ? (
+        {searchable && choices.length ? (
           <input
             ref={search}
             autoFocus
@@ -177,31 +182,47 @@ export function useOptionsMenu(anchor: HTMLElement, onClose: () => void) {
             }}
           />
         ) : null}
-        {all.length === 0 ? <div className="menu-note">None yet</div> : null}
-        {all.length > 0 && options.length === 0 ? <div className="menu-note">No matches</div> : null}
+        {choices.length === 0 ? <div className="menu-note">None yet</div> : null}
+        {choices.length > 0 && shownChoices.length === 0 ? <div className="menu-note">No matches</div> : null}
         {options.map((o, i) => [
-          o.section ? <hr key={`${o.value}-separator`} className="menu-separator" /> : null,
+          o.section && !o.action ? <hr key={`${o.value}-separator`} className="menu-separator" /> : null,
           o.section ? (
             <div key={`${o.value}-heading`} className="menu-heading">
               {o.section}
             </div>
           ) : null,
-          <button
-            key={o.value}
-            type="button"
-            role={o.radio ? "menuitemradio" : "menuitemcheckbox"}
-            aria-checked={o.checked}
-            className={`menu-item ${searchable && i === active ? "is-active" : ""}`}
-            disabled={!!o.disabled}
-            title={o.disabled}
-            onClick={o.onPick}
-          >
-            {o.mark ? <span className="menu-icon menu-mark">{o.mark}</span> : null}
-            {o.icon ? <o.icon size={14} className="menu-icon" aria-hidden /> : null}
-            <span className="menu-label truncate">{o.label}</span>
-            {o.checked ? <Check size={13} className="menu-check" /> : null}
-          </button>,
+          o.action ? null : (
+            <button
+              key={o.value}
+              type="button"
+              role={o.radio ? "menuitemradio" : "menuitemcheckbox"}
+              aria-checked={o.checked}
+              className={`menu-item ${searchable && i === active ? "is-active" : ""}`}
+              disabled={!!o.disabled}
+              title={o.disabled}
+              onClick={o.onPick}
+            >
+              {o.mark ? <span className="menu-icon menu-mark">{o.mark}</span> : null}
+              {o.icon ? <o.icon size={14} className="menu-icon" aria-hidden /> : null}
+              <span className="menu-label truncate">{o.label}</span>
+              {o.checked ? <Check size={13} className="menu-check" /> : null}
+            </button>
+          ),
         ])}
+        {/* the commands stay at the bottom while the choices scroll */}
+        {options.some((o) => o.action) ? (
+          <div className="menu-actions">
+            <hr className="menu-separator" />
+            {options
+              .filter((o) => o.action)
+              .map((o) => (
+                <button key={o.value} type="button" role="menuitem" className="menu-item" onClick={o.onPick}>
+                  {o.icon ? <o.icon size={14} className="menu-icon" aria-hidden /> : null}
+                  <span className="menu-label truncate">{o.label}</span>
+                </button>
+              ))}
+          </div>
+        ) : null}
       </>
     );
   };

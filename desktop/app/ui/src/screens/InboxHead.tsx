@@ -34,7 +34,7 @@ import { ProjectAvatar } from "../components/ProjectAvatar";
 import { SearchInput } from "../components/SearchInput";
 import { Tooltip } from "../components/Tooltip";
 import { SHIFT } from "../lib/keys";
-import { clearAll, scopeOf, scopeOptions, setScope, useUrlParams } from "../lib/url";
+import { clearAll, scopeOf, MANAGE_PROJECTS, scopeOptions, setScope, useUrlParams } from "../lib/url";
 import { useLive } from "../state/live";
 
 export type InboxTab = "all" | "waiting" | "unread" | "history";
@@ -192,6 +192,7 @@ export function InboxHead({
         {
           key: "scope",
           label: "Project or repository",
+          action: MANAGE_PROJECTS,
           value: scopeOf(params),
           off: "",
           searchable: true,
@@ -232,6 +233,7 @@ export function InboxHead({
         {
           key: "scope",
           label: "Project or repository",
+          action: MANAGE_PROJECTS,
           value: params.get("scope") ?? "",
           off: "",
           multi: true,

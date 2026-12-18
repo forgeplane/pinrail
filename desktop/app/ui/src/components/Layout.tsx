@@ -73,11 +73,9 @@ const pageTitle = (path: string) =>
         ? "Session"
         : path.startsWith("/sessions")
           ? "Sessions"
-          : path.startsWith("/projects")
-            ? "Projects"
-            : path.startsWith("/items")
-              ? "Work items"
-              : "Review";
+          : path.startsWith("/items")
+            ? "Work items"
+            : "Review";
 
 export function Layout({ children }: { children: ReactNode }) {
   const pendingNow = usePendingNow();
@@ -117,6 +115,16 @@ export function Layout({ children }: { children: ReactNode }) {
   }, [onItemsPage]);
   const [settings, setSettings] = useState<SettingsSection | null>(null);
   const [settingsPlugin, setSettingsPlugin] = useState<string | null>(null);
+  // the Projects section opens with the form for a new project
+  const [newProject, setNewProject] = useState(false);
+  const newProjectStarted = useCallback(() => setNewProject(false), []);
+  // a page opens a section of the settings with an event, as the project
+  // filters' Manage projects… does, and keeps its own address
+  useEffect(() => {
+    const open = (event: Event) => setSettings((event as CustomEvent<SettingsSection>).detail);
+    window.addEventListener("pinrail:settings", open);
+    return () => window.removeEventListener("pinrail:settings", open);
+  }, []);
   const { settings: prefs, themes, update } = useSettings();
   // ⌘N opens the New session page, while the agent runtime is on; a run
   // to edit and start again asks for it with an event, with what it opens with
@@ -221,7 +229,7 @@ export function Layout({ children }: { children: ReactNode }) {
     "go-inbox": () => void navigate(pageLink("/")),
     "go-sessions": () => void navigate(pageLink("/sessions")),
     "go-items": () => void navigate(pageLink("/items")),
-    "go-projects": () => void navigate(pageLink("/projects")),
+    "go-projects": () => setSettings("projects"),
     "go-history": () => void navigate(HISTORY_PATH),
     "go-plugins": () => setSettings("plugins"),
     "next-waiting": () => walkWaiting(1),
@@ -270,7 +278,10 @@ export function Layout({ children }: { children: ReactNode }) {
       id: "new-project",
       label: "New project…",
       icon: LayoutGrid,
-      run: () => navigate("/projects", { state: { newProject: true } }),
+      run: () => {
+        setSettings("projects");
+        setNewProject(true);
+      },
     },
     // each project, to see what waits in it
     ...namedProjects.map<PaletteAction>((project) => ({
@@ -417,6 +428,8 @@ export function Layout({ children }: { children: ReactNode }) {
         open={settings !== null}
         section={settings ?? "general"}
         plugin={settingsPlugin}
+        newProject={newProject}
+        onNewProjectStarted={newProjectStarted}
         onSection={(s) => {
           setSettings(s);
           setSettingsPlugin(null);
@@ -424,6 +437,7 @@ export function Layout({ children }: { children: ReactNode }) {
         onClose={() => {
           setSettings(null);
           setSettingsPlugin(null);
+          setNewProject(false);
         }}
         onWhatsNew={
           latest.length

@@ -37,6 +37,5 @@ export function pageFeature(pathname: string, search: string): Feature | null {
   if (pathname === "/") return new URLSearchParams(search).get("tab") === "history" ? "page_history" : "page_inbox";
   if (pathname === "/sessions" || pathname.startsWith("/sessions/")) return "page_sessions";
   if (pathname === "/items") return "page_items";
-  if (pathname === "/projects") return "page_projects";
   return null;
 }

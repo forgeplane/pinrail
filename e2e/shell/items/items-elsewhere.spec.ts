@@ -273,7 +273,7 @@ test("an item's key in a comment, a note or a description links to it, an unknow
   await expect(panelKey(page)).toHaveText(target.key);
 });
 
-test("a repository's key prefix is changed from the Projects page, and its old keys still open its items", async ({
+test("a repository's key prefix is changed in Settings, and its old keys still open its items", async ({
   page,
   request,
 }) => {
@@ -290,18 +290,21 @@ test("a repository's key prefix is changed from the Projects page, and its old k
   await rowOf.hover();
   await rowOf.getByRole("button", { name: `${repo} actions` }).click();
   await page.getByRole("menuitem", { name: "Change key prefix…" }).click();
-  const dialog = page.getByRole("dialog", { name: `Key prefix of ${repo}` });
-  await expect(dialog).toContainText(`keyed ${old.split("-")[0]}`);
-  const field = dialog.getByRole("textbox");
+  // edited in the repository's row, starting from the prefix it has
+  const field = page.getByRole("textbox", { name: `Key prefix of ${repo}` });
+  await expect(field).toHaveValue(old.split("-")[0]);
+  await expect(field).toBeFocused();
+  const editor = page.locator(".prefix-edit");
   // a prefix another repository has is refused, with the reason
   await field.fill(taken);
-  await dialog.getByRole("button", { name: "Change prefix" }).click();
-  await expect(dialog.locator(".notice")).toContainText(`another repository has or had the prefix ${taken}`);
+  await editor.getByRole("button", { name: "Save" }).click();
+  await expect(editor.locator(".notice")).toContainText(`another repository has or had the prefix ${taken}`);
   // letters only, in capitals, as typed
   await field.fill(`${wanted.toLowerCase()}1`);
   await expect(field).toHaveValue(wanted);
-  await dialog.getByRole("button", { name: "Change prefix" }).click();
-  await expect(dialog).toHaveCount(0);
+  await editor.getByRole("button", { name: "Save" }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(rowOf.locator(".project-prefix")).toHaveText(wanted);
 
   await page.goto(`/#/items?repo=${encodeURIComponent(repo)}`);
   await expect(page.getByTestId("item-row")).toHaveAttribute("data-key", `${wanted}-1`);

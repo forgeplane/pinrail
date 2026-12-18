@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import { HashRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Layout } from "./components/Layout";
-import { Projects } from "./screens/Projects";
 import { useExternalLinks, useNativeRoutes } from "./lib/native";
 import { countFeature, pageFeature } from "./lib/usage";
 import { rememberPage } from "./lib/pageMemory";
@@ -44,7 +43,7 @@ function Shell() {
           <Route path="/sessions" element={<Sessions />} />
           <Route path={NEW_SESSION_PATH} element={<NewSession />} />
           <Route path="/sessions/:agent/:id" element={<SessionScreen />} />
-          <Route path="/projects" element={<Projects />} />
+          <Route path="/projects" element={<Navigate to="/" replace state={{ settings: "projects" }} />} />
           <Route path="/items" element={<WorkItems />} />
           <Route path="/elements" element={<Elements />} />
           <Route path="/plugins" element={<Navigate to="/" replace state={{ settings: "plugins" }} />} />

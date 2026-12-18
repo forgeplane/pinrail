@@ -27,6 +27,8 @@ export type Filter = {
    *  removes one and leaves the menu open, and the `off` choice clears them */
   multi?: boolean;
   onChange: (value: string) => void;
+  /** a command at the end of the filter's choices, such as Manage projects… */
+  action?: { label: string; onPick: () => void };
 };
 
 /** A filter's values: one, or with `multi` each of its list. */
@@ -219,6 +221,20 @@ function FilterMenu({
                   onClose();
                 },
               })),
+            ...(f.action
+              ? [
+                  {
+                    value: `action:${f.key}`,
+                    label: f.action.label,
+                    checked: false,
+                    action: true,
+                    onPick: () => {
+                      onClose();
+                      f.action!.onPick();
+                    },
+                  } satisfies MenuOption,
+                ]
+              : []),
           ],
           f.searchable,
         ),

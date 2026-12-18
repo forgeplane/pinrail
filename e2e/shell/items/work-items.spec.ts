@@ -1406,8 +1406,8 @@ test("the filters are kept when the person leaves the page and comes back", asyn
   await expect(row(page, done.key)).toBeVisible();
 
   // and with the page's shortcut
-  await nav.getByRole("link", { name: /Projects/ }).click();
-  await expect(page.getByRole("heading", { name: "Projects", level: 1 })).toBeVisible();
+  await nav.getByRole("link", { name: /Sessions/ }).click();
+  await expect(page.getByRole("heading", { name: "Sessions", level: 1 })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+2");
   await expect(page).toHaveURL(/status=done/);
   await expect(rows(page)).toHaveCount(1);
@@ -1487,8 +1487,8 @@ test("the open item and the scroll position are kept when the person leaves the 
   await backAt();
 
   // and with the history's Back
-  await nav.getByRole("link", { name: /Projects/ }).click();
-  await expect(page.getByRole("heading", { name: "Projects", level: 1 })).toBeVisible();
+  await nav.getByRole("link", { name: /Sessions/ }).click();
+  await expect(page.getByRole("heading", { name: "Sessions", level: 1 })).toBeVisible();
   await page.goBack();
   await backAt();
 });

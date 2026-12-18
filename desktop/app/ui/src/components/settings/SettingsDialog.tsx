@@ -1,6 +1,7 @@
 // The settings dialog: a rail of sections, each a page of groups. Every
 // control applies as it changes; nothing to save. Esc closes.
 
+import { ErrorBoundary } from "../ErrorBoundary";
 import {
   Bell,
   Blocks,
@@ -10,6 +11,7 @@ import {
   Globe,
   Info,
   Keyboard,
+  LayoutGrid,
   ListChecks,
   Palette,
   Settings2,
@@ -18,7 +20,7 @@ import {
   SquareTerminal,
   X,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { Select } from "../Select";
 import { api, inTauri } from "../../api/client";
@@ -41,6 +43,7 @@ import { PluginsSection } from "./PluginsSection";
 import { PrivacySection } from "./PrivacySection";
 import { TerminalSection } from "./TerminalSection";
 import { RunningAgentsSection } from "./RunningAgentsSection";
+import { ProjectsSection } from "./ProjectsSection";
 import { useCopy } from "../../lib/useCopy";
 import { Dialog } from "../Dialog";
 
@@ -53,6 +56,7 @@ export type SettingsSection =
   | "running"
   | "shortcuts"
   | "agents"
+  | "projects"
   | "browser"
   | "plugins"
   | "data"
@@ -68,6 +72,7 @@ const SECTIONS: { key: SettingsSection; label: string; icon: ReactNode }[] = [
   { key: "running", label: "Running agents", icon: <Activity size={15} /> },
   { key: "shortcuts", label: "Shortcuts", icon: <Keyboard size={15} /> },
   { key: "agents", label: "Agents", icon: <Bot size={15} /> },
+  { key: "projects", label: "Projects", icon: <LayoutGrid size={15} /> },
   { key: "browser", label: "Browser", icon: <Globe size={15} /> },
   { key: "plugins", label: "Plugins", icon: <Blocks size={15} /> },
   { key: "data", label: "Data", icon: <Database size={15} /> },
@@ -166,6 +171,8 @@ export function SettingsDialog({
   open,
   section,
   plugin,
+  newProject = false,
+  onNewProjectStarted,
   onSection,
   onClose,
   onWhatsNew,
@@ -173,6 +180,9 @@ export function SettingsDialog({
   open: boolean;
   section: SettingsSection;
   plugin?: string | null;
+  /** the Projects section opens with the form for a new project */
+  newProject?: boolean;
+  onNewProjectStarted?: () => void;
   onSection: (s: SettingsSection) => void;
   onClose: () => void;
   /** opens the newest release's notes, when there are some */
@@ -190,6 +200,8 @@ export function SettingsDialog({
       .catch((e) => setNoticesError(String(e)));
   };
   const shortcut = useShortcutState(open);
+  // the section it opens on has the focus, as when it opens on Plugins
+  const current = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -210,13 +222,16 @@ export function SettingsDialog({
       label="Settings"
       plain
       className="settings"
+      initialFocus={current}
       onClose={onClose}
       // Esc while recording a shortcut is the recorder's, with a menu open
-      // it closes the menu, and in the install panel it clears the source
-      // or closes the menu first
+      // it closes the menu, in the install panel it clears the source or
+      // closes the menu first, and in a form of the Projects section it
+      // cancels the form
       closeOnEscape={() =>
         !document.querySelector(".shortcut-recorder.is-recording") &&
         !document.querySelector(".menu-popup") &&
+        !document.querySelector(".project-form, .prefix-edit") &&
         !document.activeElement?.matches("[data-install-source]:not(:placeholder-shown), .install-menu *")
       }
     >
@@ -225,6 +240,7 @@ export function SettingsDialog({
         {SECTIONS.map((s) => (
           <button
             key={s.key}
+            ref={section === s.key ? current : undefined}
             type="button"
             className={section === s.key ? "is-active" : ""}
             onClick={() => onSection(s.key)}
@@ -241,409 +257,418 @@ export function SettingsDialog({
           </button>
         </Tooltip>
 
-        {section === "general" ? (
-          <SettingsPage title="General">
-            <SettingsGroup caption="Inbox">
-              <SettingsRow
-                label="Opening a review"
-                description={
-                  settings.inbox.open_in === "page"
-                    ? "A review opens as a page of its own."
-                    : "A review opens in a panel beside the inbox or the history, which stays in view."
-                }
-              >
-                <Segmented
+        {/* a section that fails to render says so, and the others stay usable */}
+        <ErrorBoundary resetKey={section}>
+          {section === "general" ? (
+            <SettingsPage title="General">
+              <SettingsGroup caption="Inbox">
+                <SettingsRow
                   label="Opening a review"
-                  value={settings.inbox.open_in}
-                  onChange={(v) => update({ inbox: { open_in: v } })}
-                  options={[
-                    { value: "panel", label: "Beside the list" },
-                    { value: "page", label: "As a page" },
-                  ]}
-                />
-              </SettingsRow>
-              <SettingsRow
-                label="Mark read updates as done"
-                description={`Read updates are marked done ${
-                  {
-                    return: "when you return to the inbox",
-                    day: "a day after their last change",
-                    week: "a week after their last change",
-                  }[settings.inbox.done_read]
-                }. To see them, turn on Show done in the Filter menu.`}
-              >
-                <Segmented
+                  description={
+                    settings.inbox.open_in === "page"
+                      ? "A review opens as a page of its own."
+                      : "A review opens in a panel beside the inbox or the history, which stays in view."
+                  }
+                >
+                  <Segmented
+                    label="Opening a review"
+                    value={settings.inbox.open_in}
+                    onChange={(v) => update({ inbox: { open_in: v } })}
+                    options={[
+                      { value: "panel", label: "Beside the list" },
+                      { value: "page", label: "As a page" },
+                    ]}
+                  />
+                </SettingsRow>
+                <SettingsRow
                   label="Mark read updates as done"
-                  value={settings.inbox.done_read}
-                  onChange={(v) => update({ inbox: { done_read: v } })}
-                  options={[
-                    { value: "return", label: "On return" },
-                    { value: "day", label: "After a day" },
-                    { value: "week", label: "After a week" },
-                  ]}
-                />
-              </SettingsRow>
-            </SettingsGroup>
-            <SettingsGroup caption="Startup">
-              <SettingsRow
-                label="Launch at login"
-                description={`Open Pinrail when you sign in, in ${TRAY}`}
-                note={native ? undefined : "Only in the app"}
-              >
-                <Toggle
-                  label="Launch at login"
-                  checked={settings.autostart === true}
-                  disabled={!native || settings.autostart === null}
-                  onChange={(v) => update({ autostart: v })}
-                />
-              </SettingsRow>
-              <SettingsRow
-                label="Closing the window"
-                description={
-                  settings.close_window === "quit"
-                    ? "Quits Pinrail and removes its icon."
-                    : `Hides the window. Pinrail stays in ${TRAY} until you quit it.`
-                }
-              >
-                <Segmented
-                  label="Closing the window"
-                  value={settings.close_window}
-                  onChange={(v) => update({ close_window: v })}
-                  options={[
-                    { value: "hide", label: `Hide to ${TRAY}` },
-                    { value: "quit", label: "Quit" },
-                  ]}
-                />
-              </SettingsRow>
-              <SettingsRow label="Quitting with agents running" description={QUIT_CHOICES[settings.runtime.on_quit]}>
-                <Segmented
-                  label="Quitting with agents running"
-                  value={settings.runtime.on_quit}
-                  onChange={(v) => update({ runtime: { on_quit: v } })}
-                  options={[
-                    { value: "ask", label: "Ask" },
-                    { value: "keep", label: "Keep them running" },
-                    { value: "stop", label: "Stop them" },
-                  ]}
-                />
-              </SettingsRow>
-              <SettingsRow
-                label={`Show in ${TRAY}`}
-                description="An icon with the number of waiting reviews and a menu to open them. When it is off, Pinrail still opens with its shortcut and from notifications."
-                note={native ? undefined : "Only in the app"}
-              >
-                <Toggle
-                  label={`Show in ${TRAY}`}
-                  checked={settings.menu_bar_icon}
-                  disabled={!native}
-                  onChange={(v) => update({ menu_bar_icon: v })}
-                />
-              </SettingsRow>
-            </SettingsGroup>
-          </SettingsPage>
-        ) : null}
-
-        {section === "notifications" ? <NotificationsSection open={open} /> : null}
-
-        {section === "items" ? (
-          <SettingsPage title="Work items">
-            <SettingsGroup>
-              <SettingsRow
-                label="Close a parent with its last sub-item"
-                description="When its last open sub-item is done or cancelled, and at least one is done, a work item is done too, unless someone works on it or something of it waits for you."
-              >
-                <Toggle
-                  label="Close a parent with its last sub-item"
-                  checked={settings.items.close_parents}
-                  onChange={(v) => update({ items: { close_parents: v } })}
-                />
-              </SettingsRow>
-              <SettingsRow
-                label="Fold done parents"
-                description="On the Work items page, a done or cancelled work item starts with its sub-items folded. You can still unfold it."
-              >
-                <Toggle
-                  label="Fold done parents"
-                  checked={settings.items.fold_closed}
-                  onChange={(v) => update({ items: { fold_closed: v } })}
-                />
-              </SettingsRow>
-              <SettingsRow
-                label="Count sub-items at every level"
-                description="On the Work items page, a parent's progress counts every work item under it, at any depth, not only its own sub-items. The item's panel shows both."
-              >
-                <Toggle
-                  label="Count sub-items at every level"
-                  checked={settings.items.count_nested}
-                  onChange={(v) => update({ items: { count_nested: v } })}
-                />
-              </SettingsRow>
-            </SettingsGroup>
-          </SettingsPage>
-        ) : null}
-        {section === "terminal" ? <TerminalSection /> : null}
-        {section === "running" ? (
-          <SettingsPage title="Running agents">
-            <RunningAgentsSection open={open} onClose={onClose} />
-          </SettingsPage>
-        ) : null}
-        {section === "appearance" ? (
-          <SettingsPage title="Appearance">
-            <SettingsGroup>
-              <SettingsRow
-                label="Colour scheme"
-                description={`System follows your computer's setting. ${combo(MOD, SHIFT, "L")} switches between dark and light.`}
-              >
-                <Segmented
-                  label="Colour scheme"
-                  value={settings.appearance.theme}
-                  onChange={(v) => update({ appearance: { theme: v } })}
-                  options={[
-                    { value: "system", label: "System" },
-                    { value: "dark", label: "Dark" },
-                    { value: "light", label: "Light" },
-                  ]}
-                />
-              </SettingsRow>
-              <ThemeRows />
-              <SettingsRow label="Text size" description="The size of the interface; plugin views keep their own">
-                <Segmented
-                  label="Text size"
-                  value={settings.appearance.text_size}
-                  onChange={(v) => update({ appearance: { text_size: v } })}
-                  options={[
-                    { value: "small", label: "Small" },
-                    { value: "default", label: "Default" },
-                    { value: "large", label: "Large" },
-                  ]}
-                />
-              </SettingsRow>
-              <SettingsRow label="Tables" description="How tables look in messages, notes and work item descriptions">
-                <Segmented
-                  label="Tables"
-                  value={settings.appearance.tables}
-                  onChange={(v) => update({ appearance: { tables: v } })}
-                  options={[
-                    { value: "bordered", label: "Bordered" },
-                    { value: "lines", label: "Lines" },
-                    { value: "striped", label: "Striped" },
-                  ]}
-                />
-              </SettingsRow>
-              <SettingsRow
-                label="Table width"
-                description="Fit each table to its content, or stretch it across the text"
-              >
-                <Segmented
-                  label="Table width"
-                  value={settings.appearance.table_width}
-                  onChange={(v) => update({ appearance: { table_width: v } })}
-                  options={[
-                    { value: "fit", label: "Fit" },
-                    { value: "full", label: "Full width" },
-                  ]}
-                />
-              </SettingsRow>
-              <SettingsRow label="Element tiles" description="Show the chemical element each session is named after">
-                <Toggle
-                  label="Element tiles"
-                  checked={settings.appearance.element_tiles}
-                  onChange={(v) => update({ appearance: { element_tiles: v } })}
-                />
-              </SettingsRow>
-            </SettingsGroup>
-          </SettingsPage>
-        ) : null}
-
-        {section === "shortcuts" ? (
-          <SettingsPage title="Shortcuts">
-            <SettingsGroup caption="Anywhere on your computer">
-              <SettingsRow
-                label="Open Pinrail"
-                description={`Click the keys and press a new combination; it needs ${GLOBAL_MODIFIERS}`}
-                note={describeShortcut(shortcut, settings.shortcut.global)}
-              >
-                <ShortcutRecorder
-                  label="Global shortcut"
-                  value={settings.shortcut.global}
-                  onChange={(v) => update({ shortcut: { global: v } })}
-                />
-                {settings.shortcut.global !== DEFAULT_GLOBAL_SHORTCUT ? (
-                  <button
-                    type="button"
-                    className="chrome-button settings-reset"
-                    onClick={() => update({ shortcut: { global: DEFAULT_GLOBAL_SHORTCUT } })}
-                  >
-                    Reset
-                  </button>
-                ) : null}
-              </SettingsRow>
-              <SettingsRow
-                label="It opens"
-                description={
-                  settings.shortcut.global_opens === "inbox"
-                    ? "The inbox, whatever is pending"
-                    : "The oldest pending review, or the inbox when nothing is pending"
-                }
-              >
-                <Segmented
-                  label="The shortcut opens"
-                  value={settings.shortcut.global_opens}
-                  onChange={(v) => update({ shortcut: { global_opens: v } })}
-                  options={[
-                    { value: "oldest", label: "Oldest review" },
-                    { value: "inbox", label: "Inbox" },
-                  ]}
-                />
-              </SettingsRow>
-            </SettingsGroup>
-            {SHORTCUT_SECTIONS.map((section) => (
-              <SettingsGroup key={section} caption={`In the app: ${section}`}>
-                {SHORTCUTS.filter((s) => s.section === section).map((s) => (
-                  <SettingsRow key={s.what} label={s.what}>
-                    <Keys keys={s.keys} />
-                  </SettingsRow>
-                ))}
+                  description={`Read updates are marked done ${
+                    {
+                      return: "when you return to the inbox",
+                      day: "a day after their last change",
+                      week: "a week after their last change",
+                    }[settings.inbox.done_read]
+                  }. To see them, turn on Show done in the Filter menu.`}
+                >
+                  <Segmented
+                    label="Mark read updates as done"
+                    value={settings.inbox.done_read}
+                    onChange={(v) => update({ inbox: { done_read: v } })}
+                    options={[
+                      { value: "return", label: "On return" },
+                      { value: "day", label: "After a day" },
+                      { value: "week", label: "After a week" },
+                    ]}
+                  />
+                </SettingsRow>
               </SettingsGroup>
-            ))}
-          </SettingsPage>
-        ) : null}
+              <SettingsGroup caption="Startup">
+                <SettingsRow
+                  label="Launch at login"
+                  description={`Open Pinrail when you sign in, in ${TRAY}`}
+                  note={native ? undefined : "Only in the app"}
+                >
+                  <Toggle
+                    label="Launch at login"
+                    checked={settings.autostart === true}
+                    disabled={!native || settings.autostart === null}
+                    onChange={(v) => update({ autostart: v })}
+                  />
+                </SettingsRow>
+                <SettingsRow
+                  label="Closing the window"
+                  description={
+                    settings.close_window === "quit"
+                      ? "Quits Pinrail and removes its icon."
+                      : `Hides the window. Pinrail stays in ${TRAY} until you quit it.`
+                  }
+                >
+                  <Segmented
+                    label="Closing the window"
+                    value={settings.close_window}
+                    onChange={(v) => update({ close_window: v })}
+                    options={[
+                      { value: "hide", label: `Hide to ${TRAY}` },
+                      { value: "quit", label: "Quit" },
+                    ]}
+                  />
+                </SettingsRow>
+                <SettingsRow label="Quitting with agents running" description={QUIT_CHOICES[settings.runtime.on_quit]}>
+                  <Segmented
+                    label="Quitting with agents running"
+                    value={settings.runtime.on_quit}
+                    onChange={(v) => update({ runtime: { on_quit: v } })}
+                    options={[
+                      { value: "ask", label: "Ask" },
+                      { value: "keep", label: "Keep them running" },
+                      { value: "stop", label: "Stop them" },
+                    ]}
+                  />
+                </SettingsRow>
+                <SettingsRow
+                  label={`Show in ${TRAY}`}
+                  description="An icon with the number of waiting reviews and a menu to open them. When it is off, Pinrail still opens with its shortcut and from notifications."
+                  note={native ? undefined : "Only in the app"}
+                >
+                  <Toggle
+                    label={`Show in ${TRAY}`}
+                    checked={settings.menu_bar_icon}
+                    disabled={!native}
+                    onChange={(v) => update({ menu_bar_icon: v })}
+                  />
+                </SettingsRow>
+              </SettingsGroup>
+            </SettingsPage>
+          ) : null}
 
-        {section === "agents" ? (
-          <SettingsPage title="Agents">
-            <AgentsSection open={open && section === "agents"} />
-          </SettingsPage>
-        ) : null}
+          {section === "notifications" ? <NotificationsSection open={open} /> : null}
 
-        {section === "browser" ? <BrowserSection /> : null}
+          {section === "items" ? (
+            <SettingsPage title="Work items">
+              <SettingsGroup>
+                <SettingsRow
+                  label="Close a parent with its last sub-item"
+                  description="When its last open sub-item is done or cancelled, and at least one is done, a work item is done too, unless someone works on it or something of it waits for you."
+                >
+                  <Toggle
+                    label="Close a parent with its last sub-item"
+                    checked={settings.items.close_parents}
+                    onChange={(v) => update({ items: { close_parents: v } })}
+                  />
+                </SettingsRow>
+                <SettingsRow
+                  label="Fold done parents"
+                  description="On the Work items page, a done or cancelled work item starts with its sub-items folded. You can still unfold it."
+                >
+                  <Toggle
+                    label="Fold done parents"
+                    checked={settings.items.fold_closed}
+                    onChange={(v) => update({ items: { fold_closed: v } })}
+                  />
+                </SettingsRow>
+                <SettingsRow
+                  label="Count sub-items at every level"
+                  description="On the Work items page, a parent's progress counts every work item under it, at any depth, not only its own sub-items. The item's panel shows both."
+                >
+                  <Toggle
+                    label="Count sub-items at every level"
+                    checked={settings.items.count_nested}
+                    onChange={(v) => update({ items: { count_nested: v } })}
+                  />
+                </SettingsRow>
+              </SettingsGroup>
+            </SettingsPage>
+          ) : null}
+          {section === "terminal" ? <TerminalSection /> : null}
+          {section === "running" ? (
+            <SettingsPage title="Running agents">
+              <RunningAgentsSection open={open} onClose={onClose} />
+            </SettingsPage>
+          ) : null}
+          {section === "appearance" ? (
+            <SettingsPage title="Appearance">
+              <SettingsGroup>
+                <SettingsRow
+                  label="Colour scheme"
+                  description={`System follows your computer's setting. ${combo(MOD, SHIFT, "L")} switches between dark and light.`}
+                >
+                  <Segmented
+                    label="Colour scheme"
+                    value={settings.appearance.theme}
+                    onChange={(v) => update({ appearance: { theme: v } })}
+                    options={[
+                      { value: "system", label: "System" },
+                      { value: "dark", label: "Dark" },
+                      { value: "light", label: "Light" },
+                    ]}
+                  />
+                </SettingsRow>
+                <ThemeRows />
+                <SettingsRow label="Text size" description="The size of the interface; plugin views keep their own">
+                  <Segmented
+                    label="Text size"
+                    value={settings.appearance.text_size}
+                    onChange={(v) => update({ appearance: { text_size: v } })}
+                    options={[
+                      { value: "small", label: "Small" },
+                      { value: "default", label: "Default" },
+                      { value: "large", label: "Large" },
+                    ]}
+                  />
+                </SettingsRow>
+                <SettingsRow label="Tables" description="How tables look in messages, notes and work item descriptions">
+                  <Segmented
+                    label="Tables"
+                    value={settings.appearance.tables}
+                    onChange={(v) => update({ appearance: { tables: v } })}
+                    options={[
+                      { value: "bordered", label: "Bordered" },
+                      { value: "lines", label: "Lines" },
+                      { value: "striped", label: "Striped" },
+                    ]}
+                  />
+                </SettingsRow>
+                <SettingsRow
+                  label="Table width"
+                  description="Fit each table to its content, or stretch it across the text"
+                >
+                  <Segmented
+                    label="Table width"
+                    value={settings.appearance.table_width}
+                    onChange={(v) => update({ appearance: { table_width: v } })}
+                    options={[
+                      { value: "fit", label: "Fit" },
+                      { value: "full", label: "Full width" },
+                    ]}
+                  />
+                </SettingsRow>
+                <SettingsRow label="Element tiles" description="Show the chemical element each session is named after">
+                  <Toggle
+                    label="Element tiles"
+                    checked={settings.appearance.element_tiles}
+                    onChange={(v) => update({ appearance: { element_tiles: v } })}
+                  />
+                </SettingsRow>
+              </SettingsGroup>
+            </SettingsPage>
+          ) : null}
 
-        {section === "plugins" ? (
-          <PluginsSection
-            focus={plugin ?? null}
-            onOpenReview={(id) => {
-              onClose();
-              navigate(reviewPath(id, settings.inbox.open_in));
-            }}
-          />
-        ) : null}
-
-        {section === "data" ? (
-          <SettingsPage title="Data">
-            <SettingsGroup caption="Where things are">
-              <SettingsRow
-                label="Data directory"
-                description={<span className="mono">{info?.data_dir ?? "…"}</span>}
-                note="The database, the settings file, and under plugins/ the installed copies, build logs and scratch"
-              >
-                {native ? (
-                  <Tooltip label={REVEAL}>
+          {section === "shortcuts" ? (
+            <SettingsPage title="Shortcuts">
+              <SettingsGroup caption="Anywhere on your computer">
+                <SettingsRow
+                  label="Open Pinrail"
+                  description={`Click the keys and press a new combination; it needs ${GLOBAL_MODIFIERS}`}
+                  note={describeShortcut(shortcut, settings.shortcut.global)}
+                >
+                  <ShortcutRecorder
+                    label="Global shortcut"
+                    value={settings.shortcut.global}
+                    onChange={(v) => update({ shortcut: { global: v } })}
+                  />
+                  {settings.shortcut.global !== DEFAULT_GLOBAL_SHORTCUT ? (
                     <button
                       type="button"
-                      className="bar-button"
-                      aria-label="Reveal the data directory"
-                      disabled={!info}
-                      onClick={() =>
-                        info &&
-                        import("@tauri-apps/plugin-opener").then(({ revealItemInDir }) =>
-                          revealItemInDir(info.data_dir).catch(() => {}),
-                        )
-                      }
+                      className="chrome-button settings-reset"
+                      onClick={() => update({ shortcut: { global: DEFAULT_GLOBAL_SHORTCUT } })}
                     >
-                      <FolderOpen size={15} />
+                      Reset
                     </button>
-                  </Tooltip>
-                ) : null}
-              </SettingsRow>
-              <SettingsRow
-                label="Server"
-                description={info ? <span className="mono">http://127.0.0.1:{info.port}</span> : "…"}
-              >
-                <button type="button" className="chrome-button" onClick={copyUrl} disabled={!info}>
-                  {copied === "done" ? "Copied" : "Copy URL"}
-                </button>
-              </SettingsRow>
-              <SettingsRow
-                label="Port"
-                description="Where the server listens for the CLI and the agents"
-                note={
-                  info && settings.port !== info.port ? (
-                    <span>
-                      Takes effect when Pinrail starts next; until then the server stays on {info.port}. The CLI follows
-                      either.
-                    </span>
-                  ) : undefined
-                }
-              >
-                <PortField value={settings.port} onChange={(port) => update({ port })} />
-              </SettingsRow>
-            </SettingsGroup>
-            <SettingsGroup caption="History">
-              <SettingsRow
-                label="Keep reviews for"
-                description="Decided, withdrawn, discarded and expired reviews older than this are removed; pending ones stay"
-              >
-                <Select
+                  ) : null}
+                </SettingsRow>
+                <SettingsRow
+                  label="It opens"
+                  description={
+                    settings.shortcut.global_opens === "inbox"
+                      ? "The inbox, whatever is pending"
+                      : "The oldest pending review, or the inbox when nothing is pending"
+                  }
+                >
+                  <Segmented
+                    label="The shortcut opens"
+                    value={settings.shortcut.global_opens}
+                    onChange={(v) => update({ shortcut: { global_opens: v } })}
+                    options={[
+                      { value: "oldest", label: "Oldest review" },
+                      { value: "inbox", label: "Inbox" },
+                    ]}
+                  />
+                </SettingsRow>
+              </SettingsGroup>
+              {SHORTCUT_SECTIONS.map((section) => (
+                <SettingsGroup key={section} caption={`In the app: ${section}`}>
+                  {SHORTCUTS.filter((s) => s.section === section).map((s) => (
+                    <SettingsRow key={s.what} label={s.what}>
+                      <Keys keys={s.keys} />
+                    </SettingsRow>
+                  ))}
+                </SettingsGroup>
+              ))}
+            </SettingsPage>
+          ) : null}
+
+          {section === "agents" ? (
+            <SettingsPage title="Agents">
+              <AgentsSection open={open && section === "agents"} />
+            </SettingsPage>
+          ) : null}
+
+          {section === "projects" ? (
+            <ProjectsSection startNew={newProject} onStarted={onNewProjectStarted ?? (() => {})} />
+          ) : null}
+
+          {section === "browser" ? <BrowserSection /> : null}
+
+          {section === "plugins" ? (
+            <PluginsSection
+              focus={plugin ?? null}
+              onOpenReview={(id) => {
+                onClose();
+                navigate(reviewPath(id, settings.inbox.open_in));
+              }}
+            />
+          ) : null}
+
+          {section === "data" ? (
+            <SettingsPage title="Data">
+              <SettingsGroup caption="Where things are">
+                <SettingsRow
+                  label="Data directory"
+                  description={<span className="mono">{info?.data_dir ?? "…"}</span>}
+                  note="The database, the settings file, and under plugins/ the installed copies, build logs and scratch"
+                >
+                  {native ? (
+                    <Tooltip label={REVEAL}>
+                      <button
+                        type="button"
+                        className="bar-button"
+                        aria-label="Reveal the data directory"
+                        disabled={!info}
+                        onClick={() =>
+                          info &&
+                          import("@tauri-apps/plugin-opener").then(({ revealItemInDir }) =>
+                            revealItemInDir(info.data_dir).catch(() => {}),
+                          )
+                        }
+                      >
+                        <FolderOpen size={15} />
+                      </button>
+                    </Tooltip>
+                  ) : null}
+                </SettingsRow>
+                <SettingsRow
+                  label="Server"
+                  description={info ? <span className="mono">http://127.0.0.1:{info.port}</span> : "…"}
+                >
+                  <button type="button" className="chrome-button" onClick={copyUrl} disabled={!info}>
+                    {copied === "done" ? "Copied" : "Copy URL"}
+                  </button>
+                </SettingsRow>
+                <SettingsRow
+                  label="Port"
+                  description="Where the server listens for the CLI and the agents"
+                  note={
+                    info && settings.port !== info.port ? (
+                      <span>
+                        Takes effect when Pinrail starts next; until then the server stays on {info.port}. The CLI
+                        follows either.
+                      </span>
+                    ) : undefined
+                  }
+                >
+                  <PortField value={settings.port} onChange={(port) => update({ port })} />
+                </SettingsRow>
+              </SettingsGroup>
+              <SettingsGroup caption="History">
+                <SettingsRow
                   label="Keep reviews for"
-                  value={settings.history.keep_days === null ? "forever" : String(settings.history.keep_days)}
-                  options={[
-                    { value: "forever", label: "Forever" },
-                    { value: "30", label: "30 days" },
-                    { value: "90", label: "90 days" },
-                    { value: "365", label: "A year" },
-                  ]}
-                  onChange={(v) => update({ history: { keep_days: v === "forever" ? null : Number(v) } })}
+                  description="Decided, withdrawn, discarded and expired reviews older than this are removed; pending ones stay"
+                >
+                  <Select
+                    label="Keep reviews for"
+                    value={settings.history.keep_days === null ? "forever" : String(settings.history.keep_days)}
+                    options={[
+                      { value: "forever", label: "Forever" },
+                      { value: "30", label: "30 days" },
+                      { value: "90", label: "90 days" },
+                      { value: "365", label: "A year" },
+                    ]}
+                    onChange={(v) => update({ history: { keep_days: v === "forever" ? null : Number(v) } })}
+                  />
+                </SettingsRow>
+                <SettingsRow
+                  label="Files sent with reviews"
+                  description={
+                    info?.attachments ? (
+                      <span data-testid="attachment-totals">
+                        {info.attachments.count === 0
+                          ? "None stored"
+                          : `${info.attachments.count} file${info.attachments.count === 1 ? "" : "s"}, ${size(info.attachments.bytes)}. They go with their reviews`}
+                      </span>
+                    ) : (
+                      "…"
+                    )
+                  }
                 />
-              </SettingsRow>
-              <SettingsRow
-                label="Files sent with reviews"
-                description={
-                  info?.attachments ? (
-                    <span data-testid="attachment-totals">
-                      {info.attachments.count === 0
-                        ? "None stored"
-                        : `${info.attachments.count} file${info.attachments.count === 1 ? "" : "s"}, ${size(info.attachments.bytes)}. They go with their reviews`}
-                    </span>
-                  ) : (
-                    "…"
-                  )
-                }
-              />
-            </SettingsGroup>
-            <SettingsGroup caption="Command line">
-              <CliRow open={open && section === "data"} />
-            </SettingsGroup>
-          </SettingsPage>
-        ) : null}
+              </SettingsGroup>
+              <SettingsGroup caption="Command line">
+                <CliRow open={open && section === "data"} />
+              </SettingsGroup>
+            </SettingsPage>
+          ) : null}
 
-        {section === "privacy" ? <PrivacySection /> : null}
+          {section === "privacy" ? <PrivacySection /> : null}
 
-        {section === "about" ? (
-          <SettingsPage title="About">
-            <SettingsGroup>
-              <SettingsRow
-                label="Pinrail"
-                description={
-                  info ? `Version ${info.version} · server started ${new Date(info.started_at).toLocaleString()}` : "…"
-                }
-              >
-                {onWhatsNew ? (
-                  <button type="button" className="chrome-button" onClick={onWhatsNew}>
-                    What's new
-                  </button>
-                ) : null}
-              </SettingsRow>
-              <UpdatesRows />
-              <SettingsRow label="Plugins" description="To write your own, see pinrail.dev/docs/building/writing" />
-              <SettingsRow label="License" description="Apache License 2.0" note={noticesError ?? undefined}>
-                {native ? (
-                  <button type="button" className="chrome-button" onClick={openNotices}>
-                    Third-party notices
-                  </button>
-                ) : null}
-              </SettingsRow>
-            </SettingsGroup>
-          </SettingsPage>
-        ) : null}
+          {section === "about" ? (
+            <SettingsPage title="About">
+              <SettingsGroup>
+                <SettingsRow
+                  label="Pinrail"
+                  description={
+                    info
+                      ? `Version ${info.version} · server started ${new Date(info.started_at).toLocaleString()}`
+                      : "…"
+                  }
+                >
+                  {onWhatsNew ? (
+                    <button type="button" className="chrome-button" onClick={onWhatsNew}>
+                      What's new
+                    </button>
+                  ) : null}
+                </SettingsRow>
+                <UpdatesRows />
+                <SettingsRow label="Plugins" description="To write your own, see pinrail.dev/docs/building/writing" />
+                <SettingsRow label="License" description="Apache License 2.0" note={noticesError ?? undefined}>
+                  {native ? (
+                    <button type="button" className="chrome-button" onClick={openNotices}>
+                      Third-party notices
+                    </button>
+                  ) : null}
+                </SettingsRow>
+              </SettingsGroup>
+            </SettingsPage>
+          ) : null}
+        </ErrorBoundary>
       </div>
     </Dialog>
   );

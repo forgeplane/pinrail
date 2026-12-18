@@ -53,7 +53,7 @@ export function Inbox() {
     );
   }, [oldRounds, updateParams]);
   const tab = tabOf(params);
-  // the sidebar, the Projects page and the command palette open a project
+  // the sidebar and the command palette open a project
   // or a repository with `project` or `repo`, as the History tab reads them;
   // the other tabs take it as the Project or repository filter
   const repo = params.get("repo");

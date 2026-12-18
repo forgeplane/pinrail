@@ -9,6 +9,15 @@ wait for a release, and takes the version's name when it is tagged.
 
 The `pinrail` command ships inside the app and carries the app's version.
 
+## [Unreleased]
+
+### Changed
+
+- Move the Projects page into Settings. Open it with ⌘4, or with Manage
+  projects… at the end of the Project or repository filter. You create
+  and edit projects, and change a repository's key prefix, in place in
+  the list.
+
 ## [0.8.1]
 
 ### Changed

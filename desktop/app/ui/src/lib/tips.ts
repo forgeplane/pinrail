@@ -70,7 +70,10 @@ const ALL: (Tip & { macOnly?: boolean })[] = [
   { category: "Work items", text: "pinrail items next --claim gives an agent the next ready item." },
   { category: "Getting around", text: "{MOD+K} searches everything: reviews, sessions, work items and commands." },
   { category: "Getting around", text: "{/} finds text on the page you are on." },
-  { category: "Getting around", text: "{MOD+1} to {MOD+4} open the Inbox, Sessions, Work items and Projects." },
+  {
+    category: "Getting around",
+    text: "{MOD+1} to {MOD+3} open the Inbox, Work items and Sessions, and {MOD+4} opens your projects in Settings.",
+  },
   { category: "Getting around", text: "{MOD+B} shows or hides the sidebar." },
   { category: "Getting around", text: "{?} lists every keyboard shortcut." },
   { category: "Getting around", text: "{MOD+SHIFT+L} switches between the light and dark themes." },

@@ -4,17 +4,7 @@
 
 import { pageLink } from "../lib/pageMemory";
 import { CountBadge } from "./CountBadge";
-import {
-  History,
-  Inbox,
-  LayoutGrid,
-  ListChecks,
-  MessageSquare,
-  MessagesSquare,
-  Search,
-  Settings,
-  SquarePen,
-} from "lucide-react";
+import { History, Inbox, ListChecks, MessageSquare, MessagesSquare, Search, Settings, SquarePen } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router";
 import { command } from "../lib/commands";
@@ -35,7 +25,6 @@ const NAV = [
   { key: "history", label: "History", to: "/?tab=history", Icon: History, keys: command("go-history").keys![0] },
   { key: "items", label: "Work items", to: "/items", Icon: ListChecks, keys: command("go-items").keys![0] },
   { key: "sessions", label: "Sessions", to: "/sessions", Icon: MessagesSquare, keys: command("go-sessions").keys![0] },
-  { key: "projects", label: "Projects", to: "/projects", Icon: LayoutGrid, keys: command("go-projects").keys![0] },
 ];
 const SIDEBAR = NAV.filter((n) => n.key !== "history");
 

@@ -88,7 +88,7 @@ export const COMMANDS: Command[] = [
   },
   { id: "go-items", label: "Go to work items", keys: [[MOD, "2"]], matches: withMod("2"), menu: true },
   { id: "go-sessions", label: "Go to sessions", keys: [[MOD, "3"]], matches: withMod("3"), menu: true },
-  { id: "go-projects", label: "Go to projects", keys: [[MOD, "4"]], matches: withMod("4"), menu: true },
+  { id: "go-projects", label: "Manage projects", keys: [[MOD, "4"]], matches: withMod("4"), menu: true },
   { id: "go-history", label: "Go to history", keys: [[MOD, SHIFT, "H"]], matches: withMod("h", true), menu: true },
   { id: "go-plugins", label: "Plugins", keys: [[MOD, SHIFT, "P"]], matches: withMod("p", true), menu: true },
   { id: "next-waiting", keys: [[ALT, "↓"]], matches: withAlt("ArrowDown") },

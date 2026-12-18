@@ -1,5 +1,6 @@
-// The Projects page: projects made and changed in the app, listed by name,
-// each with its repositories, and the repositories in no project last.
+// The Projects section of Settings: projects made and changed in the app,
+// listed by name, each with its repositories, and the repositories in no
+// project last.
 
 import { expect, test, type APIRequestContext, type Locator, type Page } from "../fixtures";
 import { checkIn, clearInbox, core, createReview as submitReview, pickIn, settingSaved, toast } from "../helpers";
@@ -51,37 +52,39 @@ test("a project is created with a description, edited, and deleted", async ({ pa
   await createReview(page.request, { title: "Projects: infra", origin: { repo: "proj/infra" } });
 
   await page.goto("/#/projects");
-  await expect(page.getByRole("heading", { name: "Group repositories into projects" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No projects yet" })).toBeVisible();
   await expect(loose(page)).toContainText("proj/app");
   await page.getByRole("button", { name: "New project" }).click();
 
   // a name and a description; the repositories come by dragging, not from a list
-  const dialog = page.getByRole("dialog", { name: "New project" });
-  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
-  await dialog.getByLabel("Name", { exact: true }).fill("Proj");
-  await dialog.getByLabel("Description (optional)").fill("The app and its infrastructure");
-  await dialog.getByRole("button", { name: "Create project" }).click();
-  await expect(dialog).toBeHidden();
+  const form = page.getByRole("form", { name: "New project" });
+  await expect(form.getByRole("checkbox")).toHaveCount(0);
+  await form.getByLabel("Name", { exact: true }).fill("Proj");
+  await form.getByLabel("Description (optional)").fill("The app and its infrastructure");
+  await form.getByRole("button", { name: "Create project" }).click();
+  await expect(form).toBeHidden();
   await expect(card(page, "Proj")).toContainText("The app and its infrastructure");
   await expect(card(page, "Proj")).toContainText("Drop a repository here");
 
   for (const repo of ["proj/app", "proj/infra"])
     await drag(loose(page).getByTestId("project-repo").filter({ hasText: repo }), card(page, "Proj"));
   await expect(card(page, "Proj").getByTestId("project-repo")).toHaveText([/proj\/app/, /proj\/infra/]);
-  await expect(card(page, "Proj")).toContainText("2 waiting");
+  await expect(card(page, "Proj")).toContainText("2 repositories");
 
   // a name another project has is refused, whatever its case
   await page.getByRole("button", { name: "New project" }).click();
-  await dialog.getByLabel("Name", { exact: true }).fill("proj");
-  await dialog.getByRole("button", { name: "Create project" }).click();
-  await expect(dialog).toContainText("another project has this name");
+  await form.getByLabel("Name", { exact: true }).fill("proj");
+  await form.getByRole("button", { name: "Create project" }).click();
+  await expect(form).toContainText("another project has this name");
+  // Escape closes the form, and leaves Settings open
   await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
+  await expect(form).toBeHidden();
+  await expect(page.getByRole("dialog", { name: "Settings", exact: true })).toBeVisible();
 
   // Edit changes the name and the description, and an empty one removes it
   await card(page, "Proj").getByRole("button", { name: "Proj actions" }).click();
   await page.getByRole("menuitem", { name: "Edit…" }).click();
-  const edit = page.getByRole("dialog", { name: "Edit project" });
+  const edit = page.getByRole("form", { name: /^Edit / });
   await expect(edit.getByLabel("Description (optional)")).toHaveValue("The app and its infrastructure");
   await edit.getByLabel("Name", { exact: true }).fill("Proj app");
   await edit.getByLabel("Description (optional)").fill("");
@@ -104,10 +107,10 @@ test("a project started from a repository's menu begins with it", async ({ page,
   await seed.hover();
   await seed.getByRole("button", { name: "proj/seed actions" }).click();
   await page.getByRole("menuitem", { name: "New project…" }).click();
-  const dialog = page.getByRole("dialog", { name: "New project" });
-  await expect(dialog).toContainText("It starts with proj/seed");
-  await dialog.getByLabel("Name", { exact: true }).fill("Seeded");
-  await dialog.getByRole("button", { name: "Create project" }).click();
+  const form = page.getByRole("form", { name: "New project" });
+  await expect(form).toContainText("It starts with proj/seed");
+  await form.getByLabel("Name", { exact: true }).fill("Seeded");
+  await form.getByRole("button", { name: "Create project" }).click();
   await expect(card(page, "Seeded").getByTestId("project-repo")).toHaveText([/proj\/seed/]);
 });
 
@@ -143,11 +146,19 @@ test("a repository moves between projects by dragging and from its menu, and onl
   await expect(card(page, "One").getByRole("button", { name: /Add a repository/ })).toHaveCount(0);
 });
 
-test("the sidebar leads to the Projects page", async ({ page }) => {
+test("Manage projects… in a project filter opens the Projects section of Settings", async ({ page }) => {
   await page.goto("/#/");
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Projects" }).click();
-  await expect(page).toHaveURL(/#\/projects$/);
-  await expect(page.getByRole("heading", { name: "Projects", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Project or repository/ }).click();
+  const menu = page.getByRole("menu", { name: "Project or repository" });
+  // it stays when a search matches no choice
+  await menu.getByRole("textbox").fill("nothing like it");
+  await expect(menu).toContainText("No matches");
+  await menu.getByRole("menuitem", { name: "Manage projects…" }).click();
+  await expect(menu).toHaveCount(0);
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  await expect(settings.getByRole("heading", { name: "Projects", exact: true })).toBeVisible();
+  await expect(settings.getByRole("button", { name: "Projects" })).toHaveClass(/is-active/);
 });
 
 test("the projects are listed by name, and stay in place while repositories move", async ({ page, request }) => {
@@ -160,7 +171,7 @@ test("the projects are listed by name, and stay in place while repositories move
   await request.post(`${core}/api/v1/projects`, { data: { name: "quiet", repos: [] } });
   await request.post(`${core}/api/v1/projects`, { data: { name: "Busy", repos: ["keep/a", "keep/b"] } });
   await page.goto("/#/projects");
-  const names = page.getByTestId("project-group").locator("h2");
+  const names = page.getByTestId("project-group").locator("h3");
   await expect(names).toHaveText(["Busy", "quiet"]);
   await expect(card(page, "quiet")).toContainText("Drop a repository here");
 
@@ -261,7 +272,7 @@ test("a project's avatar takes a colour and an icon, and shows where the project
 
   await group.getByRole("button", { name: "Avatar actions" }).click();
   await page.getByRole("menuitem", { name: "Edit…" }).click();
-  const edit = page.getByRole("dialog", { name: "Edit project" });
+  const edit = page.getByRole("form", { name: /^Edit / });
   // sixteen colours, each drawn in a colour of its own
   const swatches = edit.getByRole("radio");
   await expect(swatches).toHaveCount(16);
@@ -337,7 +348,7 @@ test("at the large interface size, a project's menu opens under its button", asy
   }
 });
 
-test("the command palette goes to the projects, makes one, and shows one's reviews", async ({ page, request }) => {
+test("the command palette opens the projects, makes one, and shows one's reviews", async ({ page, request }) => {
   const created = await request.post(`${core}/api/v1/projects`, { data: { name: "Palette" } });
   const { id } = (await created.json()) as { id: string };
   await page.goto("/#/");
@@ -349,12 +360,18 @@ test("the command palette goes to the projects, makes one, and shows one's revie
     await page.keyboard.press("Enter");
   };
 
-  await run("go to projects", /Go to projects/);
-  await expect(page).toHaveURL(/#\/projects$/);
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  await run("manage projects", /Manage projects/);
+  await expect(settings.getByRole("heading", { name: "Projects", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
 
   await run("new project", /New project/);
-  await expect(page.getByRole("dialog", { name: "New project" })).toBeVisible();
+  await expect(settings.getByRole("form", { name: "New project" })).toBeVisible();
+  await expect(settings.getByLabel("Name", { exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
 
   await run("show palette", /Show Palette in the inbox/);
   // the inbox takes the project as its Project or repository filter
@@ -385,7 +402,7 @@ test("a project's avatar takes a PNG, cropped to its middle square, and gives it
     "base64",
   );
   const group = card(page, "Pictured");
-  const edit = page.getByRole("dialog", { name: "Edit project" });
+  const edit = page.getByRole("form", { name: /^Edit / });
 
   // a file that is not a PNG is refused
   await group.getByRole("button", { name: "Pictured actions" }).click();
@@ -454,7 +471,7 @@ test("the Sessions page groups the sessions by project or by repository", async 
   await settingSaved(request, (s) => s.sessions.layout, "repository");
 });
 
-test("Collapse all folds every group on the Projects page, and Expand all opens them", async ({ page, request }) => {
+test("Collapse all folds every group of the projects, and Expand all opens them", async ({ page, request }) => {
   await createReview(request, { title: "Fold: one", origin: { repo: "fold-all/one" } });
   await createReview(request, { title: "Fold: loose", origin: { repo: "fold-all/loose" } });
   await request.post(`${core}/api/v1/projects`, { data: { name: "Folding", repos: ["fold-all/one"] } });
@@ -480,6 +497,7 @@ test("search fields neither complete, correct, capitalise nor spell-check what i
   };
   await page.goto("/#/projects");
   await check(page.getByLabel("Filter projects and repositories"));
+  await page.keyboard.press("Escape");
   await page.goto("/#/");
   await check(page.getByLabel("Search inbox"));
   await page.getByRole("button", { name: "Filter", exact: true }).click();
@@ -501,8 +519,6 @@ test("the / key focuses the search field of every page that has one", async ({ p
     await expect(field).toBeFocused();
     await expect(field).toHaveValue("");
   };
-  await page.goto("/#/projects");
-  await slash(page.getByLabel("Filter projects and repositories"));
   await page.goto("/#/");
   await slash(page.getByLabel("Search inbox"));
   await page.goto("/#/?tab=history");
@@ -517,42 +533,6 @@ test("the / key focuses the search field of every page that has one", async ({ p
   await page.keyboard.press("/");
   await expect(source).toBeFocused();
   await expect(source).toHaveValue("");
-});
-
-test("a repository's menu opens it in the inbox, its sessions and the history", async ({ page, request }) => {
-  const run = Date.now();
-  const waiting = `open-menu/waiting-${run}`;
-  const quiet = `open-menu/quiet-${run}`;
-  await createReview(request, { title: "Open: waiting", origin: { repo: waiting } });
-  await request.post(`${core}/api/v1/sessions/claude-code/open-${run}/status`, {
-    data: { text: "Quiet work", kind: "start", origin: { repo: quiet } },
-  });
-  await page.goto("/#/projects");
-  const menuOf = async (repo: string) => {
-    const row = loose(page).getByTestId("project-repo").filter({ hasText: repo });
-    await row.hover();
-    await row.getByRole("button", { name: `${repo} actions` }).click();
-    return page.getByRole("menu", { name: repo });
-  };
-
-  // a repository with something waiting opens in the inbox, filtered to it
-  let menu = await menuOf(waiting);
-  await menu.getByRole("menuitem", { name: "Open in the inbox" }).click();
-  await expect(page).toHaveURL(new RegExp(`scope=${encodeURIComponent(waiting)}`));
-  await expect(page.getByTestId("review-row")).toHaveText([/Open: waiting/]);
-
-  // one with nothing waiting cannot, but its sessions and its history can
-  await page.goto("/#/projects");
-  menu = await menuOf(quiet);
-  await expect(menu.getByRole("menuitem", { name: "Open in the inbox" })).toBeDisabled();
-  await menu.getByRole("menuitem", { name: "Open its sessions" }).click();
-  await expect(page).toHaveURL(new RegExp(`#/sessions\\?repo=${encodeURIComponent(quiet)}`));
-  await expect(page.getByTestId("session-row")).toHaveCount(1);
-
-  await page.goto("/#/projects");
-  menu = await menuOf(quiet);
-  await menu.getByRole("menuitem", { name: "Open in the history" }).click();
-  await expect(page).toHaveURL(new RegExp(`tab=history&repo=${encodeURIComponent(quiet)}`));
 });
 
 test("a menu near the window's bottom opens above its button", async ({ page, request }) => {
@@ -608,12 +588,13 @@ test("deleting a repository discards what waits and deletes its reviews and sess
   expect(reviews).toEqual([]);
   const session = await request.get(`${core}/api/v1/sessions/claude-code/doomed-${run}`);
   expect(session.status()).toBe(404);
+  await page.keyboard.press("Escape");
   // a search for the run's time can match another test's review too
   await page.goto(`/#/?q=${run}`);
   await expect(page.getByTestId("review-row").filter({ hasText: "Doomed" })).toHaveCount(0);
 });
 
-test("the Projects page drops a deleted repository without waiting for its event", async ({ page, request }) => {
+test("the projects drop a deleted repository without waiting for its event", async ({ page, request }) => {
   const repo = `delete-quiet/repo-${Date.now()}`;
   await createReview(request, { title: "Quiet delete", origin: { repo } });
   // a window whose event stream does not carry the deletion's event
@@ -629,7 +610,7 @@ test("the Projects page drops a deleted repository without waiting for its event
   await expect(row).toHaveCount(0);
 });
 
-test("the Projects page shows a moved repository without waiting for its event", async ({ page, request }) => {
+test("the projects show a moved repository without waiting for its event", async ({ page, request }) => {
   const repo = `move-quiet/repo-${Date.now()}`;
   await createReview(request, { title: "Quiet move", origin: { repo } });
   expect((await request.post(`${core}/api/v1/projects`, { data: { name: "Quiet" } })).status()).toBe(201);
@@ -661,13 +642,13 @@ test("a new project whose image cannot be saved is still created, and says so", 
     "base64",
   );
   await page.getByRole("button", { name: "New project" }).click();
-  const dialog = page.getByRole("dialog", { name: "New project" });
-  await dialog.getByLabel("Name", { exact: true }).fill(name);
-  await dialog.getByLabel("Image").setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: png });
-  // the image is cropped before the dialog has it
-  await expect(dialog.getByRole("button", { name: "Remove image" })).toBeVisible();
-  await dialog.getByRole("button", { name: "Create project" }).click();
-  await expect(dialog).toBeHidden();
+  const form = page.getByRole("form", { name: "New project" });
+  await form.getByLabel("Name", { exact: true }).fill(name);
+  await form.getByLabel("Image").setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: png });
+  // the image is cropped before the form has it
+  await expect(form.getByRole("button", { name: "Remove image" })).toBeVisible();
+  await form.getByRole("button", { name: "Create project" }).click();
+  await expect(form).toBeHidden();
   await expect(card(page, name)).toBeVisible();
   await expect(toast(page, `${name} was created, but its image was not saved`)).toBeVisible();
 });

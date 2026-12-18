@@ -28,7 +28,7 @@ import { SidePanel } from "../components/SidePanel";
 import { ReviewView } from "./ReviewScreen";
 import { SearchInput } from "../components/SearchInput";
 import { PopoverMenu } from "../components/PopoverMenu";
-import { NO_PROJECT, inScope, scopeOf, scopeOptions, setScope, useUrlParams } from "../lib/url";
+import { NO_PROJECT, inScope, scopeOf, MANAGE_PROJECTS, scopeOptions, setScope, useUrlParams } from "../lib/url";
 import { useLive, aboutItems, useNoticeCount } from "../state/live";
 import { useSettings } from "../state/settings";
 import { useToast } from "../state/toasts";
@@ -702,6 +702,7 @@ export function WorkItems() {
     {
       key: "scope",
       label: "Project or repository",
+      action: MANAGE_PROJECTS,
       value: scope,
       off: "",
       searchable: true,

@@ -28,11 +28,11 @@ test("? shows the keys of the page in sections, and every section on request", a
 });
 
 test("a search looks through every section", async ({ page }) => {
-  await page.goto("/#/projects");
+  await page.goto("/#/");
   // a key pressed before the window has drawn reaches no handler
-  await expect(page.getByRole("heading", { name: "Projects", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Inbox/, level: 1 })).toBeVisible();
   await page.keyboard.press("?");
-  await expect(sections(page)).toHaveText(["General"]);
+  await expect(sections(page)).toHaveText(["Inbox", "General"]);
   await dialog(page).getByRole("searchbox", { name: "Search shortcuts" }).fill("queue");
   await expect(sections(page)).toHaveText(["Work items"]);
   await expect(dialog(page)).toContainText("Queue the work item");
@@ -62,15 +62,18 @@ test("Esc leaves a page's search field, so the page's keys work again", async ({
   await expect(sessions).not.toBeFocused();
 });
 
-test("⌘1 to ⌘4 go to the Inbox, Work items, Sessions and Projects pages", async ({ page }) => {
-  await page.goto("/#/projects");
-  await expect(page.getByRole("heading", { name: "Projects", level: 1 })).toBeVisible();
+test("⌘1 to ⌘3 go to the Inbox, Work items and Sessions pages, and ⌘4 opens the projects", async ({ page }) => {
+  await page.goto("/#/sessions");
+  await expect(page.getByRole("heading", { name: "Sessions", level: 1 })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+2");
   await expect(page).toHaveURL(/#\/items$/);
   await page.keyboard.press("ControlOrMeta+3");
   await expect(page).toHaveURL(/#\/sessions$/);
   await page.keyboard.press("ControlOrMeta+4");
-  await expect(page).toHaveURL(/#\/projects$/);
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  await expect(settings.getByRole("heading", { name: "Projects", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
   await page.keyboard.press("ControlOrMeta+1");
   await expect(page).toHaveURL(/#\/$/);
   // the sidebar's links say their keys
