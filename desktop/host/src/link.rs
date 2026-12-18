@@ -137,6 +137,42 @@ impl Drop for Channel {
 
 type Reply = oneshot::Sender<Result<Value, HostError>>;
 
+/// The frames waiting to be written: the usual ones, and the bulk ones of
+/// uploads, written only while no usual frame waits, so that a keystroke
+/// waits behind one bulk frame at most.
+struct Queues {
+    usual: mpsc::UnboundedSender<Frame>,
+    bulk: mpsc::UnboundedSender<Frame>,
+}
+
+/// Writes the frames of both queues to `writer`, each usual frame before
+/// any bulk frame waiting with it, until the queues close or a write fails.
+async fn write_frames<W: tokio::io::AsyncWrite + Unpin>(
+    writer: &mut W,
+    usual: &mut mpsc::UnboundedReceiver<Frame>,
+    bulk: &mut mpsc::UnboundedReceiver<Frame>,
+) {
+    let (mut usual_open, mut bulk_open) = (true, true);
+    while usual_open || bulk_open {
+        let frame = tokio::select! {
+            biased;
+            frame = usual.recv(), if usual_open => frame.or_else(|| {
+                usual_open = false;
+                None
+            }),
+            frame = bulk.recv(), if bulk_open => frame.or_else(|| {
+                bulk_open = false;
+                None
+            }),
+        };
+        if let Some(frame) = frame
+            && frame::write(writer, &frame).await.is_err()
+        {
+            break;
+        }
+    }
+}
+
 /// What the reader does with a reply as it reads it, before any frame
 /// after it.
 type OnReply = Box<dyn FnOnce(&Value) + Send>;
@@ -154,7 +190,7 @@ struct Inner {
     connector: Connector,
     state: watch::Sender<HostState>,
     events: broadcast::Sender<HostEvent>,
-    writer: Mutex<Option<mpsc::UnboundedSender<Frame>>>,
+    writer: Mutex<Option<Queues>>,
     pending: Mutex<HashMap<u64, Pending>>,
     channels: Mutex<HashMap<u32, mpsc::UnboundedSender<Frame>>>,
     next_id: AtomicU64,
@@ -214,6 +250,12 @@ impl HostLink {
         self.request(method, params, None).await
     }
 
+    /// Calls a method as [`call`](Self::call) does, with its request
+    /// written only while no other frame waits: for the pieces of an upload.
+    pub async fn call_bulk(&self, method: &str, params: Value) -> Result<Value, HostError> {
+        self.request_on(method, params, None, None, true).await
+    }
+
     /// Opens a terminal channel with `terminal.attach`.
     pub async fn attach(&self, params: Value) -> Result<Channel, HostError> {
         let (sink, frames) = mpsc::unbounded_channel();
@@ -243,6 +285,18 @@ impl HostLink {
         channel: Option<mpsc::UnboundedSender<Frame>>,
         on_reply: Option<OnReply>,
     ) -> Result<Value, HostError> {
+        self.request_on(method, params, channel, on_reply, false)
+            .await
+    }
+
+    async fn request_on(
+        &self,
+        method: &str,
+        params: Value,
+        channel: Option<mpsc::UnboundedSender<Frame>>,
+        on_reply: Option<OnReply>,
+        bulk: bool,
+    ) -> Result<Value, HostError> {
         let id = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
         let (reply, answer) = oneshot::channel();
         self.inner
@@ -258,7 +312,7 @@ impl HostLink {
                 },
             );
         let message = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
-        if let Err(error) = self.send(Frame::json(&message)) {
+        if let Err(error) = self.enqueue(Frame::json(&message), bulk) {
             self.inner
                 .pending
                 .lock()
@@ -270,10 +324,19 @@ impl HostLink {
     }
 
     fn send(&self, frame: Frame) -> Result<(), HostError> {
+        self.enqueue(frame, false)
+    }
+
+    fn enqueue(&self, frame: Frame, bulk: bool) -> Result<(), HostError> {
         let writer = self.inner.writer.lock().unwrap_or_else(|e| e.into_inner());
-        match writer.as_ref() {
-            Some(writer) if writer.send(frame).is_ok() => Ok(()),
-            _ => Err(HostError::Offline),
+        let sent = writer.as_ref().is_some_and(|queues| {
+            let queue = if bulk { &queues.bulk } else { &queues.usual };
+            queue.send(frame).is_ok()
+        });
+        if sent {
+            Ok(())
+        } else {
+            Err(HostError::Offline)
         }
     }
 
@@ -415,14 +478,11 @@ impl HostLink {
             .unwrap_or_default()
             .to_string();
 
-        let (queue, mut outgoing) = mpsc::unbounded_channel::<Frame>();
-        *self.inner.writer.lock().unwrap_or_else(|e| e.into_inner()) = Some(queue);
+        let (usual, mut outgoing) = mpsc::unbounded_channel::<Frame>();
+        let (bulk, mut outgoing_bulk) = mpsc::unbounded_channel::<Frame>();
+        *self.inner.writer.lock().unwrap_or_else(|e| e.into_inner()) = Some(Queues { usual, bulk });
         let write = tokio::spawn(async move {
-            while let Some(frame) = outgoing.recv().await {
-                if frame::write(&mut writer, &frame).await.is_err() {
-                    break;
-                }
-            }
+            write_frames(&mut writer, &mut outgoing, &mut outgoing_bulk).await;
         });
 
         // subscribe, resuming when the host is the same instance
@@ -670,6 +730,31 @@ fn backoff(attempt: u32) -> Duration {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_usual_frame_is_written_before_the_bulk_frames_waiting_with_it() {
+        let (usual, mut usual_rx) = mpsc::unbounded_channel();
+        let (bulk, mut bulk_rx) = mpsc::unbounded_channel();
+        let frame = |channel: u32| Frame {
+            channel,
+            kind: kind::DATA,
+            payload: vec![0; 4096],
+        };
+        // an upload's pieces wait, then a keystroke comes
+        for _ in 0..3 {
+            bulk.send(frame(9)).unwrap();
+        }
+        usual.send(frame(1)).unwrap();
+        drop((usual, bulk));
+        let mut written = Vec::new();
+        write_frames(&mut written, &mut usual_rx, &mut bulk_rx).await;
+        let mut read = written.as_slice();
+        let mut channels = Vec::new();
+        while let Some(frame) = crate::frame::read_blocking(&mut read).unwrap() {
+            channels.push(frame.channel);
+        }
+        assert_eq!(channels, [1, 9, 9, 9]);
+    }
 
     #[test]
     fn the_backoff_grows_to_a_minute_with_jitter() {
