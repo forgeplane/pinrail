@@ -26,6 +26,7 @@ On Linux, the icon appears in the system tray. Some desktops, such as GNOME, sho
 | Stop them for one kind | Turn off its switch in the *System* column of *Settings › Notifications*. Turn off its *Inbox* switch to keep the kind out of the inbox too. |
 | Stop them for one work item or session | Click the bell in its header. |
 | Stop them for one plugin | Turn off **Notify** on the plugin's row in *Settings › Plugins*. Its reviews are still counted. |
+| Stop them for a workspace while another is selected | Turn off **Notify when another workspace is selected** on its tab in *Settings › Projects*. See [Workspaces](/docs/using/workspaces/#notifications). |
 | Stop them for a project or repository | **Mute** it in *Settings › Notifications*. Only what waits for you reaches the inbox, and nothing of it is announced. |
 | Keep them silent | Turn off **Sound** in *Settings › Notifications*. |
 | Stop them entirely | Turn off **System notifications** in *Settings › Notifications*. |
@@ -33,7 +34,7 @@ On Linux, the icon appears in the system tray. Some desktops, such as GNOME, sho
 
 A review that arrives during quiet hours is counted but never announced, not even when the quiet hours end. The [Settings reference](/docs/reference/settings/) describes every key in `settings.json`.
 
-The menu bar count always shows what is waiting, whatever you have paused or muted.
+The menu bar count always shows what is waiting, whatever you have paused or muted. With a [workspace](/docs/using/workspaces/) selected, it counts what waits in that workspace and in the workspaces that notify.
 
 ## When notifications don't appear
 

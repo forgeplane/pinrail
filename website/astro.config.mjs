@@ -168,6 +168,7 @@ export default defineConfig({
             "docs/using/reviews",
             "docs/using/work-items",
             "docs/using/projects",
+            "docs/using/workspaces",
             "docs/using/delegation",
             "docs/using/installing-plugins",
             "docs/using/settings",

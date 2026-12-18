@@ -1,0 +1,15 @@
+{
+  "version": "0.9.0",
+  "cards": [
+    {
+      "title": "Keep work and personal projects apart",
+      "text": "Group your projects and repositories into workspaces, such as Work and Personal. Select one with the switcher at the top of the sidebar or ⌃1 to ⌃9, and every view shows its work alone.",
+      "image": "workspaces-card",
+      "alt": "The workspace switcher open over the inbox, listing the Work and Personal workspaces with what waits in each",
+      "action": {
+        "label": "Manage workspaces",
+        "settings": "projects"
+      }
+    }
+  ]
+}

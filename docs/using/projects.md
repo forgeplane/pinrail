@@ -5,6 +5,8 @@ description: "Group repositories into projects, so that the inbox and the sideba
 
 A project is a set of repositories that you group under one name, such as an app, its infrastructure and its plugins. Grouped by project, the inbox and the sidebar show the reviews and the sessions of all its repositories together. A repository belongs to at most one project.
 
+Projects can in turn be grouped into [workspaces](/docs/using/workspaces/), such as Work and Personal, which Settings › Projects shows as tabs.
+
 Agents know nothing of projects. A review or a session names its repository, and Pinrail shows it under the project that repository is in. Adding a repository to a project also moves its earlier reviews and sessions there.
 
 ![The Projects section of Settings: two projects with their repositories, and the repositories in no project below them.](screenshot:projects "Each project lists its repositories.")

@@ -168,6 +168,37 @@ async function withProjects(app, fn) {
   }
 }
 
+/** Runs `fn` with the projects of `withProjects`, Northwind in a Work
+ *  workspace and the rest in Personal, and Work selected. */
+async function withWorkspaces(app, fn) {
+  await withProjects(app, async () => {
+    const { workspaces } = await app.api("GET", "/api/v1/workspaces");
+    const personal = workspaces[0].id;
+    for (const w of workspaces.slice(1)) await app.api("DELETE", `/api/v1/workspaces/${w.id}?move_to=${personal}`);
+    const work = (await app.api("POST", "/api/v1/workspaces", { name: "Work", color: "blue" })).id;
+    const { projects } = await app.api("GET", "/api/v1/projects");
+    const northwind = projects.find((p) => p.name === "Northwind").id;
+    await app.api("PUT", `/api/v1/projects/${northwind}/workspace`, { workspace_id: work });
+    await app.api("PATCH", "/api/v1/settings", { workspaces: { selected: work } });
+    try {
+      await fn();
+    } finally {
+      await app.api("PATCH", "/api/v1/settings", { workspaces: { selected: "all" } });
+      await app.api("DELETE", `/api/v1/workspaces/${work}?move_to=${personal}`);
+    }
+  });
+}
+
+/** Opens the workspace switcher's menu on the inbox. */
+async function openSwitcher(page, app) {
+  await page.goto(`${app.ui}/#/`);
+  await inboxRows(page);
+  await page.getByRole("button", { name: /^Workspace: Work/ }).click();
+  await page.getByRole("menuitem", { name: /^Personal/ }).waitFor();
+  await page.mouse.move(5, 570);
+  await settle(page, 500);
+}
+
 /** Sessions in each state, as their agents' hooks report them from the
  *  person's own terminals: the last report decides the state. They share a
  *  repository, which their scene narrows the sidebar to. */
@@ -964,6 +995,35 @@ export const scenes = [
       await page.mouse.move(5, 570);
       await settle(page, 500);
       await shot("work-items-card");
+    },
+  },
+  {
+    // the workspace switcher open on its menu, for the docs
+    name: "workspaces",
+    async run({ page, app, shot }) {
+      await withWorkspaces(app, async () => {
+        await openSwitcher(page, app);
+        const menu = await page.getByRole("menu").boundingBox();
+        await shot("workspaces", page, {
+          clip: {
+            x: 0,
+            y: 0,
+            width: Math.ceil(menu.x + menu.width + 24),
+            height: Math.ceil(menu.y + menu.height + 24),
+          },
+        });
+      });
+    },
+  },
+  {
+    // the switcher open over the inbox of the Work workspace
+    name: "workspaces-card",
+    async run({ page, app, shot }) {
+      await card(page);
+      await withWorkspaces(app, async () => {
+        await openSwitcher(page, app);
+        await shot("workspaces-card");
+      });
     },
   },
   {

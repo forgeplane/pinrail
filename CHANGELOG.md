@@ -11,6 +11,15 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ## [Unreleased]
 
+### Added
+
+- Add workspaces, such as Work and Personal, which group projects and
+  repositories. The switcher at the top of the sidebar, ⌃1 to ⌃9 and the
+  command palette select one, and the inbox, the sidebar, the Sessions
+  page, the history and the Work items page then show its work alone.
+  You manage workspaces in Settings › Projects, where a workspace can stay
+  quiet while another is selected.
+
 ### Changed
 
 - Move the Projects page into Settings. Open it with ⌘4, or with Manage
