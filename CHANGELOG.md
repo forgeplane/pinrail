@@ -39,6 +39,9 @@ The `pinrail` command ships inside the app and carries the app's version.
   reports reach the app in order once a dropped connection is back. A
   session on a server shows the server's name in the sidebar, its header
   and its details, and its header says when the server is not connected.
+  **Agents** lists the agents on a connected server and connects them, so
+  that they report their status and have the Pinrail skill, also when you
+  start them yourself over SSH. Their skills follow the app's.
 
 ### Changed
 

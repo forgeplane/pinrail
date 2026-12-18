@@ -3,7 +3,7 @@
 // renamed and removed.
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
-import type { Host, SshConfigHost } from "../../api/runtime";
+import type { Host, HostAgent, SshConfigHost } from "../../api/runtime";
 import { cleanup, render } from "../../testing/render";
 import { HostsSection, defaultName } from "./HostsSection";
 
@@ -36,6 +36,8 @@ const fake = vi.hoisted(() => ({
   refuseInstall: null as string | null,
   /** while set, an install waits for it */
   holdInstall: null as Promise<void> | null,
+  /** the agents on each server, by host id */
+  agents: {} as Record<string, HostAgent[]>,
 }));
 
 vi.mock("../../api/runtime", async (real) => {
@@ -94,6 +96,15 @@ vi.mock("../../api/runtime", async (real) => {
         );
         return { ...fake.hosts.find((h) => h.id === id)!, linked: true };
       },
+      hostAgents: async (id: string) => fake.agents[id] ?? [],
+      connectHostAgent: async (id: string, agent: string) => {
+        fake.agents[id] = fake.agents[id].map((a) => (a.id === agent ? { ...a, state: "connected" as const } : a));
+        return fake.agents[id];
+      },
+      disconnectHostAgent: async (id: string, agent: string) => {
+        fake.agents[id] = fake.agents[id].map((a) => (a.id === agent ? { ...a, state: "absent" as const } : a));
+        return fake.agents[id];
+      },
       removeHost: async (id: string) => {
         if (fake.refuseRemove) throw new ApiError(409, { error: "conflict", message: fake.refuseRemove });
         fake.hosts = fake.hosts.filter((h) => h.id !== id);
@@ -113,6 +124,7 @@ afterEach(() => {
   fake.installs = [];
   fake.refuseInstall = null;
   fake.holdInstall = null;
+  fake.agents = {};
   cleanup();
 });
 
@@ -448,4 +460,45 @@ test("while Pinrail installs, the dialog shows how far it got", async () => {
   fake.hosts = [local, { ...box, link: notInstalled }];
   finish();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("a connected server lists its agents, and connects, updates and disconnects one", async () => {
+  const agent = (id: string, name: string, state: HostAgent["state"], found = true): HostAgent => ({
+    id,
+    name,
+    found,
+    skill: `~/.${id}/skills/pinrail/SKILL.md`,
+    state,
+  });
+  fake.agents.h_box = [
+    agent("claude-code", "Claude Code", "absent"),
+    agent("codex", "Codex", "outdated"),
+    agent("gemini", "Gemini CLI", "absent", false),
+  ];
+  const linked = { probe: { ...probe, host_version: "0.7.0" }, install: "current" as const };
+  fake.hosts = [
+    local,
+    { ...box, link: { enabled: true, state: "logged_in", ...linked, connection: { enabled: true, state: "ready" } } },
+  ];
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Agents on box" }).click();
+  const list = page.getByRole("list", { name: "Agents on box" });
+  // only the agents found on the server
+  await expect.element(list.getByText("Claude Code")).toBeVisible();
+  await expect.element(list.getByText("Gemini CLI")).not.toBeInTheDocument();
+  await expect.element(page.getByTestId("host-agent-codex").getByText("Outdated")).toBeVisible();
+
+  await page.getByRole("button", { name: "Connect Claude Code" }).click();
+  await expect.element(page.getByTestId("host-agent-claude-code").getByText("Connected")).toBeVisible();
+  await page.getByRole("button", { name: "Update Codex" }).click();
+  await expect.element(page.getByTestId("host-agent-codex").getByText("Connected")).toBeVisible();
+  await page.getByRole("button", { name: "Disconnect Claude Code" }).click();
+  await expect.element(page.getByTestId("host-agent-claude-code").getByText("Not connected")).toBeVisible();
+});
+
+test("a server that is not connected offers no Agents button", async () => {
+  fake.hosts = [local, { ...box, link: { enabled: true, state: "logged_in", probe } }];
+  await render(<HostsSection open />);
+  await expect.element(page.getByText("box", { exact: true })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Agents on box" })).not.toBeInTheDocument();
 });

@@ -4,7 +4,7 @@
 import { Laptop, Server } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { errorMessage } from "../../api/client";
-import { runtime, type Host, type SshConfigHost } from "../../api/runtime";
+import { runtime, type Host, type HostAgent, type SshConfigHost } from "../../api/runtime";
 import { Dialog } from "../Dialog";
 import { TerminalPane } from "../terminal/TerminalPane";
 import { SettingsGroup, SettingsRow } from "./layout";
@@ -118,6 +118,7 @@ export function HostsSection({ open }: { open: boolean }) {
   const [removing, setRemoving] = useState<Host | null>(null);
   const [loggingIn, setLoggingIn] = useState<Host | null>(null);
   const [installing, setInstalling] = useState<Host | null>(null);
+  const [agentsOf, setAgentsOf] = useState<Host | null>(null);
   // a server just added goes on to the install once it is logged in to
   const added = useRef<string | null>(null);
 
@@ -219,6 +220,16 @@ export function HostsSection({ open }: { open: boolean }) {
                           {host.link.install === "needed" ? "Install" : "Upgrade"}
                         </button>
                       ) : null}
+                      {host.link.connection?.state === "ready" ? (
+                        <button
+                          type="button"
+                          className="chrome-button"
+                          aria-label={`Agents on ${host.name}`}
+                          onClick={() => setAgentsOf(host)}
+                        >
+                          Agents
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         className="chrome-button"
@@ -292,6 +303,7 @@ export function HostsSection({ open }: { open: boolean }) {
           }}
         />
       ) : null}
+      {agentsOf ? <HostAgentsDialog host={agentsOf} onClose={() => setAgentsOf(null)} /> : null}
       {removing ? (
         <RemoveHostDialog
           host={removing}
@@ -419,6 +431,113 @@ function AddHostDialog({ onAdded, onClose }: { onAdded: (host: Host) => void; on
           </button>
         </div>
       </form>
+    </Dialog>
+  );
+}
+
+/** What each state of an agent on a server is called. */
+const AGENT_STATE: Record<HostAgent["state"], string> = {
+  connected: "Connected",
+  outdated: "Outdated",
+  absent: "Not connected",
+  theirs: "Has its own skill",
+};
+
+/** The agents found on a server, each with the state of its connection to
+ *  Pinrail and Connect, Update or Disconnect, as Settings › Agents shows
+ *  those of this computer. Connecting writes the app's skill and the hooks
+ *  that report the agent's status on the server. */
+function HostAgentsDialog({ host, onClose }: { host: Host; onClose: () => void }) {
+  const [agents, setAgents] = useState<HostAgent[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  // the agent whose change is on its way
+  const [busy, setBusy] = useState<string | null>(null);
+
+  useEffect(() => {
+    runtime.hostAgents(host.id).then(setAgents, (e: unknown) => setProblem(errorMessage(e)));
+  }, [host.id]);
+
+  const change = async (agent: HostAgent, connect: boolean) => {
+    setBusy(agent.id);
+    setProblem(null);
+    try {
+      setAgents(
+        await (connect ? runtime.connectHostAgent(host.id, agent.id) : runtime.disconnectHostAgent(host.id, agent.id)),
+      );
+    } catch (e) {
+      setProblem(errorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const found = agents?.filter((a) => a.found) ?? [];
+  return (
+    <Dialog labelledBy="host-agents-title" className="host-dialog" onClose={onClose}>
+      <div className="dialog-head">
+        <h2 id="host-agents-title">Agents on {host.name}</h2>
+      </div>
+      <p className="dim">
+        A connected agent reports its status to Pinrail and has the Pinrail skill, also when you start it yourself over
+        SSH.
+      </p>
+      {problem ? <p className="notice notice-danger">{problem}</p> : null}
+      {agents === null && !problem ? <p className="dim">Reading the server's agents…</p> : null}
+      {agents && found.length === 0 ? <p className="dim">No agents were found on the server.</p> : null}
+      {found.length ? (
+        <ul className="host-agents" aria-label={`Agents on ${host.name}`}>
+          {found.map((agent) => (
+            <li key={agent.id} className="host-agent" data-testid={`host-agent-${agent.id}`}>
+              <div className="host-agent-text">
+                <span className="host-agent-name">{agent.name}</span>
+                <span className="mono dim">{agent.skill}</span>
+              </div>
+              <span className={`host-state ${agent.state === "connected" ? "is-ok" : ""}`}>
+                {AGENT_STATE[agent.state]}
+              </span>
+              {agent.state === "theirs" ? null : agent.state === "absent" ? (
+                <button
+                  type="button"
+                  className="chrome-button button-primary"
+                  aria-label={`Connect ${agent.name}`}
+                  disabled={busy !== null}
+                  onClick={() => void change(agent, true)}
+                >
+                  Connect
+                </button>
+              ) : (
+                <>
+                  {agent.state === "outdated" ? (
+                    <button
+                      type="button"
+                      className="chrome-button button-primary"
+                      aria-label={`Update ${agent.name}`}
+                      disabled={busy !== null}
+                      onClick={() => void change(agent, true)}
+                    >
+                      Update
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="chrome-button"
+                    aria-label={`Disconnect ${agent.name}`}
+                    disabled={busy !== null}
+                    onClick={() => void change(agent, false)}
+                  >
+                    Disconnect
+                  </button>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="dialog-actions">
+        <button type="button" className="chrome-button" onClick={onClose}>
+          Done
+        </button>
+      </div>
     </Dialog>
   );
 }

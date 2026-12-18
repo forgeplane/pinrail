@@ -96,6 +96,20 @@ export type HostConnection = {
   reason?: string;
 };
 
+/** An agent on a server, found or not, with the state of its connection
+ *  to Pinrail: `connected` with the app's skill as it is now, `outdated`
+ *  with an older one, `absent` with none, and `theirs` with a `pinrail`
+ *  skill of the person's own, which Connect leaves alone. */
+export type HostAgent = {
+  id: string;
+  name: string;
+  /** its configuration folder is on the server */
+  found: boolean;
+  /** where its skill goes */
+  skill: string;
+  state: "absent" | "connected" | "outdated" | "theirs";
+};
+
 /** What a server has, as a probe over SSH read it. */
 export type HostProbe = {
   system: string;
@@ -213,6 +227,17 @@ export const runtime = {
   /** Installs or upgrades pinrail-host and pinrail on a server; `linked`
    *  says whether ~/.local/bin/pinrail is Pinrail's. */
   installHost: (id: string) => request<Host & { linked: boolean }>("POST", `/api/v1/hosts/${seg(id)}/install`),
+  /** The agents on a server, while the core is connected to it. */
+  hostAgents: async (id: string) =>
+    (await request<{ agents: HostAgent[] }>("GET", `/api/v1/hosts/${seg(id)}/agents`, undefined, { asPerson: true }))
+      .agents,
+  /** Writes the app's skill and the agent's hooks on a server, and answers
+   *  with the server's agents. */
+  connectHostAgent: async (id: string, agent: string) =>
+    (await request<{ agents: HostAgent[] }>("PUT", `/api/v1/hosts/${seg(id)}/agents/${seg(agent)}`)).agents,
+  /** Removes what connecting the agent wrote on a server. */
+  disconnectHostAgent: async (id: string, agent: string) =>
+    (await request<{ agents: HostAgent[] }>("DELETE", `/api/v1/hosts/${seg(id)}/agents/${seg(agent)}`)).agents,
   run: (id: string) => request<Run>("GET", `/api/v1/runs/${seg(id)}`),
   runs: (filter: { state?: "live" | "ended"; session?: string } = {}) => {
     const q = new URLSearchParams(Object.entries(filter).filter(([, v]) => v) as [string, string][]);

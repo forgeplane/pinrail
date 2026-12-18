@@ -6560,6 +6560,39 @@ button.thread-line:hover strong {
 .host-dialog {
   width: 520px;
 }
+/* the agents on a server, a row each with its state and its buttons */
+.host-agents {
+  display: grid;
+  margin: 4px 0 12px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  list-style: none;
+}
+.host-agent {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+}
+.host-agent + .host-agent {
+  border-top: 1px solid var(--border);
+}
+.host-agent-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.host-agent-text .mono {
+  overflow: hidden;
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.host-agent-name {
+  font-weight: 500;
+}
 .host-login-dialog {
   width: 760px;
 }
