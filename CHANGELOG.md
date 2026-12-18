@@ -48,6 +48,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   picker offers its recent folders, and the ones its agents worked in
   before, and completes a typed path, such as `~/code`, from the folders
   on the server.
+  Files you attach to a message for a session on a server are uploaded to
+  the server, and the message names their path there.
 
 ### Changed
 

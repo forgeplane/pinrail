@@ -342,8 +342,8 @@ test("a session starts on a server, in a folder typed there, with an agent the s
   // the server's home folder, and the agent it has
   await expect.element(page.getByRole("heading", { name: /in p on box/ })).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Agent: Claude Code" })).toBeVisible();
-  // the attachments a server cannot take yet, and this computer's dialog, are not offered
-  await expect.element(page.getByRole("button", { name: "Attach files" })).not.toBeInTheDocument();
+  // files go to the server with the start
+  await expect.element(page.getByRole("button", { name: "Attach files" })).toBeVisible();
 
   await userEvent.click(page.getByRole("button", { name: "Folder: /home/p" }));
   await expect.element(page.getByRole("button", { name: "Choose a folder…" })).not.toBeInTheDocument();

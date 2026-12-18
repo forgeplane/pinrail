@@ -282,9 +282,8 @@ export function NewSession() {
     !starting &&
     !needsReports &&
     !attached.saving &&
-    // a session on a server starts once the server is connected, and
-    // without files, which the server cannot take yet
-    (!remote || (serverReady && !attached.files.length));
+    // a session on a server starts once the server is connected
+    (!remote || serverReady);
   // connecting an agent on a server goes through the core, also in a browser
   const canConnect = remote || inTauri();
   const [turningOn, setTurningOn] = useState(false);
@@ -490,16 +489,12 @@ export function NewSession() {
           {picker}
           {mentionPicker}
           <div className="new-session-box-foot">
-            {remote ? (
-              <span />
-            ) : (
-              <AttachButton
-                label="Attach files"
-                onFiles={attached.attach}
-                disabled={!!starting}
-                className="compose-icon new-session-attach"
-              />
-            )}
+            <AttachButton
+              label="Attach files"
+              onFiles={attached.attach}
+              disabled={!!starting}
+              className="compose-icon new-session-attach"
+            />
             <button
               type="button"
               className="new-session-start"
@@ -516,9 +511,6 @@ export function NewSession() {
         {folderGone ? <p className="notice notice-danger">This folder no longer exists.</p> : null}
         {server && !serverReady ? (
           <p className="notice notice-danger">{server.name} is not connected. Settings › Hosts says why.</p>
-        ) : null}
-        {remote && attached.files.length ? (
-          <p className="notice notice-danger">Files cannot be attached to a session on a server yet.</p>
         ) : null}
         {needsReports ? (
           <div className="notice new-session-reports" role="status">
