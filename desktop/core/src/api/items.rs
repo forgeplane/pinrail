@@ -132,6 +132,7 @@ async fn list(
     filters.repo = params.get("repo").cloned();
     filters.queued = params.get("queued").is_some_and(|v| v == "true");
     filters.project = params.get("project").cloned();
+    filters.workspace = params.get("workspace").cloned();
     filters.created_by = params.get("created_by").cloned();
     filters.text = params.get("q").cloned();
     filters.title_only = params.get("in").is_some_and(|v| v == "title");
@@ -223,6 +224,7 @@ async fn search(
             states: states(get("status"))?,
             repo: get("repo").cloned(),
             project: get("project").cloned(),
+            workspace: get("workspace").cloned(),
             ..Default::default()
         },
         limit,

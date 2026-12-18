@@ -26,6 +26,17 @@ pub fn routes() -> Router<ApiState> {
             put(set_image).get(image).delete(remove_image),
         )
         .route("/api/v1/repos/{repo}/project", put(set_repo))
+        .route("/api/v1/workspaces", get(workspaces).post(create_workspace))
+        .route("/api/v1/workspaces/order", put(order_workspaces))
+        .route(
+            "/api/v1/workspaces/{id}",
+            patch(update_workspace).delete(delete_workspace),
+        )
+        .route(
+            "/api/v1/projects/{id}/workspace",
+            put(set_project_workspace),
+        )
+        .route("/api/v1/repos/{repo}/workspace", put(set_repo_workspace))
         .route(
             "/api/v1/repos/{repo}",
             axum::routing::delete(delete_repo).patch(set_prefix),
@@ -40,9 +51,10 @@ async fn list(State(state): State<Arc<Pinrail>>) -> Result<Json<Value>, ApiError
     Ok(Json(state.projects().listing()?))
 }
 
-/// Creates a project from `name` and, optionally, a `description` and
-/// `repos`, moving any repository that is in another project: 201 with the
-/// project.
+/// Creates a project from `name` and, optionally, a `description`, a
+/// `workspace_id` (the default workspace when it is missing) and `repos`,
+/// moving any repository that is in another project or workspace: 201 with
+/// the project.
 async fn create(
     _person: super::guard::Person,
     State(state): State<Arc<Pinrail>>,
@@ -68,7 +80,10 @@ async fn create(
         color: optional_text(&body, "color")?,
         emoji: optional_text(&body, "emoji")?,
     };
-    let project = state.projects().create(&name, &details, &repos)?;
+    let workspace = optional_text(&body, "workspace_id")?;
+    let project = state
+        .projects()
+        .create(&name, &details, workspace.as_deref(), &repos)?;
     Ok((StatusCode::CREATED, Json(project)))
 }
 
@@ -240,5 +255,142 @@ async fn set_prefix(
     let body = parse_body(&body)?;
     let prefix = text(&body, "prefix")?;
     state.items().set_prefix(&repo, &prefix)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Every workspace, in the person's order: `workspaces`, each with its
+/// `id`, `name`, `color`, `emoji`, whether it is the `default`, its
+/// `notify`, and how many `projects` and `repos` it holds.
+async fn workspaces(State(state): State<Arc<Pinrail>>) -> Result<Json<Value>, ApiError> {
+    Ok(Json(
+        serde_json::json!({ "workspaces": state.projects().workspaces()? }),
+    ))
+}
+
+/// Creates a workspace from `name` and, optionally, a `color` and an
+/// `emoji`, after the others: 201 with the workspace.
+async fn create_workspace(
+    _person: super::guard::Person,
+    State(state): State<Arc<Pinrail>>,
+    body: Bytes,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
+    let body = parse_body(&body)?;
+    let workspace = state.projects().create_workspace(
+        &text(&body, "name")?,
+        &optional_text(&body, "color")?,
+        &optional_text(&body, "emoji")?,
+    )?;
+    Ok((StatusCode::CREATED, Json(workspace)))
+}
+
+/// Changes a workspace's `name`, `color`, `emoji` or `notify` (`all` or
+/// `none`), and makes it the default with `"default": true`: the
+/// workspace, or 404. An empty or `null` colour or emoji removes it.
+async fn update_workspace(
+    _person: super::guard::Person,
+    State(state): State<Arc<Pinrail>>,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    let body = parse_body(&body)?;
+    let removable = |key: &str| -> Result<Option<Option<String>>, Error> {
+        match body.get(key) {
+            None => Ok(None),
+            Some(Value::Null) => Ok(Some(None)),
+            Some(_) => Ok(Some(optional_text(&body, key)?)),
+        }
+    };
+    let change = crate::db::WorkspaceChange {
+        name: match body.get("name") {
+            None => None,
+            Some(_) => Some(text(&body, "name")?),
+        },
+        color: removable("color")?,
+        emoji: removable("emoji")?,
+        notify: optional_text(&body, "notify")?,
+        default: match body.get("default") {
+            None | Some(Value::Bool(false)) => false,
+            Some(Value::Bool(true)) => true,
+            Some(_) => return Err(Error::invalid("/default", "is not true or false").into()),
+        },
+    };
+    if change == crate::db::WorkspaceChange::default() {
+        return Err(Error::invalid("", "give a name, a color, an emoji, notify or default").into());
+    }
+    Ok(Json(state.projects().update_workspace(&id, &change)?))
+}
+
+/// Puts the workspaces in the order of `ids`, which names each of them
+/// once: 204.
+async fn order_workspaces(
+    _person: super::guard::Person,
+    State(state): State<Arc<Pinrail>>,
+    body: Bytes,
+) -> Result<StatusCode, ApiError> {
+    let body = parse_body(&body)?;
+    let ids = match body.get("ids") {
+        Some(Value::Array(ids)) => ids
+            .iter()
+            .enumerate()
+            .map(|(i, id)| {
+                id.as_str()
+                    .map(str::to_string)
+                    .ok_or_else(|| Error::invalid(format!("/ids/{i}"), "is not a string"))
+            })
+            .collect::<Result<Vec<_>, _>>()?,
+        _ => return Err(Error::invalid("/ids", "is not a list").into()),
+    };
+    state.projects().order_workspaces(&ids)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Deletes a workspace after moving its projects and repositories to the
+/// workspace `move_to`, a query parameter: 204, 404, or 422 for the last
+/// workspace or a `move_to` that is missing or the same workspace.
+async fn delete_workspace(
+    _person: super::guard::Person,
+    State(state): State<Arc<Pinrail>>,
+    Path(id): Path<String>,
+    axum::extract::Query(params): axum::extract::Query<std::collections::HashMap<String, String>>,
+) -> Result<StatusCode, ApiError> {
+    let move_to = params
+        .get("move_to")
+        .map(String::as_str)
+        .unwrap_or_default();
+    if move_to.is_empty() && state.projects().workspaces()?.len() > 1 {
+        return Err(Error::invalid("/move_to", "is required").into());
+    }
+    state.projects().delete_workspace(&id, move_to)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Moves a project and its repositories to the workspace `workspace_id`:
+/// 204, or 404.
+async fn set_project_workspace(
+    _person: super::guard::Person,
+    State(state): State<Arc<Pinrail>>,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Result<StatusCode, ApiError> {
+    let body = parse_body(&body)?;
+    state
+        .projects()
+        .set_project_workspace(&id, &text(&body, "workspace_id")?)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Moves the repository, URL-encoded in the path, to the workspace
+/// `workspace_id`, out of its project if the project is in another
+/// workspace: 204, or 404.
+async fn set_repo_workspace(
+    _person: super::guard::Person,
+    State(state): State<Arc<Pinrail>>,
+    Path(repo): Path<String>,
+    body: Bytes,
+) -> Result<StatusCode, ApiError> {
+    let body = parse_body(&body)?;
+    state
+        .projects()
+        .set_repo_workspace(&repo, &text(&body, "workspace_id")?)?;
     Ok(StatusCode::NO_CONTENT)
 }

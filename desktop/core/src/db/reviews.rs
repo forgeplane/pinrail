@@ -21,6 +21,9 @@ pub struct Filters {
     pub repo: Option<String>,
     /// Only the reviews from the repositories of this project, by its id.
     pub project: Option<String>,
+    /// Only the reviews from the repositories of this workspace, by its
+    /// id, and those that name no repository.
+    pub workspace: Option<String>,
     pub workflow: Option<String>,
     pub reference: Option<String>,
     pub run_id: Option<String>,
@@ -526,6 +529,13 @@ impl Db {
             sql.push_str(&format!(
                 " AND {}",
                 super::projects::in_project("r.repo_id", n)
+            ));
+        }
+        if let Some(workspace) = &filters.workspace {
+            let n = push(workspace);
+            sql.push_str(&format!(
+                " AND {}",
+                super::workspaces::in_workspace("r.repo_id", n)
             ));
         }
         if let Some(item) = &filters.item {

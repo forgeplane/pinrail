@@ -72,6 +72,8 @@ pub struct NotificationFilters {
     pub kinds: Vec<String>,
     /// repositories by name, `-` for none, or `project:<id>`
     pub scopes: Vec<String>,
+    /// the repositories of a workspace, by its id, and no repository
+    pub workspace: Option<String>,
     /// the plugins of reviews, by name
     pub plugins: Vec<String>,
     /// words in the subject's title, key or name, or in the summary
@@ -126,6 +128,10 @@ impl NotificationFilters {
                 });
             }
             wheres.push(format!("({})", any.join(" OR ")));
+        }
+        if let Some(workspace) = &self.workspace {
+            arg(workspace, &mut args);
+            wheres.push(super::workspaces::in_workspace("n.repo_id", args.len()));
         }
         if self.starred {
             wheres.push(format!(

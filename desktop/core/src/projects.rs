@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use sha2::Digest;
 
 use crate::attachments::{Attachments, UploadError};
-use crate::db::{Change, Db, Details, NotChanged};
+use crate::db::{Change, Db, Details, NotChanged, WorkspaceChange, WorkspaceRefused};
 use crate::error::Error;
 use crate::events::{self, Bus, Notice};
 
@@ -55,12 +55,14 @@ impl Projects {
     }
 
     /// Every project with its repositories and what they hold, by name,
-    /// and the repositories in no project: `projects` and `loose`.
+    /// the repositories in no project, and the workspaces: `projects`,
+    /// `loose` and `workspaces`.
     pub fn listing(&self) -> Result<Value, Error> {
         let (projects, loose) = self.db.projects(Utc::now())?;
         Ok(json!({
             "projects": projects.iter().map(|p| p.to_json()).collect::<Vec<_>>(),
             "loose": loose.iter().map(|r| r.to_json()).collect::<Vec<_>>(),
+            "workspaces": self.workspaces()?,
         }))
     }
 
@@ -75,9 +77,16 @@ impl Projects {
     }
 
     /// Creates a project with what `details` gives (a description, a
-    /// colour, an emoji, each optional) and these repositories, moving any
-    /// that are in another project. Returns it.
-    pub fn create(&self, name: &str, details: &Details, repos: &[String]) -> Result<Value, Error> {
+    /// colour, an emoji, each optional) in a workspace, the default one with
+    /// `None`, and these repositories, moving any that are in another
+    /// project or workspace. Returns it.
+    pub fn create(
+        &self,
+        name: &str,
+        details: &Details,
+        workspace: Option<&str>,
+        repos: &[String],
+    ) -> Result<Value, Error> {
         let name = checked_name(name)?;
         let details = Details {
             description: checked(&details.description, checked_description)?,
@@ -92,8 +101,13 @@ impl Projects {
         let id = crate::id::next_project();
         let event_id = self
             .db
-            .create_project(&id, &name, &details, &repos, Utc::now())?
-            .map_err(|e| refused(e, &id))?;
+            .create_project(&id, &name, &details, workspace, &repos, Utc::now())?
+            .map_err(|e| match e {
+                NotChanged::NoWorkspace => {
+                    Error::NotFound(format!("workspace {}", workspace.unwrap_or_default()))
+                }
+                e => refused(e, &id),
+            })?;
         self.announce(event_id);
         self.get(&id)
     }
@@ -196,6 +210,118 @@ impl Projects {
         Ok(())
     }
 
+    /// Every workspace, in the person's order.
+    pub fn workspaces(&self) -> Result<Vec<Value>, Error> {
+        Ok(self.db.workspaces()?.iter().map(|w| w.to_json()).collect())
+    }
+
+    fn workspace(&self, id: &str) -> Result<Value, Error> {
+        self.db
+            .workspaces()?
+            .iter()
+            .find(|w| w.id == id)
+            .map(|w| w.to_json())
+            .ok_or_else(|| Error::NotFound(format!("workspace {id}")))
+    }
+
+    /// Creates a workspace with a name and, optionally, a colour and an
+    /// emoji, after the others. Returns it.
+    pub fn create_workspace(
+        &self,
+        name: &str,
+        color: &Option<String>,
+        emoji: &Option<String>,
+    ) -> Result<Value, Error> {
+        let name = checked_name(name)?;
+        let color = checked(color, checked_color)?;
+        let emoji = checked(emoji, checked_emoji)?;
+        let id = crate::id::next_workspace();
+        let event_id = self
+            .db
+            .create_workspace(&id, &name, color.as_deref(), emoji.as_deref(), Utc::now())?
+            .map_err(|e| workspace_refused(e, &id))?;
+        self.announce(event_id);
+        self.workspace(&id)
+    }
+
+    /// Changes what `change` gives of a workspace: its name, colour, emoji,
+    /// whether it notifies while another is selected, and whether it is the
+    /// default. Returns it.
+    pub fn update_workspace(&self, id: &str, change: &WorkspaceChange) -> Result<Value, Error> {
+        let removable = |field: &Option<Option<String>>,
+                         check: fn(&str) -> Result<Option<String>, Error>|
+         -> Result<Option<Option<String>>, Error> {
+            field
+                .as_ref()
+                .map(|value| checked(value, check))
+                .transpose()
+        };
+        if let Some(notify) = &change.notify
+            && !["all", "none"].contains(&notify.as_str())
+        {
+            return Err(Error::invalid("/notify", "is not one of all, none"));
+        }
+        let change = WorkspaceChange {
+            name: change.name.as_deref().map(checked_name).transpose()?,
+            color: removable(&change.color, checked_color)?,
+            emoji: removable(&change.emoji, checked_emoji)?,
+            notify: change.notify.clone(),
+            default: change.default,
+        };
+        let event_id = self
+            .db
+            .update_workspace(id, &change)?
+            .map_err(|e| workspace_refused(e, id))?;
+        self.announce(event_id);
+        self.workspace(id)
+    }
+
+    /// Puts the workspaces in this order, which names each of them once.
+    pub fn order_workspaces(&self, ids: &[String]) -> Result<(), Error> {
+        let event_id = self
+            .db
+            .order_workspaces(ids)?
+            .map_err(|e| workspace_refused(e, ""))?;
+        self.announce(event_id);
+        Ok(())
+    }
+
+    /// Deletes a workspace, moving its projects and repositories to
+    /// `move_to`. Nothing else is deleted.
+    pub fn delete_workspace(&self, id: &str, move_to: &str) -> Result<(), Error> {
+        let event_id = self
+            .db
+            .delete_workspace(id, move_to)?
+            .map_err(|e| workspace_refused(e, if move_to.is_empty() { id } else { move_to }))?;
+        self.announce(event_id);
+        Ok(())
+    }
+
+    /// Moves a project, with its repositories, to a workspace.
+    pub fn set_project_workspace(&self, project: &str, workspace: &str) -> Result<(), Error> {
+        let event_id = self
+            .db
+            .set_project_workspace(project, workspace)?
+            .map_err(|e| match e {
+                WorkspaceRefused::NoProject => workspace_refused(e, project),
+                e => workspace_refused(e, workspace),
+            })?;
+        self.announce(event_id);
+        Ok(())
+    }
+
+    /// Moves a repository to a workspace, out of its project if the project
+    /// is in another one.
+    pub fn set_repo_workspace(&self, repo: &str, workspace: &str) -> Result<(), Error> {
+        let repo = checked_repo(repo, "/repo")?;
+        let event_id = self
+            .db
+            .set_repo_workspace(&repo, workspace, Utc::now())?
+            .map_err(|e| workspace_refused(e, workspace))?;
+        self.announce(event_id);
+        Ok(())
+    }
+
     fn announce(&self, event_id: i64) {
         self.bus.publish(Notice::new(
             event_id,
@@ -209,6 +335,22 @@ fn refused(error: NotChanged, id: &str) -> Error {
     match error {
         NotChanged::NameTaken => Error::invalid("/name", "another project has this name"),
         NotChanged::NoProject => Error::NotFound(format!("project {id}")),
+        NotChanged::NoWorkspace => Error::NotFound(format!("workspace {id}")),
+    }
+}
+
+fn workspace_refused(error: WorkspaceRefused, id: &str) -> Error {
+    match error {
+        WorkspaceRefused::NameTaken => Error::invalid("/name", "another workspace has this name"),
+        WorkspaceRefused::NoWorkspace => Error::NotFound(format!("workspace {id}")),
+        WorkspaceRefused::NoProject => Error::NotFound(format!("project {id}")),
+        WorkspaceRefused::Last => Error::invalid("", "the last workspace cannot be deleted"),
+        WorkspaceRefused::MoveToItself => {
+            Error::invalid("/move_to", "is the workspace being deleted")
+        }
+        WorkspaceRefused::NotEveryWorkspace => {
+            Error::invalid("/ids", "does not name every workspace once")
+        }
     }
 }
 

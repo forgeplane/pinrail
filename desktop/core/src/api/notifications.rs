@@ -107,6 +107,7 @@ fn filters(get: impl Fn(&str) -> Option<String>) -> Result<NotificationFilters, 
         listed: tab(get("tab").as_deref())?,
         kinds,
         scopes: list("scope"),
+        workspace: get("workspace").filter(|w| !w.is_empty()),
         plugins: list("plugin"),
         q: get("q").filter(|q| !q.trim().is_empty()),
         done: get("done").is_some_and(|v| v == "true" || v == "1"),
@@ -130,9 +131,18 @@ async fn events(
     Ok(Json(json!({ "events": events })))
 }
 
-/// How many notifications wait for the person, and how many are unread.
-async fn counts(State(state): State<Arc<Pinrail>>) -> Result<Json<Value>, ApiError> {
-    Ok(Json(state.notifications().counts()?))
+/// How many notifications wait for the person, and how many are unread:
+/// in the workspace `workspace` when it is given, else in all of them.
+async fn counts(
+    State(state): State<Arc<Pinrail>>,
+    Query(params): Query<HashMap<String, String>>,
+) -> Result<Json<Value>, ApiError> {
+    Ok(Json(
+        match params.get("workspace").filter(|w| !w.is_empty()) {
+            Some(workspace) => state.notifications().counts_in(workspace)?,
+            None => state.notifications().counts()?,
+        },
+    ))
 }
 
 /// Marks read what a list showed: `tab`, and `up_to`, the newest event

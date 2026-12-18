@@ -26,6 +26,7 @@ mod runs;
 mod schema;
 mod search;
 mod sessions;
+mod workspaces;
 
 pub use browser::{BrowserExtension, NewBrowserExtension};
 pub use bundles::BundleRecord;
@@ -52,6 +53,7 @@ pub use sessions::{
     Added, DeletedSession, OpenStage, Pinned, SessionFilters, SessionRow, StageRow, StatusKind,
     StatusRow, delivered_notice, status_notice,
 };
+pub use workspaces::{WorkspaceChange, WorkspaceRefused, WorkspaceRow};
 
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};

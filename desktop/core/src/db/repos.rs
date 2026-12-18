@@ -6,7 +6,8 @@
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, params};
 
-/// The id of the repository named `name`, adding its row if it has none;
+/// The id of the repository named `name`, adding its row, in the default
+/// workspace, if it has none;
 /// `None` for no name or an empty one. Two requests naming a new
 /// repository at once share one row.
 pub(super) fn ensure(
@@ -18,7 +19,11 @@ pub(super) fn ensure(
         return Ok(None);
     };
     conn.execute(
-        "INSERT INTO repos (name, created_at) VALUES (?1, ?2) ON CONFLICT (name) DO NOTHING",
+        &format!(
+            "INSERT INTO repos (name, created_at, workspace_id) VALUES (?1, ?2, {})
+             ON CONFLICT (name) DO NOTHING",
+            super::workspaces::DEFAULT
+        ),
         params![name, crate::reviews::iso(at)],
     )?;
     conn.query_row(

@@ -105,6 +105,16 @@ impl Notifications {
         Ok(self.db.notification_counts()?.to_json())
     }
 
+    /// How many notifications of a workspace wait for the person, and how
+    /// many of the others are unread.
+    pub fn counts_in(&self, workspace: &str) -> Result<Value, Error> {
+        let filters = NotificationFilters {
+            workspace: Some(workspace.to_string()),
+            ..Default::default()
+        };
+        Ok(self.db.notification_counts_of(&filters)?.to_json())
+    }
+
     /// Changes a notification's read or done state, and tells every window.
     /// A notification that waits for the person is not marked done: what
     /// they decide or answer ends it.

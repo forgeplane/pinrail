@@ -122,6 +122,10 @@ fn kept(filters: &ItemFilters, first: usize) -> (String, Vec<String>) {
         args.push(project.clone());
         wheres.push(format!("g.project_id = ?{}", first + args.len() - 1));
     }
+    if let Some(workspace) = &filters.workspace {
+        args.push(workspace.clone());
+        wheres.push(format!("g.workspace_id = ?{}", first + args.len() - 1));
+    }
     (wheres.join(" AND "), args)
 }
 

@@ -214,6 +214,8 @@ pub struct ItemFilters {
     pub repo: Option<String>,
     /// the repositories of a project, by its id
     pub project: Option<String>,
+    /// the repositories of a workspace, by its id
+    pub workspace: Option<String>,
     /// the sub-items of this item, by id
     pub parent: Option<String>,
     /// `person`, or an agent's name
@@ -910,6 +912,10 @@ impl Db {
         if let Some(project) = &filters.project {
             args.push(project.clone());
             wheres.push(format!("g.project_id = ?{}", args.len()));
+        }
+        if let Some(workspace) = &filters.workspace {
+            args.push(workspace.clone());
+            wheres.push(format!("g.workspace_id = ?{}", args.len()));
         }
         if let Some(parent) = &filters.parent {
             args.push(parent.clone());

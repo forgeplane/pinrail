@@ -55,6 +55,7 @@ impl ProjectRef {
 pub struct RepoRow {
     pub repo: String,
     pub project_id: Option<String>,
+    pub workspace_id: Option<String>,
     /// its sessions that are not archived
     pub sessions: usize,
     /// its questions and reviews that wait for the person, newest rounds only
@@ -69,6 +70,7 @@ impl RepoRow {
     pub fn to_json(&self) -> Value {
         json!({
             "repo": self.repo,
+            "workspace_id": self.workspace_id,
             "prefix": self.prefix,
             "sessions": self.sessions,
             "waiting": self.waiting,
@@ -86,6 +88,7 @@ pub struct ProjectRow {
     pub color: Option<String>,
     pub emoji: Option<String>,
     pub image: Option<String>,
+    pub workspace_id: Option<String>,
     pub created_at: DateTime<Utc>,
     pub repos: Vec<RepoRow>,
 }
@@ -99,6 +102,7 @@ impl ProjectRow {
             "color": self.color,
             "emoji": self.emoji,
             "image": self.image,
+            "workspace_id": self.workspace_id,
             "created_at": crate::reviews::iso(self.created_at),
             "repos": self.repos.iter().map(RepoRow::to_json).collect::<Vec<_>>(),
             "sessions": self.repos.iter().map(|r| r.sessions).sum::<usize>(),
@@ -134,6 +138,8 @@ pub enum NotChanged {
     NameTaken,
     /// no project has this id
     NoProject,
+    /// no workspace has this id
+    NoWorkspace,
 }
 
 /// The SQL for the project of the repository whose id is the column
@@ -152,6 +158,13 @@ pub(super) fn project_json(repo_id: &str) -> String {
 pub(super) fn in_project(repo_id: &str, n: usize) -> String {
     format!("{repo_id} IN (SELECT g.id FROM repos g WHERE g.project_id = ?{n})")
 }
+
+/// The SQL that keeps the repositories, `g`, that the projects listing
+/// shows: those in a project, and those with something in them.
+pub(super) const SHOWN: &str = "(g.project_id IS NOT NULL
+    OR EXISTS (SELECT 1 FROM sessions s WHERE s.repo_id = g.id AND s.hidden = 0)
+    OR EXISTS (SELECT 1 FROM reviews r WHERE r.repo_id = g.id)
+    OR EXISTS (SELECT 1 FROM work_items w WHERE w.repo_id = g.id))";
 
 /// Records that the projects changed, for the live updates.
 fn changed(conn: &Connection) -> rusqlite::Result<i64> {
@@ -178,7 +191,7 @@ impl Db {
     ) -> rusqlite::Result<(Vec<ProjectRow>, Vec<RepoRow>)> {
         let conn = self.read();
         // a repository with nothing left in it and in no project is not shown
-        let mut stmt = conn.prepare(
+        let mut stmt = conn.prepare(&format!(
             "SELECT g.name, g.project_id,
                (SELECT COUNT(*) FROM sessions s WHERE s.repo_id = g.id AND s.archived_at IS NULL AND s.hidden = 0),
                (SELECT COUNT(*) FROM reviews r LEFT JOIN outcomes o ON o.review_id = r.id
@@ -187,14 +200,11 @@ impl Db {
                   AND NOT EXISTS (SELECT 1 FROM reviews n WHERE n.revises = r.id)),
                (SELECT MAX(s.last_at) FROM sessions s WHERE s.repo_id = g.id AND s.hidden = 0),
                (SELECT MAX(r.created_at) FROM reviews r WHERE r.repo_id = g.id),
-               g.prefix
+               g.prefix, g.workspace_id
              FROM repos g
-             WHERE g.project_id IS NOT NULL
-                OR EXISTS (SELECT 1 FROM sessions s WHERE s.repo_id = g.id AND s.hidden = 0)
-                OR EXISTS (SELECT 1 FROM reviews r WHERE r.repo_id = g.id)
-                OR EXISTS (SELECT 1 FROM work_items w WHERE w.repo_id = g.id)
-             ORDER BY g.name",
-        )?;
+             WHERE {SHOWN}
+             ORDER BY g.name"
+        ))?;
         let repos = stmt
             .query_map(params![crate::reviews::iso(now)], |row| {
                 let time = |i: usize| -> rusqlite::Result<Option<DateTime<Utc>>> {
@@ -209,11 +219,13 @@ impl Db {
                     waiting: row.get::<_, i64>(3)? as usize,
                     last_at: time(4)?.max(time(5)?),
                     prefix: row.get(6)?,
+                    workspace_id: row.get(7)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let mut stmt = conn.prepare(
-            "SELECT id, name, description, color, emoji, image, created_at FROM projects ORDER BY name COLLATE NOCASE",
+            "SELECT id, name, description, color, emoji, image, created_at, workspace_id
+             FROM projects ORDER BY name COLLATE NOCASE",
         )?;
         let mut projects = stmt
             .query_map([], |row| {
@@ -225,6 +237,7 @@ impl Db {
                     emoji: row.get(4)?,
                     image: row.get(5)?,
                     created_at: parse_datetime(&row.get::<_, String>(6)?).unwrap_or_default(),
+                    workspace_id: row.get(7)?,
                     repos: Vec::new(),
                 })
             })?
@@ -255,18 +268,30 @@ impl Db {
         Ok(ProjectRef::from_column(json.flatten()))
     }
 
-    /// Creates a project with these repositories, moving any that are in
-    /// another project. Returns its event's id.
+    /// Creates a project in a workspace, the default one with `None`, with
+    /// these repositories, moving any that are in another project or
+    /// workspace. Returns its event's id.
     pub fn create_project(
         &self,
         id: &str,
         name: &str,
         details: &Details,
+        workspace: Option<&str>,
         repos: &[String],
         at: DateTime<Utc>,
     ) -> rusqlite::Result<Result<i64, NotChanged>> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
+        if let Some(workspace) = workspace {
+            let exists: bool = tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM workspaces WHERE id = ?1)",
+                params![workspace],
+                |row| row.get(0),
+            )?;
+            if !exists {
+                return Ok(Err(NotChanged::NoWorkspace));
+            }
+        }
         // without a colour, the one fewest projects show, so that projects
         // differ while colours remain
         let color = match &details.color {
@@ -274,15 +299,19 @@ impl Db {
             None => least_used_color(&tx)?.to_string(),
         };
         match tx.execute(
-            "INSERT INTO projects (id, name, description, color, emoji, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            &format!(
+                "INSERT INTO projects (id, name, description, color, emoji, created_at, workspace_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, COALESCE(?7, {}))",
+                super::workspaces::DEFAULT
+            ),
             params![
                 id,
                 name,
                 details.description,
                 color,
                 details.emoji,
-                crate::reviews::iso(at)
+                crate::reviews::iso(at),
+                workspace
             ],
         ) {
             Err(error) if is_unique_violation(&error) => return Ok(Err(NotChanged::NameTaken)),
@@ -494,8 +523,8 @@ impl Db {
     }
 }
 
-/// Puts `repo` in `project`, or in none, adding the repository's row if it
-/// has none.
+/// Puts `repo` in `project`, and in the project's workspace, or in no
+/// project, adding the repository's row if it has none.
 fn move_repo(
     conn: &Connection,
     repo: &str,
@@ -506,7 +535,9 @@ fn move_repo(
         return Ok(());
     };
     conn.execute(
-        "UPDATE repos SET project_id = ?2 WHERE id = ?1",
+        "UPDATE repos SET project_id = ?2,
+           workspace_id = COALESCE((SELECT workspace_id FROM projects WHERE id = ?2), workspace_id)
+         WHERE id = ?1",
         params![id, project],
     )?;
     Ok(())

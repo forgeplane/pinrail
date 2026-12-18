@@ -649,6 +649,45 @@ mod tests {
         );
     }
 
+    /// The first workspace takes every repository and project there is.
+    #[test]
+    fn the_first_workspace_takes_every_repository_and_project() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute("PRAGMA foreign_keys = ON", []).unwrap();
+        let before: Vec<Migration> = MIGRATIONS
+            .iter()
+            .filter(|m| m.0 < 20261218120000)
+            .copied()
+            .collect();
+        run(&conn, &before).unwrap();
+        let t = "'2026-12-01T10:00:00.000000Z'";
+        conn.execute_batch(&format!(
+            "INSERT INTO projects (id, name, created_at) VALUES ('p_1', 'Acme', {t});
+             INSERT INTO repos (id, name, project_id, created_at) VALUES (1, 'acme/api', 'p_1', {t});
+             INSERT INTO repos (id, name, created_at) VALUES (2, 'me/blog', {t});"
+        ))
+        .unwrap();
+        run(&conn, MIGRATIONS).unwrap();
+
+        let (id, name, default): (String, String, bool) = conn
+            .query_row("SELECT id, name, is_default FROM workspaces", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .unwrap();
+        assert_eq!(
+            (id.as_str(), name.as_str(), default),
+            ("w_personal", "Personal", true)
+        );
+        let placed: Vec<String> = conn
+            .prepare("SELECT workspace_id FROM repos UNION ALL SELECT workspace_id FROM projects")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(placed, ["w_personal"; 3]);
+    }
+
     /// The full-text index starts with every item and its comments, and
     /// follows each change to an item's title, body or comments.
     #[test]

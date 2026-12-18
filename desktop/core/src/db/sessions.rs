@@ -235,6 +235,9 @@ pub struct SessionFilters {
     pub repo: Option<String>,
     /// only the sessions in the repositories of this project, by its id
     pub project: Option<String>,
+    /// only the sessions in the repositories of this workspace, by its id,
+    /// and those in no repository
+    pub workspace: Option<String>,
     /// words found in the agent, the session id, its name or a title in the
     /// session
     pub text: Option<String>,
@@ -650,6 +653,10 @@ impl Db {
         if let Some(project) = &filters.project {
             args.push(project.clone());
             wheres.push(super::projects::in_project("s.repo_id", args.len()));
+        }
+        if let Some(workspace) = &filters.workspace {
+            args.push(workspace.clone());
+            wheres.push(super::workspaces::in_workspace("s.repo_id", args.len()));
         }
         if !filters.include_archived {
             wheres.push("s.archived_at IS NULL".to_string());

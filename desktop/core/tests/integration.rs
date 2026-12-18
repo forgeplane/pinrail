@@ -40,3 +40,4 @@ mod stars;
 mod telemetry;
 mod themes;
 mod upgrade;
+mod workspaces;
