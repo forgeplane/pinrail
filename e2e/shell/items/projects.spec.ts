@@ -2,7 +2,14 @@
 // each with its repositories, and the repositories in no project last.
 
 import { expect, test, type APIRequestContext, type Locator, type Page } from "../fixtures";
-import { checkIn, clearInbox, core, createReview, pickIn, settingSaved, toast } from "../helpers";
+import { checkIn, clearInbox, core, createReview as submitReview, pickIn, settingSaved, toast } from "../helpers";
+
+/** Submits a review whose title is new to the core: the core answers a
+ *  submission the same as a pending review with that review, as it does when
+ *  the worker that ran a test in Chromium runs it again in WebKit. */
+let submitted = 0;
+const createReview = (request: APIRequestContext, review: Parameters<typeof submitReview>[1]) =>
+  submitReview(request, { ...review, title: `${review.title} ${Date.now().toString(36)}${submitted++}` });
 
 /** Deletes every project, so each test starts with none. */
 async function noProjects(request: APIRequestContext) {
@@ -601,8 +608,9 @@ test("deleting a repository discards what waits and deletes its reviews and sess
   expect(reviews).toEqual([]);
   const session = await request.get(`${core}/api/v1/sessions/claude-code/doomed-${run}`);
   expect(session.status()).toBe(404);
+  // a search for the run's time can match another test's review too
   await page.goto(`/#/?q=${run}`);
-  await expect(page.getByTestId("review-row")).toHaveCount(0);
+  await expect(page.getByTestId("review-row").filter({ hasText: "Doomed" })).toHaveCount(0);
 });
 
 test("the Projects page drops a deleted repository without waiting for its event", async ({ page, request }) => {
