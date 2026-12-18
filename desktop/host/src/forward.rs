@@ -130,18 +130,30 @@ impl Outbox {
 }
 
 impl Forwarder {
-    /// Listens on a free port of `127.0.0.1`, and writes `server.json` in
-    /// `data_dir` for the `pinrail` command there, unless a running core
-    /// of this computer advertises itself in it.
+    /// Listens on `127.0.0.1`, on the port it had before when that port
+    /// is free, and writes `server.json` in `data_dir` for the `pinrail`
+    /// command there, unless a running core of this computer advertises
+    /// itself in it.
     pub fn start(
         data_dir: &Path,
         host_dir: &Path,
         events: Arc<Events>,
         instance: &str,
     ) -> std::io::Result<Arc<Forwarder>> {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+        // the agents outlive the host, with the address in PINRAIL_URL
+        let port_file = host_dir.join("forwarder-port");
+        let listener = std::fs::read_to_string(&port_file)
+            .ok()
+            .and_then(|text| text.trim().parse::<u16>().ok())
+            .filter(|&port| port != 0)
+            .and_then(|port| std::net::TcpListener::bind(("127.0.0.1", port)).ok());
+        let listener = match listener {
+            Some(listener) => listener,
+            None => std::net::TcpListener::bind("127.0.0.1:0")?,
+        };
         listener.set_nonblocking(true)?;
         let port = listener.local_addr()?.port();
+        let _ = std::fs::write(&port_file, format!("{port}\n"));
         let listener = tokio::net::TcpListener::from_std(listener)?;
         let forwarder = Arc::new(Forwarder {
             url: format!("http://127.0.0.1:{port}"),

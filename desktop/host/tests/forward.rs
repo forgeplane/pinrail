@@ -158,3 +158,21 @@ fn a_report_waits_in_the_outbox_until_the_core_takes_it() {
     let pending = core.call("api.pending", json!({})).unwrap();
     assert_eq!(pending["requests"], json!([]));
 }
+
+#[test]
+fn a_restarted_host_s_forwarder_listens_on_the_same_address() {
+    let folders = folders();
+    let host = serve(&folders, &[]);
+    let mut core = Client::connect(&host.registration).unwrap();
+    let url = core.call("api.start", json!({})).unwrap()["url"].clone();
+    drop(core);
+    drop(host);
+
+    // the agents outlive the host, with this address in PINRAIL_URL
+    let again = serve(&folders, &[]);
+    let mut core = Client::connect(&again.registration).unwrap();
+    let after = core.call("api.start", json!({})).unwrap()["url"].clone();
+    assert_eq!(after, url);
+    let (status, _) = request(after.as_str().unwrap(), "POST", REPORT, "{}");
+    assert_eq!(status, 202);
+}

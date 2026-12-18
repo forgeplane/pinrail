@@ -54,6 +54,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   while a file uploads.
   Agents installed in `~/.local/bin` on a server, as Claude Code's
   installer puts it, are found there.
+  Agents on a server can still run `pinrail` commands after Pinrail's
+  host there is upgraded or restarted.
 
 ### Changed
 
