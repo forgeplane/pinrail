@@ -877,3 +877,13 @@ async fn a_turn_on_a_server_whose_stop_hook_was_lost_takes_its_reply_from_the_tr
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_skill_can_be_shared_from_a_thread_outside_the_runtime_while_a_server_is_linked() {
+    let linked = linked().await;
+    // the app sends the skill as it starts, on its main thread
+    let app = linked.app.state.clone();
+    let shared = std::thread::spawn(move || runtime::share_skill(&app, skill("s1"))).join();
+    assert!(shared.is_ok(), "sharing the skill panicked");
+    assert_eq!(linked.app.state.runtime().skill().unwrap()["sha"], "s1");
+}

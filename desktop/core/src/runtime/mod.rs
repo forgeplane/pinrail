@@ -50,6 +50,9 @@ pub struct Runtime {
     /// `files`, each `{path, data}` in base64, its `sha` and the `base`
     /// of the app's own files. None until the app sends it.
     skill: Mutex<Option<Value>>,
+    /// The Tokio runtime the runtime's tasks run on, from [`watch`], so that
+    /// a caller outside it, such as the app's main thread, can start one.
+    tasks: std::sync::OnceLock<tokio::runtime::Handle>,
 }
 
 impl std::fmt::Debug for Runtime {
@@ -81,6 +84,7 @@ impl Runtime {
             startable_waiting: std::sync::atomic::AtomicBool::new(false),
             resubmitted: Mutex::default(),
             skill: Mutex::default(),
+            tasks: std::sync::OnceLock::new(),
         }
     }
 
@@ -282,6 +286,7 @@ fn link_status(link: &pinrail_host::link::HostLink) -> Value {
 /// act as the person. Must be called in a runtime.
 pub fn watch(app: Arc<Pinrail>) {
     use tokio::sync::broadcast;
+    let _ = app.runtime().tasks.set(tokio::runtime::Handle::current());
     connect(&app);
     link_servers(app.clone());
     cli_control(&app);
@@ -698,7 +703,17 @@ pub fn update_skills_later(app: Arc<Pinrail>, host: String) {
     if !follows {
         return;
     }
-    tokio::spawn(async move {
+    // on the runtime's own Tokio runtime, as the caller may be outside one
+    let Some(tasks) = app
+        .runtime()
+        .tasks
+        .get()
+        .cloned()
+        .or_else(|| tokio::runtime::Handle::try_current().ok())
+    else {
+        return;
+    };
+    tasks.spawn(async move {
         if let Err(error) = app.runtime().update_skills(&host).await {
             tracing::warn!("{error}");
         }
