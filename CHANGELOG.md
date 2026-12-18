@@ -50,6 +50,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   on the server.
   Files you attach to a message for a session on a server are uploaded to
   the server, and the message names their path there.
+  The connection to a server is compressed, and typing stays responsive
+  while a file uploads.
 
 ### Changed
 

@@ -376,3 +376,87 @@ async fn a_command_that_fails_says_why_on_its_error_output() {
     assert_eq!(reason, "p@box: Permission denied (publickey).");
     link.stop();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_over_a_command_compresses_what_the_host_sends() {
+    let folders = folders();
+    let _stop = StopHost(folders.data.clone());
+    // what the host sends, copied on its way to the link
+    let carried = folders.runtime.join("carried");
+    let script = r#"export TMPDIR="$1" XDG_RUNTIME_DIR="$1" HOME="$2" SHELL=/bin/sh PINRAIL_HOST_START=detached
+"$0" connect --start --data-dir "$3" | tee "$4""#;
+    let connector = Connector::Command {
+        program: PathBuf::from("/bin/sh"),
+        args: vec![
+            "-c".into(),
+            script.into(),
+            env!("CARGO_BIN_EXE_pinrail-host").into(),
+            folders.runtime.to_string_lossy().into_owned(),
+            folders.home.to_string_lossy().into_owned(),
+            folders.data.to_string_lossy().into_owned(),
+            carried.to_string_lossy().into_owned(),
+        ],
+    };
+    let link = HostLink::start(connector, "pinrail-core/test");
+    connected(&mut link.events()).await;
+    // lines of a redraw, much alike, as an agent prints them
+    let output = folders.runtime.join("output.txt");
+    let lines: String = (0..2000)
+        .map(|i| format!("\x1b[2K\x1b[32m*\x1b[0m Working on step {i} of the plan\r\n"))
+        .collect();
+    std::fs::write(&output, &lines).unwrap();
+    let go = folders.runtime.join("go");
+    let script = format!(
+        "while [ ! -e '{}' ]; do sleep 0.01; done; cat '{}'; printf DONE-PRINTING; sleep 30",
+        go.display(),
+        output.display()
+    );
+    let spawned = link
+        .call(
+            "terminal.spawn",
+            json!({"argv": common::shell(&script), "cwd": "/", "cols": 80, "rows": 24}),
+        )
+        .await
+        .unwrap();
+    let terminal = spawned["terminal"].as_str().unwrap().to_string();
+    let mut channel = link
+        .attach(
+            json!({"terminal": terminal, "cols": 80, "rows": 24, "history": 0,
+                       "formats": ["vt"]}),
+        )
+        .await
+        .unwrap();
+    let before = std::fs::metadata(&carried).unwrap().len();
+    std::fs::write(&go, "").unwrap();
+    let mut seen = Vec::new();
+    while !seen.windows(13).any(|w| w == b"DONE-PRINTING") {
+        let frame = tokio::time::timeout(common::within(10), channel.frames.recv())
+            .await
+            .expect("the output in time")
+            .unwrap();
+        if frame.kind == kind::DATA {
+            let _ = channel.send(
+                kind::CREDIT,
+                (frame.payload.len() as u32).to_le_bytes().to_vec(),
+            );
+            seen.extend_from_slice(&frame.payload);
+        }
+    }
+    // every byte arrives, and far fewer cross the connection
+    assert!(
+        seen.len() >= lines.len(),
+        "{} of {}",
+        seen.len(),
+        lines.len()
+    );
+    let crossed = std::fs::metadata(&carried).unwrap().len() - before;
+    assert!(
+        crossed * 3 < lines.len() as u64,
+        "{crossed} bytes crossed for {} of output",
+        lines.len()
+    );
+    link.call("terminal.stop", json!({"terminal": terminal}))
+        .await
+        .unwrap();
+    link.stop();
+}

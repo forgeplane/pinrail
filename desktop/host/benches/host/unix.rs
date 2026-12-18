@@ -160,8 +160,8 @@ const MEASURES: &[Measure] = &[
     Measure {
         name: "remote_turn_bytes",
         unit: "% of the output",
-        budget: None,
-        everywhere: false,
+        budget: Some(33.0),
+        everywhere: true,
         higher_is_better: false,
         margin: 2.0,
     },

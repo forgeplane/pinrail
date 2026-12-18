@@ -110,6 +110,11 @@ impl<R: AsyncRead + Unpin> FrameReader<R> {
         }
     }
 
+    /// The reader, and what was read from it past the frames answered.
+    pub fn into_parts(self) -> (R, Vec<u8>) {
+        (self.reader, self.buf)
+    }
+
     /// The next frame, or `None` when the stream ends between frames.
     pub async fn next(&mut self) -> io::Result<Option<Frame>> {
         loop {

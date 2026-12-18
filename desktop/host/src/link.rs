@@ -165,9 +165,16 @@ async fn write_frames<W: tokio::io::AsyncWrite + Unpin>(
                 None
             }),
         };
-        if let Some(frame) = frame
-            && frame::write(writer, &frame).await.is_err()
+        let Some(frame) = frame else { continue };
+        if tokio::io::AsyncWriteExt::write_all(writer, &frame.encode())
+            .await
+            .is_err()
         {
+            break;
+        }
+        // flushed once no usual frame waits, which sends a compressed
+        // link's batch, and a keystroke at once
+        if usual.is_empty() && tokio::io::AsyncWriteExt::flush(writer).await.is_err() {
             break;
         }
     }
@@ -187,6 +194,8 @@ struct Pending {
 
 struct Inner {
     client: String,
+    /// Whether to ask the host to compress the link.
+    compress: bool,
     connector: Connector,
     state: watch::Sender<HostState>,
     events: broadcast::Sender<HostEvent>,
@@ -206,12 +215,26 @@ pub struct HostLink {
 impl HostLink {
     /// Starts linking to the host in the background. `client` names the
     /// core, such as "pinrail-core/0.6.0". Must be called in a runtime.
+    /// A link over a command, which crosses the network, is compressed
+    /// when the host can.
     pub fn start(connector: Connector, client: &str) -> Self {
+        let compress = matches!(connector, Connector::Command { .. });
+        Self::start_with(connector, client, compress)
+    }
+
+    /// [`HostLink::start`], compressed when the host can, whatever the
+    /// connector, as for a benchmark of a remote link.
+    pub fn start_compressed(connector: Connector, client: &str) -> Self {
+        Self::start_with(connector, client, true)
+    }
+
+    fn start_with(connector: Connector, client: &str, compress: bool) -> Self {
         let (state, _) = watch::channel(HostState::Connecting);
         let (events, _) = broadcast::channel(1024);
         let link = Self {
             inner: Arc::new(Inner {
                 client: client.to_string(),
+                compress,
                 connector,
                 state,
                 events,
@@ -450,11 +473,16 @@ impl HostLink {
         R: tokio::io::AsyncRead + Unpin + Send + 'static,
         W: tokio::io::AsyncWrite + Unpin + Send + 'static,
     {
+        let features: &[&str] = if self.inner.compress {
+            &[crate::compress::FEATURE]
+        } else {
+            &[]
+        };
         let hello = json!({"jsonrpc": "2.0", "id": 0, "method": "hello", "params": {
             "secret": secret,
             "client": self.inner.client,
             "generation": crate::GENERATION,
-            "features": [],
+            "features": features,
         }});
         frame::write(&mut writer, &Frame::json(&hello))
             .await
@@ -477,6 +505,15 @@ impl HostLink {
             .as_str()
             .unwrap_or_default()
             .to_string();
+        let (mut reader, mut writer): (crate::compress::Reader, crate::compress::Writer) =
+            if self.inner.compress && crate::compress::listed(&hello["result"]) {
+                (
+                    crate::compress::reader(reader),
+                    crate::compress::writer(writer),
+                )
+            } else {
+                (Box::new(reader), Box::new(writer))
+            };
 
         let (usual, mut outgoing) = mpsc::unbounded_channel::<Frame>();
         let (bulk, mut outgoing_bulk) = mpsc::unbounded_channel::<Frame>();

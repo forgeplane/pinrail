@@ -140,7 +140,18 @@ impl Outbox {
                     waiting.push(queued);
                 }
                 let (bytes, done) = waiting.next();
-                if frame::write_encoded(&mut writer, &bytes).await.is_err() {
+                if tokio::io::AsyncWriteExt::write_all(&mut writer, &bytes)
+                    .await
+                    .is_err()
+                {
+                    break;
+                }
+                // flushed once what was queued is written, which sends a
+                // compressed link's batch
+                if waiting.is_empty()
+                    && receiver.is_empty()
+                    && tokio::io::AsyncWriteExt::flush(&mut writer).await.is_err()
+                {
                     break;
                 }
                 let Some((class, size)) = done else { continue };

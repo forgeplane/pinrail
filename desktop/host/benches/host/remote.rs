@@ -106,7 +106,8 @@ async fn carry(
 /// A link to the host through the pipe, once it is ready.
 async fn linked(host: &Host) -> (HostLink, Counter) {
     let (socket, counted) = start_pipe(&host.data_dir, host.registration.socket.clone()).await;
-    let link = HostLink::start(
+    // compressed, as a link over SSH is
+    let link = HostLink::start_compressed(
         Connector::Socket {
             socket,
             secret: host.registration.secret.clone(),

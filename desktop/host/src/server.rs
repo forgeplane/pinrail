@@ -511,6 +511,29 @@ async fn connection(stream: crate::net::AsyncStream, id: u64, shared: Arc<Shared
     let Some((call_id, observes)) = hello_id(&first, &shared.secret) else {
         return;
     };
+    let compressed = serde_json::from_slice::<Value>(&first.payload)
+        .is_ok_and(|hello| crate::compress::listed(&hello["params"]));
+    let (reader, rest) = reader.into_parts();
+    let reader = tokio::io::AsyncReadExt::chain(std::io::Cursor::new(rest), reader);
+    let (reader, writer): (crate::compress::Reader, crate::compress::Writer) = if compressed {
+        // the reply to the hello goes as it is, and what follows it
+        // compressed
+        let mut writer = writer;
+        let reply = result(call_id.clone(), hello_result(&shared, true));
+        if frame::write(&mut writer, &Frame::json(&reply))
+            .await
+            .is_err()
+        {
+            return;
+        }
+        (
+            crate::compress::reader(reader),
+            crate::compress::writer(writer),
+        )
+    } else {
+        (Box::new(reader), Box::new(writer))
+    };
+    let mut reader = frame::FrameReader::new(reader);
     let (out, mut writer) = Outbox::new(writer);
     // an observer, such as `pinrail-host status`, leaves the controller
     // connected
@@ -529,7 +552,9 @@ async fn connection(stream: crate::net::AsyncStream, id: u64, shared: Arc<Shared
         *shared.idle_since.lock().unwrap_or_else(|e| e.into_inner()) = None;
         shared.context.controlled.store(true, Ordering::Relaxed);
     }
-    out.reply(&result(call_id, hello_result(&shared)));
+    if !compressed {
+        out.reply(&result(call_id, hello_result(&shared, false)));
+    }
     let (stopping, mut stop_asked) = mpsc::unbounded_channel::<()>();
     let mut ping = tokio::time::interval_at(
         tokio::time::Instant::now() + shared.ping_every,
@@ -670,12 +695,18 @@ fn same(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
-fn hello_result(shared: &Shared) -> Value {
+/// The reply to a hello, which lists compression when the link is to be
+/// compressed.
+fn hello_result(shared: &Shared, compressed: bool) -> Value {
+    let mut features = vec!["api"];
+    if compressed {
+        features.push(crate::compress::FEATURE);
+    }
     json!({
         "host": crate::name(),
         "generation": crate::GENERATION,
         "boot_id": shared.boot_id,
-        "features": ["api"],
+        "features": features,
         "os": std::env::consts::OS,
         "arch": std::env::consts::ARCH,
         // Windows names them in USERPROFILE and USERNAME; HOME and USER

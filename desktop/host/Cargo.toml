@@ -20,6 +20,7 @@ name = "pinrail-host"
 required-features = ["server"]
 
 [dependencies]
+async-compression = { version = "0.4.54", features = ["tokio", "zstd"] }
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 getrandom = "0.3"
