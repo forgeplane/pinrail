@@ -884,13 +884,16 @@ async fn answer(payload: &[u8], shared: &Shared) -> (Option<Value>, bool) {
 /// A `machine.*` call on the agents here, their skill and their hooks.
 fn machine(method: &str, params: &Value) -> Result<Value, String> {
     let text = |key: &str| params[key].as_str().unwrap_or_default();
+    let home = crate::agents::home().ok_or("the home folder is not known")?;
     match method {
-        "machine.agents" => crate::agents::status(text("sha")),
-        "machine.connect" => {
-            crate::agents::connect(text("agent"), &crate::agents::Skill::from_params(params)?)
-        }
-        "machine.disconnect" => crate::agents::disconnect(text("agent"), text("sha")),
-        _ => crate::agents::update(&crate::agents::Skill::from_params(params)?),
+        "machine.agents" => crate::agents::status(&home, text("sha")),
+        "machine.connect" => crate::agents::connect(
+            &home,
+            text("agent"),
+            &crate::agents::Skill::from_params(params)?,
+        ),
+        "machine.disconnect" => crate::agents::disconnect(&home, text("agent"), text("sha")),
+        _ => crate::agents::update(&home, &crate::agents::Skill::from_params(params)?),
     }
 }
 

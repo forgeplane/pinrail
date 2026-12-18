@@ -60,32 +60,32 @@ impl Skill {
     }
 }
 
-/// The agents Pinrail knows, found here or not, with the state of their
-/// connection against the skill whose SHA-256 is `sha`.
-pub fn status(sha: &str) -> Result<Value, String> {
-    with_machine(|machine| {
+/// The agents Pinrail knows, found under `home` or not, with the state of
+/// their connection against the skill whose SHA-256 is `sha`.
+pub fn status(home: &Path, sha: &str) -> Result<Value, String> {
+    with_machine(home, |machine| {
         serde_json::to_value(machine.status(sha, &|_| Vec::new())).map_err(|e| e.to_string())
     })
 }
 
 /// Connects the agent `id`, or brings its connection up to date, then
 /// reports as [`status`].
-pub fn connect(id: &str, skill: &Skill) -> Result<Value, String> {
-    with_machine(|machine| machine.connect(id, &skill.files()))?;
-    status(&skill.sha)
+pub fn connect(home: &Path, id: &str, skill: &Skill) -> Result<Value, String> {
+    with_machine(home, |machine| machine.connect(id, &skill.files()))?;
+    status(home, &skill.sha)
 }
 
 /// Removes what connecting the agent `id` wrote, then reports as
 /// [`status`] against `sha`.
-pub fn disconnect(id: &str, sha: &str) -> Result<Value, String> {
-    with_machine(|machine| machine.disconnect(id))?;
-    status(sha)
+pub fn disconnect(home: &Path, id: &str, sha: &str) -> Result<Value, String> {
+    with_machine(home, |machine| machine.disconnect(id))?;
+    status(home, sha)
 }
 
 /// Brings the skill of every connected agent up to date, and returns the
 /// names of the agents it updated.
-pub fn update(skill: &Skill) -> Result<Value, String> {
-    with_machine(|machine| {
+pub fn update(home: &Path, skill: &Skill) -> Result<Value, String> {
+    with_machine(home, |machine| {
         let mut updated = machine.update_outdated(&skill.files());
         for name in machine.refresh_plugins(&skill.files(), &skill.base) {
             if !updated.contains(&name) {
@@ -96,19 +96,22 @@ pub fn update(skill: &Skill) -> Result<Value, String> {
     })
 }
 
-/// Runs `f` with this machine's agents, under the home folder.
-fn with_machine<T>(f: impl FnOnce(&Machine) -> Result<T, String>) -> Result<T, String> {
-    let home = home().ok_or("the home folder is not known")?;
+/// Runs `f` with this machine's agents, under the home folder `home`.
+fn with_machine<T>(
+    home: &Path,
+    f: impl FnOnce(&Machine) -> Result<T, String>,
+) -> Result<T, String> {
     let env = |key: &str| std::env::var(key).ok();
-    let shell = |line: &str| in_login_shell(&home, line);
+    let shell = |line: &str| in_login_shell(home, line);
     f(&Machine {
-        home: &home,
+        home,
         env: &env,
         shell: &shell,
     })
 }
 
-fn home() -> Option<PathBuf> {
+/// The user's home folder, where the agents keep their settings.
+pub fn home() -> Option<PathBuf> {
     std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)
@@ -159,5 +162,73 @@ mod tests {
         ] {
             assert!(skill(bad).is_err(), "{bad:?}");
         }
+    }
+
+    /// A skill as the app sends it, with `sha` in its front matter.
+    fn skill(sha: &str) -> Skill {
+        let text = format!(
+            "---\nname: pinrail\nmetadata:\n  managed-by: Pinrail\n  sha: {sha}\n---\nUse Pinrail.\n"
+        );
+        Skill::from_params(&json!({
+            "files": [
+                {"path": "SKILL.md", "data": BASE64.encode(text)},
+                {"path": "references/building.md", "data": BASE64.encode("# Building\n")},
+            ],
+            "sha": sha,
+            "base": sha,
+        }))
+        .unwrap()
+    }
+
+    fn state_of(listing: &Value, id: &str) -> String {
+        listing
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|agent| agent["id"] == id)
+            .map(|agent| agent["state"].as_str().unwrap().to_string())
+            .unwrap()
+    }
+
+    #[test]
+    fn connecting_an_agent_writes_its_skill_and_hooks_and_disconnecting_removes_them() {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(home.path().join(".claude")).unwrap();
+        let listed = status(home.path(), "abc").unwrap();
+        assert_eq!(state_of(&listed, "claude-code"), "absent");
+
+        let connected = connect(home.path(), "claude-code", &skill("abc")).unwrap();
+        assert_eq!(state_of(&connected, "claude-code"), "connected");
+        let written = home.path().join(".claude/skills/pinrail");
+        assert!(written.join("SKILL.md").is_file());
+        assert!(written.join("references/building.md").is_file());
+        let settings = std::fs::read_to_string(home.path().join(".claude/settings.json")).unwrap();
+        assert!(
+            settings.contains("hook claude-code session-start"),
+            "{settings}"
+        );
+
+        // a newer skill makes it outdated, and updating rewrites it
+        assert_eq!(
+            state_of(&status(home.path(), "def").unwrap(), "claude-code"),
+            "outdated"
+        );
+        let updated = update(home.path(), &skill("def")).unwrap();
+        // OpenCode reads the same skill folder, so it is updated with it
+        assert!(
+            updated["updated"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("Claude Code")),
+            "{updated}"
+        );
+        assert_eq!(
+            state_of(&status(home.path(), "def").unwrap(), "claude-code"),
+            "connected"
+        );
+
+        let gone = disconnect(home.path(), "claude-code", "def").unwrap();
+        assert_eq!(state_of(&gone, "claude-code"), "absent");
+        assert!(!written.join("SKILL.md").exists());
     }
 }
