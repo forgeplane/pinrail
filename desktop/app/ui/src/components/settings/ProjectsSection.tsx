@@ -4,7 +4,8 @@
 // with their work items' key prefix, and the repositories in no project
 // last. A repository moves by dragging it under another heading, or from
 // its menu. Projects are made and changed in a form in the section; only
-// deleting asks in a dialog over Settings.
+// deleting asks in a dialog over Settings. A tab for each workspace shows
+// its projects and repositories.
 
 import {
   ChevronDown,
@@ -24,7 +25,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { api, errorMessage } from "../../api/client";
-import type { Project, ProjectRepo } from "../../api/types";
+import type { Project, ProjectRepo, Workspace } from "../../api/types";
 import { PopoverMenu, type MenuEntry } from "../PopoverMenu";
 import { Tooltip } from "../Tooltip";
 import { SearchInput } from "../SearchInput";
@@ -39,9 +40,16 @@ import { useLoad } from "../../lib/useLoad";
 import { useDragDrop } from "../../lib/useDragDrop";
 import { useWindowKey } from "../../lib/useWindowKey";
 import { SettingsPage } from "./layout";
+import {
+  DRAGGED_PROJECT,
+  DRAGGED_REPO,
+  DeleteWorkspaceDialog,
+  WorkspaceRow,
+  WorkspaceTabs,
+  avatarOf,
+  workspaceMenu,
+} from "./Workspaces";
 
-/** The type of a repository's name on a drag. */
-const DRAGGED = "application/x-pinrail-repo";
 /** The key of the repositories in no project, among the groups. */
 const LOOSE = "-";
 
@@ -49,8 +57,15 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 type Menu = { anchor: HTMLElement; label: string; entries: MenuEntry[] };
 /** The form open in the section: a new project, or one being changed. */
-type Form = { kind: "new"; repos: string[] } | { kind: "edit"; project: Project };
-type Confirm = { kind: "delete"; project: Project } | { kind: "delete-repo"; repo: ProjectRepo };
+type Form =
+  | { kind: "new"; repos: string[] }
+  | { kind: "edit"; project: Project }
+  | { kind: "new-workspace" }
+  | { kind: "edit-workspace"; workspace: Workspace };
+type Confirm =
+  | { kind: "delete"; project: Project }
+  | { kind: "delete-repo"; repo: ProjectRepo }
+  | { kind: "delete-workspace"; workspace: Workspace };
 
 export function ProjectsSection({ startNew, onStarted }: { startNew: boolean; onStarted: () => void }) {
   const live = useLive();
@@ -73,10 +88,12 @@ export function ProjectsSection({ startNew, onStarted }: { startNew: boolean; on
     },
     { capture: true },
   );
-  const drag = useDragDrop(DRAGGED);
+  const drag = useDragDrop(DRAGGED_REPO);
   const dropOn = drag.dropOn;
   const [folded, setFolded] = useState<string[]>([]);
   const [filter, setFilter] = useState("");
+  // the workspace whose tab is open, the first one until the person picks one
+  const [tab, setTab] = useState<string | null>(null);
   // bumped after a change made here, so the section shows it without
   // waiting for the event that announces it
   const [reloads, setReloads] = useState(0);
@@ -97,9 +114,12 @@ export function ProjectsSection({ startNew, onStarted }: { startNew: boolean; on
     setMenu(null);
   }
 
-  // by name, as the core lists them
-  const projects = listing?.projects ?? [];
-  const loose = listing?.loose ?? [];
+  const workspaces = listing?.workspaces ?? [];
+  const current = workspaces.find((w) => w.id === tab) ?? workspaces[0];
+  const inCurrent = (row: { workspace_id: string }) => !current || row.workspace_id === current.id;
+  // by name, as the core lists them, in the open tab's workspace
+  const projects = (listing?.projects ?? []).filter(inCurrent);
+  const loose = (listing?.loose ?? []).filter(inCurrent);
   const words = filter.trim().toLowerCase();
   const matches = (text: string) => !words || text.toLowerCase().includes(words);
   // a project shown whole when its name matches, otherwise with the
@@ -122,6 +142,33 @@ export function ProjectsSection({ startNew, onStarted }: { startNew: boolean; on
     [toast],
   );
 
+  /** Runs a change to the workspaces, reports a failure, and shows the result. */
+  const change = useCallback(
+    async (run: () => Promise<unknown>) => {
+      try {
+        await run();
+      } catch (error) {
+        toast(errorMessage(error), "danger");
+      }
+      setReloads((n) => n + 1);
+    },
+    [toast],
+  );
+  const otherWorkspaces = workspaces.filter((w) => w.id !== current?.id);
+  /** A menu's entries that move something to another workspace. */
+  const moveToWorkspace = (onPick: (workspace: string) => void): MenuEntry[] =>
+    otherWorkspaces.length
+      ? [
+          { kind: "separator" },
+          { kind: "heading", label: "Move to workspace" },
+          ...otherWorkspaces.map<MenuEntry>((w) => ({
+            label: w.name,
+            mark: <ProjectAvatar project={avatarOf(w)} size={14} />,
+            onPick: () => onPick(w.id),
+          })),
+        ]
+      : [];
+
   const projectOf = (repo: string) => projects.find((p) => p.repos.some((r) => r.repo === repo)) ?? null;
 
   const repoMenu = (row: ProjectRepo, anchor: HTMLElement) => {
@@ -139,6 +186,7 @@ export function ProjectsSection({ startNew, onStarted }: { startNew: boolean; on
         ...(current
           ? [{ label: `Remove from ${current.name}`, icon: X, onPick: () => move(repo, null) } as MenuEntry]
           : []),
+        ...moveToWorkspace((workspace) => void change(() => api.setRepoWorkspace(repo, workspace))),
         { kind: "separator" },
         { label: "Change key prefix…", icon: KeyRound, onPick: () => setPrefixing(repo) },
         {
@@ -157,6 +205,7 @@ export function ProjectsSection({ startNew, onStarted }: { startNew: boolean; on
       label: project.name,
       entries: [
         { label: "Edit…", icon: Pencil, onPick: () => setForm({ kind: "edit", project }) },
+        ...moveToWorkspace((workspace) => void change(() => api.setProjectWorkspace(project.id, workspace))),
         { kind: "separator" },
         {
           label: "Delete project…",
@@ -218,11 +267,23 @@ export function ProjectsSection({ startNew, onStarted }: { startNew: boolean; on
       </li>
     );
 
+  // a project's heading carries the project to another workspace's tab
+  const projectDrag = (id: string) =>
+    workspaces.length > 1
+      ? {
+          draggable: true,
+          onDragStart: (event: React.DragEvent) => {
+            event.dataTransfer.setData(DRAGGED_PROJECT, id);
+            event.dataTransfer.effectAllowed = "move";
+          },
+        }
+      : {};
+
   const head = (key: string, title: string, icon: typeof LayoutGrid, count: number, actions?: Project) => {
     const open = !folded.includes(key);
     const Icon = icon;
     return (
-      <div className="project-group-head">
+      <div className="project-group-head" {...(actions ? projectDrag(actions.id) : {})}>
         <button
           type="button"
           className="project-fold"
@@ -267,6 +328,58 @@ export function ProjectsSection({ startNew, onStarted }: { startNew: boolean; on
         Group your repositories into projects. The inbox, work items and sessions can show one project at a time, and
         the sidebar can group by project. Drag a repository under a project to move it.
       </p>
+      {current ? (
+        <>
+          <WorkspaceTabs
+            workspaces={workspaces}
+            current={current.id}
+            onSelect={(id) => {
+              setTab(id);
+              setForm(null);
+            }}
+            onNew={() => setForm({ kind: "new-workspace" })}
+            onMoveRepo={(repo, workspace) => void change(() => api.setRepoWorkspace(repo, workspace))}
+            onMoveProject={(project, workspace) => void change(() => api.setProjectWorkspace(project, workspace))}
+            onOrder={(ids) => void change(() => api.orderWorkspaces(ids))}
+          />
+          {form?.kind === "edit-workspace" ? null : (
+            <WorkspaceRow
+              workspace={current}
+              alone={workspaces.length === 1}
+              onNotify={(on) => void change(() => api.updateWorkspace(current.id, { notify: on ? "all" : "none" }))}
+              onMenu={(anchor) =>
+                setMenu({
+                  anchor,
+                  label: current.name,
+                  entries: workspaceMenu(current, workspaces.length === 1, {
+                    edit: () => setForm({ kind: "edit-workspace", workspace: current }),
+                    makeDefault: () => void change(() => api.updateWorkspace(current.id, { default: true })),
+                    remove: () => setConfirm({ kind: "delete-workspace", workspace: current }),
+                  }),
+                })
+              }
+            />
+          )}
+        </>
+      ) : null}
+      {form?.kind === "new-workspace" || form?.kind === "edit-workspace" ? (
+        <ProjectForm
+          kind="workspace"
+          title={form.kind === "new-workspace" ? "New workspace" : `Edit ${form.workspace.name}`}
+          action={form.kind === "new-workspace" ? "Create workspace" : "Save"}
+          project={form.kind === "edit-workspace" ? { ...avatarOf(form.workspace), description: null } : undefined}
+          suggested={leastUsedColor(workspaces)}
+          onSave={async ({ name, color, emoji }) => {
+            if (form.kind === "new-workspace") {
+              const made = await api.createWorkspace(name, { color, emoji });
+              setTab(made.id);
+            } else await api.updateWorkspace(form.workspace.id, { name, color, emoji });
+            setForm(null);
+            setReloads((n) => n + 1);
+          }}
+          onClose={() => setForm(null)}
+        />
+      ) : null}
       <div className="projects-bar">
         <label className="search-field">
           <Search size={14} aria-hidden="true" />
@@ -306,7 +419,11 @@ export function ProjectsSection({ startNew, onStarted }: { startNew: boolean; on
           repos={form.repos}
           suggested={leastUsedColor(projects)}
           onSave={async ({ name, description, color, emoji, image }) => {
-            const made = await api.createProject(name, { description, color, emoji }, form.repos);
+            const made = await api.createProject(
+              name,
+              { description, color, emoji, workspace_id: current?.id },
+              form.repos,
+            );
             // the project exists now: a failed image is reported, not the creation
             setForm(null);
             setReloads((n) => n + 1);
@@ -408,6 +525,18 @@ export function ProjectsSection({ startNew, onStarted }: { startNew: boolean; on
           onClose={() => setConfirm(null)}
         />
       ) : null}
+      {confirm?.kind === "delete-workspace" ? (
+        <DeleteWorkspaceDialog
+          workspace={confirm.workspace}
+          others={workspaces.filter((w) => w.id !== confirm.workspace.id)}
+          onDelete={(moveTo) => {
+            void change(() => api.deleteWorkspace(confirm.workspace.id, moveTo));
+            setTab(moveTo);
+            setConfirm(null);
+          }}
+          onClose={() => setConfirm(null)}
+        />
+      ) : null}
       {confirm?.kind === "delete" ? (
         <DeleteDialog
           project={confirm.project}
@@ -432,6 +561,7 @@ export function ProjectsSection({ startNew, onStarted }: { startNew: boolean; on
  *  and image: for a new project, or to change one. A new project started
  *  from a repository's menu says it begins with that repository. */
 function ProjectForm({
+  kind = "project",
   title,
   action,
   project,
@@ -440,10 +570,12 @@ function ProjectForm({
   onSave,
   onClose,
 }: {
+  /** a workspace takes a name, a colour and an icon, and no description or image */
+  kind?: "project" | "workspace";
   title: string;
   action: string;
   /** the project to change; none for a new one */
-  project?: Project;
+  project?: Pick<Project, "id" | "name" | "description" | "color" | "emoji" | "image">;
   /** the repositories a new project begins with */
   repos?: string[];
   /** the colour a new project starts with */
@@ -538,7 +670,7 @@ function ProjectForm({
             className="feedback-input"
             value={name}
             maxLength={80}
-            placeholder="Such as Pinrail"
+            placeholder={kind === "workspace" ? "Such as Work" : "Such as Pinrail"}
             onChange={(event) => {
               setName(event.target.value);
               setError(null);
@@ -546,19 +678,21 @@ function ProjectForm({
           />
         </span>
       </div>
-      <label className="feedback-field">
-        <span>Description (optional)</span>
-        <input
-          className="feedback-input"
-          value={description}
-          maxLength={280}
-          placeholder="Such as The app, its plugins and its website"
-          onChange={(event) => {
-            setDescription(event.target.value);
-            setError(null);
-          }}
-        />
-      </label>
+      {kind === "project" ? (
+        <label className="feedback-field">
+          <span>Description (optional)</span>
+          <input
+            className="feedback-input"
+            value={description}
+            maxLength={280}
+            placeholder="Such as The app, its plugins and its website"
+            onChange={(event) => {
+              setDescription(event.target.value);
+              setError(null);
+            }}
+          />
+        </label>
+      ) : null}
       <div className="project-form-row">
         <div className="feedback-field">
           <span id={colourId}>Colour</span>
@@ -591,34 +725,36 @@ function ProjectForm({
           />
         </label>
       </div>
-      <div className="feedback-field">
-        <span>Image (optional)</span>
-        <span className="project-image-row">
-          <button type="button" className="chrome-button" onClick={() => picker.current?.click()}>
-            Choose PNG…
-          </button>
-          {hasImage ? (
-            <button type="button" className="chrome-button" onClick={() => setImage("removed")}>
-              Remove image
+      {kind === "project" ? (
+        <div className="feedback-field">
+          <span>Image (optional)</span>
+          <span className="project-image-row">
+            <button type="button" className="chrome-button" onClick={() => picker.current?.click()}>
+              Choose PNG…
             </button>
-          ) : null}
-          <input
-            ref={picker}
-            type="file"
-            accept="image/png"
-            hidden
-            aria-label="Image"
-            onChange={(event) => {
-              void choose(event.target.files?.[0]);
-              event.target.value = "";
-            }}
-          />
-        </span>
-        <span className="project-field-hint">
-          A PNG takes the place of the icon, and its middle square is kept. You can also drop one on the avatar. Without
-          an icon or an image, the avatar shows the name&apos;s first letter.
-        </span>
-      </div>
+            {hasImage ? (
+              <button type="button" className="chrome-button" onClick={() => setImage("removed")}>
+                Remove image
+              </button>
+            ) : null}
+            <input
+              ref={picker}
+              type="file"
+              accept="image/png"
+              hidden
+              aria-label="Image"
+              onChange={(event) => {
+                void choose(event.target.files?.[0]);
+                event.target.value = "";
+              }}
+            />
+          </span>
+          <span className="project-field-hint">
+            A PNG takes the place of the icon, and its middle square is kept. You can also drop one on the avatar.
+            Without an icon or an image, the avatar shows the name&apos;s first letter.
+          </span>
+        </div>
+      ) : null}
       {repos?.length ? (
         <p className="dim project-dialog-note">It starts with {repos.join(", ")}. Drag more repositories under it.</p>
       ) : repos ? (

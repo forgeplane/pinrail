@@ -107,6 +107,8 @@ export type ProjectRef = {
 /** A repository the app knows, with what it holds. */
 export type ProjectRepo = {
   repo: string;
+  /** the workspace it is in */
+  workspace_id: string;
   /** its sessions that are not archived */
   sessions: number;
   /** its questions and reviews that wait for the person */
@@ -127,6 +129,8 @@ export type Project = {
   color: string | null;
   emoji: string | null;
   image: string | null;
+  /** the workspace it and its repositories are in */
+  workspace_id: string;
   created_at: string;
   repos: ProjectRepo[];
   sessions: number;
@@ -134,8 +138,25 @@ export type Project = {
   last_at: string | null;
 };
 
-/** The projects by name, and the repositories in none. */
-export type ProjectsListing = { projects: Project[]; loose: ProjectRepo[] };
+/** A set of projects and repositories, such as Work or Personal, that the
+ *  app shows one at a time. */
+export type Workspace = {
+  id: string;
+  name: string;
+  /** its avatar's colour and emoji or letters */
+  color: string | null;
+  emoji: string | null;
+  /** whether it takes the repositories the core sees for the first time */
+  default: boolean;
+  /** whether its notifications reach the person while another workspace is selected */
+  notify: "all" | "none";
+  projects: number;
+  repos: number;
+};
+
+/** The projects by name, the repositories in none, and the workspaces in
+ *  the person's order. */
+export type ProjectsListing = { projects: Project[]; loose: ProjectRepo[]; workspaces: Workspace[] };
 
 /** What a plugin takes: kinds as `.ext` or media types, and its limits. */
 export type AttachmentRules = {

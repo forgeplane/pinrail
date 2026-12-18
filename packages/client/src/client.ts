@@ -18,6 +18,7 @@ import type {
   Plugin,
   Project,
   ProjectsListing,
+  Workspace,
   Review,
   ReviewEvent,
   ReviewListing,
@@ -269,12 +270,32 @@ export const api = {
     ),
   /** the projects by name, and the repositories in none */
   projects: () => request<ProjectsListing>("GET", "/api/v1/projects"),
-  /** creates a project, moving into it any of the repositories that are in another */
+  /** creates a project, in the default workspace unless `workspace_id` names
+   *  one, moving into it any of the repositories that are in another */
   createProject: (
     name: string,
-    details: { description?: string; color?: string; emoji?: string } = {},
+    details: { description?: string; color?: string; emoji?: string; workspace_id?: string } = {},
     repos: string[] = [],
   ) => request<Project>("POST", "/api/v1/projects", { name, ...details, repos }),
+  /** creates a workspace after the others */
+  createWorkspace: (name: string, details: { color?: string; emoji?: string } = {}) =>
+    request<Workspace>("POST", "/api/v1/workspaces", { name, ...details }),
+  /** changes what is given of a workspace; an empty colour or emoji removes it */
+  updateWorkspace: (
+    id: string,
+    change: { name?: string; color?: string; emoji?: string; notify?: "all" | "none"; default?: true },
+  ) => request<Workspace>("PATCH", `/api/v1/workspaces/${seg(id)}`, change),
+  /** puts the workspaces in this order, which names each of them once */
+  orderWorkspaces: (ids: string[]) => request<void>("PUT", "/api/v1/workspaces/order", { ids }),
+  /** deletes a workspace, moving its projects and repositories to `moveTo` */
+  deleteWorkspace: (id: string, moveTo: string) =>
+    request<void>("DELETE", `/api/v1/workspaces/${seg(id)}?move_to=${encodeURIComponent(moveTo)}`),
+  /** moves a project, with its repositories, to a workspace */
+  setProjectWorkspace: (project: string, workspace: string) =>
+    request<void>("PUT", `/api/v1/projects/${seg(project)}/workspace`, { workspace_id: workspace }),
+  /** moves a repository to a workspace, out of its project if that is in another */
+  setRepoWorkspace: (repo: string, workspace: string) =>
+    request<void>("PUT", `/api/v1/repos/${seg(repo)}/workspace`, { workspace_id: workspace }),
   /** changes what is given of a project; an empty description, colour or emoji removes it */
   updateProject: (id: string, change: { name?: string; description?: string; color?: string; emoji?: string }) =>
     request<Project>("PATCH", `/api/v1/projects/${seg(id)}`, change),

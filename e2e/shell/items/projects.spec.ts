@@ -12,8 +12,15 @@ let submitted = 0;
 const createReview = (request: APIRequestContext, review: Parameters<typeof submitReview>[1]) =>
   submitReview(request, { ...review, title: `${review.title} ${Date.now().toString(36)}${submitted++}` });
 
-/** Deletes every project, so each test starts with none. */
+/** Deletes every project, and every workspace but the first, so each test
+ *  starts with none and one. */
 async function noProjects(request: APIRequestContext) {
+  const { workspaces } = (await (await request.get(`${core}/api/v1/workspaces`)).json()) as {
+    workspaces: { id: string }[];
+  };
+  const [first, ...rest] = workspaces;
+  await request.patch(`${core}/api/v1/workspaces/${first.id}`, { data: { default: true, notify: "all" } });
+  for (const w of rest) await request.delete(`${core}/api/v1/workspaces/${w.id}?move_to=${first.id}`);
   const { projects } = (await (await request.get(`${core}/api/v1/projects`)).json()) as { projects: { id: string }[] };
   for (const p of projects) await request.delete(`${core}/api/v1/projects/${p.id}`);
 }
@@ -651,4 +658,82 @@ test("a new project whose image cannot be saved is still created, and says so", 
   await expect(form).toBeHidden();
   await expect(card(page, name)).toBeVisible();
   await expect(toast(page, `${name} was created, but its image was not saved`)).toBeVisible();
+});
+
+test("workspaces split the projects and repositories into tabs", async ({ page }) => {
+  await createReview(page.request, { title: "Workspaces: app", origin: { repo: "ws/app" } });
+  await page.goto("/#/projects");
+  const tabs = page.getByRole("tablist", { name: "Workspaces" });
+  const tab = (name: string) => tabs.getByRole("tab", { name: new RegExp(`^${name}`) });
+  const workspace = (name: string) => page.getByRole("group", { name: `${name} workspace` });
+  const actions = async (name: string, pick: string) => {
+    await workspace(name)
+      .getByRole("button", { name: `${name} workspace actions` })
+      .click();
+    await page.getByRole("menuitem", { name: pick }).click();
+  };
+
+  // the first workspace has its tab too, and cannot be deleted
+  await expect(tab("Personal")).toHaveAttribute("aria-selected", "true");
+  await workspace("Personal").getByRole("button", { name: "Personal workspace actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Delete workspace…" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "New workspace" }).click();
+  const form = page.getByRole("form", { name: "New workspace" });
+  await expect(form.getByLabel("Description (optional)")).toBeHidden();
+  await form.getByLabel("Name", { exact: true }).fill("Work");
+  await form.getByRole("button", { name: "Create workspace" }).click();
+
+  // the new workspace's tab opens, empty, and the first stays the default
+  await expect(tab("Work")).toHaveAttribute("aria-selected", "true");
+  await expect(workspace("Work")).not.toContainText("Default");
+  await expect(loose(page)).toBeHidden();
+  await tab("Personal").click();
+  await expect(workspace("Personal")).toContainText("Default");
+  await expect(loose(page)).toContainText("ws/app");
+
+  // a repository dragged onto a tab moves to that workspace
+  await drag(loose(page).getByTestId("project-repo").filter({ hasText: "ws/app" }), tab("Work"));
+  await expect(page.getByTestId("project-repo").filter({ hasText: "ws/app" })).toHaveCount(0);
+  await tab("Work").click();
+  await expect(loose(page)).toContainText("ws/app");
+
+  // a project made in a tab is in its workspace, and its menu moves it
+  await page.getByRole("button", { name: "New project" }).click();
+  const project = page.getByRole("form", { name: "New project" });
+  await project.getByLabel("Name", { exact: true }).fill("Client");
+  await project.getByRole("button", { name: "Create project" }).click();
+  await expect(card(page, "Client")).toBeVisible();
+  await expect(tab("Work")).toContainText("1");
+  await card(page, "Client").getByRole("button", { name: "Client actions" }).click();
+  await page.getByRole("menuitem", { name: "Personal" }).click();
+  await expect(card(page, "Client")).toBeHidden();
+  await expect(tab("Personal")).toContainText("1");
+
+  // the workspace's row makes it the default and stops its notifications
+  await actions("Work", "Make default");
+  await expect(workspace("Work")).toContainText("Default");
+  await workspace("Work").getByRole("switch").click();
+  await expect(workspace("Work").getByRole("switch")).toHaveAttribute("aria-checked", "false");
+  const listed = async () =>
+    (
+      (await (await page.request.get(`${core}/api/v1/workspaces`)).json()) as {
+        workspaces: { name: string; default: boolean; notify: string }[];
+      }
+    ).workspaces;
+  expect((await listed()).find((w) => w.name === "Work")).toMatchObject({ default: true, notify: "none" });
+
+  // a tab dropped on another takes its place
+  await drag(tab("Work"), tab("Personal"));
+  await expect(tabs.getByRole("tab").first()).toHaveAccessibleName(/^Work/);
+
+  // deleting a workspace moves what it holds to the one chosen
+  await actions("Work", "Delete workspace…");
+  const dialog = page.getByRole("dialog", { name: "Delete Work?" });
+  await expect(dialog.getByRole("button", { name: "Move them to" })).toContainText("Personal");
+  await dialog.getByRole("button", { name: "Delete workspace" }).click();
+  await expect(tabs.getByRole("tab")).toHaveCount(1);
+  await expect(loose(page)).toContainText("ws/app");
+  await expect(card(page, "Client")).toBeVisible();
+  expect(await listed()).toMatchObject([{ name: "Personal", default: true }]);
 });
