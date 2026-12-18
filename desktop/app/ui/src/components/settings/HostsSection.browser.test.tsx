@@ -502,3 +502,21 @@ test("a server that is not connected offers no Agents button", async () => {
   await expect.element(page.getByText("box", { exact: true })).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Agents on box" })).not.toBeInTheDocument();
 });
+
+test("a server that keeps lingering off shows the command that keeps its agents running", async () => {
+  const installed = { ...probe, host_version: "0.7.0" };
+  fake.hosts = [
+    local,
+    { ...box, link: { enabled: true, state: "logged_in", probe: { ...installed, linger: false } } },
+    {
+      ...box,
+      id: "h_lab",
+      name: "lab",
+      link: { enabled: true, state: "logged_in", probe: { ...installed, linger: true } },
+    },
+  ];
+  await render(<HostsSection open />);
+  await expect.element(page.getByText(`sudo loginctl enable-linger ${probe.user}`)).toBeVisible();
+  await expect.element(page.getByText("Agents on box stop when you log out of it.", { exact: false })).toBeVisible();
+  await expect.element(page.getByText("Agents on lab stop", { exact: false })).not.toBeInTheDocument();
+});

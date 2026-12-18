@@ -6,6 +6,10 @@
 //! The command starts the person's login shell, so that it sees the `PATH`
 //! their profile sets, and that shell runs a POSIX script read from
 //! standard input. The script prints one `key=value` line per fact.
+//!
+//! On a server with Pinrail's host and lingering off, the script also runs
+//! `loginctl enable-linger`, which many systems allow for one's own user,
+//! so that the agents keep running after the person logs out.
 
 use std::path::Path;
 use std::time::Duration;
@@ -87,7 +91,12 @@ if p=$(command -v pinrail); then
   echo "pinrail_version=$(pinrail --version | head -n 1)"
 fi
 if command -v loginctl >/dev/null; then
-  echo "linger=$(loginctl show-user "$(id -un)" -p Linger --value)"
+  linger=$(loginctl show-user "$(id -un)" -p Linger --value)
+  # agents on a server with Pinrail's host keep running after logout
+  if [ "$linger" = no ] && [ -x "$bin/pinrail-host" ] && loginctl enable-linger >/dev/null 2>&1; then
+    linger=$(loginctl show-user "$(id -un)" -p Linger --value)
+  fi
+  echo "linger=$linger"
 fi
 if command -v tailscale >/dev/null; then
   for a in $(tailscale ip); do echo "tailscale=$a"; done

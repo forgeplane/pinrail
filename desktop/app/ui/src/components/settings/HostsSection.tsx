@@ -100,6 +100,10 @@ function pathHint(host: Host): boolean {
 }
 
 /** A system's usual name: macOS for Darwin. */
+/** Whether the server stops its agents when the person logs out of it:
+ *  lingering is off, and Pinrail could not turn it on. */
+const stopsAtLogout = (host: Host) => host.link.probe?.linger === false && !!host.link.probe.host_version;
+
 const systemName = (system: string) => (system === "Darwin" ? "macOS" : system);
 
 /** When Pinrail tries the server again, in words. */
@@ -185,6 +189,13 @@ export function HostsSection({ open }: { open: boolean }) {
                           Your login shell does not find <span className="mono">pinrail</span>. Add{" "}
                           <span className="mono">export PATH="$HOME/.local/bin:$PATH"</span> to your shell profile, so
                           that agents you start yourself can report to Pinrail.
+                        </span>
+                      ) : null}
+                      {stopsAtLogout(host) ? (
+                        <span className="host-problem">
+                          Agents on {host.name} stop when you log out of it. Run{" "}
+                          <span className="mono">sudo loginctl enable-linger {host.link.probe!.user}</span> on{" "}
+                          {host.name} to keep them running.
                         </span>
                       ) : null}
                     </span>

@@ -41,7 +41,9 @@ The `pinrail` command ships inside the app and carries the app's version.
   and its details, and its header says when the server is not connected.
   **Agents** lists the agents on a connected server and connects them, so
   that they report their status and have the Pinrail skill, also when you
-  start them yourself over SSH. Their skills follow the app's.
+  start them yourself over SSH. Their skills follow the app's. Pinrail
+  turns on lingering on a Linux server, so that its agents keep running
+  after you log out, or shows the command to run when the server refuses.
 
 ### Changed
 

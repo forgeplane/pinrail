@@ -107,6 +107,33 @@ exec sh -c "$last"
         Server { ssh, state }
     }
 
+    /// Puts a stand-in `loginctl` on the login shell's `PATH`, with
+    /// lingering off. It turns lingering on when asked, unless `refuse`,
+    /// as a system that allows it only to administrators does.
+    fn with_loginctl(&self, refuse: bool) {
+        use std::os::unix::fs::PermissionsExt;
+        let home = self.state.join("home");
+        let bin = home.join("system-bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let enable = if refuse {
+            "echo 'Could not enable linger: Access denied' >&2; exit 1"
+        } else {
+            "echo yes > \"$HOME/linger\""
+        };
+        let loginctl = bin.join("loginctl");
+        std::fs::write(
+            &loginctl,
+            format!(
+                "#!/bin/sh\ncase \"$1\" in\n  show-user) cat \"$HOME/linger\" 2>/dev/null || echo no ;;\n  enable-linger) {enable} ;;\nesac\n"
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&loginctl, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let profile = std::fs::read_to_string(home.join(".profile")).unwrap();
+        let profile = profile.replacen("PATH=\"", &format!("PATH=\"{}:", bin.display()), 1);
+        std::fs::write(home.join(".profile"), profile).unwrap();
+    }
+
     /// Drops the link's connection, as a network that goes away does.
     fn drop_link(&self) {
         let pid = std::fs::read_to_string(self.state.join("link.pid")).unwrap();
@@ -658,4 +685,38 @@ async fn an_agent_on_a_server_is_connected_kept_up_to_date_and_disconnected() {
     assert_eq!(status, 200, "{gone}");
     assert_eq!(state_of(&gone, "claude-code"), "absent", "{gone}");
     assert!(!skill_md.exists());
+}
+
+/// The probe of a server added and checked, with a stand-in `loginctl`
+/// that refuses to turn lingering on, or not.
+async fn checked_with_loginctl(refuse: bool) -> Value {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::new(dir.path());
+    server.with_loginctl(refuse);
+    let ssh = server.ssh.clone();
+    let app = common::app_with(move |config| config.ssh_program = ssh);
+    let (status, added) = call(
+        &app,
+        "POST",
+        "/api/v1/hosts",
+        Some(json!({"target": "p@box"})),
+    )
+    .await;
+    assert_eq!(status, 201, "{added}");
+    let host = added["id"].as_str().unwrap();
+    let (_, checked) = call(&app, "POST", &format!("/api/v1/hosts/{host}/check"), None).await;
+    assert_eq!(checked["link"]["install"], "current", "{checked}");
+    checked["link"]["probe"].clone()
+}
+
+#[tokio::test]
+async fn a_server_with_lingering_off_has_it_turned_on_when_it_allows() {
+    let probe = checked_with_loginctl(false).await;
+    assert_eq!(probe["linger"], true, "{probe}");
+}
+
+#[tokio::test]
+async fn a_server_that_refuses_lingering_reports_it_off() {
+    let probe = checked_with_loginctl(true).await;
+    assert_eq!(probe["linger"], false, "{probe}");
 }
