@@ -603,12 +603,29 @@ async fn startable(
     }
 }
 
-/// The folders agents worked in lately, for the Start an agent dialog.
-async fn recent_folders(State(state): State<Arc<Pinrail>>) -> Result<Json<Value>, ApiError> {
-    let folders = state
-        .runtime()
-        .recent_folders(state.config().agent_history.as_deref())?;
-    Ok(Json(json!({ "folders": folders })))
+/// The folders agents worked in lately, for the New session page: on this
+/// computer, or on the server `host`, whose host reads their state.
+async fn recent_folders(
+    State(state): State<Arc<Pinrail>>,
+    Query(query): Query<std::collections::HashMap<String, String>>,
+) -> Result<Json<Value>, ApiError> {
+    let host = query.get("host").map_or(LOCAL, String::as_str);
+    if host == LOCAL {
+        let folders = state
+            .runtime()
+            .recent_folders(state.config().agent_history.as_deref())?;
+        return Ok(Json(json!({ "folders": folders })));
+    }
+    let link = super::hosts::server_link(&state, host)?;
+    let used = state.runtime().used_folders(host)?;
+    let paths: Vec<&str> = used.iter().map(|(folder, _, _)| folder.as_str()).collect();
+    let states = link
+        .call("machine.folder_states", json!({ "folders": paths }))
+        .await
+        .map_err(|e| Error::Unavailable(e.to_string()))?;
+    Ok(Json(
+        json!({ "folders": crate::folders::on_server(used, &states) }),
+    ))
 }
 
 /// A run, with every session it has been in, in order.

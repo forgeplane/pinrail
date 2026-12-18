@@ -706,7 +706,12 @@ async fn answer(payload: &[u8], shared: &Shared) -> (Option<Value>, bool) {
     };
     let method = message.get("method").and_then(Value::as_str).unwrap_or("");
     match method {
-        "machine.agents" | "machine.connect" | "machine.disconnect" | "machine.update_skills" => {
+        "machine.agents"
+        | "machine.connect"
+        | "machine.disconnect"
+        | "machine.update_skills"
+        | "machine.folders"
+        | "machine.folder_states" => {
             let params = params(&message).clone();
             let method = method.to_string();
             let done = tokio::task::spawn_blocking(move || machine(&method, &params))
@@ -880,8 +885,8 @@ async fn answer(payload: &[u8], shared: &Shared) -> (Option<Value>, bool) {
     }
 }
 
-/// A call's params, or an empty object.
-/// A `machine.*` call on the agents here, their skill and their hooks.
+/// A `machine.*` call on the agents here, their skill and their hooks, or
+/// on the folders here.
 fn machine(method: &str, params: &Value) -> Result<Value, String> {
     let text = |key: &str| params[key].as_str().unwrap_or_default();
     let home = crate::agents::home().ok_or("the home folder is not known")?;
@@ -893,6 +898,12 @@ fn machine(method: &str, params: &Value) -> Result<Value, String> {
             &crate::agents::Skill::from_params(params)?,
         ),
         "machine.disconnect" => crate::agents::disconnect(&home, text("agent"), text("sha")),
+        "machine.folders" => crate::folders::list(text("path"), &home),
+        "machine.folder_states" => {
+            let folders: Vec<String> = serde_json::from_value(params["folders"].clone())
+                .map_err(|_| "folders must be a list of paths")?;
+            Ok(crate::folders::states(&folders))
+        }
         _ => crate::agents::update(&home, &crate::agents::Skill::from_params(params)?),
     }
 }
@@ -918,6 +929,7 @@ fn forwarder(shared: &Shared) -> io::Result<Arc<crate::forward::Forwarder>> {
     Ok(shared.forwarder.get_or_init(|| started).clone())
 }
 
+/// A call's params, or an empty object.
 fn params(message: &Value) -> &Value {
     static EMPTY: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| json!({}));
     message.get("params").unwrap_or(&EMPTY)

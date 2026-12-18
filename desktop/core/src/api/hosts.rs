@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
@@ -33,6 +33,7 @@ pub fn routes() -> Router<ApiState> {
         .route("/api/v1/hosts/{host}/login", post(login).delete(stop_login))
         .route("/api/v1/hosts/{host}/install", post(install))
         .route("/api/v1/hosts/{host}/agents", get(agents))
+        .route("/api/v1/hosts/{host}/folders", get(folders))
         .route(
             "/api/v1/hosts/{host}/agents/{agent}",
             put(connect_agent).delete(disconnect_agent),
@@ -364,7 +365,10 @@ async fn set_skill(
 }
 
 /// The link to the server `id` while the core is connected to it.
-fn server_link(state: &Pinrail, id: &str) -> Result<pinrail_host::link::HostLink, ApiError> {
+pub(super) fn server_link(
+    state: &Pinrail,
+    id: &str,
+) -> Result<pinrail_host::link::HostLink, ApiError> {
     server(state, id)?;
     state
         .runtime()
@@ -398,6 +402,21 @@ async fn call_machine(
     link.call(method, params)
         .await
         .map(|agents| Json(json!({ "agents": agents })))
+        .map_err(|e| Error::Unavailable(e.to_string()).into())
+}
+
+/// A folder on a server, the home folder unless `path` names one, with its
+/// parent and its subfolders, for the New session page to browse.
+async fn folders(
+    State(state): State<Arc<Pinrail>>,
+    Path(id): Path<String>,
+    Query(query): Query<std::collections::HashMap<String, String>>,
+) -> Result<Json<Value>, ApiError> {
+    let link = server_link(&state, &id)?;
+    let path = query.get("path").cloned().unwrap_or_default();
+    link.call("machine.folders", json!({ "path": path }))
+        .await
+        .map(Json)
         .map_err(|e| Error::Unavailable(e.to_string()).into())
 }
 

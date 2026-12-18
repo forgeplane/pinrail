@@ -182,6 +182,16 @@ impl Runtime {
         Ok(crate::folders::recent(&self.db, history)?)
     }
 
+    /// The folders the sessions on the server `host` worked in lately, most
+    /// recent first: each with the repository its sessions named and when
+    /// it was last used.
+    pub fn used_folders(
+        &self,
+        host: &str,
+    ) -> Result<Vec<(String, Option<String>, String)>, crate::error::Error> {
+        Ok(self.db.recent_folders(host, crate::folders::RECENT)?)
+    }
+
     /// The running session of `parent` that has `handle`.
     pub fn running_child_with_handle(
         &self,

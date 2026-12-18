@@ -24,7 +24,7 @@ pub const SUGGESTED: usize = 8;
 /// are left out.
 pub fn recent(db: &Db, history: Option<&Path>) -> rusqlite::Result<Vec<Value>> {
     let mut folders: Vec<Value> = db
-        .recent_folders(RECENT)?
+        .recent_folders(crate::runtime::LOCAL, RECENT)?
         .into_iter()
         // a temporary folder is no project's, unless the home folder is in
         // one, as a test's is
@@ -78,4 +78,28 @@ pub fn recent(db: &Db, history: Option<&Path>) -> rusqlite::Result<Vec<Value>> {
     // every time is written the same way, so they sort as text
     folders.sort_by(|a, b| b["used_at"].as_str().cmp(&a["used_at"].as_str()));
     Ok(folders)
+}
+
+/// The recent folders on a server, most recently used first, with what
+/// the server's host read of each: `states`, as its `machine.folder_states`
+/// answers, in the order of `used`.
+pub fn on_server(used: Vec<(String, Option<String>, String)>, states: &Value) -> Vec<Value> {
+    used.into_iter()
+        .enumerate()
+        .map(|(i, (folder, repo, used_at))| {
+            let state = &states[i];
+            let exists = state["exists"].as_bool().unwrap_or(false);
+            let in_checkout = state["in_checkout"].as_bool().unwrap_or(false);
+            json!({
+                "folder": folder,
+                // as on this computer, a folder outside any checkout is no
+                // repository's
+                "repo": if exists && !in_checkout { None } else { repo },
+                "branch": state["branch"],
+                "exists": exists,
+                "used_at": used_at,
+                "agent": null,
+            })
+        })
+        .collect()
 }

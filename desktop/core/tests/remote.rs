@@ -720,3 +720,54 @@ async fn a_server_that_refuses_lingering_reports_it_off() {
     let probe = checked_with_loginctl(true).await;
     assert_eq!(probe["linger"], false, "{probe}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_new_session_page_browses_a_server_s_folders_and_offers_its_recent_ones() {
+    let linked = linked().await;
+    let home = linked.server.state.join("home");
+    let folder = home.join("project");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::create_dir_all(home.join("notes")).unwrap();
+
+    // the server's home folder, and a folder in it
+    let (status, listing) = call(
+        &linked.app,
+        "GET",
+        &format!("/api/v1/hosts/{}/folders", linked.host),
+        None,
+    )
+    .await;
+    assert_eq!(status, 200, "{listing}");
+    let names = listing["folders"].as_array().unwrap();
+    assert!(names.contains(&json!("project")), "{listing}");
+    assert!(names.contains(&json!("notes")), "{listing}");
+    let (_, inside) = call(
+        &linked.app,
+        "GET",
+        &format!("/api/v1/hosts/{}/folders?path=~/project", linked.host),
+        None,
+    )
+    .await;
+    assert_eq!(inside["path"], json!(folder), "{inside}");
+
+    // a folder a session on the server started in is among the server's
+    // recent folders, and not among this computer's
+    linked.start(&folder).await;
+    let (status, recent) = call(
+        &linked.app,
+        "GET",
+        &format!("/api/v1/folders/recent?host={}", linked.host),
+        None,
+    )
+    .await;
+    assert_eq!(status, 200, "{recent}");
+    let first = &recent["folders"][0];
+    assert_eq!(first["folder"], json!(folder), "{recent}");
+    assert_eq!(first["exists"], true, "{recent}");
+    let (_, here) = call(&linked.app, "GET", "/api/v1/folders/recent", None).await;
+    let here = here["folders"].as_array().unwrap();
+    assert!(
+        !here.iter().any(|f| f["folder"] == json!(folder)),
+        "{here:?}"
+    );
+}

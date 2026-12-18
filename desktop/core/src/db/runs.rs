@@ -590,6 +590,7 @@ impl Db {
     /// when it was last used.
     pub fn recent_folders(
         &self,
+        host: &str,
         limit: usize,
     ) -> rusqlite::Result<Vec<(String, Option<String>, String)>> {
         let conn = self.conn();
@@ -598,16 +599,23 @@ impl Db {
             "WITH used AS (
                SELECT s.folder AS folder, s.last_at AS at, {repo} AS repo FROM sessions s
                WHERE s.folder IS NOT NULL AND s.folder <> ''
+                 -- the host of the session's latest run; one Pinrail did
+                 -- not start runs on this computer
+                 AND COALESCE((SELECT r.host_id FROM run_sessions b JOIN runs r ON r.id = b.run_id
+                   WHERE b.agent = s.agent AND b.session = s.id
+                   ORDER BY r.started_at DESC, r.id DESC LIMIT 1), 'local') = ?2
                UNION ALL
-               SELECT folder, started_at, NULL FROM runs WHERE host_id = 'local'
+               SELECT folder, started_at, NULL FROM runs WHERE host_id = ?2
              )
              SELECT u.folder, MAX(u.at) AS at,
                (SELECT v.repo FROM used v WHERE v.folder = u.folder AND v.repo IS NOT NULL
                 ORDER BY v.at DESC LIMIT 1)
              FROM used u GROUP BY u.folder ORDER BY at DESC LIMIT ?1"
         ))?;
-        stmt.query_map([limit as i64], |r| Ok((r.get(0)?, r.get(2)?, r.get(1)?)))?
-            .collect()
+        stmt.query_map(rusqlite::params![limit as i64, host], |r| {
+            Ok((r.get(0)?, r.get(2)?, r.get(1)?))
+        })?
+        .collect()
     }
 
     /// The command a run started its agent with.
