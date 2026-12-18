@@ -83,6 +83,9 @@ echo "arch=$(uname -m)"
 echo "user=$(id -un)"
 echo "home=$HOME"
 bin="$HOME/{BIN_DIR}"
+# the folders the host adds when it starts a program, as its
+# probe::fallback does, so that an agent found here is one it can start
+PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin"
 if [ -x "$bin/pinrail-host" ]; then
   echo "host_version=$("$bin/pinrail-host" --version | head -n 1)"
 fi
@@ -265,5 +268,50 @@ mod tests {
         let probe = parse(&String::from_utf8_lossy(&out.stdout)).unwrap();
         assert!(!probe.system.is_empty());
         assert!(!probe.user.is_empty());
+    }
+
+    #[test]
+    fn an_agent_in_the_home_bin_folder_is_found_when_the_path_leaves_it_out() {
+        use std::os::unix::fs::PermissionsExt;
+        // as Claude Code's installer leaves it, with a PATH that leaves
+        // ~/.local/bin out, where the host still starts it from
+        // an agent not installed in the system's folders, which come first
+        let agent = pinrail_runtime::registry::all()
+            .iter()
+            .find(|a| {
+                a.binaries.first().is_some_and(|b| {
+                    ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
+                        .iter()
+                        .all(|dir| !Path::new(dir).join(b).exists())
+                })
+            })
+            .expect("an agent this computer does not have");
+        let home = tempfile::tempdir().unwrap();
+        let bin = home.path().join(".local/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let program = bin.join(agent.binaries[0]);
+        std::fs::write(&program, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let out = std::process::Command::new("/bin/sh")
+            .arg("-s")
+            .env_clear()
+            .env("HOME", home.path())
+            .env("PATH", "/usr/bin:/bin")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .and_then(|mut child| {
+                use std::io::Write;
+                child.stdin.take().unwrap().write_all(script().as_bytes())?;
+                child.wait_with_output()
+            })
+            .unwrap();
+        let probe = parse(&String::from_utf8_lossy(&out.stdout)).unwrap();
+        let found = probe.agents.iter().find(|a| a.id == agent.id);
+        assert_eq!(
+            found.map(|a| a.path.as_str()),
+            Some(&*program.to_string_lossy()),
+            "{probe:?}"
+        );
     }
 }

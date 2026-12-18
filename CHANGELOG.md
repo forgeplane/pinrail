@@ -52,6 +52,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   the server, and the message names their path there.
   The connection to a server is compressed, and typing stays responsive
   while a file uploads.
+  Agents installed in `~/.local/bin` on a server, as Claude Code's
+  installer puts it, are found there.
 
 ### Changed
 
