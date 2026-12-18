@@ -955,6 +955,9 @@ pub fn run() {
                     .unwrap_or(true)
             });
 
+            // the agents on servers take the skill from the core
+            pinrail_core::runtime::share_skill(&state, current_skill(&state).to_json());
+
             // the connected agents follow the app, unless the person turned
             // it off
             if state

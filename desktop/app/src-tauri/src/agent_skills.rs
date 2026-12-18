@@ -149,6 +149,23 @@ impl Skill {
         }
     }
 
+    /// The skill as the core takes it for the agents on servers: its
+    /// `files`, each `{path, data}` with the data in base64, its `sha` and
+    /// the `base` of the app's own files.
+    pub fn to_json(&self) -> serde_json::Value {
+        use base64::Engine;
+        let encode = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
+        serde_json::json!({
+            "files": self
+                .files
+                .iter()
+                .map(|(path, bytes)| serde_json::json!({ "path": path, "data": encode(bytes) }))
+                .collect::<Vec<_>>(),
+            "sha": self.sha,
+            "base": BASE,
+        })
+    }
+
     /// SKILL.md as it is written.
     pub fn text(&self) -> String {
         self.files
@@ -308,6 +325,22 @@ mod tests {
     /// The skill with no plugins installed.
     fn none() -> Skill {
         Skill::with(&[])
+    }
+
+    #[test]
+    fn the_skill_for_servers_carries_every_file_in_base64_with_its_sha() {
+        use base64::Engine;
+        let skill = none();
+        let sent = skill.to_json();
+        assert_eq!(sent["sha"], skill.sha);
+        assert_eq!(sent["base"], BASE);
+        let files = sent["files"].as_array().unwrap();
+        assert_eq!(files.len(), skill.files.len());
+        let md = files.iter().find(|f| f["path"] == "SKILL.md").unwrap();
+        let text = base64::engine::general_purpose::STANDARD
+            .decode(md["data"].as_str().unwrap())
+            .unwrap();
+        assert_eq!(String::from_utf8(text).unwrap(), skill.text());
     }
 
     fn state(home: &Path, id: &str) -> AgentStatus {

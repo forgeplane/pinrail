@@ -790,6 +790,8 @@ pub fn watch(app: AppHandle) {
                                 return;
                             };
                             let skill = crate::current_skill(&state);
+                            // and on servers, through the core
+                            pinrail_core::runtime::share_skill(&state, skill.to_json());
                             for name in crate::agent_skills::refresh_plugins(home.as_ref(), &skill)
                             {
                                 eprintln!(

@@ -3595,6 +3595,7 @@ dependencies = [
 name = "pinrail-desktop"
 version = "0.8.1"
 dependencies = [
+ "base64 0.22.1",
  "block2",
  "chrono",
  "notify-rust",
