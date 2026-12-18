@@ -1,13 +1,16 @@
-// Settings › Hosts: this computer and the servers the person added, with
-// their login states, and Add a host, Log in, Rename and Remove.
+// Settings › Hosts: this computer and the servers the person added. Each
+// row has the host's state, a box for each problem with the button that
+// fixes it, the agents on a connected server in a section that folds, and
+// Rename and Remove in a menu.
 
-import { Laptop, Server } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Laptop, MoreHorizontal, Server } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { errorMessage } from "../../api/client";
 import { runtime, type Host, type HostAgent, type SshConfigHost } from "../../api/runtime";
 import { Dialog } from "../Dialog";
+import { PopoverMenu } from "../PopoverMenu";
 import { TerminalPane } from "../terminal/TerminalPane";
-import { SettingsGroup, SettingsRow } from "./layout";
+import { SettingsGroup } from "./layout";
 
 /** The name a host gets from a destination unless the person gives one:
  *  an IP address whole, otherwise the host's first label. */
@@ -28,42 +31,46 @@ export function defaultName(destination: string): string {
 /** How often the hosts are read again while the section is open. */
 const REFRESH_MS = 3_000;
 
-/** A host's state, as the chip at the end of its row says it. */
-function stateOf(host: Host): { label: string; ok: boolean } {
+type Tone = "ok" | "warn" | "danger" | "neutral";
+
+/** A host's state, as its row's state column says it, with when Pinrail
+ *  tries again where it does. */
+function stateOf(host: Host): { label: string; tone: Tone; detail?: string } {
   if (host.kind === "local") {
-    return host.link.state === "ready" ? { label: "Connected", ok: true } : { label: "Starting", ok: false };
+    return host.link.state === "ready" ? { label: "Connected", tone: "ok" } : { label: "Starting", tone: "neutral" };
   }
-  switch (host.link.connection?.state) {
+  if (host.link.state === "logged_in" && host.link.install === "installing") {
+    return { label: "Installing Pinrail", tone: "neutral" };
+  }
+  const connection = host.link.connection;
+  switch (connection?.state) {
     case "ready":
-      return { label: "Connected", ok: true };
+      return { label: "Connected", tone: "ok" };
     case "connecting":
-      return { label: "Connecting…", ok: false };
+      return { label: "Connecting…", tone: "neutral" };
     case "reconnecting":
-      return { label: "Reconnecting", ok: false };
+      return { label: "Reconnecting", tone: "warn", detail: retryIn(connection.next_in) };
     case "incompatible":
-      return { label: "Upgrade needed", ok: false };
+      return { label: "Upgrade needed", tone: "warn" };
   }
   switch (host.link.state) {
     case "logged_in":
-      return { label: "Logged in", ok: true };
+      return { label: "Logged in", tone: "ok" };
     case "login_needed":
-      return { label: "Log in needed", ok: false };
+      return { label: "Log in needed", tone: "warn", detail: retryIn(host.link.next_try_in) };
     case "unreachable":
-      return { label: "Unreachable", ok: false };
+      return { label: "Unreachable", tone: "danger", detail: retryIn(host.link.next_try_in) };
     default:
-      return { label: "Checking…", ok: false };
+      return { label: "Checking…", tone: "neutral" };
   }
 }
 
-/** Why the link to the server's host is down, and when Pinrail tries
- *  again, while it reconnects. */
+/** Why the link to the server's host is down, while it reconnects. */
 function reconnecting(host: Host): string | null {
   const connection = host.link.connection;
   if (connection?.state !== "reconnecting") return null;
   const reason = connection.reason ?? "";
-  const why = reason ? ` ${sentence(reason.charAt(0).toUpperCase() + reason.slice(1))}` : "";
-  const seconds = Math.max(1, Math.round(connection.next_in ?? 0));
-  return `The connection to the server dropped.${why} Pinrail tries again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`;
+  return reason ? `The connection to the server dropped: ${sentence(reason)}` : "The connection to the server dropped.";
 }
 
 /** Whether the server needs the person to log in. */
@@ -72,21 +79,16 @@ const needsLogin = (host: Host) => host.link.state === "login_needed" || host.li
 /** What ssh said, ending as a sentence ends. */
 const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
 
-/** What the probe found on a server, as one line: its system, its agents
- *  and whether Pinrail is installed; or why Pinrail cannot run there. */
-function facts(host: Host): { text: string; problem: boolean } | null {
-  const { probe, probe_error } = host.link;
-  if (probe_error) return { text: probe_error, problem: true };
-  if (!probe) return null;
-  if (!probe.supported) {
-    return {
-      text: `${probe.system} ${probe.arch} is not supported. Pinrail runs on Linux and macOS, on x86-64 and arm64.`,
-      problem: true,
-    };
-  }
-  const agents = probe.agents.length ? probe.agents.map((a) => a.label).join(", ") : "No agents found";
-  const pinrail = probe.host_version ? `Pinrail ${probe.host_version}` : "Pinrail is not installed";
-  return { text: [`${systemName(probe.system)} ${probe.arch}`, agents, pinrail].join(" · "), problem: false };
+/** The end of what ssh said, after its last colon, as the reason in a
+ *  sentence: "connection refused" from `ssh: connect to host pi port 22:
+ *  Connection refused`. */
+function sshReason(message: string): string {
+  const line = message.trim().split("\n")[0];
+  const reason = line
+    .slice(line.lastIndexOf(": ") + 1)
+    .trim()
+    .replace(/[.!?]$/, "");
+  return /^[A-Z][a-z]/.test(reason) ? reason.charAt(0).toLowerCase() + reason.slice(1) : reason;
 }
 
 /** When Pinrail is installed but the login shell finds another pinrail, or
@@ -107,11 +109,11 @@ const stopsAtLogout = (host: Host) => host.link.probe?.linger === false && !!hos
 const systemName = (system: string) => (system === "Darwin" ? "macOS" : system);
 
 /** When Pinrail tries the server again, in words. */
-function nextTry(seconds: number | undefined): string {
-  if (seconds === undefined) return "";
-  if (seconds < 60) return " Pinrail tries again in under a minute.";
+function retryIn(seconds: number | undefined): string | undefined {
+  if (seconds === undefined) return undefined;
+  if (seconds < 60) return "Tries again in under a minute";
   const minutes = Math.round(seconds / 60);
-  return ` Pinrail tries again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`;
+  return `Tries again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
 }
 
 export function HostsSection({ open }: { open: boolean }) {
@@ -122,7 +124,6 @@ export function HostsSection({ open }: { open: boolean }) {
   const [removing, setRemoving] = useState<Host | null>(null);
   const [loggingIn, setLoggingIn] = useState<Host | null>(null);
   const [installing, setInstalling] = useState<Host | null>(null);
-  const [agentsOf, setAgentsOf] = useState<Host | null>(null);
   // a server just added goes on to the install once it is logged in to
   const added = useRef<string | null>(null);
 
@@ -150,7 +151,7 @@ export function HostsSection({ open }: { open: boolean }) {
     <>
       <p className="settings-intro">
         Hosts are the machines Pinrail starts agents on. Add a server you reach with SSH, and its agents appear in
-        Pinrail beside the ones on this computer.
+        Pinrail beside the ones on this computer. Connect an agent on a server to see its status in Pinrail.
       </p>
       {error ? <p className="notice notice-danger">{error}</p> : null}
       {hosts ? (
@@ -162,107 +163,16 @@ export function HostsSection({ open }: { open: boolean }) {
             </button>
           }
         >
-          {hosts.map((host) => {
-            const state = stateOf(host);
-            const local = host.kind === "local";
-            return (
-              <SettingsRow
-                key={host.id}
-                label={host.name}
-                icon={local ? <Laptop size={15} /> : <Server size={15} />}
-                description={local ? "Agents run here." : <span className="mono">{host.target}</span>}
-                note={
-                  local ? undefined : needsLogin(host) && host.link.message ? (
-                    <span className="host-problem">
-                      {sentence(host.link.message)}
-                      {nextTry(host.link.next_try_in)}
-                    </span>
-                  ) : reconnecting(host) ? (
-                    <span className="host-problem">{reconnecting(host)}</span>
-                  ) : host.link.state === "logged_in" && facts(host) ? (
-                    <span className="host-notes">
-                      <span className={facts(host)!.problem ? "host-problem is-danger" : "host-facts"}>
-                        {facts(host)!.text}
-                      </span>
-                      {pathHint(host) ? (
-                        <span className="host-problem">
-                          Your login shell does not find <span className="mono">pinrail</span>. Add{" "}
-                          <span className="mono">export PATH="$HOME/.local/bin:$PATH"</span> to your shell profile, so
-                          that agents you start yourself can report to Pinrail.
-                        </span>
-                      ) : null}
-                      {stopsAtLogout(host) ? (
-                        <span className="host-problem">
-                          Agents on {host.name} stop when you log out of it. Run{" "}
-                          <span className="mono">sudo loginctl enable-linger {host.link.probe!.user}</span> on{" "}
-                          {host.name} to keep them running.
-                        </span>
-                      ) : null}
-                    </span>
-                  ) : undefined
-                }
-              >
-                <div className="host-actions">
-                  <span className={`host-state ${state.ok ? "is-ok" : ""}`}>{state.label}</span>
-                  {local ? null : (
-                    <>
-                      {needsLogin(host) ? (
-                        <button
-                          type="button"
-                          className="chrome-button button-primary"
-                          aria-label={`Log in to ${host.name}`}
-                          onClick={() => setLoggingIn(host)}
-                        >
-                          Log in
-                        </button>
-                      ) : null}
-                      {host.link.state === "logged_in" && host.link.install === "installing" ? (
-                        <button type="button" className="chrome-button" disabled>
-                          Installing…
-                        </button>
-                      ) : host.link.state === "logged_in" &&
-                        (host.link.install === "needed" || host.link.install === "upgrade") ? (
-                        <button
-                          type="button"
-                          className="chrome-button button-primary"
-                          aria-label={`${host.link.install === "needed" ? "Install Pinrail on" : "Upgrade Pinrail on"} ${host.name}`}
-                          onClick={() => setInstalling(host)}
-                        >
-                          {host.link.install === "needed" ? "Install" : "Upgrade"}
-                        </button>
-                      ) : null}
-                      {host.link.connection?.state === "ready" ? (
-                        <button
-                          type="button"
-                          className="chrome-button"
-                          aria-label={`Agents on ${host.name}`}
-                          onClick={() => setAgentsOf(host)}
-                        >
-                          Agents
-                        </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        className="chrome-button"
-                        aria-label={`Rename ${host.name}`}
-                        onClick={() => setRenaming(host)}
-                      >
-                        Rename
-                      </button>
-                      <button
-                        type="button"
-                        className="chrome-button"
-                        aria-label={`Remove ${host.name}`}
-                        onClick={() => setRemoving(host)}
-                      >
-                        Remove
-                      </button>
-                    </>
-                  )}
-                </div>
-              </SettingsRow>
-            );
-          })}
+          {hosts.map((host) => (
+            <HostRow
+              key={host.id}
+              host={host}
+              onLogIn={() => setLoggingIn(host)}
+              onInstall={() => setInstalling(host)}
+              onRename={() => setRenaming(host)}
+              onRemove={() => setRemoving(host)}
+            />
+          ))}
           {servers.length === 0 ? (
             <div className="hosts-empty">
               No servers yet. <b>Add a host</b> lists the hosts in your SSH config, or takes a destination such as{" "}
@@ -314,7 +224,6 @@ export function HostsSection({ open }: { open: boolean }) {
           }}
         />
       ) : null}
-      {agentsOf ? <HostAgentsDialog host={agentsOf} onClose={() => setAgentsOf(null)} /> : null}
       {removing ? (
         <RemoveHostDialog
           host={removing}
@@ -446,6 +355,202 @@ function AddHostDialog({ onAdded, onClose }: { onAdded: (host: Host) => void; on
   );
 }
 
+/** A problem of a server and the button that fixes it, if one does. */
+type Problem = {
+  tone: "warn" | "danger";
+  text: ReactNode;
+  /** what ssh said in full, behind Show the SSH error */
+  ssh?: string;
+  action?: { label: string; name: string; onClick: () => void };
+};
+
+/** The problems of a server, a box each, most pressing first. */
+function problems(host: Host, actions: { onLogIn: () => void; onInstall: () => void }): Problem[] {
+  const list: Problem[] = [];
+  const { link } = host;
+  if (needsLogin(host)) {
+    const logIn = { label: "Log in", name: `Log in to ${host.name}`, onClick: actions.onLogIn };
+    const why = link.message ? `: ${sentence(sshReason(link.message))}` : ".";
+    list.push({
+      tone: link.state === "unreachable" ? "danger" : "warn",
+      text:
+        link.state === "unreachable"
+          ? `Pinrail cannot reach this server${why}`
+          : `Pinrail needs you to log in to this server${why}`,
+      ssh: link.message,
+      action: logIn,
+    });
+  }
+  const dropped = reconnecting(host);
+  if (dropped) list.push({ tone: "warn", text: dropped });
+  if (link.state !== "logged_in") return list;
+  const probe = link.probe;
+  if (link.probe_error) list.push({ tone: "danger", text: link.probe_error });
+  else if (probe && !probe.supported) {
+    list.push({
+      tone: "danger",
+      text: `${probe.system} ${probe.arch} is not supported. Pinrail runs on Linux and macOS, on x86-64 and arm64.`,
+    });
+  }
+  if (link.install === "needed") {
+    list.push({
+      tone: "warn",
+      text: "Pinrail is not installed on this server. Install it to start agents there.",
+      action: { label: "Install Pinrail", name: `Install Pinrail on ${host.name}`, onClick: actions.onInstall },
+    });
+  } else if (link.install === "upgrade") {
+    list.push({
+      tone: "warn",
+      text: `This server has Pinrail ${probe?.host_version ?? "of an older version"}, and this app needs a newer one.`,
+      action: { label: "Upgrade Pinrail", name: `Upgrade Pinrail on ${host.name}`, onClick: actions.onInstall },
+    });
+  }
+  if (pathHint(host)) {
+    list.push({
+      tone: "warn",
+      text: (
+        <>
+          Your login shell does not find <span className="mono">pinrail</span>. Add{" "}
+          <span className="mono">export PATH="$HOME/.local/bin:$PATH"</span> to your shell profile, so that agents you
+          start yourself can report to Pinrail.
+        </>
+      ),
+    });
+  }
+  if (stopsAtLogout(host)) {
+    list.push({
+      tone: "warn",
+      text: (
+        <>
+          Agents on {host.name} stop when you log out of it. Run{" "}
+          <span className="mono">sudo loginctl enable-linger {probe!.user}</span> on {host.name} to keep them running.
+        </>
+      ),
+    });
+  }
+  return list;
+}
+
+/** A host's row: its name and destination, its state, the menu with
+ *  Rename and Remove, what the probe found, its problems and its agents. */
+function HostRow({
+  host,
+  onLogIn,
+  onInstall,
+  onRename,
+  onRemove,
+}: {
+  host: Host;
+  onLogIn: () => void;
+  onInstall: () => void;
+  onRename: () => void;
+  onRemove: () => void;
+}) {
+  const [menu, setMenu] = useState<HTMLElement | null>(null);
+  const local = host.kind === "local";
+  const state = stateOf(host);
+  const probe = host.link.probe;
+  const linked = host.link.connection?.state === "ready";
+  return (
+    <div className="host-row" data-testid={`host-${host.id}`}>
+      <span className="settings-row-icon">{local ? <Laptop size={15} /> : <Server size={15} />}</span>
+      <div className="host-row-text">
+        <div className="settings-label">{host.name}</div>
+        <div className="settings-desc">{local ? "Agents run here." : <span className="mono">{host.target}</span>}</div>
+      </div>
+      <HostState {...state} />
+      <div className="host-row-actions">
+        {local ? null : (
+          <button
+            type="button"
+            className="bar-button"
+            aria-label={`Actions for ${host.name}`}
+            aria-haspopup="menu"
+            onClick={(event) => setMenu(event.currentTarget)}
+          >
+            <MoreHorizontal size={15} />
+          </button>
+        )}
+      </div>
+      {!local && host.link.state === "logged_in" && probe?.supported ? (
+        <dl className="host-facts">
+          <div>
+            <dt>System</dt>
+            <dd>
+              {systemName(probe.system)} {probe.arch}
+            </dd>
+          </div>
+          <div>
+            <dt>Pinrail</dt>
+            <dd>{probe.host_version ?? "Not installed"}</dd>
+          </div>
+          {linked ? null : (
+            <div>
+              <dt>Agents</dt>
+              <dd>{probe.agents.length ? probe.agents.map((a) => a.label).join(", ") : "None found"}</dd>
+            </div>
+          )}
+        </dl>
+      ) : null}
+      {local
+        ? null
+        : problems(host, { onLogIn, onInstall }).map((problem, i) => <HostProblem key={i} problem={problem} />)}
+      {!local && linked ? <HostAgents host={host} /> : null}
+      {menu ? (
+        <PopoverMenu
+          anchor={menu}
+          label={`Actions for ${host.name}`}
+          entries={[
+            { label: "Rename", onPick: onRename },
+            { label: "Remove", onPick: onRemove, danger: true },
+          ]}
+          align="right"
+          onClose={() => setMenu(null)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** A state as a coloured dot and its name, with a line under it. */
+function HostState({ label, tone, detail }: { label: string; tone: Tone | "off"; detail?: string }) {
+  return (
+    <span className={`host-state is-${tone}`}>
+      <i aria-hidden />
+      <span>{label}</span>
+      {detail ? <small>{detail}</small> : null}
+    </span>
+  );
+}
+
+/** A problem's box: what is wrong in a sentence, what ssh said behind
+ *  Show the SSH error, and the button that fixes it. */
+function HostProblem({ problem }: { problem: Problem }) {
+  return (
+    <div className={`host-problem is-${problem.tone}`}>
+      <div className="host-problem-text">
+        <p>{problem.text}</p>
+        {problem.ssh ? (
+          <details className="host-more">
+            <summary>Show the SSH error</summary>
+            <pre>{problem.ssh}</pre>
+          </details>
+        ) : null}
+      </div>
+      {problem.action ? (
+        <button
+          type="button"
+          className="chrome-button button-primary"
+          aria-label={problem.action.name}
+          onClick={problem.action.onClick}
+        >
+          {problem.action.label}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 /** What each state of an agent on a server is called. */
 const AGENT_STATE: Record<HostAgent["state"], string> = {
   connected: "Connected",
@@ -454,15 +559,32 @@ const AGENT_STATE: Record<HostAgent["state"], string> = {
   theirs: "Has its own skill",
 };
 
-/** The agents found on a server, each with the state of its connection to
- *  Pinrail and Connect, Update or Disconnect, as Settings › Agents shows
- *  those of this computer. Connecting writes the app's skill and the hooks
- *  that report the agent's status on the server. */
-function HostAgentsDialog({ host, onClose }: { host: Host; onClose: () => void }) {
+/** What each state of an agent means, under its name. */
+const AGENT_NOTE: Partial<Record<HostAgent["state"], string>> = {
+  absent: "Pinrail can start it, but it does not report its status.",
+  outdated: "Its Pinrail skill and hooks are from an older version.",
+  theirs: "It has a pinrail skill of your own, which Pinrail leaves alone.",
+};
+
+const AGENT_TONE: Record<HostAgent["state"], Tone | "off"> = {
+  connected: "ok",
+  outdated: "warn",
+  absent: "off",
+  theirs: "neutral",
+};
+
+/** The agents found on a connected server, folded into a line that counts
+ *  them and names what needs the person, with the button for the first of
+ *  those. Unfolded, each agent has its state and Connect, Update or
+ *  Disconnect, as Settings › Agents shows those of this computer.
+ *  Connecting writes the app's skill and the hooks that report the agent's
+ *  status on the server. */
+function HostAgents({ host }: { host: Host }) {
   const [agents, setAgents] = useState<HostAgent[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   // the agent whose change is on its way
   const [busy, setBusy] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     runtime.hostAgents(host.id).then(setAgents, (e: unknown) => setProblem(errorMessage(e)));
@@ -482,74 +604,77 @@ function HostAgentsDialog({ host, onClose }: { host: Host; onClose: () => void }
     }
   };
 
-  const found = agents?.filter((a) => a.found) ?? [];
+  if (agents === null) {
+    return problem ? <p className="host-agents-line host-agents-error">{problem}</p> : null;
+  }
+  const found = agents.filter((a) => a.found);
+  if (found.length === 0) return <p className="host-agents-line">No agents were found on this server.</p>;
+  const needs = found.filter((a) => a.state === "absent" || a.state === "outdated");
+  const first = needs[0];
+  const count = `${found.length} ${found.length === 1 ? "agent" : "agents"}`;
   return (
-    <Dialog labelledBy="host-agents-title" className="host-dialog" onClose={onClose}>
-      <div className="dialog-head">
-        <h2 id="host-agents-title">Agents on {host.name}</h2>
-      </div>
-      <p className="dim">
-        A connected agent reports its status to Pinrail and has the Pinrail skill, also when you start it yourself over
-        SSH.
-      </p>
-      {problem ? <p className="notice notice-danger">{problem}</p> : null}
-      {agents === null && !problem ? <p className="dim">Reading the server's agents…</p> : null}
-      {agents && found.length === 0 ? <p className="dim">No agents were found on the server.</p> : null}
-      {found.length ? (
+    <div className="host-agents-fold">
+      <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+        <summary data-testid="host-agents-line">
+          <span className="host-agents-count">{count}</span>
+          {found.every((a) => a.state === "connected") && found.length > 1 ? (
+            <span>· all connected</span>
+          ) : (
+            found.map((a) => (
+              <span key={a.id} className={needs.includes(a) ? "is-need" : undefined}>
+                · {a.name} {AGENT_STATE[a.state].toLowerCase()}
+              </span>
+            ))
+          )}
+        </summary>
         <ul className="host-agents" aria-label={`Agents on ${host.name}`}>
           {found.map((agent) => (
             <li key={agent.id} className="host-agent" data-testid={`host-agent-${agent.id}`}>
               <div className="host-agent-text">
                 <span className="host-agent-name">{agent.name}</span>
-                <span className="mono dim">{agent.skill}</span>
+                {AGENT_NOTE[agent.state] ? <span className="host-agent-note">{AGENT_NOTE[agent.state]}</span> : null}
               </div>
-              <span className={`host-state ${agent.state === "connected" ? "is-ok" : ""}`}>
-                {AGENT_STATE[agent.state]}
-              </span>
-              {agent.state === "theirs" ? null : agent.state === "absent" ? (
-                <button
-                  type="button"
-                  className="chrome-button button-primary"
-                  aria-label={`Connect ${agent.name}`}
-                  disabled={busy !== null}
-                  onClick={() => void change(agent, true)}
-                >
-                  Connect
-                </button>
-              ) : (
-                <>
-                  {agent.state === "outdated" ? (
-                    <button
-                      type="button"
-                      className="chrome-button button-primary"
-                      aria-label={`Update ${agent.name}`}
-                      disabled={busy !== null}
-                      onClick={() => void change(agent, true)}
-                    >
-                      Update
-                    </button>
-                  ) : null}
+              <HostState label={AGENT_STATE[agent.state]} tone={AGENT_TONE[agent.state]} />
+              <div className="host-row-actions">
+                {agent.state === "absent" || agent.state === "outdated" ? (
                   <button
                     type="button"
-                    className="chrome-button"
+                    className="chrome-button button-primary"
+                    aria-label={`${agent.state === "absent" ? "Connect" : "Update"} ${agent.name}`}
+                    disabled={busy !== null}
+                    onClick={() => void change(agent, true)}
+                  >
+                    {agent.state === "absent" ? "Connect" : "Update"}
+                  </button>
+                ) : null}
+                {agent.state === "connected" || agent.state === "outdated" ? (
+                  <button
+                    type="button"
+                    className="host-text-button"
                     aria-label={`Disconnect ${agent.name}`}
                     disabled={busy !== null}
                     onClick={() => void change(agent, false)}
                   >
                     Disconnect
                   </button>
-                </>
-              )}
+                ) : null}
+              </div>
             </li>
           ))}
         </ul>
-      ) : null}
-      <div className="dialog-actions">
-        <button type="button" className="chrome-button" onClick={onClose}>
-          Done
+      </details>
+      {first && !open ? (
+        <button
+          type="button"
+          className="chrome-button button-primary host-agents-action"
+          disabled={busy !== null}
+          onClick={() => void change(first, true)}
+        >
+          {first.state === "absent" ? "Connect" : "Update"} {first.name}
         </button>
-      </div>
-    </Dialog>
+      ) : null}
+      {problem ? <p className="host-agents-error">{problem}</p> : null}
+    </div>
   );
 }
 

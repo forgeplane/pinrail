@@ -34,7 +34,9 @@ The `pinrail` command ships inside the app and carries the app's version.
   server, or on a Mac with the same kind of processor, and shows its
   progress. **Upgrade** updates it to the app's version. Once Pinrail is
   installed, the app connects to the server, and the page shows whether it
-  is connected, or when it tries to reconnect. Agents that Pinrail starts
+  is connected, or when it tries to reconnect. A connected server lists
+  its agents, and **Connect** connects each one so that it reports its
+  status to Pinrail. Agents that Pinrail starts
   on a server can run the `pinrail` command there. Their statuses and hook
   reports reach the app in order once a dropped connection is back. A
   session on a server shows the server's name in the sidebar, its header
