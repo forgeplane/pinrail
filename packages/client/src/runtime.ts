@@ -167,6 +167,9 @@ export type StartableAgent = {
   installs?: "hooks" | "extension" | "plugin" | null;
 };
 
+/** A folder on a server, as the New session page browses it. */
+export type HostFolders = { path: string; parent: string | null; folders: string[] };
+
 /** A folder agents worked in lately. */
 export type RecentFolder = {
   folder: string;
@@ -182,6 +185,8 @@ export type RecentFolder = {
 export type StartRequest = {
   agent: string;
   folder: string;
+  /** The host to start on, a server's id; this computer when left out */
+  host?: string;
   task?: string;
   args?: string[];
   /** A work item, by its key, that the new session claims */
@@ -204,7 +209,19 @@ export const runtime = {
   startable: async (fresh = false) =>
     (await request<{ agents: StartableAgent[] }>("GET", `/api/v1/agents/startable${fresh ? "?fresh=true" : ""}`))
       .agents,
-  recentFolders: async () => (await request<{ folders: RecentFolder[] }>("GET", "/api/v1/folders/recent")).folders,
+  /** The folders agents worked in lately, on this computer or on the
+   *  server `host`. */
+  recentFolders: async (host?: string) =>
+    (
+      await request<{ folders: RecentFolder[] }>(
+        "GET",
+        `/api/v1/folders/recent${host ? `?host=${encodeURIComponent(host)}` : ""}`,
+      )
+    ).folders,
+  /** A folder on a server, the home folder unless `path` names one, with
+   *  its parent and its subfolders by name. */
+  hostFolders: (id: string, path = "") =>
+    request<HostFolders>("GET", `/api/v1/hosts/${seg(id)}/folders?path=${encodeURIComponent(path)}`),
   start: (body: StartRequest) =>
     // why the new session could not claim the item it was started on
     request<{ run: Run; session: RunSession; claim_refused?: string }>("POST", "/api/v1/runs", {

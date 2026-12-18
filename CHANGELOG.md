@@ -44,6 +44,9 @@ The `pinrail` command ships inside the app and carries the app's version.
   start them yourself over SSH. Their skills follow the app's. Pinrail
   turns on lingering on a Linux server, so that its agents keep running
   after you log out, or shows the command to run when the server refuses.
+  **New session** has a **Host** choice: pick a server, and the folder
+  picker offers its recent folders and completes a typed path, such as
+  `~/code`, from the folders on the server.
 
 ### Changed
 

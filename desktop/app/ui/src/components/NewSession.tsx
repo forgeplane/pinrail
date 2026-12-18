@@ -4,11 +4,19 @@
 // An agent that names its session only once it starts, such as Codex, is
 // waited for until it does.
 
-import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, FolderOpen, Lightbulb } from "lucide-react";
+import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, FolderOpen, Laptop, Lightbulb, Server } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { api, ApiError, inTauri } from "../api/client";
-import { defaultAgent, runtime, type RecentFolder, type StartableAgent } from "../api/runtime";
+import {
+  defaultAgent,
+  runtime,
+  type Host,
+  type HostAgent,
+  type HostFolders,
+  type RecentFolder,
+  type StartableAgent,
+} from "../api/runtime";
 import { readStored, writeStored } from "../lib/storage";
 import { useSettings } from "../state/settings";
 import { useWorkspace } from "../state/workspace";
@@ -32,11 +40,11 @@ import { MessageFileChips, useMessageFiles, type FileStore } from "./thread/mess
 export const NEW_SESSION_PATH = "/sessions/new";
 
 /** What the page opens with, such as a run to start again after an edit. */
-export type NewSessionInitial = { folder?: string; agent?: string; task?: string };
+export type NewSessionInitial = { folder?: string; agent?: string; task?: string; host?: string };
 
 /** What the person typed and chose on the page, kept while the window is
  *  open until the session starts. */
-type Draft = { task?: string; agent?: string; folder?: string; files?: string };
+type Draft = { task?: string; agent?: string; folder?: string; files?: string; host?: string };
 const DRAFT_KEY = "pinrail:draft:new-session";
 
 function readDraft(): Draft {
@@ -54,6 +62,32 @@ function keepDraft(change: Draft) {
 // the last answers, shown at once the next time the page opens
 let knownAgents: StartableAgent[] = [];
 let knownFolders: RecentFolder[] = [];
+let knownHosts: Host[] = [];
+
+/** The id of this computer among the hosts. */
+const LOCAL = "local";
+
+/** The agents as a server has them: installed when its probe found them,
+ *  and reporting when they are connected there. */
+function onServer(agents: StartableAgent[], server: Host, there: HostAgent[] | null): StartableAgent[] {
+  const found = server.link.probe?.agents ?? [];
+  return agents.map((agent) => {
+    const state = there?.find((a) => a.id === agent.id)?.state;
+    return {
+      ...agent,
+      installed: found.some((a) => a.id === agent.id),
+      version: null,
+      preferred: false,
+      // an agent Pinrail installs nothing for keeps its null
+      reports:
+        agent.reports === null || state === undefined
+          ? (agent.reports ?? null)
+          : state === "theirs"
+            ? null
+            : state !== "absent",
+    };
+  });
+}
 
 /** Where the files attached in the box are kept until the session starts. */
 const FILES_KEY = "pinrail:draft:files:new-session";
@@ -95,12 +129,33 @@ export const baseName = (folder: string) =>
 export function NewSession() {
   const navigate = useNavigate();
   const initial = ((useLocation().state as { start?: NewSessionInitial } | null)?.start ?? {}) as NewSessionInitial;
-  const [agents, setAgents] = useState(knownAgents);
+  const [localAgents, setAgents] = useState(knownAgents);
   // the selected workspace's folders, and those of no repository it does not hold
   const { shows } = useWorkspace();
   const [allFolders, setFolders] = useState(knownFolders);
-  const folders = useMemo(() => allFolders.filter((f) => shows(f.repo)), [allFolders, shows]);
+  // the host the session starts on: this computer or a server
+  const [hosts, setHosts] = useState(knownHosts);
+  const [host, setHost] = useState(() => initial.host ?? readDraft().host ?? LOCAL);
+  const servers = hosts.filter((h) => h.kind !== "local");
+  const server = useMemo(
+    () => (host === LOCAL ? null : (hosts.find((h) => h.id === host && h.kind !== "local") ?? null)),
+    [host, hosts],
+  );
+  const remote = host !== LOCAL;
+  const serverReady = server?.link.connection?.state === "ready";
+  // what the chosen server has: its recent folders and its agents' connections
+  const [serverFolders, setServerFolders] = useState<RecentFolder[] | null>(null);
+  const [serverAgents, setServerAgents] = useState<HostAgent[] | null>(null);
+  const agents = useMemo(
+    () => (server ? onServer(localAgents, server, serverAgents) : localAgents),
+    [localAgents, server, serverAgents],
+  );
+  const folders = useMemo(
+    () => (remote ? (serverFolders ?? []) : allFolders).filter((f) => shows(f.repo)),
+    [remote, serverFolders, allFolders, shows],
+  );
   const showsNow = useLatest(shows);
+  const remoteNow = useLatest(host !== LOCAL);
   // what was typed and chosen here stays, through a visit to another page,
   // until the session starts
   const [draft] = useState(readDraft);
@@ -120,6 +175,7 @@ export function NewSession() {
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState<string | null>(null);
   const [agentMenu, setAgentMenu] = useState<HTMLElement | null>(null);
+  const [hostMenu, setHostMenu] = useState<HTMLElement | null>(null);
   // a tip picked when the page opens, and the next one on request
   const [tip, setTip] = useState(() => Math.floor(Math.random() * TIPS.length));
   const [folderOpen, setFolderOpen] = useState(false);
@@ -156,18 +212,54 @@ export function NewSession() {
         knownFolders = found;
         if (!current) return;
         setFolders(found);
-        setFolder((typed) => typed || found.find((f) => f.exists && showsNow.current(f.repo))?.folder || "");
+        if (!remoteNow.current) {
+          setFolder((typed) => typed || found.find((f) => f.exists && showsNow.current(f.repo))?.folder || "");
+        }
+      },
+      () => {},
+    );
+    runtime.hosts().then(
+      (found) => {
+        knownHosts = found;
+        if (!current) return;
+        setHosts(found);
+        // a server removed since it was chosen
+        setHost((chosen) => (chosen === LOCAL || found.some((h) => h.id === chosen) ? chosen : LOCAL));
       },
       () => {},
     );
     return () => {
       current = false;
     };
-  }, [showsNow]);
+  }, [showsNow, remoteNow]);
+
+  // a server's folders and agents, read from it when it is chosen
+  const home = server?.link.probe?.home;
+  useEffect(() => {
+    if (!remote || !serverReady) return;
+    let current = true;
+    runtime.recentFolders(host).then(
+      (found) => {
+        if (!current) return;
+        setServerFolders(found);
+        setFolder((typed) => typed || found.find((f) => f.exists && showsNow.current(f.repo))?.folder || home || "");
+      },
+      () => current && setServerFolders([]),
+    );
+    runtime.hostAgents(host).then(
+      (found) => current && setServerAgents(found),
+      () => current && setServerAgents([]),
+    );
+    return () => {
+      current = false;
+    };
+  }, [host, remote, serverReady, home, showsNow]);
 
   // installed agents first, then up to two that are not
   const shown = [...agents.filter((a) => a.installed), ...agents.filter((a) => !a.installed).slice(0, 2)];
-  const chosen = agents.find((a) => a.id === agent);
+  // the agent chosen, while the host has it installed, or the host's default
+  const effective = agents.some((a) => a.id === agent && a.installed) ? agent : (defaultAgent(agents)?.id ?? agent);
+  const chosen = agents.find((a) => a.id === effective);
   const chosenArgs = chosen ? settings.agents.args[chosen.id] : undefined;
   const known = folders.find((f) => f.folder === folder);
   const folderGone = !!known && !known.exists;
@@ -183,12 +275,33 @@ export function NewSession() {
   const offersReports = !!chosen?.installed && !needsReports && chosen.reports === false;
   // what connecting it installs for its status, which the notice names
   const installs = chosen?.installs ?? "hooks";
-  const ready = !!folder.trim() && !!chosen?.installed && !folderGone && !starting && !needsReports && !attached.saving;
+  const ready =
+    !!folder.trim() &&
+    !!chosen?.installed &&
+    !folderGone &&
+    !starting &&
+    !needsReports &&
+    !attached.saving &&
+    // a session on a server starts once the server is connected, and
+    // without files, which the server cannot take yet
+    (!remote || (serverReady && !attached.files.length));
+  // connecting an agent on a server goes through the core, also in a browser
+  const canConnect = remote || inTauri();
   const [turningOn, setTurningOn] = useState(false);
   const turnOnReports = async () => {
     if (!chosen) return;
     setTurningOn(true);
     setError(null);
+    if (remote) {
+      try {
+        setServerAgents(await runtime.connectHostAgent(host, chosen.id));
+      } catch (e) {
+        setError(e instanceof ApiError ? e.message : `Pinrail could not connect ${chosen.name}.`);
+      } finally {
+        setTurningOn(false);
+      }
+      return;
+    }
     try {
       const { invoke } = await import("@tauri-apps/api/core");
       await invoke("connect_agent", { id: chosen.id });
@@ -210,6 +323,7 @@ export function NewSession() {
       const session = await startRun({
         agent: chosen.id,
         folder: folder.trim(),
+        host: remote ? host : undefined,
         task: task.trim() ? withReviewHint(task.trim()) : undefined,
         files: attached.files.length
           ? { draft: filesDraft, names: attached.files.flatMap((f) => (f.path ? [f.name] : [])) }
@@ -240,11 +354,33 @@ export function NewSession() {
     }
   });
 
+  const chooseHost = (id: string) => {
+    if (id === host) return;
+    setHost(id);
+    setServerFolders(null);
+    setServerAgents(null);
+    // a folder of one host is no folder of another
+    const first = id === LOCAL ? allFolders.find((f) => f.exists && shows(f.repo))?.folder : undefined;
+    setFolder(first ?? "");
+    keepDraft({ host: id, folder: first ?? "" });
+    message.current?.focus();
+  };
+  const hostEntries: MenuEntry[] = [
+    { label: "This computer", mark: <Laptop size={14} />, checked: !remote, onPick: () => chooseHost(LOCAL) },
+    ...servers.map((h) => ({
+      label: h.name,
+      mark: <Server size={14} />,
+      checked: h.id === host,
+      disabled: h.link.connection?.state === "ready" ? undefined : "Not connected",
+      onPick: () => chooseHost(h.id),
+    })),
+  ];
+
   const agentEntries: MenuEntry[] = shown.map((a) => ({
     label: a.name,
     mark: <AgentIcon requestedBy={a.id} size={14} />,
     hint: a.installed ? (a.version ?? undefined) : undefined,
-    checked: a.id === agent,
+    checked: a.id === effective,
     disabled: a.installed ? undefined : "Not installed",
     onPick: () => {
       setAgent(a.id);
@@ -264,9 +400,31 @@ export function NewSession() {
               in <em>{baseName(folder)}</em>
             </>
           ) : null}
+          {server ? (
+            <>
+              {" "}
+              on <em>{server.name}</em>
+            </>
+          ) : null}
           ?
         </h1>
         <div className="new-session-pickers">
+          {servers.length ? (
+            <button
+              type="button"
+              className="new-session-picker"
+              aria-label={`Host: ${server?.name ?? "This computer"}`}
+              aria-haspopup="menu"
+              onClick={(event) => {
+                const button = event.currentTarget;
+                setHostMenu((open) => (open ? null : button));
+              }}
+            >
+              {server ? <Server size={14} aria-hidden="true" /> : <Laptop size={14} aria-hidden="true" />}
+              <span>{server?.name ?? "This computer"}</span>
+              <ChevronDown size={13} aria-hidden="true" />
+            </button>
+          ) : null}
           {/* the arguments the agent starts with, from its settings */}
           <WithArgs args={chosenArgs}>
             <button
@@ -288,6 +446,8 @@ export function NewSession() {
           <FolderPicker
             folder={folder}
             folders={folders}
+            browse={remote ? (path) => runtime.hostFolders(host, path) : undefined}
+            home={home}
             open={folderOpen}
             onOpen={setFolderOpen}
             onChoose={(picked) => {
@@ -298,6 +458,9 @@ export function NewSession() {
             }}
           />
         </div>
+        {hostMenu ? (
+          <PopoverMenu anchor={hostMenu} label="Hosts" entries={hostEntries} onClose={() => setHostMenu(null)} />
+        ) : null}
         {agentMenu ? (
           <PopoverMenu anchor={agentMenu} label="Agents" entries={agentEntries} onClose={() => setAgentMenu(null)} />
         ) : null}
@@ -327,12 +490,16 @@ export function NewSession() {
           {picker}
           {mentionPicker}
           <div className="new-session-box-foot">
-            <AttachButton
-              label="Attach files"
-              onFiles={attached.attach}
-              disabled={!!starting}
-              className="compose-icon new-session-attach"
-            />
+            {remote ? (
+              <span />
+            ) : (
+              <AttachButton
+                label="Attach files"
+                onFiles={attached.attach}
+                disabled={!!starting}
+                className="compose-icon new-session-attach"
+              />
+            )}
             <button
               type="button"
               className="new-session-start"
@@ -347,13 +514,19 @@ export function NewSession() {
         </div>
 
         {folderGone ? <p className="notice notice-danger">This folder no longer exists.</p> : null}
+        {server && !serverReady ? (
+          <p className="notice notice-danger">{server.name} is not connected. Settings › Hosts says why.</p>
+        ) : null}
+        {remote && attached.files.length ? (
+          <p className="notice notice-danger">Files cannot be attached to a session on a server yet.</p>
+        ) : null}
         {needsReports ? (
           <div className="notice new-session-reports" role="status">
             <p>
               Connect {chosen.name} to start it from Pinrail: it tells Pinrail its session only through Pinrail&apos;s{" "}
-              {installs}.{inTauri() ? null : " Connect it in Settings › Agents."}
+              {installs}.{canConnect ? null : " Connect it in Settings › Agents."}
             </p>
-            {inTauri() ? (
+            {canConnect ? (
               <button
                 type="button"
                 className="chrome-button button-primary"
@@ -369,9 +542,9 @@ export function NewSession() {
           <div className="notice new-session-reports" data-testid="new-session-reports-offer">
             <p>
               Connect {chosen.name} to see its turns, prompts and replies in its session.
-              {inTauri() ? null : " Connect it in Settings › Agents."}
+              {canConnect ? null : " Connect it in Settings › Agents."}
             </p>
-            {inTauri() ? (
+            {canConnect ? (
               <button type="button" className="chrome-button" disabled={turningOn} onClick={() => void turnOnReports()}>
                 Connect {chosen.name}
               </button>
@@ -432,32 +605,78 @@ export function NewSession() {
   );
 }
 
+/** The folder a typed path on a server is in, as the server's host lists
+ *  it: `~` for the home folder itself, and otherwise up to the last `/`. */
+export function folderOfTyped(typed: string): string {
+  return typed === "~" ? "~" : typed.slice(0, typed.lastIndexOf("/") + 1);
+}
+
 /** The folder's picker: its name, with the project and branch, and under it
  *  the recent folders, filtered as a path is typed, and the system's folder
- *  dialog in the app. */
+ *  dialog in the app. For a server, `browse` lists a folder there instead:
+ *  a typed path offers the folders it may continue with. */
 function FolderPicker({
   folder,
   folders,
+  browse,
+  home,
   open,
   onOpen,
   onChoose,
 }: {
   folder: string;
   folders: RecentFolder[];
+  browse?: (path: string) => Promise<HostFolders>;
+  /** the server's home folder, which a leading `~` stands for */
+  home?: string;
   open: boolean;
   onOpen: (open: boolean) => void;
   onChoose: (folder: string) => void;
 }) {
   const [typed, setTyped] = useState("");
   const [active, setActive] = useState(0);
+  const [listing, setListing] = useState<{ of: string; found: HostFolders } | null>(null);
   const known = folders.find((f) => f.folder === folder);
-  const query = typed.trim().toLowerCase();
+  const trimmed = typed.trim();
+  const query = trimmed.toLowerCase();
   const listed = folders.filter((f) => !query || f.folder.toLowerCase().includes(query));
   // a typed path that is no recent folder can be chosen as it is
-  // a path from the root: /…, or on Windows C:\… or \\server\…
-  const absolute = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/.test(typed.trim());
-  const asTyped = absolute && !folders.some((f) => f.folder === typed.trim());
-  const choices = [...(asTyped ? [typed.trim()] : []), ...listed.filter((f) => f.exists).map((f) => f.folder)];
+  // a path from the root: /…, or on Windows C:\… or \\server\…; on a server, also ~/…
+  const absolute = browse ? /^(?:\/|~)/.test(trimmed) : /^(?:\/|[A-Za-z]:[\\/]|\\\\)/.test(trimmed);
+  const withHome = browse && home && /^~(?:\/|$)/.test(trimmed) ? home + trimmed.slice(1) : trimmed;
+  // a typed folder names the same folder with or without its last slash
+  const expanded = withHome.length > 1 ? withHome.replace(/\/+$/, "") : withHome;
+  const asTyped = absolute && !folders.some((f) => f.folder === expanded);
+  // the server's folders the typed path may continue with
+  const under = browse && absolute ? folderOfTyped(trimmed) : null;
+  useEffect(() => {
+    if (!browse || !under || listing?.of === under) return;
+    let current = true;
+    const timer = setTimeout(() => {
+      browse(under).then(
+        (found) => current && setListing({ of: under, found }),
+        () => current && setListing(null),
+      );
+    }, 120);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [browse, under, listing?.of]);
+  const leaf = under ? trimmed.slice(under.length).toLowerCase() : "";
+  const continued =
+    under && listing?.of === under
+      ? listing.found.folders
+          .filter((name) => name.toLowerCase().startsWith(leaf) && name.toLowerCase() !== leaf)
+          .slice(0, 30)
+          .map((name) => `${listing.found.path.replace(/\/+$/, "")}/${name}`)
+          .filter((path) => path !== expanded && !listed.some((f) => f.folder === path))
+      : [];
+  const choices = [
+    ...(asTyped ? [expanded] : []),
+    ...continued,
+    ...listed.filter((f) => f.exists).map((f) => f.folder),
+  ];
 
   const chooseFolder = async () => {
     const { open: pick } = await import("@tauri-apps/plugin-dialog");
@@ -504,7 +723,7 @@ function FolderPicker({
             aria-label="Folder"
             autoComplete="off"
             spellCheck={false}
-            placeholder="Filter, or type a path"
+            placeholder={browse ? "Filter, or type a path such as ~/code" : "Filter, or type a path"}
             value={typed}
             onChange={(e) => {
               setTyped(e.target.value);
@@ -533,13 +752,30 @@ function FolderPicker({
                 className={active === 0 ? "is-active" : undefined}
                 onMouseDown={(e) => {
                   e.preventDefault();
-                  onChoose(typed.trim());
+                  onChoose(expanded);
                 }}
               >
-                <span className="truncate">{typed.trim()}</span>
+                <span className="truncate">{expanded}</span>
                 <span className="dim">Use this folder</span>
               </li>
             ) : null}
+            {continued.map((path) => {
+              const at = choices.indexOf(path);
+              return (
+                <li
+                  key={`in:${path}`}
+                  role="option"
+                  aria-selected={false}
+                  className={at === active ? "is-active" : undefined}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    onChoose(path);
+                  }}
+                >
+                  <span className="truncate">{path}</span>
+                </li>
+              );
+            })}
             {listed.map((f) => {
               const at = choices.indexOf(f.folder);
               return (
@@ -564,7 +800,7 @@ function FolderPicker({
               );
             })}
           </ul>
-          {inTauri() ? (
+          {inTauri() && !browse ? (
             <button
               type="button"
               className="new-session-choose"

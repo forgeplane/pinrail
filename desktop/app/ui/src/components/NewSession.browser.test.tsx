@@ -5,7 +5,7 @@ import { useLocation } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import { textOf } from "./PillField";
 import { page, userEvent } from "vitest/browser";
-import type { StartableAgent } from "../api/runtime";
+import type { Host, HostAgent, StartableAgent } from "../api/runtime";
 import { core } from "../testing/core";
 import { cleanup, render } from "../testing/render";
 import { workItem } from "../testing/items";
@@ -18,6 +18,10 @@ const app = vi.hoisted(() => ({
   fresh: null as StartableAgent[] | null,
   invoked: [] as [string, unknown][],
   started: [] as unknown[],
+  hosts: [] as Host[],
+  /** the agents on the server h_box, with their connections */
+  boxAgents: [] as HostAgent[],
+  connectedOnBox: [] as string[],
 }));
 vi.mock("../api/client", async (real) => ({
   ...(await import("../testing/core")).fakeClient(await real()),
@@ -30,7 +34,19 @@ vi.mock("../api/runtime", async (real) => {
     runtime: {
       ...actual.runtime,
       startable: async (fresh = false) => ((fresh && app.fresh) || app.agents).map((a) => ({ ...a })),
-      recentFolders: async () => [{ folder: "/work/api", repo: "acme/api", branch: "main", exists: true }],
+      recentFolders: async (host?: string) =>
+        host ? [] : [{ folder: "/work/api", repo: "acme/api", branch: "main", exists: true }],
+      hosts: async () => app.hosts,
+      hostAgents: async () => app.boxAgents,
+      connectHostAgent: async (_host: string, id: string) => {
+        app.connectedOnBox.push(id);
+        app.boxAgents = app.boxAgents.map((a) => (a.id === id ? { ...a, state: "connected" as const } : a));
+        return app.boxAgents;
+      },
+      hostFolders: async (_host: string, path: string) => {
+        if (path !== "~/") throw new Error(`no listing of ${path}`);
+        return { path: "/home/p", parent: "/home", folders: ["code", "notes"] };
+      },
       // the session is Pinrail's at once; the agent names its own later
       start: async (body: unknown) => {
         app.started.push(body);
@@ -60,6 +76,9 @@ afterEach(() => {
   app.invoked = [];
   app.started = [];
   app.fresh = null;
+  app.hosts = [];
+  app.boxAgents = [];
+  app.connectedOnBox = [];
   sessionStorage.clear();
 });
 
@@ -275,4 +294,84 @@ test("files pasted and dropped in the first message start with the session", asy
   expect(app.started[0]).toEqual(
     expect.objectContaining({ task: "What is wrong here?", files: { draft, names: ["screen-shot.png"] } }),
   );
+});
+
+/** This computer, and the server box, connected, where only `found` were
+ *  found. */
+function withBox(found: string[]) {
+  const link = { enabled: true, state: "ready" } as Host["link"];
+  const base = { target: null, created_at: "2026-12-15T00:00:00Z", last_seen_at: null };
+  app.hosts = [
+    { ...base, id: "local", name: "This computer", kind: "local", link },
+    {
+      ...base,
+      id: "h_box",
+      name: "box",
+      kind: "ssh",
+      target: "p@box",
+      link: {
+        enabled: true,
+        state: "logged_in",
+        install: "current",
+        connection: { enabled: true, state: "ready" },
+        probe: {
+          system: "Linux",
+          arch: "x86_64",
+          supported: true,
+          user: "p",
+          home: "/home/p",
+          host_version: "0.9.0",
+          pinrail_path: "/home/p/.local/bin/pinrail",
+          pinrail_version: "0.9.0",
+          linger: true,
+          tailscale: [],
+          agents: found.map((id) => ({ id, label: id, path: `/usr/bin/${id}` })),
+        },
+      },
+    } as Host,
+  ];
+}
+
+test("a session starts on a server, in a folder typed there, with an agent the server has", async () => {
+  app.agents = [agent("codex", "Codex", true, true), agent("claude-code", "Claude Code", true, true)];
+  app.boxAgents = [{ id: "claude-code", name: "Claude Code", found: true, skill: "", state: "connected" }];
+  withBox(["claude-code"]);
+  await render(<NewSession />);
+  await userEvent.click(page.getByRole("button", { name: "Host: This computer" }));
+  await userEvent.click(page.getByRole("menuitem", { name: "box" }));
+  // the server's home folder, and the agent it has
+  await expect.element(page.getByRole("heading", { name: /in p on box/ })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Agent: Claude Code" })).toBeVisible();
+  // the attachments a server cannot take yet, and this computer's dialog, are not offered
+  await expect.element(page.getByRole("button", { name: "Attach files" })).not.toBeInTheDocument();
+
+  await userEvent.click(page.getByRole("button", { name: "Folder: /home/p" }));
+  await expect.element(page.getByRole("button", { name: "Choose a folder…" })).not.toBeInTheDocument();
+  await userEvent.type(page.getByRole("combobox", { name: "Folder" }), "~/co");
+  await userEvent.click(page.getByRole("option", { name: "/home/p/code" }));
+  await expect.element(page.getByRole("heading", { name: /in code on box/ })).toBeVisible();
+
+  await userEvent.click(startButton());
+  await vi.waitFor(() => expect(app.started).toHaveLength(1));
+  expect(app.started[0]).toMatchObject({ host: "h_box", folder: "/home/p/code", agent: "claude-code" });
+});
+
+test("an agent that reports only through its hooks is connected on the server it starts on", async () => {
+  app.agents = [agent("antigravity", "Antigravity CLI", false, true)];
+  app.boxAgents = [{ id: "antigravity", name: "Antigravity CLI", found: true, skill: "", state: "absent" }];
+  withBox(["antigravity"]);
+  await render(<NewSession />);
+  await userEvent.click(page.getByRole("button", { name: "Host: This computer" }));
+  await userEvent.click(page.getByRole("menuitem", { name: "box" }));
+  await expect.element(startButton()).toBeDisabled();
+  await userEvent.click(page.getByRole("button", { name: "Connect Antigravity CLI" }));
+  expect(app.connectedOnBox).toEqual(["antigravity"]);
+  await expect.element(startButton()).toBeEnabled();
+});
+
+test("without servers, the page offers no host choice", async () => {
+  app.agents = [agent("claude-code", "Claude Code", true, true)];
+  await render(<NewSession />);
+  await expect.element(page.getByRole("button", { name: "Agent: Claude Code" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /^Host:/ })).not.toBeInTheDocument();
 });
