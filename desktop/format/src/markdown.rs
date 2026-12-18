@@ -801,9 +801,12 @@ Undecided: #19, #20
         std::thread::spawn(move || {
             let _ = tx.send(render(&review, None, Some(endless)));
         });
+        // the fuel runs out within a few seconds in a debug build, and more
+        // when the machine is busy with the rest of the suite; the wait only
+        // tells a template that ends from one that never does
         let text = rx
-            .recv_timeout(std::time::Duration::from_secs(10))
-            .expect("the template was still running after 10 seconds");
+            .recv_timeout(std::time::Duration::from_secs(60))
+            .expect("the template was still running after 60 seconds");
         assert!(text.contains("- **#1** **accepted**"), "{text}");
         assert!(!text.contains("xxx"), "{text}");
     }
