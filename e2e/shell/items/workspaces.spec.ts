@@ -66,8 +66,16 @@ test("the selected workspace keeps the inbox and the work items to its repositor
   await page.getByRole("menuitem", { name: /^Personal/ }).click();
   // and says it is closed again
   await expect(switcher).toHaveAttribute("aria-expanded", "false");
-  // each workspace keeps its own filters, so the search is set again
+  // each workspace keeps its own filters, so the search is set again once
+  // the switch is saved, which mounts the page again for Personal
   await expect(page).toHaveURL(/#\/items$/);
+  await expect
+    .poll(
+      async () =>
+        ((await (await request.get(`${core}/api/v1/settings`)).json()) as { workspaces: { selected: string } })
+          .workspaces.selected,
+    )
+    .toBe("w_personal");
   await page.goto(`/#/items?q=${stamp}`);
   await expect(main.getByText(home.item)).toBeVisible();
   await expect(main.getByText(work.item)).toBeHidden();
