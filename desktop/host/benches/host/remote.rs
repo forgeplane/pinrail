@@ -2,8 +2,8 @@
 //! bandwidth, as a network to a server does, reached through the same
 //! `HostLink` the core uses.
 //!
-//! - The added delay of a keystroke's echo, above the round trip, with the
-//!   link idle and while an upload runs.
+//! - The added delay of a keystroke's echo, above the pipe's own round
+//!   trip, with the link idle and while an upload runs.
 //! - The speed of an upload.
 //! - The bytes on the link for a scripted agent turn that redraws as Claude
 //!   Code does, as a share of the terminal's raw output.
@@ -167,9 +167,46 @@ async fn drain(channel: &mut Channel) {
     while next(channel, Duration::from_millis(300)).await.is_some() {}
 }
 
-/// The median delay above the round trip, in ms, of 20 keystrokes typed
-/// into `cat`, each from the frame sent to the frame of its echo.
-async fn echo_delay(channel: &mut Channel) -> f64 {
+/// The median round trip of the pipe alone, in ms, to a socket that sends
+/// back each byte it reads: the delay it adds, and what its timers add,
+/// which Tokio rounds up to the next millisecond.
+async fn pipe_round_trip() -> f64 {
+    let dir = tempfile::Builder::new()
+        .prefix("pp")
+        .tempdir_in("/tmp")
+        .expect("a folder");
+    let echo = dir.path().join("echo.sock");
+    let listener = UnixListener::bind(&echo).expect("the echo's socket");
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut byte = [0u8; 1];
+                while stream.read_exact(&mut byte).await.is_ok() {
+                    if stream.write_all(&byte).await.is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+    });
+    let (socket, _) = start_pipe(dir.path(), echo).await;
+    let mut stream = UnixStream::connect(&socket).await.expect("the pipe");
+    let mut trips = Vec::new();
+    for key in 0..20u8 {
+        let sent = Instant::now();
+        stream.write_all(&[key]).await.expect("a byte sent");
+        let mut byte = [0u8; 1];
+        stream.read_exact(&mut byte).await.expect("the byte back");
+        trips.push(sent.elapsed().as_secs_f64() * 1000.0);
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+    trips.sort_by(f64::total_cmp);
+    trips[trips.len() / 2]
+}
+
+/// The median delay, in ms, of 20 keystrokes typed into `cat`, each from
+/// the frame sent to the frame of its echo, above `round_trip`.
+async fn echo_delay(channel: &mut Channel, round_trip: f64) -> f64 {
     let mut delays = Vec::new();
     for key in b'a'..b'a' + 20 {
         let sent = Instant::now();
@@ -182,7 +219,6 @@ async fn echo_delay(channel: &mut Channel) -> f64 {
                 break;
             }
         }
-        let round_trip = 2.0 * ONE_WAY.as_secs_f64() * 1000.0;
         delays.push(sent.elapsed().as_secs_f64() * 1000.0 - round_trip);
         tokio::time::sleep(Duration::from_millis(30)).await;
     }
@@ -209,11 +245,12 @@ pub fn echo_delays(runtime: &tokio::runtime::Runtime) -> (f64, f64) {
         let terminal = spawn(&link, &host, &["cat"]).await;
         let mut channel = attach(&link, &terminal).await;
         drain(&mut channel).await;
-        let idle = echo_delay(&mut channel).await;
+        let round_trip = pipe_round_trip().await;
+        let idle = echo_delay(&mut channel, round_trip).await;
         let uploading = tokio::spawn(upload(link.clone(), 64 << 20));
         // the window grows to its size first
         tokio::time::sleep(Duration::from_secs(2)).await;
-        let busy = echo_delay(&mut channel).await;
+        let busy = echo_delay(&mut channel, round_trip).await;
         uploading.abort();
         let _ = link
             .call(

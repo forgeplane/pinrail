@@ -25,8 +25,9 @@
 //! limits each way to 2 MB/s, as a network to a server does, reached
 //! through the core's `HostLink`:
 //!
-//! - The added delay of a keystroke's echo above the round trip: at most
-//!   5 ms.
+//! - The added delay of a keystroke's echo above the round trip of the
+//!   pipe alone, which a socket that sends back each byte measures: at
+//!   most 5 ms.
 //! - The delay an upload adds to the echo: at most 5 ms.
 //! - The bytes on the link, compressed as over SSH, for a scripted agent
 //!   turn: at most a third of its raw output.

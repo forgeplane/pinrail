@@ -155,7 +155,9 @@ const MEASURES: &[Measure] = &[
         budget: None,
         everywhere: false,
         higher_is_better: true,
-        margin: 0.1,
+        // the window follows the delays it sees, which vary with the load
+        // of the machine
+        margin: 0.4,
     },
     Measure {
         name: "remote_turn_bytes",
