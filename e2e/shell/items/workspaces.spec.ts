@@ -48,9 +48,14 @@ test("the selected workspace keeps the inbox and the work items to its repositor
   await expect(switcher).toHaveAccessibleName(/All workspaces/);
   await expect(reviews).toHaveCount(2);
 
-  // the second workspace from its key: only its review, and a mark for the other one
-  await workspaceKey(page, 2);
-  await expect(switcher).toHaveAccessibleName(/^Workspace: Work, \d+ waiting in other workspaces/);
+  // the second workspace from its key: only its review, and a mark for the other one;
+  // the key acts once the page has the list of workspaces, which shows nothing
+  await expect(async () => {
+    await workspaceKey(page, 2);
+    await expect(switcher).toHaveAccessibleName(/^Workspace: Work, \d+ waiting in other workspaces/, {
+      timeout: 1_000,
+    });
+  }).toPass();
   await expect(main.getByText(work.review)).toBeVisible();
   await expect(main.getByText(home.review)).toBeHidden();
 
