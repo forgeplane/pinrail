@@ -64,6 +64,8 @@ test("the selected workspace keeps the inbox and the work items to its repositor
   // the switcher's menu selects the first workspace
   await switcher.click();
   await page.getByRole("menuitem", { name: /^Personal/ }).click();
+  // and says it is closed again
+  await expect(switcher).toHaveAttribute("aria-expanded", "false");
   await expect(main.getByText(home.item)).toBeVisible();
   await expect(main.getByText(work.item)).toBeHidden();
 

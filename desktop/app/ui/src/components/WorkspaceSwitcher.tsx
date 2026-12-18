@@ -66,7 +66,6 @@ export function WorkspaceSwitcher({ onManage }: { onManage: () => void }) {
         type="button"
         className="workspace-switcher"
         aria-haspopup="menu"
-        aria-expanded={!!anchor}
         aria-label={`Workspace: ${name}${elsewhere ? `, ${elsewhere} waiting in other workspaces` : ""}`}
         onClick={(event) => loaded && setAnchor(anchor ? null : event.currentTarget)}
       >
