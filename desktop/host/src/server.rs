@@ -728,6 +728,36 @@ async fn answer(payload: &[u8], shared: &Shared) -> (Option<Value>, bool) {
                 false,
             )
         }
+        // the parts of a file attached to a message for a session here
+        // where the files of the sessions here are
+        "machine.files_root" => (
+            Some(result(
+                id,
+                json!({ "path": data_dir(shared).join("sessions") }),
+            )),
+            false,
+        ),
+        "machine.upload" | "machine.upload_done" => {
+            let params = params(&message).clone();
+            let data_dir = data_dir(shared);
+            let finish = method == "machine.upload_done";
+            let done = tokio::task::spawn_blocking(move || {
+                if finish {
+                    crate::uploads::finish(&data_dir, &params)
+                } else {
+                    crate::uploads::write(&data_dir, &params)
+                }
+            })
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()));
+            (
+                Some(match done {
+                    Ok(value) => result(id, value),
+                    Err(e) => error(id, -32602, "invalid", &e),
+                }),
+                false,
+            )
+        }
         "api.start" => (
             Some(match forwarder(shared) {
                 Ok(forwarder) => result(id, json!({"url": forwarder.url()})),
@@ -935,6 +965,16 @@ fn machine(method: &str, params: &Value) -> Result<Value, String> {
         }
         _ => crate::agents::update(&home, &crate::agents::Skill::from_params(params)?),
     }
+}
+
+/// The data folder: the host's folder is `host` in it.
+fn data_dir(shared: &Shared) -> PathBuf {
+    shared
+        .paths
+        .host_dir
+        .parent()
+        .unwrap_or(&shared.paths.host_dir)
+        .to_path_buf()
 }
 
 /// The forwarder, started the first time a core asks for it.

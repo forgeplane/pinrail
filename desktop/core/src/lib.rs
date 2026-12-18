@@ -49,6 +49,7 @@ pub mod ssh_probe;
 pub mod stages;
 pub mod telemetry;
 pub mod themes;
+pub mod uploads;
 
 pub use app::Pinrail;
 pub use config::Config;

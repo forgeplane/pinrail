@@ -264,12 +264,6 @@ impl super::Runtime {
         if remote && self.db.host(&start.host)?.is_none_or(|h| h.kind != "ssh") {
             return Err(RunError::invalid("host", format!("no host {}", start.host)));
         }
-        if remote && start.files.as_ref().is_some_and(|f| !f.names.is_empty()) {
-            return Err(RunError::invalid(
-                "files",
-                "files cannot be attached to a session on a server yet",
-            ));
-        }
         let link = self.ready_link(&start.host).ok_or(RunError::HostOffline)?;
         // the session has Pinrail's id from the start; the agent's own id
         // is the one Pinrail chose, or comes with the agent's first report
@@ -278,12 +272,16 @@ impl super::Runtime {
         let start = match &start.files {
             Some(files) if !files.names.is_empty() => {
                 with_files = Start {
-                    task: Some(self.take_files(
-                        &start.agent,
-                        &session,
-                        start.task.as_deref(),
-                        files,
-                    )?),
+                    task: Some(
+                        self.take_files(
+                            remote.then_some(&link),
+                            &start.agent,
+                            &session,
+                            start.task.as_deref(),
+                            files,
+                        )
+                        .await?,
+                    ),
                     ..start.clone()
                 };
                 &with_files
@@ -304,9 +302,9 @@ impl super::Runtime {
             RunError::invalid("agent", format!("Pinrail cannot start {}", start.agent))
         })?;
 
-        // the session's files and the checkout are on this computer
+        // the session's files and the checkout are on the host's machine
         let (argv, checkout) = if remote {
-            (plan.argv, None)
+            (self.with_server_files(&link, agent, plan.argv).await, None)
         } else {
             (
                 self.with_session_files(agent, plan.argv),
@@ -400,13 +398,14 @@ impl super::Runtime {
         Ok(lost)
     }
 
-    /// A command with the arguments that let the agent read the files
-    /// attached to sessions, for an agent that needs them.
     /// Moves the files attached before the start into the folder of
     /// `session`, and returns the first task with their paths after it,
-    /// each on a line of its own, as a message carries them.
-    fn take_files(
+    /// each on a line of its own, as a message carries them. For a session
+    /// on the server `link` reaches, the files are uploaded to the session's
+    /// folder there, and the task names their paths on the server.
+    async fn take_files(
         &self,
+        link: Option<&pinrail_host::link::HostLink>,
         agent: &str,
         session: &str,
         task: Option<&str>,
@@ -423,10 +422,23 @@ impl super::Runtime {
             Error::Invalid(_) => RunError::invalid("files", error.message()),
             error => RunError::Core(error),
         })?;
-        let paths: Vec<String> = paths
-            .iter()
-            .map(|p| quote_path(&p.to_string_lossy()))
-            .collect();
+        let mut named = Vec::new();
+        for path in &paths {
+            let path = match link {
+                Some(link) => {
+                    let name = path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    crate::uploads::upload(link, agent, session, &name, path)
+                        .await
+                        .map_err(|e| RunError::Core(Error::Unavailable(e)))?
+                }
+                None => path.to_string_lossy().into_owned(),
+            };
+            named.push(quote_path(&path));
+        }
+        let paths = named;
         let task = task.unwrap_or("").trim();
         Ok(if task.is_empty() {
             paths.join("\n")
@@ -435,6 +447,26 @@ impl super::Runtime {
         })
     }
 
+    /// A command with the arguments that let the agent on the server `link`
+    /// reaches read the files attached to sessions there, for an agent that
+    /// needs them.
+    async fn with_server_files(
+        &self,
+        link: &pinrail_host::link::HostLink,
+        agent: &dyn pinrail_runtime::Agent,
+        argv: Vec<String>,
+    ) -> Vec<String> {
+        match link.call("machine.files_root", serde_json::json!({})).await {
+            Ok(root) => match root["path"].as_str() {
+                Some(root) => pinrail_runtime::with_read_folder(agent, argv, root),
+                None => argv,
+            },
+            Err(_) => argv,
+        }
+    }
+
+    /// A command with the arguments that let the agent read the files
+    /// attached to sessions, for an agent that needs them.
     fn with_session_files(
         &self,
         agent: &dyn pinrail_runtime::Agent,
@@ -491,12 +523,12 @@ impl super::Runtime {
         // the host of the session's latest run, which has its folder
         let host = self.session_host(&key.0, &key.1)?;
         let remote = host != LOCAL;
+        let link = self.ready_link(&host).ok_or(RunError::HostOffline)?;
         let argv = if remote {
-            argv
+            self.with_server_files(&link, agent, argv).await
         } else {
             self.with_session_files(agent, argv)
         };
-        let link = self.ready_link(&host).ok_or(RunError::HostOffline)?;
         // an agent of this session that a lost host left running answers it
         // beside the one resumed, and no viewer can reach it: it is stopped.
         // The processes of a server are not this computer's to look at.

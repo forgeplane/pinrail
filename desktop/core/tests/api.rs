@@ -1850,7 +1850,7 @@ fn sha256(bytes: &[u8]) -> String {
 }
 
 /// A PUT of raw bytes, as the CLI uploads an attachment.
-async fn put_bytes(
+pub(crate) async fn put_bytes(
     app: &App,
     path: &str,
     content_type: &str,
@@ -1861,7 +1861,11 @@ async fn put_bytes(
         .method("PUT")
         .uri(path)
         .header("host", "127.0.0.1:4747")
-        .header("content-type", content_type);
+        .header("content-type", content_type)
+        .header(
+            "authorization",
+            format!("Bearer {}", app.state.config().person_token),
+        );
     if length {
         request = request.header("content-length", bytes.len().to_string());
     }

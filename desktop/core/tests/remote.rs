@@ -887,3 +887,83 @@ async fn the_skill_can_be_shared_from_a_thread_outside_the_runtime_while_a_serve
     assert!(shared.is_ok(), "sharing the skill panicked");
     assert_eq!(linked.app.state.runtime().skill().unwrap()["sha"], "s1");
 }
+
+/// Bytes that are not all alike, so that a part out of place shows.
+fn bytes(len: usize) -> Vec<u8> {
+    (0..len).map(|i| (i * 7 % 251) as u8).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_attached_to_a_session_on_a_server_lands_in_its_folder_there() {
+    let linked = linked().await;
+    let folder = linked.server.state.join("home/project");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("records"), "").unwrap();
+    let run = linked.start(&folder).await;
+    let (agent, id) = (
+        run["session"]["agent"].as_str().unwrap(),
+        run["session"]["id"].as_str().unwrap(),
+    );
+    // larger than a few pieces, and not a whole number of parts
+    let sent = bytes(300 * 1024 + 123);
+    let (status, saved) = crate::api::put_bytes(
+        &linked.app,
+        &format!("/api/v1/sessions/{agent}/{id}/files/shot.png"),
+        "application/octet-stream",
+        sent.clone(),
+        true,
+    )
+    .await;
+    assert_eq!(status, 201, "{saved}");
+    // the message names the file's path on the server
+    let there = linked.server.state.join(format!(
+        "home/.local/share/pinrail/sessions/{agent}/{id}/files/shot.png"
+    ));
+    assert_eq!(saved["path"], json!(there), "{saved}");
+    assert_eq!(saved["name"], "shot.png");
+    assert_eq!(std::fs::read(&there).unwrap(), sent);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn files_attached_before_a_start_on_a_server_are_named_by_their_path_there() {
+    let linked = linked().await;
+    let folder = linked.server.state.join("home/project");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("records"), "").unwrap();
+    let (status, staged) = crate::api::put_bytes(
+        &linked.app,
+        "/api/v1/staged-files/d1/notes.txt",
+        "application/octet-stream",
+        b"the notes".to_vec(),
+        true,
+    )
+    .await;
+    assert_eq!(status, 201, "{staged}");
+    let (status, started) = call(
+        &linked.app,
+        "POST",
+        "/api/v1/runs",
+        Some(
+            json!({"host": linked.host, "agent": "claude-code", "folder": folder,
+                    "task": "Read the notes", "files": {"draft": "d1", "names": ["notes.txt"]},
+                    "cols": 80, "rows": 24}),
+        ),
+    )
+    .await;
+    assert_eq!(status, 201, "{started}");
+    let (agent, id) = (
+        started["session"]["agent"].as_str().unwrap(),
+        started["session"]["id"].as_str().unwrap(),
+    );
+    let there = linked.server.state.join(format!(
+        "home/.local/share/pinrail/sessions/{agent}/{id}/files/notes.txt"
+    ));
+    assert_eq!(std::fs::read(&there).unwrap(), b"the notes");
+    // the first message, in the agent's command, names it there
+    let argv = common::db(&linked.app)
+        .run_argv(started["run"]["id"].as_str().unwrap())
+        .unwrap()
+        .unwrap();
+    let named = there.to_string_lossy().into_owned();
+    assert!(argv.iter().any(|a| a.contains(&named)), "{argv:?}");
+}

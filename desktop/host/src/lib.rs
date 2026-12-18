@@ -49,6 +49,7 @@ mod sys;
 mod sys;
 #[cfg(feature = "server")]
 pub mod terminal;
+pub mod uploads;
 pub mod viewers;
 #[cfg(windows)]
 mod win;

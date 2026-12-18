@@ -37,7 +37,9 @@ pub fn routes() -> Router<ApiState> {
 /// Saves the body, sent as `application/octet-stream`, under `name`, or
 /// that name with a number when it is taken. 201 with
 /// `{path, name}`: the file's absolute path and the name it was saved
-/// under; 404 when the session is unknown, 413 past the cap.
+/// under; 404 when the session is unknown, 413 past the cap. For a session
+/// on a server the file is uploaded to the session's folder there too, and
+/// `path` is its path on the server; 502 when the server is not connected.
 async fn save(
     _allowed: Authorized<SessionsFiles>,
     State(state): State<Arc<Pinrail>>,
@@ -45,10 +47,47 @@ async fn save(
     headers: HeaderMap,
     body: Body,
 ) -> Result<Response, ApiError> {
-    receive(&headers, body, || {
+    let path = match receive(&headers, body, || {
         state.session_files().begin(&agent, &id, &name)
     })
-    .await
+    .await?
+    {
+        Ok(path) => path,
+        Err(refused) => return Ok(refused),
+    };
+    let saved = saved_name(&path);
+    let host = state
+        .runtime()
+        .session_host(&agent, &id)
+        .map_err(|e| Error::Unavailable(e.to_string()))?;
+    let path = if host == crate::runtime::LOCAL {
+        path.to_string_lossy().into_owned()
+    } else {
+        let link = state
+            .runtime()
+            .link(&host)
+            .ok_or_else(|| Error::Unavailable("The server is not connected.".into()))?;
+        crate::uploads::upload(&link, &agent, &id, &saved, &path)
+            .await
+            .map_err(Error::Unavailable)?
+    };
+    Ok(created(&path, &saved))
+}
+
+/// The name a saved file took.
+fn saved_name(path: &std::path::Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// 201 with the file's `path` and the `name` it was saved under.
+fn created(path: &str, name: &str) -> Response {
+    (
+        StatusCode::CREATED,
+        axum::Json(json!({ "path": path, "name": name })),
+    )
+        .into_response()
 }
 
 /// Saves the body as [`save`] does, among the files of `draft`, a new
@@ -61,29 +100,34 @@ async fn stage(
     headers: HeaderMap,
     body: Body,
 ) -> Result<Response, ApiError> {
-    receive(&headers, body, || {
+    match receive(&headers, body, || {
         state.session_files().stage(&draft, &name)
     })
-    .await
+    .await?
+    {
+        Ok(path) => Ok(created(&path.to_string_lossy(), &saved_name(&path))),
+        Err(refused) => Ok(refused),
+    }
 }
 
-/// Writes the body to the file `begin` creates, refusing a body that is
-/// not `application/octet-stream` or is past the cap.
+/// Writes the body to the file `begin` creates and answers its path, or the
+/// refusal of a body that is not `application/octet-stream` or is past the
+/// cap.
 async fn receive(
     headers: &HeaderMap,
     body: Body,
     begin: impl FnOnce() -> Result<Saving, Error>,
-) -> Result<Response, ApiError> {
+) -> Result<Result<std::path::PathBuf, Response>, ApiError> {
     let octets = headers
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .is_some_and(|v| v.trim().eq_ignore_ascii_case("application/octet-stream"));
     if !octets {
-        return Ok(refuse(
+        return Ok(Err(refuse(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
             "unsupported_media_type",
             "a file must be sent as Content-Type: application/octet-stream".into(),
-        ));
+        )));
     }
     let too_large = || {
         refuse(
@@ -97,26 +141,17 @@ async fn receive(
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.parse::<u64>().ok());
     if declared.is_some_and(|n| n > MAX_BYTES) {
-        return Ok(too_large());
+        return Ok(Err(too_large()));
     }
     let mut saving = begin()?;
     let mut stream = body.into_data_stream();
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|e| Error::invalid("", format!("the upload broke off: {e}")))?;
         if !saving.write(&chunk)? {
-            return Ok(too_large());
+            return Ok(Err(too_large()));
         }
     }
-    let path = saving.finish()?;
-    let saved = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    Ok((
-        StatusCode::CREATED,
-        axum::Json(json!({ "path": path, "name": saved })),
-    )
-        .into_response())
+    Ok(Ok(saving.finish()?))
 }
 
 /// A saved file, for the thread to show: never rendered in this origin,
