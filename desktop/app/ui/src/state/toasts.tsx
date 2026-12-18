@@ -6,18 +6,24 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 
 export type ToastTone = "ok" | "danger";
 
+/** A button on a toast, such as Move…, which also dismisses it. */
+export type ToastAction = { label: string; run: () => void };
+
 export type Toast = {
   id: number;
   text: string;
   tone: ToastTone;
+  action?: ToastAction;
 };
 
-/** How long a line stays. A failure stays longer: it is worth reading twice. */
+/** How long a line stays. A failure stays longer: it is worth reading twice.
+ *  A line with a button stays longer still, for the time to use it. */
 const LIFETIME: Record<ToastTone, number> = { ok: 4000, danger: 7000 };
+const WITH_ACTION = 10000;
 
 type Toasts = {
   toasts: Toast[];
-  notify: (text: string, tone?: ToastTone) => void;
+  notify: (text: string, tone?: ToastTone, action?: ToastAction) => void;
   dismiss: (id: number) => void;
 };
 
@@ -39,13 +45,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const notify = useCallback(
-    (text: string, tone: ToastTone = "ok") => {
+    (text: string, tone: ToastTone = "ok", action?: ToastAction) => {
       const id = next.current++;
       // the newest at the end; a handful at most, so the oldest go
-      setToasts((all) => [...all, { id, text, tone }].slice(-4));
+      setToasts((all) => [...all, { id, text, tone, action }].slice(-4));
       timers.current.set(
         id,
-        window.setTimeout(() => dismiss(id), LIFETIME[tone]),
+        window.setTimeout(() => dismiss(id), action ? WITH_ACTION : LIFETIME[tone]),
       );
     },
     [dismiss],
@@ -60,7 +66,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 /** Says something to the person: `notify("Plugin removed")`. */
-export function useToast(): (text: string, tone?: ToastTone) => void {
+export function useToast(): Toasts["notify"] {
   const notify = useContext(NotifyContext);
   if (!notify) throw new Error("useToast outside ToastProvider");
   return notify;

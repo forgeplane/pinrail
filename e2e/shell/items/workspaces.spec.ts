@@ -133,3 +133,21 @@ test("a switch made on a session's page stays", async ({ page }) => {
   await page.waitForTimeout(1500);
   await expect(switcher).toHaveAccessibleName(/^Workspace: Personal/);
 });
+
+test("a new repository says which workspace it went into, and opens it to move it", async ({ page }) => {
+  const request = page.request;
+  const made = await request.post(`${core}/api/v1/workspaces`, { data: { name: "Work" } });
+  const { id } = (await made.json()) as { id: string };
+  await request.patch(`${core}/api/v1/settings`, { data: { workspaces: { selected: id } } });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /^Workspace: Work/ })).toBeVisible();
+
+  const repo = `ws-${stamp}/fresh`;
+  await createReview(request, { title: `Fresh review ${stamp}`, origin: { repo } });
+  const said = toast(page, `${repo} was added to Personal`);
+  await expect(said).toBeVisible();
+  await said.getByRole("button", { name: "Move…" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("tab", { name: /Personal/, selected: true })).toBeVisible();
+  await expect(dialog.getByText(repo)).toBeVisible();
+});

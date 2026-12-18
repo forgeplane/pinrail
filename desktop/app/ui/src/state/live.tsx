@@ -238,7 +238,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         }
         // the pending reviews name their project, which may have changed;
         // a deleted repository leaves the lists and its project
-        if (notice.kind === "projects_changed" || notice.kind === "repository_deleted") {
+        if (["projects_changed", "repository_added", "repository_deleted"].includes(notice.kind)) {
           setProjectsVersion((v) => v + 1);
           setHistoryVersion((v) => v + 1);
           refresh();

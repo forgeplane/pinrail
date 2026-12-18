@@ -681,6 +681,7 @@ export function subscribe(handlers: {
       "starred",
       "unstarred",
       "projects_changed",
+      "repository_added",
       "repository_deleted",
       "review_deleted",
       "item_changed",

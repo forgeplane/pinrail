@@ -569,3 +569,22 @@ async fn the_count_outside_the_app_leaves_out_the_quiet_workspaces() {
     assert_eq!(count("w_personal"), 2);
     assert_eq!(count(&work), 3);
 }
+
+/// A repository seen for the first time is announced once, with the
+/// workspace it went into, so the app can offer to move it.
+#[tokio::test]
+async fn a_new_repository_is_announced_once_with_its_workspace() {
+    let app = app();
+    send(&app, review(Some("acme/api"), "s-0", "Before")).await;
+    let mut live = app.state.events().subscribe();
+    send(&app, review(Some("acme/new"), "s-1", "First")).await;
+    send(&app, review(Some("acme/new"), "s-2", "Second")).await;
+    let added: Vec<_> = std::iter::from_fn(|| live.try_recv().ok())
+        .filter(|n| n.kind == "repository_added")
+        .map(|n| n.repository.unwrap())
+        .collect();
+    assert_eq!(
+        added,
+        [json!({"repo": "acme/new", "workspace_id": "w_personal"})]
+    );
+}

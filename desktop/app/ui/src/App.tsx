@@ -15,7 +15,7 @@ import { LiveProvider } from "./state/live";
 import { SettingsProvider } from "./state/settings";
 import { ToastProvider, useToast } from "./state/toasts";
 import { TopBarProvider } from "./state/topbar";
-import { WorkspaceProvider, useWorkspace, useWorkspaceFollowsLinks } from "./state/workspace";
+import { WorkspaceProvider, useNewRepositoryToast, useWorkspace, useWorkspaceFollowsLinks } from "./state/workspace";
 
 /** The History page is now a tab of the inbox: old links open it, with their filters. */
 function ToHistoryTab() {
@@ -32,7 +32,10 @@ function Shell() {
   // every page reads its lists again for the workspace selected
   const workspace = useWorkspace().selected?.id ?? "all";
   // what is opened in another workspace switches to it
-  useWorkspaceFollowsLinks(pathname, search, useToast());
+  const tell = useToast();
+  useWorkspaceFollowsLinks(pathname, search, tell);
+  // a repository seen for the first time, with the means to move it
+  useNewRepositoryToast(tell);
   useEffect(() => {
     const page = pageFeature(pathname, search);
     if (page) countFeature(page);

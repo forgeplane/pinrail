@@ -34,7 +34,7 @@ import { iconInput, leastUsedColor } from "../../lib/projectAvatar";
 import { squarePng } from "../../lib/projectImage";
 import { countFeature } from "../../lib/usage";
 import { useLive } from "../../state/live";
-import { useWorkspace } from "../../state/workspace";
+import { takeWorkspaceTab, useWorkspace } from "../../state/workspace";
 import { useToast } from "../../state/toasts";
 import { Dialog } from "../Dialog";
 import { useLoad } from "../../lib/useLoad";
@@ -95,7 +95,7 @@ export function ProjectsSection({ startNew, onStarted }: { startNew: boolean; on
   const [filter, setFilter] = useState("");
   // the workspace whose tab is open: the selected one, or the first with All workspaces
   const { selected } = useWorkspace();
-  const [tab, setTab] = useState<string | null>(selected?.id ?? null);
+  const [tab, setTab] = useState<string | null>(() => takeWorkspaceTab() ?? selected?.id ?? null);
   // bumped after a change made here, so the section shows it without
   // waiting for the event that announces it
   const [reloads, setReloads] = useState(0);

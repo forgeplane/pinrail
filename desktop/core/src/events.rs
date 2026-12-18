@@ -87,6 +87,9 @@ pub const BROWSER_EXTENSIONS_CHANGED: &str = "browser_extensions_changed";
 pub const BROWSER_TABS_CHANGED: &str = "browser_tabs_changed";
 /// Reviews past the history's keep-days were deleted.
 pub const HISTORY_SWEPT: &str = "history_swept";
+/// The core saw a repository for the first time, and put it in the default
+/// workspace: on a live notice alone, never stored.
+pub const REPOSITORY_ADDED: &str = "repository_added";
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Notice {
@@ -134,6 +137,9 @@ pub struct Notice {
     /// tag, when the core announces the notice: on a live notice alone.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub announce: Option<Value>,
+    /// For repository_added: the repository's `repo` and its `workspace_id`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repository: Option<Value>,
 }
 
 impl Notice {
@@ -178,6 +184,7 @@ impl Notice {
             notification: None,
             counts: None,
             announce: None,
+            repository: None,
         }
     }
 
@@ -214,6 +221,9 @@ pub struct Bus {
     /// The person's settings, once they are open, for which notices are
     /// announced: shared by every clone of the bus.
     settings: Arc<std::sync::OnceLock<crate::settings::SettingsReader>>,
+    /// The newest repository already reported, by its id: a repository
+    /// added since is reported after the notice of the write that added it.
+    repos_seen: Arc<std::sync::atomic::AtomicI64>,
 }
 
 impl Default for Bus {
@@ -229,15 +239,23 @@ impl Bus {
             tx,
             db: None,
             settings: Arc::default(),
+            repos_seen: Arc::default(),
         }
     }
 
     /// A bus whose notices take their time, actor and subject from `db`.
     pub(crate) fn recording(db: Arc<Db>) -> Self {
-        Bus {
+        let newest = db
+            .repos_after(i64::MAX)
+            .map(|(newest, _)| newest)
+            .unwrap_or(0);
+        let bus = Bus {
             db: Some(db),
             ..Bus::new()
-        }
+        };
+        bus.repos_seen
+            .store(newest, std::sync::atomic::Ordering::SeqCst);
+        bus
     }
 
     pub fn publish(&self, mut notice: Notice) {
@@ -284,7 +302,34 @@ impl Bus {
                 notice.counts = db.notification_counts().ok().map(|c| c.to_json());
             }
         }
+        let event_id = notice.event_id;
         let _ = self.tx.send(notice);
+        self.report_new_repos(event_id);
+    }
+
+    /// Sends a repository_added notice for each repository added since the
+    /// last one reported.
+    fn report_new_repos(&self, event_id: i64) {
+        use std::sync::atomic::Ordering;
+        let Some(db) = &self.db else { return };
+        let seen = self.repos_seen.load(Ordering::SeqCst);
+        let Ok((newest, added)) = db.repos_after(seen) else {
+            return;
+        };
+        // a write published at the same moment reports them once
+        if newest <= seen
+            || self
+                .repos_seen
+                .compare_exchange(seen, newest, Ordering::SeqCst, Ordering::SeqCst)
+                .is_err()
+        {
+            return;
+        }
+        for (repo, workspace) in added {
+            let mut notice = Notice::new(event_id, REPOSITORY_ADDED, &Value::Null);
+            notice.repository = Some(serde_json::json!({"repo": repo, "workspace_id": workspace}));
+            let _ = self.tx.send(notice);
+        }
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<Notice> {

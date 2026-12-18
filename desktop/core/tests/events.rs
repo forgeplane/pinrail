@@ -123,6 +123,10 @@ async fn every_replayed_notice_matches_the_live_one() {
 
     let mut sent_live = Vec::new();
     while let Ok(notice) = live.try_recv() {
+        // a new repository is said live only, and never replayed
+        if notice.kind == "repository_added" {
+            continue;
+        }
         sent_live.push(notice);
     }
     let replayed = app.state.events().after(0, 1000).unwrap();

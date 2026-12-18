@@ -34,6 +34,29 @@ pub(super) fn ensure(
     .map(Some)
 }
 
+/// The newest repository's id, and the repositories added after a given
+/// one, by name, with their workspace.
+pub type AddedRepos = (i64, Vec<(String, Option<String>)>);
+
+impl super::Db {
+    /// The newest repository's id, or `after` when there is none newer, and
+    /// the repositories added after `after`, by name, with their workspace.
+    pub fn repos_after(&self, after: i64) -> rusqlite::Result<AddedRepos> {
+        let conn = self.read();
+        let newest: i64 =
+            conn.query_row("SELECT COALESCE(MAX(id), 0) FROM repos", [], |r| r.get(0))?;
+        if newest <= after {
+            return Ok((newest.min(after), Vec::new()));
+        }
+        let mut stmt =
+            conn.prepare("SELECT name, workspace_id FROM repos WHERE id > ?1 ORDER BY id")?;
+        let added = stmt
+            .query_map([after], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok((newest, added))
+    }
+}
+
 /// The SQL for the name of the repository whose id is the column `id`.
 pub(super) fn name_of(id: &str) -> String {
     format!("(SELECT name FROM repos WHERE id = {id})")

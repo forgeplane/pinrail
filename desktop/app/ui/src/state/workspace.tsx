@@ -16,6 +16,7 @@ import {
   PendingNowContext,
   ProjectsContext,
   useCounts,
+  useNotice,
   usePending,
   useProjects,
   type Counts,
@@ -23,6 +24,7 @@ import {
   type Projects,
 } from "./live";
 import { useSettings } from "./settings";
+import type { ToastAction } from "./toasts";
 
 type WorkspaceState = {
   /** every workspace, in the person's order */
@@ -268,4 +270,37 @@ export function useWorkspaceFollowsLinks(pathname: string, search: string, tell:
       current = false;
     };
   }, [subject, now]);
+}
+
+// the workspace tab Settings › Projects opens on next, once
+let tabToOpen: string | null = null;
+
+/** The workspace tab Settings › Projects should open on, if one was asked
+ *  for since it last opened. */
+export function takeWorkspaceTab(): string | null {
+  const tab = tabToOpen;
+  tabToOpen = null;
+  return tab;
+}
+
+/** Says when the core adds a repository, in the workspace it went into, with
+ *  a Move… button that opens that workspace in Settings › Projects. Shown in
+ *  every workspace, while there are several to move it to. */
+export function useNewRepositoryToast(tell: (text: string, tone?: "ok", action?: ToastAction) => void) {
+  const { workspaces } = useWorkspace();
+  const now = useLatest({ workspaces, tell });
+  useNotice((notice) => {
+    const added = notice.kind === "repository_added" ? notice.repository : undefined;
+    const { workspaces, tell } = now.current;
+    if (!added || workspaces.length < 2) return;
+    const into = workspaces.find((w) => w.id === added.workspace_id);
+    if (!into) return;
+    tell(`${added.repo} was added to ${into.name}`, "ok", {
+      label: "Move…",
+      run: () => {
+        tabToOpen = into.id;
+        window.dispatchEvent(new CustomEvent("pinrail:settings", { detail: "projects" }));
+      },
+    });
+  });
 }

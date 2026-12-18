@@ -3234,6 +3234,19 @@ body.is-resizing iframe {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.toast-action {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+}
+.toast-action:hover {
+  background: var(--bg-hover);
+}
 .toast-close {
   flex: none;
   display: inline-flex;

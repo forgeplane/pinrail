@@ -530,6 +530,9 @@ export type Notice = {
    *  that changed it when an agent did; for prefix_changed: the repository
    *  and its new prefix */
   item?: NoticeItem | { repo: string; prefix: string };
+  /** for repository_added: the repository seen for the first time, and the
+   *  workspace it went into */
+  repository?: { repo: string; workspace_id: string | null };
   /** for run_started, run_bound and run_ended: the run; for run_bound
    *  also the session it is in now and the one it left */
   run?: {
