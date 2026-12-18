@@ -123,10 +123,21 @@ fn a_host_started_by_launchd_leaves_the_core_s_process_tree() {
         eprintln!("skipped: no launchd domain {domain}");
         return;
     }
+    // the host jobs launchd lists, among them those of the person's own app
+    let host_jobs = || -> std::collections::BTreeSet<String> {
+        let jobs = Command::new("/bin/launchctl").arg("list").output().unwrap();
+        String::from_utf8_lossy(&jobs.stdout)
+            .lines()
+            .filter_map(|line| line.split_whitespace().last())
+            .filter(|label| label.starts_with("dev.pinrail.host."))
+            .map(str::to_string)
+            .collect()
+    };
+    let before = host_jobs();
     starts_outside_the_core(Method::Launchd);
     // the one-shot job is gone, so launchd never starts it again
-    let jobs = Command::new("/bin/launchctl").arg("list").output().unwrap();
-    assert!(!String::from_utf8_lossy(&jobs.stdout).contains("dev.pinrail.host."));
+    let left: Vec<_> = host_jobs().difference(&before).cloned().collect();
+    assert!(left.is_empty(), "launchd still lists {left:?}");
     // in the same test, as another job would show in launchd's list
     a_host_bundle_runs_from_the_executable_in_its_copy();
     the_programs_in_its_terminals_are_their_holder_s_responsibility();
