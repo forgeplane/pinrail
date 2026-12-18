@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { Element } from "../api/types";
 import { core } from "../testing/core";
-import { cleanup, render } from "../testing/render";
+import { cleanup, inAct, render } from "../testing/render";
 import { PeriodicTable } from "./PeriodicTable";
 
 vi.mock("../api/client", async (real) => (await import("../testing/core")).fakeClient(await real()));
@@ -35,9 +35,10 @@ test("the sessions of an element load once the pointer rests on it, and once onl
   // the test sets the time, so a slow hover does not count as resting
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
+    // in act(), which runs the effect that starts the element's timer
+    // before the time moves on, however busy the browser is
     const point = async (n: number, rest: number) => {
-      await userEvent.hover(cell(n));
-      await drawn();
+      await inAct(() => userEvent.hover(cell(n)));
       vi.advanceTimersByTime(rest);
     };
     // passing over the elements asks for nothing
@@ -54,6 +55,3 @@ test("the sessions of an element load once the pointer rests on it, and once onl
     vi.useRealTimers();
   }
 });
-
-/** Once React has drawn what the last event changed. */
-const drawn = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
