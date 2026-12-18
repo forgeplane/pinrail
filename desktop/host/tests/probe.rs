@@ -80,8 +80,11 @@ fn an_agent_starts_from_the_login_environment() {
         started.elapsed()
     );
 
-    let script = "echo \"var=$PROBED_VAR saw=$PROBE_SAW fake=$FAKE\"; echo \"path=$PATH\"";
+    let script = "echo \"var=$PROBED_VAR saw=$PROBE_SAW fake=$FAKE\"; echo \"path=$PATH\"; \
+                  echo \"marker=[$PINRAIL_ENV_PROBE]\"";
     let screen = screen_after_exit(&mut client, "login_shell", &cwd, script);
+    // the marker is the probe's own, and not the agent's
+    assert!(screen.contains("marker=[]"), "{screen}");
     // the rc file's variable, which saw the probe's marker, and not what
     // its noise looked like
     assert!(screen.contains("var=from-login saw=1 fake="), "{screen}");

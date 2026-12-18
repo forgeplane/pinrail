@@ -310,7 +310,12 @@ fn run(shell: Option<&str>, timeout: Duration) -> Result<Vars, String> {
     // reaped in the background, so a shell that is slow to die does not
     // hold the caller
     std::thread::spawn(move || child.wait());
-    found.map(|bytes| parse(&bytes))
+    // the marker is for the shell's startup files, not the agents
+    found.map(|bytes| {
+        let mut vars = parse(&bytes);
+        vars.retain(|(name, _)| name != "PINRAIL_ENV_PROBE");
+        vars
+    })
 }
 
 #[cfg(unix)]
