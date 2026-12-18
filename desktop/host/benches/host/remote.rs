@@ -4,6 +4,7 @@
 //!
 //! - The added delay of a keystroke's echo, above the round trip, with the
 //!   link idle and while an upload runs.
+//! - The speed of an upload.
 //! - The bytes on the link for a scripted agent turn that redraws as Claude
 //!   Code does, as a share of the terminal's raw output.
 //! - The host's CPU with 10 busy agents, each redrawing a spinner ten times
@@ -12,7 +13,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use pinrail_host::frame::kind;
@@ -188,47 +189,15 @@ async fn echo_delay(channel: &mut Channel) -> f64 {
     delays[delays.len() / 2].max(0.0)
 }
 
-/// Uploads one file after another, as the core uploads an attached file,
-/// until `stop` is set.
-async fn upload_until(link: HostLink, stop: Arc<AtomicBool>) {
-    use base64::Engine;
-    const PART: usize = 4 * 1024;
-    let data = base64::engine::general_purpose::STANDARD.encode(vec![7u8; PART]);
-    let mut piece = 1usize;
-    let mut offset = 0u64;
-    while !stop.load(Ordering::Relaxed) {
-        let started = Instant::now();
-        let parts: Vec<_> = (0..piece)
-            .map(|i| {
-                let (link, data) = (link.clone(), data.clone());
-                let at = offset + (i * PART) as u64;
-                tokio::spawn(async move {
-                    link.call_bulk(
-                        "machine.upload",
-                        json!({"agent": "bench", "session": "s1", "name": "upload.bin",
-                               "offset": at, "data": data}),
-                    )
-                    .await
-                })
-            })
-            .collect();
-        for part in parts {
-            part.await.expect("a part").expect("a part written");
-        }
-        offset += (piece * PART) as u64;
-        // as the core does: larger while acknowledged within 250 ms
-        let took = started.elapsed();
-        piece = if took <= Duration::from_millis(250) {
-            (piece * 2).min(256)
-        } else if took > Duration::from_millis(500) {
-            (piece / 2).max(1)
-        } else {
-            piece
-        };
-        if offset > 64 << 20 {
-            offset = 0;
-        }
-    }
+/// Uploads `size` bytes as the core uploads an attached file, and answers
+/// the MB/s it reached.
+async fn upload(link: HostLink, size: u64) -> f64 {
+    let mut data = tokio::io::repeat(7).take(size);
+    let started = Instant::now();
+    pinrail_host::uploads::send(&link, "bench", "s1", "upload.bin", &mut data)
+        .await
+        .expect("the upload");
+    size as f64 / 1e6 / started.elapsed().as_secs_f64()
 }
 
 /// The echo delay above the round trip, idle and while an upload runs.
@@ -240,13 +209,11 @@ pub fn echo_delays(runtime: &tokio::runtime::Runtime) -> (f64, f64) {
         let mut channel = attach(&link, &terminal).await;
         drain(&mut channel).await;
         let idle = echo_delay(&mut channel).await;
-        let stop = Arc::new(AtomicBool::new(false));
-        let uploading = tokio::spawn(upload_until(link.clone(), stop.clone()));
-        // the pieces grow to their size first
+        let uploading = tokio::spawn(upload(link.clone(), 64 << 20));
+        // the window grows to its size first
         tokio::time::sleep(Duration::from_secs(2)).await;
         let busy = echo_delay(&mut channel).await;
-        stop.store(true, Ordering::Relaxed);
-        let _ = uploading.await;
+        uploading.abort();
         let _ = link
             .call(
                 "terminal.stop",
@@ -255,6 +222,18 @@ pub fn echo_delays(runtime: &tokio::runtime::Runtime) -> (f64, f64) {
             .await;
         link.stop();
         (idle, (busy - idle).max(0.0))
+    })
+}
+
+/// The MB/s of an 8 MiB upload. Base64 makes each part a third larger, so
+/// the most it can reach is three quarters of [`BANDWIDTH`].
+pub fn upload_throughput(runtime: &tokio::runtime::Runtime) -> f64 {
+    runtime.block_on(async {
+        let host = start_host();
+        let (link, _) = linked(&host).await;
+        let result = upload(link.clone(), 8 << 20).await;
+        link.stop();
+        result
     })
 }
 

@@ -144,10 +144,18 @@ const MEASURES: &[Measure] = &[
     Measure {
         name: "remote_echo_delay_uploading",
         unit: "ms",
-        budget: None,
-        everywhere: false,
+        budget: Some(5.0),
+        everywhere: true,
         higher_is_better: false,
         margin: 2.0,
+    },
+    Measure {
+        name: "remote_upload_throughput",
+        unit: "MB/s",
+        budget: None,
+        everywhere: false,
+        higher_is_better: true,
+        margin: 0.1,
     },
     Measure {
         name: "remote_turn_bytes",
@@ -890,6 +898,10 @@ fn remote_measures(results: &mut serde_json::Map<String, Value>) {
     let (echo, echo_uploading) = remote::echo_delays(&runtime);
     results.insert("remote_echo_delay".into(), json!(echo));
     results.insert("remote_echo_delay_uploading".into(), json!(echo_uploading));
+    results.insert(
+        "remote_upload_throughput".into(),
+        json!(remote::upload_throughput(&runtime)),
+    );
     results.insert(
         "remote_turn_bytes".into(),
         json!(remote::turn_bytes_ratio(&runtime) * 100.0),

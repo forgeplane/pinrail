@@ -27,13 +27,13 @@
 //!
 //! - The added delay of a keystroke's echo above the round trip: at most
 //!   5 ms.
+//! - The delay an upload adds to the echo: at most 5 ms.
 //! - CPU with 10 agents redrawing a spinner ten times a second, each with a
 //!   viewer: at most 5 % of one core.
-//! - Compared with the baseline only: the delay an upload adds to the echo,
-//!   and the bytes on the link for a scripted agent turn, as a share of its
-//!   raw output.
+//! - Compared with the baseline only: the speed of an upload, and the bytes
+//!   on the link for a scripted agent turn, as a share of its raw output.
 //!
-//! These two budgets hold on every machine: they are checked with
+//! These three budgets hold on every machine: they are checked with
 //! `--skip-budgets` too, and fail the run, also with `--no-fail`, when
 //! missed by more than a fifth. `--remote-only` runs the remote mode alone.
 //!
