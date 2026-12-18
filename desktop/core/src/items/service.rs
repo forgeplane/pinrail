@@ -207,9 +207,9 @@ impl Items {
     }
 
     /// How many items are open, in progress or on hold, and how many of
-    /// them are in progress.
-    pub fn counts(&self) -> Result<(i64, i64), Error> {
-        Ok(self.db.item_counts()?)
+    /// them are in progress: in a workspace, or in all of them with `None`.
+    pub fn counts(&self, workspace: Option<&str>) -> Result<(i64, i64), Error> {
+        Ok(self.db.item_counts(workspace)?)
     }
 
     /// The items a search finds, best first.

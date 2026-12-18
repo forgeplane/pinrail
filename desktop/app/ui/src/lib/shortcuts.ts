@@ -33,6 +33,14 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "General", what: "Manage projects", keys: [[MOD, "4"]] },
   {
     section: "General",
+    what: "Switch workspace / All workspaces",
+    keys: [
+      [isMac ? "⌃" : ALT, "1–9"],
+      [isMac ? "⌃" : ALT, "0"],
+    ],
+  },
+  {
+    section: "General",
     what: "History / Plugins",
     keys: [
       [MOD, SHIFT, "H"],

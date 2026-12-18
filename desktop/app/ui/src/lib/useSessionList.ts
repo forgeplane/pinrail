@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { Notice, Presence, Session } from "../api/types";
 import { useNotice } from "../state/live";
+import { useWorkspace } from "../state/workspace";
 import { reuse } from "./reuse";
 import { useLatest } from "./useLatest";
 
@@ -70,7 +71,10 @@ export function useSessionList(
   // one read at a time: notices that come while one runs read the list
   // once more after it
   const reading = useRef<{ running: boolean; again: boolean }>({ running: false, again: false });
-  const params = useLatest({ limit, archived, parent });
+  // the selected workspace's sessions; those a session started are its own
+  const scoped = useWorkspace().scope.workspace;
+  const workspace = parent ? undefined : scoped;
+  const params = useLatest({ limit, archived, parent, workspace });
   const open = useRef(true);
   useEffect(() => {
     open.current = true;
@@ -89,12 +93,13 @@ export function useSessionList(
     try {
       do {
         state.again = false;
-        const { limit, archived, parent } = params.current;
+        const { limit, archived, parent, workspace } = params.current;
         try {
           const d = await api.sessions({
             limit: String(limit),
             include_archived: archived ? "true" : undefined,
             parent,
+            workspace,
           });
           if (!open.current) return;
           // sessions that did not change stay the same objects, whose rows
@@ -114,7 +119,7 @@ export function useSessionList(
 
   useEffect(() => {
     read();
-  }, [read, limit, archived, reload, parent]);
+  }, [read, limit, archived, reload, parent, workspace]);
 
   useNotice((notice) => {
     if (!CHANGES.has(notice.kind)) return;

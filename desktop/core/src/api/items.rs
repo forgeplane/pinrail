@@ -167,8 +167,12 @@ async fn list(
 /// How many items the list shows by default, open, in progress or on
 /// hold, as `open`, and how many of them are in progress, as
 /// `in_progress`.
-async fn counts(State(state): State<Arc<Pinrail>>) -> Result<Json<Value>, ApiError> {
-    let (open, in_progress) = state.items().counts()?;
+async fn counts(
+    State(state): State<Arc<Pinrail>>,
+    Query(params): Query<HashMap<String, String>>,
+) -> Result<Json<Value>, ApiError> {
+    let workspace = params.get("workspace").filter(|w| !w.is_empty());
+    let (open, in_progress) = state.items().counts(workspace.map(String::as_str))?;
     Ok(Json(json!({ "open": open, "in_progress": in_progress })))
 }
 

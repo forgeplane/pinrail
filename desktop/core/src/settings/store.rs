@@ -118,6 +118,12 @@ const LEAVES: &[Leaf] = &[
         "How the inbox lists what waits: grouped by project, grouped by repository, or in one list, newest first.",
     ),
     (
+        "/workspaces/selected",
+        Kind::Text,
+        || json!("all"),
+        "The workspace the app shows, by its id, or `all` for every workspace.",
+    ),
+    (
         "/sessions/layout",
         Kind::Enum(&["project", "repository", "list"]),
         || json!("list"),

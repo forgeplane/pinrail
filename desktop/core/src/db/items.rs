@@ -878,14 +878,18 @@ impl Db {
     /// The items the filters keep, by repository and number.
     /// How many items the item list shows by default, open, in progress
     /// or on hold, and how many of them are in progress.
-    pub fn item_counts(&self) -> rusqlite::Result<(i64, i64)> {
+    pub fn item_counts(&self, workspace: Option<&str>) -> rusqlite::Result<(i64, i64)> {
         let listed = states_sql(&[State::Open, State::InProgress, State::OnHold]);
+        let within = match workspace {
+            Some(_) => " AND i.repo_id IN (SELECT g.id FROM repos g WHERE g.workspace_id = ?1)",
+            None => "",
+        };
         self.read().query_row(
             &format!(
                 "SELECT COUNT(*), COALESCE(SUM(i.status = 'in_progress'), 0)
-                 FROM work_items i WHERE {listed}"
+                 FROM work_items i WHERE {listed}{within}"
             ),
-            [],
+            rusqlite::params_from_iter(workspace),
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
     }

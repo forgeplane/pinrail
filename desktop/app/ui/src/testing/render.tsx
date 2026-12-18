@@ -10,6 +10,7 @@ import { LiveProvider } from "../state/live";
 import { SettingsProvider } from "../state/settings";
 import { ToastProvider } from "../state/toasts";
 import { TopBarProvider } from "../state/topbar";
+import { WorkspaceProvider } from "../state/workspace";
 
 // React checks that its updates are wrapped in act() only while the flag
 // is on: on for rendering and unmounting, which act() completes, and off
@@ -43,7 +44,9 @@ export async function render(ui: ReactNode, { route = "/", bare = false } = {}) 
     <LiveProvider>
       <TopBarProvider>
         <SettingsProvider>
-          <ToastProvider>{ui}</ToastProvider>
+          <WorkspaceProvider>
+            <ToastProvider>{ui}</ToastProvider>
+          </WorkspaceProvider>
         </SettingsProvider>
       </TopBarProvider>
     </LiveProvider>

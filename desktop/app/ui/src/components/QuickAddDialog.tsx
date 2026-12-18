@@ -10,6 +10,7 @@ import { api } from "../api/client";
 import type { WorkItem } from "../api/types";
 import { pageRepo } from "../lib/pageRepo";
 import { useLoad } from "../lib/useLoad";
+import { useWorkspace } from "../state/workspace";
 import { useToast } from "../state/toasts";
 import { QuickAddBox } from "./QuickAddBox";
 
@@ -20,9 +21,11 @@ export function QuickAddDialog({ onClose }: { onClose: () => void }) {
   const [params] = useSearchParams();
   // as the dialog opens: the page under it does not change while it shows
   const [shown] = useState(pageRepo);
+  // the repositories and items of the selected workspace
+  const { scope, shows } = useWorkspace();
   const { data: loaded, error } = useLoad(
     () =>
-      Promise.all([api.projects(), api.items()]).then(([projects, listed]) => ({
+      Promise.all([api.projects(), api.items(scope)]).then(([projects, listed]) => ({
         items: listed.items,
         repos: [
           ...new Set([
@@ -31,9 +34,9 @@ export function QuickAddDialog({ onClose }: { onClose: () => void }) {
             ...listed.items.map((i) => i.repo),
             ...(shown ? [shown] : []),
           ]),
-        ],
+        ].filter((repo) => repo === shown || shows(repo)),
       })),
-    [shown],
+    [shown, scope, shows],
   );
   const repos = loaded?.repos ?? null;
   const items: WorkItem[] = loaded?.items ?? [];

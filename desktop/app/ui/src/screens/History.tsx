@@ -12,6 +12,7 @@ import { Tooltip } from "../components/Tooltip";
 import { age, settledAt, stamp } from "../lib/format";
 import { useUrlParams } from "../lib/url";
 import { useLive } from "../state/live";
+import { useWorkspace } from "../state/workspace";
 import { modalOpen, composing, isTyping } from "../lib/keys";
 import { SourceBadge } from "../components/SourceBadge";
 import { SidePanel } from "../components/SidePanel";
@@ -64,9 +65,11 @@ export function History() {
   // The server filters and pages: the history can be far longer than any
   // one fetch. The search waits for typing to pause.
   const debounced = useDebounced(query, SEARCH_DELAY_MS);
+  const { scope: inWorkspace } = useWorkspace();
   const { data, error: loadError } = useLoad<ReviewListing>(
     () =>
       api.listReviews({
+        ...inWorkspace,
         status: status || ENDED,
         include_revised: "true",
         q: debounced,

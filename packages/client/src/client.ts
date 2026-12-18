@@ -173,6 +173,8 @@ export type NotificationQuery = {
   done?: boolean;
   /** only the reviews with a starred round */
   starred?: boolean;
+  /** the workspace's notifications, and those that name no repository */
+  workspace?: string;
   limit?: number;
   offset?: number;
 };
@@ -186,6 +188,7 @@ const notificationFilters = (f: NotificationQuery): Record<string, string | unde
   q: f.q || undefined,
   done: f.done ? "true" : undefined,
   starred: f.starred ? "true" : undefined,
+  workspace: f.workspace || undefined,
 });
 
 export const api = {
@@ -206,7 +209,11 @@ export const api = {
       `/api/v1/sessions${query(params)}`,
     ),
   /** how many work items are open, in progress or on hold, and how many of them are in progress */
-  itemCounts: () => request<{ open: number; in_progress: number }>("GET", "/api/v1/items/counts"),
+  itemCounts: (workspace?: string) =>
+    request<{ open: number; in_progress: number }>(
+      "GET",
+      `/api/v1/items/counts${workspace ? `?workspace=${encodeURIComponent(workspace)}` : ""}`,
+    ),
   /** the work items the filters keep, without their descriptions: by
    *  default those open or in progress */
   items: (
@@ -220,10 +227,18 @@ export const api = {
       queued?: "true";
       /** `title`: `q` is looked for in the titles only */
       in?: "title";
+      workspace?: string;
     } = {},
   ) => request<{ items: WorkItem[]; next: string[] }>("GET", `/api/v1/items${query({ ...params, fields: "summary" })}`),
   /** the items whose title, description or comments match `q`, best first */
-  searchItems: (params: { q: string; status?: string; repo?: string; project?: string; limit?: number }) =>
+  searchItems: (params: {
+    q: string;
+    status?: string;
+    repo?: string;
+    project?: string;
+    limit?: number;
+    workspace?: string;
+  }) =>
     request<{ items: FoundItem[] }>(
       "GET",
       `/api/v1/items/search${query({ ...params, limit: params.limit?.toString() })}`,
@@ -470,7 +485,11 @@ export const api = {
         offset: filters.offset?.toString(),
       })}`,
     ),
-  notificationCounts: () => request<InboxCounts>("GET", "/api/v1/notifications/counts"),
+  notificationCounts: (workspace?: string) =>
+    request<InboxCounts>(
+      "GET",
+      `/api/v1/notifications/counts${workspace ? `?workspace=${encodeURIComponent(workspace)}` : ""}`,
+    ),
   /** marks a notification read, or unread */
   setNotificationRead: (id: number, read: boolean) =>
     request<void>(read ? "PUT" : "DELETE", `/api/v1/notifications/${id}/read`),

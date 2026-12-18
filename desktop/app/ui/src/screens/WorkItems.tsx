@@ -30,6 +30,7 @@ import { SearchInput } from "../components/SearchInput";
 import { PopoverMenu } from "../components/PopoverMenu";
 import { NO_PROJECT, inScope, scopeOf, MANAGE_PROJECTS, scopeOptions, setScope, useUrlParams } from "../lib/url";
 import { useLive, aboutItems, useNoticeCount } from "../state/live";
+import { useWorkspace } from "../state/workspace";
 import { useSettings } from "../state/settings";
 import { useToast } from "../state/toasts";
 import { useWindowKey } from "../lib/useWindowKey";
@@ -167,6 +168,7 @@ export function WorkItems() {
   const itemNotices = useNoticeCount(aboutItems);
   // a status that already lists the closed items has no closed sub-items to add
   const addClosed = closedSubs && !["done", "cancelled", "all"].includes(status);
+  const { scope: inWorkspace } = useWorkspace();
   const { data: loaded, error: loadError } = useLoad(async () => {
     const q = debounced || undefined;
     const statusQuery = STATUSES.find((s) => s.value === status)?.query;
@@ -174,7 +176,7 @@ export function WorkItems() {
       // the best matches first, in the repository or project chosen; with
       // the statuses open by default, the closed items that match follow
       // the open ones
-      const within = { q: debounced, repo: repoParam, project: projectParam, limit: FOUND_LIMIT };
+      const within = { ...inWorkspace, q: debounced, repo: repoParam, project: projectParam, limit: FOUND_LIMIT };
       const [listed, closed] = await Promise.all([
         api.searchItems({ ...within, status: statusQuery }),
         status === "" ? api.searchItems({ ...within, status: "done,cancelled" }) : Promise.resolve({ items: [] }),
@@ -187,10 +189,10 @@ export function WorkItems() {
       };
     }
     const [listed, closed] = await Promise.all([
-      api.items({ status: statusQuery, q, in: searchMode === "title" ? "title" : undefined }),
+      api.items({ ...inWorkspace, status: statusQuery, q, in: searchMode === "title" ? "title" : undefined }),
       addClosed
         ? api
-            .items({ status: "done,cancelled", q, in: searchMode === "title" ? "title" : undefined })
+            .items({ ...inWorkspace, status: "done,cancelled", q, in: searchMode === "title" ? "title" : undefined })
             .then((d) => d.items)
         : Promise.resolve([]),
     ]);

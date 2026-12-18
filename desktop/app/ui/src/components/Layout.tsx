@@ -23,6 +23,7 @@ import {
   ArrowRightLeft,
   Trash2,
   type LucideIcon,
+  Layers,
 } from "lucide-react";
 import { pageLink } from "../lib/pageMemory";
 import { useScrollMemory } from "../lib/useScrollMemory";
@@ -35,7 +36,8 @@ import { SettingsDialog, type SettingsSection } from "./settings/SettingsDialog"
 import { Toasts } from "./Toasts";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { FeedbackDialog, rememberFeedbackEmail, type FeedbackDraft } from "./FeedbackDialog";
-import { MOD, SHIFT, modalOpen, isTyping } from "../lib/keys";
+import { MOD, SHIFT, modalOpen, isTyping, isMac } from "../lib/keys";
+import { useWorkspace, workspaceKey } from "../state/workspace";
 import { QuickAddDialog } from "./QuickAddDialog";
 import { NEW_SESSION_PATH, type NewSessionInitial } from "./NewSession";
 import { HISTORY_PATH, Sidebar, useSidebarWidth } from "./Sidebar";
@@ -80,6 +82,22 @@ const pageTitle = (path: string) =>
 export function Layout({ children }: { children: ReactNode }) {
   const pendingNow = usePendingNow();
   const { namedProjects } = useProjects();
+  const workspace = useWorkspace();
+  // ⌃1 to ⌃9 select the workspaces in their order, and ⌃0 All workspaces
+  const workspaceNow = useLatest(workspace);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const n = workspaceKey(event, isMac);
+      if (n === null || event.defaultPrevented) return;
+      const { workspaces, select } = workspaceNow.current;
+      if (n === 0) select(null);
+      else if (workspaces[n - 1]) select(workspaces[n - 1].id);
+      else return;
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [workspaceNow]);
   const location = useLocation();
   // the element the pages scroll in
   const main = useRef<HTMLElement>(null);
@@ -290,6 +308,18 @@ export function Layout({ children }: { children: ReactNode }) {
       icon: LayoutGrid,
       run: () => navigate(`/?project=${encodeURIComponent(project.id)}`),
     })),
+    // each workspace, to switch to it
+    ...workspace.workspaces
+      .filter((w) => w.id !== workspace.selected?.id)
+      .map<PaletteAction>((w) => ({
+        id: `workspace-${w.id}`,
+        label: `Switch to ${w.name}`,
+        icon: Layers,
+        run: () => workspace.select(w.id),
+      })),
+    ...(workspace.selected
+      ? [{ id: "workspace-all", label: "Switch to all workspaces", icon: Layers, run: () => workspace.select(null) }]
+      : []),
     fromCommand("go-plugins", Blocks),
     { id: "periodic-table", label: "Show the periodic table", icon: Atom, run: () => void navigate("/elements") },
     {

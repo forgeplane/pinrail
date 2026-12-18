@@ -95,7 +95,15 @@ impl Notifications {
             "total": total,
             // each tab's count of what the filters keep, and of everything
             "counts": self.db.notification_counts_of(filters)?.to_json(),
-            "all": self.db.notification_counts()?.to_json(),
+            // in the workspace, when the list keeps one
+            "all": match &filters.workspace {
+                Some(workspace) => self.db.notification_counts_of(&NotificationFilters {
+                    workspace: Some(workspace.clone()),
+                    ..Default::default()
+                })?,
+                None => self.db.notification_counts()?,
+            }
+            .to_json(),
             "up_to": up_to,
         }))
     }

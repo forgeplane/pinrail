@@ -63,21 +63,21 @@ type Live = {
 
 type Plugins = Pick<Live, "plugins" | "pluginIcon">;
 /** The pending reviews, and what is drawn from them. */
-type Pending = Pick<Live, "pending" | "pendingCount" | "pendingUnloaded" | "projects" | "unassigned">;
+export type Pending = Pick<Live, "pending" | "pendingCount" | "pendingUnloaded" | "projects" | "unassigned">;
 /** The counts the sidebar shows. */
-type Counts = Pick<Live, "openItems" | "itemsInProgress" | "unreadUpdates">;
+export type Counts = Pick<Live, "openItems" | "itemsInProgress" | "unreadUpdates">;
 /** The person's projects. */
-type Projects = Pick<Live, "projectsVersion" | "namedProjects" | "projectsListing">;
+export type Projects = Pick<Live, "projectsVersion" | "namedProjects" | "projectsListing">;
 
 // each part alone, so that a component redraws only for the part it reads:
 // a count that changes does not redraw what shows the pending reviews
-const PendingContext = createContext<Pending | null>(null);
-const CountsContext = createContext<Counts | null>(null);
-const ProjectsContext = createContext<Projects | null>(null);
+export const PendingContext = createContext<Pending | null>(null);
+export const CountsContext = createContext<Counts | null>(null);
+export const ProjectsContext = createContext<Projects | null>(null);
 const HistoryContext = createContext(0);
 // the pending reviews as they are now, for a key or a command that acts on
 // them without drawing them
-const PendingNowContext = createContext<{ readonly current: Review[] } | null>(null);
+export const PendingNowContext = createContext<{ readonly current: Review[] } | null>(null);
 // the plugins alone, which change far less often than the rest: a badge
 // that only shows an icon does not redraw on every event
 const PluginsContext = createContext<Plugins | null>(null);

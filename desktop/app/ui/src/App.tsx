@@ -15,6 +15,7 @@ import { LiveProvider } from "./state/live";
 import { SettingsProvider } from "./state/settings";
 import { ToastProvider } from "./state/toasts";
 import { TopBarProvider } from "./state/topbar";
+import { WorkspaceProvider, useWorkspace } from "./state/workspace";
 
 /** The History page is now a tab of the inbox: old links open it, with their filters. */
 function ToHistoryTab() {
@@ -28,6 +29,8 @@ function Shell() {
   useNativeRoutes();
   useExternalLinks();
   const { pathname, search } = useLocation();
+  // every page reads its lists again for the workspace selected
+  const workspace = useWorkspace().selected?.id ?? "all";
   useEffect(() => {
     const page = pageFeature(pathname, search);
     if (page) countFeature(page);
@@ -36,7 +39,7 @@ function Shell() {
   return (
     <Layout>
       <ErrorBoundary resetKey={pathname}>
-        <Routes>
+        <Routes key={workspace}>
           <Route path="/" element={<Inbox />} />
           <Route path="/reviews/:id" element={<ReviewScreen />} />
           <Route path="/history" element={<ToHistoryTab />} />
@@ -59,9 +62,11 @@ export function App() {
       <LiveProvider>
         <TopBarProvider>
           <SettingsProvider>
-            <ToastProvider>
-              <Shell />
-            </ToastProvider>
+            <WorkspaceProvider>
+              <ToastProvider>
+                <Shell />
+              </ToastProvider>
+            </WorkspaceProvider>
           </SettingsProvider>
         </TopBarProvider>
       </LiveProvider>

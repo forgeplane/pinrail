@@ -9,6 +9,7 @@ import { Pager, pageOf, pageSizeOf } from "../components/Pager";
 import { DiscardDialog } from "../components/DiscardDialog";
 import { clearAll, useUrlParams } from "../lib/url";
 import { useLive, useNoticeCount } from "../state/live";
+import { useWorkspace } from "../state/workspace";
 import { hasMod, modalOpen, isTyping } from "../lib/keys";
 import { useSettings } from "../state/settings";
 import { SidePanel } from "../components/SidePanel";
@@ -150,7 +151,9 @@ function Notifications({ tab }: { tab: Exclude<InboxTab, "history"> }) {
 
   const page = pageOf(params.get("page"));
   const size = pageSizeOf(params.get("per"));
+  const { scope: inWorkspace } = useWorkspace();
   const filters: NotificationQuery = {
+    ...inWorkspace,
     kind: list("kind"),
     scope: list("scope"),
     plugin: list("plugin"),

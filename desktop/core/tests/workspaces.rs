@@ -398,6 +398,18 @@ async fn the_lists_keep_one_workspace_and_what_has_no_repository() {
     let (_, listed) = call(&app, "GET", "/api/v1/reviews?workspace=w_personal", None).await;
     assert_eq!(titles(&listed), ["Post", "Scratch"]);
 
+    // the open items' count is the workspace's
+    let (_, counts) = call(
+        &app,
+        "GET",
+        &format!("/api/v1/items/counts?workspace={work}"),
+        None,
+    )
+    .await;
+    assert_eq!(counts["open"], 1, "{counts}");
+    let (_, counts) = call(&app, "GET", "/api/v1/items/counts", None).await;
+    assert_eq!(counts["open"], 2, "{counts}");
+
     // what waits in the inbox, and its count, are the workspace's too
     let (_, counts) = call(
         &app,
@@ -417,6 +429,8 @@ async fn the_lists_keep_one_workspace_and_what_has_no_repository() {
     )
     .await;
     assert_eq!(waiting["total"], 2, "{waiting}");
+    // and what the inbox counts as everything is the workspace's
+    assert_eq!(waiting["all"]["waiting"], 2, "{waiting}");
 
     let (_, sessions) = call(
         &app,

@@ -5,12 +5,14 @@
 // waited for until it does.
 
 import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, FolderOpen, Lightbulb } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { api, ApiError, inTauri } from "../api/client";
 import { defaultAgent, runtime, type RecentFolder, type StartableAgent } from "../api/runtime";
 import { readStored, writeStored } from "../lib/storage";
 import { useSettings } from "../state/settings";
+import { useWorkspace } from "../state/workspace";
+import { useLatest } from "../lib/useLatest";
 import { composing, hasMod, modalOpen } from "../lib/keys";
 import { TIPS, tipParts } from "../lib/tips";
 import { useWindowKey } from "../lib/useWindowKey";
@@ -94,12 +96,16 @@ export function NewSession() {
   const navigate = useNavigate();
   const initial = ((useLocation().state as { start?: NewSessionInitial } | null)?.start ?? {}) as NewSessionInitial;
   const [agents, setAgents] = useState(knownAgents);
-  const [folders, setFolders] = useState(knownFolders);
+  // the selected workspace's folders, and those of no repository it does not hold
+  const { shows } = useWorkspace();
+  const [allFolders, setFolders] = useState(knownFolders);
+  const folders = useMemo(() => allFolders.filter((f) => shows(f.repo)), [allFolders, shows]);
+  const showsNow = useLatest(shows);
   // what was typed and chosen here stays, through a visit to another page,
   // until the session starts
   const [draft] = useState(readDraft);
   const [folder, setFolder] = useState(
-    () => initial.folder ?? draft.folder ?? knownFolders.find((f) => f.exists)?.folder ?? "",
+    () => initial.folder ?? draft.folder ?? knownFolders.find((f) => f.exists && shows(f.repo))?.folder ?? "",
   );
   const [agent, setAgent] = useState<string | null>(
     () => initial.agent ?? draft.agent ?? defaultAgent(knownAgents)?.id ?? null,
@@ -150,14 +156,14 @@ export function NewSession() {
         knownFolders = found;
         if (!current) return;
         setFolders(found);
-        setFolder((typed) => typed || found.find((f) => f.exists)?.folder || "");
+        setFolder((typed) => typed || found.find((f) => f.exists && showsNow.current(f.repo))?.folder || "");
       },
       () => {},
     );
     return () => {
       current = false;
     };
-  }, []);
+  }, [showsNow]);
 
   // installed agents first, then up to two that are not
   const shown = [...agents.filter((a) => a.installed), ...agents.filter((a) => !a.installed).slice(0, 2)];

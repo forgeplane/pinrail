@@ -16,6 +16,7 @@ import { AgentIcon } from "@pinrail/agent-icons";
 import { itemPath } from "./ItemChip";
 import { ItemStatusIcon } from "./ItemStatusIcon";
 import { aboutSessions, useLive, useNoticeCount, usePlugins } from "../state/live";
+import { useWorkspace } from "../state/workspace";
 import { useSettings } from "../state/settings";
 import { countFeature } from "../lib/usage";
 import { OutcomeBadge } from "./Badges";
@@ -102,6 +103,8 @@ export function CommandPalette({
   onNewSession?: (folder?: string) => void;
 }) {
   const { pending: waiting } = useLive();
+  // what the palette finds is in the selected workspace
+  const workspace = useWorkspace().scope.workspace;
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { inbox } = useSettings().settings;
@@ -139,13 +142,13 @@ export function CommandPalette({
   useEffect(() => {
     let current = true;
     api
-      .sessions({ limit: LISTED })
+      .sessions({ workspace, limit: LISTED })
       .then((found) => current && setListed(found.sessions))
       .catch(() => current && setListed([]));
     return () => {
       current = false;
     };
-  }, [changed]);
+  }, [changed, workspace]);
   const shown = sessionShown(pathname);
   const isShown = (s: Session) => !!shown && s.agent === shown.agent && s.id === shown.id;
   const input = useRef<HTMLInputElement>(null);
@@ -166,10 +169,10 @@ export function CommandPalette({
     if (!wantsItems || itemsAsked.current) return;
     itemsAsked.current = true;
     api
-      .items({ status: EVERY_ITEM_STATUS })
+      .items({ workspace, status: EVERY_ITEM_STATUS })
       .then(({ items }) => setWorkItems(items))
       .catch(() => setWorkItems([]));
-  }, [wantsItems]);
+  }, [wantsItems, workspace]);
 
   // decided reviews come from the server, a moment after typing stops
   useEffect(() => {
@@ -180,6 +183,7 @@ export function CommandPalette({
       () => {
         api
           .listReviews({
+            workspace,
             status: "decided,discarded,withdrawn,expired",
             q: q || undefined,
             include_revised: "true",
@@ -194,7 +198,7 @@ export function CommandPalette({
       current = false;
       window.clearTimeout(timer);
     };
-  }, [q, filter, all]);
+  }, [q, filter, all, workspace]);
 
   // the sessions whose name, stage or agent holds the words, from the
   // server, once something is typed
@@ -205,7 +209,7 @@ export function CommandPalette({
     const timer = window.setTimeout(
       () => {
         api
-          .sessions({ q: q || undefined, limit: all ? "5" : "20", include_archived: "true" })
+          .sessions({ workspace, q: q || undefined, limit: all ? "5" : "20", include_archived: "true" })
           .then((found) => current && setSessions(found.sessions))
           .catch(() => current && setSessions([]));
       },
@@ -215,7 +219,7 @@ export function CommandPalette({
       current = false;
       window.clearTimeout(timer);
     };
-  }, [q, filter, all]);
+  }, [q, filter, all, workspace]);
 
   // the stages agents started, from the server, once something is typed
   useEffect(() => {

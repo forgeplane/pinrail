@@ -102,6 +102,8 @@ export type Settings = {
     muted_repos: string[];
   };
   sessions: { layout: "project" | "repository" | "list" };
+  /** the workspace the app shows, by its id, or `all` */
+  workspaces: { selected: string };
   /** how the Work items page lists the items, and shows sub-items */
   items: {
     layout: "project" | "repository" | "list";
@@ -171,6 +173,7 @@ type Patch = {
   shortcut?: Partial<Settings["shortcut"]>;
   inbox?: Partial<Omit<Settings["inbox"], "show">> & { show?: Partial<InboxShow> };
   sessions?: Partial<Settings["sessions"]>;
+  workspaces?: Partial<Settings["workspaces"]>;
   items?: Partial<Settings["items"]>;
   /** a change to one or more plugins' settings, merged key by key */
   plugins?: Record<string, Record<string, unknown>>;
@@ -226,6 +229,7 @@ type Served = Pick<
   | "shortcut"
   | "inbox"
   | "sessions"
+  | "workspaces"
   | "items"
   | "plugins"
   | "links"
@@ -275,6 +279,7 @@ export const fromServer = (s: ServerSettings): Served => ({
     muted_repos: s.inbox?.muted_repos ?? [],
   },
   sessions: { layout: s.sessions?.layout ?? "list" },
+  workspaces: { selected: s.workspaces?.selected ?? "all" },
   items: {
     layout: s.items?.layout ?? "project",
     nesting: s.items?.nesting ?? "nested",
@@ -359,6 +364,7 @@ export function mergeSettings(base: Served, patch: Patch): Served {
     shortcut: { ...base.shortcut, ...patch.shortcut },
     inbox: { ...base.inbox, ...patch.inbox, show: { ...base.inbox.show, ...patch.inbox?.show } },
     sessions: { ...base.sessions, ...patch.sessions },
+    workspaces: { ...base.workspaces, ...patch.workspaces },
     items: { ...base.items, ...patch.items },
     plugins: mergePlugins(base.plugins, patch.plugins),
     links: mergeLinks(base.links, patch.links),
@@ -393,6 +399,7 @@ export function patchBody(patch: Patch): Record<string, unknown> {
   if (patch.shortcut) body.shortcut = patch.shortcut;
   if (patch.inbox) body.inbox = patch.inbox;
   if (patch.sessions) body.sessions = patch.sessions;
+  if (patch.workspaces) body.workspaces = patch.workspaces;
   if (patch.items) body.items = patch.items;
   if (patch.plugins) body.plugins = patch.plugins;
   if (patch.links) body.links = patch.links;
@@ -436,6 +443,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     shortcut: { global: DEFAULT_GLOBAL_SHORTCUT, global_opens: "oldest" },
     inbox: { open_in: "panel", done_read: "week", layout: "repository", show: INBOX_SHOW, muted_repos: [] },
     sessions: { layout: "list" },
+    workspaces: { selected: "all" },
     items: {
       layout: "project",
       nesting: "nested",

@@ -25,6 +25,7 @@ import { age, stamp } from "../lib/format";
 import { modalOpen, isTyping } from "../lib/keys";
 import { scopeOf, MANAGE_PROJECTS, scopeOptions, setScope, useUrlParams } from "../lib/url";
 import { useLive, aboutSessions, useNoticeCount } from "../state/live";
+import { useWorkspace } from "../state/workspace";
 import { STATE_LABEL, stateOf } from "../lib/sidebarSessions";
 import { useSettings } from "../state/settings";
 import { useTopBar } from "../state/topbar";
@@ -84,9 +85,11 @@ export function Sessions() {
   const debounced = useDebounced(query, SEARCH_DELAY_MS);
   // anything sent, answered or withdrawn moves the sessions
   const sessionNotices = useNoticeCount(aboutSessions);
+  const { scope: inWorkspace } = useWorkspace();
   const { data, error: loadError } = useLoad(
     () =>
       api.sessions({
+        ...inWorkspace,
         q: debounced,
         repo,
         project,

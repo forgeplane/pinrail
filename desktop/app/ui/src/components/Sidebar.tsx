@@ -17,6 +17,7 @@ import { ItemStatusIcon } from "./ItemStatusIcon";
 import { Tooltip } from "./Tooltip";
 import { UpdateNotice } from "./UpdateNotice";
 import { useResizableWidth } from "../lib/useResizableWidth";
+import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
 // The sidebar's pages, with the History tab, which has a shortcut and no
 // entry of its own; their keys come from the commands table.
@@ -104,6 +105,7 @@ export function Sidebar({
         {toggle}
       </div>
       <div className="sidebar-scroll" data-testid="sidebar-scroll">
+        <WorkspaceSwitcher onManage={() => onSettings("projects")} />
         <nav className="app-nav" aria-label="Main">
           {SIDEBAR.map(({ key, label, to, Icon, keys }) => (
             <Fragment key={key}>

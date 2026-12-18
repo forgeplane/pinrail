@@ -34,6 +34,7 @@ import { iconInput, leastUsedColor } from "../../lib/projectAvatar";
 import { squarePng } from "../../lib/projectImage";
 import { countFeature } from "../../lib/usage";
 import { useLive } from "../../state/live";
+import { useWorkspace } from "../../state/workspace";
 import { useToast } from "../../state/toasts";
 import { Dialog } from "../Dialog";
 import { useLoad } from "../../lib/useLoad";
@@ -92,8 +93,9 @@ export function ProjectsSection({ startNew, onStarted }: { startNew: boolean; on
   const dropOn = drag.dropOn;
   const [folded, setFolded] = useState<string[]>([]);
   const [filter, setFilter] = useState("");
-  // the workspace whose tab is open, the first one until the person picks one
-  const [tab, setTab] = useState<string | null>(null);
+  // the workspace whose tab is open: the selected one, or the first with All workspaces
+  const { selected } = useWorkspace();
+  const [tab, setTab] = useState<string | null>(selected?.id ?? null);
   // bumped after a change made here, so the section shows it without
   // waiting for the event that announces it
   const [reloads, setReloads] = useState(0);

@@ -783,6 +783,8 @@ export type ServerSettings = {
     };
   };
   sessions?: { layout?: "project" | "repository" | "list" };
+  /** the workspace the app shows, by its id, or `all` */
+  workspaces?: { selected?: string };
   items?: {
     layout?: "project" | "repository" | "list";
     nesting?: "nested" | "flat";
