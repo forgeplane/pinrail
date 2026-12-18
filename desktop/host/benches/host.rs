@@ -21,6 +21,22 @@
 //!   alternate screen.
 //! - The host's resident memory with 10 terminals of 10,000 lines each.
 //!
+//! The remote mode runs the host behind a pipe that adds 25 ms each way and
+//! limits each way to 2 MB/s, as a network to a server does, reached
+//! through the core's `HostLink`:
+//!
+//! - The added delay of a keystroke's echo above the round trip: at most
+//!   5 ms.
+//! - CPU with 10 agents redrawing a spinner ten times a second, each with a
+//!   viewer: at most 5 % of one core.
+//! - Compared with the baseline only: the delay an upload adds to the echo,
+//!   and the bytes on the link for a scripted agent turn, as a share of its
+//!   raw output.
+//!
+//! These two budgets hold on every machine: they are checked with
+//! `--skip-budgets` too, and fail the run, also with `--no-fail`, when
+//! missed by more than a fifth. `--remote-only` runs the remote mode alone.
+//!
 //! It prints the results as JSON and exits with 1 when a budget fails.
 //! With `--baseline <file>`, it also fails when a result is more than 15 %
 //! worse than the baseline's, beyond a small margin for the measures whose
@@ -30,7 +46,7 @@
 //! such as CI's, and `--no-fail` reports the failures without exiting with
 //! 1. Each result is the best of three runs.
 //!
-//!     cargo bench -p pinrail-host --bench host -- [--baseline <file>] [--write-baseline <file>] [--skip-budgets] [--no-fail]
+//!     cargo bench -p pinrail-host --bench host -- [--baseline <file>] [--write-baseline <file>] [--skip-budgets] [--no-fail] [--remote-only]
 
 #[cfg(unix)]
 #[path = "host/unix.rs"]

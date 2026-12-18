@@ -1,5 +1,8 @@
 //! The benchmark itself, on Unix, where the host runs.
 
+#[path = "remote.rs"]
+mod remote;
+
 use std::time::{Duration, Instant};
 
 use pinrail_host::filter::QueryFilter;
@@ -23,6 +26,10 @@ struct Measure {
     unit: &'static str,
     /// None for a measure compared with the baseline only.
     budget: Option<f64>,
+    /// Whether the budget holds on every machine, as one measured against
+    /// the pipe's delay does: it is checked with `--skip-budgets` too, and
+    /// fails only when missed by more than a fifth.
+    everywhere: bool,
     higher_is_better: bool,
     margin: f64,
 }
@@ -32,6 +39,7 @@ const MEASURES: &[Measure] = &[
         name: "throughput_tui",
         unit: "MB/s",
         budget: Some(250.0),
+        everywhere: false,
         higher_is_better: true,
         margin: 0.0,
     },
@@ -39,6 +47,7 @@ const MEASURES: &[Measure] = &[
         name: "throughput_plain",
         unit: "MB/s",
         budget: Some(500.0),
+        everywhere: false,
         higher_is_better: true,
         margin: 0.0,
     },
@@ -46,6 +55,7 @@ const MEASURES: &[Measure] = &[
         name: "memory_10k_lines",
         unit: "MiB",
         budget: Some(15.0),
+        everywhere: false,
         higher_is_better: false,
         margin: 0.0,
     },
@@ -53,6 +63,7 @@ const MEASURES: &[Measure] = &[
         name: "idle_cpu_10_agents",
         unit: "% of a core",
         budget: Some(1.0),
+        everywhere: false,
         higher_is_better: false,
         margin: 0.5,
     },
@@ -60,6 +71,7 @@ const MEASURES: &[Measure] = &[
         name: "first_paint_5k_lines",
         unit: "ms",
         budget: Some(10.0),
+        everywhere: false,
         higher_is_better: false,
         margin: 1.0,
     },
@@ -67,6 +79,7 @@ const MEASURES: &[Measure] = &[
         name: "viewer_throughput_tui",
         unit: "MB/s",
         budget: None,
+        everywhere: false,
         higher_is_better: true,
         margin: 0.0,
     },
@@ -74,6 +87,7 @@ const MEASURES: &[Measure] = &[
         name: "viewer_throughput_tui_3_viewers",
         unit: "MB/s",
         budget: None,
+        everywhere: false,
         higher_is_better: true,
         margin: 0.0,
     },
@@ -81,6 +95,7 @@ const MEASURES: &[Measure] = &[
         name: "outbox_throughput_tui",
         unit: "MB/s",
         budget: None,
+        everywhere: false,
         higher_is_better: true,
         margin: 0.0,
     },
@@ -88,6 +103,7 @@ const MEASURES: &[Measure] = &[
         name: "outbox_throughput_tui_3_viewers",
         unit: "MB/s",
         budget: None,
+        everywhere: false,
         higher_is_better: true,
         margin: 0.0,
     },
@@ -95,6 +111,7 @@ const MEASURES: &[Measure] = &[
         name: "attach_binary_10k_lines",
         unit: "ms",
         budget: None,
+        everywhere: false,
         higher_is_better: false,
         margin: 5.0,
     },
@@ -102,6 +119,7 @@ const MEASURES: &[Measure] = &[
         name: "first_paint_alt_screen_5k_lines",
         unit: "ms",
         budget: None,
+        everywhere: false,
         higher_is_better: false,
         margin: 1.0,
     },
@@ -109,10 +127,43 @@ const MEASURES: &[Measure] = &[
         name: "host_memory_10_terminals",
         unit: "MiB",
         budget: None,
+        everywhere: false,
         higher_is_better: false,
         // resident memory includes what the allocator keeps, which varies
         // by tens of MiB from run to run
         margin: 40.0,
+    },
+    Measure {
+        name: "remote_echo_delay",
+        unit: "ms",
+        budget: Some(5.0),
+        everywhere: true,
+        higher_is_better: false,
+        margin: 2.0,
+    },
+    Measure {
+        name: "remote_echo_delay_uploading",
+        unit: "ms",
+        budget: None,
+        everywhere: false,
+        higher_is_better: false,
+        margin: 2.0,
+    },
+    Measure {
+        name: "remote_turn_bytes",
+        unit: "% of the output",
+        budget: None,
+        everywhere: false,
+        higher_is_better: false,
+        margin: 2.0,
+    },
+    Measure {
+        name: "remote_cpu_10_busy_agents",
+        unit: "% of a core",
+        budget: Some(5.0),
+        everywhere: true,
+        higher_is_better: false,
+        margin: 1.0,
     },
 ];
 
@@ -740,15 +791,18 @@ fn host_memory() -> f64 {
     grown
 }
 
-/// What failed: a budget, or the baseline by more than the tolerance.
+/// What failed: a budget, or the baseline by more than the tolerance; and
+/// apart, the budgets that hold on every machine and were missed by more
+/// than a fifth.
 fn check(
     results: &serde_json::Map<String, Value>,
     baseline: Option<&Value>,
     budgets: bool,
-) -> Vec<String> {
+) -> (Vec<String>, Vec<String>) {
     let mut failures = Vec::new();
+    let mut everywhere = Vec::new();
     for measure in MEASURES {
-        let Some(value) = results[measure.name].as_f64() else {
+        let Some(value) = results.get(measure.name).and_then(Value::as_f64) else {
             continue;
         };
         let within = |limit: f64| {
@@ -758,7 +812,19 @@ fn check(
                 value <= limit
             }
         };
-        if let Some(budget) = measure.budget.filter(|_| budgets)
+        if let Some(budget) = measure.budget.filter(|_| measure.everywhere) {
+            let limit = if measure.higher_is_better {
+                budget * 0.8
+            } else {
+                budget * 1.2
+            };
+            if !within(limit) {
+                everywhere.push(format!(
+                    "{}: {value:.2} {} misses the budget of {budget} {} by more than a fifth",
+                    measure.name, measure.unit, measure.unit
+                ));
+            }
+        } else if let Some(budget) = measure.budget.filter(|_| budgets)
             && !within(budget)
         {
             failures.push(format!(
@@ -780,26 +846,14 @@ fn check(
             }
         }
     }
-    failures
+    (failures, everywhere)
 }
 
-pub fn main() {
-    let mut args = std::env::args().skip(1);
-    let (mut baseline, mut write_baseline, mut budgets, mut fail) = (None, None, true, true);
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--baseline" => baseline = args.next(),
-            "--write-baseline" => write_baseline = args.next(),
-            "--skip-budgets" => budgets = false,
-            "--no-fail" => fail = false,
-            // cargo bench passes --bench
-            _ => {}
-        }
-    }
+/// Records the measures of the host on this computer in `results`.
+fn local_measures(results: &mut serde_json::Map<String, Value>) {
     let mut r = Rng(42);
     let tui_bytes = tui(&mut r);
     let plain_bytes = plain(&mut r);
-    let mut results = serde_json::Map::new();
     results.insert("throughput_tui".into(), json!(throughput(&tui_bytes)));
     results.insert("throughput_plain".into(), json!(throughput(&plain_bytes)));
     results.insert("memory_10k_lines".into(), json!(memory()));
@@ -828,12 +882,50 @@ pub fn main() {
         json!(first_paint_alt_screen()),
     );
     results.insert("host_memory_10_terminals".into(), json!(host_memory()));
+}
+
+/// Records the measures of the remote mode in `results`.
+fn remote_measures(results: &mut serde_json::Map<String, Value>) {
+    let runtime = tokio::runtime::Runtime::new().expect("a Tokio runtime");
+    let (echo, echo_uploading) = remote::echo_delays(&runtime);
+    results.insert("remote_echo_delay".into(), json!(echo));
+    results.insert("remote_echo_delay_uploading".into(), json!(echo_uploading));
+    results.insert(
+        "remote_turn_bytes".into(),
+        json!(remote::turn_bytes_ratio(&runtime) * 100.0),
+    );
+    results.insert(
+        "remote_cpu_10_busy_agents".into(),
+        json!(remote::busy_cpu(&runtime)),
+    );
+}
+
+pub fn main() {
+    let mut args = std::env::args().skip(1);
+    let (mut baseline, mut write_baseline, mut budgets, mut fail) = (None, None, true, true);
+    let mut local = true;
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--baseline" => baseline = args.next(),
+            "--write-baseline" => write_baseline = args.next(),
+            "--skip-budgets" => budgets = false,
+            "--no-fail" => fail = false,
+            "--remote-only" => local = false,
+            // cargo bench passes --bench
+            _ => {}
+        }
+    }
+    let mut results = serde_json::Map::new();
+    if local {
+        local_measures(&mut results);
+    }
+    remote_measures(&mut results);
 
     let baseline: Option<Value> = baseline.map(|path| {
         let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
         serde_json::from_str(&text).unwrap_or_else(|e| panic!("{path}: {e}"))
     });
-    let failures = check(&results, baseline.as_ref(), budgets);
+    let (failures, missed) = check(&results, baseline.as_ref(), budgets);
     let report = json!({
         "results": results,
         "units": MEASURES
@@ -841,13 +933,16 @@ pub fn main() {
             .map(|m| (m.name.to_string(), json!(m.unit)))
             .collect::<serde_json::Map<_, _>>(),
         "failures": failures,
+        "missed_budgets": missed,
     });
     println!("{}", serde_json::to_string_pretty(&report).unwrap());
     if let Some(path) = write_baseline {
         let text = serde_json::to_string_pretty(&Value::Object(results)).unwrap();
         std::fs::write(&path, text + "\n").unwrap_or_else(|e| panic!("{path}: {e}"));
     }
-    if fail && !failures.is_empty() {
+    // a budget that holds on every machine fails the run, also with
+    // --no-fail, which keeps a worse baseline a warning
+    if !missed.is_empty() || fail && !failures.is_empty() {
         std::process::exit(1);
     }
 }

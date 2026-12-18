@@ -90,7 +90,12 @@ jobs:
           if-no-files-found: ignore
       # what is worse than the baseline, as a warning and in the summary
       - name: Report
+        if: always()
         run: |
+          missed=$(jq -r '.missed_budgets[]?' bench-host.json)
+          if [ -n "$missed" ]; then
+            { echo "### Budgets missed by more than a fifth"; echo; printf '%s\n' "$missed" | sed 's/^/- /'; echo; } >> "$GITHUB_STEP_SUMMARY"
+          fi
           worse=$(jq -r '.failures[]' bench-host.json)
           if [ -n "$worse" ]; then
             { echo "### Worse than the baseline"; echo; printf '%s\n' "$worse" | sed 's/^/- /'; } >> "$GITHUB_STEP_SUMMARY"
