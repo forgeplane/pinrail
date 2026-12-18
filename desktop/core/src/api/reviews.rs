@@ -1284,10 +1284,13 @@ async fn report(
         state.reviews().report(agent, cleared, &ended, false, now)?;
     }
     let id = admitted.session;
-    if keep_texts {
+    // the transcript is on the host the session runs on
+    let host = state.runtime().session_host(&agent, &id).ok();
+    if keep_texts && let Some(transcripts) = host.and_then(|h| state.runtime().transcripts(&h)) {
         state
             .runtime()
-            .complete_turn_reply(&agent, &id, &mut report);
+            .complete_turn_reply(&transcripts, &agent, &id, &mut report)
+            .await;
     }
     state
         .reviews()

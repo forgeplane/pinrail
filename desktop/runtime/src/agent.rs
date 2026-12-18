@@ -414,7 +414,7 @@ pub enum BlockedCheck {
 }
 
 /// The latest turn of an agent's transcript.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct TranscriptTurn {
     /// The agent's own id for the turn, as its hooks report it.
     pub agent_turn: Option<String>,

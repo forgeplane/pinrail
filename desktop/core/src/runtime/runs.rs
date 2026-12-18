@@ -443,6 +443,20 @@ impl super::Runtime {
         pinrail_runtime::with_read_folder(agent, argv, &self.session_files.to_string_lossy())
     }
 
+    /// The host of the session's latest run, by Pinrail's id: this
+    /// computer for a session Pinrail started no run of.
+    pub fn session_host(&self, agent: &str, session: &str) -> Result<String, RunError> {
+        Ok(self
+            .db
+            .runs(&RunFilters {
+                session: Some((agent.to_string(), session.to_string())),
+                ..RunFilters::default()
+            })?
+            .into_iter()
+            .next()
+            .map_or_else(|| LOCAL.to_string(), |run| run.host))
+    }
+
     /// Resumes a stopped session in a new terminal, in the folder it
     /// worked in, and returns its run. Refuses a session that already
     /// runs, in Pinrail or in another terminal, and one whose folder is
@@ -475,15 +489,7 @@ impl super::Runtime {
             .resume_with(&agent_session, &resume.agent_args)
             .ok_or_else(cannot)?;
         // the host of the session's latest run, which has its folder
-        let host = self
-            .db
-            .runs(&RunFilters {
-                session: Some(key.clone()),
-                ..RunFilters::default()
-            })?
-            .into_iter()
-            .next()
-            .map_or_else(|| LOCAL.to_string(), |run| run.host);
+        let host = self.session_host(&key.0, &key.1)?;
         let remote = host != LOCAL;
         let argv = if remote {
             argv

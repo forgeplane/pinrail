@@ -711,7 +711,9 @@ async fn answer(payload: &[u8], shared: &Shared) -> (Option<Value>, bool) {
         | "machine.disconnect"
         | "machine.update_skills"
         | "machine.folders"
-        | "machine.folder_states" => {
+        | "machine.folder_states"
+        | "machine.transcript_turn"
+        | "machine.turn_reply" => {
             let params = params(&message).clone();
             let method = method.to_string();
             let done = tokio::task::spawn_blocking(move || machine(&method, &params))
@@ -899,6 +901,16 @@ fn machine(method: &str, params: &Value) -> Result<Value, String> {
         ),
         "machine.disconnect" => crate::agents::disconnect(&home, text("agent"), text("sha")),
         "machine.folders" => crate::folders::list(text("path"), &home),
+        // what an agent's transcript here says of its latest turn
+        "machine.transcript_turn" => {
+            let adapter = pinrail_runtime::adapter(text("agent")).ok_or("no such agent")?;
+            Ok(json!(adapter.transcript_turn(Path::new(text("path")))))
+        }
+        "machine.turn_reply" => {
+            let adapter = pinrail_runtime::adapter(text("agent")).ok_or("no such agent")?;
+            let turn = params["agent_turn"].as_str();
+            Ok(json!(adapter.turn_reply(Path::new(text("path")), turn)))
+        }
         "machine.folder_states" => {
             let folders: Vec<String> = serde_json::from_value(params["folders"].clone())
                 .map_err(|_| "folders must be a list of paths")?;

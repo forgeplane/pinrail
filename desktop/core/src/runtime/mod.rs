@@ -472,8 +472,8 @@ impl PendingAuth {
     }
 }
 
-/// Records one `program_status` event from the host.
-fn record_program_status(app: &Arc<Pinrail>, params: &Value) {
+/// Records one `program_status` event from the host `host`.
+async fn record_program_status(app: &Arc<Pinrail>, host: &str, params: &Value) {
     let now = chrono::Utc::now();
     match app.runtime().program_status(params, now) {
         Ok(Some((agent, session, mut report))) => {
@@ -483,7 +483,14 @@ fn record_program_status(app: &Arc<Pinrail>, params: &Value) {
                 .as_bool()
                 .unwrap_or(true);
             // what a lost hook report would have said
-            let (prompt, texts) = app.runtime().from_transcript(&agent, &session, &mut report);
+            let (prompt, texts) = match app.runtime().transcripts(host) {
+                Some(transcripts) => {
+                    app.runtime()
+                        .from_transcript(&transcripts, &agent, &session, &mut report)
+                        .await
+                }
+                None => (None, false),
+            };
             if let Some(prompt) = &prompt {
                 if let Err(error) = app
                     .reviews()
@@ -579,7 +586,7 @@ async fn follow(app: Arc<Pinrail>, host: String, link: pinrail_host::link::HostL
                 }
                 Ok(HostEvent::Event { method, params }) if method == "program_status" => {
                     if let Some(params) = pending_auth.handle(params, tokio::time::Instant::now()) {
-                        record_program_status(&app, &params);
+                        record_program_status(&app, &host, &params).await;
                     }
                 }
                 Ok(HostEvent::Event { method, params }) if method == "notify" => {
@@ -632,7 +639,7 @@ async fn follow(app: Arc<Pinrail>, host: String, link: pinrail_host::link::HostL
                 }
             } => {
                 for params in pending_auth.take_due(tokio::time::Instant::now()) {
-                    record_program_status(&app, &params);
+                    record_program_status(&app, &host, &params).await;
                 }
             }
             changed = state.changed() => {

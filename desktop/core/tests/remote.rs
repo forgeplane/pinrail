@@ -771,3 +771,83 @@ async fn the_new_session_page_browses_a_server_s_folders_and_offers_its_recent_o
         "{here:?}"
     );
 }
+
+/// Claude Code's transcript lines for a person's prompt and the agent's
+/// reply to it.
+fn claude_turn(prompt_id: &str, prompt: &str, reply: &str) -> String {
+    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    [
+        json!({"type": "user", "promptId": prompt_id, "origin": {"kind": "human"},
+            "isSidechain": false, "timestamp": now, "message": {"role": "user", "content": prompt}}),
+        json!({"type": "assistant", "isSidechain": false, "timestamp": now,
+            "message": {"role": "assistant", "content": [{"type": "text", "text": reply}]}}),
+    ]
+    .iter()
+    .map(|line| format!("{line}\n"))
+    .collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_on_a_server_whose_stop_hook_was_lost_takes_its_reply_from_the_transcript_there() {
+    use pinrail_core::db::{Report, ReportEvent, Source};
+    let linked = linked().await;
+    let folder = linked.server.state.join("home/project");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("records"), "").unwrap();
+    let run = linked.start(&folder).await;
+    written(&folder, "token").await;
+    let session = (
+        run["session"]["agent"].as_str().unwrap().to_string(),
+        run["session"]["id"].as_str().unwrap().to_string(),
+    );
+    let transcript = linked
+        .server
+        .state
+        .join("home/.claude/projects/project/s1.jsonl");
+    std::fs::create_dir_all(transcript.parent().unwrap()).unwrap();
+
+    // the prompt hook reports the turn and the transcript on the server
+    std::fs::write(&transcript, claude_turn("p1", "Check the notes", "")).unwrap();
+    let now = chrono::Utc::now();
+    let prompt = Report {
+        event: ReportEvent::Prompt {
+            prompt: Some("Check the notes".into()),
+        },
+        at: now,
+        process: None,
+        origin: Default::default(),
+        transcript_path: Some(transcript.to_string_lossy().into_owned()),
+        agent_turn: Some("p1".into()),
+        cut: false,
+        source: Source::Hook,
+    };
+    linked
+        .app
+        .state
+        .reviews()
+        .report(&session.0, &session.1, &prompt, true, now)
+        .unwrap();
+    // the agent replies, its Stop hook is lost, and only the terminal
+    // says the turn is done
+    std::fs::write(
+        &transcript,
+        claude_turn("p1", "Check the notes", "The notes cover every change."),
+    )
+    .unwrap();
+    common::record(&folder, "state=done:app=claude-code").await;
+
+    let db = common::db(&linked.app);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let turns = db.turns(&session.0, &session.1).unwrap();
+        let reply = turns
+            .first()
+            .and_then(|t| t.replies.last())
+            .map(|r| r.text.clone());
+        if reply.as_deref() == Some("The notes cover every change.") {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{turns:?}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
