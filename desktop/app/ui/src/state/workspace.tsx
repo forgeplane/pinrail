@@ -4,10 +4,11 @@
 // every view that reads them shows that workspace alone. What names no
 // repository is in every workspace. With All workspaces, nothing changes.
 
-import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from "react";
-import { useSearchParams } from "react-router";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import type { Review, Workspace } from "../api/types";
+import { isMainPage, pageLink, rememberFor, rememberPage } from "../lib/pageMemory";
 import { useLoad } from "../lib/useLoad";
 import { useLatest } from "../lib/useLatest";
 import {
@@ -57,6 +58,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const listing = projects.projectsListing;
   const workspaces = useMemo(() => listing?.workspaces ?? [], [listing]);
   const selected = workspaces.find((w) => w.id === settings.workspaces.selected) ?? null;
+  // the pages' filters are kept for the selected workspace, also when it was
+  // selected elsewhere, such as in another window
+  useEffect(() => rememberFor(selected?.id ?? "all"), [selected?.id]);
 
   const repos = useMemo(() => {
     const of = new Map<string, string>();
@@ -94,21 +98,51 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [selected, pending.pending, shows],
   );
 
-  // a filter left on a repository or a project of another workspace is
-  // dropped when the person switches
+  // each workspace keeps its own filters on the main pages: a switch on one
+  // brings back those the new workspace left there. Elsewhere, a filter on a
+  // repository or a project of another workspace is dropped.
   const paramsNow = useLatest(params);
+  const location = useLocation();
+  const pathNow = useLatest(location.pathname);
+  const searchNow = useLatest(location.search);
+  // the selection, saved once the router shows the new address
+  const afterNavigation = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    const save = afterNavigation.current;
+    afterNavigation.current = null;
+    save?.();
+  }, [location.key]);
+  const navigate = useNavigate();
   const select = useCallback(
     (id: string | null) => {
-      void update({ workspaces: { selected: id ?? "all" } });
-      if (!id) return;
+      // the address changes first, so that the pages, which mount again for
+      // the new workspace, start from its filters and not the old ones
+      const save = () => void update({ workspaces: { selected: id ?? "all" } });
+      // what the page shows now is the old workspace's to come back to
+      rememberPage(pathNow.current, searchNow.current);
+      rememberFor(id ?? "all");
+      if (isMainPage(pathNow.current)) {
+        const link = pageLink(pathNow.current) as { pathname: string; search: string };
+        const next = new URLSearchParams(link.search);
+        // the inbox stays on its tab
+        const tab = paramsNow.current.get("tab");
+        if (tab) next.set("tab", tab);
+        const search = next.size ? `?${next}` : "";
+        if (search === searchNow.current) return save();
+        afterNavigation.current = save;
+        navigate({ pathname: link.pathname, search }, { replace: true });
+        return;
+      }
+      if (!id) return save();
       const next = new URLSearchParams(paramsNow.current);
       const repo = next.get("repo");
       const project = next.get("project");
       if (repo && repo !== "-" && workspaceOf(repo) !== id) next.delete("repo");
       if (project && listing?.projects.find((p) => p.id === project)?.workspace_id !== id) next.delete("project");
       if (next.toString() !== paramsNow.current.toString()) setParams(next, { replace: true });
+      save();
     },
-    [update, paramsNow, workspaceOf, listing, setParams],
+    [update, paramsNow, pathNow, searchNow, navigate, workspaceOf, listing, setParams],
   );
 
   const value = useMemo<WorkspaceState>(

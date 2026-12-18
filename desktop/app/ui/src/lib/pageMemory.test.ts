@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { pageLink, rememberedScroll, rememberPage, rememberScroll } from "./pageMemory";
+import { pageLink, rememberedScroll, rememberFor, rememberPage, rememberScroll } from "./pageMemory";
 
 describe("pageMemory", () => {
   test("a main page comes back with the query it was left with, its open panel included", () => {
@@ -27,5 +27,16 @@ describe("pageMemory", () => {
     rememberPage("/reviews/r_1", "?x=1");
     expect(pageLink("/reviews/r_1")).toEqual({ pathname: "/reviews/r_1", search: "" });
     expect(pageLink("/sessions")).toEqual({ pathname: "/sessions", search: "" });
+  });
+
+  test("each workspace keeps its own query of a page", () => {
+    rememberFor("w_work");
+    rememberPage("/items", "?q=deploy");
+    rememberFor("w_home");
+    expect(pageLink("/items")).toEqual({ pathname: "/items", search: "" });
+    rememberPage("/items", "?status=done");
+    rememberFor("w_work");
+    expect(pageLink("/items")).toEqual({ pathname: "/items", search: "?q=deploy" });
+    rememberFor("all");
   });
 });

@@ -66,6 +66,9 @@ test("the selected workspace keeps the inbox and the work items to its repositor
   await page.getByRole("menuitem", { name: /^Personal/ }).click();
   // and says it is closed again
   await expect(switcher).toHaveAttribute("aria-expanded", "false");
+  // each workspace keeps its own filters, so the search is set again
+  await expect(page).toHaveURL(/#\/items$/);
+  await page.goto(`/#/items?q=${stamp}`);
   await expect(main.getByText(home.item)).toBeVisible();
   await expect(main.getByText(work.item)).toBeHidden();
 
@@ -150,4 +153,34 @@ test("a new repository says which workspace it went into, and opens it to move i
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("tab", { name: /Personal/, selected: true })).toBeVisible();
   await expect(dialog.getByText(repo)).toBeVisible();
+});
+
+test("each workspace keeps its own filters on the Work items page", async ({ page }) => {
+  const request = page.request;
+  const made = await request.post(`${core}/api/v1/workspaces`, { data: { name: "Work" } });
+  expect(made.status()).toBe(201);
+  await request.patch(`${core}/api/v1/settings`, { data: { workspaces: { selected: "w_personal" } } });
+
+  await page.goto(`/#/items?q=personal-${stamp}`);
+  const switcher = page.getByRole("button", { name: /^Workspace:/ });
+  await expect(switcher).toHaveAccessibleName(/^Workspace: Personal/);
+  const search = page.getByRole("main").getByRole("searchbox");
+  await expect(search).toHaveValue(`personal-${stamp}`);
+
+  // Work has no filter of its own yet
+  await switcher.click();
+  await page.getByRole("menuitem", { name: /^Work/ }).click();
+  await expect(switcher).toHaveAccessibleName(/^Workspace: Work/);
+  await expect(search).toHaveValue("");
+  await search.fill(`work-${stamp}`);
+  await expect(page).toHaveURL(new RegExp(`q=work-${stamp}`));
+
+  // and each comes back with its own
+  await page.keyboard.press("Escape");
+  await switcher.click();
+  await page.getByRole("menuitem", { name: /^Personal/ }).click();
+  await expect(search).toHaveValue(`personal-${stamp}`);
+  await switcher.click();
+  await page.getByRole("menuitem", { name: /^Work/ }).click();
+  await expect(search).toHaveValue(`work-${stamp}`);
 });
