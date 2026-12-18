@@ -114,7 +114,7 @@ run = [
 ]
 
 [tasks."host:archive"]
-description = "The archive Pinrail installs on a Linux server, built in Docker as the release builds it, in desktop/target/host-archives: mise run host:archive [aarch64|x86_64], for this computer's own CPU"
+description = "The archive Pinrail installs on a Linux server, built in Docker as the release builds it, in desktop/target/host-archives: mise run host:archive [aarch64|x86_64]. On Apple silicon, x86_64 is cross-compiled."
 dir = "{{config_root}}"
 run = "sh scripts/host-archive-docker.sh {{arg(name='arch', default='aarch64')}}"
 
