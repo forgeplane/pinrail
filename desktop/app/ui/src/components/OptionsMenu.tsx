@@ -124,6 +124,13 @@ export function useOptionsMenu(anchor: HTMLElement, onClose: () => void) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- measured from the anchor's layout
     setPos({ top: box.bottom + 4, left: box.left, right: box.right });
   }, [anchor]);
+  // a menu that would run past the window's bottom moves up to end inside it
+  useLayoutEffect(() => {
+    const node = menu.current;
+    if (!pos || !node) return;
+    const top = Math.max(8, Math.min(pos.top, window.innerHeight - 8 - node.offsetHeight));
+    if (top !== pos.top) setPos({ ...pos, top });
+  }, [pos]);
 
   // a click outside, Escape or a scroll closes the menu
   useEffect(() => {
