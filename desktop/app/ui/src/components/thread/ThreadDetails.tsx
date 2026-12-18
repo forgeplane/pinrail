@@ -70,10 +70,15 @@ export function ThreadDetails({
   onItemLink,
   onJump,
 }: Props) {
-  // every item it worked on, those in progress first and the closed ones last
+  // every item it worked on, those in progress first and the closed ones
+  // last, and the latest active first within each status
   const STANDING = { in_progress: 0, open: 1, on_hold: 2, done: 3, cancelled: 4 } as const;
   const workedOn = [...sessionItems].sort(
-    (a, b) => STANDING[a.status] - STANDING[b.status] || a.repo.localeCompare(b.repo) || a.number - b.number,
+    (a, b) =>
+      STANDING[a.status] - STANDING[b.status] ||
+      b.updated_at.localeCompare(a.updated_at) ||
+      a.repo.localeCompare(b.repo) ||
+      a.number - b.number,
   );
 
   // the latest stages, and the earlier ones once unfolded; a stage the

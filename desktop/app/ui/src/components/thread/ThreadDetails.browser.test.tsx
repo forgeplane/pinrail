@@ -2,7 +2,7 @@
 // messages that still wait on the agent show what they name as pills.
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
-import type { SessionMessage } from "../../api/types";
+import type { SessionMessage, WorkItem } from "../../api/types";
 import { core } from "../../testing/core";
 import { cleanup, render } from "../../testing/render";
 import { ThreadDetails } from "./ThreadDetails";
@@ -63,4 +63,45 @@ test("a message waiting on the agent shows the picks and the sessions it names a
   await expect.element(line).not.toHaveTextContent("ses_01M9EJEEHF581KQCG000000001");
   // the row is a link: the pills in it are not links of their own
   expect(line.element().querySelector("a a, a [tabindex]")).toBeNull();
+});
+
+const item = (number: number, status: WorkItem["status"], updated: string): WorkItem =>
+  ({
+    key: `PIN-${number}`,
+    repo: "acme/api",
+    number,
+    title: `Item ${number}`,
+    status,
+    created_at: "2026-12-01T00:00:00Z",
+    updated_at: updated,
+  }) as WorkItem;
+
+test("the work items come by status, the latest active first within each", async () => {
+  await render(
+    <ThreadDetails
+      session={null}
+      waiting={[]}
+      newest={[]}
+      messages={[]}
+      sessionItems={[
+        item(1, "open", "2026-12-02T00:00:00Z"),
+        item(2, "done", "2026-12-05T00:00:00Z"),
+        item(3, "open", "2026-12-04T00:00:00Z"),
+        item(4, "in_progress", "2026-12-01T00:00:00Z"),
+        item(5, "done", "2026-12-03T00:00:00Z"),
+      ]}
+      started={[]}
+      entries={[]}
+      onWaiting={() => {}}
+      reviewLink={() => ({ to: "/", onClick: () => {} })}
+      onItemLink={() => {}}
+      onJump={() => {}}
+    />,
+  );
+  await expect.element(page.getByTestId("thread-work-items")).toBeVisible();
+  const shown = page
+    .getByTestId("thread-work-item")
+    .elements()
+    .map((e) => e.querySelector(".mono")?.textContent);
+  expect(shown).toEqual(["PIN-4", "PIN-3", "PIN-1", "PIN-2", "PIN-5"]);
 });
