@@ -278,10 +278,12 @@ pub(crate) enum Read {
     Closed(Option<u16>),
 }
 
-pub(crate) async fn read(socket: &mut Socket) -> Read {
+/// The next message of the window, which a failure names by what it was
+/// `waiting_for`.
+pub(crate) async fn read(socket: &mut Socket, waiting_for: &str) -> Read {
     let message = tokio::time::timeout(Duration::from_secs(10), socket.next())
         .await
-        .expect("nothing came within 10 seconds");
+        .unwrap_or_else(|_| panic!("nothing came within 10 seconds, waiting for {waiting_for}"));
     match message {
         Some(Ok(Message::Text(text))) => Read::Text(serde_json::from_str(&text).unwrap()),
         Some(Ok(Message::Binary(bytes))) => match bytes[0] {
@@ -301,7 +303,7 @@ pub(crate) async fn read(socket: &mut Socket) -> Read {
 /// Reads until a text message of type `t`, and returns it.
 pub(crate) async fn text(socket: &mut Socket, t: &str) -> Value {
     loop {
-        match read(socket).await {
+        match read(socket, &format!("the message {t:?}")).await {
             Read::Text(value) if value["t"] == t => return value,
             Read::Closed(code) => panic!("closed with {code:?} before {t}"),
             _ => {}
@@ -318,7 +320,7 @@ pub(crate) async fn output_until(
 ) -> (u64, String) {
     let mut seen = Vec::new();
     loop {
-        match read(socket).await {
+        match read(socket, &format!("the output {wanted:?}")).await {
             Read::Output(at, bytes) => {
                 assert_eq!(at, offset, "output out of order");
                 offset += bytes.len() as u64;
@@ -458,7 +460,7 @@ async fn after_a_dropped_link_a_window_resumes_the_output_where_it_stopped() {
     text(&mut socket, "hello").await;
     let begin = text(&mut socket, "snapshot_begin").await;
     loop {
-        if let Read::Text(value) = read(&mut socket).await
+        if let Read::Text(value) = read(&mut socket, "the snapshot's end").await
             && value["t"] == "snapshot_end"
         {
             break;
@@ -471,7 +473,7 @@ async fn after_a_dropped_link_a_window_resumes_the_output_where_it_stopped() {
     // the link drops: the window's socket closes as the host goes offline
     linked.server.drop_link();
     loop {
-        if let Read::Closed(code) = read(&mut socket).await {
+        if let Read::Closed(code) = read(&mut socket, "the close as the host goes offline").await {
             assert_eq!(code, Some(4010));
             break;
         }

@@ -290,7 +290,7 @@ async fn an_agent_runs_on_a_real_server_through_ssh() {
     text(&mut socket, "hello").await;
     let begin = text(&mut socket, "snapshot_begin").await;
     loop {
-        if let Read::Text(value) = read(&mut socket).await
+        if let Read::Text(value) = read(&mut socket, "the snapshot's end").await
             && value["t"] == "snapshot_end"
         {
             break;
