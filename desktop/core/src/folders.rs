@@ -23,17 +23,17 @@ pub const SUGGESTED: usize = 8;
 /// outside the home folder and the worktrees agents make for themselves
 /// are left out.
 pub fn recent(db: &Db, history: Option<&Path>) -> rusqlite::Result<Vec<Value>> {
-    let mut folders: Vec<Value> = db
+    let folders: Vec<Value> = db
         .recent_folders(crate::runtime::LOCAL, RECENT)?
         .into_iter()
         // a temporary folder is no project's, unless the home folder is in
         // one, as a test's is
         .filter(|(folder, _, _)| {
             let path = Path::new(folder);
-            !(crate::agent_history::is_scratch(path)
-                && history.is_some_and(|home| !crate::agent_history::under(path, home)))
+            !(pinrail_runtime::history::is_scratch(path)
+                && history.is_some_and(|home| !pinrail_runtime::history::under(path, home)))
                 // nor is a worktree an agent made for itself
-                && !crate::agent_history::is_agent_worktree(path)
+                && !pinrail_runtime::history::is_agent_worktree(path)
         })
         .map(|(folder, repo, used_at)| {
             let state = folder_state(Path::new(&folder));
@@ -55,21 +55,46 @@ pub fn recent(db: &Db, history: Option<&Path>) -> rusqlite::Result<Vec<Value>> {
         })
         .collect();
     let suggested = history
-        .map(|home| crate::agent_history::recent_folders(home, SUGGESTED))
-        .unwrap_or_default();
+        .map(|home| pinrail_runtime::history::recent_folders(home, SUGGESTED))
+        .unwrap_or_default()
+        .into_iter()
+        .map(|used| Suggested {
+            branch: branch(Path::new(&used.folder)),
+            folder: used.folder,
+            agent: used.agent.to_string(),
+            used_at: used.used_at,
+        })
+        .collect();
+    Ok(with_suggested(folders, suggested))
+}
+
+/// A folder an agent worked in without Pinrail, as its history says, with
+/// the branch checked out there now.
+#[derive(Debug, serde::Deserialize)]
+pub struct Suggested {
+    pub folder: String,
+    pub agent: String,
+    pub used_at: chrono::DateTime<chrono::Utc>,
+    pub branch: Option<String>,
+}
+
+/// The recent `folders` with the folders the agents worked in without
+/// Pinrail after them, each named by its agent, then all of them in the
+/// order they were last used.
+pub fn with_suggested(mut folders: Vec<Value>, suggested: Vec<Suggested>) -> Vec<Value> {
     for used in suggested {
         let path = Path::new(&used.folder);
         if folders.iter().any(|seen| {
             seen["folder"]
                 .as_str()
-                .is_some_and(|seen| crate::agent_history::same_folder(Path::new(seen), path))
+                .is_some_and(|seen| pinrail_runtime::history::same_folder(Path::new(seen), path))
         }) {
             continue;
         }
         folders.push(json!({
             "folder": used.folder,
             "repo": null,
-            "branch": branch(Path::new(&used.folder)),
+            "branch": used.branch,
             "exists": true,
             "used_at": crate::reviews::iso(used.used_at),
             "agent": used.agent,
@@ -77,7 +102,7 @@ pub fn recent(db: &Db, history: Option<&Path>) -> rusqlite::Result<Vec<Value>> {
     }
     // every time is written the same way, so they sort as text
     folders.sort_by(|a, b| b["used_at"].as_str().cmp(&a["used_at"].as_str()));
-    Ok(folders)
+    folders
 }
 
 /// The recent folders on a server, most recently used first, with what

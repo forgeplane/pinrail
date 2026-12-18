@@ -8,7 +8,6 @@
 //! is edited after it is written: status is derived from what exists.
 
 pub mod activity;
-pub mod agent_history;
 pub mod announce;
 pub mod api;
 pub mod app;

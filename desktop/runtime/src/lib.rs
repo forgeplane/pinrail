@@ -7,6 +7,7 @@ mod agents;
 pub mod checkout;
 pub mod connection;
 pub mod detect;
+pub mod history;
 pub mod hooks;
 pub mod integration;
 pub mod process;

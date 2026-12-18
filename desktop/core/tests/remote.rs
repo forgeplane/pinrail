@@ -770,6 +770,32 @@ async fn the_new_session_page_browses_a_server_s_folders_and_offers_its_recent_o
         !here.iter().any(|f| f["folder"] == json!(folder)),
         "{here:?}"
     );
+
+    // a folder Claude Code worked in on the server before Pinrail saw it is
+    // suggested too, named by its agent
+    let old = home.join("old");
+    std::fs::create_dir_all(&old).unwrap();
+    let sessions = home.join(".claude/projects/-old");
+    std::fs::create_dir_all(&sessions).unwrap();
+    std::fs::write(
+        sessions.join("s1.jsonl"),
+        format!("{}\n", json!({ "cwd": old })),
+    )
+    .unwrap();
+    let (_, recent) = call(
+        &linked.app,
+        "GET",
+        &format!("/api/v1/folders/recent?host={}", linked.host),
+        None,
+    )
+    .await;
+    let suggested = recent["folders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["folder"] == json!(old))
+        .unwrap_or_else(|| panic!("{recent}"));
+    assert_eq!(suggested["agent"], "claude-code", "{recent}");
 }
 
 /// Claude Code's transcript lines for a person's prompt and the agent's

@@ -45,8 +45,9 @@ The `pinrail` command ships inside the app and carries the app's version.
   turns on lingering on a Linux server, so that its agents keep running
   after you log out, or shows the command to run when the server refuses.
   **New session** has a **Host** choice: pick a server, and the folder
-  picker offers its recent folders and completes a typed path, such as
-  `~/code`, from the folders on the server.
+  picker offers its recent folders, and the ones its agents worked in
+  before, and completes a typed path, such as `~/code`, from the folders
+  on the server.
 
 ### Changed
 

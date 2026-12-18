@@ -623,9 +623,19 @@ async fn recent_folders(
         .call("machine.folder_states", json!({ "folders": paths }))
         .await
         .map_err(|e| Error::Unavailable(e.to_string()))?;
-    Ok(Json(
-        json!({ "folders": crate::folders::on_server(used, &states) }),
-    ))
+    // and the folders the server's agents worked in without Pinrail
+    let suggested = link
+        .call(
+            "machine.history",
+            json!({ "limit": crate::folders::SUGGESTED }),
+        )
+        .await
+        .ok()
+        .and_then(|found| serde_json::from_value(found).ok())
+        .unwrap_or_default();
+    let folders =
+        crate::folders::with_suggested(crate::folders::on_server(used, &states), suggested);
+    Ok(Json(json!({ "folders": folders })))
 }
 
 /// A run, with every session it has been in, in order.

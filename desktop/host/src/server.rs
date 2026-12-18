@@ -713,7 +713,8 @@ async fn answer(payload: &[u8], shared: &Shared) -> (Option<Value>, bool) {
         | "machine.folders"
         | "machine.folder_states"
         | "machine.transcript_turn"
-        | "machine.turn_reply" => {
+        | "machine.turn_reply"
+        | "machine.history" => {
             let params = params(&message).clone();
             let method = method.to_string();
             let done = tokio::task::spawn_blocking(move || machine(&method, &params))
@@ -901,6 +902,22 @@ fn machine(method: &str, params: &Value) -> Result<Value, String> {
         ),
         "machine.disconnect" => crate::agents::disconnect(&home, text("agent"), text("sha")),
         "machine.folders" => crate::folders::list(text("path"), &home),
+        // the folders the agents here worked in, with their branch now
+        "machine.history" => {
+            let limit = params["limit"].as_u64().unwrap_or(8) as usize;
+            let found: Vec<Value> = pinrail_runtime::history::recent_folders(&home, limit)
+                .into_iter()
+                .map(|used| {
+                    json!({
+                        "branch": pinrail_runtime::checkout::branch(Path::new(&used.folder)),
+                        "folder": used.folder,
+                        "agent": used.agent,
+                        "used_at": used.used_at,
+                    })
+                })
+                .collect();
+            Ok(json!(found))
+        }
         // what an agent's transcript here says of its latest turn
         "machine.transcript_turn" => {
             let adapter = pinrail_runtime::adapter(text("agent")).ok_or("no such agent")?;

@@ -1,6 +1,7 @@
 //! The folders the person's agents worked in before Pinrail saw them, read
-//! from what each agent keeps on this computer. A new session can then be
-//! offered a folder on the first run, when Pinrail has seen none itself.
+//! from what each agent keeps on the machine: this computer, or a server
+//! whose host reads them. A new session can then be offered a folder on the
+//! first run, when Pinrail has seen none itself.
 //!
 //! Each agent keeps its sessions its own way, so each has a reader here.
 //! A reader looks at the newest few entries only, and one that finds
@@ -21,7 +22,7 @@ const NEWEST: usize = 8;
 const HEAD: u64 = 256 * 1024;
 
 /// A folder an agent worked in, and when it last did.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Used {
     pub folder: String,
     /// the agent whose history names it, by its id
@@ -118,7 +119,7 @@ fn comparable(path: &Path) -> String {
 
 /// Whether two paths name one folder: on Windows in any capitals, with
 /// either separator.
-pub(crate) fn same_folder(a: &Path, b: &Path) -> bool {
+pub fn same_folder(a: &Path, b: &Path) -> bool {
     #[cfg(windows)]
     {
         comparable(a) == comparable(b)
@@ -131,7 +132,7 @@ pub(crate) fn same_folder(a: &Path, b: &Path) -> bool {
 
 /// Whether `folder` is `base` or inside it, compared as [`same_folder`]
 /// compares.
-pub(crate) fn under(folder: &Path, base: &Path) -> bool {
+pub fn under(folder: &Path, base: &Path) -> bool {
     #[cfg(windows)]
     {
         let (folder, base) = (comparable(folder), comparable(base));
@@ -145,7 +146,7 @@ pub(crate) fn under(folder: &Path, base: &Path) -> bool {
 
 /// Whether `folder` is under a temporary folder, where an agent's work is
 /// a test or a one-off.
-pub(crate) fn is_scratch(folder: &Path) -> bool {
+pub fn is_scratch(folder: &Path) -> bool {
     [
         "/tmp",
         "/private/tmp",
@@ -164,7 +165,7 @@ pub(crate) fn is_scratch(folder: &Path) -> bool {
 /// Whether `folder` is in a worktree an agent made for itself, as Claude
 /// Code does under a project's `.claude/worktrees` for a subagent and
 /// Codex under `~/.codex/worktrees`.
-pub(crate) fn is_agent_worktree(folder: &Path) -> bool {
+pub fn is_agent_worktree(folder: &Path) -> bool {
     let parts: Vec<_> = folder.components().map(|part| part.as_os_str()).collect();
     parts.windows(2).any(|pair| {
         matches!(pair[0].to_str(), Some(".claude" | ".codex")) && pair[1] == "worktrees"

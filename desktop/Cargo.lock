@@ -3666,7 +3666,9 @@ dependencies = [
 name = "pinrail-runtime"
 version = "0.8.1"
 dependencies = [
+ "chrono",
  "libc",
+ "rusqlite",
  "serde",
  "serde_json",
  "shlex",
