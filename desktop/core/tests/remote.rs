@@ -582,3 +582,80 @@ async fn the_pinrail_command_on_a_server_reaches_the_core_and_waits_while_the_li
     }
     assert!(has_stage(&linked.app, "Firstwhiledown").await);
 }
+
+/// The skill as the app sends it, with `sha` in its front matter.
+fn skill(sha: &str) -> Value {
+    use base64::Engine;
+    let text = format!(
+        "---\nname: pinrail\nmetadata:\n  managed-by: Pinrail\n  sha: {sha}\n  base: {sha}\n---\nUse Pinrail.\n"
+    );
+    json!({
+        "files": [{"path": "SKILL.md", "data": base64::engine::general_purpose::STANDARD.encode(text)}],
+        "sha": sha,
+        "base": sha,
+    })
+}
+
+/// The state of the agent `id` in a listing of a server's agents.
+fn state_of(listing: &Value, id: &str) -> String {
+    listing["agents"]
+        .as_array()
+        .and_then(|agents| agents.iter().find(|agent| agent["id"] == id))
+        .and_then(|agent| agent["state"].as_str())
+        .unwrap_or_default()
+        .to_string()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_on_a_server_is_connected_kept_up_to_date_and_disconnected() {
+    let linked = linked().await;
+    let (app, host) = (&linked.app, &linked.host);
+    let home = linked.server.state.join("home");
+    std::fs::create_dir_all(home.join(".claude")).unwrap();
+    let skill_md = home.join(".claude/skills/pinrail/SKILL.md");
+
+    // nothing to write before the app sends the skill
+    let agent = format!("/api/v1/hosts/{host}/agents/claude-code");
+    let (status, refused) = call(app, "PUT", &agent, None).await;
+    assert_eq!(status, 502, "{refused}");
+
+    let (status, _) = call(app, "PUT", "/api/v1/hosts/skill", Some(skill("one"))).await;
+    assert_eq!(status, 204);
+    let (status, listed) = call(app, "GET", &format!("/api/v1/hosts/{host}/agents"), None).await;
+    assert_eq!(status, 200, "{listed}");
+    assert_eq!(state_of(&listed, "claude-code"), "absent", "{listed}");
+
+    let (status, connected) = call(app, "PUT", &agent, None).await;
+    assert_eq!(status, 200, "{connected}");
+    assert_eq!(
+        state_of(&connected, "claude-code"),
+        "connected",
+        "{connected}"
+    );
+    assert!(
+        std::fs::read_to_string(&skill_md)
+            .unwrap()
+            .contains("sha: one")
+    );
+    let settings = std::fs::read_to_string(home.join(".claude/settings.json")).unwrap();
+    assert!(settings.contains("hook claude-code"), "{settings}");
+
+    // a new skill from the app is written on the server at once
+    call(app, "PUT", "/api/v1/hosts/skill", Some(skill("two"))).await;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !std::fs::read_to_string(&skill_md)
+        .unwrap()
+        .contains("sha: two")
+    {
+        assert!(
+            Instant::now() < deadline,
+            "the skill on the server was not updated"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    let (status, gone) = call(app, "DELETE", &agent, None).await;
+    assert_eq!(status, 200, "{gone}");
+    assert_eq!(state_of(&gone, "claude-code"), "absent", "{gone}");
+    assert!(!skill_md.exists());
+}

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde_json::{Value, json};
 
@@ -24,6 +24,7 @@ pub fn routes() -> Router<ApiState> {
     Router::new()
         .route("/api/v1/hosts", get(list).post(add))
         .route("/api/v1/hosts/ssh-config", get(ssh_hosts))
+        .route("/api/v1/hosts/skill", put(set_skill))
         .route(
             "/api/v1/hosts/{host}",
             get(show).patch(rename).delete(remove),
@@ -31,6 +32,11 @@ pub fn routes() -> Router<ApiState> {
         .route("/api/v1/hosts/{host}/check", post(check))
         .route("/api/v1/hosts/{host}/login", post(login).delete(stop_login))
         .route("/api/v1/hosts/{host}/install", post(install))
+        .route("/api/v1/hosts/{host}/agents", get(agents))
+        .route(
+            "/api/v1/hosts/{host}/agents/{agent}",
+            put(connect_agent).delete(disconnect_agent),
+        )
 }
 
 /// A host as Settings shows it, with its state: this computer's from its
@@ -337,4 +343,97 @@ async fn stop_login(
             .await;
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Takes the `pinrail` skill the app built, `{files, sha, base}` with each
+/// file `{path, data}` and its data in base64, for the agents on servers,
+/// and brings the skills of the agents connected on each linked server up
+/// to date with it. The app sends it when it starts and whenever the skill
+/// changes, as when a plugin is installed.
+async fn set_skill(
+    State(state): State<Arc<Pinrail>>,
+    _person: Person,
+    Json(body): Json<Value>,
+) -> Result<StatusCode, ApiError> {
+    let files = body["files"].as_array().filter(|files| !files.is_empty());
+    if files.is_none() || body["sha"].as_str().is_none_or(str::is_empty) {
+        return Err(Error::invalid("files", "The skill needs files and a sha.").into());
+    }
+    crate::runtime::share_skill(&state, body);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The link to the server `id` while the core is connected to it.
+fn server_link(state: &Pinrail, id: &str) -> Result<pinrail_host::link::HostLink, ApiError> {
+    server(state, id)?;
+    state
+        .runtime()
+        .link(id)
+        .ok_or_else(|| Error::Unavailable("The server is not connected.".into()).into())
+}
+
+/// The skill the app sent, for a call that writes it.
+fn skill(state: &Pinrail) -> Result<Value, ApiError> {
+    state
+        .runtime()
+        .skill()
+        .ok_or_else(|| Error::Unavailable("The app has not sent the skill yet.".into()).into())
+}
+
+/// The sha of the skill the app sent, or none.
+fn skill_sha(state: &Pinrail) -> String {
+    state
+        .runtime()
+        .skill()
+        .and_then(|skill| skill["sha"].as_str().map(str::to_string))
+        .unwrap_or_default()
+}
+
+/// Asks the server's host to run `method`, and answers with what it says.
+async fn call_machine(
+    link: &pinrail_host::link::HostLink,
+    method: &str,
+    params: Value,
+) -> Result<Json<Value>, ApiError> {
+    link.call(method, params)
+        .await
+        .map(|agents| Json(json!({ "agents": agents })))
+        .map_err(|e| Error::Unavailable(e.to_string()).into())
+}
+
+/// The agents on a server, found or not, each with the state of its
+/// connection to Pinrail against the app's skill, as Settings › Agents
+/// lists those of this computer.
+async fn agents(
+    State(state): State<Arc<Pinrail>>,
+    _person: Person,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let link = server_link(&state, &id)?;
+    call_machine(&link, "machine.agents", json!({ "sha": skill_sha(&state) })).await
+}
+
+/// Connects an agent on a server: writes the app's skill and the hooks
+/// that report its status. Answers with the server's agents.
+async fn connect_agent(
+    State(state): State<Arc<Pinrail>>,
+    _person: Person,
+    Path((id, agent)): Path<(String, String)>,
+) -> Result<Json<Value>, ApiError> {
+    let link = server_link(&state, &id)?;
+    let mut params = skill(&state)?;
+    params["agent"] = json!(agent);
+    call_machine(&link, "machine.connect", params).await
+}
+
+/// Removes what connecting an agent on a server wrote. Answers with the
+/// server's agents.
+async fn disconnect_agent(
+    State(state): State<Arc<Pinrail>>,
+    _person: Person,
+    Path((id, agent)): Path<(String, String)>,
+) -> Result<Json<Value>, ApiError> {
+    let link = server_link(&state, &id)?;
+    let params = json!({ "agent": agent, "sha": skill_sha(&state) });
+    call_machine(&link, "machine.disconnect", params).await
 }

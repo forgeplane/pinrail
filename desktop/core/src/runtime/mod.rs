@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use crate::Pinrail;
 use crate::db::Db;
+use crate::error::Error;
 use crate::events::Bus;
 
 mod delivery;
@@ -45,6 +46,10 @@ pub struct Runtime {
     startable_waiting: std::sync::atomic::AtomicBool,
     /// The typed messages whose submit keys were sent again.
     resubmitted: Mutex<std::collections::HashSet<i64>>,
+    /// The `pinrail` skill the app built, which servers' agents get: its
+    /// `files`, each `{path, data}` in base64, its `sha` and the `base`
+    /// of the app's own files. None until the app sends it.
+    skill: Mutex<Option<Value>>,
 }
 
 impl std::fmt::Debug for Runtime {
@@ -75,6 +80,7 @@ impl Runtime {
             checking_startable: tokio::sync::Mutex::new(()),
             startable_waiting: std::sync::atomic::AtomicBool::new(false),
             resubmitted: Mutex::default(),
+            skill: Mutex::default(),
         }
     }
 
@@ -107,6 +113,35 @@ impl Runtime {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert(host.to_string(), url);
+    }
+
+    /// The skill the app built, as [`Runtime::set_skill`] took it.
+    pub fn skill(&self) -> Option<Value> {
+        self.skill.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Takes the skill the app built, and returns the servers linked now,
+    /// whose agents' skills are to be brought up to date.
+    pub fn set_skill(&self, skill: Value) -> Vec<String> {
+        *self.skill.lock().unwrap_or_else(|e| e.into_inner()) = Some(skill);
+        self.servers().keys().cloned().collect()
+    }
+
+    /// Brings the skill of each agent connected on the server `host` up to
+    /// date with the app's, and returns the names of the agents updated.
+    /// Nothing is done before the app sends its skill.
+    pub async fn update_skills(&self, host: &str) -> Result<Value, Error> {
+        let Some(skill) = self.skill() else {
+            return Ok(json!({ "updated": [] }));
+        };
+        let link = self
+            .link(host)
+            .ok_or_else(|| Error::Unavailable(format!("host {host} is not connected")))?;
+        link.call("machine.update_skills", skill)
+            .await
+            .map_err(|e| {
+                Error::Unavailable(format!("updating the skills on host {host} failed: {e}"))
+            })
     }
 
     /// Stops the link to the server `host`, as when it is removed.
@@ -494,6 +529,8 @@ async fn follow(app: Arc<Pinrail>, host: String, link: pinrail_host::link::HostL
         reconcile_listed(&app, &host, &link).await;
         if local {
             check_startable_later(app.clone(), just_before());
+        } else {
+            update_skills_later(app.clone(), host.clone());
         }
     }
     let mut sweep = tokio::time::interval(std::time::Duration::from_secs(60));
@@ -514,6 +551,10 @@ async fn follow(app: Arc<Pinrail>, host: String, link: pinrail_host::link::HostL
                     // listed again: the event's list is as old as the
                     // connect, and runs may have started since
                     reconcile_listed(&app, &host, &link).await;
+                    // a server's agents take the app's skill as it is now
+                    if !local {
+                        update_skills_later(app.clone(), host.clone());
+                    }
                     // the agents this host finds, for the Start an agent
                     // dialog; a connect can be seen twice, as a ready
                     // link and as its event, and checks once
@@ -616,6 +657,34 @@ pub fn check_startable_later(app: Arc<Pinrail>, since: chrono::DateTime<chrono::
     }
     tokio::spawn(async move {
         let _ = app.runtime().check_startable(Some(since)).await;
+    });
+}
+
+/// Takes the `pinrail` skill the app built, `{files, sha, base}`, for the
+/// agents on servers, and brings the skills of the agents connected on each
+/// linked server up to date with it.
+pub fn share_skill(app: &Arc<Pinrail>, skill: Value) {
+    for host in app.runtime().set_skill(skill) {
+        update_skills_later(app.clone(), host);
+    }
+}
+
+/// Brings the skills of the agents on the server `host` up to date in the
+/// background, unless the person turned off keeping the agents' connections
+/// up to date.
+pub fn update_skills_later(app: Arc<Pinrail>, host: String) {
+    let follows = app
+        .settings()
+        .value("/agents/auto_update")
+        .as_bool()
+        .unwrap_or(true);
+    if !follows {
+        return;
+    }
+    tokio::spawn(async move {
+        if let Err(error) = app.runtime().update_skills(&host).await {
+            tracing::warn!("{error}");
+        }
     });
 }
 
