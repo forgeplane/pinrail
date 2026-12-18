@@ -65,7 +65,8 @@ async fn carry(
     mut to: tokio::net::unix::OwnedWriteHalf,
     counter: Option<Counter>,
 ) {
-    let (queue, mut queued) = mpsc::channel::<(Instant, Vec<u8>)>(1);
+    // the window bounds what is on its way
+    let (queue, mut queued) = mpsc::unbounded_channel::<(Instant, Vec<u8>)>();
     let on_the_way = Arc::new(tokio::sync::Semaphore::new(WINDOW));
     let window = on_the_way.clone();
     let deliver = tokio::spawn(async move {
@@ -93,11 +94,7 @@ async fn carry(
         if let Some(counter) = &counter {
             counter.0.fetch_add(n as u64, Ordering::Relaxed);
         }
-        if queue
-            .send((Instant::now(), buffer[..n].to_vec()))
-            .await
-            .is_err()
-        {
+        if queue.send((Instant::now(), buffer[..n].to_vec())).is_err() {
             break;
         }
     }
