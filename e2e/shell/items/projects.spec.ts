@@ -363,6 +363,8 @@ test("the command palette opens the projects, makes one, and shows one's reviews
   const run = async (text: string, option: RegExp) => {
     await page.keyboard.press("ControlOrMeta+k");
     await palette.getByRole("combobox").fill(text);
+    // a palette that lost what was typed fails here, not at the option
+    await expect(palette.getByRole("combobox")).toHaveValue(text);
     await expect(palette.getByRole("option", { name: option })).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Enter");
   };
