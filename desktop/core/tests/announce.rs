@@ -188,3 +188,60 @@ async fn each_announce_setting_turns_its_kind_on() {
     .await;
     assert_eq!(waits.len(), 1, "{waits:?}");
 }
+
+/// A workspace whose notifications are off stays quiet while another is
+/// selected, and announces as before while it is selected or all are.
+#[tokio::test]
+async fn a_quiet_workspace_announces_nothing_while_another_is_selected() {
+    let app = app();
+    question(&app, "First").await;
+    let (_, made) = call(
+        &app,
+        "POST",
+        "/api/v1/workspaces",
+        Some(json!({"name": "Work"})),
+    )
+    .await;
+    let work = made["id"].as_str().unwrap().to_string();
+    let (code, _) = call(
+        &app,
+        "PUT",
+        &format!("/api/v1/repos/{}/workspace", REPO.replace('/', "%2F")),
+        Some(json!({"workspace_id": work})),
+    )
+    .await;
+    assert!(code.is_success());
+    let (code, _) = call(
+        &app,
+        "PATCH",
+        &format!("/api/v1/workspaces/{work}"),
+        Some(json!({"notify": "none"})),
+    )
+    .await;
+    assert!(code.is_success());
+
+    settings(&app, json!({"workspaces": {"selected": "w_personal"}})).await;
+    assert!(
+        announced(&app, question(&app, "Elsewhere"))
+            .await
+            .is_empty()
+    );
+    settings(&app, json!({"workspaces": {"selected": work}})).await;
+    assert_eq!(announced(&app, question(&app, "Here")).await, ["Here"]);
+    settings(&app, json!({"workspaces": {"selected": "all"}})).await;
+    assert_eq!(
+        announced(&app, question(&app, "Everywhere")).await,
+        ["Everywhere"]
+    );
+
+    // a workspace that notifies is heard from another one
+    call(
+        &app,
+        "PATCH",
+        &format!("/api/v1/workspaces/{work}"),
+        Some(json!({"notify": "all"})),
+    )
+    .await;
+    settings(&app, json!({"workspaces": {"selected": "w_personal"}})).await;
+    assert_eq!(announced(&app, question(&app, "Heard")).await, ["Heard"]);
+}

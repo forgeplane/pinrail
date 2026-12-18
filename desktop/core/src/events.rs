@@ -267,6 +267,18 @@ impl Bus {
                     event.id,
                     chrono::Local::now(),
                 );
+                // a workspace whose notifications are off is quiet while
+                // another one is selected
+                let selected = settings.value("/workspaces/selected");
+                if notice.announce.is_some()
+                    && let Some(selected) = selected.as_str().filter(|s| *s != "all")
+                    && let Some(repo) = n["repo"].as_str()
+                    && let Ok(Some((workspace, notify))) = db.workspace_of_repo(repo)
+                    && workspace != selected
+                    && notify == "none"
+                {
+                    notice.announce = None;
+                }
             }
             if notice.notification.is_some() || event.kind == NOTIFICATION_CHANGED {
                 notice.counts = db.notification_counts().ok().map(|c| c.to_json());

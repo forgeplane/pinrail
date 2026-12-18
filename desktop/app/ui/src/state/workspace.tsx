@@ -4,7 +4,7 @@
 // every view that reads them shows that workspace alone. What names no
 // repository is in every workspace. With All workspaces, nothing changes.
 
-import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { api } from "../api/client";
 import type { Review, Workspace } from "../api/types";
@@ -216,3 +216,45 @@ export const workspaceKey = (event: KeyboardEvent, isMac: boolean): number | nul
   const digit = /^Digit(\d)$/.exec(event.code)?.[1];
   return digit === undefined ? null : Number(digit);
 };
+
+/** The repository of what an address opens on its own: a review's page, a
+ *  session's page, or a work item opened on the Work items page. Null for
+ *  any other address, and for one whose subject cannot be read. */
+async function repoOpened(pathname: string, search: string): Promise<string | null | undefined> {
+  const review = /^\/reviews\/([^/]+)$/.exec(pathname);
+  if (review) return (await api.getReview(decodeURIComponent(review[1]))).origin.repo;
+  const session = /^\/sessions\/([^/]+)\/(.+)$/.exec(pathname);
+  if (session && session[1] !== "new")
+    return (await api.session(decodeURIComponent(session[1]), decodeURIComponent(session[2]))).session.repo;
+  const item = pathname === "/items" ? new URLSearchParams(search).get("open") : null;
+  if (item) return (await api.item(item)).repo;
+  return undefined;
+}
+
+/** Switches to the workspace of a review, a session or a work item opened
+ *  from a notification, a link, the CLI or the palette, when it is in
+ *  another one, and says so with `tell`. With All workspaces, nothing
+ *  changes. */
+export function useWorkspaceFollowsLinks(pathname: string, search: string, tell: (text: string) => void) {
+  const { selected, workspaces, workspaceOf, select } = useWorkspace();
+  const now = useLatest({ selected, workspaces, workspaceOf, select, tell });
+  const selectedId = selected?.id;
+  useEffect(() => {
+    if (!selectedId) return;
+    let current = true;
+    repoOpened(pathname, search).then(
+      (repo) => {
+        const { selected, workspaces, workspaceOf, select, tell } = now.current;
+        if (!current || !selected || !repo) return;
+        const target = workspaces.find((w) => w.id === workspaceOf(repo));
+        if (!target || target.id === selected.id) return;
+        select(target.id);
+        tell(`Switched to ${target.name}`);
+      },
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [pathname, search, selectedId, now]);
+}

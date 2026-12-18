@@ -24,6 +24,10 @@ pub struct Filters {
     /// Only the reviews from the repositories of this workspace, by its
     /// id, and those that name no repository.
     pub workspace: Option<String>,
+    /// Only the reviews the person hears about while this workspace is
+    /// selected: its own, those of the workspaces that notify, and those
+    /// that name no repository.
+    pub heard_in: Option<String>,
     pub workflow: Option<String>,
     pub reference: Option<String>,
     pub run_id: Option<String>,
@@ -536,6 +540,13 @@ impl Db {
             sql.push_str(&format!(
                 " AND {}",
                 super::workspaces::in_workspace("r.repo_id", n)
+            ));
+        }
+        if let Some(workspace) = &filters.heard_in {
+            let n = push(workspace);
+            sql.push_str(&format!(
+                " AND {}",
+                super::workspaces::heard_in("r.repo_id", n)
             ));
         }
         if let Some(item) = &filters.item {

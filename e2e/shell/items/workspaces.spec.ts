@@ -3,7 +3,7 @@
 // another, or all of them.
 
 import { expect, test, type APIRequestContext, type Page } from "../fixtures";
-import { core, createReview } from "../helpers";
+import { core, createReview, toast } from "../helpers";
 
 const stamp = Date.now().toString(36);
 const work = { repo: `ws-${stamp}/web`, review: `Work review ${stamp}`, item: `Work item ${stamp}` };
@@ -75,10 +75,30 @@ test("the selected workspace keeps the inbox and the work items to its repositor
     .getByRole("combobox", { name: "Search" })
     .or(page.getByRole("textbox", { name: "Search" }))
     .fill("Switch to Work");
-  await page.keyboard.press("Enter");
+  await page.getByRole("option", { name: /Switch to Work/ }).click();
   await expect(switcher).toHaveAccessibleName(/^Workspace: Work/);
   await workspaceKey(page, 0);
   await expect(switcher).toHaveAccessibleName(/All workspaces/);
   await expect(main.getByText(home.item)).toBeVisible();
   await expect(main.getByText(work.item)).toBeVisible();
+});
+
+test("a review opened from another workspace switches to it", async ({ page }) => {
+  const request = page.request;
+  const made = await request.post(`${core}/api/v1/workspaces`, { data: { name: "Work" } });
+  const { id } = (await made.json()) as { id: string };
+  const repo = `ws-${stamp}/link`;
+  const review = await createReview(request, { title: `Linked review ${stamp}`, origin: { repo } });
+  await request.put(`${core}/api/v1/repos/${encodeURIComponent(repo)}/workspace`, { data: { workspace_id: id } });
+  await request.patch(`${core}/api/v1/settings`, { data: { workspaces: { selected: "w_personal" } } });
+
+  await page.goto("/");
+  const switcher = page.getByRole("button", { name: /^Workspace:/ });
+  await expect(switcher).toHaveAccessibleName(/^Workspace: Personal/);
+  // as a notification, a pinrail:// link or the CLI opens it
+  await page.goto(`/#/reviews/${review.id}`);
+  await expect(switcher).toHaveAccessibleName(/^Workspace: Work/);
+  await expect(toast(page, "Switched to Work")).toBeVisible();
+  // the sidebar lists it now, with the rest of the workspace
+  await expect(page.getByRole("link", { name: `Linked review ${stamp}` })).toBeVisible();
 });

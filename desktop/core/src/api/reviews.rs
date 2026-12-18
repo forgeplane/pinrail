@@ -535,6 +535,7 @@ fn filters(params: &HashMap<String, String>) -> Result<Filters, ApiError> {
         repo: text("repo"),
         project: text("project"),
         workspace: text("workspace"),
+        heard_in: None,
         workflow: text("workflow"),
         reference: text("ref"),
         run_id: text("run_id"),

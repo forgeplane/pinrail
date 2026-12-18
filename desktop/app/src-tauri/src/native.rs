@@ -300,10 +300,17 @@ struct TrayContents {
 }
 
 fn tray_contents(state: &Pinrail) -> TrayContents {
+    // with a workspace selected, what waits in it and in the workspaces
+    // that notify while another one is selected
+    let selected = state.settings().get()["workspaces"]["selected"]
+        .as_str()
+        .filter(|s| *s != "all")
+        .map(str::to_string);
     let filters = Filters {
         statuses: vec![Status::Pending],
         limit: TRAY_ROWS,
         oldest_first: true,
+        heard_in: selected,
         ..Filters::default()
     };
     match state.reviews().listing(&filters, false) {
@@ -755,6 +762,9 @@ pub fn watch(app: AppHandle) {
                             | events::WITHDRAWN
                             | events::DISCARDED
                             | events::EXPIRED
+                            // the selected workspace, or what a workspace notifies
+                            | events::SETTINGS_CHANGED
+                            | events::PROJECTS_CHANGED
                     ) {
                         refresh_tray(&app);
                     }

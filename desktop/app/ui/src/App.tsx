@@ -13,9 +13,9 @@ import { NEW_SESSION_PATH, NewSession } from "./components/NewSession";
 import { WorkItems } from "./screens/WorkItems";
 import { LiveProvider } from "./state/live";
 import { SettingsProvider } from "./state/settings";
-import { ToastProvider } from "./state/toasts";
+import { ToastProvider, useToast } from "./state/toasts";
 import { TopBarProvider } from "./state/topbar";
-import { WorkspaceProvider, useWorkspace } from "./state/workspace";
+import { WorkspaceProvider, useWorkspace, useWorkspaceFollowsLinks } from "./state/workspace";
 
 /** The History page is now a tab of the inbox: old links open it, with their filters. */
 function ToHistoryTab() {
@@ -31,6 +31,8 @@ function Shell() {
   const { pathname, search } = useLocation();
   // every page reads its lists again for the workspace selected
   const workspace = useWorkspace().selected?.id ?? "all";
+  // what is opened in another workspace switches to it
+  useWorkspaceFollowsLinks(pathname, search, useToast());
   useEffect(() => {
     const page = pageFeature(pathname, search);
     if (page) countFeature(page);

@@ -6,7 +6,7 @@
 //! for the first time.
 
 use chrono::{DateTime, Utc};
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde_json::{Value, json};
 
 use super::Db;
@@ -85,6 +85,16 @@ pub(super) fn in_workspace(repo_id: &str, n: usize) -> String {
     )
 }
 
+/// SQL that keeps the rows whose repository the person hears about while
+/// the workspace named by the `n`th argument is selected: its own, those of
+/// the workspaces that notify, and the rows with no repository.
+pub(super) fn heard_in(repo_id: &str, n: usize) -> String {
+    format!(
+        "({repo_id} IS NULL OR {repo_id} IN (SELECT g.id FROM repos g JOIN workspaces w
+           ON w.id = g.workspace_id WHERE g.workspace_id = ?{n} OR w.notify = 'all'))"
+    )
+}
+
 /// Records that the workspaces changed. The app reads them with the
 /// projects, so this is a change to the projects for the live updates.
 fn changed(conn: &Connection) -> rusqlite::Result<i64> {
@@ -111,6 +121,18 @@ fn is_unique_violation(error: &rusqlite::Error) -> bool {
 }
 
 impl Db {
+    /// The workspace a repository, by its name, is in, and its `notify`.
+    pub fn workspace_of_repo(&self, repo: &str) -> rusqlite::Result<Option<(String, String)>> {
+        self.read()
+            .query_row(
+                "SELECT w.id, w.notify FROM repos g JOIN workspaces w ON w.id = g.workspace_id
+                  WHERE g.name = ?1",
+                [repo],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+    }
+
     /// Every workspace, in the person's order.
     pub fn workspaces(&self) -> rusqlite::Result<Vec<WorkspaceRow>> {
         let conn = self.read();

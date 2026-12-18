@@ -522,3 +522,50 @@ async fn every_change_to_the_workspaces_is_announced_as_a_change_to_the_projects
     .await;
     assert_eq!(announced(&app), 5);
 }
+
+/// The tray and the Dock count, with a workspace selected, what waits in it
+/// and in the workspaces that notify while another one is selected.
+#[tokio::test]
+async fn the_count_outside_the_app_leaves_out_the_quiet_workspaces() {
+    let app = app();
+    let (_, made) = call(
+        &app,
+        "POST",
+        "/api/v1/workspaces",
+        Some(json!({"name": "Work"})),
+    )
+    .await;
+    let work = made["id"].as_str().unwrap().to_string();
+    send(&app, review(Some("acme/api"), "s-1", "Limits")).await;
+    send(&app, review(Some("me/blog"), "s-2", "Post")).await;
+    send(&app, review(None, "s-3", "Scratch")).await;
+    put(
+        &app,
+        "/api/v1/repos/acme%2Fapi/workspace",
+        json!({"workspace_id": work}),
+    )
+    .await;
+    let heard = |selected: &str| pinrail_core::reviews::Filters {
+        statuses: vec![pinrail_core::reviews::Status::Pending],
+        heard_in: Some(selected.to_string()),
+        limit: 50,
+        ..Default::default()
+    };
+    let count = |selected: &str| {
+        app.state
+            .reviews()
+            .listing(&heard(selected), false)
+            .unwrap()
+            .total
+    };
+    assert_eq!(count("w_personal"), 3);
+    call(
+        &app,
+        "PATCH",
+        &format!("/api/v1/workspaces/{work}"),
+        Some(json!({"notify": "none"})),
+    )
+    .await;
+    assert_eq!(count("w_personal"), 2);
+    assert_eq!(count(&work), 3);
+}
