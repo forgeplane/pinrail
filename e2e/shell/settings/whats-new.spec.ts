@@ -63,17 +63,25 @@ test("a new release shows its cards once, one at a time, and a card opens what i
     new RegExp(`${cards[0].image}-(light|dark)[-.\\w]*\\.webp`),
   );
 
-  await dialog.getByTestId("whats-new-next").click();
-  await expect(card).toHaveText(cards[1].title);
-  await page.keyboard.press("ArrowRight");
-  await expect(card).toHaveText(cards[2].title);
-  await page.keyboard.press("ArrowLeft");
-  await expect(card).toHaveText(cards[1].title);
+  // Next and the arrow keys step through the cards, however many there are
+  let shown = 0;
+  for (let i = 1; i < cards.length; i++) {
+    if (i === 1) await dialog.getByTestId("whats-new-next").click();
+    else await page.keyboard.press("ArrowRight");
+    await expect(card).toHaveText(cards[i].title);
+    shown = i;
+  }
+  if (shown > 0) {
+    await page.keyboard.press("ArrowLeft");
+    shown -= 1;
+    await expect(card).toHaveText(cards[shown].title);
+  }
 
   // a card's button closes the dialog and opens what the card is about:
   // the last card that has one, since a card may have none
   const at = cards.map((c) => !!c.action).lastIndexOf(true);
-  for (let i = 1; i < at; i++) await page.keyboard.press("ArrowRight");
+  for (; shown < at; shown++) await page.keyboard.press("ArrowRight");
+  for (; shown > at; shown--) await page.keyboard.press("ArrowLeft");
   const { title, action } = cards[at];
   await expect(card).toHaveText(title);
   await dialog.getByRole("button", { name: action!.label }).click();
