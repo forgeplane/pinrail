@@ -3,7 +3,7 @@
 // another, or all of them.
 
 import { expect, test, type APIRequestContext, type Page } from "../fixtures";
-import { core, createReview, toast } from "../helpers";
+import { core, createReview, sessionId, toast } from "../helpers";
 
 const stamp = Date.now().toString(36);
 const work = { repo: `ws-${stamp}/web`, review: `Work review ${stamp}`, item: `Work item ${stamp}` };
@@ -101,4 +101,35 @@ test("a review opened from another workspace switches to it", async ({ page }) =
   await expect(toast(page, "Switched to Work")).toBeVisible();
   // the sidebar lists it now, with the rest of the workspace
   await expect(page.getByRole("link", { name: `Linked review ${stamp}` })).toBeVisible();
+
+  // switching away while its page stays open keeps the workspace chosen
+  await switcher.click();
+  await page.getByRole("menuitem", { name: /^Personal/ }).click();
+  await expect(switcher).toHaveAccessibleName(/^Workspace: Personal/);
+  await page.waitForTimeout(1000);
+  await expect(switcher).toHaveAccessibleName(/^Workspace: Personal/);
+});
+
+test("a switch made on a session's page stays", async ({ page }) => {
+  const request = page.request;
+  const made = await request.post(`${core}/api/v1/workspaces`, { data: { name: "Work" } });
+  const { id } = (await made.json()) as { id: string };
+  const repo = `ws-${stamp}/session`;
+  const agentSession = `ws-session-${stamp}`;
+  const reported = await request.post(`${core}/api/v1/sessions/claude-code/${agentSession}/status`, {
+    data: { text: "Working", kind: "start", origin: { repo } },
+  });
+  expect(reported.status(), await reported.text()).toBe(200);
+  await request.put(`${core}/api/v1/repos/${encodeURIComponent(repo)}/workspace`, { data: { workspace_id: id } });
+  await request.patch(`${core}/api/v1/settings`, { data: { workspaces: { selected: id } } });
+
+  await page.goto(`/#/sessions/claude-code/${await sessionId(request, "claude-code", agentSession)}`);
+  const switcher = page.getByRole("button", { name: /^Workspace:/ });
+  await expect(switcher).toHaveAccessibleName(/^Workspace: Work/);
+  await switcher.click();
+  await page.getByRole("menuitem", { name: /^Personal/ }).click();
+  await expect(switcher).toHaveAccessibleName(/^Workspace: Personal/);
+  // the page reads itself again for the workspace, and the choice stays
+  await page.waitForTimeout(1500);
+  await expect(switcher).toHaveAccessibleName(/^Workspace: Personal/);
 });

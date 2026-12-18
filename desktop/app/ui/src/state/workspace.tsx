@@ -217,18 +217,27 @@ export const workspaceKey = (event: KeyboardEvent, isMac: boolean): number | nul
   return digit === undefined ? null : Number(digit);
 };
 
-/** The repository of what an address opens on its own: a review's page, a
- *  session's page, or a work item opened on the Work items page. Null for
- *  any other address, and for one whose subject cannot be read. */
-async function repoOpened(pathname: string, search: string): Promise<string | null | undefined> {
+/** What an address opens on its own: a review's page, a session's page, or a
+ *  work item opened on the Work items page, as `review:ID`, `session:AGENT/ID`
+ *  or `item:KEY`. Null for any other address. */
+function subjectOf(pathname: string, search: string): string | null {
   const review = /^\/reviews\/([^/]+)$/.exec(pathname);
-  if (review) return (await api.getReview(decodeURIComponent(review[1]))).origin.repo;
+  if (review) return `review:${decodeURIComponent(review[1])}`;
   const session = /^\/sessions\/([^/]+)\/(.+)$/.exec(pathname);
   if (session && session[1] !== "new")
-    return (await api.session(decodeURIComponent(session[1]), decodeURIComponent(session[2]))).session.repo;
+    return `session:${decodeURIComponent(session[1])}/${decodeURIComponent(session[2])}`;
   const item = pathname === "/items" ? new URLSearchParams(search).get("open") : null;
-  if (item) return (await api.item(item)).repo;
-  return undefined;
+  return item ? `item:${item}` : null;
+}
+
+/** The repository of a subject `subjectOf` names. */
+async function repoOf(subject: string): Promise<string | null> {
+  const [kind, ...rest] = subject.split(":");
+  const id = rest.join(":");
+  if (kind === "review") return (await api.getReview(id)).origin.repo ?? null;
+  if (kind === "item") return (await api.item(id)).repo;
+  const [agent, ...session] = id.split("/");
+  return (await api.session(agent, session.join("/"))).session.repo;
 }
 
 /** Switches to the workspace of a review, a session or a work item opened
@@ -238,11 +247,13 @@ async function repoOpened(pathname: string, search: string): Promise<string | nu
 export function useWorkspaceFollowsLinks(pathname: string, search: string, tell: (text: string) => void) {
   const { selected, workspaces, workspaceOf, select } = useWorkspace();
   const now = useLatest({ selected, workspaces, workspaceOf, select, tell });
-  const selectedId = selected?.id;
+  // only when something else is opened: a switch made while a page stays
+  // open is the person's, and is kept, whatever the page does to its address
+  const subject = subjectOf(pathname, search);
   useEffect(() => {
-    if (!selectedId) return;
+    if (!subject || !now.current.selected) return;
     let current = true;
-    repoOpened(pathname, search).then(
+    repoOf(subject).then(
       (repo) => {
         const { selected, workspaces, workspaceOf, select, tell } = now.current;
         if (!current || !selected || !repo) return;
@@ -256,5 +267,5 @@ export function useWorkspaceFollowsLinks(pathname: string, search: string, tell:
     return () => {
       current = false;
     };
-  }, [pathname, search, selectedId, now]);
+  }, [subject, now]);
 }
