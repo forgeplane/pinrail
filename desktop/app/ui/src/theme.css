@@ -8782,6 +8782,7 @@ body:has(.menu-popup) .review-row:hover:not(.is-focused) .review-row-end .bar-bu
 }
 .workspace-new {
   flex: none;
+  margin-left: auto;
   gap: 4px;
   width: auto;
   padding: 0 8px;

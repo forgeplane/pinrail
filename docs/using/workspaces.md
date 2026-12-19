@@ -24,7 +24,7 @@ When you open a review, a session or a work item of another workspace, for examp
 
 You manage workspaces in **Settings › Projects**, which shows one tab for each workspace. To open it, choose **Manage workspaces…** in the switcher's menu. The section opens on the selected workspace.
 
-- **Create a workspace** with **New workspace**, after the tabs. Give it a name, a colour and, if you like, an icon.
+- **Create a workspace** with **New workspace**, at the right end of the tabs. Give it a name, a colour and, if you like, an icon.
 - **Move a project or a repository** to another workspace by dragging it onto that workspace's tab, or with **Move to workspace** in its **…** menu. A project takes its repositories with it. The reviews, sessions and work items of a repository follow it to its new workspace.
 - **Reorder the workspaces** by dragging their tabs. The order sets the switcher's menu and the number keys.
 - **Change a workspace** with **Edit…** in the **…** menu of its tab. **Make default** makes it the workspace that new repositories go to.
