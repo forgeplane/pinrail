@@ -235,6 +235,11 @@ async fn install(
         cli_binary: config.cli_binary.clone(),
     };
     let link = state.logins().install(&id, &target, &sources).await?;
+    // the new host replaces the one that runs as the core connects, and
+    // takes over its terminals
+    if let Some(running) = state.runtime().link(&id) {
+        running.reconnect();
+    }
     let mut answer = host_json(&state, &host);
     answer["linked"] = json!(link != crate::ssh_install::Link::Other);
     Ok(Json(answer))

@@ -134,6 +134,25 @@ exec sh -c "$last"
         std::fs::write(home.join(".profile"), profile).unwrap();
     }
 
+    /// Has the login shell's `uname` say Linux on x86-64, whatever this
+    /// computer is.
+    fn says_it_runs_linux(&self) {
+        use std::os::unix::fs::PermissionsExt;
+        let home = self.state.join("home");
+        let bin = home.join("system-bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let uname = bin.join("uname");
+        std::fs::write(
+            &uname,
+            "#!/bin/sh\ncase \"$1\" in -m) echo x86_64 ;; *) echo Linux ;; esac\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&uname, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let profile = std::fs::read_to_string(home.join(".profile")).unwrap();
+        let profile = profile.replacen("PATH=\"", &format!("PATH=\"{}:", bin.display()), 1);
+        std::fs::write(home.join(".profile"), profile).unwrap();
+    }
+
     /// Drops the link's connection, as a network that goes away does.
     fn drop_link(&self) {
         let pid = std::fs::read_to_string(self.state.join("link.pid")).unwrap();
@@ -173,12 +192,20 @@ struct Linked {
 }
 
 async fn linked() -> Linked {
+    linked_to(|_| {}).await
+}
+
+/// The same, with a server that `change` sets up further.
+async fn linked_to(change: impl FnOnce(&Server)) -> Linked {
     let dir = tempfile::tempdir().unwrap();
     let local = dir.path().join("local");
     let registration = common::host(&local);
     let server = Server::new(dir.path());
+    change(&server);
     let ssh = server.ssh.clone();
+    let archives = dir.path().join("archives");
     let app = common::app_with(move |config| {
+        config.host_archives = Some(archives);
         config.ssh_program = ssh;
         config.session_env = [("SSH_AUTH_SOCK".into(), "/session/agent".into())].into();
         config.host_socket = Some((registration.socket.clone(), registration.secret.clone()));
@@ -443,6 +470,89 @@ async fn a_run_on_a_server_starts_attaches_and_stops_through_its_host() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert_eq!(linked.run(id).await["end_reason"], "stopped");
+}
+
+/// An archive in `dir` for an x86-64 Linux server, with this version of
+/// the host in another build: the same program with other bytes.
+fn archive_of_another_build(dir: &Path) {
+    use std::io::Write;
+    use std::os::unix::fs::PermissionsExt;
+    let staging = dir.join("staging");
+    std::fs::create_dir_all(&staging).unwrap();
+    let host = staging.join("pinrail-host");
+    std::fs::copy(host_program(), &host).unwrap();
+    if cfg!(target_os = "macos") {
+        // signed again under another identifier, which changes its bytes
+        let status = std::process::Command::new("codesign")
+            .args(["--force", "--sign", "-", "--identifier", "dev.another"])
+            .arg(&host)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    } else {
+        let mut file = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&host)
+            .unwrap();
+        file.write_all(b"\0").unwrap();
+    }
+    let cli = staging.join("pinrail");
+    let says = format!("#!/bin/sh\necho 'pinrail {}'\n", pinrail_core::VERSION);
+    std::fs::write(&cli, says).unwrap();
+    std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let archives = dir.join("archives");
+    std::fs::create_dir_all(&archives).unwrap();
+    let name = format!(
+        "pinrail-host-{}-x86_64-unknown-linux-musl.tar.gz",
+        pinrail_core::VERSION
+    );
+    let status = std::process::Command::new("tar")
+        .arg("-czf")
+        .arg(archives.join(name))
+        .arg("-C")
+        .arg(&staging)
+        .args(["pinrail-host", "pinrail"])
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_installed_over_the_running_one_takes_over_its_agents() {
+    let linked = linked_to(Server::says_it_runs_linux).await;
+    let folder = linked.server.state.join("home/project");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("records"), "").unwrap();
+    let run = linked.start(&folder).await;
+    let id = run["id"].as_str().unwrap();
+    written(&folder, "token").await;
+    let data = linked.server.state.join("home/.local/share/pinrail");
+    let build = || {
+        pinrail_host::registration::Registration::read(&data.join("host/host.json"))
+            .and_then(|r| r.build)
+    };
+    let before = build().unwrap();
+
+    // the version stays the same, so only the build tells them apart
+    archive_of_another_build(linked._dir.path());
+    let install = format!("/api/v1/hosts/{}/install", linked.host);
+    let (status, installed) = call(&linked.app, "POST", &install, None).await;
+    assert_eq!(status, 200, "{installed}");
+
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while build().is_none_or(|now| now == before) {
+        assert!(Instant::now() < deadline, "the old host still runs");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    linked_within(&linked.app, &linked.host).await;
+    // the agent went on, and takes what is sent to it
+    assert_eq!(linked.run(id).await["state"], "running");
+    std::fs::write(folder.join("notify"), "still here").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while folder.join("notify").exists() {
+        assert!(Instant::now() < deadline, "the agent does not run");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -204,6 +204,7 @@ struct Inner {
     channels: Mutex<HashMap<u32, mpsc::UnboundedSender<Frame>>>,
     next_id: AtomicU64,
     stop: Notify,
+    reconnect: Notify,
 }
 
 /// The link to one host. Cheap to clone.
@@ -243,6 +244,7 @@ impl HostLink {
                 channels: Mutex::new(HashMap::new()),
                 next_id: AtomicU64::new(1),
                 stop: Notify::new(),
+                reconnect: Notify::new(),
             }),
         };
         tokio::spawn(link.clone().run());
@@ -266,6 +268,12 @@ impl HostLink {
     /// running.
     pub fn stop(&self) {
         self.inner.stop.notify_one();
+    }
+
+    /// Drops the connection and makes a new one, also to a host that could
+    /// not be used, as after another version of it was installed.
+    pub fn reconnect(&self) {
+        self.inner.reconnect.notify_one();
     }
 
     /// Calls a method and waits for its result.
@@ -371,6 +379,10 @@ impl HostLink {
         loop {
             let reason = tokio::select! {
                 () = self.inner.stop.notified() => break,
+                () = self.inner.reconnect.notified() => {
+                    attempt = 0;
+                    "the link starts again".to_string()
+                }
                 outcome = self.connect_once(&mut resume) => match outcome {
                     // a connection that was ready starts the delays again
                     Ok(reason) => {
@@ -380,9 +392,14 @@ impl HostLink {
                     Err(Fatal(reason)) => {
                         self.inner.state.send_replace(HostState::Incompatible { reason });
                         // an incompatible host is not retried until the
-                        // link starts again
-                        self.inner.stop.notified().await;
-                        break;
+                        // link is told to
+                        tokio::select! {
+                            () = self.inner.stop.notified() => break,
+                            () = self.inner.reconnect.notified() => {
+                                attempt = 0;
+                                continue;
+                            }
+                        }
                     }
                     Err(Retry(reason)) => reason,
                 },
@@ -397,6 +414,7 @@ impl HostLink {
             });
             tokio::select! {
                 () = self.inner.stop.notified() => break,
+                () = self.inner.reconnect.notified() => attempt = 0,
                 () = tokio::time::sleep(delay) => {}
             }
         }
