@@ -8741,6 +8741,9 @@ body:has(.menu-popup) .review-row:hover:not(.is-focused) .review-row-end .bar-bu
   display: flex;
   min-width: 0;
   gap: 2px;
+  /* over the line under the tabs: on the tabs themselves, the margin would
+     make them overflow the list, which then shows scrollbars */
+  margin-bottom: -1px;
   overflow-x: auto;
 }
 .workspace-tab {
@@ -8748,7 +8751,6 @@ body:has(.menu-popup) .review-row:hover:not(.is-focused) .review-row-end .bar-bu
   align-items: center;
   gap: 6px;
   max-width: 200px;
-  margin-bottom: -1px;
   padding: 6px 10px;
   border: 0;
   border-bottom: 2px solid transparent;
