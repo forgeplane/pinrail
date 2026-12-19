@@ -17,6 +17,7 @@ import {
   LayoutGrid,
   ListChecks,
   Palette,
+  Search,
   Settings2,
   Server,
   ShieldCheck,
@@ -50,6 +51,9 @@ import { RunningAgentsSection } from "./RunningAgentsSection";
 import { ProjectsSection } from "./ProjectsSection";
 import { HostsSection } from "./HostsSection";
 import { useCopy } from "../../lib/useCopy";
+import { SettingsResults, useSettingHighlight, type SettingMatch } from "./SettingsSearch";
+import { useSlashSearch } from "../../lib/useSlashSearch";
+import { SearchInput } from "../SearchInput";
 import { Dialog } from "../Dialog";
 
 const SECTION_GROUPS = [
@@ -90,6 +94,7 @@ const SECTION_GROUPS = [
   },
 ] as const;
 
+const PAGES = SECTION_GROUPS.flatMap((group) => [...group.sections]);
 export type SettingsSection = (typeof SECTION_GROUPS)[number]["sections"][number]["key"];
 
 /** What each choice for quitting with agents running does. */
@@ -214,6 +219,37 @@ export function SettingsDialog({
   const shortcut = useShortcutState(open);
   // the section it opens on has the focus, as when it opens on Plugins
   const current = useRef<HTMLButtonElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  useSlashSearch(search, { inDialog: true });
+  const results = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const [query, setQuery] = useState("");
+  const [match, setMatch] = useState<SettingMatch | null>(null);
+  const searching = !!query.trim();
+  useSettingHighlight(body, open && section === match?.section ? match : null);
+  if (!open && (query || match)) {
+    setQuery("");
+    setMatch(null);
+  }
+  useEffect(() => {
+    results.current?.scrollTo(0, 0);
+  }, [query]);
+
+  useEffect(() => {
+    current.current?.scrollIntoView({ block: "nearest" });
+  }, [searching, section]);
+
+  const clearSearch = () => {
+    setQuery("");
+    setMatch(null);
+    search.current?.focus();
+  };
+
+  const pick = (result: SettingMatch) => {
+    // Each pick asks the page to reveal the row again, even for the same result.
+    setMatch({ ...result });
+    onSection(result.section);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -240,35 +276,98 @@ export function SettingsDialog({
       // it closes the menu, in the install panel it clears the source or
       // closes the menu first, and in a form of the Projects section it
       // cancels the form. In a server's login it goes to the terminal
-      closeOnEscape={() =>
-        !document.querySelector(".shortcut-recorder.is-recording") &&
-        !document.querySelector(".menu-popup") &&
-        !document.querySelector(".project-form, .prefix-edit") &&
-        !document.activeElement?.closest(".host-login-terminal") &&
-        !document.activeElement?.matches("[data-install-source]:not(:placeholder-shown), .install-menu *")
-      }
+      closeOnEscape={(event) => {
+        if (query && search.current?.closest("nav")?.contains(event.target as Node)) {
+          event.preventDefault();
+          event.stopPropagation();
+          clearSearch();
+          return false;
+        }
+        return (
+          !document.querySelector(".shortcut-recorder.is-recording") &&
+          !document.querySelector(".menu-popup") &&
+          !document.querySelector(".project-form, .prefix-edit") &&
+          !document.activeElement?.closest(".host-login-terminal") &&
+          !document.activeElement?.matches("[data-install-source]:not(:placeholder-shown), .install-menu *")
+        );
+      }}
     >
       <nav className="settings-rail" aria-label="Settings sections">
-        <div className="settings-rail-title">Settings</div>
-        {SECTION_GROUPS.map(({ title, sections }) => (
-          <div key={title} role="group" aria-label={title}>
-            <h3>{title}</h3>
-            {sections.map((s) => (
-              <button
-                key={s.key}
-                ref={section === s.key ? current : undefined}
-                type="button"
-                aria-current={section === s.key ? "page" : undefined}
-                onClick={() => onSection(s.key)}
-              >
-                {s.icon}
-                {s.label}
-              </button>
+        <div className="settings-search">
+          <label
+            onKeyDown={(event) => {
+              if (!searching || composing(event)) return;
+              const first = results.current?.querySelector("button");
+              if (!first) return;
+              if (event.key === "Enter") first.click();
+              else if (event.key === "ArrowDown") first.focus();
+              else return;
+              event.preventDefault();
+            }}
+          >
+            <Search size={16} strokeWidth={1.8} aria-hidden="true" />
+            <SearchInput
+              ref={search}
+              label="Search settings"
+              placeholder="Search"
+              value={query}
+              onChange={(value) => {
+                setMatch(null);
+                setQuery(value);
+              }}
+            />
+          </label>
+          {query ? (
+            <button type="button" aria-label="Clear search" onClick={clearSearch}>
+              <X size={14} aria-hidden="true" />
+            </button>
+          ) : (
+            <kbd aria-hidden="true">/</kbd>
+          )}
+        </div>
+        {searching ? (
+          <div
+            ref={results}
+            className="settings-results"
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+              const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
+              const i = buttons.indexOf(event.target as HTMLButtonElement);
+              if (i < 0) return;
+              event.preventDefault();
+              if (event.key === "ArrowDown") buttons[i + 1]?.focus();
+              else (buttons[i - 1] ?? search.current)?.focus();
+            }}
+          >
+            <SettingsResults selected={match} query={query} pages={PAGES} native={native} onPick={pick} />
+          </div>
+        ) : (
+          <div className="settings-links">
+            {SECTION_GROUPS.map(({ title, sections }) => (
+              <div key={title} role="group" aria-label={title}>
+                <h3>{title}</h3>
+                {sections.map((s) => (
+                  <button
+                    key={s.key}
+                    ref={section === s.key ? current : undefined}
+                    type="button"
+                    aria-current={section === s.key ? "page" : undefined}
+                    onClick={() => {
+                      setMatch(null);
+                      setQuery("");
+                      onSection(s.key);
+                    }}
+                  >
+                    {s.icon}
+                    {s.label}
+                  </button>
+                ))}
+              </div>
             ))}
           </div>
-        ))}
+        )}
       </nav>
-      <div className="settings-body" data-section={section} data-testid="settings-body">
+      <div ref={body} className="settings-body" data-section={section} data-testid="settings-body">
         <Tooltip label="Close" keys={["Esc"]}>
           <button type="button" className="bar-button settings-close" onClick={onClose} aria-label="Close settings">
             <X size={16} />
@@ -557,19 +656,19 @@ export function SettingsDialog({
 
           {section === "agents" ? (
             <SettingsPage title="Agents">
-              <AgentsSection open={open && section === "agents"} />
+              <AgentsSection focus={match} open={open && section === "agents"} />
             </SettingsPage>
           ) : null}
 
           {section === "projects" ? (
-            <ProjectsSection startNew={newProject} onStarted={onNewProjectStarted ?? (() => {})} />
+            <ProjectsSection focus={match} startNew={newProject} onStarted={onNewProjectStarted ?? (() => {})} />
           ) : null}
 
           {section === "browser" ? <BrowserSection /> : null}
 
           {section === "plugins" ? (
             <PluginsSection
-              focus={plugin ?? null}
+              focus={match?.plugin ? match : (plugin ?? null)}
               onOpenReview={(id) => {
                 onClose();
                 navigate(reviewPath(id, settings.inbox.open_in));

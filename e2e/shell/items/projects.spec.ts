@@ -165,7 +165,7 @@ test("Manage projects… in a project filter opens the Projects section of Setti
   await expect(menu).toHaveCount(0);
   const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   await expect(settings.getByRole("heading", { name: "Projects", exact: true })).toBeVisible();
-  await expect(settings.getByRole("button", { name: "Projects" })).toHaveClass(/is-active/);
+  await expect(settings.getByRole("button", { name: "Projects" })).toHaveAttribute("aria-current", "page");
 });
 
 test("the projects are listed by name, and stay in place while repositories move", async ({ page, request }) => {
@@ -540,8 +540,13 @@ test("the / key focuses the search field of every page that has one", async ({ p
   await page.getByTestId("install-panel").click({ position: { x: 2, y: 60 } });
   await source.blur();
   await page.keyboard.press("/");
-  await expect(source).toBeFocused();
-  await expect(source).toHaveValue("");
+  const settingsSearch = page.getByRole("searchbox", { name: "Search settings" });
+  await expect(settingsSearch).toBeFocused();
+  await expect(settingsSearch).toHaveValue("");
+  await page.goto("/#/projects");
+  await page.getByRole("heading", { name: "Projects", exact: true }).click();
+  await page.keyboard.press("/");
+  await expect(settingsSearch).toBeFocused();
 });
 
 test("a menu near the window's bottom opens above its button", async ({ page, request }) => {

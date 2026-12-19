@@ -5,6 +5,8 @@ description: "Every section of Pinrail's settings, what each option does, and wh
 
 Open settings with <kbd>⌘,</kbd>, with the gear at the bottom of the sidebar, or from *Navigate › Settings…* in the menu. Changes take effect immediately. There is no Save button.
 
+Press <kbd>/</kbd> or click **Search** at the top of the Settings sidebar. Type a setting or page name to see matches grouped by page. Click a result to open its page and highlight the setting. You can also use the arrow keys and <kbd>Enter</kbd>. The results stay open so you can choose another match. Click **×** or press <kbd>Esc</kbd> in the search field to clear the search.
+
 ## General
 
 ![Settings, General: inbox, startup and quitting.](screenshot:settings-general)

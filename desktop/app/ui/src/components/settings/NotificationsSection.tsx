@@ -20,7 +20,7 @@ import { onWindows } from "../../lib/platform";
  *  waits there, and its system notification switch, if it has one. */
 type Kind = { label: string; description: string; inbox?: keyof InboxShow; system?: keyof Announce };
 
-const KINDS: { caption: string; kinds: Kind[] }[] = [
+export const NOTIFICATION_KINDS: { caption: string; kinds: Kind[] }[] = [
   {
     caption: "Reviews and agents",
     kinds: [
@@ -197,7 +197,7 @@ export function NotificationsSection({ open }: { open: boolean }) {
 
   return (
     <SettingsPage title="Notifications">
-      <SettingsGroup caption="System notifications">
+      <SettingsGroup caption="System notifications" target="group:System notifications">
         <SettingsRow
           label="System notifications"
           description="Raise a system notification for the kinds turned on below."
@@ -287,7 +287,7 @@ export function NotificationsSection({ open }: { open: boolean }) {
         </SettingsRow>
       </SettingsGroup>
 
-      {KINDS.map(({ caption, kinds }) => (
+      {NOTIFICATION_KINDS.map(({ caption, kinds }) => (
         <SettingsGroup
           key={caption}
           caption={caption}
@@ -353,6 +353,7 @@ export function NotificationsSection({ open }: { open: boolean }) {
             .map((scope) => (
               <SettingsRow
                 key={scope.value}
+                target={`muted:${scope.value}`}
                 label={scope.label}
                 icon={scope.mark}
                 description="Only what waits for you is added to the inbox."

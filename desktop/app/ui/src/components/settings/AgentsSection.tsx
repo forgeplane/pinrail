@@ -2,6 +2,7 @@
 // computer. The skill says how to submit through
 // Pinrail; the prompt or skill that sends an agent to it says when.
 
+import type { SettingMatch } from "./SettingsSearch";
 import { Check, ChevronDown, ChevronRight, ChevronUp, Copy, Plug, TriangleAlert } from "lucide-react";
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
 import { ApiError, api, inTauri } from "../../api/client";
@@ -168,7 +169,10 @@ export function Tile({ id }: { id: string }) {
   );
 }
 
+export const hasAgentSettings = (agent: AgentStatus) => agent.found && connected(agent) && !!agent.starts;
+
 function AgentCard({
+  reveal,
   agent,
   usesSkillOf,
   busy,
@@ -176,6 +180,7 @@ function AgentCard({
   act,
   onArgs,
 }: {
+  reveal?: SettingMatch;
   agent: AgentStatus;
   /** the connected agents whose skill this one reads */
   usesSkillOf: string[];
@@ -185,7 +190,12 @@ function AgentCard({
   /** looks at the agents again, after their arguments changed */
   onArgs: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!reveal);
+  const [requested, setRequested] = useState(reveal);
+  if (requested !== reveal) {
+    setRequested(reveal);
+    if (reveal) setOpen(true);
+  }
   const config = where(agent.skill).replace(/\/skills\/pinrail$/, "");
   const button = (label: string, command: "connect_agent" | "disconnect_agent", primary = false) => (
     <button
@@ -210,7 +220,7 @@ function AgentCard({
   );
   const linked = agent.found && (agent.state === "connected" || agent.state === "outdated");
   // a connected agent that Pinrail starts has settings of its own
-  const settings = linked && !!agent.starts;
+  const settings = hasAgentSettings(agent);
 
   let where_: ReactNode;
   let side: ReactNode = null;
@@ -264,7 +274,7 @@ function AgentCard({
     ) : null;
 
   return (
-    <div className={`agent-card is-${state}`} data-testid={`agent-${agent.id}`}>
+    <div className={`agent-card is-${state}`} data-setting={`agent:${agent.id}`} data-testid={`agent-${agent.id}`}>
       <Tile id={agent.id} />
       <div className="agent-text">
         <div className="agent-name">
@@ -320,7 +330,7 @@ function AgentArgs({ agent, onSaved }: { agent: AgentStatus; onSaved: () => void
     }
   };
   return (
-    <div className="agent-setting">
+    <div className="agent-setting" data-setting={`args:${agent.id}`}>
       <div className="agent-setting-text">
         <div className="agent-setting-label">Arguments</div>
         <div className="agent-setting-desc">
@@ -383,7 +393,7 @@ function AnotherAgent() {
   );
 }
 
-export function AgentsSection({ open }: { open: boolean }) {
+export function AgentsSection({ open, focus }: { open: boolean; focus?: SettingMatch | null }) {
   const { agents, busy, error, errors, act, check } = useAgents(open);
   const { settings, update } = useSettings();
   const [updating, setUpdating] = useState(false);
@@ -402,7 +412,7 @@ export function AgentsSection({ open }: { open: boolean }) {
   return (
     <>
       <div className="settings-group">
-        <div className="settings-group-head">
+        <div className="settings-group-head" data-setting="Connect your agents">
           <h3>Connect your agents</h3>
         </div>
         <p className="settings-intro">
@@ -457,6 +467,7 @@ export function AgentsSection({ open }: { open: boolean }) {
                   <div className="agent-list">
                     {byName(list).map((agent) => (
                       <AgentCard
+                        reveal={focus?.agent === agent.id ? focus : undefined}
                         key={agent.id}
                         agent={agent}
                         usesSkillOf={readsSkillOf(agent, agents)}

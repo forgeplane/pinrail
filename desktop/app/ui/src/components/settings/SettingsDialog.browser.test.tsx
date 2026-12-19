@@ -1,5 +1,5 @@
 // The settings dialog against the fake core: a switch saves its setting.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { ServerSettings } from "../../api/types";
@@ -7,7 +7,7 @@ import { core } from "../../testing/core";
 import { cleanup, inAct, render } from "../../testing/render";
 import { loadRenderer } from "@pinrail/terminal/view";
 import { NotificationsSection } from "./NotificationsSection";
-import { SettingsDialog } from "./SettingsDialog";
+import { SettingsDialog, type SettingsSection } from "./SettingsDialog";
 import "../../theme.css";
 
 vi.mock("../../api/client", async (real) => (await import("../../testing/core")).fakeClient(await real()));
@@ -41,24 +41,34 @@ const served = {
 } as unknown as ServerSettings;
 
 /** The dialog on `section`, against a core that saves each change. */
-async function open(section: "general" | "notifications" | "items" | "terminal") {
+function DialogTest({ initial }: { initial: SettingsSection }) {
+  const [section, setSection] = useState(initial);
+  return <SettingsDialog open section={section} onSection={setSection} onClose={() => {}} />;
+}
+
+async function open(section: SettingsSection, plugins: unknown[] = []) {
   core.answer("settings", served);
   // the core answers with the settings as they are after the change
   core.answer("patchSettings", (body: unknown) => ({ ...served, ...(body as object) }));
   core.answer("listReviews", { reviews: [], total: 0 });
-  core.answer("plugins", { plugins: [] });
+  core.answer("plugins", { plugins });
+  core.answer("catalog", { plugins: [] });
   core.answer("projects", {
     projects: [{ id: "p1", name: "Pinrail", repos: [{ repo: "forgeplane/pinrail" }] }],
     loose: [{ repo: "acme/site" }],
+    workspaces: [
+      { id: "w1", name: "Personal", default: true, notify: "all" },
+      { id: "w2", name: "Studio", notify: "none" },
+    ],
   });
-  await render(<SettingsDialog open section={section} onSection={() => {}} onClose={() => {}} />);
+  await render(<DialogTest initial={section} />);
 }
 
 const lastPatch = () => core.calls("patchSettings").at(-1)?.[0];
 
 test("all settings pages fit at full height and remain reachable in a short window", async () => {
   await open("general");
-  const rail = page.getByRole("navigation", { name: "Settings sections" }).element();
+  const rail = document.querySelector(".settings-links")!;
   const system = page.getByRole("group", { name: "System" });
   const about = system.getByRole("button", { name: "About" });
   await document.fonts.ready;
@@ -67,6 +77,130 @@ test("all settings pages fit at full height and remain reachable in a short wind
   await about.click();
   expect(rail.scrollTop).toBeGreaterThan(0);
   expect(about.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(rail.getBoundingClientRect().bottom);
+});
+
+describe("settings search", () => {
+  const search = () => page.getByRole("searchbox", { name: "Search settings" });
+  const result = (name: string) => page.getByRole("navigation").getByRole("button", { name, exact: true });
+  test("every indexed result highlights one target and every control row is indexed", async () => {
+    await open("general");
+    const nav = page.getByRole("navigation");
+    const pages = Array.from(nav.element().querySelectorAll(".settings-links button"), (button) => button.textContent!);
+    expect(pages.length).toBeGreaterThan(0);
+    for (const name of pages) {
+      // The page name matches every entry on that page.
+      await search().fill(name);
+      const group = nav.getByRole("group", { name, exact: true }).element();
+      const indexed = new Set<string>();
+      for (const button of group.querySelectorAll("button")) {
+        await inAct(() => button.click());
+        const body = page.getByTestId("settings-body").element();
+        expect(body.querySelector("h2")?.textContent).toBe(name);
+        const found = body.querySelectorAll<HTMLElement>(".setting-found");
+        expect(found, name + " / " + button.textContent).toHaveLength(1);
+        indexed.add(found[0].dataset.setting!);
+      }
+      for (const row of document.querySelectorAll<HTMLElement>(".settings-row:has(.settings-control)")) {
+        expect(indexed, name).toContain(row.dataset.setting);
+      }
+    }
+  });
+
+  test("finds rows across pages, opens one and highlights it without changing settings", async () => {
+    await open("general");
+    await userEvent.keyboard("/");
+    await expect.element(search()).toHaveFocus();
+    await search().fill("Review");
+    await expect.element(result("Opening a review")).toBeVisible();
+    await expect.element(result("Keep reviews for")).toBeVisible();
+    await expect.element(result("Files sent with reviews")).toBeVisible();
+    const results = document.querySelector(".settings-results")!;
+    result("Keep reviews for").element().scrollIntoView({ block: "center" });
+    const position = results.scrollTop;
+    expect(position).toBeGreaterThan(0);
+    await result("Keep reviews for").click();
+    expect(results.scrollTop).toBe(position);
+    await expect.element(search()).toHaveValue("Review");
+    await expect.element(result("Keep reviews for")).toHaveAttribute("aria-current", "true");
+    await expect.element(page.getByTestId("settings-body").getByRole("heading", { name: "Data" })).toBeVisible();
+    expect(document.querySelector(".setting-found")?.getAttribute("data-setting")).toBe("Keep reviews for");
+    await result("Opening a review").click();
+    expect(document.querySelector(".setting-found")?.getAttribute("data-setting")).toBe("Opening a review");
+    await result("Clear search").click();
+    await expect.element(search()).toHaveValue("");
+    await expect.element(search()).toHaveFocus();
+    await expect.element(result("General")).toHaveAttribute("aria-current", "page");
+    await expect.element(result("Clear search")).not.toBeInTheDocument();
+    expect(lastPatch()).toBeUndefined();
+  });
+
+  test("clears an empty result set on Escape and jumps within the current page with Enter", async () => {
+    await open("notifications");
+    await search().fill("nonexistent option");
+    await expect.element(page.getByText("No matching settings")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(search()).toHaveValue("");
+    await search().fill("comments inbox");
+    await userEvent.keyboard("{Enter}");
+    expect(document.querySelector(".setting-found")?.getAttribute("data-setting")).toBe("Comments");
+    expect(page.getByTestId("settings-body").element().scrollTop).toBeGreaterThan(0);
+  });
+
+  test("prefers an exact label and lets the arrow keys move through matches", async () => {
+    await open("general");
+    await search().fill("port");
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.element(result("Port")).toHaveFocus();
+    await userEvent.keyboard("{ArrowUp}");
+    await expect.element(search()).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(document.querySelector(".setting-found")?.getAttribute("data-setting")).toBe("Port");
+  });
+
+  test("highlights the System notifications row rather than its group heading", async () => {
+    await open("general");
+    await search().fill("System notifications");
+    await result("System notifications").click();
+    expect(document.querySelector(".setting-found .settings-label")?.textContent).toBe("System notifications");
+  });
+
+  test("reveals the notification control in the matching workspace tab", async () => {
+    await open("general");
+    await search().fill("studio notify");
+    await page.getByRole("button", { name: /Studio Notify/ }).click();
+    await expect.element(page.getByRole("switch", { name: /Notify about Studio/ })).toBeVisible();
+    expect(document.querySelector(".setting-found")?.getAttribute("data-setting")).toBe("workspace-notify:w2");
+    await page.getByRole("tab", { name: /Personal/ }).click();
+    await expect.element(page.getByRole("switch", { name: /Notify about Personal/ })).toBeVisible();
+    await page.getByRole("button", { name: /Studio Notify/ }).click();
+    expect(document.querySelector(".setting-found")?.getAttribute("data-setting")).toBe("workspace-notify:w2");
+    expect(lastPatch()).toBeUndefined();
+  });
+
+  test("opens installed plugin details and finds a setting by its description", async () => {
+    await open("general", [
+      {
+        name: "example",
+        title: "Example",
+        usable: true,
+        version: "1.0",
+        path: "/example",
+        settings_schema: {
+          properties: {
+            compact: { type: "boolean", title: "Compact view", description: "Reduce whitespace", default: false },
+          },
+        },
+      },
+    ]);
+    await search().fill("whitespace");
+    await page.getByRole("button", { name: /Compact view/ }).click();
+    await expect.element(page.getByRole("switch", { name: "Compact view" })).toBeVisible();
+    expect(document.querySelector(".setting-found")?.getAttribute("data-setting")).toBe("property:example:compact");
+    await page.getByRole("button", { name: "Details of example" }).click();
+    await expect.element(page.getByRole("switch", { name: "Compact view" })).not.toBeInTheDocument();
+    await page.getByRole("button", { name: /Compact view/ }).click();
+    expect(document.querySelector(".setting-found")?.getAttribute("data-setting")).toBe("property:example:compact");
+  });
 });
 
 describe("the notifications section", () => {
@@ -152,7 +286,9 @@ describe("the notifications section", () => {
     const probe: { setOpen?: (open: boolean) => void } = {};
     function Section() {
       const [open, setOpen] = useState(true);
-      probe.setOpen = setOpen;
+      useEffect(() => {
+        probe.setOpen = setOpen;
+      }, []);
       return <NotificationsSection open={open} />;
     }
     await render(<Section />);

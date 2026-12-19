@@ -87,7 +87,7 @@ export function WorkspaceTabs({
   };
 
   return (
-    <div className="workspace-tabs">
+    <div className="workspace-tabs" data-setting="Workspaces">
       <div role="tablist" aria-label="Workspaces" className="workspace-tablist">
         {workspaces.map((workspace, index) => (
           <button
@@ -147,7 +147,12 @@ export function WorkspaceRow({
   onMenu: (anchor: HTMLElement) => void;
 }) {
   return (
-    <div className="workspace-row" role="group" aria-label={`${workspace.name} workspace`}>
+    <div
+      data-setting={`workspace:${workspace.id}`}
+      className="workspace-row"
+      role="group"
+      aria-label={`${workspace.name} workspace`}
+    >
       <ProjectAvatar project={avatarOf(workspace)} size={24} />
       <h3 className="truncate">{workspace.name}</h3>
       {workspace.default ? (
@@ -157,7 +162,7 @@ export function WorkspaceRow({
       ) : null}
       <span className="workspace-row-gap" />
       {alone ? null : (
-        <label className="workspace-notify">
+        <label data-setting={`workspace-notify:${workspace.id}`} className="workspace-notify">
           <span>Notify when another workspace is selected</span>
           <Toggle
             checked={workspace.notify === "all"}

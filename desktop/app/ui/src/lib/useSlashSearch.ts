@@ -11,7 +11,14 @@ export function useSlashSearch(field: RefObject<HTMLInputElement | null>, { inDi
     if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
     if (!inDialog && modalOpen()) return;
     const el = event.target as HTMLElement | null;
-    if (isTyping(el)) return;
+    if (event.defaultPrevented || event.isComposing || isTyping(el)) return;
+    if (
+      inDialog &&
+      el &&
+      el !== document.body &&
+      el.closest('[role="dialog"]') !== field.current?.closest('[role="dialog"]')
+    )
+      return;
     if (!field.current || field.current.disabled) return;
     event.preventDefault();
     field.current.focus();

@@ -7,6 +7,7 @@
 // deleting asks in a dialog over Settings. A tab for each workspace shows
 // its projects and repositories.
 
+import type { SettingMatch } from "./SettingsSearch";
 import {
   ChevronDown,
   ChevronRight,
@@ -68,7 +69,15 @@ type Confirm =
   | { kind: "delete-repo"; repo: ProjectRepo }
   | { kind: "delete-workspace"; workspace: Workspace };
 
-export function ProjectsSection({ startNew, onStarted }: { startNew: boolean; onStarted: () => void }) {
+export function ProjectsSection({
+  startNew,
+  onStarted,
+  focus,
+}: {
+  startNew: boolean;
+  onStarted: () => void;
+  focus?: SettingMatch | null;
+}) {
   const live = useLive();
   const toast = useToast();
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -96,6 +105,11 @@ export function ProjectsSection({ startNew, onStarted }: { startNew: boolean; on
   // the workspace whose tab is open: the selected one, or the first with All workspaces
   const { selected } = useWorkspace();
   const [tab, setTab] = useState<string | null>(() => takeWorkspaceTab() ?? selected?.id ?? null);
+  const [requestedTab, setRequestedTab] = useState<SettingMatch | null>();
+  if (requestedTab !== focus) {
+    setRequestedTab(focus);
+    if (focus?.workspace) setTab(focus.workspace);
+  }
   // bumped after a change made here, so the section shows it without
   // waiting for the event that announces it
   const [reloads, setReloads] = useState(0);
@@ -382,7 +396,7 @@ export function ProjectsSection({ startNew, onStarted }: { startNew: boolean; on
           onClose={() => setForm(null)}
         />
       ) : null}
-      <div className="projects-bar">
+      <div className="projects-bar" data-setting="Projects and repositories">
         <label className="search-field">
           <Search size={14} aria-hidden="true" />
           <SearchInput

@@ -28,6 +28,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Added
 
+- Search across Settings with `/` or the search field in the sidebar.
+  Choose a result to open its page and highlight the setting.
 - Add workspaces, such as Work and Personal, which group projects and
   repositories. The switcher at the top of the sidebar, ⌃1 to ⌃9 and the
   command palette select one, and the inbox, the sidebar, the Sessions

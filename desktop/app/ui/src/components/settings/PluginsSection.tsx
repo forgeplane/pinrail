@@ -2,6 +2,7 @@
 // from, a Notify toggle and its own settings folded under it; and the way
 // in, the install panel.
 
+import type { SettingMatch } from "./SettingsSearch";
 import {
   Bell,
   BellOff,
@@ -18,7 +19,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, inTauri, errorMessage } from "../../api/client";
 import type { CatalogEntry, Plugin, SettingProperty } from "../../api/types";
 import { takes } from "../../lib/format";
@@ -35,8 +36,15 @@ import { Segmented, Toggle } from "./controls";
 import { InstallPanel } from "./InstallPanel";
 import { SettingsGroup, SettingsPage, SettingsRow } from "./layout";
 
-/** `focus` names a plugin whose settings open at once, from the palette. */
-export function PluginsSection({ focus, onOpenReview }: { focus: string | null; onOpenReview: (id: string) => void }) {
+/** `focus` comes from the palette or a pick in Settings search. */
+export function PluginsSection({
+  focus,
+  onOpenReview,
+}: {
+  focus: string | SettingMatch | null;
+  onOpenReview: (id: string) => void;
+}) {
+  const focusedPlugin = typeof focus === "string" ? focus : focus?.plugin;
   const live = useLive();
   const { settings, update } = useSettings();
   const [plugins, setPlugins] = useState<Plugin[]>([]);
@@ -108,6 +116,7 @@ export function PluginsSection({ focus, onOpenReview }: { focus: string | null; 
       </SettingsGroup>
 
       <SettingsGroup
+        target="Installed"
         caption={plugins.length ? `Installed (${plugins.length}${broken ? `, ${broken} broken` : ""})` : "Installed"}
       >
         {plugins.length === 0 ? (
@@ -123,7 +132,7 @@ export function PluginsSection({ focus, onOpenReview }: { focus: string | null; 
             native={native}
             muted={muted.includes(p.name)}
             stored={settings.plugins[p.name] ?? {}}
-            open={focus === p.name}
+            openRequest={focusedPlugin === p.name ? focus : null}
             fresh={fresh === p.name}
             onReveal={() => reveal(p.install?.link ? p.install.source : p.path)}
             onOpenSkill={() => openSkill(p.name)}
@@ -170,7 +179,7 @@ function PluginEntry({
   native,
   muted,
   stored,
-  open: openAtStart,
+  openRequest,
   fresh,
   onReveal,
   onOpenSkill,
@@ -188,7 +197,7 @@ function PluginEntry({
   native: boolean;
   muted: boolean;
   stored: Record<string, unknown>;
-  open: boolean;
+  openRequest: string | SettingMatch | null;
   /** just installed: marked, and scrolled to */
   fresh: boolean;
   onReveal: () => void;
@@ -209,19 +218,19 @@ function PluginEntry({
   const schema = p.usable ? p.settings_schema : null;
   const entries = schema ? Object.entries(schema.properties) : [];
   const changed = entries.filter(([key, property]) => key in stored && stored[key] !== property.default);
-  const [open, setOpen] = useState(openAtStart);
+  const [open, setOpen] = useState(!!openRequest);
   const [removing, setRemoving] = useState<"asking" | "busy" | null>(null);
   const box = useRef<HTMLDivElement>(null);
 
   // asked to open by a link after the list showed: opened, and scrolled to
-  const [askedOpen, setAskedOpen] = useState(openAtStart);
-  if (openAtStart !== askedOpen) {
-    setAskedOpen(openAtStart);
-    if (openAtStart) setOpen(true);
+  const [askedOpen, setAskedOpen] = useState(openRequest);
+  if (openRequest !== askedOpen) {
+    setAskedOpen(openRequest);
+    if (openRequest) setOpen(true);
   }
-  useEffect(() => {
-    if (openAtStart) box.current?.scrollIntoView({ block: "start" });
-  }, [openAtStart]);
+  useLayoutEffect(() => {
+    if (openRequest) box.current?.scrollIntoView({ block: "start" });
+  }, [openRequest]);
 
   useEffect(() => {
     if (fresh) box.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -330,6 +339,7 @@ function PluginEntry({
     >
       <SettingsRow
         icon={<PluginIcon icon={p.icon} size={16} strokeWidth={1.75} />}
+        target={`plugin:${p.name}`}
         label={p.title || p.name}
         description={
           <span className="settings-plugin-line">
@@ -422,6 +432,7 @@ function PluginEntry({
             role="switch"
             aria-checked={!muted}
             aria-label={`Notify for ${p.name}`}
+            data-setting={`notify:${p.name}`}
             className={`bar-button settings-notify ${muted ? "is-muted" : ""}`}
             onClick={() => onNotify(muted)}
           >
@@ -476,7 +487,7 @@ function PluginEntry({
             {p.skill ? (
               <>
                 <dt>Skill</dt>
-                <dd className="settings-plugin-skill" data-testid="plugin-skill">
+                <dd data-setting={`skill:${p.name}`} className="settings-plugin-skill" data-testid="plugin-skill">
                   <Toggle label={`Skill of ${p.name}`} checked={skillOn} onChange={allowSkill} />
                   <span>{skillOn ? "In your agents' pinrail skill" : "Off. Read it before you turn it on."}</span>
                   {native ? (
@@ -640,6 +651,7 @@ function SettingRow({
 
   return (
     <SettingsRow
+      target={`property:${plugin}:${name}`}
       label={label}
       description={property.description}
       note={

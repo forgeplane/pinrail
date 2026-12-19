@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 export function SettingsPage({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="settings-page">
-      <h2>{title}</h2>
+      <h2 data-setting={`page:${title}`}>{title}</h2>
       {children}
     </section>
   );
@@ -14,11 +14,13 @@ export function SettingsPage({ title, children }: { title: string; children: Rea
 
 export function SettingsGroup({
   caption,
+  target = caption,
   icon,
   action,
   children,
 }: {
   caption?: string;
+  target?: string;
   icon?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
@@ -26,7 +28,7 @@ export function SettingsGroup({
   return (
     <div className="settings-group">
       {caption || action ? (
-        <div className="settings-group-head">
+        <div className="settings-group-head" data-setting={target}>
           {caption ? (
             <h3>
               {icon}
@@ -43,6 +45,7 @@ export function SettingsGroup({
 
 export function SettingsRow({
   label,
+  target = label,
   description,
   children,
   note,
@@ -50,6 +53,7 @@ export function SettingsRow({
   onClick,
 }: {
   label: string;
+  target?: string;
   description?: ReactNode;
   children?: ReactNode;
   note?: ReactNode;
@@ -57,7 +61,7 @@ export function SettingsRow({
   onClick?: () => void;
 }) {
   return (
-    <div className={`settings-row ${onClick ? "is-clickable" : ""}`}>
+    <div data-setting={target} className={`settings-row ${onClick ? "is-clickable" : ""}`}>
       {icon ? (
         <span className="settings-row-icon" onClick={onClick}>
           {icon}

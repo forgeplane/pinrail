@@ -5,6 +5,7 @@ import { page, userEvent } from "vitest/browser";
 import { ApiError } from "../../api/client";
 import { core } from "../../testing/core";
 import { cleanup, render } from "../../testing/render";
+import { SettingsDialog } from "./SettingsDialog";
 import { AgentsSection, type AgentStatus } from "./AgentsSection";
 
 const native = vi.hoisted(() => ({
@@ -16,8 +17,10 @@ vi.mock("../../api/client", async (real) => ({
   ...(await import("../../testing/core")).fakeClient(await real()),
   inTauri: () => true,
 }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: async (command: string, args?: { id?: string }) => {
+    if (command === "shortcut_state") return null;
     native.calls.push(command);
     const refusal = command === "connect_agent" && args?.id ? native.refuse.get(args.id) : undefined;
     if (refusal) throw refusal;
@@ -64,6 +67,20 @@ async function open(agents: AgentStatus[], args: Record<string, string> = {}) {
 const field = () => page.getByRole("textbox", { name: "Claude Code's arguments" });
 /** Opens Claude Code's settings with More. */
 const more = () => userEvent.click(page.getByRole("button", { name: "Claude Code's settings" }));
+
+test("picking the same agent arguments again reopens a collapsed card", async () => {
+  native.agents = [agent({})];
+  await render(<SettingsDialog open section="agents" onSection={() => {}} onClose={() => {}} />);
+  await page.getByRole("searchbox", { name: "Search settings" }).fill("claude arguments");
+  const result = page.getByRole("button", { name: /Claude Code\s*Arguments/ });
+  await result.click();
+  await expect.element(field()).toBeVisible();
+  await more();
+  await expect.element(field()).not.toBeInTheDocument();
+  await result.click();
+  await expect.element(field()).toBeVisible();
+  expect(field().element().closest(".setting-found")?.getAttribute("data-setting")).toBe("args:claude-code");
+});
 
 test("an agent's arguments are saved through the core when the person presses Enter", async () => {
   core.answer("patchSettings", {});
