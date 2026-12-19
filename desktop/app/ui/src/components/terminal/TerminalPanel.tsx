@@ -191,9 +191,11 @@ function Tab({ shell, active, terminals }: { shell: Shell; active: boolean; term
           onClick={() => terminals.select(shell.terminal)}
         >
           <SquareTerminal size={14} aria-hidden="true" />
-          <span className="terminal-tab-folder">{folder}</span>
-          {server ? <span className="terminal-tab-server">{server}</span> : null}
-          {program ? <span className="terminal-tab-program">{program}</span> : null}
+          <span className="terminal-tab-text">
+            <span className="terminal-tab-folder">{folder}</span>
+            {server ? <span className="terminal-tab-server">{server}</span> : null}
+            {program ? <span className="terminal-tab-program">{program}</span> : null}
+          </span>
         </button>
       </Tooltip>
       <Tooltip label="Close terminal" keys={active ? CLOSE_KEYS : undefined}>

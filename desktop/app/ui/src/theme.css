@@ -11621,6 +11621,13 @@ body.is-resizing-rows .terminal-panel-edge::before {
 .terminal-tab-name svg {
   flex: none;
 }
+/* two fonts and two sizes, on one baseline */
+.terminal-tab-text {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
 .terminal-tab-folder {
   flex: none;
   max-width: 130px;
