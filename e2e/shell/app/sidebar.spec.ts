@@ -47,6 +47,48 @@ const project = (page: Page, name: string) =>
     .getByTestId("sidebar-group")
     .filter({ has: page.getByTestId("sidebar-group-name").getByText(name, { exact: true }) });
 
+test("only the sessions scroll in the sidebar", async ({ page }) => {
+  await clearInbox(page.request);
+  for (const n of [1, 2, 3, 4, 5]) await review(page.request, `Sidebar: a long list ${n}`, `flow-${n}`);
+  // the app's smallest window
+  await page.setViewportSize({ width: 1000, height: 480 });
+  await page.goto("/#/");
+  const last = page.getByRole("region", { name: "Repositories" }).getByTestId("waiting-review").last();
+  await expect(last).toBeAttached();
+  const list = page.getByTestId("sidebar-scroll");
+  expect(await list.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
+
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  const feedback = page.getByRole("button", { name: "Send feedback" });
+  await expect(settings).toBeInViewport({ ratio: 1 });
+  await expect(feedback).toBeInViewport({ ratio: 1 });
+  // the pages, the heading of the list and the settings
+  const region = page.getByRole("region", { name: "Repositories" });
+  const fixed = [
+    page.getByRole("navigation", { name: "Main" }),
+    region.getByRole("button", { name: "Sessions options" }),
+    settings,
+  ];
+  const places = () => Promise.all(fixed.map((part) => part.boundingBox()));
+  const before = await places();
+
+  // outside what scrolls: inside, the heading would move as the scrolling
+  // bounces at either end, which a headless browser does not do
+  await expect(list.getByRole("button", { name: "Sessions options" })).toHaveCount(0);
+
+  // the end of the list comes to rest above them
+  await list.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  expect(await places()).toEqual(before);
+  const row = (await last.boundingBox())!;
+  expect(row.y + row.height).toBeLessThanOrEqual((await feedback.boundingBox())!.y);
+
+  // a window too low for a list of its own scrolls the whole sidebar
+  await page.setViewportSize({ width: 1100, height: 300 });
+  await settings.scrollIntoViewIfNeeded();
+  await expect(settings).toBeInViewport({ ratio: 1 });
+});
+
 test("the sidebar lists what waits under its project on every page, and ⌥↓ walks it", async ({ page }) => {
   await clearInbox(page.request);
   const first = await review(page.request, "Sidebar: the older one", "pr-review");

@@ -79,6 +79,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Changed
 
+- Scroll only the sessions in the sidebar. The workspace switcher, the pages
+  and the settings button stay in view.
 - Include your terminals when you quit Pinrail. The dialog lists those in
   which a program runs, and stopping the agents also closes the
   terminals. The setting is now **Quitting with agents or terminals

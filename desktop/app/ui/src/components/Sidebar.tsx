@@ -105,7 +105,7 @@ export function Sidebar({
       <div className="sidebar-bar" data-tauri-drag-region>
         {toggle}
       </div>
-      <div className="sidebar-scroll" data-testid="sidebar-scroll">
+      <div className="sidebar-head">
         <WorkspaceSwitcher onManage={() => onSettings("projects")} />
         <nav className="app-nav" aria-label="Main">
           {SIDEBAR.map(({ key, label, to, Icon, keys }) => (
@@ -170,7 +170,9 @@ export function Sidebar({
             </span>
           </button>
         </nav>
-        <SidebarSessions shown={shown} />
+      </div>
+      <SidebarSessions shown={shown} />
+      <div className="sidebar-foot">
         <UpdateNotice onDetails={() => onSettings("about")} />
         <button type="button" className="sidebar-feedback" onClick={onFeedback}>
           <MessageSquare size={15} strokeWidth={1.75} />

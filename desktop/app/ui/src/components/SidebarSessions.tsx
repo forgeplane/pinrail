@@ -568,39 +568,41 @@ export const SidebarSessions = memo(function SidebarSessions({ shown }: { shown:
           </Tooltip>
         </span>
       </h2>
-      {groups.length === 0 ? <p className="sidebar-empty">No sessions yet</p> : null}
-      {groups.map((group) => {
-        const open = !grouped || !collapsed.has(keyOf(group));
-        return (
-          <div
-            key={group.key || "none"}
-            className={`sidebar-group ${choices.nest && group.rows.some((r) => r.children) ? "has-tree" : ""}`}
-          >
-            {grouped ? groupHead(group) : null}
-            {open ? (
-              <>
-                {group.loose.map((r) => reviewLink(r, shown))}
-                {visible(group.rows).map(({ row, folded, hiddenNeedsYou }) => (
-                  <SessionRow
-                    key={`${row.session.agent}/${row.session.id}`}
-                    row={row}
-                    mixed={group.mixed}
-                    grouped={grouped}
-                    choices={choices}
-                    now={now}
-                    shown={shown}
-                    onMenu={setSessionMenu}
-                    folded={folded}
-                    hiddenNeedsYou={hiddenNeedsYou}
-                    onFold={onFold}
-                    startedFrom={startedFrom(row)}
-                  />
-                ))}
-              </>
-            ) : null}
-          </div>
-        );
-      })}
+      <div className="sidebar-scroll" data-testid="sidebar-scroll">
+        {groups.length === 0 ? <p className="sidebar-empty">No sessions yet</p> : null}
+        {groups.map((group) => {
+          const open = !grouped || !collapsed.has(keyOf(group));
+          return (
+            <div
+              key={group.key || "none"}
+              className={`sidebar-group ${choices.nest && group.rows.some((r) => r.children) ? "has-tree" : ""}`}
+            >
+              {grouped ? groupHead(group) : null}
+              {open ? (
+                <>
+                  {group.loose.map((r) => reviewLink(r, shown))}
+                  {visible(group.rows).map(({ row, folded, hiddenNeedsYou }) => (
+                    <SessionRow
+                      key={`${row.session.agent}/${row.session.id}`}
+                      row={row}
+                      mixed={group.mixed}
+                      grouped={grouped}
+                      choices={choices}
+                      now={now}
+                      shown={shown}
+                      onMenu={setSessionMenu}
+                      folded={folded}
+                      hiddenNeedsYou={hiddenNeedsYou}
+                      onFold={onFold}
+                      startedFrom={startedFrom(row)}
+                    />
+                  ))}
+                </>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
       {sessionMenu ? (
         <SessionMenu
           key={`${sessionMenu.session.agent}/${sessionMenu.session.id}`}
