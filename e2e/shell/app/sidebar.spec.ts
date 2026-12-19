@@ -266,6 +266,18 @@ test("the app's own text cannot be selected, as in a desktop app, but fields and
   await selectable(page.getByTestId("review-id")).toMatch(/^(text|auto)$/);
 });
 
+test("the sidebar's edge draws one line, the handle's only while it is pointed at", async ({ page }) => {
+  await page.goto("/#/");
+  const sidebar = (await page.getByRole("complementary", { name: "Workspace" }).boundingBox())!;
+  const handle = page.getByRole("separator", { name: "Resize the sidebar" });
+  await expect(handle).toHaveCSS("background-image", "none");
+  // centred on the sidebar's border, 1px wide
+  const box = (await handle.boundingBox())!;
+  expect(box.x + box.width / 2).toBe(sidebar.x + sidebar.width - 0.5);
+  await handle.hover();
+  await expect(handle).not.toHaveCSS("background-image", "none");
+});
+
 test("the sidebar's edge resizes it, within its bounds, and the width stays", async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 700 });
   await page.goto("/#/");

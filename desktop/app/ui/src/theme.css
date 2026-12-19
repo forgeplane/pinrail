@@ -342,8 +342,10 @@ h1 {
   min-height: 0;
   min-width: 0;
 }
-/* the sidebar's edge, over its border: drag it, or use the arrow keys on it */
-.sidebar-resizer {
+/* the sidebar's edge, over its border, which is the line it shows until it
+   is pointed at: drag it, or use the arrow keys on it. Both classes, since
+   .panel-resizer, below, draws a line of its own */
+.panel-resizer.sidebar-resizer {
   position: absolute;
   top: 0;
   bottom: 0;
