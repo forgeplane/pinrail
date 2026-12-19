@@ -370,7 +370,7 @@ h1 {
   /* a focused row is clear of the fades */
   scroll-padding: 8px 0 20px;
 }
-/* the update notice, the feedback and the settings, below the list, which
+/* the update notice, the connection and the buttons, below the list, which
    fades out as it passes under them */
 .sidebar-foot {
   position: relative;
@@ -1412,23 +1412,6 @@ a.ref-pill:hover {
   border-radius: var(--radius-md);
   background: var(--bg-raised);
   font-size: var(--text-sm);
-}
-/* a row like the navigation's, above the status row */
-.sidebar-feedback {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: none;
-  color: var(--dim);
-  text-align: left;
-}
-.sidebar-feedback:hover {
-  background: var(--bg-hover);
-  color: var(--text);
 }
 .update-notice-text {
   flex: 1;
@@ -7238,14 +7221,15 @@ button.thread-line:hover strong {
 .segmented button:disabled {
   opacity: 0.5;
 }
-.sidebar-gear {
-  margin-left: auto;
-}
 /* the agents' limits, in a popover over the button beside Settings */
 .usage-button {
   margin-left: auto;
 }
-.usage-button + .sidebar-gear {
+/* the text gives way to the buttons in a narrow sidebar */
+.sidebar-bottom .bar-button {
+  flex: none;
+}
+.sidebar-bottom .bar-button + .bar-button {
   margin-left: -6px;
 }
 .usage-button[aria-expanded="true"] {

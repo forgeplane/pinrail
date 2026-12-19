@@ -5,7 +5,7 @@
 import { pageLink } from "../lib/pageMemory";
 import { AgentUsage } from "./AgentUsage";
 import { CountBadge } from "./CountBadge";
-import { History, Inbox, ListChecks, MessageSquare, MessagesSquare, Search, Settings, SquarePen } from "lucide-react";
+import { History, Inbox, ListChecks, Megaphone, MessagesSquare, Search, Settings, SquarePen } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router";
 import { command } from "../lib/commands";
@@ -174,21 +174,17 @@ export function Sidebar({
       <SidebarSessions shown={shown} />
       <div className="sidebar-foot">
         <UpdateNotice onDetails={() => onSettings("about")} />
-        <button type="button" className="sidebar-feedback" onClick={onFeedback}>
-          <MessageSquare size={15} strokeWidth={1.75} />
-          Send feedback
-        </button>
         <div className="sidebar-bottom">
           <span className={`connection-dot ${connected ? "is-on" : ""}`} />
-          <span>{connected ? "Connected" : "Reconnecting…"}</span>
+          <span className="truncate">{connected ? "Connected" : "Reconnecting…"}</span>
           <AgentUsage />
+          <Tooltip label="Send feedback" side="top">
+            <button type="button" className="bar-button" onClick={onFeedback} aria-label="Send feedback">
+              <Megaphone size={15} />
+            </button>
+          </Tooltip>
           <Tooltip label="Settings" keys={[MOD, ","]} side="top">
-            <button
-              type="button"
-              className="bar-button sidebar-gear"
-              onClick={() => onSettings("general")}
-              aria-label="Settings"
-            >
+            <button type="button" className="bar-button" onClick={() => onSettings("general")} aria-label="Settings">
               <Settings size={15} />
             </button>
           </Tooltip>
