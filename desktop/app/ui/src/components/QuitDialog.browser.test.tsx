@@ -2,6 +2,7 @@
 // quits.
 import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import type { Shell } from "../api/runtime";
 import { cleanup, render } from "../testing/render";
 import { QuitDialog, type RunningAgent } from "./QuitDialog";
 
@@ -42,6 +43,33 @@ test("Stop agents and quit stops them, and Do not ask again remembers it", async
   await userEvent.click(page.getByRole("checkbox", { name: "Do not ask again" }));
   await userEvent.click(page.getByRole("button", { name: "Stop agents and quit" }));
   expect(onAnswer).toHaveBeenCalledWith(true, true);
+});
+
+test("lists the terminals in which a program runs, with the agents or alone", async () => {
+  const dev: Shell = {
+    terminal: "local:t_1",
+    host: "local",
+    folder: "/work/shop",
+    repo: null,
+    started_at: "2026-09-01T10:00:00Z",
+    program: { pid: 7, name: "npm", args: ["npm", "run", "dev"] },
+    busy: true,
+  };
+  const onAnswer = vi.fn(async () => {});
+  const dialog = (agents: RunningAgent[]) => (
+    <QuitDialog running={agents} terminals={[dev]} onAnswer={onAnswer} onClose={() => {}} />
+  );
+  await render(dialog(running));
+  await expect.element(page.getByText("2 agents and 1 terminal are running.", { exact: false })).toBeVisible();
+  const list = page.getByRole("list", { name: "Running agents and terminals" });
+  await expect.element(list.getByText("npm run dev")).toBeVisible();
+  await expect.element(list.getByText("shop", { exact: true })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Stop all and quit" })).toBeVisible();
+  cleanup();
+  await render(dialog([]));
+  await expect.element(page.getByText("1 terminal is running. It keeps running", { exact: false })).toBeVisible();
+  await userEvent.click(page.getByRole("button", { name: "Close terminals and quit" }));
+  expect(onAnswer).toHaveBeenCalledWith(true, false);
 });
 
 test("Cancel and Esc keep Pinrail open", async () => {

@@ -152,14 +152,16 @@ describe("the notifications section", () => {
   });
 });
 
-describe("quitting with agents running", () => {
+describe("quitting with agents or terminals running", () => {
   test("is chosen in General", async () => {
     await open("general");
-    const choices = page.getByRole("radiogroup", { name: "Quitting with agents running" });
+    const choices = page.getByRole("radiogroup", { name: "Quitting with agents or terminals running" });
     await expect.element(choices.getByRole("radio", { name: "Ask" })).toBeChecked();
     await choices.getByRole("radio", { name: "Stop them" }).click();
     await vi.waitFor(() => expect(lastPatch()).toEqual({ runtime: { on_quit: "stop" } }));
-    await expect.element(page.getByText("Pinrail stops the agents that run in it, then quits.")).toBeVisible();
+    await expect
+      .element(page.getByText("Pinrail stops the agents and closes every terminal, then quits."))
+      .toBeVisible();
   });
 });
 

@@ -451,7 +451,7 @@ const LEAVES: &[Leaf] = &[
         "/runtime/on_quit",
         Kind::Enum(&["ask", "keep", "stop"]),
         || json!("ask"),
-        "When Pinrail quits while agents run in it: ask what to do (`ask`), leave them running (`keep`), or stop them (`stop`).",
+        "When Pinrail quits while agents, or programs in the person's terminals, run in it: ask what to do (`ask`), leave the agents and the terminals running (`keep`), or stop the agents and close the terminals (`stop`).",
     ),
     (
         "/runtime/after_restart",

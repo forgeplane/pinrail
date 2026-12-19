@@ -86,9 +86,9 @@ const SECTIONS: { key: SettingsSection; label: string; icon: ReactNode }[] = [
 
 /** What each choice for quitting with agents running does. */
 const QUIT_CHOICES = {
-  ask: "Pinrail asks whether to stop the agents that run in it, or to leave them running.",
-  keep: "The agents keep running after Pinrail quits. You can open them again when you reopen Pinrail.",
-  stop: "Pinrail stops the agents that run in it, then quits.",
+  ask: "Pinrail asks whether to leave the agents and the programs in your terminals running, or to stop them.",
+  keep: "The agents and the terminals keep running after Pinrail quits. You can open them again when you reopen Pinrail.",
+  stop: "Pinrail stops the agents and closes every terminal, then quits.",
 } as const;
 
 /** The port, committed on Enter or blur when it is a port and it changed. */
@@ -337,9 +337,12 @@ export function SettingsDialog({
                     ]}
                   />
                 </SettingsRow>
-                <SettingsRow label="Quitting with agents running" description={QUIT_CHOICES[settings.runtime.on_quit]}>
+                <SettingsRow
+                  label="Quitting with agents or terminals running"
+                  description={QUIT_CHOICES[settings.runtime.on_quit]}
+                >
                   <Segmented
-                    label="Quitting with agents running"
+                    label="Quitting with agents or terminals running"
                     value={settings.runtime.on_quit}
                     onChange={(v) => update({ runtime: { on_quit: v } })}
                     options={[

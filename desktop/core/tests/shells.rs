@@ -129,6 +129,34 @@ async fn a_shell_is_busy_while_it_runs_a_program() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn closing_every_shell_leaves_the_other_terminals() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = linked(&dir).await;
+    let folder = dir.path().to_string_lossy().into_owned();
+    open(&app, &folder).await;
+    open(&app, &folder).await;
+    let host = app.state.runtime().host().unwrap();
+    let other = host
+        .call(
+            "terminal.spawn",
+            json!({"argv": ["sleep", "600"], "cwd": folder, "cols": 80, "rows": 24}),
+        )
+        .await
+        .unwrap();
+    shells_become(&app, |s| s.len() == 2).await;
+    app.state.runtime().close_shells().await.unwrap();
+    shells_become(&app, <[Value]>::is_empty).await;
+    let listed = host.call("terminal.list", json!({})).await.unwrap();
+    let kept = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["terminal"] == other["terminal"])
+        .unwrap();
+    assert!(kept.get("ended_at").is_none(), "{kept}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_shell_opens_in_the_home_folder_and_not_in_a_missing_one() {
     let dir = tempfile::tempdir().unwrap();
     let app = linked(&dir).await;

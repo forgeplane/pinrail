@@ -3,6 +3,7 @@
 //! tells them from other terminals.
 
 use std::collections::{BTreeMap, HashSet};
+use std::time::Duration;
 
 use pinrail_host::link::{HostError, HostLink};
 use serde_json::{Value, json};
@@ -61,12 +62,19 @@ fn refused(error: HostError, folder: &str) -> RunError {
 impl Runtime {
     /// The shells that run on the connected hosts, oldest first.
     pub async fn shells(&self) -> Vec<Value> {
+        self.shells_within(Duration::MAX).await
+    }
+
+    /// The shells as [`Self::shells`] gives them, without those of a host
+    /// that does not answer within `limit`.
+    pub async fn shells_within(&self, limit: Duration) -> Vec<Value> {
         let mut hosts = vec![LOCAL.to_string()];
         hosts.extend(self.servers().keys().cloned());
         let lists = hosts.iter().filter_map(|host| {
             let link = self.ready_link(host)?;
             Some(async move {
-                let listed = link.call("terminal.list", json!({})).await.ok()?;
+                let list = link.call("terminal.list", json!({}));
+                let listed = tokio::time::timeout(limit, list).await.ok()?.ok()?;
                 Some(self.note_shells(host, &listed))
             })
         });
@@ -161,6 +169,21 @@ impl Runtime {
             }
             Err(error) => Err(refused(error, "")),
         }
+    }
+
+    /// Closes every shell on the connected hosts, as quitting with
+    /// `/runtime/on_quit` at `stop` does. Every shell is asked to close even
+    /// when one of them fails, and the first error is returned.
+    pub async fn close_shells(&self) -> Result<(), RunError> {
+        let shells = self.shells().await;
+        let closing = shells
+            .iter()
+            .filter_map(|shell| shell["terminal"].as_str())
+            .map(|terminal| self.close_shell(terminal));
+        futures_util::future::join_all(closing)
+            .await
+            .into_iter()
+            .collect()
     }
 
     /// Whether `terminal`, `<host>:<id>`, is the person's own shell, as its
