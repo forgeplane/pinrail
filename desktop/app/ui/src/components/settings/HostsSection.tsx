@@ -508,6 +508,10 @@ function HostRow({
           label={`Actions for ${host.name}`}
           entries={[
             { label: "Rename", onPick: onRename },
+            // a server that needs an install or an upgrade has a button for it
+            ...(host.link.state === "logged_in" && host.link.install === "current"
+              ? [{ label: "Reinstall Pinrail", onPick: onInstall }]
+              : []),
             { label: "Remove", onPick: onRemove, danger: true },
           ]}
           align="right"
@@ -860,14 +864,23 @@ export function installProgress(host: Host): { text: string; share: number | nul
   }
 }
 
-/** Asks before Pinrail installs or upgrades its programs on a server, and
+/** The dialog's verb, and what it says while it works, for what a server's
+ *  install needs. */
+const INSTALL_WORDS = {
+  needed: ["Install", "Installing…"],
+  upgrade: ["Upgrade", "Upgrading…"],
+  current: ["Reinstall", "Reinstalling…"],
+} as const;
+
+/** Asks before Pinrail installs, reinstalls or upgrades its programs on a server, and
  *  says what it puts where. While it installs, it shows how far it got. */
 function InstallDialog({ host, onDone }: { host: Host; onDone: () => void }) {
   const cancel = useRef<HTMLButtonElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState<Host>(host);
-  const upgrade = host.link.install === "upgrade";
+  const [verb, doing] =
+    INSTALL_WORDS[host.link.install === "upgrade" || host.link.install === "current" ? host.link.install : "needed"];
 
   // the install reports where it is through the host's state
   useEffect(() => {
@@ -898,13 +911,14 @@ function InstallDialog({ host, onDone }: { host: Host; onDone: () => void }) {
     <Dialog labelledBy="install-host-title" className="host-dialog" initialFocus={cancel} onClose={onDone}>
       <div className="dialog-head">
         <h2 id="install-host-title">
-          {upgrade ? "Upgrade" : "Install"} Pinrail on {host.name}?
+          {verb} Pinrail on {host.name}?
         </h2>
       </div>
-      {upgrade ? (
+      {verb !== "Install" ? (
         <p className="dim">
           This replaces <span className="mono">pinrail-host</span> and the <span className="mono">pinrail</span> command
-          in <span className="mono">~/.local/share/pinrail/bin</span> with the version of this app.
+          in <span className="mono">~/.local/share/pinrail/bin</span> with those of this app. Agents on the server keep
+          running.
         </p>
       ) : (
         <p className="dim">
@@ -929,7 +943,7 @@ function InstallDialog({ host, onDone }: { host: Host; onDone: () => void }) {
           {busy ? "Close" : "Cancel"}
         </button>
         <button type="button" className="chrome-button button-primary" disabled={busy} onClick={() => void install()}>
-          {busy ? (upgrade ? "Upgrading…" : "Installing…") : upgrade ? "Upgrade" : "Install"}
+          {busy ? doing : verb}
         </button>
       </div>
     </Dialog>

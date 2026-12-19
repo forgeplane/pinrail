@@ -453,6 +453,24 @@ test("a server with an older version offers Upgrade, and a failed install says w
   await expect.element(dialog.getByText("The pinrail-host copied does not run there.")).toBeVisible();
 });
 
+test("a server with this version offers Reinstall in its menu", async () => {
+  const current = { ...notInstalled, install: "current" as const, probe: { ...probe, host_version: "0.7.0" } };
+  fake.hosts = [local, { ...box, link: current }, { ...box, id: "h_new", name: "new", link: notInstalled }];
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Actions for box" }).click();
+  await page.getByRole("menuitem", { name: "Reinstall Pinrail" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect.element(dialog.getByRole("heading", { name: "Reinstall Pinrail on box?" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Reinstall", exact: true }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(fake.installs).toEqual(["h_box"]);
+
+  // one without Pinrail has the button alone
+  await page.getByRole("button", { name: "Actions for new" }).click();
+  await expect.element(page.getByRole("menuitem", { name: "Rename" })).toBeVisible();
+  await expect.element(page.getByRole("menuitem", { name: "Reinstall Pinrail" })).not.toBeInTheDocument();
+});
+
 test("adding a server a key logs in to goes on to the install", async () => {
   fake.hosts = [local];
   fake.checks["p@box"] = notInstalled;

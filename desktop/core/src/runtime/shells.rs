@@ -50,7 +50,7 @@ fn refused(error: HostError, folder: &str) -> RunError {
             "limit" => RunError::Limit(message),
             // a host that does not know `shell` misses the argv
             "invalid" => RunError::StartFailed(
-                "the terminal host is from an older Pinrail and cannot open terminals; update it in Settings › Hosts"
+                "the Pinrail on this host is too old to open terminals. For a server, choose Reinstall Pinrail in its menu in Settings › Hosts"
                     .to_string(),
             ),
             _ => RunError::StartFailed(message),
