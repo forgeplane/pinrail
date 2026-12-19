@@ -59,6 +59,12 @@ The `pinrail` command ships inside the app and carries the app's version.
   Agents on a server can still run `pinrail` commands after Pinrail's
   host there is upgraded or restarted.
 
+- Show how much is left of your agents' subscription limits. The new
+  button beside Settings in the sidebar lists the limits of Claude Code,
+  Codex, Antigravity CLI and Grok CLI, with the time until each one
+  resets. The button turns amber when 20% or less of a limit is left, and
+  red when nothing is left.
+
 ### Changed
 
 - Move the Projects page into Settings. Open it with ⌘4, or with Manage

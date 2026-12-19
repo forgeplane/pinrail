@@ -45,6 +45,14 @@ In the tables, **✓** means yes, **—** means no, and **◐** means partly, wi
 - **Open in Pinrail** opens a session that still runs in your own terminal, by starting a second process of the agent on the same session. Pinrail offers it only for Claude Code. Any of these agents can be resumed in Pinrail once its session has stopped. Pinrail cannot tell whether a session still runs when its agent is not connected and Pinrail did not start it. It then offers **Open in Pinrail** for any of these agents, so close the session in your terminal first.
 - **Attached files** means that Pinrail lets the agent read the files you attach to a message without asking for a permission. Pinrail does this for Claude Code in the sessions that it runs, and for **OpenCode** through its plugin, so only while OpenCode is connected. Pinrail changes nothing for the other agents, which ask, or not, as their own permission settings say. Copilot CLI, for example, asks before it reads a file outside the folder it works in, and Pi reads the files without asking.
 
+## Subscription limits
+
+The button beside **Settings** at the bottom of the sidebar shows how much is left of your agents' subscription limits, such as the 5-hour and weekly limits of a Claude plan, and the time until each limit resets. The button turns amber when 20% or less of a limit is left, and red when nothing is left.
+
+Pinrail shows the limits of **Claude Code**, **Codex**, **Antigravity CLI** and **Grok CLI** when they are installed on this computer and signed in with a subscription. When there are no limits to show, the button's popover says why.
+
+Pinrail runs each agent's own program to read its limits, and never reads your sign-in. This sends no prompt to a model. The limits are read again when they are more than 15 minutes old, or when you choose **Check again**. When a check fails, Pinrail shows the last known limits and when they were read.
+
 ## Agents that get the skill only
 
 Pinrail installs its skill for these agents too. They can ask you questions, submit reviews and use work items. Pinrail does not show their state, and does not start or resume them.

@@ -7180,6 +7180,140 @@ button.thread-line:hover strong {
 .sidebar-gear {
   margin-left: auto;
 }
+/* the agents' limits, in a popover over the button beside Settings */
+.usage-button {
+  margin-left: auto;
+}
+.usage-button + .sidebar-gear {
+  margin-left: -6px;
+}
+.usage-button[aria-expanded="true"] {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.usage-button.is-low {
+  color: var(--sev-major);
+}
+.usage-button.is-out {
+  color: var(--danger);
+}
+.usage-popover {
+  width: 360px;
+  padding: 0;
+  overflow-y: auto;
+  outline: none;
+}
+.usage-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 8px 9px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.usage-head b {
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+.usage-head span {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  color: var(--faint);
+}
+.usage-error,
+.usage-empty {
+  margin: 0;
+  padding: 11px 14px;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--dim);
+}
+.usage-error {
+  color: var(--danger);
+}
+.usage-error + .usage-agent {
+  border-top: 1px solid var(--border);
+}
+.usage-agent {
+  padding: 11px 14px 12px;
+}
+.usage-agent + .usage-agent {
+  border-top: 1px solid var(--border);
+}
+.usage-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.usage-name small,
+.usage-name em {
+  font-size: var(--text-xs);
+  font-style: normal;
+  font-weight: 400;
+  color: var(--faint);
+}
+.usage-name em {
+  margin-left: auto;
+}
+/* the label under the agent's name, past its icon */
+.usage-row {
+  display: grid;
+  grid-template-columns: 104px 1fr 56px 52px;
+  align-items: center;
+  gap: 10px;
+  margin-top: 7px;
+  padding-left: 23px;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+.usage-row > :nth-child(3) {
+  text-align: right;
+  white-space: nowrap;
+  color: var(--text);
+}
+.usage-row > :nth-child(4) {
+  text-align: right;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+  color: var(--faint);
+}
+.usage-bar {
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  overflow: hidden;
+}
+.usage-bar i {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+.usage-row.is-low .usage-bar i {
+  background: var(--sev-major);
+}
+.usage-row.is-low > :nth-child(3) {
+  color: var(--sev-major);
+}
+.usage-row.is-out > :nth-child(3) {
+  color: var(--danger);
+}
+.usage-agent.is-stale .usage-row {
+  opacity: 0.55;
+}
+.usage-message {
+  margin: 0;
+  padding: 5px 0 0 23px;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--dim);
+}
+.usage-message code {
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+}
 
 /* installing a plugin, in the Install card: the source, what it is, what will run, the log */
 .install-panel {

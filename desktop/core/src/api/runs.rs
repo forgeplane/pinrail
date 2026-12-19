@@ -26,6 +26,7 @@ pub fn routes() -> Router<ApiState> {
         .route("/api/v1/runs", post(start).get(list))
         .route("/api/v1/sessions/{agent}/{id}/delegated", get(delegated))
         .route("/api/v1/agents/startable", get(startable))
+        .route("/api/v1/agents/usage", get(usage))
         .route("/api/v1/folders/recent", get(recent_folders))
         .route("/api/v1/runs/{run}", get(show))
         .route("/api/v1/runs/{run}/output", get(output))
@@ -599,6 +600,21 @@ async fn startable(
             }
             Json(body).into_response()
         }
+        Err(error) => run_error(error),
+    }
+}
+
+/// How much of their subscriptions' limits the agents on this computer
+/// have used: one record for each installed agent that can tell. They are
+/// read again when they are 15 minutes old, or with `fresh=true`.
+async fn usage(
+    State(state): State<Arc<Pinrail>>,
+    _person: Person,
+    Query(query): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    let fresh = query.get("fresh").is_some_and(|v| v == "true");
+    match state.runtime().usage(fresh).await {
+        Ok(body) => Json(body).into_response(),
         Err(error) => run_error(error),
     }
 }

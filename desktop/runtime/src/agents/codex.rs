@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::agent::{
     Agent, Env, PASTE_AND_ENTER, StartPlan, StartRequest, SubmitPlan, push_task, resumable_id, spec,
@@ -11,6 +11,7 @@ use crate::agent::{
 use crate::hooks::{HookEvent, HookReport, TurnEnd, WaitKind, common, start_source, summary, text};
 use crate::integration::{HookEntry, Integration, Kind, Layout, OwnFile};
 use crate::registry::AgentSpec;
+use crate::usage::{Answer, Limit, Printed, UsageCheck, from_epoch, period, plan_name};
 
 pub struct Codex;
 
@@ -37,6 +38,21 @@ fn codex_home(home: &Path, env: Env) -> std::path::PathBuf {
 impl Agent for Codex {
     fn spec(&self) -> &'static AgentSpec {
         spec("codex")
+    }
+
+    /// The app server's `account/rateLimits/read`.
+    fn usage_check(&self) -> Option<UsageCheck> {
+        let messages = [
+            json!({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                   "params": {"clientInfo": {"name": "pinrail", "version": env!("CARGO_PKG_VERSION")}}}),
+            json!({"jsonrpc": "2.0", "method": "initialized"}),
+            json!({"jsonrpc": "2.0", "id": 2, "method": "account/rateLimits/read"}),
+        ];
+        Some(UsageCheck {
+            args: vec!["app-server".into()],
+            input: messages.map(|m| format!("{m}\n")).concat(),
+            read: read_usage,
+        })
     }
 
     fn config_folder(&self, home: &Path, env: Env) -> Option<std::path::PathBuf> {
@@ -207,8 +223,59 @@ impl Agent for Codex {
     }
 }
 
+/// The limits in the app server's answer: Codex's own, then those of single
+/// models, each with up to two periods.
+fn read_usage(printed: &Printed) -> Option<Answer> {
+    let answer = printed.messages().find(|m| m["id"] == 2)?;
+    if let Some(error) = answer.get("error") {
+        return error["message"]
+            .as_str()
+            .is_some_and(|m| m.contains("authentication"))
+            .then_some(Answer::SignedOut(
+                "Run `codex login` with a ChatGPT account to see its limits.",
+            ));
+    }
+    let result = &answer["result"];
+    let own = &result["rateLimits"];
+    let others = result["rateLimitsByLimitId"]
+        .as_object()
+        .into_iter()
+        .flat_map(|all| all.values())
+        .filter(|other| other["limitId"] != own["limitId"]);
+    let mut limits = Vec::new();
+    for group in std::iter::once(own).chain(others) {
+        let id = group["limitId"].as_str().unwrap_or("codex");
+        for part in ["primary", "secondary"] {
+            let window = &group[part];
+            let Some(used) = window["usedPercent"].as_f64() else {
+                continue;
+            };
+            let minutes = window["windowDurationMins"].as_u64();
+            limits.push(Limit {
+                id: format!("{id}_{part}"),
+                label: minutes.map_or_else(|| "Plan".into(), period),
+                scope: group["limitName"].as_str().map(str::to_string),
+                window_minutes: minutes,
+                used_percent: used.clamp(0.0, 100.0),
+                resets_at: from_epoch(&window["resetsAt"]),
+            });
+        }
+    }
+    let resets = result["rateLimitResetCredits"]["availableCount"].as_u64();
+    Some(Answer::Limits {
+        plan: own["planType"].as_str().and_then(plan_name),
+        limits,
+        message: match resets {
+            None | Some(0) => None,
+            Some(1) => Some("1 free reset".into()),
+            Some(n) => Some(format!("{n} free resets")),
+        },
+    })
+}
+
 #[cfg(test)]
 mod tests {
+    use crate::usage::tests::{lines, reads};
     use std::fs;
 
     use super::*;
@@ -314,5 +381,37 @@ mod tests {
         assert_eq!(fs::read_to_string(&rule).unwrap(), theirs);
         Codex.disconnect(home, &env, &app_server).unwrap();
         assert_eq!(fs::read_to_string(&rule).unwrap(), theirs);
+    }
+
+    #[test]
+    fn the_limits_are_read_from_the_app_server() {
+        let answer = r#"{"id":1,"result":{"userAgent":"pinrail"}}
+{"method":"skills/changed","params":{}}
+{"id":2,"result":{"rateLimits":{"limitId":"codex","limitName":null,"primary":{"usedPercent":0,"windowDurationMins":300,"resetsAt":1797690987},"secondary":{"usedPercent":10,"windowDurationMins":10080,"resetsAt":1798024895},"planType":"plus"},"rateLimitsByLimitId":{"codex":{"limitId":"codex","primary":{"usedPercent":0,"windowDurationMins":300}},"codex_spark":{"limitId":"codex_spark","limitName":"Spark","primary":{"usedPercent":60,"windowDurationMins":300,"resetsAt":1797690987},"secondary":null}},"rateLimitResetCredits":{"availableCount":1}}}"#;
+        let read = reads(&Codex, answer, "");
+        let Some(Answer::Limits { plan, message, .. }) = &read else {
+            panic!("{read:?}");
+        };
+        assert_eq!(plan.as_deref(), Some("Plus"));
+        assert_eq!(message.as_deref(), Some("1 free reset"));
+        assert_eq!(
+            lines(read),
+            [
+                "5-hour - 0 2026-12-19T14:36:27Z",
+                "Weekly - 10 2026-12-23T11:21:35Z",
+                "5-hour Spark 60 2026-12-19T14:36:27Z",
+            ]
+        );
+    }
+
+    #[test]
+    fn without_a_chatgpt_account_it_has_no_limits_to_show() {
+        let answer = r#"{"id":2,"error":{"code":-32600,"message":"codex account authentication required to read rate limits"}}"#;
+        assert!(matches!(
+            reads(&Codex, answer, ""),
+            Some(Answer::SignedOut(_))
+        ));
+        let answer = r#"{"id":2,"error":{"code":-32601,"message":"method not found"}}"#;
+        assert_eq!(reads(&Codex, answer, ""), None);
     }
 }

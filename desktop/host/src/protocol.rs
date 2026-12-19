@@ -39,6 +39,11 @@ pub const METHODS: &[Method] = &[
         optional: &["path"],
     },
     Method {
+        name: "agents.usage",
+        required: &[],
+        optional: &["path"],
+    },
+    Method {
         name: "terminal.spawn",
         required: &["argv", "cwd", "cols", "rows"],
         optional: &["env", "session_env", "labels", "env_base", "ephemeral"],

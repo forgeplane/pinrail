@@ -167,6 +167,34 @@ export type StartableAgent = {
   installs?: "hooks" | "extension" | "plugin" | null;
 };
 
+/** One limit of an agent's subscription. */
+export type UsageLimit = {
+  id: string;
+  /** its period, such as `5-hour` or `Weekly` */
+  label: string;
+  /** the models it is for, when it is not for all of them */
+  scope: string | null;
+  window_minutes: number | null;
+  /** from 0 to 100 */
+  used_percent: number;
+  resets_at: string | null;
+};
+
+/** How much of its subscription's limits an agent has used: the same
+ *  record for every agent. */
+export type AgentUsage = {
+  agent: string;
+  name: string;
+  /** `failed` with limits has those last read, at `checked_at` */
+  status: "ok" | "signed_out" | "failed";
+  plan: string | null;
+  checked_at: string;
+  limits: UsageLimit[];
+  /** a line for the person, such as how to sign in, with commands in
+   *  backticks */
+  message: string | null;
+};
+
 /** A folder on a server, as the New session page browses it. */
 export type HostFolders = { path: string; parent: string | null; folders: string[] };
 
@@ -209,6 +237,15 @@ export const runtime = {
   startable: async (fresh = false) =>
     (await request<{ agents: StartableAgent[] }>("GET", `/api/v1/agents/startable${fresh ? "?fresh=true" : ""}`))
       .agents,
+  /** The limits of the agents' subscriptions, as the core last read them,
+   *  or, with `fresh`, read again now. */
+  usage: (fresh = false) =>
+    request<{ agents: AgentUsage[]; checked_at: string }>(
+      "GET",
+      `/api/v1/agents/usage${fresh ? "?fresh=true" : ""}`,
+      undefined,
+      { asPerson: true },
+    ),
   /** The folders agents worked in lately, on this computer or on the
    *  server `host`. */
   recentFolders: async (host?: string) =>

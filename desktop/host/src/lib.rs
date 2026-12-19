@@ -51,6 +51,7 @@ mod sys;
 #[cfg(feature = "server")]
 pub mod terminal;
 pub mod uploads;
+pub mod usage;
 pub mod viewers;
 #[cfg(windows)]
 mod win;

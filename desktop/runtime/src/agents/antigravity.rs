@@ -16,6 +16,7 @@ use crate::agent::{
 use crate::hooks::{Detail, HookEvent, HookReport, StartSource, TurnEnd, text};
 use crate::integration::{HookEntry, Integration, Kind, Layout};
 use crate::registry::AgentSpec;
+use crate::usage::{Answer, Limit, Printed, UsageCheck, period, plan_name, utc};
 
 pub struct Antigravity;
 
@@ -26,6 +27,15 @@ const TRANSCRIPT_TAIL: u64 = 1024 * 1024;
 impl Agent for Antigravity {
     fn spec(&self) -> &'static AgentSpec {
         spec("antigravity")
+    }
+
+    /// `agy usage --json`.
+    fn usage_check(&self) -> Option<UsageCheck> {
+        Some(UsageCheck {
+            args: vec!["usage".into(), "--json".into()],
+            input: String::new(),
+            read: read_usage,
+        })
     }
 
     fn parse_hook(&self, event: &str, input: &Value, env: Env) -> Option<HookReport> {
@@ -228,6 +238,57 @@ impl Agent for Antigravity {
             BlockedCheck::Ignore
         }
     }
+}
+
+/// The limits in what `agy usage --json` prints: for each group of models,
+/// a weekly and a 5-hour one.
+fn read_usage(printed: &Printed) -> Option<Answer> {
+    if printed.err.contains("sign in") {
+        return Some(Answer::SignedOut(
+            "Run `agy` and sign in to see its limits.",
+        ));
+    }
+    let usage: Value = serde_json::from_str(printed.out.trim()).ok()?;
+    let mut limits: Vec<Limit> = Vec::new();
+    for group in usage["command"]["data"]["groups"].as_array()? {
+        let scope = group["name"]
+            .as_str()
+            .map(|name| name.trim_end_matches(" Models").trim_end_matches(" models"));
+        let first = limits.len();
+        for bucket in group["buckets"].as_array().into_iter().flatten() {
+            let resets_at = utc(&bucket["reset_time"]);
+            let left = match bucket["remaining_fraction"].as_f64() {
+                Some(left) => left,
+                // a fraction of 0 is left out of the answer
+                None if resets_at.is_some() => 0.0,
+                None => continue,
+            };
+            let window = bucket["window"].as_str().unwrap_or_default();
+            let minutes = match window {
+                "5h" => Some(300),
+                "weekly" => Some(10080),
+                _ => None,
+            };
+            limits.push(Limit {
+                id: bucket["id"].as_str().unwrap_or(window).to_string(),
+                label: minutes
+                    .map(period)
+                    .or_else(|| plan_name(window))
+                    .unwrap_or_else(|| "Plan".into()),
+                scope: scope.map(str::to_string),
+                window_minutes: minutes,
+                used_percent: ((1.0 - left) * 1000.0).round().clamp(0.0, 1000.0) / 10.0,
+                resets_at,
+            });
+        }
+        // the shortest period first, as the other agents have them
+        limits[first..].sort_by_key(|limit| limit.window_minutes);
+    }
+    Some(Answer::Limits {
+        plan: None,
+        limits,
+        message: None,
+    })
 }
 
 /// The steps at the transcript's end, newest first.
@@ -466,6 +527,7 @@ fn unquote_arg(value: &Value) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::usage::tests::{lines, reads};
 
     #[test]
     fn it_knows_the_flags_that_turn_its_checks_off() {
@@ -753,5 +815,29 @@ mod tests {
                 .as_deref(),
             Some("Started background check.")
         );
+    }
+
+    #[test]
+    fn the_limits_are_read_from_its_usage_command() {
+        let answer = r#"{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.4560781419277191,"reset_time":"2026-12-20T09:41:29Z"},{"id":"gemini-5h","window":"5h","reset_time":"2026-12-19T13:07:32Z"}]},{"name":"Claude and GPT models","buckets":[{"id":"3p-weekly","window":"weekly","remaining_fraction":1},{"id":"3p-5h","window":"5h"}]}]}}}"#;
+        assert_eq!(
+            lines(reads(&Antigravity, answer, "")),
+            [
+                // with nothing left, agy leaves the fraction out
+                "5-hour Gemini 100 2026-12-19T13:07:32Z",
+                "Weekly Gemini 54.4 2026-12-20T09:41:29Z",
+                "Weekly Claude and GPT 0 -",
+            ]
+        );
+    }
+
+    #[test]
+    fn signed_out_it_has_no_limits_to_show() {
+        let said = "Error: Please sign in to view account usage. Launch the CLI without arguments to sign in.\n";
+        assert!(matches!(
+            reads(&Antigravity, "", said),
+            Some(Answer::SignedOut(_))
+        ));
+        assert_eq!(reads(&Antigravity, "", "unknown command"), None);
     }
 }

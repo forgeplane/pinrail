@@ -880,6 +880,69 @@ async fn the_agents_list_is_kept_and_checked_again_only_when_due() {
     assert_ne!(body["checked_at"], third);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn the_limits_of_the_installed_agents_are_read_and_kept() {
+    let hosts = tempfile::tempdir().unwrap();
+    let registration = common::host(hosts.path());
+    let bin = hosts.path().join("limits");
+    // Grok answers with the file beside its folder, and counts the checks;
+    // Antigravity is not signed in
+    common::program(
+        &bin,
+        "grok",
+        "[ \"$1\" = usage ] || exit 0\ncd \"$(dirname \"$0\")/..\"\necho x >> asked\ncat answer",
+    );
+    common::program(
+        &bin,
+        "agy",
+        "echo 'Error: Please sign in to view account usage.' >&2\nexit 1",
+    );
+    let answer = hosts.path().join("answer");
+    let limits = json!({"plan": "Pro", "usedPercent": 40.0, "resetsAt": "2027-01-14T20:19:49Z"});
+    std::fs::write(&answer, limits.to_string()).unwrap();
+    let app = common::app_with(|config| {
+        config.host_socket = Some((registration.socket.clone(), registration.secret.clone()));
+        config
+            .run_env
+            .insert("PATH".into(), common::path_with(&bin));
+    });
+    let (status, _) = call(&app, "GET", "/api/v1/agents/usage", None).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    runtime::watch(app.state.clone());
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while app.state.runtime().status()["state"] != "ready" {
+        assert!(Instant::now() < deadline, "the host did not connect");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    let (status, body) = call(&app, "GET", "/api/v1/agents/usage", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // only the installed agents that can tell their limits
+    let [agy, grok] = &body["agents"].as_array().unwrap()[..] else {
+        panic!("{body}")
+    };
+    assert_eq!(agy["agent"], "antigravity");
+    assert_eq!(agy["status"], "signed_out");
+    assert_eq!(agy["limits"], json!([]));
+    assert!(agy["message"].is_string(), "{agy}");
+    assert_eq!(grok["status"], "ok");
+    assert_eq!(grok["plan"], "Pro");
+    assert_eq!(
+        grok["limits"],
+        json!([{"id": "plan", "label": "Plan", "scope": null, "window_minutes": null,
+                "used_percent": 40.0, "resets_at": "2027-01-14T20:19:49Z"}])
+    );
+
+    // asked again at once, even afresh, it answers with the same check
+    std::fs::write(&answer, "busy").unwrap();
+    for path in ["/api/v1/agents/usage", "/api/v1/agents/usage?fresh=true"] {
+        let (_, again) = call(&app, "GET", path, None).await;
+        assert_eq!(again, body);
+    }
+    let asked = std::fs::read_to_string(hosts.path().join("asked")).unwrap();
+    assert_eq!(asked.lines().count(), 1);
+}
+
 /// When the agents were checked, once a check after `before` finished.
 async fn checked_after(app: &App, before: &Value) -> Value {
     let deadline = Instant::now() + Duration::from_secs(10);

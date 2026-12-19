@@ -1,6 +1,6 @@
 //! Claude Code: what each of its hooks reports about its session.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use std::path::Path;
 
@@ -11,6 +11,7 @@ use crate::agent::{
 use crate::hooks::{HookEvent, HookReport, TurnEnd, WaitKind, common, start_source, summary, text};
 use crate::integration::{HookEntry, Integration, Kind, Layout};
 use crate::registry::AgentSpec;
+use crate::usage::{Answer, Limit, Printed, UsageCheck, period, plan_name, utc};
 
 pub struct ClaudeCode;
 
@@ -47,6 +48,34 @@ fn posix(folder: &str) -> String {
 impl Agent for ClaudeCode {
     fn spec(&self) -> &'static AgentSpec {
         spec("claude-code")
+    }
+
+    /// Claude Code's own request for the limits that `/usage` shows, which
+    /// calls no model. The person's hooks and MCP servers stay out of it,
+    /// and it leaves no session behind.
+    fn usage_check(&self) -> Option<UsageCheck> {
+        let args = [
+            "-p",
+            "--input-format",
+            "stream-json",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--no-session-persistence",
+            "--strict-mcp-config",
+            "--settings",
+            r#"{"disableAllHooks":true}"#,
+        ];
+        let request = json!({
+            "type": "control_request",
+            "request_id": "usage",
+            "request": {"subtype": "get_usage", "skip_behaviors": true},
+        });
+        Some(UsageCheck {
+            args: args.map(str::to_string).to_vec(),
+            input: format!("{request}\n"),
+            read: read_usage,
+        })
     }
 
     fn config_folder(&self, home: &Path, env: Env) -> Option<std::path::PathBuf> {
@@ -277,6 +306,51 @@ impl Agent for ClaudeCode {
     }
 }
 
+/// The limits in Claude Code's answer to `get_usage`: those for every
+/// model, and those of single models.
+fn read_usage(printed: &Printed) -> Option<Answer> {
+    let answer = printed
+        .messages()
+        .find(|m| m["type"] == "control_response" && m["response"]["request_id"] == "usage")?;
+    let usage = &answer["response"]["response"];
+    if usage["rate_limits_available"] == false {
+        return Some(Answer::SignedOut(
+            "Sign in to Claude Code with a subscription to see its limits.",
+        ));
+    }
+    let found = usage["rate_limits"].as_object()?;
+    let limit = |id: &str, minutes: u64, scope: Option<String>, window: &Value| {
+        Some(Limit {
+            id: id.to_string(),
+            label: period(minutes),
+            scope,
+            window_minutes: Some(minutes),
+            used_percent: window["utilization"].as_f64()?.clamp(0.0, 100.0),
+            resets_at: utc(&window["resets_at"]),
+        })
+    };
+    let mut limits = Vec::new();
+    for (id, minutes) in [("five_hour", 300), ("seven_day", 10080)] {
+        limits.extend(found.get(id).and_then(|w| limit(id, minutes, None, w)));
+    }
+    for window in found
+        .get("model_scoped")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        if let Some(model) = window["display_name"].as_str() {
+            let id = format!("seven_day_{}", model.to_lowercase().replace(' ', "_"));
+            limits.extend(limit(&id, 10080, Some(model.to_string()), window));
+        }
+    }
+    Some(Answer::Limits {
+        plan: usage["subscription_type"].as_str().and_then(plan_name),
+        limits,
+        message: None,
+    })
+}
+
 /// The most of a transcript's end read for the line of a prompt the hook
 /// reports, which Claude Code writes just before it runs the hook.
 const PROMPT_TAIL: u64 = 256 * 1024;
@@ -472,6 +546,7 @@ fn status_hint(file: &Value, session: &str) -> Option<Hint> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::usage::tests::{lines, reads};
 
     #[test]
     fn a_folder_on_a_share_is_written_with_forward_slashes() {
@@ -682,5 +757,40 @@ mod tests {
             ),
         };
         connects_and_removes(&ClaudeCode, &case, &no_shell);
+    }
+
+    #[test]
+    fn the_limits_are_read_from_its_answer_to_get_usage() {
+        let answer = r#"{"type":"system","subtype":"ui_invalidate"}
+{"type":"control_response","response":{"subtype":"success","request_id":"usage","response":{"subscription_type":"max","rate_limits_available":true,"rate_limits":{"five_hour":{"utilization":28,"resets_at":"2026-12-19T12:10:00+00:00"},"seven_day":{"utilization":42.5,"resets_at":"2026-12-26T01:00:00+00:00"},"seven_day_opus":null,"model_scoped":[{"display_name":"Fable","utilization":19,"resets_at":"2026-12-26T01:00:00+00:00"}]}}}}"#;
+        let read = reads(&ClaudeCode, answer, "");
+        assert!(
+            matches!(&read, Some(Answer::Limits { plan: Some(plan), .. }) if plan == "Max"),
+            "{read:?}"
+        );
+        assert_eq!(
+            lines(read),
+            [
+                "5-hour - 28 2026-12-19T12:10:00Z",
+                "Weekly - 42.5 2026-12-26T01:00:00Z",
+                "Weekly Fable 19 2026-12-26T01:00:00Z",
+            ]
+        );
+        // a window that has not started is left out
+        let idle = answer.replace(
+            r#"{"utilization":28,"resets_at":"2026-12-19T12:10:00+00:00"}"#,
+            "null",
+        );
+        assert_eq!(lines(reads(&ClaudeCode, &idle, "")).len(), 2);
+    }
+
+    #[test]
+    fn without_a_subscription_it_has_no_limits_to_show() {
+        let answer = r#"{"type":"control_response","response":{"subtype":"success","request_id":"usage","response":{"subscription_type":null,"rate_limits_available":false,"rate_limits":null}}}"#;
+        assert!(matches!(
+            reads(&ClaudeCode, answer, ""),
+            Some(Answer::SignedOut(_))
+        ));
+        assert_eq!(reads(&ClaudeCode, r#"{"type":"system"}"#, ""), None);
     }
 }

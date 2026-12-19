@@ -15,6 +15,7 @@ pub mod registry;
 pub mod scrub;
 pub mod setup;
 pub mod skills;
+pub mod usage;
 
 pub use agent::{
     Agent, BlockedCheck, Env, Hint, HintStatus, StartPlan, StartRequest, SubmitPlan,

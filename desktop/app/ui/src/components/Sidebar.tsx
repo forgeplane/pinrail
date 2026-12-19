@@ -3,6 +3,7 @@
 // by dragging or with the arrow keys.
 
 import { pageLink } from "../lib/pageMemory";
+import { AgentUsage } from "./AgentUsage";
 import { CountBadge } from "./CountBadge";
 import { History, Inbox, ListChecks, MessageSquare, MessagesSquare, Search, Settings, SquarePen } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
@@ -178,6 +179,7 @@ export function Sidebar({
         <div className="sidebar-bottom">
           <span className={`connection-dot ${connected ? "is-on" : ""}`} />
           <span>{connected ? "Connected" : "Reconnecting…"}</span>
+          <AgentUsage />
           <Tooltip label="Settings" keys={[MOD, ","]} side="top">
             <button
               type="button"

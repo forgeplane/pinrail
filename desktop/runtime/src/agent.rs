@@ -11,12 +11,19 @@ use crate::connection::{Shell, SkillFiles, SkillState};
 use crate::hooks::HookReport;
 use crate::integration::HookState;
 use crate::registry::AgentSpec;
+use crate::usage::UsageCheck;
 
 /// A variable of the environment the hook runs in, by name.
 pub type Env<'a> = &'a dyn Fn(&str) -> Option<String>;
 
 pub trait Agent: Send + Sync {
     fn spec(&self) -> &'static AgentSpec;
+
+    /// How to ask the agent's program for the limits of its subscription;
+    /// `None` for an agent that cannot tell them.
+    fn usage_check(&self) -> Option<UsageCheck> {
+        None
+    }
 
     /// What the hook `event` (Pinrail's name for it, such as `prompt`)
     /// reports, from the agent's JSON input. `None` when it reports nothing

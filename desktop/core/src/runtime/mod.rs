@@ -18,6 +18,7 @@ mod forwarded;
 mod runs;
 mod tokens;
 mod transcript;
+mod usage;
 pub(crate) use runs::noted_task;
 pub use runs::{LOCAL, Reconciled, Resume, RunError, StagedFiles, Start, TOKEN_VARIABLE};
 pub use tokens::{Admitted, Mismatch, digest};
@@ -44,6 +45,8 @@ pub struct Runtime {
     checking_startable: tokio::sync::Mutex<()>,
     /// A background check of the agents waits to begin.
     startable_waiting: std::sync::atomic::AtomicBool,
+    /// The limits of the agents' subscriptions, as last read.
+    usage: tokio::sync::Mutex<usage::Read>,
     /// The typed messages whose submit keys were sent again.
     resubmitted: Mutex<std::collections::HashSet<i64>>,
     /// The `pinrail` skill the app built, which servers' agents get: its
@@ -82,6 +85,7 @@ impl Runtime {
             startable: Mutex::default(),
             checking_startable: tokio::sync::Mutex::new(()),
             startable_waiting: std::sync::atomic::AtomicBool::new(false),
+            usage: tokio::sync::Mutex::default(),
             resubmitted: Mutex::default(),
             skill: Mutex::default(),
             tasks: std::sync::OnceLock::new(),

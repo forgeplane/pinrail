@@ -900,23 +900,17 @@ async fn answer(payload: &[u8], shared: &Shared) -> (Option<Value>, bool) {
                         .collect()
                 })
                 .unwrap_or_default();
-            // the PATH a spawn's request gives, which wins over the probed one
-            let path = params(&message)
-                .get("path")
-                .and_then(Value::as_str)
-                .map(str::to_string);
             let found = tokio::task::block_in_place(|| {
-                let mut env = shared.probe.get(false).vars;
-                if let Some(path) = path {
-                    // Windows' own is spelt `Path`, and takes them as one
-                    env.retain(|(k, _)| {
-                        !(k == "PATH" || cfg!(windows) && k.eq_ignore_ascii_case("PATH"))
-                    });
-                    env.push(("PATH".to_string(), path));
-                }
+                let env = agents_env(shared, params(&message));
                 crate::programs::find(&names, &env)
             });
             (Some(result(id, json!({"programs": found}))), false)
+        }
+        "agents.usage" => {
+            let read = tokio::task::block_in_place(|| {
+                crate::usage::read(&agents_env(shared, params(&message)))
+            });
+            (Some(result(id, json!({"agents": read}))), false)
         }
         "terminal.list" => {
             let list: Vec<Value> = shared
@@ -947,6 +941,18 @@ async fn answer(payload: &[u8], shared: &Shared) -> (Option<Value>, bool) {
             false,
         ),
     }
+}
+
+/// The environment agents start from, with the `PATH` in `params`, when it
+/// gives one, over the probed one, as for a spawn's request.
+fn agents_env(shared: &Shared, params: &Value) -> Vec<(String, String)> {
+    let mut env = shared.probe.get(false).vars;
+    if let Some(path) = params["path"].as_str() {
+        // Windows' own is spelt `Path`, and takes them as one
+        env.retain(|(k, _)| !(k == "PATH" || cfg!(windows) && k.eq_ignore_ascii_case("PATH")));
+        env.push(("PATH".to_string(), path.to_string()));
+    }
+    env
 }
 
 /// A `machine.*` call on the agents here, their skill and their hooks, or

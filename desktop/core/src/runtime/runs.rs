@@ -1336,15 +1336,7 @@ impl super::Runtime {
         let link = self.ready_link(LOCAL).ok_or(RunError::HostOffline)?;
         let names: Vec<&str> = agents.iter().map(|a| a.program.as_str()).collect();
         let mut params = json!({ "names": names });
-        // Windows names it Path as often as PATH
-        let path = self.run_env.iter().find(|(name, _)| {
-            if cfg!(windows) {
-                name.eq_ignore_ascii_case("PATH")
-            } else {
-                name.as_str() == "PATH"
-            }
-        });
-        if let Some((_, path)) = path {
+        if let Some(path) = self.run_path() {
             params["path"] = json!(path);
         }
         match link.call("programs.find", params).await {
@@ -1352,6 +1344,21 @@ impl super::Runtime {
             Err(HostError::Refused { message, .. }) => Err(RunError::StartFailed(message)),
             Err(_) => Err(RunError::HostOffline),
         }
+    }
+
+    /// The `PATH` the config gives every run, over the host's.
+    pub(super) fn run_path(&self) -> Option<&str> {
+        // Windows names it Path as often as PATH
+        self.run_env
+            .iter()
+            .find(|(name, _)| {
+                if cfg!(windows) {
+                    name.eq_ignore_ascii_case("PATH")
+                } else {
+                    name.as_str() == "PATH"
+                }
+            })
+            .map(|(_, path)| path.as_str())
     }
 
     /// The agents by their sessions of the last [`PREFERRED_OVER`], as

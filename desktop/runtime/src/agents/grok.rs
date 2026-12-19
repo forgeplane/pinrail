@@ -14,12 +14,22 @@ use crate::hooks::{Detail, HookEvent, HookReport, StartSource, TurnEnd, WaitKind
 use crate::integration::{HookEntry, Integration, Kind, Layout};
 use crate::process::Process;
 use crate::registry::AgentSpec;
+use crate::usage::{Answer, Limit, Printed, UsageCheck, plan_name, utc};
 
 pub struct Grok;
 
 impl Agent for Grok {
     fn spec(&self) -> &'static AgentSpec {
         spec("grok")
+    }
+
+    /// `grok usage --json`.
+    fn usage_check(&self) -> Option<UsageCheck> {
+        Some(UsageCheck {
+            args: vec!["usage".into(), "--json".into()],
+            input: String::new(),
+            read: read_usage,
+        })
     }
 
     fn config_folder(&self, home: &Path, env: Env) -> Option<std::path::PathBuf> {
@@ -206,9 +216,34 @@ impl Agent for Grok {
     }
 }
 
+/// The plan's one limit in what `grok usage --json` prints.
+fn read_usage(printed: &Printed) -> Option<Answer> {
+    if printed.err.contains("Not signed in") {
+        return Some(Answer::SignedOut("Run `grok login` to see its limits."));
+    }
+    let usage: Value = serde_json::from_str(printed.out.trim()).ok()?;
+    let used = usage["usedPercent"].as_f64()?;
+    Some(Answer::Limits {
+        plan: usage["plan"].as_str().and_then(plan_name),
+        limits: vec![Limit {
+            id: "plan".into(),
+            label: usage["period"]
+                .as_str()
+                .and_then(plan_name)
+                .unwrap_or_else(|| "Plan".into()),
+            scope: None,
+            window_minutes: None,
+            used_percent: used.clamp(0.0, 100.0),
+            resets_at: utc(&usage["resetsAt"]),
+        }],
+        message: None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::usage::tests::{lines, reads};
 
     #[test]
     fn it_knows_the_flags_that_turn_its_checks_off() {
@@ -235,5 +270,26 @@ mod tests {
             theirs: None,
         };
         connects_and_removes(&Grok, &case, &no_shell);
+    }
+
+    #[test]
+    fn the_limit_is_read_from_its_usage_command() {
+        let answer = r#"{
+  "status": "ok",
+  "plan": "Free",
+  "period": null,
+  "usedPercent": 12.5,
+  "resetsAt": "2027-01-14T20:19:49Z"
+}"#;
+        let read = reads(&Grok, answer, "");
+        assert_eq!(lines(read), ["Plan - 12.5 2027-01-14T20:19:49Z"]);
+        // half of it printed so far
+        assert_eq!(reads(&Grok, &answer[..40], ""), None);
+    }
+
+    #[test]
+    fn signed_out_it_has_no_limits_to_show() {
+        let said = "Error: Not signed in. To authenticate without a browser, run:\n";
+        assert!(matches!(reads(&Grok, "", said), Some(Answer::SignedOut(_))));
     }
 }
