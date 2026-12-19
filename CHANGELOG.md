@@ -23,6 +23,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   beside it on every page.
 - Fix an Esc key press that could be lost while a review was opening in
   the side panel.
+- Fix a plugin that could be missing from the list right after it was
+  installed.
 
 ### Added
 

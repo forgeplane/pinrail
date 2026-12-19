@@ -51,6 +51,10 @@ pub struct Registry {
     /// Held while installations change, so two installs or removals of a
     /// plugin cannot interleave.
     changes: Mutex<()>,
+    /// Held while the installations are read again, so that a reload that
+    /// began before an install cannot end after the install's own and put
+    /// the older list back.
+    reloading: Mutex<()>,
     /// Each linked folder as last captured, by name.
     captured: Mutex<BTreeMap<String, Captured>>,
     /// What can be installed by id, and the versions installs from it can
@@ -74,6 +78,7 @@ impl Registry {
             state: RwLock::default(),
             by_bundle: Mutex::default(),
             changes: Mutex::default(),
+            reloading: Mutex::default(),
             captured: Mutex::default(),
             catalogs,
         };
@@ -206,6 +211,7 @@ impl Registry {
     /// Reads every installation again from the database, and the plugins
     /// they name.
     pub fn reload(&self) -> Result<usize, Error> {
+        let _reloading = self.reloading.lock().unwrap_or_else(|e| e.into_inner());
         let installs = self.db.installs()?;
         // what was captured of a folder no installation links any more
         self.captured
@@ -548,6 +554,41 @@ mod tests {
         r.reload().unwrap();
         assert!(r.fetch("list").unwrap().install.as_ref().unwrap().link);
         assert!(r.update_for("list").is_none());
+    }
+
+    #[test]
+    fn a_reload_under_way_keeps_a_plugin_installed_meanwhile() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = Arc::new(Db::in_memory().unwrap());
+        let r = open(tmp.path(), db.clone(), Vec::new());
+        let folder = list_folder(&tmp.path().join("mine"), "mine", "1.0.0");
+        // the others make each reload take long enough for two to overlap
+        for n in 0..8 {
+            let name = format!("other-{n}");
+            let other = list_folder(&tmp.path().join(&name), &name, "1.0.0");
+            link(&r, &db, &name, &other);
+        }
+        let lost = (0..100)
+            .filter(|round| {
+                let together = std::sync::Barrier::new(2);
+                std::thread::scope(|scope| {
+                    scope.spawn(|| {
+                        together.wait();
+                        r.reload().unwrap();
+                    });
+                    together.wait();
+                    // the install lands at another point of the reload each time
+                    std::thread::sleep(std::time::Duration::from_micros(round % 20 * 10));
+                    link(&r, &db, "mine", &folder);
+                    r.reload().unwrap();
+                });
+                let missing = r.get("mine").is_none();
+                db.remove_install("mine").unwrap();
+                r.reload().unwrap();
+                missing
+            })
+            .count();
+        assert_eq!(lost, 0, "rounds where the installed plugin went missing");
     }
 
     #[test]
