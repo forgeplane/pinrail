@@ -35,7 +35,7 @@ The `pinrail` command ships inside the app and carries the app's version.
   destination, and rename or remove it. Each server shows its system, the
   agents installed on it and whether Pinrail is installed. A server that
   needs a password or a two-factor code shows **Log in**, which opens a
-  terminal where you log in once. **Install** puts Pinrail on a Linux
+  terminal in its row where you log in once. **Install** puts Pinrail on a Linux
   server, or on a Mac with the same kind of processor, and shows its
   progress. **Upgrade** updates it to the app's version. Once Pinrail is
   installed, the app connects to the server, and the page shows whether it

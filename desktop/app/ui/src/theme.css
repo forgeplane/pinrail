@@ -6836,15 +6836,35 @@ button.thread-line:hover strong {
 .host-install-progress progress::-webkit-progress-value {
   background: var(--accent);
 }
-/* the Add a host, Log in, Rename and Remove dialogs */
+/* the Add a host, Rename and Remove dialogs */
 .host-dialog {
   width: 520px;
 }
-.host-login-dialog {
-  width: 760px;
+/* a server's login, in its row: what to do, and a terminal with room for
+   what ssh asks */
+.host-login {
+  display: grid;
+  grid-column: 2 / -1;
+  gap: 10px;
+  min-width: 0;
+}
+.host-login-head {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.host-login-head p {
+  flex: 1;
+  margin: 0;
+  color: var(--dim);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+.host-login-head .chrome-button {
+  flex: none;
 }
 .host-login-terminal {
-  height: 340px;
+  height: 170px;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);

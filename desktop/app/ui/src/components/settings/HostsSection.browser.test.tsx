@@ -270,14 +270,25 @@ test("a server that needs a login says why in short, when it is tried again, and
   await piRow.getByText("Show the SSH error").click();
   await expect.element(piRow.getByText("ssh: connect to host pi port 22: Connection refused")).toBeVisible();
   await page.getByRole("button", { name: "Log in to box" }).click();
-  await expect.element(page.getByRole("dialog").getByRole("heading", { name: "Log in to box" })).toBeVisible();
+  // in the server's row, in place of the problem
+  const login = boxRow.getByRole("group", { name: "Log in to box" });
+  await expect.element(login).toBeVisible();
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: "Log in to box" })).not.toBeInTheDocument();
   await expect.element(page.getByTestId("login-terminal")).toHaveTextContent("local:t_login");
   expect(fake.logins).toEqual(["h_box"]);
 
-  // closing it before logging in stops the login
-  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
-  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-  expect(fake.stoppedLogins).toEqual(["h_box"]);
+  // cancelling it stops the login
+  await login.getByRole("button", { name: "Cancel" }).click();
+  await expect.element(login).not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: "Log in to box" })).toBeVisible();
+  await expect.poll(() => fake.stoppedLogins).toEqual(["h_box"]);
+
+  // and so does leaving the section
+  await page.getByRole("button", { name: "Log in to box" }).click();
+  await expect.element(page.getByTestId("login-terminal")).toBeVisible();
+  await cleanup();
+  await expect.poll(() => fake.stoppedLogins).toEqual(["h_box", "h_box"]);
 });
 
 test("adding a server that needs a password opens its login, which closes once it is logged in", async () => {
@@ -287,12 +298,13 @@ test("adding a server that needs a password opens its login, which closes once i
   await page.getByRole("button", { name: "Add a host" }).click();
   await page.getByRole("dialog").getByLabelText("Destination").fill("p@pw");
   await page.getByRole("dialog").getByRole("button", { name: "Add host" }).click();
-  await expect.element(page.getByRole("dialog").getByRole("heading", { name: "Log in to pw" })).toBeVisible();
+  const login = page.getByRole("group", { name: "Log in to pw" });
+  await expect.element(login).toBeVisible();
   await expect.element(page.getByTestId("login-terminal")).toBeVisible();
 
   // the person answered in the terminal, and the check after it logged in
   fake.hosts = fake.hosts.map((h) => (h.kind === "ssh" ? { ...h, link: { enabled: true, state: "logged_in" } } : h));
-  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await expect.element(login).not.toBeInTheDocument();
   await expect.element(page.getByText("Logged in")).toBeVisible();
   // a login that finished is not stopped
   expect(fake.stoppedLogins).toEqual([]);

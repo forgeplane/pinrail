@@ -231,11 +231,12 @@ export function SettingsDialog({
       // Esc while recording a shortcut is the recorder's, with a menu open
       // it closes the menu, in the install panel it clears the source or
       // closes the menu first, and in a form of the Projects section it
-      // cancels the form
+      // cancels the form. In a server's login it goes to the terminal
       closeOnEscape={() =>
         !document.querySelector(".shortcut-recorder.is-recording") &&
         !document.querySelector(".menu-popup") &&
         !document.querySelector(".project-form, .prefix-edit") &&
+        !document.activeElement?.closest(".host-login-terminal") &&
         !document.activeElement?.matches("[data-install-source]:not(:placeholder-shown), .install-menu *")
       }
     >

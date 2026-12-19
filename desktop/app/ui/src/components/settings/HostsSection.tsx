@@ -4,7 +4,7 @@
 // Rename and Remove in a menu.
 
 import { Laptop, MoreHorizontal, Server } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { errorMessage } from "../../api/client";
 import { runtime, type Host, type HostAgent, type SshConfigHost } from "../../api/runtime";
 import { Dialog } from "../Dialog";
@@ -122,7 +122,8 @@ export function HostsSection({ open }: { open: boolean }) {
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<Host | null>(null);
   const [removing, setRemoving] = useState<Host | null>(null);
-  const [loggingIn, setLoggingIn] = useState<Host | null>(null);
+  // the servers whose login is open in their rows
+  const [loggingIn, setLoggingIn] = useState<string[]>([]);
   const [installing, setInstalling] = useState<Host | null>(null);
   // a server just added goes on to the install once it is logged in to
   const added = useRef<string | null>(null);
@@ -144,6 +145,13 @@ export function HostsSection({ open }: { open: boolean }) {
     const timer = setInterval(() => void load(), REFRESH_MS);
     return () => clearInterval(timer);
   }, [open, load]);
+
+  const logIn = (host: Host) => setLoggingIn((open) => [...open.filter((id) => id !== host.id), host.id]);
+  const loginDone = (id: string, loggedIn?: Host) => {
+    setLoggingIn((open) => open.filter((other) => other !== id));
+    void load();
+    if (loggedIn && id === added.current && loggedIn.link.install === "needed") setInstalling(loggedIn);
+  };
 
   const servers = (hosts ?? []).filter((h) => h.kind !== "local");
 
@@ -167,7 +175,9 @@ export function HostsSection({ open }: { open: boolean }) {
             <HostRow
               key={host.id}
               host={host}
-              onLogIn={() => setLoggingIn(host)}
+              loggingIn={loggingIn.includes(host.id)}
+              onLogIn={() => logIn(host)}
+              onLoginDone={(loggedIn) => loginDone(host.id, loggedIn)}
               onInstall={() => setInstalling(host)}
               onRename={() => setRenaming(host)}
               onRemove={() => setRemoving(host)}
@@ -189,7 +199,7 @@ export function HostsSection({ open }: { open: boolean }) {
             // a server that a key does not log in to opens its login at once,
             // and the install follows, as it does for one a key logs in to
             added.current = host.id;
-            if (needsLogin(host)) setLoggingIn(host);
+            if (needsLogin(host)) logIn(host);
             else if (host.link.install === "needed") setInstalling(host);
           }}
           onClose={() => setAdding(false)}
@@ -203,16 +213,6 @@ export function HostsSection({ open }: { open: boolean }) {
             void load();
           }}
           onClose={() => setRenaming(null)}
-        />
-      ) : null}
-      {loggingIn ? (
-        <LoginDialog
-          host={loggingIn}
-          onDone={(loggedIn) => {
-            setLoggingIn(null);
-            void load();
-            if (loggedIn?.id === added.current && loggedIn.link.install === "needed") setInstalling(loggedIn);
-          }}
         />
       ) : null}
       {installing ? (
@@ -435,13 +435,18 @@ function problems(host: Host, actions: { onLogIn: () => void; onInstall: () => v
  *  Rename and Remove, what the probe found, its problems and its agents. */
 function HostRow({
   host,
+  loggingIn,
   onLogIn,
+  onLoginDone,
   onInstall,
   onRename,
   onRemove,
 }: {
   host: Host;
+  /** whether its login is open, in place of the problem it fixes */
+  loggingIn: boolean;
   onLogIn: () => void;
+  onLoginDone: (loggedIn?: Host) => void;
   onInstall: () => void;
   onRename: () => void;
   onRemove: () => void;
@@ -492,7 +497,8 @@ function HostRow({
           )}
         </dl>
       ) : null}
-      {local
+      {loggingIn ? <HostLogin host={host} onDone={onLoginDone} /> : null}
+      {local || loggingIn
         ? null
         : problems(host, { onLogIn, onInstall }).map((problem, i) => <HostProblem key={i} problem={problem} />)}
       {!local && linked ? <HostAgents host={host} /> : null}
@@ -760,63 +766,73 @@ function RemoveHostDialog({ host, onRemoved, onClose }: { host: Host; onRemoved:
   );
 }
 
-/** A terminal running ssh, where the person answers what the server asks.
- *  It closes once the server is logged in. Closing it first stops the
- *  login, so that no prompt is left waiting. */
-function LoginDialog({ host, onDone }: { host: Host; onDone: (loggedIn?: Host) => void }) {
+/** A terminal in the server's row that runs ssh, where the person answers
+ *  what the server asks. It goes once the server is logged in. Cancelling
+ *  it, or leaving the section, stops the login, so that no prompt is left
+ *  waiting. */
+function HostLogin({ host, onDone }: { host: Host; onDone: (loggedIn?: Host) => void }) {
   const [terminal, setTerminal] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const finished = useRef(false);
+  const stopping = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const { id } = host;
 
   useEffect(() => {
-    runtime.loginHost(host.id).then(
+    // React's strict mode runs an effect twice, which is not leaving
+    clearTimeout(stopping.current);
+    runtime.loginHost(id).then(
       (opened) => setTerminal(opened.terminal),
       (e: unknown) => setProblem(errorMessage(e)),
     );
-  }, [host.id]);
+    return () => {
+      stopping.current = setTimeout(() => {
+        if (!finished.current) void runtime.stopLogin(id).catch(() => {});
+      });
+    };
+  }, [id]);
+
+  useEffect(() => {
+    if (terminal) box.current?.scrollIntoView({ block: "nearest" });
+  }, [terminal]);
 
   // the login ends when ssh exits; the server is then checked at once
+  const done = useEffectEvent((now: Host) => {
+    finished.current = true;
+    onDone(now);
+  });
   useEffect(() => {
     if (!terminal) return;
     const timer = setInterval(() => {
-      void runtime.hosts().then((hosts) => {
-        const now = hosts.find((h) => h.id === host.id);
-        if (now?.link.state === "logged_in") onDone(now);
-      });
+      void runtime.hosts().then(
+        (hosts) => {
+          const now = hosts.find((h) => h.id === id);
+          if (now?.link.state === "logged_in" && !finished.current) done(now);
+        },
+        () => {},
+      );
     }, 1_000);
     return () => clearInterval(timer);
-  }, [terminal, host.id, onDone]);
-
-  const close = () => {
-    void runtime.stopLogin(host.id).catch(() => {});
-    onDone();
-  };
+  }, [terminal, id]);
 
   return (
-    <Dialog
-      labelledBy="login-host-title"
-      className="host-dialog host-login-dialog"
-      onClose={close}
-      closeOnBackdrop={false}
-    >
-      <div className="dialog-head">
-        <h2 id="login-host-title">Log in to {host.name}</h2>
+    <div className="host-login" role="group" aria-label={`Log in to ${host.name}`} ref={box}>
+      <div className="host-login-head">
+        <p>
+          Answer what <span className="mono">ssh</span> asks, such as a password or a two-factor code. Pinrail keeps the
+          connection open, so you log in once.
+        </p>
+        <button type="button" className="chrome-button" onClick={() => onDone()}>
+          Cancel
+        </button>
       </div>
-      <p className="dim">
-        Answer what <span className="mono">ssh</span> asks, such as a password or a two-factor code. Pinrail keeps the
-        connection open, so you log in once.
-      </p>
       {problem ? <p className="notice notice-danger">{problem}</p> : null}
       {terminal ? (
         <div className="host-login-terminal">
-          <TerminalPane terminal={terminal} autoFocus />
+          <TerminalPane terminal={terminal} autoFocus takeControl hints={[]} />
         </div>
       ) : null}
-      <div className="dialog-actions">
-        <button type="button" className="chrome-button" onClick={close}>
-          Close
-        </button>
-      </div>
-    </Dialog>
+    </div>
   );
 }
 
