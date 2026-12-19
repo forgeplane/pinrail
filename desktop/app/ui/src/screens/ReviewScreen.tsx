@@ -1,5 +1,5 @@
 import { Clock, Mic, Minimize2, RefreshCw, Send, TriangleAlert } from "lucide-react";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Link, useLocation, useNavigate, useParams, type To } from "react-router";
 import { ApiError, api } from "../api/client";
 import type { Review, Violation } from "../api/types";
@@ -70,14 +70,20 @@ export const ReviewView = memo(function ReviewView(props: ReviewViewProps) {
   usePageRepo(rounds.review?.origin.repo);
   const sender = rounds.review && sessionOf(rounds.review);
   usePageFolder(sender ? { session: sender } : null);
-  // Escape closes the side panel before the review has loaded, or when it
-  // failed to; once it shows, the review's own keys take Escape
-  const shown = !rounds.error && !!rounds.review;
+  // Escape closes the side panel, also before the review has loaded, or
+  // when it failed to. One listener takes it throughout: with one for the
+  // loading panel and another for the review, an Escape pressed as the
+  // review shows could reach neither. The review says when it keeps the key.
+  const keepsEscapeRef = useRef<((event: KeyboardEvent) => boolean) | null>(null);
+  const takenRef = useRef<KeyboardEvent | null>(null);
   useWindowKey(
     (event) => {
-      if (event.key === "Escape" && !modalOpen()) props.onClose?.();
+      if (event.key !== "Escape" || modalOpen() || takenRef.current === event || keepsEscapeRef.current?.(event))
+        return;
+      takenRef.current = event;
+      props.onClose?.();
     },
-    { enabled: !shown && !!props.onClose },
+    { enabled: !!props.onClose },
   );
   if (rounds.error) {
     return (
@@ -87,7 +93,17 @@ export const ReviewView = memo(function ReviewView(props: ReviewViewProps) {
     );
   }
   if (!rounds.review) return <div className="review-page" />;
-  return <ReviewBody key={rounds.review.id} {...props} review={rounds.review} rounds={rounds} view={view} />;
+  return (
+    <ReviewBody
+      key={rounds.review.id}
+      {...props}
+      review={rounds.review}
+      rounds={rounds}
+      view={view}
+      keepsEscapeRef={keepsEscapeRef}
+      takenRef={takenRef}
+    />
+  );
 });
 
 /** The review on screen, with the state that belongs to it alone. */
@@ -100,10 +116,16 @@ function ReviewBody({
   onEnded,
   onClose,
   besideThread = false,
+  keepsEscapeRef,
+  takenRef,
 }: ReviewViewProps & {
   review: Review;
   rounds: ReturnType<typeof useReviewRounds>;
   view: ReturnType<typeof usePluginView>;
+  /** set to say whether an Escape is the review's, and leaves the panel open */
+  keepsEscapeRef: RefObject<((event: KeyboardEvent) => boolean) | null>;
+  /** the last Escape that closed the panel or left the full size */
+  takenRef: RefObject<KeyboardEvent | null>;
 }) {
   // the review on screen, which is the route's once it has loaded
   const id = review.id;
@@ -243,25 +265,28 @@ function ReviewBody({
     frame.current?.focus();
   }, [findInView, hideFind]);
 
-  // The listener is in place before the browser paints the review, since
-  // the loading panel's own Escape stops as the review shows, and stays the
-  // same one while the review is on screen, so no key is lost when the app
-  // draws again during the key press.
+  // Escape leaves the full size first, closes the find bar, or leaves a
+  // field, before it closes the side panel. A view that handles the key
+  // keeps it, and forwards only an Escape it did not handle.
+  useLayoutEffect(() => {
+    keepsEscapeRef.current = (event) => {
+      const target = event.target as HTMLElement | null;
+      return maximized || finding || target?.tagName === "INPUT" || target?.tagName === "TEXTAREA";
+    };
+    return () => {
+      keepsEscapeRef.current = null;
+    };
+  }, [keepsEscapeRef, maximized, finding]);
+
+  // The listener stays the same one while the review is on screen, so no
+  // key is lost when the app draws again during the key press.
   useWindowKey((event) => {
     // a dialog in front of the review has the keys
-    if (modalOpen()) return;
+    if (modalOpen() || takenRef.current === event) return;
     if (event.key === "Escape" && maximized) {
+      takenRef.current = event;
       setMaximized(false);
       return;
-    }
-    // Escape closes the side panel. A view that handles the key keeps it,
-    // and forwards only an Escape it did not handle
-    if (event.key === "Escape" && onClose && !finding && !modalOpen()) {
-      const target = event.target as HTMLElement | null;
-      if (!target || (target.tagName !== "INPUT" && target.tagName !== "TEXTAREA")) {
-        onClose();
-        return;
-      }
     }
     if (hasMod(event) && event.shiftKey && !event.altKey && (event.key === "s" || event.key === "S")) {
       event.preventDefault();

@@ -52,3 +52,22 @@ test("Esc closes the panel when the page draws again during the key press", asyn
   await userEvent.keyboard("{Escape}");
   await expect.element(page.getByText("Closed")).toBeVisible();
 });
+
+test("Esc closes the panel when the review loads during the key press", async () => {
+  let loaded = (_: Review) => {};
+  core.answer("getReview", () => new Promise<Review>((resolve) => (loaded = resolve)));
+  core.answer("rounds", []);
+  core.answer("markViewed", undefined);
+  // before the review's own listeners: React shows the review between this
+  // listener and theirs
+  const load = () => loaded(review);
+  window.addEventListener("keydown", load);
+  try {
+    await render(<Page />);
+    await expect.element(page.getByText("Closed")).not.toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByText("Closed")).toBeVisible();
+  } finally {
+    window.removeEventListener("keydown", load);
+  }
+});

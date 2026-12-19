@@ -21,6 +21,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   you log in to a server.
 - Draw a single line at the edge of the sidebar. A second line showed
   beside it on every page.
+- Fix an Esc key press that could be lost while a review was opening in
+  the side panel.
 
 ### Added
 
