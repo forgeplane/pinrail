@@ -28,7 +28,7 @@ An agent runs in Pinrail or in your own terminal. Pinrail shows its session in b
 - **In your own terminal.** You start the agent as usual. Pinrail shows the session from what the agent reports, and you answer its questions and reviews in the app. A message that you send from the session reaches the agent the next time it reports a status.
 
 :::note[Agents keep running when you quit Pinrail]
-When you quit Pinrail while agents run in it, Pinrail asks whether to leave them running or to stop them first. The agents that you leave running carry on with their work, and you can open them again when you reopen Pinrail. To make Pinrail stop asking, choose what it does under **Quitting with agents running** in *Settings › General*.
+When you quit Pinrail while agents run in it, Pinrail asks whether to leave them running or to stop them first. The agents that you leave running carry on with their work, and you can open them again when you reopen Pinrail. To make Pinrail stop asking, choose what it does under **Quitting with agents or terminals running** in *Settings › General*.
 :::
 
 ## How an agent reports

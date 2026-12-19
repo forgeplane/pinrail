@@ -3,10 +3,10 @@ title: The terminal host
 description: "How Pinrail runs agents in a terminal host and a holder, and why they keep running when the app quits, updates or crashes."
 ---
 
-Pinrail does not run your agents inside the app. It runs them in a **terminal host**, a separate program that the app starts and then only connects to. An agent therefore keeps working when you quit Pinrail, when the app updates, and when the app crashes. This page explains how that works, and what to expect in each case.
+Pinrail does not run your agents inside the app. It runs them in a **terminal host**, a separate program that the app starts and then only connects to. An agent therefore keeps working when you quit Pinrail, when the app updates, and when the app crashes. The [terminals](/docs/using/terminals/) that you open yourself run in the host too. This page explains how that works, and what to expect in each case.
 
 :::note[Agents keep running when you quit Pinrail]
-When you quit Pinrail while agents run in it, Pinrail asks whether to leave them running or to stop them first. The agents that you leave running carry on with their work, and you can open them again when you reopen Pinrail. To make Pinrail stop asking, choose what it does under **Quitting with agents running** in *Settings › General*.
+When you quit Pinrail while agents run in it, Pinrail asks whether to leave them running or to stop them first. The agents that you leave running carry on with their work, and you can open them again when you reopen Pinrail. To make Pinrail stop asking, choose what it does under **Quitting with agents or terminals running** in *Settings › General*.
 :::
 
 ## The three processes
@@ -53,12 +53,12 @@ On macOS and Linux, a program that an agent starts in the background, such as a 
 
 ### Quitting and reopening Pinrail
 
-When you quit Pinrail with agents running, a dialog lists them, with **Quit**, which leaves them running, and **Stop agents and quit**. **Quitting with agents running** in [Settings › General](/docs/using/settings/#general) sets the answer, so that Pinrail no longer asks.
+When you quit Pinrail with agents running, a dialog lists them, with **Quit**, which leaves them running, and **Stop agents and quit**. The dialog also lists your own [terminals](/docs/using/terminals/) in which a program runs. **Quitting with agents or terminals running** in [Settings › General](/docs/using/settings/#general) sets the answer, so that Pinrail no longer asks.
 
 When you open Pinrail again, the app finds the host that is still running and connects to it. Each session shows its terminal as the agent left it, with what the agent printed while the app was closed.
 
 :::caution[When macOS quits Pinrail for you]
-macOS can quit Pinrail without the dialog, for example from the Dock or when you log out. Pinrail then stops the agents only if **Quitting with agents running** is set to *Stop them*.
+macOS can quit Pinrail without the dialog, for example from the Dock or when you log out. Pinrail then stops the agents and closes your terminals only if **Quitting with agents or terminals running** is set to *Stop them*.
 :::
 
 ### Updating Pinrail

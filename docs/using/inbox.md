@@ -130,6 +130,7 @@ Press <kbd>?</kbd> anywhere in the app to see the keys, in sections: those of th
 | <kbd>⌘,</kbd>                   | Settings                                               |
 | <kbd>⌘⇧L</kbd>                  | Switch theme                                           |
 | <kbd>⌘B</kbd>                   | Show or hide the sidebar                               |
+| <kbd>⌘J</kbd>                   | Show or hide your [terminals](/docs/using/terminals/)  |
 | <kbd>⌘[</kbd> / <kbd>⌘]</kbd>   | Back / forward                                         |
 | <kbd>E</kbd>                    | On the Sessions page: archive or unarchive the session |
 | <kbd>?</kbd>                    | Keyboard shortcuts                                     |

@@ -45,7 +45,7 @@ The bar under the terminal shows its state with a coloured dot:
 
 In the terminal, <kbd>⌘V</kbd> pastes what you copied. Files copied in Finder paste their paths, and a copied image goes to the agent as it does when you paste it in your own terminal. Dropping files on the terminal pastes their paths too. <kbd>⌘F</kbd> finds text in the terminal, and a <kbd>⌘</kbd>-click on a link opens it. On Linux and Windows, the find shortcut is <kbd>Ctrl+⇧F</kbd>, and a <kbd>Ctrl</kbd>-click opens a link.
 
-When the agent ends, the Terminal view shows how and when it ended, with a **Resume** button, above the agent's last screen. When the agent goes on in a new session without leaving its terminal, as after `/clear`, the page follows the terminal to the new session.
+When the agent ends, the Terminal view shows how and when it ended, with the buttons **Resume** and **Open terminal here**, above the agent's last screen. When the agent goes on in a new session without leaving its terminal, as after `/clear`, the page follows the terminal to the new session.
 
 A session in your own terminal has no terminal in Pinrail. Its Terminal view says so, and offers to resume it once it has stopped.
 
@@ -73,10 +73,10 @@ Each session's thread lists what the agent sent from it, oldest first: its quest
 
 The header has two rows. The first holds the session's title and a chip with its state, such as *Working · 8m* or *Needs you · 2 waiting*. The second says where the agent works, since when, and which work items the session holds. The title is the stage of work the agent is on. Until the agent names one, it is the session's own name, such as **Careful Calcium**.
 
-![A session's header with its menu open. The menu lists Rename, Archive, Copy session id, Stop Claude Code and Delete.](screenshot:session-menu "A session's menu, opened with the ⋯ button beside its title.")
+![A session's header with its menu open. The menu lists Rename, Pin, Archive, Copy session id, Open terminal here, Stop Claude Code and Delete.](screenshot:session-menu "A session's menu, opened with the ⋯ button beside its title.")
 
 - **Rename the session** by clicking its name in the header, or with **Rename** in the menu.
-- **Open the menu** with the **⋯** button beside the title. It archives or unarchives the session, marks a finished session as read or unread, copies the session's id, stops or resumes its agent when Pinrail runs it, and deletes the session. The same menu opens from the **⋯** button on the session's row in the sidebar, or with a right-click there.
+- **Open the menu** with the **⋯** button beside the title. It archives or unarchives the session, marks a finished session as read or unread, copies the session's id, opens a [terminal](/docs/using/terminals/) in its folder, stops or resumes its agent when Pinrail runs it, and deletes the session. The same menu opens from the **⋯** button on the session's row in the sidebar, or with a right-click there.
 - **Stop the agent** with **Stop** in the header, when Pinrail runs it.
 - **Mute the session's notifications** with the bell. The bell unmutes them.
 

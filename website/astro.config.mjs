@@ -165,6 +165,7 @@ export default defineConfig({
           items: [
             "docs/using/inbox",
             "docs/using/sessions",
+            "docs/using/terminals",
             "docs/using/reviews",
             "docs/using/work-items",
             "docs/using/projects",

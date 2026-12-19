@@ -447,6 +447,37 @@ async function withRunningAgent(page, app, fn) {
 }
 
 /**
+ * The folder of the terminals a scene opens: a small repository with
+ * uncommitted changes, made again for each run, and a log to follow.
+ */
+function terminalFolder() {
+  const folder = path.join(os.tmpdir(), "pinrail-screenshots", "terminals", "acme-api");
+  const write = (file, lines) => {
+    fs.mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
+    fs.writeFileSync(path.join(folder, file), `${lines.join("\n")}\n`);
+  };
+  const git = (...args) =>
+    execFileSync("git", ["-c", "user.name=Maya", "-c", "user.email=maya@example.com", ...args], {
+      cwd: folder,
+      stdio: "ignore",
+      env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" },
+    });
+  const lines = (n, text) => Array.from({ length: n }, (_, i) => `// ${text} ${i + 1}`);
+  fs.rmSync(folder, { recursive: true, force: true });
+  write("src/routes/exports.ts", lines(84, "exports"));
+  write("src/middleware/rate-limit.ts", lines(20, "limit"));
+  write(".gitignore", ["log"]);
+  write("log/development.log", ["GET /v1/exports 200 in 12 ms", "GET /v1/exports 429 in 1 ms"]);
+  git("init", "-q");
+  git("add", ".");
+  git("commit", "-q", "-m", "Start");
+  write("src/routes/exports.ts", ["// limited", "// per key", ...lines(84, "exports")]);
+  write("src/middleware/rate-limit.ts", lines(46, "limit"));
+  write("test/rate-limit.test.ts", lines(30, "test"));
+  return folder;
+}
+
+/**
  * Runs `fn` with a session in acme/api whose agent started three others, as
  * `pinrail start` does, then deletes them all. The parent's agent sent the
  * first a message once it had finished, and stopped the third, a review,
@@ -2162,6 +2193,96 @@ export const scenes = [
       await shot(`settings-${section}`, page.getByRole("dialog", { name: "Settings", exact: true }));
     },
   })),
+  {
+    // the person's own terminals, under a session, and the menu of folders
+    name: "terminal-panel",
+    async run({ page, app, shot }) {
+      const folder = terminalFolder();
+      const opened = [];
+      await page.setViewportSize({ width: 1180, height: 820 });
+      try {
+        await withRunningAgent(page, app, async (session) => {
+          for (let i = 0; i < 2; i++)
+            opened.push(await app.api("POST", "/api/v1/shells", { folder, repo: "acme/api", cols: 120, rows: 14 }));
+          await page.goto(`${app.ui}/#/sessions/${session.agent}/${session.id}`);
+          await page.getByRole("tablist", { name: "Session view" }).getByRole("tab", { name: "Summary" }).click();
+          // the session's details stay out of the picture
+          const details = page.getByRole("complementary", { name: "Session details" });
+          await settle(page, 800);
+          const hid = await details.isVisible();
+          if (hid) {
+            await page.keyboard.press("Meta+Shift+B");
+            await details.waitFor({ state: "hidden" });
+          }
+          const panel = page.getByRole("region", { name: "Terminals" });
+          if (!(await panel.isVisible())) await page.keyboard.press("Meta+J");
+          const tabs = panel.getByRole("tab");
+          /** Types `line` in the terminal of tab `at`, once it takes the keys. */
+          const type = async (at, line) => {
+            await tabs.nth(at).click();
+            for (const end = Date.now() + 30_000; !/You are typing/.test(await panel.textContent());) {
+              if (Date.now() > end) throw new Error("the terminal did not take control");
+              await panel.locator(".terminal-surface").click();
+              await page.waitForTimeout(400);
+            }
+            await settle(page, 800);
+            await page.keyboard.type(`${line}\n`);
+            await settle(page, 500);
+          };
+          await type(0, "tail -f log/development.log");
+          await tabs.nth(0).getByText("tail -f").waitFor();
+          await type(1, "git status --short");
+          await page.keyboard.type("git diff --stat\n");
+          await page.mouse.move(5, 5);
+          await settle(page, 1200);
+          await shot("terminal-panel");
+
+          // the recent folders of the scene, not those of this computer
+          await page.route(/\/api\/v1\/folders\/recent/, (route) =>
+            route.fulfill({
+              json: {
+                folders: ["helpdesk", "web-app", "billing"].map((name) => ({
+                  folder: `/Users/maya/code/${name}`,
+                  repo: null,
+                  branch: null,
+                  exists: true,
+                  used_at: NOW,
+                })),
+              },
+            }),
+          );
+          // Choose a folder… shows in the app alone
+          await page.evaluate(() => (window.__TAURI_INTERNALS__ = {}));
+          await panel.getByRole("button", { name: "New terminal in…" }).click();
+          const menu = page.getByRole("menu", { name: "New terminal in" });
+          await menu.waitFor();
+          await page.mouse.move(5, 5);
+          await settle(page, 500);
+          await page.evaluate(() => delete window.__TAURI_INTERNALS__);
+          const box = await menu.boundingBox();
+          const bar = await panel.boundingBox();
+          await shot("terminal-menu", page, {
+            clip: {
+              x: Math.round(bar.x),
+              y: Math.round(bar.y),
+              width: Math.round(box.x + box.width + 24 - bar.x),
+              height: Math.round(box.y + box.height + 16 - bar.y),
+            },
+          });
+          await page.keyboard.press("Escape");
+          if (hid) {
+            await page.locator(".app-main").focus();
+            await page.keyboard.press("Meta+Shift+B");
+            await details.waitFor();
+          }
+        });
+      } finally {
+        await page.unroute(/\/api\/v1\/folders\/recent/);
+        for (const { terminal } of opened) await app.api("DELETE", `/api/v1/shells/${terminal}`).catch(() => {});
+        await page.setViewportSize({ width: 1440, height: 900 });
+      }
+    },
+  },
   {
     // the inbox filtered to one repository that has a notification of every
     // kind: the All tab, and the Updates under what waits

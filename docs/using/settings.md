@@ -22,7 +22,7 @@ Open settings with <kbd>⌘,</kbd>, with the gear at the bottom of the sidebar, 
 |---|---|
 | **Launch at login** | Start Pinrail when you log in, so agents can always ask. |
 | **Closing the window** | *Hide to the menu bar* keeps Pinrail running, so reviews still arrive. *Quit* stops it. On Linux, the option is *Hide to the tray*. |
-| **Quitting with agents running** | What happens to the agents that run in Pinrail when you quit it. *Ask* opens a dialog that lists them, with **Quit**, which leaves them running, and **Stop agents and quit**. Check *Do not ask again* in the dialog to make your choice the setting. *Keep them running* quits without asking, and you can open the agents again when you reopen Pinrail. *Stop them* stops every agent, then quits. |
+| **Quitting with agents or terminals running** | What happens to the agents and to your [terminals](/docs/using/terminals/) when you quit Pinrail. *Ask* opens a dialog that lists the agents and the terminals in which a program runs, with **Quit**, which leaves them running, and a button that stops the agents and closes the terminals. Pinrail does not ask when only idle terminals are open, and they keep running. Check *Do not ask again* in the dialog to make your choice the setting. *Keep them running* quits without asking, and you can open the agents and the terminals again when you reopen Pinrail. *Stop them* stops every agent and closes every terminal, then quits. |
 | **Show in the menu bar** | The menu bar icon, with the number of waiting reviews and a menu to open them. On Linux, the setting is *Show in the tray*. |
 
 ## Notifications
@@ -88,7 +88,7 @@ See [Notifications](/docs/using/notifications/) for more, including muting one p
 
 ## Terminal
 
-These settings apply to the terminal of an agent that runs in Pinrail. See [The Summary and Terminal views](/docs/using/sessions/#the-summary-and-terminal-views).
+These settings apply to the terminals in Pinrail: those of the agents that run in it, and your own. See [The Summary and Terminal views](/docs/using/sessions/#the-summary-and-terminal-views) and [Terminals](/docs/using/terminals/).
 
 ![Settings, Terminal: the renderer, Option as Meta, the screen reader, clipboard writes, and the view a session opens in.](screenshot:settings-terminal)
 

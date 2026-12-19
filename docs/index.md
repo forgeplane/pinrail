@@ -19,7 +19,7 @@ Pinrail is a desktop app for working with coding agents. It runs them, tracks th
 - **It keeps your data on your computer.** Pinrail stores your sessions, work items and reviews on your computer, and its server accepts connections from your computer only. It sends anonymous [usage data and crash reports](/docs/using/privacy/), which you can turn off.
 
 :::note[Agents keep running when you quit Pinrail]
-When you quit Pinrail while agents run in it, Pinrail asks whether to leave them running or to stop them first. To make Pinrail stop asking, choose what it does under **Quitting with agents running** in *Settings › General*.
+When you quit Pinrail while agents run in it, Pinrail asks whether to leave them running or to stop them first. To make Pinrail stop asking, choose what it does under **Quitting with agents or terminals running** in *Settings › General*.
 :::
 
 ## Reviews in a view made for the work

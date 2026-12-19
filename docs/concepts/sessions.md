@@ -21,7 +21,7 @@ Pinrail runs an agent in its [terminal host](/docs/concepts/terminal-host/), a s
 Pinrail only watches a session in your own terminal. It shows what the agent reports and sends, and you answer the agent's questions and reviews in the app. Once such a session has stopped, you can resume it in Pinrail, which then runs it.
 
 :::note[Agents keep running when you quit Pinrail]
-When you quit Pinrail while agents run in it, Pinrail asks whether to leave them running or to stop them first. The agents that you leave running carry on with their work, and you can open them again when you reopen Pinrail. To make Pinrail stop asking, choose what it does under **Quitting with agents running** in *Settings › General*.
+When you quit Pinrail while agents run in it, Pinrail asks whether to leave them running or to stop them first. The agents that you leave running carry on with their work, and you can open them again when you reopen Pinrail. To make Pinrail stop asking, choose what it does under **Quitting with agents or terminals running** in *Settings › General*.
 :::
 
 ## The Summary and Terminal views

@@ -67,7 +67,19 @@ The `pinrail` command ships inside the app and carries the app's version.
   resets. The button turns amber when 20% or less of a limit is left, and
   red when nothing is left.
 
+- Add a panel for your own terminals, at the bottom of the window. ⌘J
+  shows and hides it, and ⌘T opens a terminal in the folder of the session
+  or review you look at. The menu beside **+** opens one in another folder
+  or on a server, and **Open terminal here** in a session's menu opens one
+  in the session's folder. The terminals keep running while the panel is
+  hidden, and when Pinrail updates.
+
 ### Changed
+
+- Include your terminals when you quit Pinrail. The dialog lists those in
+  which a program runs, and stopping the agents also closes the
+  terminals. The setting is now **Quitting with agents or terminals
+  running**.
 
 - Move the Projects page into Settings. Open it with ⌘4, or with Manage
   projects… at the end of the Project or repository filter. You create
