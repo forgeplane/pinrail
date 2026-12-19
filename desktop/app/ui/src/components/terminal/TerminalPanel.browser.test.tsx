@@ -118,6 +118,17 @@ test("opens on the running terminals, with the folder or the program in each tab
   await expect.element(tabs.nth(1)).toHaveTextContent("b");
 });
 
+test("a terminal on a server has the server's icon in its tab", async () => {
+  app.shells = [shell("a"), shell("b", { host: "build", terminal: "build:b" })];
+  await render(<Window />);
+  await vi.waitFor(async () => {
+    await button("toggle").click();
+    await expect.element(tabs.nth(1), { timeout: 200 }).toBeVisible();
+  });
+  const icons = tabs.elements().map((tab) => !!tab.querySelector(".lucide-server"));
+  expect(icons).toEqual([false, true]);
+});
+
 test("with no terminal, opens one in the page's folder", async () => {
   await render(<Window folder="/work/acme-api" />);
   await button("toggle").click();
