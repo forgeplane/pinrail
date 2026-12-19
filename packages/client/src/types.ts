@@ -506,6 +506,7 @@ export type BrowserExtension = {
 };
 
 export type Notice = {
+  /** 0 for a notice that is not stored, such as shells_changed */
   event_id: number;
   kind: string;
   /** when the event was recorded */

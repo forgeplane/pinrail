@@ -409,7 +409,7 @@ async fn an_attach_needs_a_fresh_ticket_from_the_window() {
 
 /// Pairs a browser extension from `origin` with `scopes`, and gives its
 /// browser token.
-async fn pair_extension(app: &App, origin: &str, scopes: &[&str]) -> String {
+pub async fn pair_extension(app: &App, origin: &str, scopes: &[&str]) -> String {
     let secret = "a-secret-the-extension-keeps";
     let (status, pairing) = common::call_as(
         app,

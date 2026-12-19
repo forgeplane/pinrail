@@ -42,7 +42,7 @@ async fn send(
 /// The writes only the person makes, through the app's window: they need
 /// the person token from whoever sends them. Every other write is open to
 /// programs, which act as themselves.
-const PERSON_ONLY: [(&str, &str); 64] = [
+const PERSON_ONLY: [(&str, &str); 66] = [
     ("PUT", "/api/v1/hosts/skill"),
     ("PUT", "/api/v1/hosts/{host}/agents/{agent}"),
     ("DELETE", "/api/v1/hosts/{host}/agents/{agent}"),
@@ -96,6 +96,8 @@ const PERSON_ONLY: [(&str, &str); 64] = [
         "POST",
         "/api/v1/sessions/{agent}/{id}/messages/{message}/type",
     ),
+    ("POST", "/api/v1/shells"),
+    ("DELETE", "/api/v1/shells/{terminal}"),
     ("POST", "/api/v1/terminals/{terminal}/tickets"),
     ("POST", "/api/v1/notifications/read"),
     ("POST", "/api/v1/notifications/done-read"),

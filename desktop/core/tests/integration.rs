@@ -37,6 +37,7 @@ mod server;
 mod session_files;
 mod sessions;
 mod settings;
+mod shells;
 mod sse;
 mod stages;
 mod stars;

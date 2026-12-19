@@ -24,6 +24,12 @@ fn is_session_variable(name: &str) -> bool {
             .is_some_and(|start| same_name(start, "XDG_SESSION_"))
 }
 
+/// The desktop session's variables among `vars`, which the core sends with
+/// a spawn on its own computer.
+pub fn session_variables(vars: impl Iterator<Item = (String, String)>) -> BTreeMap<String, String> {
+    vars.filter(|(name, _)| is_session_variable(name)).collect()
+}
+
 /// What a spawn asks for.
 pub struct Request<'a> {
     /// The base: the probed login environment, or the host's own.

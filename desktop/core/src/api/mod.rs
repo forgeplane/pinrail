@@ -19,6 +19,7 @@ pub(crate) mod reviews;
 mod runs;
 mod session_files;
 mod settings;
+mod shells;
 mod sse;
 mod telemetry;
 mod terminals;
@@ -111,6 +112,7 @@ fn router_with(state: ApiState) -> Router {
         .merge(telemetry::routes());
     router
         .merge(runs::routes())
+        .merge(shells::routes())
         .merge(terminals::routes())
         .layer(axum::middleware::from_fn(log_requests))
         .layer(axum::middleware::from_fn_with_state(

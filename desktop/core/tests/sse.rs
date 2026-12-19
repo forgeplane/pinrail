@@ -376,3 +376,35 @@ async fn a_notice_carries_the_changed_settings_and_its_run() {
     assert_eq!(bound["kind"], "run_bound");
     assert_eq!(bound["run"], run);
 }
+
+/// A notice that is not stored reaches a client that has caught up, and
+/// leaves its cursor where it was.
+#[tokio::test]
+async fn a_notice_that_is_not_stored_is_sent_without_an_id() {
+    use pinrail_core::events::{Notice, SHELLS_CHANGED};
+    let dir = tempfile::tempdir().unwrap();
+    let app = Arc::new(Pinrail::open(Config::new(dir.path(), 0)).unwrap());
+    app.settings().change(&json!({"autostart": true})).unwrap();
+    let response = api::router(app.clone())
+        .oneshot(
+            Request::get("/api/v1/events?after=0")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let mut body = response.into_body();
+    let mut buffered = String::new();
+    let (caught_up, _) = next_event(&mut body, &mut buffered).await;
+    assert!(caught_up > 0);
+
+    app.events()
+        .publish(Notice::new(0, SHELLS_CHANGED, &Value::Null));
+    let frame = tokio::time::timeout(Duration::from_secs(2), body.frame())
+        .await
+        .expect("the notice did not arrive");
+    let bytes = frame.unwrap().unwrap().into_data().unwrap();
+    let event = std::str::from_utf8(&bytes).unwrap();
+    assert!(event.contains("event: shells_changed"), "{event}");
+    assert!(!event.contains("id: "), "{event}");
+}

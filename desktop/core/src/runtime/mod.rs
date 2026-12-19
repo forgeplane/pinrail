@@ -16,11 +16,13 @@ use crate::events::Bus;
 mod delivery;
 mod forwarded;
 mod runs;
+mod shells;
 mod tokens;
 mod transcript;
 mod usage;
 pub(crate) use runs::noted_task;
 pub use runs::{LOCAL, Reconciled, Resume, RunError, StagedFiles, Start, TOKEN_VARIABLE};
+pub use shells::OpenShell;
 pub use tokens::{Admitted, Mismatch, digest};
 
 /// The link to the host, once the server has started it, and the runs it
@@ -42,6 +44,8 @@ pub struct Runtime {
     browser_link: Arc<crate::browser_link::BrowserLink>,
     spawns: Mutex<runs::Spawns>,
     startable: Mutex<runs::Startable>,
+    /// The running shells of the person seen so far, as `<host>:<id>`.
+    shells: Mutex<std::collections::HashSet<String>>,
     checking_startable: tokio::sync::Mutex<()>,
     /// A background check of the agents waits to begin.
     startable_waiting: std::sync::atomic::AtomicBool,
@@ -83,6 +87,7 @@ impl Runtime {
             browser_link,
             spawns: Mutex::default(),
             startable: Mutex::default(),
+            shells: Mutex::default(),
             checking_startable: tokio::sync::Mutex::new(()),
             startable_waiting: std::sync::atomic::AtomicBool::new(false),
             usage: tokio::sync::Mutex::default(),
@@ -612,7 +617,11 @@ async fn follow(app: Arc<Pinrail>, host: String, link: pinrail_host::link::HostL
                         Err(error) => tracing::warn!("reading a notification failed: {error}"),
                     }
                 }
+                Ok(HostEvent::Event { method, params }) if method == "foreground" => {
+                    app.runtime().shell_event(&host, &method, &params);
+                }
                 Ok(HostEvent::Event { method, params }) if method == "exited" => {
+                    app.runtime().shell_event(&host, &method, &params);
                     if let Some(terminal) = params["terminal"].as_str() {
                         pending_auth.cancel(terminal);
                         // a login terminal's end: check the server at once
@@ -741,6 +750,8 @@ async fn reconcile_listed(app: &Arc<Pinrail>, host: &str, link: &pinrail_host::l
     };
     let listing = app.runtime().before_listing();
     if let Ok(terminals) = link.call("terminal.list", json!({})).await {
+        app.runtime().note_shells(host, &terminals);
+        app.runtime().shells_changed();
         reconcile(app, host, boot, link, &terminals, listing).await;
     }
 }

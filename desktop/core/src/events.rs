@@ -91,6 +91,10 @@ pub const HISTORY_SWEPT: &str = "history_swept";
 /// workspace: on a live notice alone, never stored.
 pub const REPOSITORY_ADDED: &str = "repository_added";
 
+/// The person's own terminals changed: one opened, ended or runs another
+/// program. On a live notice alone, never stored, and with no event id.
+pub const SHELLS_CHANGED: &str = "shells_changed";
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Notice {
     pub event_id: i64,

@@ -99,7 +99,8 @@ async fn events(
         .take_while(|item| futures_util::future::ready(item.is_ok()))
         .filter_map(|item| async move { item.ok() })
         .filter(move |n| {
-            let fresh = n.event_id > last_sent.load(Ordering::SeqCst);
+            // a notice that is not stored has no id to compare
+            let fresh = n.event_id == 0 || n.event_id > last_sent.load(Ordering::SeqCst);
             async move { fresh }
         });
     // none after a catch-up that failed: the stream ends there
@@ -108,8 +109,12 @@ async fn events(
         .flatten();
     // every field of the notice: what is absent is left out
     let all = backlog.chain(live).map(|n| {
-        Ok(Event::default()
-            .id(n.event_id.to_string())
+        // without an id, a client keeps the last one it saw
+        let event = match n.event_id {
+            0 => Event::default(),
+            id => Event::default().id(id.to_string()),
+        };
+        Ok(event
             .event(n.kind.clone())
             .json_data(&n)
             .unwrap_or_else(|_| Event::default()))

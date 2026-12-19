@@ -112,6 +112,20 @@ async fn ticket(
             format!("terminal {terminal} not found"),
         );
     }
+    // the person's own shells are not a browser's to open
+    if allowed.extension.is_some() {
+        match state.app.runtime().is_shell(&terminal).await {
+            Ok(false) => {}
+            Ok(true) => {
+                return refuse(
+                    StatusCode::FORBIDDEN,
+                    "forbidden",
+                    "a browser extension cannot open the person's own terminals".to_string(),
+                );
+            }
+            Err(error) => return super::runs::run_error(error),
+        }
+    }
     let ticket = state
         .tickets
         .issue(&terminal, allowed.extension.map(|e| e.origin));

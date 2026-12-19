@@ -361,7 +361,7 @@ async fn dismiss_restart(State(state): State<Arc<Pinrail>>, _person: Person) -> 
 }
 
 /// A terminal's size in `body[key]`: 2 to 1000, or `default` when absent.
-fn size(body: &Value, key: &str, default: u16) -> Result<u16, RunError> {
+pub(super) fn size(body: &Value, key: &str, default: u16) -> Result<u16, RunError> {
     match body.get(key) {
         None | Some(Value::Null) => Ok(default),
         Some(value) => value
@@ -732,7 +732,7 @@ async fn stop(
 }
 
 /// A run error in the shape every API error has.
-fn run_error(error: RunError) -> Response {
+pub(super) fn run_error(error: RunError) -> Response {
     let error = match error {
         RunError::Core(error) => return ApiError(error).into_response(),
         error => error,
