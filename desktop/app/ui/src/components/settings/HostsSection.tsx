@@ -3,7 +3,7 @@
 // fixes it, the agents on a connected server in a section that folds, and
 // Rename and Remove in a menu.
 
-import { Laptop, MoreHorizontal, Server } from "lucide-react";
+import { Laptop, MoreHorizontal, Pencil, Plus, RefreshCw, Server, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { errorMessage } from "../../api/client";
 import { runtime, type Host, type HostAgent, type SshConfigHost } from "../../api/runtime";
@@ -170,7 +170,7 @@ export function HostsSection({ open }: { open: boolean }) {
           caption="Hosts"
           action={
             <button type="button" className="chrome-button settings-caption-action" onClick={() => setAdding(true)}>
-              Add a host
+              <Plus size={13} /> Add a host
             </button>
           }
         >
@@ -542,12 +542,12 @@ function HostRow({
           anchor={menu}
           label={`Actions for ${host.name}`}
           entries={[
-            { label: "Rename", onPick: onRename },
+            { label: "Rename", icon: Pencil, onPick: onRename },
             // a server that needs an install or an upgrade has a button for it
             ...(host.link.state === "logged_in" && host.link.install === "current"
-              ? [{ label: "Reinstall Pinrail", onPick: onInstall }]
+              ? [{ label: "Reinstall Pinrail", icon: RefreshCw, onPick: onInstall }]
               : []),
-            { label: "Remove", onPick: onRemove, danger: true },
+            { label: "Remove", icon: Trash2, onPick: onRemove, danger: true },
           ]}
           align="right"
           onClose={() => setMenu(null)}
