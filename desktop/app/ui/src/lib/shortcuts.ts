@@ -62,6 +62,27 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "General", what: "Show or hide the sidebar", keys: [[MOD, "B"]] },
   {
     section: "General",
+    what: "Show or hide the terminals",
+    // on Linux, programs in a terminal need Ctrl+J
+    keys: isMac
+      ? [[MOD, "J"]]
+      : [
+          [MOD, "J"],
+          [MOD, SHIFT, "J"],
+        ],
+  },
+  { section: "General", what: "New terminal", keys: isMac ? [[MOD, "T"]] : [[MOD, SHIFT, "N"]] },
+  {
+    section: "General",
+    what: "Previous / next terminal",
+    keys: [
+      [MOD, SHIFT, "["],
+      [MOD, SHIFT, "]"],
+    ],
+  },
+  { section: "General", what: "Close the terminal", keys: isMac ? [[MOD, "W"]] : [[MOD, SHIFT, "W"]] },
+  {
+    section: "General",
     what: "Back / forward",
     keys: [
       [MOD, "["],
@@ -250,10 +271,34 @@ const PRIMARY = isMac ? "cmd" : "ctrl";
  * receives it; every other declared key is forwarded to its view.
  */
 export const APP_KEYS = new Set([
-  ...["k", "p", ",", "i", "b", "d", "f", "[", "]", "q", "w", "m", "z", "x", "c", "v", "a", "1", "2", "3", "4"].map(
-    (k) => combo(k, PRIMARY),
+  ...[
+    "k",
+    "p",
+    ",",
+    "i",
+    "b",
+    "d",
+    "f",
+    "[",
+    "]",
+    "q",
+    "w",
+    "j",
+    ...(isMac ? ["t"] : []),
+    "m",
+    "z",
+    "x",
+    "c",
+    "v",
+    "a",
+    "1",
+    "2",
+    "3",
+    "4",
+  ].map((k) => combo(k, PRIMARY)),
+  ...["h", "p", "m", "l", "z", "c", "[", "]", ...(isMac ? [] : ["o", "j", "n", "w"])].map((k) =>
+    combo(k, PRIMARY, "shift"),
   ),
-  ...["h", "p", "m", "l", "z", "c", ...(isMac ? [] : ["o"])].map((k) => combo(k, PRIMARY, "shift")),
   ...(isMac ? [combo("h", "cmd"), combo("h", "alt", "cmd"), combo("f", "ctrl", "cmd")] : []),
   // the review screen: help, rounds, closing, and handing over. J and K
   // move through the inbox while a review is open in its side panel

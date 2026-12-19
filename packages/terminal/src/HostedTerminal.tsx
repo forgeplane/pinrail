@@ -6,7 +6,8 @@
 // show it.
 
 import { KeyHints, type KeyHint } from "./ui/KeyHints";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { ExitInfo } from "./stream";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import type { Found } from "./lib/findText";
 import { isMac } from "./lib/keys";
 import { reachesApp } from "./lib/terminalKeys";
@@ -45,19 +46,22 @@ const none = () => () => {};
 /** A hosted terminal; with `autoFocus`, it takes the keyboard once it is
  *  shown, and with `takeControl`, control of the terminal once it is
  *  connected, so that the terminal fits it. `hints` are the page's keys
- *  shown in the bar. */
+ *  shown in the bar, and `onExit` hears that its program ended. */
 export function HostedTerminal({
   terminal,
   settings,
   autoFocus = false,
   takeControl = false,
   hints = [],
+  onExit,
 }: {
   terminal: string;
   settings: TerminalSettings;
   autoFocus?: boolean;
   takeControl?: boolean;
   hints?: KeyHint[];
+  /** called once the program in the terminal has ended */
+  onExit?: (exit: ExitInfo) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const { renderer, optionAsMeta, screenReader, clipboardWrite } = settings;
@@ -163,6 +167,12 @@ export function HostedTerminal({
     entry ? (listener) => entry.subscribe(listener) : none,
     () => entry?.state ?? null,
   );
+
+  const exit = state?.exit;
+  const exited = useEffectEvent((how: ExitInfo) => onExit?.(how));
+  useEffect(() => {
+    if (exit) exited(exit);
+  }, [exit]);
 
   // control is taken once, when the terminal is first connected
   const tookControl = useRef(false);

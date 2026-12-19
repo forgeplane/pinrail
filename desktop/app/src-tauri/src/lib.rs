@@ -1041,6 +1041,9 @@ pub fn run() {
                     | "go-plugins"
                     | "toggle-sidebar"
                     | "toggle-theme"
+                    | "toggle-terminals"
+                    | "new-terminal"
+                    | "close-terminal"
                     | "maximize-view"
                     | "back"
                     | "forward"
@@ -1101,6 +1104,7 @@ pub fn run() {
             check_for_updates,
             restart_to_update,
             window_buttons,
+            close_window,
             clipboard_files,
             dragged_files,
             quit::quit
@@ -1214,6 +1218,25 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             )?,
             &MenuItem::with_id(
                 app,
+                "toggle-terminals",
+                "Toggle Terminals",
+                true,
+                Some("CmdOrCtrl+J"),
+            )?,
+            // Ctrl+T is a key of the programs in a terminal
+            &MenuItem::with_id(
+                app,
+                "new-terminal",
+                "New Terminal",
+                true,
+                Some(if cfg!(target_os = "macos") {
+                    "Cmd+T"
+                } else {
+                    "Ctrl+Shift+N"
+                }),
+            )?,
+            &MenuItem::with_id(
+                app,
                 "toggle-theme",
                 "Toggle Theme",
                 true,
@@ -1230,6 +1253,8 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         .position(|item| item.as_submenu().and_then(|s| s.text().ok()).as_deref() == Some("Window"))
         .unwrap_or(0);
     menu.insert(&navigate, at)?;
+    #[cfg(target_os = "macos")]
+    replace_close_items(app, &menu)?;
     if let Some(help) = menu
         .get(tauri::menu::HELP_SUBMENU_ID)
         .and_then(|item| item.as_submenu().cloned())
@@ -1266,6 +1291,44 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         )?)?;
     }
     Ok(menu)
+}
+
+/// Puts an item of the app's own in the place of the system's Close Window
+/// in the File menu, and removes the second one from the Window menu. The
+/// system's closes the window whatever has the keyboard; the app's lets the
+/// page close a terminal first, and asks for `close_window` otherwise.
+#[cfg(target_os = "macos")]
+fn replace_close_items(app: &AppHandle, menu: &Menu<tauri::Wry>) -> tauri::Result<()> {
+    let mut replaced = false;
+    for item in menu.items()? {
+        let Some(submenu) = item.as_submenu() else {
+            continue;
+        };
+        for (at, entry) in submenu.items()?.iter().enumerate() {
+            let Some(predefined) = entry.as_predefined_menuitem() else {
+                continue;
+            };
+            if predefined.text()? != "Close Window" {
+                continue;
+            }
+            submenu.remove(entry)?;
+            if !replaced {
+                let close =
+                    MenuItem::with_id(app, "close-terminal", "Close", true, Some("CmdOrCtrl+W"))?;
+                submenu.insert(&close, at)?;
+                replaced = true;
+            }
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// Closes the window as its close button does: hides it, or quits, as the
+/// settings say.
+#[tauri::command]
+fn close_window(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.close().map_err(|error| error.to_string())
 }
 
 /// Hides the window, tells the person why the app cannot start, and quits

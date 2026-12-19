@@ -445,6 +445,9 @@ h1 {
   background: var(--bg-hover);
   color: var(--text);
 }
+.app-topbar > .bar-button.is-on {
+  color: var(--text);
+}
 .topbar-history {
   display: inline-flex;
   gap: 2px;
@@ -1439,6 +1442,7 @@ a.ref-pill:hover {
 .app-shell {
   display: flex;
   flex-direction: column;
+  position: relative;
   min-width: 0;
   min-height: 0;
   height: 100vh;
@@ -11500,6 +11504,163 @@ a.session-ref {
 .message-queue-action:hover {
   background: var(--bg);
   color: var(--text);
+}
+
+/* The terminal panel under the page, with a tab for each terminal.
+   Maximized, its box covers the page below the top bar, while the panel
+   keeps its place in the layout, so that the page is not laid out again. */
+.terminal-panel {
+  position: relative;
+  flex: none;
+  min-width: 0;
+  max-height: calc(100% - 160px);
+}
+.terminal-panel.is-maximized {
+  position: static;
+}
+.terminal-panel-box {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+.is-maximized > .terminal-panel-box {
+  top: 38px;
+  z-index: 5;
+}
+.terminal-panel-edge {
+  position: absolute;
+  inset: -5px 0 auto;
+  z-index: 2;
+  height: 8px;
+  cursor: row-resize;
+}
+.terminal-panel-edge::before {
+  content: "";
+  position: absolute;
+  inset: 4px 0 auto;
+  height: 2px;
+}
+.terminal-panel-edge:hover::before,
+.terminal-panel-edge:focus-visible::before,
+body.is-resizing-rows .terminal-panel-edge::before {
+  background: var(--accent);
+}
+.terminal-panel-edge:focus-visible {
+  outline: none;
+}
+.terminal-tabs {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+.terminal-tabs-list {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.terminal-tabs-list::-webkit-scrollbar {
+  display: none;
+}
+.terminal-tabs-end {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: auto;
+}
+.terminal-tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  max-width: 260px;
+  height: 24px;
+  padding-right: 4px;
+  border-radius: var(--radius-md);
+  color: var(--dim);
+}
+.terminal-tab:hover {
+  background: var(--bg-hover);
+}
+.terminal-tab.is-active {
+  background: var(--bg-raised);
+  color: var(--text);
+}
+.terminal-tab-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.terminal-tab-name svg {
+  flex: none;
+}
+.terminal-tab-folder {
+  flex: none;
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.terminal-tab-server,
+.terminal-tab-program {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--dim);
+}
+.terminal-tab-program {
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+}
+/* the button keeps its room, so a tab does not change width under the
+   pointer */
+.terminal-tab-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--dim);
+  opacity: 0;
+}
+.terminal-tab:hover .terminal-tab-close,
+.terminal-tab.is-active .terminal-tab-close,
+.terminal-tab-close:focus-visible {
+  opacity: 1;
+}
+.terminal-tab-close:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.terminal-panel-body {
+  flex: 1;
+  min-height: 0;
+}
+.terminal-panel-empty {
+  margin: auto;
+  font-size: var(--text-sm);
+}
+.close-terminal-what {
+  overflow-wrap: anywhere;
 }
 
 /* The split view: the summary above, the divider, the terminal below, each

@@ -36,6 +36,14 @@ export async function placeWindowButtons() {
   }
 }
 
+/** Closes the app's window as its close button does. Outside the app this
+ *  does nothing. */
+export async function closeWindow() {
+  if (!inTauri()) return;
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("close_window");
+}
+
 /** The scheme of a link this app will follow. */
 export const EXTERNAL = /^(https?|mailto):/i;
 

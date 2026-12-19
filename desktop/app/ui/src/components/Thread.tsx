@@ -45,6 +45,7 @@ import { useSessionList } from "../lib/useSessionList";
 import { isStopKey } from "../lib/terminalKeys";
 import { TerminalPane } from "./terminal/TerminalPane";
 import { finder, type Finder, type Found } from "../lib/findText";
+import { usePageFolder } from "../lib/pageFolder";
 import { usePageRepo } from "../lib/pageRepo";
 import { countFeature } from "../lib/usage";
 import { FindBar, useFindBar } from "./FindBar";
@@ -690,6 +691,7 @@ export function Thread({
   );
   const repo = session?.repo ?? focus?.origin.repo ?? null;
   usePageRepo(repo);
+  usePageFolder(session?.folder ? { folder: session.folder, host: session.host, repo } : null);
   const ref = session?.ref ?? focus?.origin.ref ?? null;
   const stateLine = waitingFor ? (
     <WaitingLine name={agentName} wait={waitingFor} onOpen={() => chooseView("terminal")} />

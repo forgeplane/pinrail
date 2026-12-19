@@ -1,0 +1,177 @@
+// The terminal panel: its tabs, opening a terminal in the page's folder,
+// and closing one. The runtime's answers and the terminal's view are stood
+// in for here.
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
+import { ApiError } from "../../api/client";
+import type { Shell } from "../../api/runtime";
+import type { Notice } from "../../api/types";
+import { usePageFolder } from "../../lib/pageFolder";
+import { core } from "../../testing/core";
+import { cleanup, render } from "../../testing/render";
+import { TerminalPanel, useTerminalPanelHeight } from "./TerminalPanel";
+import { useShells } from "./useShells";
+
+vi.mock("../../api/client", async (real) => (await import("../../testing/core")).fakeClient(await real()));
+const app = vi.hoisted(() => ({
+  shells: [] as unknown[],
+  openShell: vi.fn(),
+  closeShell: vi.fn(),
+}));
+vi.mock("../../api/runtime", async (real) => {
+  const actual = await real<typeof import("../../api/runtime")>();
+  const runtime = {
+    ...actual.runtime,
+    shells: async () => structuredClone(app.shells),
+    openShell: app.openShell,
+    closeShell: app.closeShell,
+    recentFolders: async () => [],
+  };
+  return { ...actual, runtime };
+});
+vi.mock("./TerminalPane", () => ({
+  terminalPool: () => ({ gridFor: async () => ({ cols: 100, rows: 10 }) }),
+  TerminalPane: ({ terminal, onExit }: { terminal: string; onExit: (exit: { code: number }) => void }) => (
+    <div>
+      <p>{`showing ${terminal}`}</p>
+      <button onClick={() => onExit({ code: 0 })}>exit 0</button>
+      <button onClick={() => onExit({ code: 1 })}>exit 1</button>
+    </div>
+  ),
+}));
+
+const shell = (terminal: string, change: Partial<Shell> = {}): Shell => ({
+  terminal: `local:${terminal}`,
+  host: "local",
+  folder: `/work/${terminal}`,
+  repo: null,
+  started_at: `2026-12-19T10:00:00.${terminal.charCodeAt(0)}Z`,
+  program: { pid: 1, name: "zsh", args: ["-zsh"] },
+  busy: false,
+  ...change,
+});
+
+/** The core's terminals change, and it says so. */
+function become(...shells: Shell[]) {
+  app.shells = shells;
+  core.notice({ event_id: 0, kind: "shells_changed" } as Notice);
+}
+
+function Window({ folder }: { folder?: string }) {
+  usePageFolder(folder ? { folder, repo: "acme/api" } : null);
+  const size = useTerminalPanelHeight();
+  const terminals = useShells(() => ({ width: 800, height: 200 }));
+  return (
+    <>
+      <main className="app-main" tabIndex={-1} />
+      <button onClick={terminals.toggle}>toggle</button>
+      <button onClick={() => void terminals.create()}>new</button>
+      {terminals.shown ? <TerminalPanel terminals={terminals} size={size} /> : null}
+    </>
+  );
+}
+
+const tabs = page.getByRole("tab");
+const panel = page.getByRole("region", { name: "Terminals" });
+const button = (name: string) => page.getByRole("button", { name, exact: true });
+
+beforeEach(() => {
+  app.shells = [];
+  app.openShell.mockImplementation(async (body: { folder?: string }) => {
+    const opened = shell("n", { folder: body.folder ?? "/home/me" });
+    app.shells = [...app.shells, opened];
+    return opened;
+  });
+  app.closeShell.mockImplementation(async (terminal: string) => {
+    app.shells = (app.shells as Shell[]).filter((s) => s.terminal !== terminal);
+  });
+});
+afterEach(() => {
+  cleanup();
+  core.reset();
+  localStorage.clear();
+  vi.clearAllMocks();
+});
+
+test("opens on the running terminals, with the folder and the program in each tab", async () => {
+  app.shells = [shell("a"), shell("b", { busy: true, program: { pid: 2, name: "npm", args: ["npm", "run", "dev"] } })];
+  await render(<Window />);
+  await expect.element(panel).not.toBeInTheDocument();
+  // the list is read as the window connects
+  await vi.waitFor(async () => {
+    await button("toggle").click();
+    await expect.element(tabs.first(), { timeout: 200 }).toHaveTextContent("azsh");
+  });
+  await expect.element(tabs.nth(1)).toHaveTextContent("bnpm run dev");
+  expect(app.openShell).not.toHaveBeenCalled();
+  await tabs.first().click();
+  await expect.element(page.getByText("showing local:a")).toBeVisible();
+  // another program came to the foreground
+  become(shell("a", { program: { pid: 1, name: "bash", args: ["bash"] } }), shell("b"));
+  await expect.element(tabs.first()).toHaveTextContent("abash");
+});
+
+test("with no terminal, opens one in the page's folder", async () => {
+  await render(<Window folder="/work/acme-api" />);
+  await button("toggle").click();
+  await expect.element(tabs).toHaveTextContent("acme-apizsh");
+  expect(app.openShell).toHaveBeenCalledWith(
+    expect.objectContaining({ folder: "/work/acme-api", repo: "acme/api", cols: 100, rows: 10 }),
+  );
+});
+
+test("opens in the home folder when the page's folder is gone", async () => {
+  const opens = app.openShell.getMockImplementation()!;
+  app.openShell.mockImplementation(async (body: { folder?: string }) => {
+    if (body.folder) throw new ApiError(422, { error: "folder_missing", message: "gone" });
+    return opens(body);
+  });
+  await render(<Window folder="/work/gone" />);
+  await button("new").click();
+  await expect.element(tabs).toHaveTextContent("mezsh");
+});
+
+test("closes an idle terminal at once, and the panel hides with the last one", async () => {
+  await render(<Window />);
+  await button("new").click();
+  await button("Close the terminal in me").click();
+  await expect.element(panel).not.toBeInTheDocument();
+  expect(app.closeShell).toHaveBeenCalledWith("local:n");
+});
+
+test("names the program that runs, and asks before it closes the terminal", async () => {
+  await render(<Window />);
+  await button("new").click();
+  await expect.element(tabs).toBeVisible();
+  // it started since the window last read the list
+  app.shells = [shell("n", { busy: true, program: { pid: 2, name: "npm", args: ["npm", "run", "dev"] } })];
+  await button("Close the terminal in me").click();
+  const dialog = page.getByRole("dialog", { name: "Close this terminal?" });
+  await expect.element(dialog).toMatchTextContent("npm run dev is running in n.");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(app.closeShell).not.toHaveBeenCalled();
+  await button("Close the terminal in n").click();
+  await dialog.getByRole("button", { name: "Close terminal" }).click();
+  await expect.element(panel).not.toBeInTheDocument();
+  expect(app.closeShell).toHaveBeenCalledWith("local:n");
+});
+
+test("a shell that fails at its start keeps its tab until the person closes it", async () => {
+  await render(<Window />);
+  await button("new").click();
+  await button("exit 1").click();
+  become();
+  await new Promise((r) => setTimeout(r, 200));
+  await expect.element(tabs).toBeVisible();
+  await button("Close the terminal in me").click();
+  await expect.element(panel).not.toBeInTheDocument();
+  expect(app.closeShell).not.toHaveBeenCalled();
+});
+
+test("a shell that ends well loses its tab, also right after its start", async () => {
+  await render(<Window />);
+  await button("new").click();
+  await button("exit 0").click();
+  become();
+  await expect.element(panel).not.toBeInTheDocument();
+});

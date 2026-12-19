@@ -22,6 +22,11 @@ export type CommandId =
   | "settings"
   | "toggle-theme"
   | "toggle-sidebar"
+  | "toggle-terminals"
+  | "new-terminal"
+  | "previous-terminal"
+  | "next-terminal"
+  | "close-terminal"
   | "back"
   | "forward"
   | "shortcuts"
@@ -45,6 +50,11 @@ const withMod =
   (key: string, shift = false) =>
   (event: KeyboardEvent) =>
     hasMod(event) && !event.altKey && event.shiftKey === shift && event.key.toLowerCase() === key;
+
+/** ⌘⇧ (Ctrl+Shift elsewhere) with the key at `code`, whose character Shift
+ *  changes. */
+const withModShift = (code: string) => (event: KeyboardEvent) =>
+  hasMod(event) && !event.altKey && event.shiftKey && event.code === code;
 
 /** ⌥ with an arrow, and no other modifier. */
 const withAlt = (key: string) => (event: KeyboardEvent) =>
@@ -104,6 +114,36 @@ export const COMMANDS: Command[] = [
   { id: "settings", label: "Open settings", keys: [[MOD, ","]], matches: withMod(","), menu: true },
   { id: "toggle-theme", label: "Switch theme", keys: [[MOD, SHIFT, "L"]], matches: withMod("l", true), menu: true },
   { id: "toggle-sidebar", label: "Show or hide the sidebar", keys: [[MOD, "B"]], matches: withMod("b"), menu: true },
+  {
+    id: "toggle-terminals",
+    label: "Show or hide the terminals",
+    // on Linux, Ctrl+Shift+J too, since a terminal keeps Ctrl+J
+    keys: isMac
+      ? [[MOD, "J"]]
+      : [
+          [MOD, "J"],
+          [MOD, SHIFT, "J"],
+        ],
+    matches: (e) => withMod("j")(e) || (!isMac && withMod("j", true)(e)),
+    menu: true,
+  },
+  {
+    id: "new-terminal",
+    label: "New terminal",
+    keys: isMac ? [[MOD, "T"]] : [[MOD, SHIFT, "N"]],
+    matches: isMac ? withMod("t") : withMod("n", true),
+    menu: true,
+  },
+  { id: "previous-terminal", keys: [[MOD, SHIFT, "["]], matches: withModShift("BracketLeft") },
+  { id: "next-terminal", keys: [[MOD, SHIFT, "]"]], matches: withModShift("BracketRight") },
+  {
+    // closes the window when the keyboard is not in the terminals, which on
+    // macOS the menu's item asks for
+    id: "close-terminal",
+    keys: isMac ? [[MOD, "W"]] : [[MOD, SHIFT, "W"]],
+    matches: isMac ? withMod("w") : withMod("w", true),
+    menu: true,
+  },
   { id: "back", keys: [[MOD, "["]], matches: withMod("["), menu: true },
   { id: "forward", keys: [[MOD, "]"]], matches: withMod("]"), menu: true },
   { id: "shortcuts", label: "Keyboard shortcuts", keys: [["?"]] },

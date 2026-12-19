@@ -195,6 +195,22 @@ export type AgentUsage = {
   message: string | null;
 };
 
+/** A terminal of the person's own: a shell with no agent. */
+export type Shell = {
+  /** `<host>:<terminal id>` */
+  terminal: string;
+  host: string;
+  /** the folder it started in, and the repository it was opened for */
+  folder: string;
+  repo: string | null;
+  started_at: string;
+  /** the program in its foreground, which is the shell itself while it
+   *  waits for a command; null when its host cannot say */
+  program: { pid?: number; name?: string | null; args?: string[]; cwd?: string | null } | null;
+  /** whether a program other than the shell runs in it */
+  busy: boolean;
+};
+
 /** A folder on a server, as the New session page browses it. */
 export type HostFolders = { path: string; parent: string | null; folders: string[] };
 
@@ -332,6 +348,14 @@ export const runtime = {
   delegated: (agent: string, id: string) =>
     request<Delegated>("GET", `/api/v1/sessions/${seg(agent)}/${seg(id)}/delegated`),
   stop: (id: string, force = false) => request<void>("POST", `/api/v1/runs/${seg(id)}/stop`, { force }),
+  /** The person's own terminals on every connected host, oldest first. */
+  shells: async () =>
+    (await request<{ shells: Shell[] }>("GET", "/api/v1/shells", undefined, { asPerson: true })).shells,
+  /** Opens a terminal, in the home folder unless `folder` names one. */
+  openShell: (body: { host?: string; folder?: string; repo?: string; cols: number; rows: number }) =>
+    request<Shell>("POST", "/api/v1/shells", body),
+  /** Closes a terminal, with the programs in it. */
+  closeShell: (terminal: string) => request<void>("DELETE", `/api/v1/shells/${seg(terminal)}`),
   /** A ticket that opens one attach to `terminal` within 30 seconds. */
   ticket: async (terminal: string) =>
     (await request<{ ticket: string }>("POST", `/api/v1/terminals/${seg(terminal)}/tickets`)).ticket,

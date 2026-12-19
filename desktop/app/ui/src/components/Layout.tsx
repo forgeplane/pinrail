@@ -14,8 +14,10 @@ import {
   SquarePen,
   MessageSquare,
   Moon,
+  PanelBottom,
   PanelLeft,
   Settings,
+  SquareTerminal,
   Sparkles,
   Sun,
   SunMoon,
@@ -30,7 +32,7 @@ import { useScrollMemory } from "../lib/useScrollMemory";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { sendFeedback } from "../api/client";
-import { overlayTitleBar } from "../lib/native";
+import { closeWindow, overlayTitleBar } from "../lib/native";
 import { CommandPalette, type Filter, type PaletteAction } from "./CommandPalette";
 import { SettingsDialog, type SettingsSection } from "./settings/SettingsDialog";
 import { Toasts } from "./Toasts";
@@ -58,6 +60,8 @@ import { WhatsNewDialog } from "./WhatsNewDialog";
 import { QuitAsk } from "./QuitDialog";
 import { BrowserPairingAsk } from "./BrowserPairingAsk";
 import { useLatest } from "../lib/useLatest";
+import { TerminalPanel, terminalPanelArea, useTerminalPanelHeight } from "./terminal/TerminalPanel";
+import { useShells } from "./terminal/useShells";
 
 // On macOS the window has no title bar of its own: the traffic lights sit
 // over the sidebar's first row and the bars are the drag handles.
@@ -224,6 +228,9 @@ export function Layout({ children }: { children: ReactNode }) {
     };
   }, [update]);
 
+  const panelHeight = useTerminalPanelHeight();
+  const terminals = useShells(() => terminalPanelArea(main.current, panelHeight.height));
+
   /** ⌥↓ and ⌥↑ walk the waiting reviews from wherever you are, in a circle;
    *  the inbox handles them itself while a review is open in its side
    *  panel. Nothing happens, and the keys keep their use, when none waits,
@@ -261,6 +268,19 @@ export function Layout({ children }: { children: ReactNode }) {
     settings: () => setSettings((s) => (s ? null : "general")),
     "toggle-theme": () => void toggleTheme(),
     "toggle-sidebar": () => void toggleSidebar(),
+    "toggle-terminals": () => {
+      if (!modalOpen()) terminals.toggle();
+    },
+    "new-terminal": () => {
+      if (!modalOpen()) void terminals.create();
+    },
+    "previous-terminal": () => (modalOpen() ? false : terminals.step(-1)),
+    "next-terminal": () => (modalOpen() ? false : terminals.step(1)),
+    "close-terminal": () => {
+      if (terminals.active && terminals.inPanel()) void terminals.close(terminals.active);
+      else if (isMac) void closeWindow();
+      else return false;
+    },
     back: () => void navigate(-1),
     forward: () => void navigate(1),
     shortcuts: () => setHelp(true),
@@ -344,6 +364,12 @@ export function Layout({ children }: { children: ReactNode }) {
       ];
     }),
     { ...fromCommand("toggle-sidebar", PanelLeft), label: sidebar ? "Hide the sidebar" : "Show the sidebar" },
+    { ...fromCommand("new-terminal", SquareTerminal), run: () => void terminals.create() },
+    {
+      ...fromCommand("toggle-terminals", PanelBottom),
+      label: terminals.shown ? "Hide the terminals" : "Show the terminals",
+      run: terminals.toggle,
+    },
     fromCommand("shortcuts", Keyboard),
     fromCommand("settings", Settings),
     { id: "welcome", label: "Set up Pinrail", icon: Hand, run: openWelcome },
@@ -427,6 +453,16 @@ export function Layout({ children }: { children: ReactNode }) {
               {topbar?.crumb ?? <span className="topbar-title">{pageTitle(location.pathname)}</span>}
             </>
           )}
+          <Tooltip label={terminals.shown ? "Hide terminals" : "Show terminals"} keys={[MOD, "J"]}>
+            <button
+              type="button"
+              className={`bar-button ${terminals.shown ? "is-on" : ""}`}
+              onClick={terminals.toggle}
+              aria-label={terminals.shown ? "Hide terminals" : "Show terminals"}
+            >
+              <PanelBottom size={16} />
+            </button>
+          </Tooltip>
           <Tooltip label="Keyboard shortcuts" keys={["?"]}>
             <button type="button" className="bar-button" onClick={() => setHelp(true)} aria-label="Keyboard shortcuts">
               <Keyboard size={16} />
@@ -438,9 +474,10 @@ export function Layout({ children }: { children: ReactNode }) {
             </button>
           </Tooltip>
         </header>
-        <main className="app-main" tabIndex={-1} ref={main}>
+        <main className="app-main" tabIndex={-1} ref={main} inert={terminals.shown && terminals.maximized}>
           {children}
         </main>
+        {terminals.shown ? <TerminalPanel terminals={terminals} size={panelHeight} /> : null}
       </div>
       {palette ? (
         <CommandPalette

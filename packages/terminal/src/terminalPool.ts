@@ -1,8 +1,8 @@
-// The terminals the window keeps attached: the one shown and the last two
-// shown before it. A pooled terminal keeps its view, its stream and the
+// The terminals the window keeps attached: the ones shown and the last
+// ones shown before them, five in all. A pooled terminal keeps its view, its stream and the
 // element the view draws into, so showing it again only moves that
 // element back into the pane. The least recently shown terminal beyond
-// three is detached and its view disposed; showing it again reattaches it
+// five is detached and its view disposed; showing it again reattaches it
 // with a snapshot.
 
 import { allowFileDrop, dropInto, pasteInto } from "./clipboardPaste";
@@ -11,7 +11,7 @@ import { currentTheme } from "./lib/theme";
 import type { TerminalRenderer, TerminalTheme, TerminalView, ViewOptions } from "./view";
 
 /** How many terminals stay attached. */
-export const POOL_SIZE = 3;
+export const POOL_SIZE = 5;
 /** How long the window waits for its size to settle before it tells the
  *  host. */
 const RESIZE_DEBOUNCE_MS = 50;

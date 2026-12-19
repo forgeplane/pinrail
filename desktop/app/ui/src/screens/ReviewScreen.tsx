@@ -27,7 +27,9 @@ import { useToast } from "../state/toasts";
 import { useSettings } from "../state/settings";
 import { useTopBar } from "../state/topbar";
 import type { FromSession } from "../lib/sessions";
+import { usePageFolder } from "../lib/pageFolder";
 import { usePageRepo } from "../lib/pageRepo";
+import { sessionOf } from "../lib/url";
 import { CopyButton } from "../components/CopyButton";
 import { useReviewRounds } from "./review/useReviewRounds";
 import { usePluginView } from "./review/usePluginView";
@@ -66,6 +68,8 @@ export const ReviewView = memo(function ReviewView(props: ReviewViewProps) {
   const rounds = useReviewRounds(props.id);
   const view = usePluginView(rounds.review, rounds.setReview);
   usePageRepo(rounds.review?.origin.repo);
+  const sender = rounds.review && sessionOf(rounds.review);
+  usePageFolder(sender ? { session: sender } : null);
   // Escape closes the side panel before the review has loaded, or when it
   // failed to; once it shows, the review's own keys take Escape
   const shown = !rounds.error && !!rounds.review;

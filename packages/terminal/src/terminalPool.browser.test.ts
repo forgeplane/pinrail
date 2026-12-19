@@ -168,19 +168,22 @@ for (const [name, make] of adapters) {
       }
     });
 
-    test("keeps three terminals attached and reattaches the fourth one back", async () => {
+    test("keeps five terminals attached and attaches an older one again", async () => {
       const { pool, attaches, pane } = rig(await make());
-      for (const t of ["local:a", "local:b", "local:c", "local:d"]) {
+      for (const t of ["local:a", "local:b", "local:c", "local:d", "local:e", "local:f"]) {
         const pooled = await pool.show(t, pane);
         await expect.poll(() => pooled.state.stream).toBe("live");
         pool.hide(t);
       }
-      expect(["a", "b", "c", "d"].map((t) => pool.has(`local:${t}`))).toEqual([false, true, true, true]);
+      expect(["a", "b", "c", "d", "e", "f"].map((t) => pool.has(`local:${t}`))).toEqual([
+        false,
+        ...Array(5).fill(true),
+      ]);
       expect(attaches[0].readyState).toBe(3);
       const a = await pool.show("local:a", pane);
       await expect.poll(() => a.state.stream).toBe("live");
-      expect(attaches).toHaveLength(5);
-      expect(attaches[4].url.searchParams.has("resume_from")).toBe(false);
+      expect(attaches).toHaveLength(7);
+      expect(attaches[6].url.searchParams.has("resume_from")).toBe(false);
       pool.clear();
     });
 

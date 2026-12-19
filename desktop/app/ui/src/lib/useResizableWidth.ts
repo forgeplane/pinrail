@@ -1,6 +1,7 @@
 // A panel's width set by dragging the edge beside it or with the arrow keys
 // on that edge, stored on this machine: the sidebar, the side panel and a
-// session's details. The drag ends cleanly when the panel goes away during
+// session's details. The terminal panel, which grows up from its edge, sets
+// its height the same way. The drag ends cleanly when the panel goes away during
 // it.
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
@@ -15,9 +16,10 @@ type Options = {
   /** the width when none is stored; null lets the CSS decide */
   fallback: number | null;
   /** where the panel grows from its edge: "right" for a sidebar on the left
-   *  of its edge, "left" for a panel on the right of it */
-  grows: "left" | "right";
-  /** the x of the panel's fixed side, from the edge's element */
+   *  of its edge, "left" for a panel on the right of it, and "up" for one
+   *  under its edge, whose height it is */
+  grows: "left" | "right" | "up";
+  /** the x, or for "up" the y, of the panel's fixed side, from the edge's element */
   anchor: (edge: HTMLElement) => number;
   /** during a drag, shows a width without storing it in state, such as on
    *  a CSS variable; by default the width is set as the drag goes */
@@ -25,6 +27,7 @@ type Options = {
 };
 
 export function useResizableWidth({ key, min, max, fallback, grows, anchor, preview }: Options) {
+  const rows = grows === "up";
   const clamp = (w: number) => Math.round(Math.max(min, Math.min(w, typeof max === "function" ? max() : max)));
   const [width, setWidth] = useState<number | null>(() => {
     const n = Number(readStored(key));
@@ -42,12 +45,14 @@ export function useResizableWidth({ key, min, max, fallback, grows, anchor, prev
   const onPointerDown = (event: PointerEvent<HTMLElement>) => {
     event.preventDefault();
     const from = anchor(event.currentTarget);
-    const at = (e: globalThis.PointerEvent) => clamp(grows === "right" ? e.clientX - from : from - e.clientX);
+    const at = (e: globalThis.PointerEvent) =>
+      clamp(grows === "right" ? e.clientX - from : from - (rows ? e.clientY : e.clientX));
     // stop a view's frame from capturing pointer events during the drag
-    document.body.classList.add("is-resizing");
+    const resizing = rows ? ["is-resizing", "is-resizing-rows"] : ["is-resizing"];
+    document.body.classList.add(...resizing);
     const onMove = (e: globalThis.PointerEvent) => (preview ? preview(at(e)) : setWidth(at(e)));
     const end = () => {
-      document.body.classList.remove("is-resizing");
+      document.body.classList.remove(...resizing);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       ending.current = null;
@@ -63,8 +68,8 @@ export function useResizableWidth({ key, min, max, fallback, grows, anchor, prev
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>, current = width ?? min) => {
     const step = event.shiftKey ? 80 : 20;
-    const wider = grows === "right" ? "ArrowRight" : "ArrowLeft";
-    const narrower = grows === "right" ? "ArrowLeft" : "ArrowRight";
+    const wider = { right: "ArrowRight", left: "ArrowLeft", up: "ArrowUp" }[grows];
+    const narrower = { right: "ArrowLeft", left: "ArrowRight", up: "ArrowDown" }[grows];
     if (event.key === wider) keep(clamp(current + step));
     else if (event.key === narrower) keep(clamp(current - step));
     else return;
@@ -73,7 +78,7 @@ export function useResizableWidth({ key, min, max, fallback, grows, anchor, prev
 
   const edgeProps = {
     role: "separator" as const,
-    "aria-orientation": "vertical" as const,
+    "aria-orientation": rows ? ("horizontal" as const) : ("vertical" as const),
     "aria-valuenow": width ?? undefined,
     "aria-valuemin": min,
     "aria-valuemax": typeof max === "function" ? undefined : max,

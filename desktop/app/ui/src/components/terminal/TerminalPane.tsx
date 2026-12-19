@@ -1,6 +1,7 @@
 // A hosted terminal in the app's window: the app's settings, its tickets
 // and attach address, and its links, around HostedTerminal.
 
+import type { ComponentProps } from "react";
 import { HostedTerminal, RENDERERS, setTerminalHost } from "@pinrail/terminal";
 import { inTauri } from "../../api/client";
 import { runtime } from "../../api/runtime";
@@ -51,18 +52,19 @@ setTerminalHost({
   copyText,
 });
 
-const HINTS = [{ keys: ["Ctrl", "`"], label: "Summary" }];
+const SUMMARY = [{ keys: ["Ctrl", "`"], label: "Summary" }];
 
-/** A hosted terminal; with `autoFocus`, it takes the keyboard once it is
- *  shown. */
-export function TerminalPane({ terminal, autoFocus = false }: { terminal: string; autoFocus?: boolean }) {
+type HostedProps = Omit<ComponentProps<typeof HostedTerminal>, "settings">;
+
+/** A hosted terminal, of a session unless it has `hints` of its own; with
+ *  `autoFocus`, it takes the keyboard once it is shown. */
+export function TerminalPane({ hints = SUMMARY, ...props }: HostedProps) {
   const { settings } = useSettings();
   const { renderer, option_as_meta, screen_reader, clipboard_write } = settings.runtime.terminal;
   return (
     <HostedTerminal
-      terminal={terminal}
-      autoFocus={autoFocus}
-      hints={HINTS}
+      {...props}
+      hints={hints}
       settings={{
         renderer,
         optionAsMeta: option_as_meta,
