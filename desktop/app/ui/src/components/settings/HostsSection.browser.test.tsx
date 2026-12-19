@@ -29,6 +29,8 @@ const fake = vi.hoisted(() => ({
   refuseRemove: null as string | null,
   /** the state a check finds, by target */
   checks: {} as Record<string, Host["link"]>,
+  /** while set, a check waits for it */
+  holdCheck: null as Promise<void> | null,
   logins: [] as string[],
   stoppedLogins: [] as string[],
   installs: [] as string[],
@@ -75,6 +77,7 @@ vi.mock("../../api/runtime", async (real) => {
         return fake.hosts.find((h) => h.id === id)!;
       },
       checkHost: async (id: string) => {
+        if (fake.holdCheck) await fake.holdCheck;
         fake.hosts = fake.hosts.map((h) =>
           h.id === id ? { ...h, link: fake.checks[h.target ?? ""] ?? { enabled: true, state: "logged_in" } } : h,
         );
@@ -119,6 +122,7 @@ afterEach(() => {
   fake.added = [];
   fake.refuseRemove = null;
   fake.checks = {};
+  fake.holdCheck = null;
   fake.logins = [];
   fake.stoppedLogins = [];
   fake.installs = [];
@@ -289,6 +293,51 @@ test("a server that needs a login says why in short, when it is tried again, and
   await expect.element(page.getByTestId("login-terminal")).toBeVisible();
   await cleanup();
   await expect.poll(() => fake.stoppedLogins).toEqual(["h_box", "h_box"]);
+});
+
+const refused = { enabled: true, state: "unreachable", message: "ssh: connect to host pi port 22: Connection refused" };
+
+test("an unreachable server offers Try again, which checks it at once, and no login", async () => {
+  fake.hosts = [local, { ...box, link: refused as Host["link"] }];
+  let finish = () => {};
+  fake.holdCheck = new Promise((resolve) => (finish = resolve));
+  await render(<HostsSection open />);
+  const again = page.getByRole("button", { name: "Try box again" });
+  await expect.element(again).toHaveTextContent("Try again");
+  await expect.element(page.getByRole("button", { name: "Log in to box" })).not.toBeInTheDocument();
+  await again.click();
+  await expect.element(again).toHaveTextContent("Trying…");
+  await expect.element(again).toBeDisabled();
+  finish();
+  await expect.element(page.getByText("Logged in")).toBeVisible();
+  await expect.element(again).not.toBeInTheDocument();
+});
+
+test("a server that Try again cannot reach either says so", async () => {
+  fake.hosts = [local, { ...box, link: refused as Host["link"] }];
+  fake.checks[box.target!] = refused as Host["link"];
+  await render(<HostsSection open />);
+  const again = page.getByRole("button", { name: "Try box again" });
+  await expect.element(page.getByText("Pinrail cannot reach this server: connection refused.")).toBeVisible();
+  await again.click();
+  // the check ends at once, and still shows for long enough to see
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  await expect.element(again, { timeout: 100 }).toHaveTextContent("Trying…");
+  await expect.element(page.getByText("Checking…"), { timeout: 100 }).toBeVisible();
+  await expect.element(page.getByText("Pinrail still cannot reach this server: connection refused.")).toBeVisible();
+  await expect.element(again).toHaveTextContent("Try again");
+});
+
+test("adding a server that cannot be reached shows why in its row, without a login", async () => {
+  fake.hosts = [local];
+  fake.checks["p@pi"] = refused as Host["link"];
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Add a host" }).click();
+  await page.getByRole("dialog").getByLabelText("Destination").fill("p@pi");
+  await page.getByRole("dialog").getByRole("button", { name: "Add host" }).click();
+  await expect.element(page.getByRole("button", { name: "Try pi again" })).toBeVisible();
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  expect(fake.logins).toEqual([]);
 });
 
 test("adding a server that needs a password opens its login, which closes once it is logged in", async () => {

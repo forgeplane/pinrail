@@ -73,8 +73,11 @@ function reconnecting(host: Host): string | null {
   return reason ? `The connection to the server dropped: ${sentence(reason)}` : "The connection to the server dropped.";
 }
 
+/** How long Try again shows that it checks, at least. */
+const TRYING_SHOWS_MS = 800;
+
 /** Whether the server needs the person to log in. */
-const needsLogin = (host: Host) => host.link.state === "login_needed" || host.link.state === "unreachable";
+const needsLogin = (host: Host) => host.link.state === "login_needed";
 
 /** What ssh said, ending as a sentence ends. */
 const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
@@ -179,6 +182,7 @@ export function HostsSection({ open }: { open: boolean }) {
               onLogIn={() => logIn(host)}
               onLoginDone={(loggedIn) => loginDone(host.id, loggedIn)}
               onInstall={() => setInstalling(host)}
+              onTryAgain={() => runtime.checkHost(host.id).then(load, (e: unknown) => setError(errorMessage(e)))}
               onRename={() => setRenaming(host)}
               onRemove={() => setRemoving(host)}
             />
@@ -361,24 +365,35 @@ type Problem = {
   text: ReactNode;
   /** what ssh said in full, behind Show the SSH error */
   ssh?: string;
-  action?: { label: string; name: string; onClick: () => void };
+  action?: { label: string; name: string; onClick: () => void; busy?: boolean };
 };
 
 /** The problems of a server, a box each, most pressing first. */
-function problems(host: Host, actions: { onLogIn: () => void; onInstall: () => void }): Problem[] {
+function problems(
+  host: Host,
+  actions: { onLogIn: () => void; onInstall: () => void; onTryAgain: () => void; trying: boolean; tried: boolean },
+): Problem[] {
   const list: Problem[] = [];
   const { link } = host;
+  const why = link.message ? `: ${sentence(sshReason(link.message))}` : ".";
   if (needsLogin(host)) {
-    const logIn = { label: "Log in", name: `Log in to ${host.name}`, onClick: actions.onLogIn };
-    const why = link.message ? `: ${sentence(sshReason(link.message))}` : ".";
     list.push({
-      tone: link.state === "unreachable" ? "danger" : "warn",
-      text:
-        link.state === "unreachable"
-          ? `Pinrail cannot reach this server${why}`
-          : `Pinrail needs you to log in to this server${why}`,
+      tone: "warn",
+      text: `Pinrail needs you to log in to this server${why}`,
       ssh: link.message,
-      action: logIn,
+      action: { label: "Log in", name: `Log in to ${host.name}`, onClick: actions.onLogIn },
+    });
+  } else if (link.state === "unreachable") {
+    list.push({
+      tone: "danger",
+      text: `Pinrail ${actions.tried ? "still cannot" : "cannot"} reach this server${why}`,
+      ssh: link.message,
+      action: {
+        label: actions.trying ? "Trying…" : "Try again",
+        name: `Try ${host.name} again`,
+        onClick: actions.onTryAgain,
+        busy: actions.trying,
+      },
     });
   }
   const dropped = reconnecting(host);
@@ -439,6 +454,7 @@ function HostRow({
   onLogIn,
   onLoginDone,
   onInstall,
+  onTryAgain,
   onRename,
   onRemove,
 }: {
@@ -448,12 +464,29 @@ function HostRow({
   onLogIn: () => void;
   onLoginDone: (loggedIn?: Host) => void;
   onInstall: () => void;
+  /** checks the server now, until it says what it found */
+  onTryAgain: () => Promise<void>;
   onRename: () => void;
   onRemove: () => void;
 }) {
   const [menu, setMenu] = useState<HTMLElement | null>(null);
+  const [trying, setTrying] = useState(false);
+  // whether the person tried since the server became unreachable
+  const [tried, setTried] = useState(false);
+  const unreachable = host.link.state === "unreachable";
+  if (tried && !unreachable) setTried(false);
+  const tryAgain = () => {
+    setTrying(true);
+    // a refused connection fails at once, too fast to see that it was tried
+    const seen = new Promise((resolve) => setTimeout(resolve, TRYING_SHOWS_MS));
+    void Promise.all([onTryAgain(), seen]).finally(() => {
+      setTrying(false);
+      setTried(true);
+    });
+  };
   const local = host.kind === "local";
-  const state = stateOf(host);
+  const state: ReturnType<typeof stateOf> =
+    trying && unreachable ? { label: "Checking…", tone: "neutral" } : stateOf(host);
   const probe = host.link.probe;
   const linked = host.link.connection?.state === "ready";
   return (
@@ -500,7 +533,9 @@ function HostRow({
       {loggingIn ? <HostLogin host={host} onDone={onLoginDone} /> : null}
       {local || loggingIn
         ? null
-        : problems(host, { onLogIn, onInstall }).map((problem, i) => <HostProblem key={i} problem={problem} />)}
+        : problems(host, { onLogIn, onInstall, onTryAgain: tryAgain, trying, tried }).map((problem, i) => (
+            <HostProblem key={i} problem={problem} />
+          ))}
       {!local && linked ? <HostAgents host={host} /> : null}
       {menu ? (
         <PopoverMenu
@@ -552,6 +587,7 @@ function HostProblem({ problem }: { problem: Problem }) {
           type="button"
           className="chrome-button button-primary"
           aria-label={problem.action.name}
+          disabled={problem.action.busy}
           onClick={problem.action.onClick}
         >
           {problem.action.label}
