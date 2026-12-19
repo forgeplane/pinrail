@@ -99,28 +99,29 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-test("opens on the running terminals, with the folder and the program in each tab", async () => {
+test("opens on the running terminals, with the folder or the program in each tab", async () => {
   app.shells = [shell("a"), shell("b", { busy: true, program: { pid: 2, name: "npm", args: ["npm", "run", "dev"] } })];
   await render(<Window />);
   await expect.element(panel).not.toBeInTheDocument();
   // the list is read as the window connects
   await vi.waitFor(async () => {
     await button("toggle").click();
-    await expect.element(tabs.first(), { timeout: 200 }).toHaveTextContent("azsh");
+    await expect.element(tabs.first(), { timeout: 200 }).toHaveTextContent("a");
   });
-  await expect.element(tabs.nth(1)).toHaveTextContent("bnpm run dev");
+  await expect.element(tabs.nth(1)).toHaveTextContent("npm run dev");
   expect(app.openShell).not.toHaveBeenCalled();
   await tabs.first().click();
   await expect.element(page.getByText("showing local:a")).toBeVisible();
-  // another program came to the foreground
-  become(shell("a", { program: { pid: 1, name: "bash", args: ["bash"] } }), shell("b"));
-  await expect.element(tabs.first()).toHaveTextContent("abash");
+  // the shell moved to another folder, and the other program ended
+  become(shell("a", { program: { pid: 1, name: "zsh", args: ["-zsh"], cwd: "/work/docs" } }), shell("b"));
+  await expect.element(tabs.first()).toHaveTextContent("docs");
+  await expect.element(tabs.nth(1)).toHaveTextContent("b");
 });
 
 test("with no terminal, opens one in the page's folder", async () => {
   await render(<Window folder="/work/acme-api" />);
   await button("toggle").click();
-  await expect.element(tabs).toHaveTextContent("acme-apizsh");
+  await expect.element(tabs).toHaveTextContent("acme-api");
   expect(app.openShell).toHaveBeenCalledWith(
     expect.objectContaining({ folder: "/work/acme-api", repo: "acme/api", cols: 100, rows: 10 }),
   );
@@ -134,13 +135,13 @@ test("opens in the home folder when the page's folder is gone", async () => {
   });
   await render(<Window folder="/work/gone" />);
   await button("new").click();
-  await expect.element(tabs).toHaveTextContent("mezsh");
+  await expect.element(tabs).toHaveTextContent("~");
 });
 
 test("closes an idle terminal at once, and the panel hides with the last one", async () => {
   await render(<Window />);
   await button("new").click();
-  await button("Close the terminal in me").click();
+  await button("Close the terminal ~").click();
   await expect.element(panel).not.toBeInTheDocument();
   expect(app.closeShell).toHaveBeenCalledWith("local:n");
 });
@@ -151,12 +152,12 @@ test("names the program that runs, and asks before it closes the terminal", asyn
   await expect.element(tabs).toBeVisible();
   // it started since the window last read the list
   app.shells = [shell("n", { busy: true, program: { pid: 2, name: "npm", args: ["npm", "run", "dev"] } })];
-  await button("Close the terminal in me").click();
+  await button("Close the terminal ~").click();
   const dialog = page.getByRole("dialog", { name: "Close this terminal?" });
   await expect.element(dialog).toMatchTextContent("npm run dev is running in n.");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   expect(app.closeShell).not.toHaveBeenCalled();
-  await button("Close the terminal in n").click();
+  await button("Close the terminal npm run dev").click();
   await dialog.getByRole("button", { name: "Close terminal" }).click();
   await expect.element(panel).not.toBeInTheDocument();
   expect(app.closeShell).toHaveBeenCalledWith("local:n");
@@ -169,7 +170,7 @@ test("a shell that fails at its start keeps its tab until the person closes it",
   become();
   await new Promise((r) => setTimeout(r, 200));
   await expect.element(tabs).toBeVisible();
-  await button("Close the terminal in me").click();
+  await button("Close the terminal ~").click();
   await expect.element(panel).not.toBeInTheDocument();
   expect(app.closeShell).not.toHaveBeenCalled();
 });

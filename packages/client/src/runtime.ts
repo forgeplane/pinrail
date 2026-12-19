@@ -204,8 +204,9 @@ export type Shell = {
   folder: string;
   repo: string | null;
   started_at: string;
-  /** the program in its foreground, which is the shell itself while it
-   *  waits for a command; null when its host cannot say */
+  /** the program in its foreground, with the folder it is in, which is the
+   *  shell itself while it waits for a command; null when its host cannot
+   *  say */
   program: { pid?: number; name?: string | null; args?: string[]; cwd?: string | null } | null;
   /** whether a program other than the shell runs in it */
   busy: boolean;

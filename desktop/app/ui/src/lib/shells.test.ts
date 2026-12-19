@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Shell } from "../api/runtime";
-import { activeAfter, shellFolder, shellProgram } from "./shells";
+import { activeAfter, shellFolder, shellLabel, shellProgram } from "./shells";
 
 const shell = (terminal: string, change: Partial<Shell> = {}): Shell => ({
   terminal,
@@ -18,6 +18,18 @@ describe("a tab", () => {
     expect(shellFolder(shell("a"))).toBe("acme-api");
     expect(shellFolder(shell("a", { folder: "C:\\work\\api\\" }))).toBe("api");
     expect(shellFolder(shell("a", { folder: "/" }))).toBe("/");
+  });
+
+  test("has the folder the terminal is in while it waits, and the program while one runs", () => {
+    const zsh = (cwd?: string) => ({ name: "zsh", args: ["-zsh"], cwd });
+    expect(shellLabel(shell("a", { program: zsh("/work/web") }))).toBe("web");
+    expect(shellLabel(shell("a", { program: zsh("/Users/maya") }))).toBe("~");
+    // a host that cannot say: the folder it started in
+    expect(shellLabel(shell("a", { program: zsh() }))).toBe("acme-api");
+    expect(shellLabel(shell("a"))).toBe("acme-api");
+    const dev = { name: "npm", args: ["npm", "run", "dev"], cwd: "/work/web" };
+    expect(shellLabel(shell("a", { program: dev, busy: true }))).toBe("npm run dev");
+    expect(shellLabel(shell("a", { busy: true }))).toBe("acme-api");
   });
 
   test("names the shell while it waits, and the command while one runs", () => {

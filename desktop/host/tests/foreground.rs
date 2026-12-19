@@ -82,6 +82,52 @@ fn the_program_that_holds_the_terminal_is_reported_when_it_changes() {
         .unwrap();
 }
 
+#[cfg(unix)]
+#[test]
+fn a_program_that_moves_to_another_folder_is_reported() {
+    let folders = folders();
+    let host = serve(&folders, &[]);
+    let mut client = Client::connect(&host.registration).unwrap();
+    client.call("events.subscribe", json!({})).unwrap();
+    let spawned = client
+        .call(
+            "terminal.spawn",
+            json!({
+                // the shell stays in front: `read` and `cd` are its own
+                "argv": common::shell("read line; cd /; read line"),
+                "cwd": folders.runtime,
+                "cols": 80,
+                "rows": 24,
+            }),
+        )
+        .unwrap();
+    let id = spawned["terminal"].as_str().unwrap().to_string();
+    let folder_becomes = |client: &mut Client, done: &dyn Fn(&str) -> bool| {
+        let deadline = Instant::now() + common::within(10);
+        loop {
+            if let Some(message) = client.notification(Duration::from_millis(200))
+                && message["method"] == "foreground"
+                && message["params"]["terminal"] == id.as_str()
+                && message["params"]["cwd"].as_str().is_some_and(done)
+            {
+                return;
+            }
+            assert!(Instant::now() < deadline, "the folder was not reported");
+        }
+    };
+    folder_becomes(&mut client, &|cwd| cwd != "/");
+    client
+        .call(
+            "terminal.submit",
+            json!({"terminal": id, "text": "go", "bracketed": false, "anyway": true}),
+        )
+        .unwrap();
+    folder_becomes(&mut client, &|cwd| cwd == "/");
+    client
+        .call("terminal.stop", json!({"terminal": id}))
+        .unwrap();
+}
+
 /// A terminal started without a host, and the events it reports.
 fn terminal(
     script: &str,

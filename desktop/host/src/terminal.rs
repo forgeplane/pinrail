@@ -1055,7 +1055,8 @@ impl Actor {
     }
 
     /// Reads the PTY's foreground process group's leader, and reports it
-    /// when it changed.
+    /// when it changed, or when it moved to another folder, as a shell does
+    /// with `cd`.
     fn look_at_foreground(&mut self) {
         let group = {
             let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -1064,15 +1065,23 @@ impl Actor {
         let Some((pid, name)) = group.and_then(|pid| Some((pid, leader::name(pid)?))) else {
             return;
         };
-        // another process or another program: arguments and folder alone
-        // do not count, and may not be readable yet right after an exec, so
-        // they are read only for a new one
-        if self
+        // other arguments alone do not count, and may not be readable yet
+        // right after an exec, so they are read only for another process,
+        // program or folder
+        if let Some(known) = self
             .foreground
-            .as_ref()
-            .is_some_and(|l| l.pid == pid && l.name == name)
+            .as_mut()
+            .filter(|l| l.pid == pid && l.name == name)
         {
-            return;
+            let cwd = leader::cwd(pid);
+            if cwd.is_none() || cwd == known.cwd {
+                return;
+            }
+            // the folder could not be read before: no move
+            if known.cwd.is_none() {
+                known.cwd = cwd;
+                return;
+            }
         }
         let leader = leader::with_details(pid, name);
         let mut params = leader.to_json();

@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react
 import type { Shell } from "../../api/runtime";
 import { useHosts } from "../../lib/hosts";
 import { MOD, SHIFT, combo, isMac } from "../../lib/keys";
-import { shellFolder, shellProgram } from "../../lib/shells";
+import { currentFolder, shellFolder, shellLabel, shellProgram } from "../../lib/shells";
 import { useResizableWidth } from "../../lib/useResizableWidth";
 import { Dialog } from "../Dialog";
 import { Tooltip } from "../Tooltip";
@@ -138,7 +138,7 @@ export function TerminalPanel({
           </span>
         </header>
         {active ? (
-          <div className="terminal-panel-body" role="tabpanel" aria-label={shellFolder(active)}>
+          <div className="terminal-panel-body" role="tabpanel" aria-label={shellLabel(active)}>
             <TerminalPane
               key={active.terminal}
               terminal={active.terminal}
@@ -166,8 +166,8 @@ function Tab({ shell, active, terminals }: { shell: Shell; active: boolean; term
   const remote = shell.host !== "local";
   const host = useHosts(remote)?.get(shell.host);
   const server = remote ? (host?.name ?? shell.host) : null;
-  const folder = shellFolder(shell);
-  const program = shellProgram(shell);
+  const label = shellLabel(shell);
+  const where = [server, currentFolder(shell)].filter(Boolean).join(": ");
   const tab = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (active) tab.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -181,7 +181,7 @@ function Tab({ shell, active, terminals }: { shell: Shell; active: boolean; term
         if (event.button === 1) void terminals.close(shell);
       }}
     >
-      <Tooltip label={[server, shell.folder].filter(Boolean).join(": ")}>
+      <Tooltip label={shell.busy ? `${label} in ${where}` : where}>
         <button
           type="button"
           role="tab"
@@ -191,18 +191,14 @@ function Tab({ shell, active, terminals }: { shell: Shell; active: boolean; term
           onClick={() => terminals.select(shell.terminal)}
         >
           <SquareTerminal size={14} aria-hidden="true" />
-          <span className="terminal-tab-text">
-            <span className="terminal-tab-folder">{folder}</span>
-            {server ? <span className="terminal-tab-server">{server}</span> : null}
-            {program ? <span className="terminal-tab-program">{program}</span> : null}
-          </span>
+          <span className="terminal-tab-label truncate">{label}</span>
         </button>
       </Tooltip>
       <Tooltip label="Close terminal" keys={active ? CLOSE_KEYS : undefined}>
         <button
           type="button"
           className="terminal-tab-close"
-          aria-label={`Close the terminal in ${folder}`}
+          aria-label={`Close the terminal ${label}`}
           onMouseDown={keepKeyboard}
           onClick={() => void terminals.close(shell)}
         >

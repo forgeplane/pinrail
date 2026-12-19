@@ -11623,30 +11623,6 @@ body.is-resizing-rows .terminal-panel-edge::before {
 .terminal-tab-name svg {
   flex: none;
 }
-/* two fonts and two sizes, on one baseline */
-.terminal-tab-text {
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-  min-width: 0;
-}
-.terminal-tab-folder {
-  flex: none;
-  max-width: 130px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.terminal-tab-server,
-.terminal-tab-program {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--dim);
-}
-.terminal-tab-program {
-  font-family: var(--mono);
-  font-size: var(--text-xs);
-}
 /* the button keeps its room, so a tab does not change width under the
    pointer */
 .terminal-tab-close {

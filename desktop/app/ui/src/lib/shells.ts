@@ -4,14 +4,26 @@
 
 import { api } from "../api/client";
 import { runtime, type Shell } from "../api/runtime";
+import { short } from "../components/welcome/names";
 import { pageFolder, type PageFolder } from "./pageFolder";
 import { pageRepo } from "./pageRepo";
 
 /** The last part of a path, of this computer or of a Windows one. */
 const lastPart = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 
-/** The folder's name. */
-export const shellFolder = (shell: Shell) => lastPart(shell.folder);
+/** The folder the terminal is in now, or the one it started in when its
+ *  host cannot say. */
+export const currentFolder = (shell: Shell) => shell.program?.cwd || shell.folder;
+
+/** That folder's name, with ~ for the home folder. */
+export function shellFolder(shell: Shell): string {
+  const folder = currentFolder(shell);
+  return short(folder) === "~" ? "~" : lastPart(folder);
+}
+
+/** What a tab shows: the program while one runs, and otherwise the folder
+ *  the terminal is in. */
+export const shellLabel = (shell: Shell) => (shell.busy && shellProgram(shell)) || shellFolder(shell);
 
 /** What runs in the terminal: the command, or the shell's name while it
  *  waits for one. A login shell's name starts with a dash. */
@@ -45,7 +57,7 @@ export type FolderToOpen = PageFolder & { of: string };
 
 /** The folders a new terminal can start in, the first that exists first:
  *  the one the page shown is about, the last one used in the page's
- *  repository, and the one the active terminal started in. After them
+ *  repository, and the one the active terminal is in. After them
  *  comes the home folder, which needs no name. */
 export async function foldersToOpen(active: Shell | null): Promise<FolderToOpen[]> {
   const folders: FolderToOpen[] = [];
@@ -71,7 +83,7 @@ export async function foldersToOpen(active: Shell | null): Promise<FolderToOpen[
   }
   if (active) {
     const host = active.host === "local" ? null : active.host;
-    folders.push({ folder: active.folder, host, repo: active.repo, of: "this terminal" });
+    folders.push({ folder: currentFolder(active), host, repo: active.repo, of: "this terminal" });
   }
   return folders;
 }

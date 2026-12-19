@@ -89,7 +89,7 @@ test("the keys open, switch, hide and close the terminals", async ({ page }) => 
   await openSession(page, "/work/acme-api");
 
   await page.keyboard.press("ControlOrMeta+J");
-  await expect(tabs(page)).toHaveText(["acme-apizsh"]);
+  await expect(tabs(page)).toHaveText(["acme-api"]);
   expect(opened[0]).toMatchObject({ folder: "/work/acme-api", repo: "acme/api" });
   await ready(page);
   await page.keyboard.type("ls");

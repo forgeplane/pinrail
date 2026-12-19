@@ -53,7 +53,7 @@ fn args(pid: u32) -> Option<Vec<String>> {
 }
 
 #[cfg(target_os = "linux")]
-fn cwd(pid: u32) -> Option<String> {
+pub fn cwd(pid: u32) -> Option<String> {
     let path = std::fs::read_link(format!("/proc/{pid}/cwd")).ok()?;
     Some(path.to_string_lossy().into_owned())
 }
@@ -113,7 +113,7 @@ fn parse_procargs(buf: &[u8]) -> Option<Vec<String>> {
 }
 
 #[cfg(target_os = "macos")]
-fn cwd(pid: u32) -> Option<String> {
+pub fn cwd(pid: u32) -> Option<String> {
     // SAFETY: proc_vnodepathinfo is plain data, written by proc_pidinfo.
     let mut info: libc::proc_vnodepathinfo = unsafe { std::mem::zeroed() };
     let size = std::mem::size_of::<libc::proc_vnodepathinfo>() as libc::c_int;
@@ -150,7 +150,7 @@ fn args(pid: u32) -> Option<Vec<String>> {
 /// them out otherwise, and is left out, as is every process from a 32-bit
 /// build, whose offsets these are not.
 #[cfg(all(windows, target_pointer_width = "64"))]
-fn cwd(pid: u32) -> Option<String> {
+pub fn cwd(pid: u32) -> Option<String> {
     use std::os::windows::io::{FromRawHandle, OwnedHandle, RawHandle};
     use windows_sys::Wdk::System::Threading::{NtQueryInformationProcess, ProcessBasicInformation};
     use windows_sys::Win32::System::Diagnostics::Debug::ReadProcessMemory;
