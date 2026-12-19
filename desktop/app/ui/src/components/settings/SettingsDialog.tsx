@@ -9,7 +9,10 @@ import {
   Database,
   FolderOpen,
   Globe,
+  Inbox,
   Info,
+  PanelTopClose,
+  Power,
   Keyboard,
   LayoutGrid,
   ListChecks,
@@ -21,13 +24,13 @@ import {
   SquareTerminal,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { Select } from "../Select";
 import { api, inTauri } from "../../api/client";
 import { size } from "../../lib/format";
 import type { Info as ServerInfo } from "../../api/types";
-import { GLOBAL_MODIFIERS, MOD, REVEAL, SHIFT, TRAY, combo, composing } from "../../lib/keys";
+import { GLOBAL_MODIFIERS, MOD, REVEAL, SHIFT, TRAY, combo, composing, isMac } from "../../lib/keys";
 import { reviewPath } from "../../lib/url";
 import { DEFAULT_GLOBAL_SHORTCUT, SHORTCUTS, SHORTCUT_SECTIONS } from "../../lib/shortcuts";
 import { useSettings } from "../../state/settings";
@@ -49,44 +52,49 @@ import { HostsSection } from "./HostsSection";
 import { useCopy } from "../../lib/useCopy";
 import { Dialog } from "../Dialog";
 
-export type SettingsSection =
-  | "general"
-  | "notifications"
-  | "appearance"
-  | "items"
-  | "terminal"
-  | "running"
-  | "hosts"
-  | "shortcuts"
-  | "agents"
-  | "projects"
-  | "browser"
-  | "plugins"
-  | "data"
-  | "privacy"
-  | "about";
+const SECTION_GROUPS = [
+  {
+    title: "Preferences",
+    sections: [
+      { key: "general", label: "General", icon: <Settings2 size={15} /> },
+      { key: "appearance", label: "Appearance", icon: <Palette size={15} /> },
+      { key: "notifications", label: "Notifications", icon: <Bell size={15} /> },
+      { key: "shortcuts", label: "Shortcuts", icon: <Keyboard size={15} /> },
+    ],
+  },
+  {
+    title: "Workspace",
+    sections: [
+      { key: "projects", label: "Projects", icon: <LayoutGrid size={15} /> },
+      { key: "items", label: "Work items", icon: <ListChecks size={15} /> },
+      { key: "terminal", label: "Terminal", icon: <SquareTerminal size={15} /> },
+      { key: "browser", label: "Browser", icon: <Globe size={15} /> },
+    ],
+  },
+  {
+    title: "Agents & tools",
+    sections: [
+      { key: "agents", label: "Agents", icon: <Bot size={15} /> },
+      { key: "running", label: "Running agents", icon: <Activity size={15} /> },
+      { key: "hosts", label: "Hosts", icon: <Server size={15} /> },
+      { key: "plugins", label: "Plugins", icon: <Blocks size={15} /> },
+    ],
+  },
+  {
+    title: "System",
+    sections: [
+      { key: "privacy", label: "Privacy", icon: <ShieldCheck size={15} /> },
+      { key: "data", label: "Data", icon: <Database size={15} /> },
+      { key: "about", label: "About", icon: <Info size={15} /> },
+    ],
+  },
+] as const;
 
-const SECTIONS: { key: SettingsSection; label: string; icon: ReactNode }[] = [
-  { key: "general", label: "General", icon: <Settings2 size={15} /> },
-  { key: "notifications", label: "Notifications", icon: <Bell size={15} /> },
-  { key: "appearance", label: "Appearance", icon: <Palette size={15} /> },
-  { key: "items", label: "Work items", icon: <ListChecks size={15} /> },
-  { key: "terminal", label: "Terminal", icon: <SquareTerminal size={15} /> },
-  { key: "running", label: "Running agents", icon: <Activity size={15} /> },
-  { key: "hosts", label: "Hosts", icon: <Server size={15} /> },
-  { key: "shortcuts", label: "Shortcuts", icon: <Keyboard size={15} /> },
-  { key: "agents", label: "Agents", icon: <Bot size={15} /> },
-  { key: "projects", label: "Projects", icon: <LayoutGrid size={15} /> },
-  { key: "browser", label: "Browser", icon: <Globe size={15} /> },
-  { key: "plugins", label: "Plugins", icon: <Blocks size={15} /> },
-  { key: "data", label: "Data", icon: <Database size={15} /> },
-  { key: "privacy", label: "Privacy", icon: <ShieldCheck size={15} /> },
-  { key: "about", label: "About", icon: <Info size={15} /> },
-];
+export type SettingsSection = (typeof SECTION_GROUPS)[number]["sections"][number]["key"];
 
 /** What each choice for quitting with agents running does. */
 const QUIT_CHOICES = {
-  ask: "Pinrail asks whether to leave the agents and the programs in your terminals running, or to stop them.",
+  ask: "Pinrail asks whether to stop agents and terminal programs or keep them running.",
   keep: "The agents and the terminals keep running after Pinrail quits. You can open them again when you reopen Pinrail.",
   stop: "Pinrail stops the agents and closes every terminal, then quits.",
 } as const;
@@ -242,20 +250,25 @@ export function SettingsDialog({
     >
       <nav className="settings-rail" aria-label="Settings sections">
         <div className="settings-rail-title">Settings</div>
-        {SECTIONS.map((s) => (
-          <button
-            key={s.key}
-            ref={section === s.key ? current : undefined}
-            type="button"
-            className={section === s.key ? "is-active" : ""}
-            onClick={() => onSection(s.key)}
-          >
-            {s.icon}
-            {s.label}
-          </button>
+        {SECTION_GROUPS.map(({ title, sections }) => (
+          <div key={title} role="group" aria-label={title}>
+            <h3>{title}</h3>
+            {sections.map((s) => (
+              <button
+                key={s.key}
+                ref={section === s.key ? current : undefined}
+                type="button"
+                aria-current={section === s.key ? "page" : undefined}
+                onClick={() => onSection(s.key)}
+              >
+                {s.icon}
+                {s.label}
+              </button>
+            ))}
+          </div>
         ))}
       </nav>
-      <div className="settings-body" data-testid="settings-body">
+      <div className="settings-body" data-section={section} data-testid="settings-body">
         <Tooltip label="Close" keys={["Esc"]}>
           <button type="button" className="bar-button settings-close" onClick={onClose} aria-label="Close settings">
             <X size={16} />
@@ -266,13 +279,13 @@ export function SettingsDialog({
         <ErrorBoundary resetKey={section}>
           {section === "general" ? (
             <SettingsPage title="General">
-              <SettingsGroup caption="Inbox">
+              <SettingsGroup caption="Inbox" icon={<Inbox size={16} />}>
                 <SettingsRow
                   label="Opening a review"
                   description={
                     settings.inbox.open_in === "page"
                       ? "A review opens as a page of its own."
-                      : "A review opens in a panel beside the inbox or the history, which stays in view."
+                      : "The inbox or history stays visible beside the review."
                   }
                 >
                   <Segmented
@@ -307,10 +320,10 @@ export function SettingsDialog({
                   />
                 </SettingsRow>
               </SettingsGroup>
-              <SettingsGroup caption="Startup">
+              <SettingsGroup caption={isMac ? "Startup and menu bar" : "Startup and tray"} icon={<Power size={16} />}>
                 <SettingsRow
                   label="Launch at login"
-                  description={`Open Pinrail when you sign in, in ${TRAY}`}
+                  description={`Start Pinrail in ${TRAY} when you sign in.`}
                   note={native ? undefined : "Only in the app"}
                 >
                   <Toggle
@@ -320,6 +333,20 @@ export function SettingsDialog({
                     onChange={(v) => update({ autostart: v })}
                   />
                 </SettingsRow>
+                <SettingsRow
+                  label={`Show in ${TRAY}`}
+                  description="See how many reviews are waiting and open them from the menu."
+                  note={native ? undefined : "Only in the app"}
+                >
+                  <Toggle
+                    label={`Show in ${TRAY}`}
+                    checked={settings.menu_bar_icon}
+                    disabled={!native}
+                    onChange={(v) => update({ menu_bar_icon: v })}
+                  />
+                </SettingsRow>
+              </SettingsGroup>
+              <SettingsGroup caption="Closing and quitting" icon={<PanelTopClose size={16} />}>
                 <SettingsRow
                   label="Closing the window"
                   description={
@@ -351,18 +378,6 @@ export function SettingsDialog({
                       { value: "keep", label: "Keep them running" },
                       { value: "stop", label: "Stop them" },
                     ]}
-                  />
-                </SettingsRow>
-                <SettingsRow
-                  label={`Show in ${TRAY}`}
-                  description="An icon with the number of waiting reviews and a menu to open them. When it is off, Pinrail still opens with its shortcut and from notifications."
-                  note={native ? undefined : "Only in the app"}
-                >
-                  <Toggle
-                    label={`Show in ${TRAY}`}
-                    checked={settings.menu_bar_icon}
-                    disabled={!native}
-                    onChange={(v) => update({ menu_bar_icon: v })}
                   />
                 </SettingsRow>
               </SettingsGroup>

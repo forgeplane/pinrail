@@ -1,6 +1,6 @@
 // The settings dialog against the fake core: a switch saves its setting.
 import { useState } from "react";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { ServerSettings } from "../../api/types";
 import { core } from "../../testing/core";
@@ -8,8 +8,13 @@ import { cleanup, inAct, render } from "../../testing/render";
 import { loadRenderer } from "@pinrail/terminal/view";
 import { NotificationsSection } from "./NotificationsSection";
 import { SettingsDialog } from "./SettingsDialog";
+import "../../theme.css";
 
 vi.mock("../../api/client", async (real) => (await import("../../testing/core")).fakeClient(await real()));
+
+beforeEach(async () => {
+  await page.viewport(1024, 720);
+});
 
 afterEach(() => {
   cleanup();
@@ -50,6 +55,19 @@ async function open(section: "general" | "notifications" | "items" | "terminal")
 }
 
 const lastPatch = () => core.calls("patchSettings").at(-1)?.[0];
+
+test("all settings pages fit at full height and remain reachable in a short window", async () => {
+  await open("general");
+  const rail = page.getByRole("navigation", { name: "Settings sections" }).element();
+  const system = page.getByRole("group", { name: "System" });
+  const about = system.getByRole("button", { name: "About" });
+  await document.fonts.ready;
+  expect(rail.scrollHeight).toBe(rail.clientHeight);
+  await page.viewport(1024, 480);
+  await about.click();
+  expect(rail.scrollTop).toBeGreaterThan(0);
+  expect(about.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(rail.getBoundingClientRect().bottom);
+});
 
 describe("the notifications section", () => {
   test("an inbox switch saves the inbox setting", async () => {

@@ -7,7 +7,7 @@ Open settings with <kbd>⌘,</kbd>, with the gear at the bottom of the sidebar, 
 
 ## General
 
-![Settings, General: the inbox and startup.](screenshot:settings-general)
+![Settings, General: inbox, startup and quitting.](screenshot:settings-general)
 
 ### Inbox
 
@@ -16,14 +16,19 @@ Open settings with <kbd>⌘,</kbd>, with the gear at the bottom of the sidebar, 
 | **Opening a review** | *Beside the list* opens a review from the inbox or the history, or a session from the Sessions page, in a panel next to the list, which stays in view. *As a page* opens it on a page of its own. |
 | **Mark read updates as done** | When the inbox marks an update you have read as done, which takes it out of the list. *On return* marks it done the next time you return to the inbox or bring its window back, and *After a day* and *After a week*, the default, mark it done that long after its last change. A question or review that waits on you is never marked done this way. **Show done** in the Filter menu lists the done updates. |
 
-### Startup
+### Startup and menu bar
 
 | Setting | What it does |
 |---|---|
 | **Launch at login** | Start Pinrail when you log in, so agents can always ask. |
+| **Show in the menu bar** | The menu bar icon, with the number of waiting reviews and a menu to open them. On Linux, the setting is *Show in the tray*. |
+
+### Closing and quitting
+
+| Setting | What it does |
+|---|---|
 | **Closing the window** | *Hide to the menu bar* keeps Pinrail running, so reviews still arrive. *Quit* stops it. On Linux, the option is *Hide to the tray*. |
 | **Quitting with agents or terminals running** | What happens to the agents and to your [terminals](/docs/using/terminals/) when you quit Pinrail. *Ask* opens a dialog that lists the agents and the terminals in which a program runs, with **Quit**, which leaves them running, and a button that stops the agents and closes the terminals. Pinrail does not ask when only idle terminals are open, and they keep running. Check *Do not ask again* in the dialog to make your choice the setting. *Keep them running* quits without asking, and you can open the agents and the terminals again when you reopen Pinrail. *Stop them* stops every agent and closes every terminal, then quits. |
-| **Show in the menu bar** | The menu bar icon, with the number of waiting reviews and a menu to open them. On Linux, the setting is *Show in the tray*. |
 
 ## Notifications
 

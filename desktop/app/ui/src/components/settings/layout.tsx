@@ -14,10 +14,12 @@ export function SettingsPage({ title, children }: { title: string; children: Rea
 
 export function SettingsGroup({
   caption,
+  icon,
   action,
   children,
 }: {
   caption?: string;
+  icon?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
 }) {
@@ -25,7 +27,12 @@ export function SettingsGroup({
     <div className="settings-group">
       {caption || action ? (
         <div className="settings-group-head">
-          {caption ? <h3>{caption}</h3> : null}
+          {caption ? (
+            <h3>
+              {icon}
+              {caption}
+            </h3>
+          ) : null}
           {action}
         </div>
       ) : null}

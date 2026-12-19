@@ -84,6 +84,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Changed
 
+- Group the Settings sidebar into Preferences, Workspace, Agents & tools
+  and System. General now separates closing and quitting from startup.
 - Scroll only the sessions in the sidebar. The workspace switcher, the pages
   and the settings button stay in view.
 - Show **Send feedback** as an icon beside the settings button.
