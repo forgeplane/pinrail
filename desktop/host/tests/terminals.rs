@@ -200,3 +200,92 @@ fn the_spawn_names_its_process_as_pinrail_runtime_reads_it() {
         .call("terminal.stop", json!({"terminal": spawned["terminal"]}))
         .unwrap();
 }
+
+/// The terminal's entry in `terminal.list`.
+#[cfg(unix)]
+fn listed(client: &mut Client, id: &str) -> Value {
+    let list = client.call("terminal.list", json!({})).unwrap();
+    let entry = list.as_array().unwrap().iter();
+    entry
+        .clone()
+        .find(|t| t["terminal"] == id)
+        .cloned()
+        .unwrap()
+}
+
+/// A host whose person's shell is a script that prints its arguments and
+/// then runs `sh`.
+#[cfg(unix)]
+fn serve_with_shell(folders: &common::Folders) -> (Host, String) {
+    use std::os::unix::fs::PermissionsExt;
+    let shell = folders.runtime.join("my-shell");
+    std::fs::write(&shell, "#!/bin/sh\necho \"args=[$*]\"\nexec /bin/sh\n").unwrap();
+    std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let binary = std::path::Path::new(env!("CARGO_BIN_EXE_pinrail-host"));
+    let mut command = common::command_of(binary, folders, &["serve"]);
+    command.env("SHELL", &shell);
+    let host = common::started(command, folders);
+    (host, folders.runtime.to_str().unwrap().to_string())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_spawn_can_start_the_person_s_shell() {
+    let folders = folders();
+    let (host, cwd) = serve_with_shell(&folders);
+    let mut client = connect(&host);
+    for (kind, args) in [("login", "args=[-l]"), ("interactive", "args=[]")] {
+        let spawned = client
+            .call(
+                "terminal.spawn",
+                json!({"shell": kind, "cwd": cwd, "cols": 80, "rows": 24, "env_base": "host"}),
+            )
+            .unwrap();
+        let id = spawned["terminal"].as_str().unwrap();
+        let deadline = Instant::now() + common::within(10);
+        while !text(&mut client, id, 0).contains(args) {
+            assert!(Instant::now() < deadline, "{kind}: no {args}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    let refused = client.call(
+        "terminal.spawn",
+        json!({"shell": "other", "cwd": cwd, "cols": 80, "rows": 24}),
+    );
+    assert_eq!(code(refused.unwrap_err()), "invalid");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_list_names_the_program_in_the_foreground() {
+    let folders = folders();
+    let (host, cwd) = serve_with_shell(&folders);
+    let mut client = connect(&host);
+    let spawned = client
+        .call(
+            "terminal.spawn",
+            json!({"shell": "interactive", "cwd": cwd, "cols": 80, "rows": 24, "env_base": "host"}),
+        )
+        .unwrap();
+    let id = spawned["terminal"].as_str().unwrap().to_string();
+    assert_eq!(
+        listed(&mut client, &id)["foreground"]["pid"],
+        spawned["pid"]
+    );
+    client
+        .call(
+            "terminal.submit",
+            json!({"terminal": id, "text": "sleep 60", "bracketed": false, "anyway": true}),
+        )
+        .unwrap();
+    let deadline = Instant::now() + common::within(10);
+    loop {
+        let foreground = listed(&mut client, &id)["foreground"].clone();
+        if foreground["args"] == json!(["sleep", "60"]) {
+            assert_ne!(foreground["pid"], spawned["pid"]);
+            break;
+        }
+        assert!(Instant::now() < deadline, "{foreground}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}

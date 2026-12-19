@@ -45,8 +45,17 @@ pub const METHODS: &[Method] = &[
     },
     Method {
         name: "terminal.spawn",
-        required: &["argv", "cwd", "cols", "rows"],
-        optional: &["env", "session_env", "labels", "env_base", "ephemeral"],
+        required: &["cwd", "cols", "rows"],
+        // one of `argv` and `shell`
+        optional: &[
+            "argv",
+            "shell",
+            "env",
+            "session_env",
+            "labels",
+            "env_base",
+            "ephemeral",
+        ],
     },
     Method {
         name: "terminal.list",

@@ -69,11 +69,34 @@ impl Probe {
         {
             return outcome.clone();
         }
-        let shell = std::env::var("SHELL").ok().filter(|s| !s.is_empty());
-        let outcome = probe(shell.as_deref(), TIMEOUT);
+        let outcome = probe(named_shell().as_deref(), TIMEOUT);
         *kept = Some((Instant::now(), outcome.clone()));
         outcome
     }
+}
+
+/// The shell `SHELL` names, if it is set.
+fn named_shell() -> Option<String> {
+    std::env::var("SHELL").ok().filter(|s| !s.is_empty())
+}
+
+/// The command that starts the person's shell for them to type in, as a
+/// login shell when `login` is set.
+#[cfg(unix)]
+pub fn shell_argv(login: bool) -> Vec<String> {
+    let shell = named_shell().unwrap_or_else(|| default_shell().to_string());
+    let mut argv = vec![shell];
+    if login {
+        argv.push("-l".to_string());
+    }
+    argv
+}
+
+/// The command that starts PowerShell for the person to type in. Windows
+/// has no login shells.
+#[cfg(windows)]
+pub fn shell_argv(_login: bool) -> Vec<String> {
+    vec!["powershell.exe".to_string()]
 }
 
 /// Runs the person's login shell once and reads its environment.

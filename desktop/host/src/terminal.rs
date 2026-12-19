@@ -602,6 +602,16 @@ impl Terminal {
         self.lock().info.ended_at.is_none()
     }
 
+    /// The program in the foreground, read now, while the terminal runs.
+    pub fn foreground(&self) -> Option<Leader> {
+        let pid = self
+            .lock()
+            .master
+            .as_ref()
+            .and_then(pty::foreground_group)?;
+        Some(leader::with_details(pid, leader::name(pid)?))
+    }
+
     /// Whether the terminal has ended and said so: its final screen is
     /// kept, its record has the exit, and the `exited` event is sent. A
     /// terminal stops being live a moment before.

@@ -698,7 +698,7 @@ fn same(a: &[u8], b: &[u8]) -> bool {
 /// The reply to a hello, which lists compression when the link is to be
 /// compressed.
 fn hello_result(shared: &Shared, compressed: bool) -> Value {
-    let mut features = vec!["api"];
+    let mut features = vec!["api", "shell"];
     if compressed {
         features.push(crate::compress::FEATURE);
     }
@@ -918,7 +918,13 @@ async fn answer(payload: &[u8], shared: &Shared) -> (Option<Value>, bool) {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .values()
-                .map(|t| t.info().to_json())
+                .map(|t| {
+                    let mut entry = t.info().to_json();
+                    if let Some(leader) = t.foreground() {
+                        entry["foreground"] = leader.to_json();
+                    }
+                    entry
+                })
                 .collect();
             (Some(result(id, Value::Array(list))), false)
         }
@@ -1199,16 +1205,24 @@ fn prune_cutoff() -> String {
 /// `terminal.spawn`: starts a program in a new terminal.
 fn spawn(params: &Value, shared: &Shared) -> Result<Value, Failure> {
     let invalid = |what: &str| Failure("invalid", format!("{what} is missing or invalid"));
-    let argv: Vec<String> = params
-        .get("argv")
-        .and_then(Value::as_array)
-        .map(|a| {
-            a.iter()
-                .filter_map(|v| v.as_str().map(str::to_string))
-                .collect()
-        })
-        .filter(|a: &Vec<String>| !a.is_empty())
-        .ok_or_else(|| invalid("argv"))?;
+    let argv: Vec<String> = match params.get("shell") {
+        // the person's shell, which only their own computer knows
+        Some(kind) => match kind.as_str() {
+            Some("login") => crate::probe::shell_argv(true),
+            Some("interactive") => crate::probe::shell_argv(false),
+            _ => return Err(invalid("shell")),
+        },
+        None => params
+            .get("argv")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_str().map(str::to_string))
+                    .collect()
+            })
+            .filter(|a: &Vec<String>| !a.is_empty())
+            .ok_or_else(|| invalid("argv"))?,
+    };
     let cwd = params
         .get("cwd")
         .and_then(Value::as_str)
