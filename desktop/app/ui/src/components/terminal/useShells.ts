@@ -3,10 +3,10 @@
 // and opening and closing a terminal. The panel belongs to the window, so
 // the state is the layout's and outlives the page shown.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ApiError, errorMessage } from "../../api/client";
 import { runtime, type Shell } from "../../api/runtime";
-import { activeAfter, foldersToOpen } from "../../lib/shells";
+import { activeAfter, foldersToOpen, type TerminalPlace } from "../../lib/shells";
 import { readStored, writeStored } from "../../lib/storage";
 import { useBusy } from "../../lib/useBusy";
 import { useNotice, useReads } from "../../state/live";
@@ -112,7 +112,9 @@ export function useShells(area: () => { width: number; height: number }) {
   const from = useRef<Element | null>(null);
   const inPanel = () => !!document.activeElement?.closest(".terminal-panel");
   const takeFocus = () => {
-    if (!inPanel()) from.current = document.activeElement;
+    // a menu that asked for a terminal is gone by then
+    const at = document.activeElement;
+    if (!inPanel() && !at?.closest(".menu-popup")) from.current = at;
     setFocus(true);
   };
   // once the keyboard is elsewhere, a terminal that shows does not take it
@@ -128,7 +130,8 @@ export function useShells(area: () => { width: number; height: number }) {
     const hid = wasShown.current && !shown;
     wasShown.current = shown;
     if (!hid) return;
-    setFocus(false); // eslint-disable-line react-hooks/set-state-in-effect -- the panel hid, also when its last terminal ended
+    // the panel hid, also when its last terminal ended
+    setFocus(false);
     setMaximized(false);
     // the keyboard is elsewhere when the person moved it there
     if (document.activeElement && document.activeElement !== document.body) return;
@@ -137,22 +140,26 @@ export function useShells(area: () => { width: number; height: number }) {
     else document.querySelector<HTMLElement>(".app-main")?.focus({ preventScroll: true });
   }, [shown]);
 
-  const create = () =>
+  /** Opens a terminal at `place`, or, without one, in the first folder
+   *  there is for the page shown. */
+  const create = (place?: TerminalPlace) =>
     once("open", async () => {
       takeFocus();
       try {
         const grid = await gridOf(area());
-        let shell: Shell | null = null;
-        for (const { folder, host, repo } of await foldersToOpen(active)) {
+        const openAt = ({ folder, host, repo }: TerminalPlace) =>
+          runtime.openShell({ folder, host: host ?? undefined, repo: repo ?? undefined, ...grid });
+        let shell: Shell | null = place ? await openAt(place) : null;
+        for (const folder of shell ? [] : await foldersToOpen(active)) {
           try {
-            shell = await runtime.openShell({ folder, host: host ?? undefined, repo: repo ?? undefined, ...grid });
+            shell = await openAt(folder);
             break;
           } catch (e) {
             // a folder that is gone leaves the next one
             if (!(e instanceof ApiError && e.kind === "folder_missing")) throw e;
           }
         }
-        shell ??= await runtime.openShell(grid);
+        shell ??= await openAt({});
         opened.current.set(shell.terminal, Date.now());
         // a read under way may have been answered before it opened
         read.current++;
@@ -164,6 +171,13 @@ export function useShells(area: () => { width: number; height: number }) {
         toast(`Could not open a terminal: ${errorMessage(e)}`, "danger");
       }
     });
+
+  const onOpen = useEffectEvent((event: Event) => void create((event as CustomEvent<TerminalPlace>).detail));
+  useEffect(() => {
+    const listener = (event: Event) => onOpen(event);
+    window.addEventListener("pinrail:open-terminal", listener);
+    return () => window.removeEventListener("pinrail:open-terminal", listener);
+  }, []);
 
   const end = (shell: Shell) =>
     once("close", async () => {
@@ -202,6 +216,7 @@ export function useShells(area: () => { width: number; height: number }) {
     maximized,
     focus,
     closing,
+    shows,
     opening: isBusy("open"),
     inPanel,
     create,

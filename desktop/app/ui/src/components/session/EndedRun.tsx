@@ -6,12 +6,14 @@
 
 import { Square, SquareTerminal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import type { Session } from "../../api/types";
 import { runtime, type Run } from "../../api/runtime";
 import { endedText } from "../../lib/failedStart";
 import { useSettings } from "../../state/settings";
 import { age } from "../../lib/format";
 import { agentOf } from "@pinrail/agent-icons";
 import { EmptyState } from "../EmptyState";
+import { OpenTerminalHere } from "../terminal/OpenTerminalHere";
 import { RENDERERS } from "@pinrail/terminal/renderers";
 import { appearanceFrom } from "@pinrail/terminal/terminalPool";
 import { chooseRenderer, type TerminalView } from "@pinrail/terminal/view";
@@ -38,10 +40,13 @@ export function lasted(from: string, to: string): string {
 
 export function EndedRun({
   run,
+  session = null,
   onResume,
   resuming = false,
 }: {
   run: Run;
+  /** the session, to open a terminal in its folder */
+  session?: Session | null;
   /** resumes the session, when it can be */
   onResume?: () => void;
   resuming?: boolean;
@@ -83,11 +88,14 @@ export function EndedRun({
           )
         }
         actions={
-          onResume ? (
-            <button type="button" className="chrome-button button-primary" disabled={resuming} onClick={onResume}>
-              {resuming ? "Resuming…" : "Resume"}
-            </button>
-          ) : undefined
+          <>
+            {onResume ? (
+              <button type="button" className="chrome-button button-primary" disabled={resuming} onClick={onResume}>
+                {resuming ? "Resuming…" : "Resume"}
+              </button>
+            ) : null}
+            <OpenTerminalHere session={session} />
+          </>
         }
       >
         {[when, kept, resume].filter(Boolean).join(" ")}

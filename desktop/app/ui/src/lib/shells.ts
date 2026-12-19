@@ -32,15 +32,26 @@ export function activeAfter(active: string | null, before: Shell[], after: Shell
   return after[Math.min(at, after.length - 1)].terminal;
 }
 
+/** Where a terminal opens: a folder, or the home folder without one, on
+ *  this computer or on the server `host`. */
+export type TerminalPlace = { folder?: string; host?: string | null; repo?: string | null };
+
+/** Opens a terminal in the window's panel, which listens for this. */
+export const openTerminal = (place: TerminalPlace) =>
+  window.dispatchEvent(new CustomEvent<TerminalPlace>("pinrail:open-terminal", { detail: place }));
+
+/** A folder a new terminal can start in, and what it is the folder `of`. */
+export type FolderToOpen = PageFolder & { of: string };
+
 /** The folders a new terminal can start in, the first that exists first:
  *  the one the page shown is about, the last one used in the page's
  *  repository, and the one the active terminal started in. After them
  *  comes the home folder, which needs no name. */
-export async function foldersToOpen(active: Shell | null): Promise<PageFolder[]> {
-  const folders: PageFolder[] = [];
+export async function foldersToOpen(active: Shell | null): Promise<FolderToOpen[]> {
+  const folders: FolderToOpen[] = [];
   // a folder that cannot be read is passed over for the next
   const source = pageFolder();
-  if (source && "folder" in source) folders.push(source);
+  if (source && "folder" in source) folders.push({ ...source, of: "this session" });
   else if (source) {
     const { agent, id } = source.session;
     // the session comes with any part: the messages are a short one
@@ -48,15 +59,19 @@ export async function foldersToOpen(active: Shell | null): Promise<PageFolder[]>
       (thread) => thread.session,
       () => null,
     );
-    if (session?.folder) folders.push({ folder: session.folder, host: session.host, repo: session.repo });
+    if (session?.folder)
+      folders.push({ folder: session.folder, host: session.host, repo: session.repo, of: "this session" });
   }
   const repo = pageRepo();
   if (repo) {
     const recent = await runtime.recentFolders().catch(() => []);
     // the list has the most recently used first
     const used = recent.find((f) => f.repo === repo && f.exists);
-    if (used) folders.push({ folder: used.folder, repo });
+    if (used) folders.push({ folder: used.folder, repo, of: "this repository" });
   }
-  if (active) folders.push({ folder: active.folder, host: active.host, repo: active.repo });
+  if (active) {
+    const host = active.host === "local" ? null : active.host;
+    folders.push({ folder: active.folder, host, repo: active.repo, of: "this terminal" });
+  }
   return folders;
 }

@@ -4,7 +4,7 @@
 // which a program runs asks first.
 
 import { ChevronDown, ChevronUp, Plus, SquareTerminal, X } from "lucide-react";
-import { useEffect, useRef, type MouseEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import type { Shell } from "../../api/runtime";
 import { useHosts } from "../../lib/hosts";
 import { MOD, SHIFT, combo, isMac } from "../../lib/keys";
@@ -12,6 +12,7 @@ import { shellFolder, shellProgram } from "../../lib/shells";
 import { useResizableWidth } from "../../lib/useResizableWidth";
 import { Dialog } from "../Dialog";
 import { Tooltip } from "../Tooltip";
+import { NewTerminalMenu, loadPlaces, type Places } from "./NewTerminalMenu";
 import { TerminalPane } from "./TerminalPane";
 import type { Shells } from "./useShells";
 
@@ -58,6 +59,8 @@ export function TerminalPanel({
   size: ReturnType<typeof useTerminalPanelHeight>;
 }) {
   const { shells, active, maximized, closing } = terminals;
+  const [menu, setMenu] = useState<{ anchor: HTMLElement; places: Places } | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
   return (
     <section
       className={`terminal-panel ${maximized ? "is-maximized" : ""}`}
@@ -86,11 +89,35 @@ export function TerminalPanel({
               className="bar-button"
               aria-label="New terminal"
               disabled={terminals.opening}
-              onClick={terminals.create}
+              onClick={() => void terminals.create()}
             >
               <Plus size={16} />
             </button>
           </Tooltip>
+          <Tooltip label="New terminal in…">
+            <button
+              type="button"
+              className="bar-button terminal-tabs-menu"
+              aria-label="New terminal in…"
+              aria-haspopup="menu"
+              onClick={(event) => {
+                const anchor = event.currentTarget;
+                if (menu) return setMenu(null);
+                void loadPlaces(active).then((places) => setMenu({ anchor, places }));
+              }}
+            >
+              <ChevronDown size={12} />
+            </button>
+          </Tooltip>
+          {menu ? (
+            <NewTerminalMenu
+              places={menu.places}
+              shows={terminals.shows}
+              anchor={menu.anchor}
+              onOpen={(place) => void terminals.create(place)}
+              onClose={closeMenu}
+            />
+          ) : null}
           <span className="terminal-tabs-end">
             <Tooltip label={maximized ? "Restore" : "Maximize"}>
               <button

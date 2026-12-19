@@ -903,6 +903,7 @@ export function Thread({
                     ) : ended && outside !== "open" ? (
                       <EndedRun
                         run={ended}
+                        session={session}
                         onResume={resumable ? () => void resume() : undefined}
                         resuming={resuming}
                       />

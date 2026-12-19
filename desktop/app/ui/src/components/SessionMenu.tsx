@@ -1,9 +1,22 @@
 // A session's menu in the sidebar, from the ⋯ button on its row or a
 // right-click, and in its header: rename or archive it, mark it read or
-// unread, copy its agent's id for it, stop or resume its agent when it runs
+// unread, copy its agent's id for it, open a terminal in its folder, stop or resume its agent when it runs
 // in Pinrail, and delete it, after asking.
 
-import { Archive, ArchiveRestore, Copy, Mail, MailOpen, Pencil, Pin, PinOff, Play, Square, Trash2 } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  Copy,
+  Mail,
+  MailOpen,
+  Pencil,
+  Pin,
+  PinOff,
+  Play,
+  Square,
+  SquareTerminal,
+  Trash2,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { api, errorMessage } from "../api/client";
@@ -19,6 +32,7 @@ import { useToggleArchive } from "./ArchiveButton";
 import { Dialog } from "./Dialog";
 import { PopoverMenu, type MenuEntry } from "./PopoverMenu";
 import { sessionGrid } from "./session/startRun";
+import { useTerminalHere } from "./terminal/useTerminalHere";
 import { sessionPath } from "./Thread";
 import { markUnread } from "./thread/useMarkSeen";
 
@@ -35,6 +49,7 @@ export function SessionMenu({
   onRename?: () => void;
 }) {
   const toast = useToast();
+  const terminal = useTerminalHere(session);
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const toggleArchive = useToggleArchive();
@@ -146,6 +161,13 @@ export function SessionMenu({
       );
     },
   });
+  if (terminal)
+    entries.push({
+      label: "Open terminal here",
+      icon: SquareTerminal,
+      disabled: terminal.disabled,
+      onPick: terminal.open,
+    });
   if (live)
     entries.push(
       { kind: "separator" },

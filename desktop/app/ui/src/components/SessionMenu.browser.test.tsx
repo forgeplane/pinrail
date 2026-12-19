@@ -20,10 +20,13 @@ vi.mock("../lib/clipboard", () => ({
   copyText: async (text: string) => void clipboard.copied.push(text),
 }));
 
-const app = vi.hoisted(() => ({ runs: [] as Run[] }));
+const app = vi.hoisted(() => ({ runs: [] as Run[], hosts: [] as unknown[] }));
 vi.mock("../api/runtime", async (real) => {
   const actual = await real<typeof import("../api/runtime")>();
-  return { ...actual, runtime: { ...actual.runtime, runs: async () => ({ runs: app.runs }) } };
+  return {
+    ...actual,
+    runtime: { ...actual.runtime, runs: async () => ({ runs: app.runs }), hosts: async () => app.hosts },
+  };
 });
 
 afterEach(() => {
@@ -148,6 +151,31 @@ describe("copying the session id", () => {
     await expect.element(copy).toBeDisabled();
     await expect.element(copy).toMatchTextContent("Not known yet");
     expect(clipboard.copied).toEqual([]);
+  });
+});
+
+describe("opening a terminal", () => {
+  const entry = page.getByRole("menuitem", { name: "Open terminal here" });
+
+  test("opens one in the session's folder", async () => {
+    const asked: unknown[] = [];
+    const listen = (event: Event) => asked.push((event as CustomEvent).detail);
+    window.addEventListener("pinrail:open-terminal", listen);
+    await menu("/", { folder: "/work/api", repo: "acme/api", host: null });
+    await userEvent.click(entry);
+    window.removeEventListener("pinrail:open-terminal", listen);
+    expect(asked).toEqual([{ folder: "/work/api", host: null, repo: "acme/api" }]);
+  });
+
+  test("is off while the session's server is not connected, and absent without a folder", async () => {
+    app.hosts = [{ id: "h1", name: "build-01", kind: "ssh", link: { state: "unreachable" } }];
+    await menu("/", { folder: "/srv/api", host: "h1" });
+    await expect.element(entry).toBeDisabled();
+    await expect.element(entry).toHaveAttribute("title", "Not connected to build-01");
+    cleanup();
+    await menu("/", { folder: null });
+    await expect.element(page.getByRole("menuitem", { name: "Rename" })).toBeVisible();
+    await expect.element(entry).not.toBeInTheDocument();
   });
 });
 

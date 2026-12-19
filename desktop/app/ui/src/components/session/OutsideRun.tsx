@@ -7,6 +7,7 @@ import { SquareTerminal } from "lucide-react";
 import type { Session } from "../../api/types";
 import { agentOf } from "@pinrail/agent-icons";
 import { EmptyState } from "../EmptyState";
+import { OpenTerminalHere } from "../terminal/OpenTerminalHere";
 
 /** How the session stands outside Pinrail: it can be opened here while it
  *  runs, resumed here, or neither, while it runs in a terminal, after it
@@ -23,8 +24,9 @@ export function OutsideRun({
 }: {
   agent: string;
   outside: Outside;
-  /** what tells whether Pinrail could resume it once it stops */
-  session?: Pick<Session, "resume" | "agent_session"> | null;
+  /** what tells whether Pinrail could resume it once it stops, and the
+   *  folder a terminal opens in */
+  session?: Pick<Session, "resume" | "agent_session" | "folder" | "host" | "repo"> | null;
   /** with open: whether nothing tells if it still runs there */
   unsure?: boolean;
   onResume: () => void;
@@ -59,15 +61,18 @@ export function OutsideRun({
         title={title}
         icon={<SquareTerminal size={28} strokeWidth={1.5} />}
         actions={
-          actionable ? (
-            <button type="button" className="chrome-button button-primary" disabled={resuming} onClick={onResume}>
-              {resuming
-                ? `${outside === "open" ? "Opening" : "Resuming"} ${name}…`
-                : outside === "open"
-                  ? "Open in Pinrail"
-                  : "Resume in Pinrail"}
-            </button>
-          ) : undefined
+          <>
+            {actionable ? (
+              <button type="button" className="chrome-button button-primary" disabled={resuming} onClick={onResume}>
+                {resuming
+                  ? `${outside === "open" ? "Opening" : "Resuming"} ${name}…`
+                  : outside === "open"
+                    ? "Open in Pinrail"
+                    : "Resume in Pinrail"}
+              </button>
+            ) : null}
+            {outside === "resume" || outside === "stopped" ? <OpenTerminalHere session={session ?? null} /> : null}
+          </>
         }
       >
         {text}

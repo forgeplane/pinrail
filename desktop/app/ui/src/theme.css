@@ -2366,7 +2366,13 @@ body.is-resizing iframe {
   max-width: 46ch;
 }
 .empty-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
   margin-top: 8px;
+}
+.empty-actions:empty {
+  display: none;
 }
 
 /* badges */
@@ -11570,6 +11576,11 @@ body.is-resizing-rows .terminal-panel-edge::before {
 }
 .terminal-tabs-list::-webkit-scrollbar {
   display: none;
+}
+.terminal-tabs > .terminal-tabs-menu {
+  width: 18px;
+  padding: 0;
+  margin-left: -4px;
 }
 .terminal-tabs-end {
   display: inline-flex;

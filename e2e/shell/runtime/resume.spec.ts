@@ -332,7 +332,7 @@ test("the Terminal view of a stopped session that cannot be resumed says so", as
   await expect(outside).toContainText(
     "This session ran in a terminal outside Pinrail. Pinrail cannot resume Goose sessions.",
   );
-  await expect(outside.getByRole("button")).toHaveCount(0);
+  await expect(outside.getByRole("button")).toHaveText(["Open terminal here"]);
 });
 
 test("the Terminal view of a session known only from its statuses says why it has no Stop", async ({ page }) => {

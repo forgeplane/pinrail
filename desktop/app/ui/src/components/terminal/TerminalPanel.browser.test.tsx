@@ -7,6 +7,7 @@ import { ApiError } from "../../api/client";
 import type { Shell } from "../../api/runtime";
 import type { Notice } from "../../api/types";
 import { usePageFolder } from "../../lib/pageFolder";
+import { openTerminal } from "../../lib/shells";
 import { core } from "../../testing/core";
 import { cleanup, render } from "../../testing/render";
 import { TerminalPanel, useTerminalPanelHeight } from "./TerminalPanel";
@@ -15,6 +16,8 @@ import { useShells } from "./useShells";
 vi.mock("../../api/client", async (real) => (await import("../../testing/core")).fakeClient(await real()));
 const app = vi.hoisted(() => ({
   shells: [] as unknown[],
+  recent: [] as unknown[],
+  hosts: [] as unknown[],
   openShell: vi.fn(),
   closeShell: vi.fn(),
 }));
@@ -25,7 +28,8 @@ vi.mock("../../api/runtime", async (real) => {
     shells: async () => structuredClone(app.shells),
     openShell: app.openShell,
     closeShell: app.closeShell,
-    recentFolders: async () => [],
+    recentFolders: async () => app.recent,
+    hosts: async () => app.hosts,
   };
   return { ...actual, runtime };
 });
@@ -77,6 +81,8 @@ const button = (name: string) => page.getByRole("button", { name, exact: true })
 
 beforeEach(() => {
   app.shells = [];
+  app.recent = [];
+  app.hosts = [];
   app.openShell.mockImplementation(async (body: { folder?: string }) => {
     const opened = shell("n", { folder: body.folder ?? "/home/me" });
     app.shells = [...app.shells, opened];
@@ -173,5 +179,50 @@ test("a shell that ends well loses its tab, also right after its start", async (
   await button("new").click();
   await button("exit 0").click();
   become();
+  await expect.element(panel).not.toBeInTheDocument();
+});
+
+test("the menu opens a terminal in a recent folder, at home or on a server", async () => {
+  const recent = (folder: string, exists = true) => ({ folder, repo: null, branch: null, exists, used_at: "" });
+  app.recent = [recent("/work/acme-api"), recent("/work/web-app"), recent("/work/gone", false)];
+  const server = (id: string, state: string) => ({ id, name: id, kind: "ssh", link: { state, connection: { state } } });
+  app.hosts = [
+    { id: "local", name: "Mac", kind: "local", link: {} },
+    server("build", "ready"),
+    server("far", "offline"),
+  ];
+  await render(<Window folder="/work/acme-api" />);
+  await button("new").click();
+  await expect.element(tabs).toBeVisible();
+  const menu = page.getByRole("menu", { name: "New terminal in" });
+  const entry = (name: RegExp) => menu.getByRole("menuitem", { name });
+  const last = () => app.openShell.mock.lastCall![0];
+
+  await button("New terminal in…").click();
+  // the page's folder comes first, and not again among the recent ones
+  await expect.element(entry(/acme-api/)).toMatchTextContent("this session");
+  await expect.element(entry(/gone/)).not.toBeInTheDocument();
+  await expect.element(entry(/far/)).toBeDisabled();
+  await entry(/web-app/).click();
+  await vi.waitFor(() => expect(last().folder).toBe("/work/web-app"));
+
+  await button("New terminal in…").click();
+  await entry(/Home/).click();
+  await vi.waitFor(() => expect(last()).toEqual({ cols: 100, rows: 10 }));
+
+  await button("New terminal in…").click();
+  await entry(/build/).click();
+  await vi.waitFor(() => expect(last()).toEqual({ host: "build", cols: 100, rows: 10 }));
+});
+
+test("a folder asked for by name that is gone opens nothing", async () => {
+  app.openShell.mockRejectedValue(new ApiError(422, { error: "folder_missing", message: "gone" }));
+  await render(<Window />);
+  openTerminal({ folder: "/work/gone", repo: "acme/api" });
+  await vi.waitFor(() =>
+    expect(app.openShell.mock.calls).toEqual([[{ folder: "/work/gone", repo: "acme/api", cols: 100, rows: 10 }]]),
+  );
+  await new Promise((r) => setTimeout(r, 100));
+  expect(app.openShell).toHaveBeenCalledOnce();
   await expect.element(panel).not.toBeInTheDocument();
 });
