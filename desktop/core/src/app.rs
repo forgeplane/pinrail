@@ -295,6 +295,7 @@ impl Pinrail {
             db,
             events.bus(),
             run_env,
+            config.session_env.clone(),
             crate::session_files::root(&config.data_dir),
             browser_link.clone(),
         );

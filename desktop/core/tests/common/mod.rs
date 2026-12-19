@@ -315,6 +315,7 @@ whole("argv", (args.length ? args : [""]).map((a) => a + "\n").join(""));
 whole("term_program", process.env.TERM_PROGRAM || "");
 whole("token", process.env.PINRAIL_RUN_TOKEN || "");
 whole("data_dir", process.env.PINRAIL_DATA_DIR || "");
+whole("ssh_agent", process.env.SSH_AUTH_SOCK || "");
 if (fs.existsSync("exit")) process.exit(Number(fs.readFileSync("exit", "utf8").trim()));
 const hear = (then) => {
   let rest = "";

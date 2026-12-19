@@ -180,6 +180,7 @@ async fn linked() -> Linked {
     let ssh = server.ssh.clone();
     let app = common::app_with(move |config| {
         config.ssh_program = ssh;
+        config.session_env = [("SSH_AUTH_SOCK".into(), "/session/agent".into())].into();
         config.host_socket = Some((registration.socket.clone(), registration.secret.clone()));
     });
     runtime::watch(app.state.clone());
@@ -392,6 +393,8 @@ async fn a_run_on_a_server_starts_attaches_and_stops_through_its_host() {
         linked.host.as_str(),
         "{session}"
     );
+    // this computer's SSH agent is not the server's
+    assert_eq!(written(&folder, "ssh_agent").await.trim(), "");
     // the agent runs on the server, in its folder, with its run token,
     // and with the server's data folder, not this computer's
     assert!(!written(&folder, "token").await.is_empty());

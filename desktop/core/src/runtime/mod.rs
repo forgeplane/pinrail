@@ -38,6 +38,8 @@ pub struct Runtime {
     bus: Bus,
     /// Variables added to every run's environment, from the config.
     run_env: BTreeMap<String, String>,
+    /// This computer's desktop session's variables, from the config.
+    session_env: BTreeMap<String, String>,
     /// The folder of the files attached to sessions, which every run may
     /// read.
     session_files: std::path::PathBuf,
@@ -73,6 +75,7 @@ impl Runtime {
         db: Arc<Db>,
         bus: Bus,
         run_env: BTreeMap<String, String>,
+        session_env: BTreeMap<String, String>,
         session_files: std::path::PathBuf,
         browser_link: Arc<crate::browser_link::BrowserLink>,
     ) -> Self {
@@ -83,6 +86,7 @@ impl Runtime {
             db,
             bus,
             run_env,
+            session_env,
             session_files,
             browser_link,
             spawns: Mutex::default(),

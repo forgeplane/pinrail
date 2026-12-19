@@ -54,6 +54,9 @@ pub struct Config {
     /// over the person's own. Empty but in tests, which put a stand-in
     /// agent on `PATH` with it.
     pub run_env: std::collections::BTreeMap<String, String>,
+    /// The desktop session's variables, such as `SSH_AUTH_SOCK`, which
+    /// every terminal on this computer gets: the app's own.
+    pub session_env: std::collections::BTreeMap<String, String>,
     /// The home folder whose agents' own history suggests folders to start
     /// a session in: the person's. `None` reads none, as the tests do, so
     /// that they do not depend on the computer they run on.
@@ -180,6 +183,11 @@ impl Config {
             host_binary: None,
             host_socket: None,
             run_env: Default::default(),
+            session_env: pinrail_host::environment::session_variables(
+                // one that is not text has no place in a message to the host
+                std::env::vars_os()
+                    .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))),
+            ),
             agent_history: None,
             ssh_home: None,
             ssh_program: PathBuf::from("ssh"),

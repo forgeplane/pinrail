@@ -61,6 +61,11 @@ impl Setup {
     /// A host, and a core whose runs find `claude` in a folder of the
     /// test's, linked to it once the runtime is turned on.
     fn new() -> Self {
+        Self::with(|_| {})
+    }
+
+    /// The same, with a config that `change` sets up further.
+    fn with(change: impl FnOnce(&mut Config)) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let registration = host(dir.path());
         let mut config = Config::new(dir.path().join("data"), 0);
@@ -69,6 +74,7 @@ impl Setup {
             "PATH".into(),
             common::stand_in_path_as(dir.path(), &["claude", "grok", "cursor-agent", "agy"]),
         );
+        change(&mut config);
         let app = Arc::new(Pinrail::open(config).unwrap());
         Setup {
             app,
@@ -1546,6 +1552,22 @@ async fn cursor_runs_in_a_terminal_it_knows_how_to_notify_in() {
             "{agent}"
         );
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_reaches_the_ssh_agent_of_the_desktop_session() {
+    let setup = Setup::with(|config| {
+        config.session_env = [("SSH_AUTH_SOCK".into(), "/session/agent".into())].into();
+    });
+    setup.turn_on().await;
+    let folder = setup.folder("app");
+    setup
+        .app
+        .runtime()
+        .start(&start("claude-code", &folder))
+        .await
+        .unwrap();
+    assert_eq!(file(folder.join("ssh_agent")).await, "/session/agent");
 }
 
 /// Runs git in `folder`, which must succeed.

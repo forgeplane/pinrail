@@ -162,7 +162,8 @@ echo "$*" >> "$state/calls"
 for last; do :; done
 target=$(echo "$*" | sed 's/.* -- \([^ ]*\).*/\1/')
 case "$1" in
-  -M) echo "p@pw's password: "
+  -M) echo "$SSH_AUTH_SOCK" > "$state/ssh_agent"
+      echo "p@pw's password: "
       # a login that waits for its answer
       case "$target" in *slow*) exec sleep 30 ;; esac
       touch "$state/$target"; exit 0 ;;
@@ -251,6 +252,7 @@ async fn a_login_in_a_terminal_logs_the_server_in_once_it_exits() {
     let registration = common::host(dir.path());
     let app = common::app_with(move |config| {
         config.ssh_program = ssh;
+        config.session_env = [("SSH_AUTH_SOCK".into(), "/session/agent".into())].into();
         config.host_socket = Some((registration.socket.clone(), registration.secret.clone()));
     });
     pinrail_core::runtime::watch(app.state.clone());
@@ -279,6 +281,9 @@ async fn a_login_in_a_terminal_logs_the_server_in_once_it_exits() {
         assert!(Instant::now() < deadline, "{host}");
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+    // `ssh` can use the keys that the person's SSH agent holds
+    let agent = std::fs::read_to_string(dir.path().join("state/ssh_agent")).unwrap();
+    assert_eq!(agent.trim(), "/session/agent");
     let calls = std::fs::read_to_string(dir.path().join("state/calls")).unwrap();
     let login = calls.lines().find(|l| l.starts_with("-M")).unwrap();
     assert!(!login.contains("BatchMode"), "{login}");

@@ -109,12 +109,6 @@ impl Runtime {
         if let Some(url) = self.forwarder(&open.host).filter(|_| !local) {
             env.insert("PINRAIL_URL".to_string(), url);
         }
-        // the desktop session is this computer's
-        let session_env = if local {
-            pinrail_host::environment::session_variables(std::env::vars())
-        } else {
-            BTreeMap::new()
-        };
         let spawned = link
             .call(
                 "terminal.spawn",
@@ -125,7 +119,7 @@ impl Runtime {
                     "cols": open.cols,
                     "rows": open.rows,
                     "env": env,
-                    "session_env": session_env,
+                    "session_env": self.session_env(&open.host),
                     "labels": {"shell": {"folder": folder, "repo": open.repo}},
                     "ephemeral": true,
                 }),

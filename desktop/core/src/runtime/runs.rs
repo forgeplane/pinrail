@@ -774,6 +774,7 @@ impl super::Runtime {
                     "cols": cols,
                     "rows": rows,
                     "env": env,
+                    "session_env": self.session_env(&run.host),
                     "labels": {"run": id},
                 }),
             )
@@ -1377,6 +1378,16 @@ impl super::Runtime {
 
     fn lock_startable(&self) -> std::sync::MutexGuard<'_, Startable> {
         self.startable.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The desktop session's variables for a terminal on `host`: none on a
+    /// server, as the session is this computer's.
+    pub(crate) fn session_env(&self, host: &str) -> BTreeMap<String, String> {
+        if host == LOCAL {
+            self.session_env.clone()
+        } else {
+            BTreeMap::new()
+        }
     }
 
     /// The link to `host`, when the host is connected.

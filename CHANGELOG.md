@@ -16,6 +16,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Draw scrollbars as thin bars in the theme's colours, in the app and in
   plugin views. The system's grey track no longer shows when the pointer
   is over a scrollbar.
+- Make your SSH agent available to the agents that Pinrail starts on this
+  computer, for commands such as `git push`, and to the terminal in which
+  you log in to a server.
 - Draw a single line at the edge of the sidebar. A second line showed
   beside it on every page.
 

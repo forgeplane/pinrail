@@ -272,6 +272,7 @@ async fn login(
                     .to_string_lossy(),
                 "cols": 100,
                 "rows": 24,
+                "session_env": state.runtime().session_env(LOCAL),
                 "labels": {"login": id},
                 // nothing of a login is worth keeping once it ends
                 "ephemeral": true,
