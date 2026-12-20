@@ -28,6 +28,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Added
 
+- Add `pinrail browser a11y`, which checks the accessibility of a shared tab
+  or of one element with axe-core. It reports problems such as low contrast,
+  missing labels, wrong roles and focus order, with how to fix each one.
 - Show the server of each agent that runs on one in `pinrail runs` and in
   Settings › Running agents. `pinrail runs --json` gives its name as
   `host_name`.

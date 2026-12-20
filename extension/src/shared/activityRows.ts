@@ -112,6 +112,7 @@ export function resultSize(command: string, result: unknown): string | undefined
   if (!result || typeof result !== "object") return undefined;
   const r = result as Record<string, unknown>;
   if (command === "screenshot" && typeof r.width === "number") return `${r.width} × ${r.height}`;
+  if (command === "a11y" && Array.isArray(r.problems)) return plural(r.problems.length, "problem", "problems");
   // an action answers what it acted on, which is no result to measure
   if (ACTIONS.includes(command) && command !== "eval") return undefined;
   if (Array.isArray(r.value)) return plural(r.value.length, "item", "items");

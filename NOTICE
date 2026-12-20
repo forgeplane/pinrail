@@ -19,3 +19,9 @@ This product includes framework icons from Simple Icons
 app's session header. The Angular icon is under the CC BY 4.0 licence and
 the Vue.js icon under the CC BY-NC-SA 4.0 licence; the others are under
 CC0 1.0.
+
+This product includes axe-core (https://github.com/dequelabs/axe-core) in
+the browser extension, under the Mozilla Public License 2.0:
+Copyright (c) 2015 - 2026 Deque Systems, Inc. Its source code is available
+at that address. The full text, with the licences of the libraries axe-core
+includes, is in licenses/axe-core.txt.

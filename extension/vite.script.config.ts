@@ -13,6 +13,7 @@ const SCRIPTS: Record<string, string> = {
   "capture-relay": "src/capture/relay.ts",
   source: "src/source/page.ts",
   recorder: "src/recorder/index.ts",
+  a11y: "src/a11y/index.ts",
 };
 const script = process.env.SCRIPT ?? "picker";
 if (!SCRIPTS[script]) throw new Error(`SCRIPT must be one of ${Object.keys(SCRIPTS).join(", ")}`);
@@ -20,6 +21,8 @@ if (!SCRIPTS[script]) throw new Error(`SCRIPT must be one of ${Object.keys(SCRIP
 export default defineConfig({
   publicDir: false,
   plugins: [devBuild(fileURLToPath(new URL("dist", import.meta.url)))],
+  // a11y.js carries axe-core, whose licence asks for its notice in every copy
+  esbuild: { legalComments: "inline" },
   build: {
     outDir: "dist",
     emptyOutDir: false,

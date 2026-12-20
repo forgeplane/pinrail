@@ -91,6 +91,7 @@ pinrail browser dom "form.settings" --depth 3
 pinrail browser dom main --html --out page.html
 pinrail browser styles "button.save" --property color,display
 pinrail browser source "button.save"
+pinrail browser a11y "form.settings"
 pinrail browser screenshot "button.save" --out save.png
 pinrail browser wait ".toast" --text "Saved" --timeout 15
 pinrail browser scroll "#comments"
@@ -118,6 +119,15 @@ pinrail browser replay
   browser's debugger for the file and line where a React component is
   defined, or for the element's event listeners on a page of plain HTML
   and scripts. Full capture does this without the option.
+- `a11y` checks the page's accessibility with axe-core. With a selector,
+  it checks one element, such as a pick, and what is inside it.
+  It prints problems such as low contrast, missing labels, wrong roles and
+  focus order, with the elements that have each one and how to fix it. Each
+  problem names its WCAG criterion, or says that it is a best practice. What
+  axe-core cannot decide is listed apart: check it yourself, for example
+  with `styles` or `screenshot`. The content of frames is not checked. After
+  a fix, run it again. An automatic check finds only some of the problems,
+  so do not report a page without any as fully accessible.
 - `screenshot --out <file>` saves a PNG of the page or of one element,
   and prints its path for you to open. `--width phone,tablet,desktop` (or
   widths in CSS pixels) and `--scheme light,dark` take one screenshot for

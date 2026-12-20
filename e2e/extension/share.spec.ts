@@ -1569,6 +1569,58 @@ test("storage reads cookies, localStorage, sessionStorage and IndexedDB with red
   );
 });
 
+test("an agent checks the accessibility of the page and of an element, without the debugger", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  const shared = await beside(context, extensionId, worker, site, "a11y");
+  const { page, env } = shared;
+  await share(shared);
+  await expect(page.locator("#result")).toHaveText("Prices: 404");
+  await worker.evaluate(() => {
+    const tracked = globalThis as unknown as { attaches?: number };
+    tracked.attaches = 0;
+    const real = chrome.debugger.attach.bind(chrome.debugger);
+    chrome.debugger.attach = ((...args: Parameters<typeof chrome.debugger.attach>) => {
+      tracked.attaches = (tracked.attaches ?? 0) + 1;
+      return real(...args);
+    }) as typeof chrome.debugger.attach;
+  });
+  await page.evaluate(() => {
+    document.querySelector<HTMLElement>(".items")!.style.cssText = "color: #aaa; background: #fff";
+    document.querySelector("label")!.remove();
+    document.querySelector("#coupon")!.removeAttribute("placeholder");
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<img id="banner" src="data:," /><iframe srcdoc="<p>Ad</p>"></iframe>`,
+    );
+  });
+
+  const cart = pinrailJson(["browser", "a11y", "form.cart"], { env });
+  const contrast = cart.problems.find((problem: any) => problem.rule === "color-contrast");
+  expect(contrast).toMatchObject({ impact: "serious", wcag: ["1.4.3"], count: 2 });
+  expect(contrast.elements[0].fix).toContain("foreground color: #aaaaaa, background color: #ffffff");
+  const found = cart.problems.map((problem: any) => problem.rule);
+  expect(found).toContain("label");
+  expect(found).not.toContain("image-alt");
+
+  const whole = pinrail(["browser", "a11y", "--markdown"], { env });
+  expect(whole.stderr).toBe("");
+  expect(whole.stdout).toContain("Accessibility problems in the page");
+  expect(whole.stdout).toContain("(image-alt; critical; WCAG 1.1.1)");
+  expect(whole.stdout).toContain("- `#banner`");
+  expect(whole.stdout).toContain("The content of 1 frame was not checked.");
+  expect(whole.stdout).not.toContain("pinrail-spotlight");
+
+  const missing = pinrail(["browser", "a11y", ".no-such-element"], { env });
+  expect(missing.code).toBe(2);
+  expect(missing.stderr).toContain("No element matches .no-such-element.");
+  expect(await page.evaluate(() => "axe" in window)).toBe(false);
+  expect(await worker.evaluate(() => (globalThis as unknown as { attaches?: number }).attaches)).toBe(0);
+});
+
 test("structured actions click, type, press, select, upload, drag, dialog and wait work with trusted events and audit log", async ({
   context,
   extensionId,

@@ -49,12 +49,13 @@ const LONGEST_WAIT: u64 = 15;
 /// The most of a command's title kept for the person's list.
 const TITLE_CHARS: usize = 120;
 
-const COMMANDS: [&str; 24] = [
+const COMMANDS: [&str; 25] = [
     "open",
     "close",
     "capture",
     "dom",
     "styles",
+    "a11y",
     "source",
     "storage",
     "replay",
@@ -542,7 +543,7 @@ async fn frames(
 }
 
 /// Runs a `command` on a shared tab, through its extension, with the
-/// command's `params`: `dom`, `styles`, `source`, `storage`, `screenshot`,
+/// command's `params`: `dom`, `styles`, `a11y`, `source`, `storage`, `screenshot`,
 /// `body`, `reload`, `wait`, `navigate`, `click`, `type`, `press`,
 /// `select`, `upload`, `drag`, `dialog` or `eval`. `tab` names a tab other
 /// than the one shared last. `open` opens a tab of the session's own at
@@ -612,7 +613,7 @@ async fn command(
     let waits = command == "reload" && params["wait"] == true;
     let before = link.console_cursor(&agent, &session, tab)?;
     let requests_before = link.network_cursor(&agent, &session, tab)?;
-    let within = if waits || command == "wait" {
+    let within = if waits || command == "wait" || command == "a11y" {
         RELOAD_WITHIN
     } else {
         state.config().browser_answer_within

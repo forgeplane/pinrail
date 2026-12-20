@@ -195,6 +195,7 @@ pinrail browser storage
 pinrail browser dom "form.settings"
 pinrail browser styles "button.save" --property color,display
 pinrail browser source "button.save"
+pinrail browser a11y "form.settings"
 pinrail browser screenshot "button.save" --out save.png
 pinrail browser wait --text "Saved"
 pinrail browser scroll --to bottom

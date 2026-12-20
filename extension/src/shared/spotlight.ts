@@ -124,6 +124,14 @@ export function spotlightFor(
         selector: WHOLE_PAGE.test(raw) ? null : raw,
       };
     }
+    case "a11y": {
+      const raw = typeof params.selector === "string" ? params.selector.trim() : "";
+      const whole = !raw || WHOLE_PAGE.test(raw);
+      return {
+        label: `${who} · checking accessibility of ${whole ? "page" : truncate(raw, 44)}`,
+        selector: whole ? null : raw,
+      };
+    }
     case "screenshot": {
       const raw = typeof params.selector === "string" ? params.selector.trim() : "";
       if (raw && !WHOLE_PAGE.test(raw)) {

@@ -151,7 +151,7 @@ export function createLink(host: LinkHost) {
 
   async function answer(command: Command) {
     const within =
-      (command.command === "reload" && command.params.wait) || command.command === "wait" || command.command === "open"
+      (command.command === "reload" && command.params.wait) || ["wait", "open", "a11y"].includes(command.command)
         ? RELOAD_WITHIN
         : COMMAND_WITHIN;
     let timer: ReturnType<typeof setTimeout> | undefined;

@@ -39,6 +39,7 @@ import {
 import type { ConsoleEntry } from "../shared/capture";
 import { RECORD_REQUESTS, RECORDING_NOW, type RecordingNow, type RecordRequest, type Step } from "../shared/recording";
 import type { DialogContext, OpenDialog } from "./actions";
+import { runA11yCommand } from "./a11y";
 import { describe, runCommand, runSourceCommand } from "./commands";
 import { injectCapture, registerCapture, sitePattern, unregisterCapture, watchRequests } from "./light";
 import { PROTOCOL, debuggerMessage, heard, send, target, type Params } from "./debuggee";
@@ -257,14 +258,16 @@ async function run(command: Command): Promise<CommandResult> {
           ? await runReplayCommand(command.tab, share.recording === true, command.params)
           : command.command === "storage"
             ? await runStorageCommand(command.tab, share.url, command.params, entry.redact, share.mode === "full")
-            : command.command === "wait"
-              ? await runWaitCommand(command.tab, command.params)
-              : command.command === "scroll"
-                ? await runScrollCommand(command.tab, command.params)
-                : share.mode === "full"
-                  ? await runCommand(target(command.tab), command, dialogs)
-                  : ((await runWithoutDebugger(command.tab, command)) ??
-                    (await whileAttached(command.tab, () => runCommand(target(command.tab), command, dialogs))));
+            : command.command === "a11y"
+              ? await runA11yCommand(command.tab, command.params)
+              : command.command === "wait"
+                ? await runWaitCommand(command.tab, command.params)
+                : command.command === "scroll"
+                  ? await runScrollCommand(command.tab, command.params)
+                  : share.mode === "full"
+                    ? await runCommand(target(command.tab), command, dialogs)
+                    : ((await runWithoutDebugger(command.tab, command)) ??
+                      (await whileAttached(command.tab, () => runCommand(target(command.tab), command, dialogs))));
     // in light capture, what the page logged while it loaded comes from its
     // content script, behind the debugger's load event: it goes out first
     if (share.mode !== "full" && (answer.result as { loaded?: boolean } | undefined)?.loaded === true) {

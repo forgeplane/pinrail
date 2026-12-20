@@ -3,7 +3,7 @@
 
 import { spawn } from "node:child_process";
 
-const SCRIPTS = ["picker", "markers", "spotlight", "capture-page", "capture-relay", "source", "recorder"];
+const SCRIPTS = ["picker", "markers", "spotlight", "capture-page", "capture-relay", "source", "recorder", "a11y"];
 const watch = process.argv.includes("--watch");
 const args = [
   "vite",

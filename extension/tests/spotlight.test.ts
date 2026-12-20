@@ -77,6 +77,14 @@ describe("spotlightFor", () => {
       label: "Claude · capturing page",
       selector: null,
     });
+    expect(spotlightFor({ command: "a11y", params: { selector: "form.cart" } }, "Claude")).toEqual({
+      label: "Claude · checking accessibility of form.cart",
+      selector: "form.cart",
+    });
+    expect(spotlightFor({ command: "a11y", params: {} }, "Claude")).toEqual({
+      label: "Claude · checking accessibility of page",
+      selector: null,
+    });
     expect(spotlightFor({ command: "screenshot", params: { full_page: true } }, "Claude")).toEqual({
       label: "Claude · capturing full page",
       selector: null,

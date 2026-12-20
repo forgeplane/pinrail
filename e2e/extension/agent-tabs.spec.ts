@@ -47,6 +47,9 @@ test("an agent opens a tab of its own in the session's tab group, acts in it and
     .toBeDefined();
   const tab = String(opened!.tab);
 
+  // the checks run in a tab in the background too
+  expect(pinrailJson(["browser", "a11y", "form.cart", "--tab", tab], { env }).problems).toEqual([]);
+
   // in the background, in a group named after the session
   const placed = await worker.evaluate(async (id) => {
     const tab = await chrome.tabs.get(id);

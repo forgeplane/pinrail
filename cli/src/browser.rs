@@ -193,6 +193,26 @@ enum BrowserCommand {
         #[arg(long, value_name = "WIDTH", value_parser = screen_width)]
         width: Option<u32>,
     },
+    /// Check the accessibility of the page, or of one element, with axe-core
+    ///
+    /// Prints the problems, the worst first, such as low contrast, missing
+    /// labels, wrong roles and focus order, with the elements that have each
+    /// one and how to fix it. What axe-core cannot decide, such as the
+    /// contrast of text over an image, is listed apart, for you to check.
+    /// With a selector, only that element and what is inside it are
+    /// checked. The content of frames is not checked.
+    ///
+    ///     pinrail browser a11y
+    ///     pinrail browser a11y "form.settings"
+    #[command(verbatim_doc_comment)]
+    A11y {
+        /// A CSS selector, such as a pick's, to check the first element it
+        /// matches (default: the page)
+        selector: Option<String>,
+        /// How many elements to print for each problem, at most 100 (default: 5)
+        #[arg(long)]
+        limit: Option<usize>,
+    },
     /// Print the component and source file that rendered an element
     ///
     /// Reads the framework metadata a development build attaches to the
@@ -874,6 +894,16 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
             output.data(&session.command("styles", params)?.0, |answer| {
                 at_width(answer) + &styles(answer)
             });
+        }
+        BrowserCommand::A11y { selector, limit } => {
+            let mut params = json!({});
+            if let Some(selector) = selector {
+                params["selector"] = json!(selector);
+            }
+            if let Some(limit) = limit {
+                params["limit"] = json!(limit);
+            }
+            output.data(&session.command("a11y", params)?.0, a11y);
         }
         BrowserCommand::Replay { last, out } => {
             let mut params = json!({});
@@ -2124,6 +2154,87 @@ fn styles(answer: &Value) -> String {
     out
 }
 
+/// One problem of an accessibility check, with its elements.
+fn a11y_problem(problem: &Value, out: &mut String) {
+    let mut about = vec![text(&problem["rule"]).to_string()];
+    about.extend(problem["impact"].as_str().map(str::to_string));
+    let wcag: Vec<&str> = problem["wcag"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(text)
+        .collect();
+    about.push(if wcag.is_empty() {
+        "best practice".to_string()
+    } else {
+        format!("WCAG {}", wcag.join(", "))
+    });
+    out.push_str(&format!(
+        "\n- {} ({})\n  {}\n",
+        text(&problem["summary"]),
+        about.join("; "),
+        text(&problem["help_url"])
+    ));
+    let elements = problem["elements"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    for element in elements {
+        out.push_str(&format!("  - `{}`\n", text(&element["selector"])));
+        let html = text(&element["html"]).replace('\n', " ");
+        out.push_str(&format!("    {html}\n"));
+        for line in text(&element["fix"]).lines().filter(|l| !l.is_empty()) {
+            out.push_str(&format!("    {line}\n"));
+        }
+    }
+    let count = problem["count"].as_u64().unwrap_or(0) as usize;
+    if count > elements.len() {
+        out.push_str(&format!(
+            "  … showing {} of {count} elements; pass --limit for more.\n",
+            elements.len()
+        ));
+    }
+}
+
+fn a11y(answer: &Value) -> String {
+    let mut out = matched(answer);
+    let of = match answer["selector"].as_str() {
+        Some(selector) => format!("`{selector}`"),
+        None => "the page".to_string(),
+    };
+    let list = |key: &str| answer[key].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let (problems, to_check) = (list("problems"), list("to_check"));
+    if problems.is_empty() {
+        out.push_str(&format!(
+            "axe-core found no accessibility problems in {of}.\n"
+        ));
+    } else {
+        out.push_str(&format!(
+            "Accessibility problems in {of} ({}):\n",
+            problems.len()
+        ));
+        for problem in problems {
+            a11y_problem(problem, &mut out);
+        }
+    }
+    if !to_check.is_empty() {
+        out.push_str(&format!(
+            "\nTo check yourself, as axe-core could not decide ({}):\n",
+            to_check.len()
+        ));
+        for problem in to_check {
+            a11y_problem(problem, &mut out);
+        }
+    }
+    if let Some(frames) = answer["frames"].as_u64().filter(|frames| *frames > 0) {
+        out.push_str(&format!(
+            "\nThe content of {} was not checked.\n",
+            plural(frames as usize, "frame", "frames")
+        ));
+    }
+    out
+}
+
 fn source(answer: &Value) -> String {
     let mut out = matched(answer);
     let selector = text(&answer["selector"]);
@@ -3107,6 +3218,50 @@ mod tests {
         assert!(!printed.contains("No rule of the page sets them."));
         assert!(!printed.contains("Matched rules"));
         assert!(printed.contains("Inherited rules, the later ones winning:\n- `body`"));
+    }
+
+    #[test]
+    fn an_accessibility_check_lists_the_problems_apart_from_what_to_check() {
+        let answer = json!({
+            "selector": "form", "matches": 2, "frames": 1,
+            "problems": [{
+                "rule": "label", "impact": "critical", "summary": "Form elements must have labels",
+                "wcag": ["4.1.2"], "help_url": "https://example.com/label", "count": 3,
+                "elements": [{
+                    "selector": "#coupon", "html": "<input id=\"coupon\">",
+                    "fix": "Fix any of the following:\n  Element has no title attribute",
+                }],
+            }],
+            "to_check": [{
+                "rule": "region", "impact": null, "summary": "Use landmarks", "wcag": [],
+                "help_url": "https://example.com/region", "count": 0, "elements": [],
+            }],
+        });
+        assert_eq!(
+            a11y(&answer),
+            "`form` matches 2 elements; this is the first.\n\
+             Accessibility problems in `form` (1):\n\
+             \n\
+             - Form elements must have labels (label; critical; WCAG 4.1.2)\n\
+             \x20 https://example.com/label\n\
+             \x20 - `#coupon`\n\
+             \x20   <input id=\"coupon\">\n\
+             \x20   Fix any of the following:\n\
+             \x20     Element has no title attribute\n\
+             \x20 … showing 1 of 3 elements; pass --limit for more.\n\
+             \n\
+             To check yourself, as axe-core could not decide (1):\n\
+             \n\
+             - Use landmarks (region; best practice)\n\
+             \x20 https://example.com/region\n\
+             \n\
+             The content of 1 frame was not checked.\n"
+        );
+        let clean = json!({ "problems": [], "to_check": [], "frames": 0 });
+        assert_eq!(
+            a11y(&clean),
+            "axe-core found no accessibility problems in the page.\n"
+        );
     }
 
     #[test]

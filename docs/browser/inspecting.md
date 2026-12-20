@@ -77,6 +77,15 @@ pinrail browser source "button.save" --debugger
 
 `dom` supports an accessibility tree view (`--a11y`) and saving full HTML to a file (`--out`) for large pages. `source` resolves the framework component and source file of any selector without requiring a pick first; with `--debugger` (or in full capture), it also locates plain-HTML event listener files and lines.
 
+### Accessibility checks
+
+```sh
+pinrail browser a11y
+pinrail browser a11y "form.settings"
+```
+
+`a11y` checks the page with [axe-core](https://github.com/dequelabs/axe-core), or one element and everything inside it. It reports problems such as low contrast, missing labels, wrong roles and focus order. Each problem comes with its WCAG criterion, the elements that have it and how to fix them. Pick an element and ask your agent to check its accessibility, for example "Check this form's accessibility and fix the problems". The check works on read-only tabs and does not cover the content of frames.
+
 ### Storage
 
 ```sh

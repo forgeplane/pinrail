@@ -1024,6 +1024,23 @@ async fn a_command_goes_to_the_extension_and_its_answer_back() {
         "dark"
     );
 
+    let asked = command(
+        &served,
+        json!({ "command": "a11y", "params": { "selector": "form.cart" } }),
+    );
+    let sent = hear(&mut socket).await;
+    assert_eq!(sent["command"], "a11y");
+    assert_eq!(sent["params"], json!({ "selector": "form.cart" }));
+    say(
+        &mut socket,
+        json!({
+            "t": "reply", "id": sent["id"], "ok": true,
+            "result": { "problems": [], "to_check": [], "frames": 0 },
+        }),
+    )
+    .await;
+    assert_eq!(asked.await.unwrap().status(), StatusCode::OK);
+
     // what the extension could not do, in its words
     let asked = command(
         &served,
