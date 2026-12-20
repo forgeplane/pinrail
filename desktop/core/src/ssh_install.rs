@@ -70,7 +70,7 @@ pub fn verify(data: &[u8], signature: &str, key: &str) -> Result<(), String> {
         .map_err(|_| "The archive's signature does not match it.".to_string())
 }
 
-/// Where an install has got to, for the person to see.
+/// Where an install or an uninstall has got to, for the person to see.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stage {
     /// Reading or packing the programs on this computer.
@@ -83,6 +83,8 @@ pub enum Stage {
     Checking,
     /// Reading what the server has now.
     Probing,
+    /// Stopping the host and deleting Pinrail from the server.
+    Uninstalling,
 }
 
 impl Stage {
@@ -98,6 +100,7 @@ impl Stage {
             }
             Stage::Checking => json!({"stage": "checking"}),
             Stage::Probing => json!({"stage": "probing"}),
+            Stage::Uninstalling => json!({"stage": "uninstalling"}),
         }
     }
 }

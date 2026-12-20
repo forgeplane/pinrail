@@ -72,11 +72,11 @@ export type Host = {
     probe?: HostProbe;
     probe_error?: string;
     /** whether Pinrail is to be installed or upgraded there */
-    install?: "needed" | "upgrade" | "current" | "unsupported" | "installing";
+    install?: "needed" | "upgrade" | "current" | "unsupported" | "installing" | "uninstalling";
     /** while installing, where the install is, with the bytes so far and in
      *  all while downloading or copying */
     progress?: {
-      stage: "preparing" | "downloading" | "copying" | "checking" | "probing";
+      stage: "preparing" | "downloading" | "copying" | "checking" | "probing" | "uninstalling";
       done?: number;
       total?: number;
     };
@@ -298,6 +298,9 @@ export const runtime = {
   /** Installs or upgrades pinrail-host and pinrail on a server; `linked`
    *  says whether ~/.local/bin/pinrail is Pinrail's. */
   installHost: (id: string) => request<Host & { linked: boolean }>("POST", `/api/v1/hosts/${seg(id)}/install`),
+  /** Disconnects a server's agents, stops what runs there and deletes
+   *  Pinrail from it. The server stays in the list. */
+  uninstallHost: (id: string) => request<Host>("DELETE", `/api/v1/hosts/${seg(id)}/install`),
   /** The agents on a server, while the core is connected to it. */
   hostAgents: async (id: string) =>
     (await request<{ agents: HostAgent[] }>("GET", `/api/v1/hosts/${seg(id)}/agents`, undefined, { asPerson: true }))

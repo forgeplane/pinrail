@@ -3,7 +3,8 @@
 // destination, renamed and removed, and a server's agents are connected.
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
-import type { Host, HostAgent, SshConfigHost } from "../../api/runtime";
+import type { Host, HostAgent, Run, Shell, SshConfigHost } from "../../api/runtime";
+import { core } from "../../testing/core";
 import { cleanup, render } from "../../testing/render";
 import { HostsSection, defaultName } from "./HostsSection";
 
@@ -38,6 +39,11 @@ const fake = vi.hoisted(() => ({
   refuseInstall: null as string | null,
   /** while set, an install waits for it */
   holdInstall: null as Promise<void> | null,
+  uninstalls: [] as string[],
+  /** why an uninstall fails, if it does */
+  refuseUninstall: null as string | null,
+  runs: [] as Run[],
+  shells: [] as Shell[],
   /** the agents on each server, by host id */
   agents: {} as Record<string, HostAgent[]>,
 }));
@@ -99,6 +105,26 @@ vi.mock("../../api/runtime", async (real) => {
         );
         return { ...fake.hosts.find((h) => h.id === id)!, linked: true };
       },
+      uninstallHost: async (id: string) => {
+        fake.uninstalls.push(id);
+        if (fake.refuseUninstall) throw new ApiError(409, { error: "conflict", message: fake.refuseUninstall });
+        fake.hosts = fake.hosts.map((h) =>
+          h.id === id && h.link.probe
+            ? {
+                ...h,
+                link: {
+                  ...h.link,
+                  install: "needed" as const,
+                  connection: undefined,
+                  probe: { ...h.link.probe, host_version: null },
+                },
+              }
+            : h,
+        );
+        return fake.hosts.find((h) => h.id === id)!;
+      },
+      runs: async () => ({ runs: fake.runs }),
+      shells: async () => fake.shells,
       hostAgents: async (id: string) => fake.agents[id] ?? [],
       connectHostAgent: async (id: string, agent: string) => {
         fake.agents[id] = fake.agents[id].map((a) => (a.id === agent ? { ...a, state: "connected" as const } : a));
@@ -128,6 +154,10 @@ afterEach(() => {
   fake.installs = [];
   fake.refuseInstall = null;
   fake.holdInstall = null;
+  fake.uninstalls = [];
+  fake.refuseUninstall = null;
+  fake.runs = [];
+  fake.shells = [];
   fake.agents = {};
   cleanup();
 });
@@ -518,6 +548,64 @@ test("a server with this version offers Reinstall in its menu", async () => {
   await page.getByRole("button", { name: "Actions for new" }).click();
   await expect.element(page.getByRole("menuitem", { name: "Rename" })).toBeVisible();
   await expect.element(page.getByRole("menuitem", { name: "Reinstall Pinrail" })).not.toBeInTheDocument();
+});
+
+test("Uninstall names what stops, says why it failed, and leaves the server to install on again", async () => {
+  const linked: Host = {
+    ...box,
+    link: {
+      ...notInstalled,
+      install: "current",
+      probe: { ...probe, host_version: "0.7.0", linger: true },
+      connection: { enabled: true, state: "ready" },
+    },
+  };
+  fake.hosts = [local, linked];
+  const run = { agent: "claude-code", session: { agent: "claude-code", id: "s1" } };
+  fake.runs = [
+    { ...run, id: "run_1", host: "h_box" },
+    { ...run, id: "run_2", host: "local", session: { agent: "claude-code", id: "s2" } },
+  ] as unknown as Run[];
+  fake.shells = [
+    { terminal: "h_box:t_1", host: "h_box", folder: "/srv/site", repo: null, program: null, busy: false },
+    { terminal: "local:t_1", host: "local", folder: "/code/here", repo: null, program: null, busy: false },
+  ] as unknown as Shell[];
+  core.answer("sessions", {
+    sessions: [
+      { agent: "claude-code", id: "s1", title: "Fix the login" },
+      { agent: "claude-code", id: "s2", title: "On this computer" },
+    ],
+  });
+  await render(<HostsSection open />);
+  const choose = async (item: string) => {
+    await page.getByRole("button", { name: "Actions for box" }).click();
+    await page.getByRole("menuitem", { name: item }).click();
+  };
+  const dialog = page.getByRole("dialog");
+  await choose("Remove");
+  await expect.element(dialog.getByText("Pinrail stays installed on the server.", { exact: false })).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  fake.refuseUninstall = "The Pinrail app keeps its data on this server.";
+  await choose("Uninstall Pinrail");
+  await expect.element(dialog.getByRole("heading", { name: "Uninstall Pinrail from box?" })).toBeVisible();
+  await expect.element(dialog.getByRole("listitem").first()).toHaveTextContent("Fix the loginAgent");
+  await expect.element(dialog.getByRole("listitem").last()).toHaveTextContent("siteTerminal");
+  expect(dialog.getByRole("listitem").elements()).toHaveLength(2);
+  await expect.element(dialog.getByText("loginctl disable-linger")).toBeVisible();
+  const confirm = dialog.getByRole("button", { name: "Uninstall", exact: true });
+  await confirm.click();
+  await expect.element(dialog.getByText("The Pinrail app keeps its data on this server.")).toBeVisible();
+
+  fake.refuseUninstall = null;
+  await confirm.click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(fake.uninstalls).toEqual(["h_box", "h_box"]);
+  await expect.element(page.getByRole("button", { name: "Install Pinrail on box" })).toBeVisible();
+  // there is nothing left to uninstall
+  await page.getByRole("button", { name: "Actions for box" }).click();
+  await expect.element(page.getByRole("menuitem", { name: "Remove" })).toBeVisible();
+  await expect.element(page.getByRole("menuitem", { name: "Uninstall Pinrail" })).not.toBeInTheDocument();
 });
 
 test("adding a server a key logs in to goes on to the install", async () => {

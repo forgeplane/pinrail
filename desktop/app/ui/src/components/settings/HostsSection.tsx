@@ -1,12 +1,15 @@
 // Settings › Hosts: this computer and the servers the person added. Each
 // row has the host's state, a box for each problem with the button that
 // fixes it, the agents on a connected server in a section that folds, and
-// Rename and Remove in a menu.
+// Rename, Reinstall Pinrail, Uninstall Pinrail and Remove in a menu.
 
-import { Laptop, MoreHorizontal, Pencil, Plus, RefreshCw, Server, Trash2 } from "lucide-react";
+import { Laptop, MoreHorizontal, PackageX, Pencil, Plus, RefreshCw, Server, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { errorMessage } from "../../api/client";
+import { agentOf } from "@pinrail/agent-icons";
+import { api, errorMessage } from "../../api/client";
 import { runtime, type Host, type HostAgent, type SshConfigHost } from "../../api/runtime";
+import { sessionLabel } from "../../lib/sessions";
+import { shellLabel } from "../../lib/shells";
 import { Dialog } from "../Dialog";
 import { PopoverMenu } from "../PopoverMenu";
 import { TerminalPane } from "../terminal/TerminalPane";
@@ -41,6 +44,9 @@ function stateOf(host: Host): { label: string; tone: Tone; detail?: string } {
   }
   if (host.link.state === "logged_in" && host.link.install === "installing") {
     return { label: "Installing Pinrail", tone: "neutral" };
+  }
+  if (host.link.state === "logged_in" && host.link.install === "uninstalling") {
+    return { label: "Uninstalling Pinrail", tone: "neutral" };
   }
   const connection = host.link.connection;
   switch (connection?.state) {
@@ -128,6 +134,7 @@ export function HostsSection({ open }: { open: boolean }) {
   // the servers whose login is open in their rows
   const [loggingIn, setLoggingIn] = useState<string[]>([]);
   const [installing, setInstalling] = useState<Host | null>(null);
+  const [uninstalling, setUninstalling] = useState<Host | null>(null);
   // a server just added goes on to the install once it is logged in to
   const added = useRef<string | null>(null);
 
@@ -182,6 +189,7 @@ export function HostsSection({ open }: { open: boolean }) {
               onLogIn={() => logIn(host)}
               onLoginDone={(loggedIn) => loginDone(host.id, loggedIn)}
               onInstall={() => setInstalling(host)}
+              onUninstall={() => setUninstalling(host)}
               onTryAgain={() => runtime.checkHost(host.id).then(load, (e: unknown) => setError(errorMessage(e)))}
               onRename={() => setRenaming(host)}
               onRemove={() => setRemoving(host)}
@@ -224,6 +232,15 @@ export function HostsSection({ open }: { open: boolean }) {
           host={installing}
           onDone={() => {
             setInstalling(null);
+            void load();
+          }}
+        />
+      ) : null}
+      {uninstalling ? (
+        <UninstallDialog
+          host={uninstalling}
+          onDone={() => {
+            setUninstalling(null);
             void load();
           }}
         />
@@ -446,14 +463,14 @@ function problems(
   return list;
 }
 
-/** A host's row: its name and destination, its state, the menu with
- *  Rename and Remove, what the probe found, its problems and its agents. */
+/** A host's row: its name and destination, its state, its menu, what the probe found, its problems and its agents. */
 function HostRow({
   host,
   loggingIn,
   onLogIn,
   onLoginDone,
   onInstall,
+  onUninstall,
   onTryAgain,
   onRename,
   onRemove,
@@ -464,6 +481,7 @@ function HostRow({
   onLogIn: () => void;
   onLoginDone: (loggedIn?: Host) => void;
   onInstall: () => void;
+  onUninstall: () => void;
   /** checks the server now, until it says what it found */
   onTryAgain: () => Promise<void>;
   onRename: () => void;
@@ -536,7 +554,7 @@ function HostRow({
         : problems(host, { onLogIn, onInstall, onTryAgain: tryAgain, trying, tried }).map((problem, i) => (
             <HostProblem key={i} problem={problem} />
           ))}
-      {!local && linked ? <HostAgents host={host} /> : null}
+      {!local && linked && host.link.install !== "uninstalling" ? <HostAgents host={host} /> : null}
       {menu ? (
         <PopoverMenu
           anchor={menu}
@@ -546,6 +564,10 @@ function HostRow({
             // a server that needs an install or an upgrade has a button for it
             ...(host.link.state === "logged_in" && host.link.install === "current"
               ? [{ label: "Reinstall Pinrail", icon: RefreshCw, onPick: onInstall }]
+              : []),
+            // its agents are disconnected through the link to it
+            ...(linked && host.link.install !== "installing" && host.link.install !== "uninstalling"
+              ? [{ label: "Uninstall Pinrail", icon: PackageX, onPick: onUninstall, danger: true }]
               : []),
             { label: "Remove", icon: Trash2, onPick: onRemove, danger: true },
           ]}
@@ -792,6 +814,13 @@ function RemoveHostDialog({ host, onRemoved, onClose }: { host: Host; onRemoved:
       <p className="dim">
         Pinrail forgets this host. Nothing on the server changes. Sessions that ran on it stay in Pinrail, and you can
         add the host again later.
+        {host.link.probe?.host_version ? (
+          <>
+            {" "}
+            Pinrail stays installed on the server. To delete it there too, choose <b>Uninstall Pinrail</b> in the
+            server's menu first.
+          </>
+        ) : null}
       </p>
       {problem ? <p className="notice notice-danger">{problem}</p> : null}
       <div className="dialog-actions">
@@ -980,6 +1009,103 @@ function InstallDialog({ host, onDone }: { host: Host; onDone: () => void }) {
         </button>
         <button type="button" className="chrome-button button-primary" disabled={busy} onClick={() => void install()}>
           {busy ? doing : verb}
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** What runs on the server `host`, by name: its agents' sessions, and the
+ *  person's own terminals. */
+async function runningOn(host: string): Promise<{ agents: string[]; terminals: string[] }> {
+  const [{ runs }, { sessions }, shells] = await Promise.all([
+    runtime.runs({ state: "live" }),
+    api.sessions({ running: "true", limit: "500" }),
+    runtime.shells(),
+  ]);
+  return {
+    agents: runs
+      .filter((run) => run.host === host)
+      .map((run) => {
+        const session = sessions.find((s) => s.agent === run.session?.agent && s.id === run.session.id);
+        return session ? sessionLabel(session) : `${agentOf(run.agent)?.label ?? run.agent} session`;
+      }),
+    terminals: shells.filter((shell) => shell.host === host).map(shellLabel),
+  };
+}
+
+/** Asks before Pinrail is deleted from a server, and names what stops. */
+function UninstallDialog({ host, onDone }: { host: Host; onDone: () => void }) {
+  const cancel = useRef<HTMLButtonElement>(null);
+  const [running, setRunning] = useState<{ agents: string[]; terminals: string[] } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    runningOn(host.id).then(setRunning, (e: unknown) => setProblem(errorMessage(e)));
+  }, [host.id]);
+
+  const uninstall = async () => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await runtime.uninstallHost(host.id);
+      onDone();
+    } catch (e) {
+      setProblem(errorMessage(e));
+      setBusy(false);
+    }
+  };
+
+  const stops = running
+    ? [
+        ...running.agents.map((name) => ({ name, kind: "Agent" })),
+        ...running.terminals.map((name) => ({ name, kind: "Terminal" })),
+      ]
+    : [];
+  return (
+    <Dialog labelledBy="uninstall-host-title" className="host-dialog" initialFocus={cancel} onClose={onDone}>
+      <div className="dialog-head">
+        <h2 id="uninstall-host-title">Uninstall Pinrail from {host.name}?</h2>
+      </div>
+      <p className="dim">
+        This disconnects the agents on the server from Pinrail, and deletes <span className="mono">pinrail-host</span>,
+        the <span className="mono">pinrail</span> command and its copies of the files you attached to sessions. The
+        server stays in the list, and its sessions stay in Pinrail.
+      </p>
+      {stops.length ? (
+        <div className="host-stops">
+          <p>These agents and terminals will stop:</p>
+          <ul>
+            {stops.map(({ name, kind }, i) => (
+              <li key={i}>
+                <span>{name}</span>
+                <small>{kind}</small>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : running ? (
+        <p className="dim">No agents or terminals run on it now.</p>
+      ) : null}
+      {host.link.probe?.linger ? (
+        <p className="dim">
+          Lingering stays on for {host.link.probe.user}. To turn it off, run{" "}
+          <span className="mono">loginctl disable-linger</span> on the server.
+        </p>
+      ) : null}
+      {problem ? <p className="notice notice-danger">{problem}</p> : null}
+      <div className="dialog-actions">
+        <button ref={cancel} type="button" className="chrome-button" onClick={onDone}>
+          {busy ? "Close" : "Cancel"}
+        </button>
+        <button
+          type="button"
+          className="chrome-button button-danger"
+          disabled={busy || running === null}
+          onClick={() => void uninstall()}
+        >
+          {busy ? "Uninstalling…" : "Uninstall"}
         </button>
       </div>
     </Dialog>

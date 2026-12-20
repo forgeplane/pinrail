@@ -31,7 +31,10 @@ pub fn routes() -> Router<ApiState> {
         )
         .route("/api/v1/hosts/{host}/check", post(check))
         .route("/api/v1/hosts/{host}/login", post(login).delete(stop_login))
-        .route("/api/v1/hosts/{host}/install", post(install))
+        .route(
+            "/api/v1/hosts/{host}/install",
+            post(install).delete(uninstall),
+        )
         .route("/api/v1/hosts/{host}/agents", get(agents))
         .route("/api/v1/hosts/{host}/folders", get(folders))
         .route(
@@ -243,6 +246,46 @@ async fn install(
     let mut answer = host_json(&state, &host);
     answer["linked"] = json!(link != crate::ssh_install::Link::Other);
     Ok(Json(answer))
+}
+
+/// Uninstalls Pinrail from a server: disconnects its agents, stops what
+/// runs there and the host, and deletes Pinrail's programs and files. The
+/// server and the sessions that ran on it stay. Answers with the host as it
+/// is probed afterwards, or 409 on a server where the app keeps its data.
+async fn uninstall(
+    State(state): State<Arc<Pinrail>>,
+    _person: Person,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let (host, target) = server(&state, &id)?;
+    let link = server_link(&state, &id)?;
+    let app = state.clone();
+    // a task of its own, so that it goes on when the window is closed
+    tokio::spawn(async move {
+        let stop = async {
+            let sha = skill_sha(&app);
+            let agents = link
+                .call("machine.agents", json!({ "sha": sha }))
+                .await
+                .map_err(|e| e.to_string())?;
+            for agent in agents.as_array().into_iter().flatten() {
+                if agent["found"] == true {
+                    let params = json!({ "agent": agent["id"], "sha": sha });
+                    link.call("machine.disconnect", params)
+                        .await
+                        .map_err(|e| format!("{}: {e}", agent["name"].as_str().unwrap_or("")))?;
+                }
+            }
+            app.runtime().stop_host(&id).await?;
+            // or it would start the host again
+            app.runtime().unlink(&id);
+            Ok(())
+        };
+        app.logins().uninstall(&id, &target, stop).await
+    })
+    .await
+    .map_err(|e| Error::Internal(e.to_string()))??;
+    Ok(Json(host_json(&state, &host)))
 }
 
 /// Opens a terminal on this computer that logs in to the server with

@@ -6944,7 +6944,41 @@ button.thread-line:hover strong {
 .host-install-progress progress::-webkit-progress-value {
   background: var(--accent);
 }
-/* the Add a host, Rename and Remove dialogs */
+/* what stops when Pinrail is uninstalled from a server */
+.host-stops p {
+  margin: 0 0 6px;
+}
+.host-stops ul {
+  max-height: 180px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.host-stops li {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 7px 10px;
+}
+.host-stops li + li {
+  border-top: 1px solid var(--border);
+}
+.host-stops li span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.host-stops li small {
+  flex: none;
+  color: var(--dim);
+  font-size: var(--text-xs);
+}
+/* the dialogs of the Hosts page */
 .host-dialog {
   width: 520px;
 }

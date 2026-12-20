@@ -555,6 +555,124 @@ async fn a_host_installed_over_the_running_one_takes_over_its_agents() {
     }
 }
 
+/// Every file and folder in `dir`, by its path there.
+fn contents(dir: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut folders = vec![dir.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let path = entry.path();
+            found.push(path.strip_prefix(dir).unwrap().display().to_string());
+            if path.is_dir() && !path.is_symlink() {
+                folders.push(path);
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn uninstalling_stops_what_runs_on_the_server_and_leaves_nothing_of_pinrail() {
+    let linked = linked().await;
+    let (app, host) = (&linked.app, &linked.host);
+    let home = linked.server.state.join("home");
+    let data = home.join(".local/share/pinrail");
+    let programs = home.join(".local/bin");
+    std::fs::create_dir_all(&programs).unwrap();
+    std::fs::write(data.join("bin/pinrail"), "").unwrap();
+    std::os::unix::fs::symlink(data.join("bin/pinrail"), programs.join("pinrail")).unwrap();
+    // an agent connected, with a file of a session's, a run and a terminal
+    std::fs::create_dir_all(home.join(".claude")).unwrap();
+    std::fs::write(
+        home.join(".claude/settings.json"),
+        r#"{"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"mine"}]}]}}"#,
+    )
+    .unwrap();
+    call(app, "PUT", "/api/v1/hosts/skill", Some(skill("one"))).await;
+    let agent = format!("/api/v1/hosts/{host}/agents/claude-code");
+    let (status, connected) = call(app, "PUT", &agent, None).await;
+    assert_eq!(status, 200, "{connected}");
+    std::fs::create_dir_all(data.join("sessions/s1")).unwrap();
+    std::fs::write(data.join("sessions/s1/notes.txt"), "notes").unwrap();
+    let folder = home.join("project");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("records"), "").unwrap();
+    let run = linked.start(&folder).await;
+    let id = run["id"].as_str().unwrap();
+    written(&folder, "token").await;
+    let (status, shell) = call(app, "POST", "/api/v1/shells", Some(json!({"host": host}))).await;
+    assert_eq!(status, 201, "{shell}");
+    let registration =
+        pinrail_host::registration::Registration::read(&data.join("host/host.json")).unwrap();
+    let sockets = std::fs::read_to_string(data.join("host/socket_dir")).unwrap();
+
+    let install = format!("/api/v1/hosts/{host}/install");
+    let (status, left) = call(app, "DELETE", &install, None).await;
+    assert_eq!(status, 200, "{left}");
+
+    // the server stays, and can be installed on again
+    assert_eq!(left["link"]["install"], "needed", "{left}");
+    assert_eq!(left["link"]["connection"], Value::Null, "{left}");
+    // the run ended as stopped, and its session stays
+    let run = linked.run(id).await;
+    assert_eq!(run["state"], "ended", "{run}");
+    let session = format!(
+        "/api/v1/sessions/claude-code/{}",
+        run["session"]["id"].as_str().unwrap()
+    );
+    assert_eq!(call(app, "GET", &session, None).await.0, 200);
+    let (_, shells) = call(app, "GET", "/api/v1/shells", None).await;
+    assert_eq!(shells["shells"], json!([]));
+    assert!(!registration.may_be_live(), "the host still runs");
+
+    assert!(!data.exists(), "{:?}", contents(&data));
+    assert!(!Path::new(&sockets).exists(), "{sockets}");
+    assert_eq!(contents(&programs), Vec::<String>::new());
+    // the person's own settings stay, without Pinrail's
+    assert!(!home.join(".claude/skills/pinrail/SKILL.md").exists());
+    let settings = std::fs::read_to_string(home.join(".claude/settings.json")).unwrap();
+    assert!(
+        settings.contains("mine") && settings.contains("opus"),
+        "{settings}"
+    );
+    assert!(!settings.contains("pinrail"), "{settings}");
+    // the core does not link to it, which would start a host again
+    tokio::time::sleep(Duration::from_millis(2_500)).await;
+    assert!(app.state.runtime().link(host).is_none());
+    assert!(!data.exists(), "{:?}", contents(&data));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn uninstalling_leaves_files_that_are_not_pinrail_s() {
+    let linked = linked().await;
+    let home = linked.server.state.join("home");
+    let data = home.join(".local/share/pinrail");
+    std::fs::create_dir_all(home.join(".local/bin")).unwrap();
+    std::fs::write(home.join(".local/bin/pinrail"), "someone else's").unwrap();
+    std::fs::write(data.join("notes.txt"), "mine").unwrap();
+    let install = format!("/api/v1/hosts/{}/install", linked.host);
+    let (status, left) = call(&linked.app, "DELETE", &install, None).await;
+    assert_eq!(status, 200, "{left}");
+    assert_eq!(contents(&data), ["notes.txt"]);
+    assert_eq!(
+        std::fs::read_to_string(home.join(".local/bin/pinrail")).unwrap(),
+        "someone else's"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_where_the_app_keeps_its_data_is_not_uninstalled_from() {
+    let linked = linked().await;
+    let data = linked.server.state.join("home/.local/share/pinrail");
+    std::fs::write(data.join("pinrail.db"), "").unwrap();
+    let install = format!("/api/v1/hosts/{}/install", linked.host);
+    let (status, refused) = call(&linked.app, "DELETE", &install, None).await;
+    assert_eq!(status, 409, "{refused}");
+    assert!(data.join("bin/pinrail-host").exists());
+    linked_within(&linked.app, &linked.host).await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn after_a_dropped_link_a_window_resumes_the_output_where_it_stopped() {
     let linked = linked().await;

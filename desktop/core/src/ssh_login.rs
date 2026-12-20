@@ -185,7 +185,8 @@ pub struct Logins {
     /// Held while a login terminal is looked up and spawned, so that two
     /// requests at once open one terminal.
     pub opening: tokio::sync::Mutex<()>,
-    /// the servers Pinrail is installing on, with where each install is
+    /// the servers Pinrail is being installed on or uninstalled from, with
+    /// where each is
     installing: Arc<Mutex<HashMap<String, crate::ssh_install::Stage>>>,
 }
 
@@ -236,7 +237,8 @@ impl Logins {
     }
 
     /// Whether the core links to the host on the server now: the server is
-    /// logged in, and has a host of Pinrail's that no install is replacing.
+    /// logged in, and has a host of Pinrail's that is not being replaced or
+    /// uninstalled.
     pub fn linkable(&self, host: &str) -> bool {
         let entries = self.entries();
         entries.get(host).is_some_and(|entry| {
@@ -311,7 +313,10 @@ impl Logins {
                     Some(_) => "current",
                 });
                 if let Some(stage) = self.installing().get(host) {
-                    status["install"] = json!("installing");
+                    status["install"] = json!(match stage {
+                        crate::ssh_install::Stage::Uninstalling => "uninstalling",
+                        _ => "installing",
+                    });
                     status["progress"] = stage.json();
                 }
             }
@@ -420,15 +425,7 @@ impl Logins {
                 probe.system, probe.arch
             )));
         }
-        {
-            let mut installing = self.installing();
-            if installing.contains_key(host) {
-                return Err(Error::Conflict(
-                    "Pinrail is already being installed there.".into(),
-                ));
-            }
-            installing.insert(host.to_string(), Stage::Preparing);
-        }
+        self.begin(host, Stage::Preparing)?;
         let report: crate::ssh_install::Report = {
             let installing = self.installing.clone();
             let host = host.to_string();
@@ -478,12 +475,71 @@ impl Logins {
         .await;
         // what the server has now, installed or not
         report(Stage::Probing);
+        self.probe_again(host, target).await;
+        self.installing().remove(host);
+        installed.map_err(Error::Unavailable)
+    }
+
+    /// Notes that Pinrail is being installed on the server `host` or
+    /// uninstalled from it, which only one request does at a time.
+    fn begin(
+        &self,
+        host: &str,
+        stage: crate::ssh_install::Stage,
+    ) -> Result<(), crate::error::Error> {
+        let mut installing = self.installing();
+        match installing.get(host) {
+            Some(crate::ssh_install::Stage::Uninstalling) => Err(crate::error::Error::Conflict(
+                "Pinrail is already being uninstalled there.".into(),
+            )),
+            Some(_) => Err(crate::error::Error::Conflict(
+                "Pinrail is already being installed there.".into(),
+            )),
+            None => {
+                installing.insert(host.to_string(), stage);
+                Ok(())
+            }
+        }
+    }
+
+    /// Probes the server and records what it has now.
+    async fn probe_again(&self, host: &str, target: &str) {
         let probed = crate::ssh_probe::probe(&self.ssh, self.shared_args(), target).await;
         if let Some(entry) = self.entries().get_mut(host) {
             entry.probe = Some(probed);
         }
+    }
+
+    /// Uninstalls Pinrail from the server at `target`: `stop` disconnects
+    /// its agents and ends what runs there, while the host still answers,
+    /// and then the host is stopped and Pinrail's files are deleted. The
+    /// core links to the server again only if its host is still there.
+    pub async fn uninstall(
+        &self,
+        host: &str,
+        target: &str,
+        stop: impl Future<Output = Result<(), String>>,
+    ) -> Result<(), crate::error::Error> {
+        use crate::error::Error;
+        self.begin(host, crate::ssh_install::Stage::Uninstalling)?;
+        let app = crate::ssh_uninstall::has_app(&self.ssh, self.shared_args(), target).await;
+        if app == Ok(true) {
+            self.installing().remove(host);
+            return Err(Error::Conflict(
+                "The Pinrail app keeps its data on this server and uses the same host and \
+                 agents, so Pinrail cannot be uninstalled from here."
+                    .into(),
+            ));
+        }
+        let removed = async {
+            app?;
+            stop.await?;
+            crate::ssh_uninstall::remove(&self.ssh, self.shared_args(), target).await
+        }
+        .await;
+        self.probe_again(host, target).await;
         self.installing().remove(host);
-        installed.map_err(Error::Unavailable)
+        removed.map_err(Error::Unavailable)
     }
 
     /// Whether the server has no probe yet, or was not logged in when it

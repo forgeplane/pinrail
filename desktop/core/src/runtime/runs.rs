@@ -19,6 +19,8 @@ pub const LOCAL: &str = "local";
 
 /// How long a stopped agent has to exit before it is killed.
 const STOP_GRACE_MS: u64 = 2_000;
+/// How long everything on a server has to end before it is uninstalled.
+const STOP_HOST_FOR: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// The environment variable that carries a run's token.
 pub const TOKEN_VARIABLE: &str = "PINRAIL_RUN_TOKEN";
@@ -1449,6 +1451,59 @@ impl super::Runtime {
             }
         }
         failed.map_or(Ok(()), Err)
+    }
+
+    /// Stops everything that runs on the server `host`, the agents and the
+    /// person's own terminals, and waits until each has ended.
+    pub async fn stop_host(&self, host: &str) -> Result<(), String> {
+        const OFFLINE: &str = "The connection to the server dropped.";
+        let deadline = tokio::time::Instant::now() + STOP_HOST_FOR;
+        let mut asked = std::collections::HashSet::new();
+        loop {
+            let link = self.ready_link(host).ok_or(OFFLINE)?;
+            let runs = self
+                .db
+                .runs(&RunFilters {
+                    live: Some(true),
+                    host: Some(host.to_string()),
+                    ..RunFilters::default()
+                })
+                .map_err(|e| e.to_string())?;
+            // a run without a terminal yet is not in the host's list
+            for run in runs.iter().filter(|run| run.terminal.is_none()) {
+                self.end(&run.id, "stopped", None, None)
+                    .map_err(|_| "An agent that was starting could not be stopped.")?;
+            }
+            let listed = link
+                .call("terminal.list", json!({}))
+                .await
+                .map_err(|_| OFFLINE)?;
+            let live: Vec<&str> = listed
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|t| t["ended_at"].is_null())
+                .filter_map(|t| t["terminal"].as_str())
+                .collect();
+            if live.is_empty() && runs.is_empty() {
+                return Ok(());
+            }
+            if tokio::time::Instant::now() >= deadline {
+                return Err("The agents and terminals on the server did not stop in time.".into());
+            }
+            for terminal in live {
+                if asked.insert(terminal.to_string()) {
+                    // one that ended meanwhile is refused, and leaves the list
+                    let _ = link
+                        .call(
+                            "terminal.stop",
+                            json!({"terminal": terminal, "grace_ms": STOP_GRACE_MS}),
+                        )
+                        .await;
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
     }
 
     /// The live runs on every host.
