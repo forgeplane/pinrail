@@ -125,6 +125,32 @@ impl Runtime {
             .cloned()
     }
 
+    /// The address of the forwarder of the server `host`, which its host
+    /// gives again when it is not recorded yet, as right after the server
+    /// connects.
+    pub(crate) async fn forwarder_of(
+        &self,
+        host: &str,
+        link: &pinrail_host::link::HostLink,
+    ) -> Option<String> {
+        if let Some(url) = self.forwarder(host) {
+            return Some(url);
+        }
+        let started = link.call("api.start", json!({})).await.ok()?;
+        let url = started["url"].as_str()?.to_string();
+        self.set_forwarder(host, url.clone());
+        Some(url)
+    }
+
+    /// Forgets the forwarder of the server `host`, as when its link drops:
+    /// a host that starts again has another.
+    pub fn forget_forwarder(&self, host: &str) {
+        self.forwarders
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(host);
+    }
+
     fn set_forwarder(&self, host: &str, url: String) {
         self.forwarders
             .lock()
@@ -685,6 +711,9 @@ async fn follow(app: Arc<Pinrail>, host: String, link: pinrail_host::link::HostL
         let next_auth = pending_auth.next();
         tokio::select! {
             event = events.recv() => match event {
+                Ok(HostEvent::Disconnected { .. }) if !local => {
+                    app.runtime().forget_forwarder(&host);
+                }
                 Ok(HostEvent::Connected { .. }) => {
                     pending_auth.clear();
                     // before anything else: a device the person removed

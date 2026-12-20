@@ -763,7 +763,7 @@ impl super::Runtime {
         // the pinrail command of a run on a server reaches this core
         // through its host's forwarder
         if run.host != LOCAL
-            && let Some(url) = self.forwarder(&run.host)
+            && let Some(url) = self.forwarder_of(&run.host, link).await
         {
             env.insert("PINRAIL_URL".to_string(), url);
         }

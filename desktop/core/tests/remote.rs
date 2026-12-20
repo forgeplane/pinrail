@@ -1366,3 +1366,25 @@ async fn a_server_connects_directly_once_direct_connections_are_on() {
     routed(app, host, "ssh").await;
     assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_err());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_started_before_the_forwarder_is_recorded_still_reaches_it() {
+    let linked = linked().await;
+    let folder = linked.server.state.join("home/project");
+    std::fs::create_dir_all(&folder).unwrap();
+    // as right after the server connects, before its forwarder answers
+    linked.app.state.runtime().forget_forwarder(&linked.host);
+    linked.start(&folder).await;
+    let url = written(&folder, "url").await;
+    let info: Value = serde_json::from_str(
+        &std::fs::read_to_string(
+            linked
+                .server
+                .state
+                .join("home/.local/share/pinrail/server.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(info["url"], url.as_str());
+}

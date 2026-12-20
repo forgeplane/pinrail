@@ -106,7 +106,7 @@ impl Runtime {
         } else {
             BTreeMap::new()
         };
-        if let Some(url) = self.forwarder(&open.host).filter(|_| !local) {
+        if !local && let Some(url) = self.forwarder_of(&open.host, &link).await {
             env.insert("PINRAIL_URL".to_string(), url);
         }
         let spawned = link
