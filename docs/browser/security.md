@@ -15,7 +15,7 @@ When you click **Connect to Pinrail** in Chrome, the desktop app shows a matchin
 | **Chosen during pairing** | Watch and type into agents' terminals; answer agents' questions; start, resume and stop agents; add work items |
 | **Never allowed** | Change Pinrail settings, install plugins, or decide reviews (reviews always open in the desktop app) |
 
-To see every connected browser, check what it may do, toggle **Let agents open tabs**, or disconnect a browser immediately, open *Settings › Browser* in Pinrail and click **Remove**. Removing a browser revokes its token right away.
+Open *Settings › Browser* in Pinrail to manage **Let agents open tabs** and see every connected browser. Expand a browser to check its permissions. Click **Remove** inside the expanded row to disconnect that browser and revoke its token immediately.
 
 ![Settings, Browser in Pinrail: the toggle to let agents open tabs, and Chrome on macOS listed under Connected browsers with its granted scopes and Remove button.](screenshot:settings-browser "Manage connected browsers and agent-opened tabs in Settings › Browser.")
 

@@ -39,9 +39,10 @@ test("a browser extension pairs once the person approves it in the app", async (
 
   await page.keyboard.press("ControlOrMeta+,");
   await settingsSection(page, "Browser").click();
-  const row = settingsDialog(page).locator(".settings-row", { hasText: "Chrome on macOS" });
+  const row = settingsDialog(page).locator(".browser-connection", { hasText: "Chrome on macOS" });
   await expect(row).toBeVisible();
-  await expect(row).toContainText("Watch and type into your agents' terminals");
+  await row.getByRole("button", { name: /Chrome on macOS/ }).click();
+  await expect(row.getByText("Watch and type into your agents' terminals")).toBeVisible();
   if (shots) await settingsDialog(page).screenshot({ path: `${shots}/settings-browser.png` });
 
   // removing the browser stops its token

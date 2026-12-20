@@ -1889,7 +1889,7 @@ export const scenes = [
       await page.getByTestId("update-row").first().waitFor();
       await page.keyboard.press("Meta+,");
       await settingsSection(page, "Browser").click();
-      await page.getByText("Chrome on macOS").waitFor();
+      await page.getByText("Chrome on macOS").click();
       await settle(page, 500);
       await shot("settings-browser", page.getByRole("dialog", { name: "Settings", exact: true }));
     },

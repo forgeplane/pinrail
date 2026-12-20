@@ -86,6 +86,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Changed
 
+- Show connected browsers in order of recent activity in Settings. Expand
+  a browser to see its permissions or remove it.
 - Group the Settings sidebar into Preferences, Workspace, Agents & tools
   and System. General now separates closing and quitting from startup.
 - Scroll only the sessions in the sidebar. The workspace switcher, the pages

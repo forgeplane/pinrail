@@ -2915,10 +2915,6 @@ body.is-resizing iframe {
 .pairing-error {
   color: var(--danger);
 }
-.browser-scopes {
-  margin: 0;
-  padding-left: 18px;
-}
 .app-dialog.quit-dialog {
   width: min(540px, calc(100vw - 32px));
 }
@@ -7038,6 +7034,85 @@ button.thread-line:hover strong {
   margin-left: auto;
   color: var(--dim);
   font-size: var(--text-sm);
+}
+.browser-loading {
+  margin: 12px 14px;
+  color: var(--dim);
+}
+.browser-connection + .browser-connection {
+  border-top: 1px solid var(--border);
+}
+.browser-connection .settings-row {
+  width: 100%;
+  gap: 12px;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-lg);
+  overflow-wrap: anywhere;
+}
+.browser-connection .settings-row:hover {
+  background: var(--bg-hover);
+}
+.browser-connection .settings-desc {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  margin-top: 3px;
+}
+.browser-count {
+  white-space: nowrap;
+}
+.browser-count,
+.browser-connection .settings-row > svg {
+  color: var(--dim);
+  font-size: var(--text-sm);
+}
+.browser-connection [aria-expanded="true"] > svg {
+  transform: rotate(180deg);
+}
+.browser-access {
+  margin: 0 14px 14px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  color: var(--dim);
+}
+.browser-permissions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 16px;
+  padding: 14px;
+}
+.browser-permissions h4 {
+  margin: 0 0 8px;
+  color: var(--text);
+  font-weight: 600;
+}
+.browser-permissions ul {
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.browser-permissions li {
+  display: flex;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+.browser-permissions svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+.browser-remove {
+  border-top: 1px solid var(--border);
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 .settings-plugin + .settings-plugin {
   border-top: 1px solid var(--border);

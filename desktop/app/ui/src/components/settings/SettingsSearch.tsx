@@ -106,7 +106,7 @@ export function SettingsResults({
   add("terminal", "Open a session in", "sessions summary split view last used");
   add("terminal", "Open an agent you start in", "sessions summary split view new");
   add("browser", "Let agents open tabs", "testing");
-  add("browser", "Connected browsers", "extension disconnect approve");
+  add("browser", "Connected browsers", "extension disconnect approve permissions remove pairing access");
   add("agents", "Connect your agents", "skill hooks disconnect");
   if (native) add("agents", "Update agents automatically", "skill hooks");
   for (const a of agents ?? []) {

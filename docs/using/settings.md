@@ -142,7 +142,7 @@ The hooks let Pinrail show when an agent works, waits for you or finishes, and s
 | Setting | What it does |
 |---|---|
 | **Let agents open tabs** | Allows agents to open pages in tabs of their own in your connected browser with `pinrail browser open`, grouped under each session's name. Off by default. See [Automate & open tabs](/docs/browser/automation/#let-agents-open-tabs). |
-| **Connected browsers** | Lists each paired [browser extension](/docs/browser/), when it was last used and what it may do. Click **Remove** to disconnect a browser and revoke its token immediately. |
+| **Connected browsers** | Shows each paired [browser extension](/docs/browser/), when it was last used and how many permissions it has. Browsers with the same name also show when they connected. Expand a browser to see its permissions or click **Remove** inside the expanded row to revoke its access immediately. |
 
 ## Plugins
 

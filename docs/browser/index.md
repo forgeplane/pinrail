@@ -28,7 +28,7 @@ The extension works in Chrome and other Chromium browsers, such as Edge, Brave a
 4. In the Pinrail app, a dialog asks to connect the browser and shows the same code. Check that the codes match, choose what the browser may do, and click **Connect**.
 :::
 
-The browser stays connected when you restart Chrome or Pinrail. To disconnect it, open *Settings › Browser* in the app and click **Remove**. See [Permissions & privacy](/docs/browser/security/#what-a-connected-browser-may-do) for every permission offered during pairing.
+The browser stays connected when you restart Chrome or Pinrail. To disconnect it, open *Settings › Browser* in the app, expand the browser and click **Remove**. See [Permissions & privacy](/docs/browser/security/#what-a-connected-browser-may-do) for every permission offered during pairing.
 
 :::note[Pinrail must be running]
 The extension connects only to the Pinrail app on your own computer (`127.0.0.1:4747`). If Pinrail listens on another port, set it under **Settings › More options** in the side panel.
