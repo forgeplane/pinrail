@@ -537,6 +537,10 @@ async fn a_host_installed_over_the_running_one_takes_over_its_agents() {
             .and_then(|r| r.build)
     };
     let before = build().unwrap();
+    // the server lost its list of devices, which reinstalling repairs
+    paired(&linked.app, &linked.host).await;
+    let paths = pinrail_host::paths::Paths::new(&data);
+    std::fs::remove_file(paths.devices()).unwrap();
 
     // the version stays the same, so only the build tells them apart
     archive_of_another_build(linked._dir.path());
@@ -550,9 +554,56 @@ async fn a_host_installed_over_the_running_one_takes_over_its_agents() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     linked_within(&linked.app, &linked.host).await;
+    paired(&linked.app, &linked.host).await;
+    assert_eq!(pinrail_host::pairing::devices(&paths).unwrap().len(), 1);
     // the agent went on, and takes what is sent to it
     assert_eq!(linked.run(id).await["state"], "running");
     common::notify(&folder, "still here").await;
+}
+
+/// Waits until the core is paired with `host`, and gives the host's key.
+async fn paired(app: &App, host: &str) -> String {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        if let Some(key) = app.state.runtime().hosts().host_key(host).unwrap() {
+            return key;
+        }
+        assert!(Instant::now() < deadline, "the server was not paired");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_is_paired_once_and_not_again_when_it_reconnects() {
+    use pinrail_host::pairing;
+    let linked = linked().await;
+    let (app, host) = (&linked.app, &linked.host);
+    let key = paired(app, host).await;
+    let data = linked.server.state.join("home/.local/share/pinrail");
+    let paths = pinrail_host::paths::Paths::new(&data);
+    let (host_keys, new) = pairing::keys(&paths.host_key()).unwrap();
+    assert!(!new);
+    assert_eq!(key, pairing::key_text(host_keys.public()));
+    let (device, new) = pinrail_core::ssh_pair::device_keys(&app.state.config().data_dir).unwrap();
+    assert!(!new);
+    let devices = pairing::devices(&paths).unwrap();
+    assert_eq!(devices.len(), 1);
+    assert_eq!(&devices[0].key, device.public());
+    assert!(!devices[0].name.is_empty());
+
+    // a device that was taken off the server's list does not add itself
+    // again when it reconnects
+    std::fs::write(paths.devices(), r#"{"devices":[]}"#).unwrap();
+    let mut events = app.state.runtime().link(host).unwrap().events();
+    linked.server.drop_link();
+    tokio::time::timeout(Duration::from_secs(30), async {
+        use pinrail_host::link::HostEvent;
+        while !matches!(events.recv().await.unwrap(), HostEvent::Connected { .. }) {}
+    })
+    .await
+    .expect("linked again");
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(pairing::devices(&paths).unwrap(), []);
 }
 
 /// Every file and folder in `dir`, by its path there.
@@ -607,10 +658,13 @@ async fn uninstalling_stops_what_runs_on_the_server_and_leaves_nothing_of_pinrai
         pinrail_host::registration::Registration::read(&data.join("host/host.json")).unwrap();
     let sockets = std::fs::read_to_string(data.join("host/socket_dir")).unwrap();
 
+    paired(app, host).await;
     let install = format!("/api/v1/hosts/{host}/install");
     let (status, left) = call(app, "DELETE", &install, None).await;
     assert_eq!(status, 200, "{left}");
 
+    // and the pairing went with the server's key
+    assert_eq!(app.state.runtime().hosts().host_key(host).unwrap(), None);
     // the server stays, and can be installed on again
     assert_eq!(left["link"]["install"], "needed", "{left}");
     assert_eq!(left["link"]["connection"], Value::Null, "{left}");

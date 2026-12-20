@@ -3871,6 +3871,7 @@ dependencies = [
  "mime_guess",
  "minijinja",
  "minisign-verify",
+ "pinrail-channel",
  "pinrail-format",
  "pinrail-host",
  "pinrail-runtime",

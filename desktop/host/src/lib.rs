@@ -28,6 +28,7 @@ pub mod link;
 pub mod log;
 pub mod net;
 pub mod outbox;
+pub mod pairing;
 pub mod paths;
 pub mod probe;
 pub mod programs;
@@ -75,6 +76,22 @@ pub fn random_hex(bytes: usize) -> String {
     let mut buf = vec![0u8; bytes];
     getrandom::fill(&mut buf).expect("the operating system's random numbers");
     buf.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Writes `bytes` to `path`, readable by its owner only, through a
+/// temporary file renamed into place, so that a reader never sees half of
+/// it.
+pub(crate) fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".{}.tmp", std::process::id()));
+    let temporary = path.with_file_name(name);
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    let mut file = private(&mut options).open(&temporary)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    std::fs::rename(&temporary, path)
 }
 
 pub use sys::boot_id;

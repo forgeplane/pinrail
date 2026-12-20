@@ -543,6 +543,23 @@ async fn record_program_status(app: &Arc<Pinrail>, host: &str, params: &Value) {
     }
 }
 
+/// Pairs this computer with the server `host` once the core is linked to
+/// it, unless it is paired already, so that the server can be reached
+/// without SSH later. A server that cannot pair now, as one with an older
+/// host, is asked again at the next connection.
+fn pair_later(app: Arc<Pinrail>, host: String) {
+    tokio::spawn(async move {
+        let db = app.runtime().hosts();
+        let Ok(Some(target)) = db.host(&host).map(|h| h.and_then(|h| h.target)) else {
+            return;
+        };
+        let data_dir = &app.config().data_dir;
+        if let Err(error) = app.logins().pair(db, data_dir, &host, &target).await {
+            tracing::warn!("pairing with the server {host} failed: {error}");
+        }
+    });
+}
+
 /// Follows the host until the link stops: reconciles the runs with the
 /// host's terminals on every connect, ends the run of a terminal that
 /// exits, and forgets the tokens of runs that ended long enough ago.
@@ -566,6 +583,7 @@ async fn follow(app: Arc<Pinrail>, host: String, link: pinrail_host::link::HostL
             check_startable_later(app.clone(), just_before());
         } else {
             update_skills_later(app.clone(), host.clone());
+            pair_later(app.clone(), host.clone());
         }
     }
     let mut sweep = tokio::time::interval(std::time::Duration::from_secs(60));
@@ -589,6 +607,7 @@ async fn follow(app: Arc<Pinrail>, host: String, link: pinrail_host::link::HostL
                     // a server's agents take the app's skill as it is now
                     if !local {
                         update_skills_later(app.clone(), host.clone());
+                        pair_later(app.clone(), host.clone());
                     }
                     // the agents this host finds, for the Start an agent
                     // dialog; a connect can be seen twice, as a ready

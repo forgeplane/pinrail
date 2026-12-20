@@ -45,6 +45,7 @@ pub mod settings;
 pub mod ssh_config;
 pub mod ssh_install;
 pub mod ssh_login;
+pub mod ssh_pair;
 pub mod ssh_probe;
 pub mod ssh_uninstall;
 pub mod stages;

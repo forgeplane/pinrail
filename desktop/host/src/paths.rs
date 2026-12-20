@@ -40,9 +40,14 @@ impl Paths {
         }
     }
 
-    /// Creates the host's folder, readable by this user and the system
-    /// only, as are the files made in it. A pipe needs none.
+    /// Creates the host's folder. A pipe needs none.
     pub fn create(&self) -> io::Result<()> {
+        self.create_host_dir()
+    }
+
+    /// Creates the host's folder, readable by this user and the system
+    /// only, as are the files made in it.
+    pub fn create_host_dir(&self) -> io::Result<()> {
         std::fs::create_dir_all(&self.host_dir)?;
         crate::win::make_private(&self.host_dir)
     }
@@ -82,6 +87,21 @@ impl Paths {
 
     pub fn registration(&self) -> PathBuf {
         self.host_dir.join("host.json")
+    }
+
+    /// The host's private key, which the devices paired with it know it by.
+    pub fn host_key(&self) -> PathBuf {
+        self.host_dir.join("host-key")
+    }
+
+    /// The devices paired with the host.
+    pub fn devices(&self) -> PathBuf {
+        self.host_dir.join("devices.json")
+    }
+
+    /// Held while the key or the devices are read and written.
+    pub fn devices_lock(&self) -> PathBuf {
+        self.host_dir.join("devices.lock")
     }
 
     pub fn lock(&self) -> PathBuf {
@@ -152,7 +172,7 @@ impl Paths {
     /// user and be closed to others; it is never changed with `chmod`, so
     /// a folder someone else prepared is refused rather than taken over.
     pub fn create(&self) -> io::Result<()> {
-        private_dir(&self.host_dir)?;
+        self.create_host_dir()?;
         // the shared fallback folder, which another user could have made
         let fallback = PathBuf::from(format!("/tmp/pinrail-{}", crate::sys::uid()));
         if self.socket_dir.parent() == Some(fallback.as_path()) {
@@ -160,6 +180,11 @@ impl Paths {
         }
         owned_dir(&self.socket_dir)?;
         self.record_socket_dir()
+    }
+
+    /// Creates the host's folder alone, for what needs no socket.
+    pub fn create_host_dir(&self) -> io::Result<()> {
+        private_dir(&self.host_dir)
     }
 
     /// Records the socket folder for the processes started with another

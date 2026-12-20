@@ -1,8 +1,8 @@
 //! `host.json`: how the core finds the running host and proves itself to
 //! it.
 
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -69,13 +69,7 @@ impl Registration {
     /// Writes the registration readable by its owner only, to a temporary
     /// file renamed into place, so that a reader never sees half of it.
     pub fn write(&self, path: &Path) -> io::Result<()> {
-        let temporary = path.with_extension(format!("json.{}.tmp", std::process::id()));
-        let mut file = OpenOptions::new();
-        file.write(true).create(true).truncate(true);
-        let mut file = crate::private(&mut file).open(&temporary)?;
-        file.write_all(self.to_json().to_string().as_bytes())?;
-        file.sync_all()?;
-        fs::rename(&temporary, path)
+        crate::write_private(path, self.to_json().to_string().as_bytes())
     }
 
     /// Whether the host it names may still run: its process exists and it

@@ -29,6 +29,7 @@ include_dir = "0.7"
 jsonschema = { version = "0.56", default-features = false }
 mime_guess = "2"
 pinrail-format = { path = "../format" }
+pinrail-channel = { path = "../channel" }
 pinrail-host = { path = "../host", default-features = false }
 pinrail-runtime = { path = "../runtime" }
 minijinja = { version = "2", features = ["fuel"] }

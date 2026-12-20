@@ -170,6 +170,38 @@ impl Db {
         Ok(host)
     }
 
+    /// The public key of the host `id`, in hex, once this computer is
+    /// paired with it.
+    pub fn host_key(&self, id: &str) -> rusqlite::Result<Option<String>> {
+        self.read()
+            .query_row(
+                "SELECT public_key FROM hosts WHERE id = ?1 AND removed_at IS NULL",
+                params![id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map(Option::flatten)
+    }
+
+    /// Records that this computer is paired with the host `id`, whose key
+    /// is `key`; `None` forgets the pairing, so that the next connection
+    /// pairs again.
+    pub fn set_host_key(&self, id: &str, key: Option<&str>) -> rusqlite::Result<()> {
+        self.conn().execute(
+            "UPDATE hosts SET public_key = ?2 WHERE id = ?1",
+            params![id, key],
+        )?;
+        Ok(())
+    }
+
+    /// Forgets every pairing, as when this computer has a new key, which
+    /// no host knows.
+    pub fn forget_host_keys(&self) -> rusqlite::Result<()> {
+        self.conn()
+            .execute("UPDATE hosts SET public_key = NULL", [])?;
+        Ok(())
+    }
+
     /// Removes the host `id` from the hosts Pinrail lists. Its row stays,
     /// so the sessions and runs that ran on it keep their host. A host with
     /// agents still running stays until they stop.

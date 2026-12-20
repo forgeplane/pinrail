@@ -30,6 +30,9 @@ Commands:
            presenting its secret in the first message, for SSH. It
            first prints the line PINRAIL-LINK/1, after which the frames
            follow
+  pair     Let a device connect to this host without SSH, and print a
+           JSON object whose key is the host's public key, in hex. Needs
+           --device and --name
   formats  Print the snapshot formats this host reads, best first, as
            JSON; an older host hands its screens over in the first it
            can write
@@ -44,6 +47,8 @@ Options:
   --idle-exit <seconds>  With serve: exit after this long with no terminals
                          and no controller (default: 600); with hold: with
                          no terminals and no host (default: 30)
+  --device <key>         With pair: the device's public key, in hex
+  --name <name>          With pair: the device's name, such as MacBook
   --start                With connect: start a host from this binary first
                          when none of its build runs, as the app does on
                          its own computer
@@ -63,6 +68,8 @@ Options:
         daemonize: bool,
         handshake: Option<PathBuf>,
         start: bool,
+        device: Option<String>,
+        name: Option<String>,
     }
 
     fn parse() -> Result<Args, String> {
@@ -75,6 +82,8 @@ Options:
         let mut daemonize = false;
         let mut handshake = None;
         let mut start = false;
+        let mut device = None;
+        let mut name = None;
         while let Some(arg) = args.next() {
             match arg.as_str() {
                 "--data-dir" => {
@@ -106,6 +115,8 @@ Options:
                 }
                 "--daemonize" => daemonize = true,
                 "--start" => start = true,
+                "--device" => device = Some(args.next().ok_or("--device needs a key")?),
+                "--name" => name = Some(args.next().ok_or("--name needs a name")?),
                 "--handshake" => {
                     handshake = Some(PathBuf::from(
                         args.next().ok_or("--handshake needs a socket")?,
@@ -135,6 +146,8 @@ Options:
             daemonize,
             handshake,
             start,
+            device,
+            name,
         })
     }
 
@@ -163,6 +176,7 @@ Options:
             }
             "status" => status(&args.data_dir),
             "stop" => stop(&args.data_dir),
+            "pair" => pair(&args),
             "connect" => connect(&args.data_dir, args.start),
             "hold" => match pinrail_host::holder::hold(&args.data_dir, args.idle_exit) {
                 Ok(()) => ExitCode::SUCCESS,
@@ -223,6 +237,25 @@ Options:
     fn fail(message: &str) -> ExitCode {
         eprintln!("pinrail-host: {message}");
         ExitCode::FAILURE
+    }
+
+    /// Adds a device to those paired with the host of this data folder,
+    /// whether or not the host runs.
+    fn pair(args: &Args) -> ExitCode {
+        use pinrail_host::pairing;
+        let (Some(device), Some(name)) = (&args.device, &args.name) else {
+            return fail("pair needs --device and --name");
+        };
+        let Some(device) = pairing::parse_key(device) else {
+            return fail("--device needs a public key: 64 hexadecimal digits");
+        };
+        match pairing::pair(&Paths::new(&args.data_dir), &device, name) {
+            Ok(host) => {
+                println!("{}", json!({"key": pairing::key_text(&host)}));
+                ExitCode::SUCCESS
+            }
+            Err(error) => fail(&error.to_string()),
+        }
     }
 
     /// The running host's registration and a connection to it, as an

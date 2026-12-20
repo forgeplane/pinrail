@@ -17,7 +17,8 @@ const SCRIPT_FOR: Duration = Duration::from_secs(60);
 const REMOTE: &str = r#"exec sh -c 'exec "${SHELL:-/bin/sh}" -l -c "exec sh -s"'"#;
 
 /// The host's data folder, as `pinrail-host` finds it.
-const DATA: &str = r#"d="${PINRAIL_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/pinrail}""#;
+pub(crate) const DATA: &str =
+    r#"d="${PINRAIL_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/pinrail}""#;
 
 /// Prints whether the Pinrail app keeps its data on the server. The app
 /// then uses the same host, data folder and agents' settings.
@@ -77,7 +78,7 @@ pub async fn remove(ssh: &Path, shared: Vec<String>, target: &str) -> Result<(),
 /// Runs `script` on the server, and returns what follows `key` in its
 /// output. Without it, the script failed, and the error is the last line
 /// it or `ssh` wrote.
-async fn run(
+pub(crate) async fn run(
     ssh: &Path,
     shared: Vec<String>,
     target: &str,

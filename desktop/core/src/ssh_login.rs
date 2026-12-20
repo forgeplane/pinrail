@@ -188,6 +188,9 @@ pub struct Logins {
     /// the servers Pinrail is being installed on or uninstalled from, with
     /// where each is
     installing: Arc<Mutex<HashMap<String, crate::ssh_install::Stage>>>,
+    /// Held while this computer pairs with a server, so that it makes one
+    /// key, and so that uninstalling waits until the pairing is done.
+    pairing: tokio::sync::Mutex<()>,
 }
 
 impl Logins {
@@ -199,6 +202,7 @@ impl Logins {
             terminals: Mutex::default(),
             opening: tokio::sync::Mutex::new(()),
             installing: Arc::default(),
+            pairing: tokio::sync::Mutex::new(()),
         }
     }
 
@@ -534,12 +538,39 @@ impl Logins {
         let removed = async {
             app?;
             stop.await?;
+            let _pairing = self.pairing.lock().await;
             crate::ssh_uninstall::remove(&self.ssh, self.shared_args(), target).await
         }
         .await;
         self.probe_again(host, target).await;
         self.installing().remove(host);
         removed.map_err(Error::Unavailable)
+    }
+
+    /// Pairs this computer with the server `host` at `target`, unless it
+    /// is paired already: gives the server's host this computer's public
+    /// key, and records the host's in `db`.
+    pub async fn pair(
+        &self,
+        db: &crate::db::Db,
+        data_dir: &Path,
+        host: &str,
+        target: &str,
+    ) -> Result<(), String> {
+        let _pairing = self.pairing.lock().await;
+        let (keys, new) = crate::ssh_pair::device_keys(data_dir)
+            .map_err(|e| format!("this computer's key could not be read: {e}"))?;
+        if new {
+            db.forget_host_keys().map_err(|e| e.to_string())?;
+        }
+        let paired = db.host_key(host).map_err(|e| e.to_string())?.is_some();
+        // the connection after the install or the uninstall pairs
+        if paired || self.installing().contains_key(host) {
+            return Ok(());
+        }
+        let key =
+            crate::ssh_pair::pair(&self.ssh, self.shared_args(), target, keys.public()).await?;
+        db.set_host_key(host, Some(&key)).map_err(|e| e.to_string())
     }
 
     /// Whether the server has no probe yet, or was not logged in when it

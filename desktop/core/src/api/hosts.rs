@@ -238,6 +238,12 @@ async fn install(
         cli_binary: config.cli_binary.clone(),
     };
     let link = state.logins().install(&id, &target, &sources).await?;
+    // pairs again at the next connection, in case the server lost its key
+    state
+        .runtime()
+        .hosts()
+        .set_host_key(&id, None)
+        .map_err(Error::Database)?;
     // the new host replaces the one that runs as the core connects, and
     // takes over its terminals
     if let Some(running) = state.runtime().link(&id) {
@@ -281,7 +287,12 @@ async fn uninstall(
             app.runtime().unlink(&id);
             Ok(())
         };
-        app.logins().uninstall(&id, &target, stop).await
+        app.logins().uninstall(&id, &target, stop).await?;
+        // the server's key went with its files
+        app.runtime()
+            .hosts()
+            .set_host_key(&id, None)
+            .map_err(Error::Database)
     })
     .await
     .map_err(|e| Error::Internal(e.to_string()))??;
