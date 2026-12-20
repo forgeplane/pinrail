@@ -1,13 +1,22 @@
 // Settings › Hosts: this computer and the servers the person added. Each
 // row has the host's state, a box for each problem with the button that
 // fixes it, the agents on a connected server in a section that folds, and
-// Rename, Reinstall Pinrail, Uninstall Pinrail and Remove in a menu.
+// Rename, Direct connection, Reinstall Pinrail, Uninstall Pinrail and Remove
+// in a menu.
 
-import { Laptop, MoreHorizontal, PackageX, Pencil, Plus, RefreshCw, Server, Trash2 } from "lucide-react";
+import { Laptop, MoreHorizontal, Network, PackageX, Pencil, Plus, RefreshCw, Server, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { agentOf } from "@pinrail/agent-icons";
 import { api, errorMessage } from "../../api/client";
-import { runtime, type Host, type HostAgent, type HostDevice, type SshConfigHost } from "../../api/runtime";
+import {
+  runtime,
+  type Host,
+  type HostAgent,
+  type HostDevice,
+  type HostDirect,
+  type HostNetwork,
+  type SshConfigHost,
+} from "../../api/runtime";
 import { stamp } from "../../lib/format";
 import { sessionLabel } from "../../lib/sessions";
 import { shellLabel } from "../../lib/shells";
@@ -52,7 +61,7 @@ function stateOf(host: Host): { label: string; tone: Tone; detail?: string } {
   const connection = host.link.connection;
   switch (connection?.state) {
     case "ready":
-      return { label: "Connected", tone: "ok" };
+      return { label: "Connected", tone: "ok", detail: routeOf(connection) };
     case "connecting":
       return { label: "Connecting…", tone: "neutral" };
     case "reconnecting":
@@ -71,6 +80,20 @@ function stateOf(host: Host): { label: string; tone: Tone; detail?: string } {
       return { label: "Checking…", tone: "neutral" };
   }
 }
+
+/** How a connected server is reached, as its state's second line says. */
+function routeOf(connection: NonNullable<Host["link"]["connection"]>): string | undefined {
+  if (connection.route === "ssh") return "Over SSH";
+  if (connection.route !== "direct") return undefined;
+  return connection.network === "tailscale" ? "Direct over Tailscale" : "Direct";
+}
+
+/** What an address's network is called. */
+const NETWORK_NAMES: Record<HostNetwork, string> = {
+  tailscale: "Tailscale",
+  lan: "Local network",
+  other: "Public address",
+};
 
 /** Why the link to the server's host is down, while it reconnects. */
 function reconnecting(host: Host): string | null {
@@ -131,6 +154,7 @@ export function HostsSection({ open }: { open: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<Host | null>(null);
+  const [directing, setDirecting] = useState<Host | null>(null);
   const [removing, setRemoving] = useState<Host | null>(null);
   // the servers whose login is open in their rows
   const [loggingIn, setLoggingIn] = useState<string[]>([]);
@@ -193,6 +217,7 @@ export function HostsSection({ open }: { open: boolean }) {
               onUninstall={() => setUninstalling(host)}
               onTryAgain={() => runtime.checkHost(host.id).then(load, (e: unknown) => setError(errorMessage(e)))}
               onRename={() => setRenaming(host)}
+              onDirect={() => setDirecting(host)}
               onRemove={() => setRemoving(host)}
             />
           ))}
@@ -216,6 +241,15 @@ export function HostsSection({ open }: { open: boolean }) {
             else if (host.link.install === "needed") setInstalling(host);
           }}
           onClose={() => setAdding(false)}
+        />
+      ) : null}
+      {directing ? (
+        <DirectConnectionDialog
+          host={directing}
+          onClose={() => {
+            setDirecting(null);
+            void load();
+          }}
         />
       ) : null}
       {renaming ? (
@@ -474,6 +508,7 @@ function HostRow({
   onUninstall,
   onTryAgain,
   onRename,
+  onDirect,
   onRemove,
 }: {
   host: Host;
@@ -486,6 +521,7 @@ function HostRow({
   /** checks the server now, until it says what it found */
   onTryAgain: () => Promise<void>;
   onRename: () => void;
+  onDirect: () => void;
   onRemove: () => void;
 }) {
   const [menu, setMenu] = useState<HTMLElement | null>(null);
@@ -563,6 +599,8 @@ function HostRow({
           label={`Actions for ${host.name}`}
           entries={[
             { label: "Rename", icon: Pencil, onPick: onRename },
+            // the server's host listens where the link tells it to
+            ...(linked ? [{ label: "Direct connection", icon: Network, onPick: onDirect }] : []),
             // a server that needs an install or an upgrade has a button for it
             ...(host.link.state === "logged_in" && host.link.install === "current"
               ? [{ label: "Reinstall Pinrail", icon: RefreshCw, onPick: onInstall }]
@@ -856,6 +894,159 @@ function RemoveDeviceDialog({
           Remove
         </button>
       </div>
+    </Dialog>
+  );
+}
+
+/** The port a server's host listens on unless the person sets another. */
+const DIRECT_PORT = 47620;
+
+/** Turns the direct connection of a server on or off, on the address the
+ *  person picks from those found on the server, or types. */
+function DirectConnectionDialog({ host, onClose }: { host: Host; onClose: () => void }) {
+  const [found, setFound] = useState<HostDirect | null>(null);
+  const [picked, setPicked] = useState<string>("");
+  const [typed, setTyped] = useState("");
+  const [port, setPort] = useState(String(DIRECT_PORT));
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    runtime.hostDirect(host.id).then(
+      (direct) => {
+        setFound(direct);
+        const current = direct.direct?.addresses[0];
+        const listed = direct.addresses.some((a) => a.address === current);
+        if (current && !listed) {
+          setPicked("other");
+          setTyped(current);
+        } else {
+          setPicked(current ?? direct.addresses.find((a) => a.network === "tailscale")?.address ?? "");
+        }
+        if (direct.direct) setPort(String(direct.direct.port));
+      },
+      (e: unknown) => setProblem(errorMessage(e)),
+    );
+  }, [host.id]);
+
+  const address = picked === "other" ? typed.trim() : picked;
+  const network = found?.addresses.find((a) => a.address === picked)?.network;
+  const run = async (change: () => Promise<HostDirect>) => {
+    setBusy(true);
+    try {
+      await change();
+      onClose();
+    } catch (e) {
+      setProblem(errorMessage(e));
+      setBusy(false);
+    }
+  };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void run(() => runtime.setHostDirect(host.id, [address], Number(port)));
+  };
+
+  return (
+    <Dialog labelledBy="direct-title" className="host-dialog" onClose={onClose}>
+      <form onSubmit={submit}>
+        <div className="dialog-head">
+          <h2 id="direct-title">Direct connection to {host.name}</h2>
+        </div>
+        <p className="dim">
+          Pinrail connects to {host.name} at the address you choose, without SSH, and uses SSH when the address cannot
+          be reached. The connection is encrypted, and only devices paired with the server are accepted.
+        </p>
+        {found ? (
+          <div className="host-field">
+            <span className="host-field-label" id="direct-address-label">
+              Address
+            </span>
+            <div className="ssh-config-list" role="radiogroup" aria-labelledby="direct-address-label">
+              {found.addresses.map((a) => (
+                <label key={a.address} className={`ssh-config-host ${picked === a.address ? "is-selected" : ""}`}>
+                  <input
+                    type="radio"
+                    name="direct-address"
+                    checked={picked === a.address}
+                    onChange={() => setPicked(a.address)}
+                  />
+                  <span className="ssh-config-text">
+                    <span className="ssh-config-alias mono">{a.address}</span>
+                    <span className="ssh-config-where">{NETWORK_NAMES[a.network]}</span>
+                  </span>
+                </label>
+              ))}
+              <label className={`ssh-config-host ${picked === "other" ? "is-selected" : ""}`}>
+                <input
+                  type="radio"
+                  name="direct-address"
+                  checked={picked === "other"}
+                  onChange={() => setPicked("other")}
+                />
+                <span className="ssh-config-text">
+                  <span className="ssh-config-alias">Another address</span>
+                  <span className="ssh-config-where">Such as one on a VPN</span>
+                </span>
+              </label>
+            </div>
+          </div>
+        ) : null}
+        {picked === "other" ? (
+          <label className="host-field">
+            <span className="host-field-label">IP address</span>
+            <input
+              className="settings-input mono"
+              placeholder="10.8.0.2"
+              value={typed}
+              spellCheck={false}
+              autoCapitalize="off"
+              autoCorrect="off"
+              onChange={(e) => {
+                setTyped(e.target.value);
+                setProblem(null);
+              }}
+            />
+          </label>
+        ) : null}
+        {found ? (
+          <label className="host-field">
+            <span className="host-field-label">Port</span>
+            <input
+              className="settings-input mono"
+              inputMode="numeric"
+              value={port}
+              onChange={(e) => {
+                setPort(e.target.value);
+                setProblem(null);
+              }}
+            />
+          </label>
+        ) : null}
+        {network === "other" ? (
+          <p className="notice">
+            This address may be reachable from the internet. Choose it only if a firewall limits who can reach the port.
+          </p>
+        ) : null}
+        {problem ? <p className="notice notice-danger">{problem}</p> : null}
+        <div className="dialog-actions">
+          {found?.direct ? (
+            <button
+              type="button"
+              className="chrome-button dialog-action-start"
+              disabled={busy}
+              onClick={() => void run(() => runtime.stopHostDirect(host.id))}
+            >
+              Turn off
+            </button>
+          ) : null}
+          <button type="button" className="chrome-button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="chrome-button button-primary" disabled={!found || !address || busy}>
+            {found?.direct ? "Save" : "Turn on"}
+          </button>
+        </div>
+      </form>
     </Dialog>
   );
 }

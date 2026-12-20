@@ -41,6 +41,43 @@ pub enum Connector {
     /// `ssh box pinrail-host connect --start`: it prints [`LINK_MARKER`],
     /// then carries the frames, and presents the host's secret itself.
     Command { program: PathBuf, args: Vec<String> },
+    /// A host that takes direct connections at `addresses`, tried in
+    /// order, through the encrypted channel, as the device `device`. The
+    /// host must have the key `host`.
+    Direct {
+        addresses: Vec<std::net::SocketAddr>,
+        device: pinrail_channel::Keys,
+        host: pinrail_channel::PublicKey,
+    },
+    /// Each of these in turn, until one connects.
+    Routes(Vec<Connector>),
+}
+
+impl Connector {
+    /// Whether the connection crosses the network, and is worth
+    /// compressing.
+    fn remote(&self) -> bool {
+        match self {
+            Connector::Command { .. } | Connector::Direct { .. } => true,
+            Connector::Routes(routes) => routes.iter().any(Connector::remote),
+            Connector::Launch(_) | Connector::Socket { .. } => false,
+        }
+    }
+}
+
+/// How long a direct address may take to connect and to finish its
+/// handshake, before the next route is tried.
+const DIRECT_WITHIN: Duration = Duration::from_secs(3);
+
+/// Which way a link reached its host.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Route {
+    /// The host of this computer.
+    Local,
+    /// A command, such as `ssh`.
+    Command,
+    /// A direct connection, at this address.
+    Direct(std::net::SocketAddr),
 }
 
 /// What the link knows of its host.
@@ -197,6 +234,8 @@ struct Inner {
     /// Whether to ask the host to compress the link.
     compress: bool,
     connector: Connector,
+    /// The route of the connection, while there is one.
+    route: Mutex<Option<Route>>,
     state: watch::Sender<HostState>,
     events: broadcast::Sender<HostEvent>,
     writer: Mutex<Option<Queues>>,
@@ -219,7 +258,7 @@ impl HostLink {
     /// A link over a command, which crosses the network, is compressed
     /// when the host can.
     pub fn start(connector: Connector, client: &str) -> Self {
-        let compress = matches!(connector, Connector::Command { .. });
+        let compress = connector.remote();
         Self::start_with(connector, client, compress)
     }
 
@@ -237,6 +276,7 @@ impl HostLink {
                 client: client.to_string(),
                 compress,
                 connector,
+                route: Mutex::new(None),
                 state,
                 events,
                 writer: Mutex::new(None),
@@ -249,6 +289,14 @@ impl HostLink {
         };
         tokio::spawn(link.clone().run());
         link
+    }
+
+    /// The route of the connection, while connected.
+    pub fn route(&self) -> Option<Route> {
+        match self.state() {
+            HostState::Ready { .. } => *self.inner.route.lock().unwrap_or_else(|e| e.into_inner()),
+            _ => None,
+        }
     }
 
     pub fn state(&self) -> HostState {
@@ -451,15 +499,61 @@ impl HostLink {
     /// never did.
     async fn connect_once(&self, resume: &mut Option<(String, u64)>) -> Result<String, Failure> {
         self.inner.state.send_replace(HostState::Connecting);
-        let (socket, secret) = match &self.inner.connector {
+        self.connect_by(&self.inner.connector, resume).await
+    }
+
+    /// [`connect_once`](Self::connect_once) by one connector.
+    fn connect_by<'a>(
+        &'a self,
+        connector: &'a Connector,
+        resume: &'a mut Option<(String, u64)>,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<String, Failure>> + Send + 'a>> {
+        Box::pin(self.connect_by_inner(connector, resume))
+    }
+
+    async fn connect_by_inner(
+        &self,
+        connector: &Connector,
+        resume: &mut Option<(String, u64)>,
+    ) -> Result<String, Failure> {
+        let set_route = |route| {
+            *self.inner.route.lock().unwrap_or_else(|e| e.into_inner()) = Some(route);
+        };
+        let (socket, secret) = match connector {
+            Connector::Routes(routes) => {
+                let mut failures = Vec::new();
+                for route in routes {
+                    match self.connect_by(route, resume).await {
+                        Err(Retry(reason)) => failures.push(reason),
+                        done => return done,
+                    }
+                }
+                return Err(Retry(failures.join("; ")));
+            }
+            Connector::Direct {
+                addresses,
+                device,
+                host,
+            } => {
+                let (address, channel) = direct(addresses, device, host).await.map_err(Retry)?;
+                set_route(Route::Direct(address));
+                return self
+                    .serve(channel.reader, channel.writer, String::new(), resume)
+                    .await;
+            }
             Connector::Command { program, args } => {
+                set_route(Route::Command);
                 let (child, reader, writer) = command(program, args).await.map_err(Retry)?;
                 // the program ends with the connection
                 let _child = child;
                 return self.serve(reader, writer, String::new(), resume).await;
             }
-            Connector::Socket { socket, secret } => (socket.clone(), secret.clone()),
+            Connector::Socket { socket, secret } => {
+                set_route(Route::Local);
+                (socket.clone(), secret.clone())
+            }
             Connector::Launch(launcher) => {
+                set_route(Route::Local);
                 let launcher = launcher.clone();
                 let registration: Registration = tokio::task::spawn_blocking(move || {
                     launcher
@@ -772,6 +866,39 @@ async fn command(
         (Err(_), true) => "the host did not answer in time".to_string(),
         (Ok(_), true) => "the connection to the host closed".to_string(),
     })
+}
+
+/// A channel to the host at the first of `addresses` that answers.
+async fn direct(
+    addresses: &[std::net::SocketAddr],
+    device: &pinrail_channel::Keys,
+    host: &pinrail_channel::PublicKey,
+) -> Result<
+    (
+        std::net::SocketAddr,
+        pinrail_channel::Channel<tokio::net::tcp::OwnedReadHalf, tokio::net::tcp::OwnedWriteHalf>,
+    ),
+    String,
+> {
+    let mut failures = Vec::new();
+    for address in addresses {
+        let channel = async {
+            let stream = tokio::net::TcpStream::connect(address)
+                .await
+                .map_err(|e| e.to_string())?;
+            let _ = stream.set_nodelay(true);
+            let (reader, writer) = stream.into_split();
+            pinrail_channel::connect(reader, writer, device, host)
+                .await
+                .map_err(|e| e.to_string())
+        };
+        match tokio::time::timeout(DIRECT_WITHIN, channel).await {
+            Ok(Ok(channel)) => return Ok((*address, channel)),
+            Ok(Err(error)) => failures.push(format!("{address}: {error}")),
+            Err(_) => failures.push(format!("{address}: no answer")),
+        }
+    }
+    Err(failures.join("; "))
 }
 
 fn backoff(attempt: u32) -> Duration {

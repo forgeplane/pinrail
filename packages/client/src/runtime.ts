@@ -96,6 +96,21 @@ export type HostConnection = {
   attempt?: number;
   next_in?: number;
   reason?: string;
+  /** while `ready`, how the link reaches the server: directly or over SSH */
+  route?: "direct" | "ssh";
+  /** on the direct route, the address it connected to, and its network */
+  address?: string;
+  network?: HostNetwork;
+};
+
+/** The network of an address: Tailscale, a local network, or another. */
+export type HostNetwork = "tailscale" | "lan" | "other";
+
+/** The direct connection of a server: the addresses its host could listen
+ *  on, and the addresses and port it listens on, or `null` while it is off. */
+export type HostDirect = {
+  addresses: { address: string; network: HostNetwork }[];
+  direct: { addresses: string[]; port: number } | null;
 };
 
 /** A device paired with a server, which may connect to it directly. */
@@ -334,6 +349,15 @@ export const runtime = {
   /** Removes a paired device from a server, and answers with the devices. */
   removeHostDevice: async (id: string, key: string) =>
     (await request<{ devices: HostDevice[] }>("DELETE", `/api/v1/hosts/${seg(id)}/devices/${seg(key)}`)).devices,
+  /** The direct connection of a connected server. */
+  hostDirect: (id: string) =>
+    request<HostDirect>("GET", `/api/v1/hosts/${seg(id)}/direct`, undefined, { asPerson: true }),
+  /** Turns on the direct connection of a connected server, or changes its
+   *  address or port; the server then connects again. */
+  setHostDirect: (id: string, addresses: string[], port?: number) =>
+    request<HostDirect>("PUT", `/api/v1/hosts/${seg(id)}/direct`, { addresses, port }),
+  /** Turns off the direct connection of a connected server. */
+  stopHostDirect: (id: string) => request<HostDirect>("DELETE", `/api/v1/hosts/${seg(id)}/direct`),
   run: (id: string) => request<Run>("GET", `/api/v1/runs/${seg(id)}`),
   runs: (filter: { state?: "live" | "ended"; session?: string } = {}) => {
     const q = new URLSearchParams(Object.entries(filter).filter(([, v]) => v) as [string, string][]);

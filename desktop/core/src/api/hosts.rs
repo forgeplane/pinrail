@@ -43,6 +43,10 @@ pub fn routes() -> Router<ApiState> {
         )
         .route("/api/v1/hosts/{host}/devices", get(devices))
         .route(
+            "/api/v1/hosts/{host}/direct",
+            get(direct).put(set_direct).delete(stop_direct),
+        )
+        .route(
             "/api/v1/hosts/{host}/devices/{device}",
             axum::routing::delete(remove_device),
         )
@@ -303,6 +307,10 @@ async fn uninstall(
             .map_err(Error::Database)?;
         app.runtime()
             .hosts()
+            .set_host_direct(&id, None)
+            .map_err(Error::Database)?;
+        app.runtime()
+            .hosts()
             .set_host_devices(&id, &[])
             .map_err(Error::Database)
     })
@@ -512,6 +520,93 @@ async fn remove_device(
         crate::runtime::sync_devices(&state, &id, &link).await;
     }
     devices_json(&state, &id)
+}
+
+/// The direct connection of a server: the addresses its host could listen
+/// on, each with its network (`tailscale`, `lan` or `other`), and the
+/// addresses and port it listens on, or `null` while it is off.
+async fn direct(
+    State(state): State<Arc<Pinrail>>,
+    _person: Person,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let link = server_link(&state, &id)?;
+    direct_json(&state, &id, &link).await
+}
+
+async fn direct_json(
+    state: &Pinrail,
+    id: &str,
+    link: &pinrail_host::link::HostLink,
+) -> Result<Json<Value>, ApiError> {
+    let found = link
+        .call("machine.addresses", json!({}))
+        .await
+        .map_err(|e| Error::Unavailable(e.to_string()))?;
+    let direct = state
+        .runtime()
+        .hosts()
+        .host_direct(id)
+        .map_err(Error::Database)?
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok());
+    Ok(Json(json!({
+        "addresses": found["addresses"],
+        "direct": direct,
+    })))
+}
+
+/// Turns on the direct connection of a connected server, on the addresses
+/// and the port given, or changes them. The link then connects again,
+/// directly when it can.
+async fn set_direct(
+    State(state): State<Arc<Pinrail>>,
+    _person: Person,
+    Path(id): Path<String>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, ApiError> {
+    let link = server_link(&state, &id)?;
+    let settings = pinrail_host::direct::Settings::from_json(&body)
+        .map_err(|e| Error::invalid("addresses", e))?;
+    if settings.addresses.is_empty() {
+        return Err(Error::invalid("addresses", "Choose at least one address.").into());
+    }
+    apply_direct(&state, &id, &link, Some(&settings)).await
+}
+
+/// Turns off the direct connection of a connected server.
+async fn stop_direct(
+    State(state): State<Arc<Pinrail>>,
+    _person: Person,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let link = server_link(&state, &id)?;
+    apply_direct(&state, &id, &link, None).await
+}
+
+/// Tells the server's host what to listen on, records it, and connects
+/// again so that the link takes the new route.
+async fn apply_direct(
+    state: &Arc<Pinrail>,
+    id: &str,
+    link: &pinrail_host::link::HostLink,
+    settings: Option<&pinrail_host::direct::Settings>,
+) -> Result<Json<Value>, ApiError> {
+    let asked = settings.map_or_else(|| json!({"addresses": []}), |s| s.to_json());
+    link.call("host.direct", asked).await.map_err(|e| match e {
+        pinrail_host::link::HostError::Refused { code, message } if code == "invalid" => {
+            Error::invalid("addresses", message)
+        }
+        e => Error::Unavailable(e.to_string()),
+    })?;
+    let text = settings.map(|s| s.to_json().to_string());
+    state
+        .runtime()
+        .hosts()
+        .set_host_direct(id, text.as_deref())
+        .map_err(Error::Database)?;
+    let answer = direct_json(state, id, link).await;
+    state.runtime().unlink(id);
+    answer
 }
 
 /// The skill the app sent, for a call that writes it.

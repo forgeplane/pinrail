@@ -183,7 +183,18 @@ struct Shared {
     /// The forwarder of the `pinrail` command, once a core on another
     /// computer started it.
     forwarder: std::sync::OnceLock<Arc<crate::forward::Forwarder>>,
+    /// The direct connections from paired devices.
+    direct: Arc<crate::direct::Direct>,
+    /// Where `host.direct` sends new settings, for the task that listens.
+    listen_as: mpsc::UnboundedSender<DirectChange>,
 }
+
+/// New settings for direct connections, and where to send what came of
+/// them: the addresses listened on.
+type DirectChange = (
+    crate::direct::Settings,
+    oneshot::Sender<Result<Vec<std::net::SocketAddr>, String>>,
+);
 
 /// The snapshot formats this host reads, best first: the binary snapshot
 /// of its own libghostty-vt build, then the `vt` paint any build reads.
@@ -207,6 +218,7 @@ async fn run(
     let (exits, mut exited) = tokio::sync::mpsc::unbounded_channel();
     // the lock is ours, so a socket left here is from a host that ended
     let mut listener = crate::net::AsyncListener::bind(&socket)?;
+    let (listen_as, mut changes) = mpsc::unbounded_channel::<DirectChange>();
     let shared = Arc::new(Shared {
         secret: crate::random_hex(32),
         instance: crate::random_hex(8),
@@ -231,6 +243,8 @@ async fn run(
         log: Log::open(&paths.log()),
         paths: paths.clone(),
         forwarder: std::sync::OnceLock::new(),
+        direct: crate::direct::Direct::new(paths.clone()),
+        listen_as,
     });
     Registration {
         pid: std::process::id(),
@@ -276,15 +290,35 @@ async fn run(
             }
         }
     });
+    // the addresses the person chose, kept from before
+    if let Some(settings) = shared.direct.kept()
+        && let Err(error) = listen(&shared, &settings).await
+    {
+        log.line(&format!("direct connections: {error}"));
+    }
+    let listening = shared.clone();
+    tokio::spawn(async move {
+        while let Some((settings, done)) = changes.recv().await {
+            let _ = done.send(listen(&listening, &settings).await);
+        }
+    });
+    let sweeping = shared.clone();
+    tokio::spawn(async move {
+        let mut every = tokio::time::interval(DIRECT_SWEEP_EVERY);
+        loop {
+            every.tick().await;
+            sweeping.direct.sweep();
+        }
+    });
     let mut stops = Stops::new()?;
     let mut tick = tokio::time::interval(idle_exit.min(Duration::from_secs(1)));
-    let mut next_connection = 0u64;
     let reason = loop {
         tokio::select! {
             accepted = listener.accept() => {
                 if let Ok(stream) = accepted {
-                    next_connection += 1;
-                    tokio::spawn(connection(stream, next_connection, shared.clone()));
+                    let (reader, writer) = crate::net::split(stream);
+                    let id = CONNECTIONS.fetch_add(1, Ordering::Relaxed);
+                    tokio::spawn(connection(reader, writer, id, shared.clone(), None));
                 }
             }
             () = shared.stop.notified() => break "host.stop",
@@ -498,17 +532,59 @@ const FLUSH_WITHIN: Duration = Duration::from_secs(5);
 /// How often the controller hears from an idle host.
 pub const PING_EVERY: Duration = Duration::from_secs(15);
 
+/// How often the direct connections are checked against the paired
+/// devices, for a device removed with `pinrail-host unpair`.
+const DIRECT_SWEEP_EVERY: Duration = Duration::from_secs(2);
+
+/// The ids of the connections, local and direct.
+static CONNECTIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// Listens for direct connections as `settings` says, and serves each that
+/// passes its handshake.
+async fn listen(
+    shared: &Arc<Shared>,
+    settings: &crate::direct::Settings,
+) -> Result<Vec<std::net::SocketAddr>, String> {
+    let serving = shared.clone();
+    let accepted: Arc<dyn Fn(crate::direct::Accepted) + Send + Sync> =
+        Arc::new(move |accepted: crate::direct::Accepted| {
+            let id = CONNECTIONS.fetch_add(1, Ordering::Relaxed);
+            let shared = serving.clone();
+            tokio::spawn(async move {
+                let crate::direct::Accepted {
+                    reader,
+                    writer,
+                    closing,
+                    open,
+                } = accepted;
+                connection(reader, writer, id, shared, Some(closing)).await;
+                drop(open);
+            });
+        });
+    shared.direct.listen(settings, accepted).await
+}
+
 /// One connection: its `hello`, then JSON-RPC calls on channel 0, each
 /// answered by a task of its own, until it closes, is replaced, overflows
-/// or stops the host.
-async fn connection(stream: crate::net::AsyncStream, id: u64, shared: Arc<Shared>) {
-    let (reader, writer) = crate::net::split(stream);
+/// or stops the host. A direct connection, which `closing` closes, proved
+/// its device in its handshake, and its hello needs no secret.
+async fn connection<R, W>(
+    reader: R,
+    writer: W,
+    id: u64,
+    shared: Arc<Shared>,
+    closing: Option<Arc<Notify>>,
+) where
+    R: tokio::io::AsyncRead + Unpin + Send + 'static,
+    W: tokio::io::AsyncWrite + Unpin + Send + 'static,
+{
     // the loop below reads in a select!, where a read can be dropped
     let mut reader = frame::FrameReader::new(reader);
     let Ok(Ok(Some(first))) = tokio::time::timeout(HELLO_WITHIN, reader.next()).await else {
         return;
     };
-    let Some((call_id, observes)) = hello_id(&first, &shared.secret) else {
+    let secret = closing.is_none().then_some(shared.secret.as_str());
+    let Some((call_id, observes)) = hello_id(&first, secret) else {
         return;
     };
     let compressed = serde_json::from_slice::<Value>(&first.payload)
@@ -567,6 +643,19 @@ async fn connection(stream: crate::net::AsyncStream, id: u64, shared: Arc<Shared
     let next_channel = Arc::new(std::sync::atomic::AtomicU32::new(1));
     loop {
         tokio::select! {
+            () = async {
+                match &closing {
+                    Some(closing) => closing.notified().await,
+                    None => std::future::pending().await,
+                }
+            } => {
+                out.frame(Frame {
+                    channel: CONTROL_CHANNEL,
+                    kind: kind::CLOSE,
+                    payload: json!({"reason": "unpaired"}).to_string().into_bytes(),
+                });
+                break;
+            }
             _ = &mut replaced => {
                 out.frame(Frame {
                     channel: CONTROL_CHANNEL,
@@ -673,9 +762,10 @@ async fn connection(stream: crate::net::AsyncStream, id: u64, shared: Arc<Shared
     }
 }
 
-/// The id of a `hello` call on channel 0 with the right secret, and
-/// whether the client only observes rather than taking control.
-fn hello_id(frame: &Frame, secret: &str) -> Option<(Value, bool)> {
+/// The id of a `hello` call on channel 0 with the right secret, or with
+/// none when `secret` is `None`, and whether the client only observes
+/// rather than taking control.
+fn hello_id(frame: &Frame, secret: Option<&str>) -> Option<(Value, bool)> {
     if frame.channel != CONTROL_CHANNEL || frame.kind != kind::DATA {
         return None;
     }
@@ -684,10 +774,14 @@ fn hello_id(frame: &Frame, secret: &str) -> Option<(Value, bool)> {
         return None;
     }
     let params = message.get("params")?;
-    let given = params.get("secret")?.as_str()?;
     let observes = params.get("observe").and_then(Value::as_bool) == Some(true);
-    same(given.as_bytes(), secret.as_bytes())
-        .then(|| message.get("id").cloned().map(|id| (id, observes)))?
+    if let Some(secret) = secret {
+        let given = params.get("secret")?.as_str()?;
+        if !same(given.as_bytes(), secret.as_bytes()) {
+            return None;
+        }
+    }
+    message.get("id").cloned().map(|id| (id, observes))
 }
 
 /// Compares in time that does not depend on where the inputs differ.
@@ -759,6 +853,45 @@ async fn answer(payload: &[u8], shared: &Shared) -> (Option<Value>, bool) {
                 false,
             )
         }
+        // the addresses a device could reach this host at, and those it
+        // listens on
+        "machine.addresses" => {
+            let found: Vec<Value> = crate::direct::addresses()
+                .iter()
+                .map(|ip| json!({"address": ip, "network": crate::direct::network(ip)}))
+                .collect();
+            let kept = shared.direct.kept().map(|s| s.to_json());
+            (
+                Some(result(
+                    id,
+                    json!({
+                        "addresses": found,
+                        "direct": kept,
+                        "listening": shared.direct.listening(),
+                    }),
+                )),
+                false,
+            )
+        }
+        // listens for direct connections on other addresses, or on none
+        "host.direct" => {
+            let settings = crate::direct::Settings::from_json(params(&message));
+            let listened = match settings {
+                Ok(settings) => {
+                    let (done, answer) = oneshot::channel();
+                    let _ = shared.listen_as.send((settings, done));
+                    answer.await.unwrap_or_else(|e| Err(e.to_string()))
+                }
+                Err(e) => Err(e),
+            };
+            (
+                Some(match listened {
+                    Ok(addresses) => result(id, json!({ "listening": addresses })),
+                    Err(e) => error(id, -32602, "invalid", &e),
+                }),
+                false,
+            )
+        }
         // the devices paired with this host, after removing one
         "machine.devices" | "machine.unpair" => {
             let unpair = method == "machine.unpair";
@@ -778,7 +911,11 @@ async fn answer(payload: &[u8], shared: &Shared) -> (Option<Value>, bool) {
             .unwrap_or_else(|e| Err(e.to_string()));
             (
                 Some(match done {
-                    Ok(devices) => result(id, crate::pairing::to_json(&devices)),
+                    Ok(devices) => {
+                        // a removed device's direct connections close
+                        shared.direct.sweep();
+                        result(id, crate::pairing::to_json(&devices))
+                    }
                     Err(e) => error(id, -32602, "invalid", &e),
                 }),
                 false,

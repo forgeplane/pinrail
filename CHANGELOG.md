@@ -37,6 +37,10 @@ The `pinrail` command ships inside the app and carries the app's version.
 - List the computers paired with a server in Settings › Hosts, and remove
   the ones that should no longer connect to it. The list shows once a
   second computer is paired.
+- Connect to a server directly, without SSH, over Tailscale, the local
+  network or a VPN. Turn it on with **Direct connection** in the server's
+  menu in Settings › Hosts. Pinrail uses SSH when the address cannot be
+  reached, and shows which way each server is connected.
 - Search across Settings with `/` or the search field in the sidebar.
   Choose a result to open its page and highlight the setting.
 - Add workspaces, such as Work and Personal, which group projects and

@@ -205,6 +205,29 @@ impl Db {
         Ok(())
     }
 
+    /// The addresses and the port the server `id` takes direct connections
+    /// on, as JSON, once the person turned them on.
+    pub fn host_direct(&self, id: &str) -> rusqlite::Result<Option<String>> {
+        self.read()
+            .query_row(
+                "SELECT direct FROM hosts WHERE id = ?1 AND removed_at IS NULL",
+                params![id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map(Option::flatten)
+    }
+
+    /// Records the addresses and the port the server `id` takes direct
+    /// connections on; `None` records that it takes none.
+    pub fn set_host_direct(&self, id: &str, direct: Option<&str>) -> rusqlite::Result<()> {
+        self.conn().execute(
+            "UPDATE hosts SET direct = ?2 WHERE id = ?1",
+            params![id, direct],
+        )?;
+        Ok(())
+    }
+
     /// Forgets every pairing, as when this computer has a new key, which
     /// no host knows.
     pub fn forget_host_keys(&self) -> rusqlite::Result<()> {

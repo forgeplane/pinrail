@@ -276,11 +276,21 @@ impl Runtime {
 /// A link's state: `connecting`, `ready`, `reconnecting`, `incompatible`
 /// or `offline`.
 fn link_status(link: &pinrail_host::link::HostLink) -> Value {
-    use pinrail_host::link::HostState;
+    use pinrail_host::link::{HostState, Route};
     match link.state() {
         HostState::Connecting => json!({"enabled": true, "state": "connecting"}),
         HostState::Ready { instance } => {
-            json!({"enabled": true, "state": "ready", "instance": instance})
+            let mut status = json!({"enabled": true, "state": "ready", "instance": instance});
+            match link.route() {
+                Some(Route::Direct(address)) => {
+                    status["route"] = json!("direct");
+                    status["address"] = json!(address.ip());
+                    status["network"] = json!(pinrail_host::direct::network(&address.ip()));
+                }
+                Some(Route::Command) => status["route"] = json!("ssh"),
+                Some(Route::Local) | None => {}
+            }
+            status
         }
         HostState::Reconnecting {
             attempt,
@@ -389,15 +399,37 @@ fn link_servers(app: Arc<Pinrail>) {
                     continue;
                 }
                 let (program, args) = app.logins().link_command(&target);
-                let link = HostLink::start(
-                    Connector::Command { program, args },
-                    &format!("pinrail-core/{}", crate::VERSION),
-                );
+                let ssh = Connector::Command { program, args };
+                let connector = match direct_connector(&app, &id) {
+                    Some(direct) => Connector::Routes(vec![direct, ssh]),
+                    None => ssh,
+                };
+                let link = HostLink::start(connector, &format!("pinrail-core/{}", crate::VERSION));
                 tokio::spawn(follow(app.clone(), id.clone(), link.clone()));
                 linked.insert(id, link);
             }
         }
     });
+}
+
+/// The direct route to the server `id`, when the person turned it on and
+/// this computer is paired with the server.
+fn direct_connector(app: &Pinrail, id: &str) -> Option<pinrail_host::link::Connector> {
+    let hosts = app.runtime().hosts();
+    let settings: Value = serde_json::from_str(&hosts.host_direct(id).ok()??).ok()?;
+    let settings = pinrail_host::direct::Settings::from_json(&settings).ok()?;
+    let host = pinrail_host::pairing::parse_key(&hosts.host_key(id).ok()??)?;
+    crate::ssh_pair::device_key(&app.config().data_dir)?;
+    let (device, _) = crate::ssh_pair::device_keys(&app.config().data_dir).ok()?;
+    Some(pinrail_host::link::Connector::Direct {
+        addresses: settings
+            .addresses
+            .iter()
+            .map(|ip| std::net::SocketAddr::new(*ip, settings.port))
+            .collect(),
+        device,
+        host,
+    })
 }
 
 fn start(app: &Pinrail) -> pinrail_host::link::HostLink {

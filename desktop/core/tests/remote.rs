@@ -1307,3 +1307,64 @@ async fn files_attached_before_a_start_on_a_server_are_named_by_their_path_there
     let named = there.to_string_lossy().into_owned();
     assert!(argv.iter().any(|a| a.contains(&named)), "{argv:?}");
 }
+
+/// The route of the server's link, once it is connected by `route`.
+async fn routed(app: &App, host: &str, route: &str) -> Value {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let status = app.state.runtime().server_status(host);
+        if let Some(status) = &status
+            && status["state"] == "ready"
+            && status["route"] == route
+        {
+            return status.clone();
+        }
+        assert!(
+            Instant::now() < deadline,
+            "not connected by {route}: {status:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_connects_directly_once_direct_connections_are_on() {
+    let linked = linked().await;
+    let (app, host) = (&linked.app, &linked.host);
+    paired(app, host).await;
+    linked_within(app, host).await;
+    routed(app, host, "ssh").await;
+
+    let direct = format!("/api/v1/hosts/{host}/direct");
+    let (status, found) = call(app, "GET", &direct, None).await;
+    assert_eq!(status, 200, "{found}");
+    assert!(found["addresses"].is_array(), "{found}");
+    assert_eq!(found["direct"], Value::Null, "{found}");
+
+    let refused = json!({"addresses": ["0.0.0.0"]});
+    assert_eq!(call(app, "PUT", &direct, Some(refused)).await.0, 422);
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let on = json!({"addresses": ["127.0.0.1"], "port": port});
+    let (status, set) = call(app, "PUT", &direct, Some(on)).await;
+    assert_eq!(status, 200, "{set}");
+    assert_eq!(
+        set["direct"],
+        json!({"addresses": ["127.0.0.1"], "port": port})
+    );
+    let status = routed(app, host, "direct").await;
+    assert_eq!(status["address"], "127.0.0.1", "{status}");
+    assert_eq!(status["network"], "other", "{status}");
+    // the link works as it did over SSH
+    let (status, folders) = call(app, "GET", &format!("/api/v1/hosts/{host}/folders"), None).await;
+    assert_eq!(status, 200, "{folders}");
+
+    let (status, off) = call(app, "DELETE", &direct, None).await;
+    assert_eq!(status, 200, "{off}");
+    assert_eq!(off["direct"], Value::Null, "{off}");
+    routed(app, host, "ssh").await;
+    assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_err());
+}

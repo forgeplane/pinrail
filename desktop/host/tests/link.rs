@@ -603,3 +603,95 @@ async fn a_link_works_through_the_encrypted_channel() {
     assert_eq!(terminals[0]["terminal"], terminal.as_str());
     link.stop();
 }
+
+/// The next state of `link` that `matches` accepts.
+async fn state_until(link: &HostLink, matches: impl Fn(&HostState) -> bool) -> HostState {
+    let mut states = link.watch();
+    tokio::time::timeout(common::within(20), async {
+        loop {
+            let state = states.borrow_and_update().clone();
+            if matches(&state) {
+                return state;
+            }
+            states.changed().await.unwrap();
+        }
+    })
+    .await
+    .expect("the state in time")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paired_device_connects_directly_until_it_is_removed() {
+    use pinrail_host::link::Route;
+    use pinrail_host::pairing;
+    use pinrail_host::paths::Paths;
+
+    let folders = folders();
+    let _stop = StopHost(folders.data.clone());
+    let starter = HostLink::start(launcher(&folders), "pinrail-core/test");
+    connected(&mut starter.events()).await;
+    starter.stop();
+    let registration = registration(&folders);
+
+    let device = pinrail_channel::Keys::generate().unwrap();
+    let host = pairing::pair(&Paths::new(&folders.data), device.public(), "laptop").unwrap();
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let control = registration.clone();
+    let listening = tokio::task::spawn_blocking(move || {
+        Client::connect(&control).unwrap().call(
+            "host.direct",
+            json!({"addresses": ["127.0.0.1"], "port": port}),
+        )
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    let address: std::net::SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
+    assert_eq!(listening["listening"], json!([address]));
+
+    // the first address answers nothing, so the link tries the next
+    let direct = |device: &pinrail_channel::Keys| Connector::Direct {
+        addresses: vec!["127.0.0.1:1".parse().unwrap(), address],
+        device: device.clone(),
+        host,
+    };
+    let link = HostLink::start(direct(&device), "pinrail-core/test");
+    let mut events = link.events();
+    connected(&mut events).await;
+    assert_eq!(link.route(), Some(Route::Direct(address)));
+    let listed = link.call("terminal.list", json!({})).await.unwrap();
+    assert_eq!(listed, json!([]));
+
+    // a device that is not paired is refused
+    let stranger = pinrail_channel::Keys::generate().unwrap();
+    let refused = HostLink::start(direct(&stranger), "pinrail-core/test");
+    state_until(&refused, |s| matches!(s, HostState::Reconnecting { .. })).await;
+    refused.stop();
+
+    // removing the device closes its connection, and refuses the next
+    let key = pairing::key_text(device.public());
+    tokio::task::spawn_blocking(move || {
+        Client::observe(&registration)
+            .unwrap()
+            .call("machine.unpair", json!({"device": key}))
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    loop {
+        let event = tokio::time::timeout(common::within(10), events.recv())
+            .await
+            .expect("disconnected in time")
+            .unwrap();
+        if matches!(event, HostEvent::Disconnected { .. }) {
+            break;
+        }
+    }
+    state_until(&link, |s| matches!(s, HostState::Reconnecting { .. })).await;
+    assert_eq!(link.route(), None);
+    link.stop();
+}

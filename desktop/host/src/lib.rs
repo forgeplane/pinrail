@@ -7,6 +7,7 @@
 pub mod agents;
 pub mod client;
 pub mod compress;
+pub mod direct;
 pub mod environment;
 pub mod events;
 #[cfg(unix)]

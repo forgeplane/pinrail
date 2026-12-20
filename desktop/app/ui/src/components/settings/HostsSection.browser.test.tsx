@@ -3,7 +3,7 @@
 // destination, renamed and removed, and a server's agents are connected.
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
-import type { Host, HostAgent, HostDevice, Run, Shell, SshConfigHost } from "../../api/runtime";
+import type { Host, HostAgent, HostDevice, HostDirect, Run, Shell, SshConfigHost } from "../../api/runtime";
 import { core } from "../../testing/core";
 import { cleanup, render } from "../../testing/render";
 import { HostsSection, defaultName } from "./HostsSection";
@@ -50,6 +50,8 @@ const fake = vi.hoisted(() => ({
   devices: {} as Record<string, HostDevice[]>,
   /** whether a removed device waits for the server to connect */
   devicesWait: false,
+  /** each server's direct connection */
+  direct: {} as Record<string, HostDirect>,
 }));
 
 vi.mock("../../api/runtime", async (real) => {
@@ -145,6 +147,15 @@ vi.mock("../../api/runtime", async (real) => {
         );
         return fake.devices[id];
       },
+      hostDirect: async (id: string) => fake.direct[id],
+      setHostDirect: async (id: string, addresses: string[], port?: number) => {
+        fake.direct[id] = { ...fake.direct[id], direct: { addresses, port: port ?? 47620 } };
+        return fake.direct[id];
+      },
+      stopHostDirect: async (id: string) => {
+        fake.direct[id] = { ...fake.direct[id], direct: null };
+        return fake.direct[id];
+      },
       removeHost: async (id: string) => {
         if (fake.refuseRemove) throw new ApiError(409, { error: "conflict", message: fake.refuseRemove });
         fake.hosts = fake.hosts.filter((h) => h.id !== id);
@@ -172,6 +183,7 @@ afterEach(() => {
   fake.agents = {};
   fake.devices = {};
   fake.devicesWait = false;
+  fake.direct = {};
   cleanup();
 });
 
@@ -781,4 +793,71 @@ test("a device removed while its server is not connected says when it goes", asy
   await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
   await expect.element(page.getByText("Removed once Pinrail connects to box.")).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Remove Studio" })).not.toBeInTheDocument();
+});
+
+const found: HostDirect = {
+  addresses: [
+    { address: "100.90.142.95", network: "tailscale" },
+    { address: "192.168.1.20", network: "lan" },
+    { address: "204.168.232.241", network: "other" },
+  ],
+  direct: null,
+};
+
+test("a connected server says whether it is reached directly or over SSH", async () => {
+  fake.hosts = [
+    local,
+    { ...box, link: { ...linkedLink, connection: { enabled: true, state: "ready", route: "ssh" } } },
+    {
+      ...box,
+      id: "h_lab",
+      name: "lab",
+      link: {
+        ...linkedLink,
+        connection: { enabled: true, state: "ready", route: "direct", address: "100.90.142.95", network: "tailscale" },
+      },
+    },
+  ];
+  await render(<HostsSection open />);
+  await expect.element(page.getByTestId("host-h_box").getByText("Over SSH")).toBeVisible();
+  await expect.element(page.getByTestId("host-h_lab").getByText("Direct over Tailscale")).toBeVisible();
+});
+
+test("Direct connection turns on at the Tailscale address unless the person picks another", async () => {
+  fake.direct.h_box = found;
+  fake.hosts = [local, { ...box, link: linkedLink }];
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Actions for box" }).click();
+  await page.getByRole("menuitem", { name: "Direct connection" }).click();
+  const dialog = page.getByRole("dialog", { name: "Direct connection to box" });
+  await expect.element(dialog.getByRole("radio", { name: /^100\.90\.142\.95/ })).toBeChecked();
+  await expect.element(dialog.getByRole("button", { name: "Turn off" })).not.toBeInTheDocument();
+
+  // a public address warns, and another is typed
+  await dialog.getByRole("radio", { name: /^204\.168\.232\.241/ }).click();
+  await expect.element(dialog.getByText("may be reachable from the internet", { exact: false })).toBeVisible();
+  await dialog.getByRole("radio", { name: /^Another address/ }).click();
+  await expect.element(dialog.getByRole("button", { name: "Turn on" })).toBeDisabled();
+  await dialog.getByRole("textbox", { name: "IP address" }).fill("10.8.0.2");
+  await dialog.getByRole("textbox", { name: "Port" }).fill("47700");
+  await dialog.getByRole("button", { name: "Turn on" }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(fake.direct.h_box.direct).toEqual({ addresses: ["10.8.0.2"], port: 47700 });
+
+  // opened again, it shows what is set, and turns off
+  await page.getByRole("button", { name: "Actions for box" }).click();
+  await page.getByRole("menuitem", { name: "Direct connection" }).click();
+  await expect.element(dialog.getByRole("textbox", { name: "IP address" })).toHaveValue("10.8.0.2");
+  await expect.element(dialog.getByRole("textbox", { name: "Port" })).toHaveValue("47700");
+  await dialog.getByRole("button", { name: "Turn off" }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(fake.direct.h_box.direct).toBeNull();
+});
+
+test("a server that is not connected has no Direct connection", async () => {
+  fake.hosts = [local, { ...box, link: { enabled: true, state: "unreachable" } }];
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Actions for box" }).click();
+  await expect.element(page.getByRole("menuitem", { name: "Rename" })).toBeVisible();
+  await expect.element(page.getByRole("menuitem", { name: "Direct connection" })).not.toBeInTheDocument();
 });

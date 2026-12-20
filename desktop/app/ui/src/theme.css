@@ -3010,6 +3010,10 @@ body.is-resizing iframe {
   justify-content: flex-end;
   gap: 8px;
 }
+/* an action apart from the others, such as Turn off, at the start of the row */
+.dialog-actions .dialog-action-start {
+  margin-right: auto;
+}
 .feedback-dialog {
   width: min(520px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);

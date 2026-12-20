@@ -128,6 +128,16 @@ pub const METHODS: &[Method] = &[
         optional: &[],
     },
     Method {
+        name: "machine.addresses",
+        required: &[],
+        optional: &[],
+    },
+    Method {
+        name: "host.direct",
+        required: &["addresses"],
+        optional: &["port"],
+    },
+    Method {
         name: "machine.devices",
         required: &[],
         optional: &[],
