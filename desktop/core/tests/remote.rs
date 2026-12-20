@@ -606,6 +606,62 @@ async fn a_server_is_paired_once_and_not_again_when_it_reconnects() {
     assert_eq!(pairing::devices(&paths).unwrap(), []);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paired_device_is_removed_from_a_server_now_or_at_the_next_connection() {
+    use pinrail_host::pairing;
+    let linked = linked().await;
+    let (app, host) = (&linked.app, &linked.host);
+    paired(app, host).await;
+    let data = linked.server.state.join("home/.local/share/pinrail");
+    let paths = pinrail_host::paths::Paths::new(&data);
+    pairing::pair(&paths, &[1; 32], "Studio").unwrap();
+    pairing::pair(&paths, &[2; 32], "Old laptop").unwrap();
+    let names = || -> Vec<String> {
+        let devices = pairing::devices(&paths).unwrap();
+        devices.into_iter().skip(1).map(|d| d.name).collect()
+    };
+
+    let all = format!("/api/v1/hosts/{host}/devices");
+    let (status, listed) = call(app, "GET", &all, None).await;
+    assert_eq!(status, 200, "{listed}");
+    let devices = listed["devices"].as_array().unwrap();
+    assert_eq!(devices.len(), 3, "{listed}");
+    assert_eq!(devices[0]["this"], true, "{listed}");
+    assert_eq!(devices[1]["name"], "Studio", "{listed}");
+    assert_eq!(devices[1]["this"], false, "{listed}");
+
+    // this computer stays, and a key that is not listed is not found
+    let this = format!("{all}/{}", devices[0]["key"].as_str().unwrap());
+    assert_eq!(call(app, "DELETE", &this, None).await.0, 422);
+    let unknown = format!("{all}/{}", pairing::key_text(&[9; 32]));
+    assert_eq!(call(app, "DELETE", &unknown, None).await.0, 404);
+
+    let studio = format!("{all}/{}", pairing::key_text(&[1; 32]));
+    let (status, left) = call(app, "DELETE", &studio, None).await;
+    assert_eq!(status, 200, "{left}");
+    assert_eq!(left["devices"].as_array().unwrap().len(), 2, "{left}");
+    assert_eq!(names(), ["Old laptop"]);
+
+    // one removed while the server is away goes when it connects again
+    let db = app.state.runtime().hosts();
+    assert!(
+        db.remove_host_device(host, &pairing::key_text(&[2; 32]))
+            .unwrap()
+    );
+    linked.server.drop_link();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !names().is_empty() {
+        assert!(Instant::now() < deadline, "the device is still paired");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    // removing the server from Pinrail unpairs this computer
+    linked_within(app, host).await;
+    let (status, _) = call(app, "DELETE", &format!("/api/v1/hosts/{host}"), None).await;
+    assert_eq!(status, 204);
+    assert_eq!(pairing::devices(&paths).unwrap(), []);
+}
+
 /// Every file and folder in `dir`, by its path there.
 fn contents(dir: &Path) -> Vec<String> {
     let mut found = Vec::new();

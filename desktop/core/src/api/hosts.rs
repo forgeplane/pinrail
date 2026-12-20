@@ -41,6 +41,11 @@ pub fn routes() -> Router<ApiState> {
             "/api/v1/hosts/{host}/agents/{agent}",
             put(connect_agent).delete(disconnect_agent),
         )
+        .route("/api/v1/hosts/{host}/devices", get(devices))
+        .route(
+            "/api/v1/hosts/{host}/devices/{device}",
+            axum::routing::delete(remove_device),
+        )
 }
 
 /// A host as Settings shows it, with its state: this computer's from its
@@ -183,6 +188,9 @@ async fn remove(
         .hosts()
         .remove_host(&id)
         .map_err(host_error)?;
+    if let Some(link) = state.runtime().link(&id) {
+        crate::runtime::unpair_this(&state, &link).await;
+    }
     // the link goes first, or it would open the shared connection again
     state.runtime().unlink(&id);
     if let Some(target) = target {
@@ -292,6 +300,10 @@ async fn uninstall(
         app.runtime()
             .hosts()
             .set_host_key(&id, None)
+            .map_err(Error::Database)?;
+        app.runtime()
+            .hosts()
+            .set_host_devices(&id, &[])
             .map_err(Error::Database)
     })
     .await
@@ -434,6 +446,72 @@ pub(super) fn server_link(
         .runtime()
         .link(id)
         .ok_or_else(|| Error::Unavailable("The server is not connected.".into()).into())
+}
+
+/// The devices paired with a server, each with `this` for this computer
+/// and `removing` for one the person removed that the server still has.
+fn devices_json(state: &Pinrail, id: &str) -> Result<Json<Value>, ApiError> {
+    let this = crate::ssh_pair::device_key(&state.config().data_dir);
+    let devices: Vec<Value> = state
+        .runtime()
+        .hosts()
+        .host_devices(id)
+        .map_err(Error::Database)?
+        .into_iter()
+        .map(|d| {
+            json!({
+                "this": this.as_ref() == Some(&d.key),
+                "key": d.key,
+                "name": d.name,
+                "paired_at": d.paired_at,
+                "removing": d.removing,
+            })
+        })
+        .collect();
+    Ok(Json(json!({ "devices": devices })))
+}
+
+/// The devices paired with a server: as it lists them now while it is
+/// connected, and as it last did otherwise.
+async fn devices(
+    State(state): State<Arc<Pinrail>>,
+    _person: Person,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    server(&state, &id)?;
+    if let Some(link) = state.runtime().link(&id) {
+        crate::runtime::sync_devices(&state, &id, &link).await;
+    }
+    devices_json(&state, &id)
+}
+
+/// Removes a paired device from a server: now while the server is
+/// connected, and otherwise once it is. Answers with the devices.
+async fn remove_device(
+    State(state): State<Arc<Pinrail>>,
+    _person: Person,
+    Path((id, device)): Path<(String, String)>,
+) -> Result<Json<Value>, ApiError> {
+    server(&state, &id)?;
+    if crate::ssh_pair::device_key(&state.config().data_dir).as_ref() == Some(&device) {
+        return Err(Error::invalid(
+            "device",
+            "This computer is unpaired by removing the server from Pinrail.",
+        )
+        .into());
+    }
+    let found = state
+        .runtime()
+        .hosts()
+        .remove_host_device(&id, &device)
+        .map_err(Error::Database)?;
+    if !found {
+        return Err(Error::NotFound("device".into()).into());
+    }
+    if let Some(link) = state.runtime().link(&id) {
+        crate::runtime::sync_devices(&state, &id, &link).await;
+    }
+    devices_json(&state, &id)
 }
 
 /// The skill the app sent, for a call that writes it.

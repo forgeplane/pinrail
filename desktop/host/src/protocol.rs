@@ -128,6 +128,16 @@ pub const METHODS: &[Method] = &[
         optional: &[],
     },
     Method {
+        name: "machine.devices",
+        required: &[],
+        optional: &[],
+    },
+    Method {
+        name: "machine.unpair",
+        required: &["device"],
+        optional: &[],
+    },
+    Method {
         name: "api.start",
         required: &[],
         optional: &[],

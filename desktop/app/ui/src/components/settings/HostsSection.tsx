@@ -7,7 +7,8 @@ import { Laptop, MoreHorizontal, PackageX, Pencil, Plus, RefreshCw, Server, Tras
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { agentOf } from "@pinrail/agent-icons";
 import { api, errorMessage } from "../../api/client";
-import { runtime, type Host, type HostAgent, type SshConfigHost } from "../../api/runtime";
+import { runtime, type Host, type HostAgent, type HostDevice, type SshConfigHost } from "../../api/runtime";
+import { stamp } from "../../lib/format";
 import { sessionLabel } from "../../lib/sessions";
 import { shellLabel } from "../../lib/shells";
 import { Dialog } from "../Dialog";
@@ -555,6 +556,7 @@ function HostRow({
             <HostProblem key={i} problem={problem} />
           ))}
       {!local && linked && host.link.install !== "uninstalling" ? <HostAgents host={host} /> : null}
+      {local ? null : <HostDevices host={host} linked={linked} />}
       {menu ? (
         <PopoverMenu
           anchor={menu}
@@ -746,6 +748,118 @@ function HostAgents({ host }: { host: Host }) {
   );
 }
 
+/** The devices paired with a server, folded into a line that names them,
+ *  each with Remove. Nothing shows while this computer is the only one. */
+function HostDevices({ host, linked }: { host: Host; linked: boolean }) {
+  const [devices, setDevices] = useState<HostDevice[]>([]);
+  const [removing, setRemoving] = useState<HostDevice | null>(null);
+
+  // read again once the server connects, which then lists its devices
+  useEffect(() => {
+    runtime.hostDevices(host.id).then(setDevices, () => {});
+  }, [host.id, linked]);
+
+  if (devices.every((d) => d.this)) return null;
+  return (
+    <div className="host-agents-fold">
+      <details>
+        <summary data-testid="host-devices-line">
+          <span className="host-agents-count">
+            {devices.length} paired {devices.length === 1 ? "device" : "devices"}
+          </span>
+          {devices.map((d) => (
+            <span key={d.key}>· {d.name}</span>
+          ))}
+        </summary>
+        <ul className="host-agents" aria-label={`Devices paired with ${host.name}`}>
+          {devices.map((device) => (
+            <li key={device.key} className="host-agent">
+              <div className="host-agent-text">
+                <span className="host-agent-name">{device.name}</span>
+                <span className="host-agent-note">
+                  {device.removing
+                    ? `Removed once Pinrail connects to ${host.name}.`
+                    : `${device.this ? "This computer. " : ""}Paired on ${stamp(device.paired_at)}.`}
+                </span>
+              </div>
+              <span />
+              <div className="host-row-actions">
+                {device.this || device.removing ? null : (
+                  <button
+                    type="button"
+                    className="host-text-button"
+                    aria-label={`Remove ${device.name}`}
+                    onClick={() => setRemoving(device)}
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </details>
+      {removing ? (
+        <RemoveDeviceDialog
+          host={host}
+          device={removing}
+          onRemoved={(left) => {
+            setDevices(left);
+            setRemoving(null);
+          }}
+          onClose={() => setRemoving(null)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function RemoveDeviceDialog({
+  host,
+  device,
+  onRemoved,
+  onClose,
+}: {
+  host: Host;
+  device: HostDevice;
+  onRemoved: (left: HostDevice[]) => void;
+  onClose: () => void;
+}) {
+  const cancel = useRef<HTMLButtonElement>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const remove = async () => {
+    try {
+      onRemoved(await runtime.removeHostDevice(host.id, device.key));
+    } catch (e) {
+      setProblem(errorMessage(e));
+    }
+  };
+
+  return (
+    <Dialog labelledBy="remove-device-title" className="host-dialog" initialFocus={cancel} onClose={onClose}>
+      <div className="dialog-head">
+        <h2 id="remove-device-title">
+          Remove {device.name} from {host.name}?
+        </h2>
+      </div>
+      <p className="dim">
+        {device.name} can no longer connect directly to this server. It can still log in with SSH if it has a key for
+        the server. To prevent that, remove its SSH key from the server too.
+      </p>
+      {problem ? <p className="notice notice-danger">{problem}</p> : null}
+      <div className="dialog-actions">
+        <button ref={cancel} type="button" className="chrome-button" onClick={onClose}>
+          Cancel
+        </button>
+        <button type="button" className="chrome-button button-danger" onClick={() => void remove()}>
+          Remove
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
 function RenameHostDialog({ host, onRenamed, onClose }: { host: Host; onRenamed: () => void; onClose: () => void }) {
   const [name, setName] = useState(host.name);
   const [problem, setProblem] = useState<string | null>(null);
@@ -812,8 +926,7 @@ function RemoveHostDialog({ host, onRemoved, onClose }: { host: Host; onRemoved:
         <h2 id="remove-host-title">Remove {host.name}?</h2>
       </div>
       <p className="dim">
-        Pinrail forgets this host. Nothing on the server changes. Sessions that ran on it stay in Pinrail, and you can
-        add the host again later.
+        Pinrail forgets this host. Sessions that ran on it stay in Pinrail, and you can add the host again later.
         {host.link.probe?.host_version ? (
           <>
             {" "}

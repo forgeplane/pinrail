@@ -557,7 +557,63 @@ fn pair_later(app: Arc<Pinrail>, host: String) {
         if let Err(error) = app.logins().pair(db, data_dir, &host, &target).await {
             tracing::warn!("pairing with the server {host} failed: {error}");
         }
+        // which now has this computer
+        if let Some(link) = app.runtime().link(&host) {
+            sync_devices(&app, &host, &link).await;
+        }
     });
+}
+
+/// How long a server may take to list its devices or to remove one.
+const DEVICES_WITHIN: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Removes from the server `host` the paired devices the person removed,
+/// then records those it lists. Whatever fails is tried again at the next
+/// connection, or when the devices are shown.
+pub(crate) async fn sync_devices(app: &Pinrail, host: &str, link: &pinrail_host::link::HostLink) {
+    use pinrail_host::pairing;
+    let db = app.runtime().hosts();
+    let sync = async {
+        for device in db.host_devices(host).map_err(|e| e.to_string())? {
+            if device.removing {
+                link.call("machine.unpair", json!({ "device": device.key }))
+                    .await
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        let listed = link
+            .call("machine.devices", json!({}))
+            .await
+            .map_err(|e| e.to_string())?;
+        let devices: Vec<_> = pairing::from_json(&listed)
+            .ok_or("the host listed no devices")?
+            .into_iter()
+            .map(|d| (pairing::key_text(&d.key), d.name, d.paired_at))
+            .collect();
+        db.set_host_devices(host, &devices)
+            .map_err(|e| e.to_string())
+    };
+    let done = tokio::time::timeout(DEVICES_WITHIN, sync)
+        .await
+        .unwrap_or_else(|_| Err("it did not answer in time".into()));
+    if let Err(error) = done {
+        tracing::debug!("reading the devices paired with the server {host} failed: {error}");
+    }
+}
+
+/// Removes this computer from the devices paired with the server `host`,
+/// when the person removes the server from Pinrail while it is connected.
+pub(crate) async fn unpair_this(app: &Pinrail, link: &pinrail_host::link::HostLink) {
+    let Some(key) = crate::ssh_pair::device_key(&app.config().data_dir) else {
+        return;
+    };
+    let unpaired = link.call("machine.unpair", json!({ "device": key }));
+    if !matches!(
+        tokio::time::timeout(DEVICES_WITHIN, unpaired).await,
+        Ok(Ok(_))
+    ) {
+        tracing::debug!("the removed server still lists this computer as paired");
+    }
 }
 
 /// Follows the host until the link stops: reconciles the runs with the
@@ -573,6 +629,9 @@ async fn follow(app: Arc<Pinrail>, host: String, link: pinrail_host::link::HostL
     let forwarded = (!local).then(|| forwarded::Forwarded::new(app.clone(), &host));
     // a link that connected before this listened
     if matches!(link.state(), HostState::Ready { .. }) {
+        if !local {
+            sync_devices(&app, &host, &link).await;
+        }
         if let Some(forwarded) = &forwarded
             && let Some(url) = forwarded.connected(&link).await
         {
@@ -596,6 +655,10 @@ async fn follow(app: Arc<Pinrail>, host: String, link: pinrail_host::link::HostL
             event = events.recv() => match event {
                 Ok(HostEvent::Connected { .. }) => {
                     pending_auth.clear();
+                    // before anything else: a device the person removed
+                    if !local {
+                        sync_devices(&app, &host, &link).await;
+                    }
                     if let Some(forwarded) = &forwarded
                         && let Some(url) = forwarded.connected(&link).await
                     {

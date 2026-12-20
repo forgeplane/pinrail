@@ -20,6 +20,17 @@ pub struct HostRow {
     pub last_seen_at: Option<String>,
 }
 
+/// A device paired with a server, as Settings lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostDevice {
+    /// its public key, in hex
+    pub key: String,
+    pub name: String,
+    pub paired_at: String,
+    /// removed here, and not on the server yet
+    pub removing: bool,
+}
+
 /// Why a host could not be added, renamed or removed.
 #[derive(Debug)]
 pub enum HostError {
@@ -202,6 +213,60 @@ impl Db {
         Ok(())
     }
 
+    /// The devices paired with the host `id`, as it last listed them, in
+    /// the order they were paired.
+    pub fn host_devices(&self, id: &str) -> rusqlite::Result<Vec<HostDevice>> {
+        let conn = self.read();
+        let mut stmt = conn.prepare(
+            "SELECT key, name, paired_at, removing FROM host_devices
+             WHERE host_id = ?1 ORDER BY paired_at, key",
+        )?;
+        stmt.query_map(params![id], |r| {
+            Ok(HostDevice {
+                key: r.get(0)?,
+                name: r.get(1)?,
+                paired_at: r.get(2)?,
+                removing: r.get(3)?,
+            })
+        })?
+        .collect()
+    }
+
+    /// Records the devices the host `id` lists, each `(key, name,
+    /// paired_at)`. One marked as being removed stays marked.
+    pub fn set_host_devices(
+        &self,
+        id: &str,
+        devices: &[(String, String, String)],
+    ) -> rusqlite::Result<()> {
+        let conn = self.conn();
+        let tx = conn.unchecked_transaction()?;
+        let removing: Vec<String> = tx
+            .prepare("SELECT key FROM host_devices WHERE host_id = ?1 AND removing")?
+            .query_map(params![id], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        tx.execute("DELETE FROM host_devices WHERE host_id = ?1", params![id])?;
+        for (key, name, paired_at) in devices {
+            tx.execute(
+                "INSERT INTO host_devices (host_id, key, name, paired_at, removing)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![id, key, name, paired_at, removing.contains(key)],
+            )?;
+        }
+        tx.commit()
+    }
+
+    /// Marks the device `key` of the host `id` as being removed. Whether
+    /// there is such a device.
+    pub fn remove_host_device(&self, id: &str, key: &str) -> rusqlite::Result<bool> {
+        self.conn()
+            .execute(
+                "UPDATE host_devices SET removing = 1 WHERE host_id = ?1 AND key = ?2",
+                params![id, key],
+            )
+            .map(|changed| changed > 0)
+    }
+
     /// Removes the host `id` from the hosts Pinrail lists. Its row stays,
     /// so the sessions and runs that ran on it keep their host. A host with
     /// agents still running stays until they stop.
@@ -232,6 +297,7 @@ impl Db {
             "UPDATE hosts SET removed_at = ?2 WHERE id = ?1",
             params![id, iso(Utc::now())],
         )?;
+        tx.execute("DELETE FROM host_devices WHERE host_id = ?1", params![id])?;
         tx.commit()?;
         Ok(())
     }
@@ -346,6 +412,31 @@ mod tests {
         assert_eq!(kept, 1);
         assert!(matches!(db.remove_host(&box_.id), Err(HostError::NotFound)));
         assert!(matches!(db.remove_host("local"), Err(HostError::Local)));
+    }
+
+    #[test]
+    fn a_device_being_removed_stays_marked_until_the_host_drops_it() {
+        let db = db();
+        let box_ = db.add_ssh_host("box", "root@box").unwrap();
+        let device = |key: &str, at: &str| (key.to_string(), format!("{key}'s"), at.to_string());
+        let both = [device("a", "2026-12-01"), device("b", "2026-12-02")];
+        db.set_host_devices(&box_.id, &both).unwrap();
+        assert!(db.remove_host_device(&box_.id, "a").unwrap());
+        assert!(!db.remove_host_device(&box_.id, "none").unwrap());
+        // listed again before the host dropped it
+        db.set_host_devices(&box_.id, &both).unwrap();
+        let marks = |db: &Db| -> Vec<(String, bool)> {
+            let devices = db.host_devices(&box_.id).unwrap();
+            devices.into_iter().map(|d| (d.key, d.removing)).collect()
+        };
+        assert_eq!(marks(&db), [("a".into(), true), ("b".into(), false)]);
+        db.set_host_devices(&box_.id, &both[1..]).unwrap();
+        assert_eq!(marks(&db), [("b".into(), false)]);
+        // paired again later, it is a device like the others
+        db.set_host_devices(&box_.id, &both).unwrap();
+        assert_eq!(marks(&db), [("a".into(), false), ("b".into(), false)]);
+        db.remove_host(&box_.id).unwrap();
+        assert_eq!(marks(&db), []);
     }
 
     #[test]

@@ -33,6 +33,8 @@ Commands:
   pair     Let a device connect to this host without SSH, and print a
            JSON object whose key is the host's public key, in hex. Needs
            --device and --name
+  unpair   Refuse direct connections from the device --device, and print
+           the paired devices left, as JSON
   formats  Print the snapshot formats this host reads, best first, as
            JSON; an older host hands its screens over in the first it
            can write
@@ -47,7 +49,7 @@ Options:
   --idle-exit <seconds>  With serve: exit after this long with no terminals
                          and no controller (default: 600); with hold: with
                          no terminals and no host (default: 30)
-  --device <key>         With pair: the device's public key, in hex
+  --device <key>         With pair and unpair: the device's public key, in hex
   --name <name>          With pair: the device's name, such as MacBook
   --start                With connect: start a host from this binary first
                          when none of its build runs, as the app does on
@@ -177,6 +179,7 @@ Options:
             "status" => status(&args.data_dir),
             "stop" => stop(&args.data_dir),
             "pair" => pair(&args),
+            "unpair" => unpair(&args),
             "connect" => connect(&args.data_dir, args.start),
             "hold" => match pinrail_host::holder::hold(&args.data_dir, args.idle_exit) {
                 Ok(()) => ExitCode::SUCCESS,
@@ -252,6 +255,22 @@ Options:
         match pairing::pair(&Paths::new(&args.data_dir), &device, name) {
             Ok(host) => {
                 println!("{}", json!({"key": pairing::key_text(&host)}));
+                ExitCode::SUCCESS
+            }
+            Err(error) => fail(&error.to_string()),
+        }
+    }
+
+    /// Removes a device from those paired with the host of this data
+    /// folder.
+    fn unpair(args: &Args) -> ExitCode {
+        use pinrail_host::pairing;
+        let Some(device) = args.device.as_deref().and_then(pairing::parse_key) else {
+            return fail("unpair needs --device with a public key: 64 hexadecimal digits");
+        };
+        match pairing::unpair(&Paths::new(&args.data_dir), &device) {
+            Ok(left) => {
+                println!("{}", pairing::to_json(&left));
                 ExitCode::SUCCESS
             }
             Err(error) => fail(&error.to_string()),

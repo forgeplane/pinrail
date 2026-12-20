@@ -759,6 +759,31 @@ async fn answer(payload: &[u8], shared: &Shared) -> (Option<Value>, bool) {
                 false,
             )
         }
+        // the devices paired with this host, after removing one
+        "machine.devices" | "machine.unpair" => {
+            let unpair = method == "machine.unpair";
+            let device = params(&message)["device"]
+                .as_str()
+                .and_then(crate::pairing::parse_key);
+            let paths = shared.paths.clone();
+            let done = tokio::task::spawn_blocking(move || {
+                let devices = match device {
+                    Some(device) if unpair => crate::pairing::unpair(&paths, &device),
+                    None if unpair => return Err("device is not a public key".to_string()),
+                    _ => crate::pairing::devices(&paths),
+                };
+                devices.map_err(|e| e.to_string())
+            })
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()));
+            (
+                Some(match done {
+                    Ok(devices) => result(id, crate::pairing::to_json(&devices)),
+                    Err(e) => error(id, -32602, "invalid", &e),
+                }),
+                false,
+            )
+        }
         // the parts of a file attached to a message for a session here
         // where the files of the sessions here are
         "machine.files_root" => (

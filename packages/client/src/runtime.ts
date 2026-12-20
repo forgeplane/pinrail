@@ -98,6 +98,18 @@ export type HostConnection = {
   reason?: string;
 };
 
+/** A device paired with a server, which may connect to it directly. */
+export type HostDevice = {
+  /** its public key, in hex */
+  key: string;
+  name: string;
+  paired_at: string;
+  /** whether it is this computer */
+  this: boolean;
+  /** removed by the person, and not by the server yet, as while it is not connected */
+  removing: boolean;
+};
+
 /** An agent on a server, found or not, with the state of its connection
  *  to Pinrail: `connected` with the app's skill as it is now, `outdated`
  *  with an older one, `absent` with none, and `theirs` with a `pinrail`
@@ -314,6 +326,14 @@ export const runtime = {
   /** Removes what connecting the agent wrote on a server. */
   disconnectHostAgent: async (id: string, agent: string) =>
     (await request<{ agents: HostAgent[] }>("DELETE", `/api/v1/hosts/${seg(id)}/agents/${seg(agent)}`)).agents,
+  /** The devices paired with a server: as it last listed them while the
+   *  core is not connected to it. */
+  hostDevices: async (id: string) =>
+    (await request<{ devices: HostDevice[] }>("GET", `/api/v1/hosts/${seg(id)}/devices`, undefined, { asPerson: true }))
+      .devices,
+  /** Removes a paired device from a server, and answers with the devices. */
+  removeHostDevice: async (id: string, key: string) =>
+    (await request<{ devices: HostDevice[] }>("DELETE", `/api/v1/hosts/${seg(id)}/devices/${seg(key)}`)).devices,
   run: (id: string) => request<Run>("GET", `/api/v1/runs/${seg(id)}`),
   runs: (filter: { state?: "live" | "ended"; session?: string } = {}) => {
     const q = new URLSearchParams(Object.entries(filter).filter(([, v]) => v) as [string, string][]);

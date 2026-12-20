@@ -66,17 +66,7 @@ pub fn pair(paths: &Paths, device: &PublicKey, name: &str) -> io::Result<PublicK
             format!("a device's name has 1 to {MAX_NAME} characters, on one line"),
         ));
     }
-    paths.create_host_dir()?;
-    // two devices that pair at once are both kept
-    let lock = crate::private(
-        OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false),
-    )
-    .open(paths.devices_lock())?;
-    lock.lock()?;
+    let _lock = lock(paths)?;
     let (host, _) = keys(&paths.host_key())?;
     let mut devices = devices(paths)?;
     match devices.iter_mut().find(|d| d.key == *device) {
@@ -87,13 +77,64 @@ pub fn pair(paths: &Paths, device: &PublicKey, name: &str) -> io::Result<PublicK
             paired_at: crate::now(),
         }),
     }
+    write(paths, &devices)?;
+    Ok(*host.public())
+}
+
+/// Removes the device whose key is `device` from those paired with the
+/// host, if it is one of them, and gives the devices left. The host takes
+/// no more connections from it.
+pub fn unpair(paths: &Paths, device: &PublicKey) -> io::Result<Vec<Device>> {
+    let _lock = lock(paths)?;
+    let mut devices = devices(paths)?;
+    let before = devices.len();
+    devices.retain(|d| d.key != *device);
+    if devices.len() != before {
+        write(paths, &devices)?;
+    }
+    Ok(devices)
+}
+
+/// Holds the list of devices until the file is dropped, so that of two
+/// changes at once neither is lost.
+fn lock(paths: &Paths) -> io::Result<fs::File> {
+    paths.create_host_dir()?;
+    let lock = crate::private(
+        OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false),
+    )
+    .open(paths.devices_lock())?;
+    lock.lock()?;
+    Ok(lock)
+}
+
+fn write(paths: &Paths, devices: &[Device]) -> io::Result<()> {
+    let file = serde_json::to_vec_pretty(&to_json(devices))?;
+    crate::write_private(&paths.devices(), &file)
+}
+
+/// The devices as the file and the host's methods give them.
+pub fn to_json(devices: &[Device]) -> Value {
     let devices: Vec<Value> = devices
         .iter()
         .map(|d| json!({"key": key_text(&d.key), "name": d.name, "paired_at": d.paired_at}))
         .collect();
-    let file = serde_json::to_vec_pretty(&json!({ "devices": devices }))?;
-    crate::write_private(&paths.devices(), &file)?;
-    Ok(*host.public())
+    json!({ "devices": devices })
+}
+
+/// Reads what [`to_json`] gives.
+pub fn from_json(value: &Value) -> Option<Vec<Device>> {
+    let device = |d: &Value| {
+        Some(Device {
+            key: parse_key(d["key"].as_str()?)?,
+            name: d["name"].as_str()?.to_string(),
+            paired_at: d["paired_at"].as_str()?.to_string(),
+        })
+    };
+    value["devices"].as_array()?.iter().map(device).collect()
 }
 
 /// The devices paired with the host, in the order they were paired.
@@ -105,17 +146,7 @@ pub fn devices(paths: &Paths) -> io::Result<Vec<Device>> {
         Err(error) => return Err(error),
     };
     let file: Value = serde_json::from_slice(&text)?;
-    let device = |d: &Value| {
-        Some(Device {
-            key: parse_key(d["key"].as_str()?)?,
-            name: d["name"].as_str()?.to_string(),
-            paired_at: d["paired_at"].as_str()?.to_string(),
-        })
-    };
-    file["devices"]
-        .as_array()
-        .and_then(|devices| devices.iter().map(device).collect())
-        .ok_or_else(|| invalid(&path, "does not list devices"))
+    from_json(&file).ok_or_else(|| invalid(&path, "does not list devices"))
 }
 
 fn invalid(path: &Path, what: &str) -> io::Error {
@@ -173,6 +204,20 @@ mod tests {
             [([1; 32], "Laptop".into()), ([2; 32], "Studio".into())]
         );
         assert!(pair(&paths, &[3; 32], "two\nlines").is_err());
+    }
+
+    #[test]
+    fn a_device_is_removed_and_the_others_stay() {
+        let (_dir, paths) = paths();
+        assert_eq!(unpair(&paths, &[1; 32]).unwrap(), []);
+        let host = pair(&paths, &[1; 32], "MacBook").unwrap();
+        pair(&paths, &[2; 32], "Studio").unwrap();
+        let left = unpair(&paths, &[1; 32]).unwrap();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].name, "Studio");
+        assert_eq!(devices(&paths).unwrap(), left);
+        // the host keeps its key, which the others know it by
+        assert_eq!(pair(&paths, &[2; 32], "Studio").unwrap(), host);
     }
 
     #[test]

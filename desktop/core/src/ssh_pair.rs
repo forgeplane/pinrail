@@ -16,6 +16,16 @@ pub fn device_keys(data_dir: &Path) -> io::Result<(Keys, bool)> {
     pairing::keys(&data_dir.join("device-key"))
 }
 
+/// This computer's public key, in hex, if it has one yet.
+pub fn device_key(data_dir: &Path) -> Option<String> {
+    // read only: a key made here would not undo the old one's pairings
+    data_dir.join("device-key").exists().then(|| {
+        device_keys(data_dir)
+            .ok()
+            .map(|(keys, _)| pairing::key_text(keys.public()))
+    })?
+}
+
 /// What this computer is called, for the server's list of devices.
 fn device_name() -> String {
     let name = if cfg!(target_os = "macos") {

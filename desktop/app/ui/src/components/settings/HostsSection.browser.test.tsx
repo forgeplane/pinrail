@@ -3,7 +3,7 @@
 // destination, renamed and removed, and a server's agents are connected.
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
-import type { Host, HostAgent, Run, Shell, SshConfigHost } from "../../api/runtime";
+import type { Host, HostAgent, HostDevice, Run, Shell, SshConfigHost } from "../../api/runtime";
 import { core } from "../../testing/core";
 import { cleanup, render } from "../../testing/render";
 import { HostsSection, defaultName } from "./HostsSection";
@@ -46,6 +46,10 @@ const fake = vi.hoisted(() => ({
   shells: [] as Shell[],
   /** the agents on each server, by host id */
   agents: {} as Record<string, HostAgent[]>,
+  /** the devices paired with each server, by host id */
+  devices: {} as Record<string, HostDevice[]>,
+  /** whether a removed device waits for the server to connect */
+  devicesWait: false,
 }));
 
 vi.mock("../../api/runtime", async (real) => {
@@ -134,6 +138,13 @@ vi.mock("../../api/runtime", async (real) => {
         fake.agents[id] = fake.agents[id].map((a) => (a.id === agent ? { ...a, state: "absent" as const } : a));
         return fake.agents[id];
       },
+      hostDevices: async (id: string) => fake.devices[id] ?? [],
+      removeHostDevice: async (id: string, key: string) => {
+        fake.devices[id] = fake.devices[id].flatMap((d) =>
+          d.key !== key ? [d] : fake.devicesWait ? [{ ...d, removing: true }] : [],
+        );
+        return fake.devices[id];
+      },
       removeHost: async (id: string) => {
         if (fake.refuseRemove) throw new ApiError(409, { error: "conflict", message: fake.refuseRemove });
         fake.hosts = fake.hosts.filter((h) => h.id !== id);
@@ -159,6 +170,8 @@ afterEach(() => {
   fake.runs = [];
   fake.shells = [];
   fake.agents = {};
+  fake.devices = {};
+  fake.devicesWait = false;
   cleanup();
 });
 
@@ -719,4 +732,53 @@ test("a server that keeps lingering off shows the command that keeps its agents 
   await expect.element(page.getByText(`sudo loginctl enable-linger ${probe.user}`)).toBeVisible();
   await expect.element(page.getByText("Agents on box stop when you log out of it.", { exact: false })).toBeVisible();
   await expect.element(page.getByText("Agents on lab stop", { exact: false })).not.toBeInTheDocument();
+});
+
+const device = (key: string, name: string, self = false): HostDevice => ({
+  key,
+  name,
+  paired_at: "2026-12-20T10:00:00Z",
+  this: self,
+  removing: false,
+});
+
+test("a server paired with this computer alone lists no devices", async () => {
+  fake.devices.h_box = [device("a1", "MacBook", true)];
+  fake.agents.h_box = [agent("codex", "Codex", "connected")];
+  fake.hosts = [local, { ...box, link: linkedLink }];
+  await render(<HostsSection open />);
+  await expect.element(page.getByTestId("host-agents-line")).toBeVisible();
+  await expect.element(page.getByTestId("host-devices-line")).not.toBeInTheDocument();
+});
+
+test("another device paired with a server is removed after asking", async () => {
+  fake.devices.h_box = [device("a1", "MacBook", true), device("b2", "Studio")];
+  fake.hosts = [local, { ...box, link: linkedLink }];
+  await render(<HostsSection open />);
+  const line = page.getByTestId("host-devices-line");
+  await expect.element(line).toHaveTextContent("2 paired devices· MacBook· Studio");
+  await line.click();
+  const list = page.getByRole("list", { name: "Devices paired with box" });
+  await expect.element(list.getByText("This computer.", { exact: false })).toBeVisible();
+  await expect.element(list.getByRole("button", { name: "Remove MacBook" })).not.toBeInTheDocument();
+
+  await list.getByRole("button", { name: "Remove Studio" }).click();
+  const dialog = page.getByRole("dialog", { name: "Remove Studio from box?" });
+  await expect.element(dialog).toBeVisible();
+  expect(fake.devices.h_box).toHaveLength(2);
+  await dialog.getByRole("button", { name: "Remove" }).click();
+  await expect.element(line).not.toBeInTheDocument();
+  expect(fake.devices.h_box.map((d) => d.name)).toEqual(["MacBook"]);
+});
+
+test("a device removed while its server is not connected says when it goes", async () => {
+  fake.devices.h_box = [device("a1", "MacBook", true), device("b2", "Studio")];
+  fake.devicesWait = true;
+  fake.hosts = [local, { ...box, link: { enabled: true, state: "unreachable" } }];
+  await render(<HostsSection open />);
+  await page.getByTestId("host-devices-line").click();
+  await page.getByRole("button", { name: "Remove Studio" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+  await expect.element(page.getByText("Removed once Pinrail connects to box.")).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Remove Studio" })).not.toBeInTheDocument();
 });
