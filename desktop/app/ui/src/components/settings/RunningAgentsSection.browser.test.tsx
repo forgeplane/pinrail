@@ -88,6 +88,24 @@ test("lists each running agent with its session, folder and host", async () => {
   expect(core.calls("sessions")[0][0]).toMatchObject({ running: "true" });
 });
 
+test("an agent on a server names the server", async () => {
+  host.runs = [
+    { ...run("r1", "claude-code", "ses_1", "/root"), host: "h_1", host_name: "hetzner" },
+    { ...run("r2", "codex", "ses_2", "/work/api"), host_name: "This computer" },
+  ];
+  core.answer("sessions", { sessions: [], total: 0 });
+  await render(<RunningAgentsSection open onClose={() => {}} />);
+  await expect.element(page.getByTitle("Runs on the server hetzner")).toBeVisible();
+  const details = page
+    .getByTestId("running-agent-detail")
+    .elements()
+    .map((e) => e.textContent);
+  expect(details).toEqual([
+    expect.stringMatching(/ · root · running for 3h · hetzner$/),
+    expect.stringMatching(/ · api · running for 3h$/),
+  ]);
+});
+
 test("Open closes Settings and goes to the session", async () => {
   const onClose = vi.fn();
   await twoRunning(onClose);

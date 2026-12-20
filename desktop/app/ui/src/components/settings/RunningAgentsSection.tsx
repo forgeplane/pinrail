@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { AgentIcon, agentOf } from "@pinrail/agent-icons";
+import { Server } from "lucide-react";
 import { api } from "../../api/client";
 import { runtime, type HostStatus, type Run } from "../../api/runtime";
 import type { Session } from "../../api/types";
@@ -139,6 +140,18 @@ export function RunningAgentsSection({ open, onClose }: { open: boolean; onClose
                   description={
                     <span data-testid="running-agent-detail">
                       {[STATE_LABEL[state], baseName(r.run.folder), `running for ${age(r.run.started_at)}`].join(" · ")}
+                      {r.run.host !== "local" ? (
+                        <>
+                          {" · "}
+                          <span
+                            className="running-agent-host"
+                            title={`Runs on the server ${r.run.host_name ?? r.run.host}`}
+                          >
+                            <Server size={11} aria-hidden />
+                            {r.run.host_name ?? r.run.host}
+                          </span>
+                        </>
+                      ) : null}
                       {late ? <> · It has not exited {FORCE_AFTER_MS / 1000} seconds after Stop.</> : null}
                     </span>
                   }

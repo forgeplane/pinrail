@@ -6640,6 +6640,11 @@ button.thread-line:hover strong {
   display: flex;
   gap: 6px;
 }
+.running-agent-host {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
 .running-agents-empty {
   padding: 28px 14px;
   color: var(--dim);

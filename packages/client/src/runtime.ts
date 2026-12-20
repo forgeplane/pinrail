@@ -20,6 +20,8 @@ export type RunSession = {
 export type Run = {
   id: string;
   host: string;
+  /** the host's name in Settings › Hosts; a run just started has none */
+  host_name?: string | null;
   agent: string;
   /** a new session, or one resumed */
   kind?: "start" | "resume";

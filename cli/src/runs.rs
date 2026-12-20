@@ -363,23 +363,30 @@ fn text(v: &Value) -> &str {
     v.as_str().unwrap_or_default()
 }
 
-/// One run, on a line: its id, state, agent, folder and session.
+/// One run, on a line: its id, state, agent, folder, server and session.
 fn run_line(run: &Value) -> String {
     let session = match &run["session"] {
         Value::Null => String::new(),
         session => format!(" · session {}", text(&session["id"])),
+    };
+    // a core older than this command gives no name
+    let server = match (text(&run["host"]), text(&run["host_name"])) {
+        ("" | "local", _) => String::new(),
+        (id, "") => format!(" on {id}"),
+        (_, name) => format!(" on {name}"),
     };
     let ended = match &run["end_reason"] {
         Value::Null => String::new(),
         reason => format!(" ({})", text(reason)),
     };
     format!(
-        "- {} · {}{} · {} · {}{}\n",
+        "- {} · {}{} · {} · {}{}{}\n",
         text(&run["id"]),
         text(&run["state"]),
         ended,
         text(&run["agent"]),
         text(&run["folder"]),
+        server,
         session
     )
 }

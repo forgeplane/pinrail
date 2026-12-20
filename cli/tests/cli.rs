@@ -6088,7 +6088,10 @@ fn runs_and_stop_go_to_the_runs_routes() {
         match (method, path) {
         ("GET", "/api/v1/runs?state=live") => (
             200,
-            r#"{"runs":[{"id":"run_1","state":"running","agent":"codex","folder":"/w","session":null,"end_reason":null}]}"#.into(),
+            r#"{"runs":[
+                {"id":"run_1","host":"local","host_name":"This computer","state":"running","agent":"codex","folder":"/w","session":null,"end_reason":null},
+                {"id":"run_2","host":"h_1","host_name":"hetzner","state":"running","agent":"codex","folder":"/root","session":{"id":"ses_2"},"end_reason":null}
+            ]}"#.into(),
         ),
         ("POST", "/api/v1/runs/run_1/stop") => {
             let body: serde_json::Value = serde_json::from_str(body).unwrap();
@@ -6111,7 +6114,8 @@ fn runs_and_stop_go_to_the_runs_routes() {
     let listed = run(&["runs", "--live"]);
     assert_eq!(
         String::from_utf8_lossy(&listed.stdout),
-        "- run_1 · running · codex · /w\n"
+        "- run_1 · running · codex · /w\n\
+         - run_2 · running · codex · /root on hetzner · session ses_2\n"
     );
     let stopped = run(&["stop", "run_1", "--force"]);
     assert_eq!(stopped.status.code(), Some(0));

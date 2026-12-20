@@ -404,6 +404,11 @@ async fn a_run_on_a_server_starts_attaches_and_stops_through_its_host() {
     let run = linked.start(&folder).await;
     assert_eq!(run["host"], linked.host.as_str());
     let id = run["id"].as_str().unwrap();
+    // listed and shown, it names the server as Settings does
+    let (_, listed) = call(&linked.app, "GET", "/api/v1/runs", None).await;
+    assert_eq!(listed["runs"][0]["host"], linked.host.as_str(), "{listed}");
+    assert_eq!(listed["runs"][0]["host_name"], "box", "{listed}");
+    assert_eq!(linked.run(id).await["host_name"], "box");
     // its session names the server, whose folder it is
     let (_, session) = call(
         &linked.app,

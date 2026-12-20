@@ -28,6 +28,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Added
 
+- Show the server of each agent that runs on one in `pinrail runs` and in
+  Settings › Running agents. `pinrail runs --json` gives its name as
+  `host_name`.
 - Search across Settings with `/` or the search field in the sidebar.
   Choose a result to open its page and highlight the setting.
 - Add workspaces, such as Work and Personal, which group projects and

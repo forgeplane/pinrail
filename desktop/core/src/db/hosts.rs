@@ -96,6 +96,15 @@ impl Db {
             .optional()
     }
 
+    /// The name of each host by its id, those removed included, since the
+    /// runs on them stay.
+    pub fn host_names(&self) -> rusqlite::Result<std::collections::HashMap<String, String>> {
+        let conn = self.read();
+        let mut stmt = conn.prepare("SELECT id, name FROM hosts")?;
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect()
+    }
+
     /// Adds a host reached with SSH at `target`, named `name`. Names and
     /// destinations are unique among the hosts not removed, names whatever
     /// their case.

@@ -518,9 +518,15 @@ async fn list(
         host: query.get("host").filter(|h| !h.is_empty()).cloned(),
     };
     let runs = state.runtime().runs(&filters)?;
+    let hosts = state
+        .runtime()
+        .hosts()
+        .host_names()
+        .map_err(Error::Database)?;
     let mut listed = Vec::with_capacity(runs.len());
     for run in &runs {
         let mut json = run.to_json();
+        json["host_name"] = json!(hosts.get(&run.host));
         // the sessions that started and stopped the run, with the names
         // they are shown by
         if let Some((agent, id)) = &run.parent {
@@ -664,6 +670,12 @@ async fn show(
         .run(&id)?
         .ok_or_else(|| Error::NotFound(format!("run {id}")))?;
     let mut value = run.to_json();
+    let hosts = state
+        .runtime()
+        .hosts()
+        .host_names()
+        .map_err(Error::Database)?;
+    value["host_name"] = json!(hosts.get(&run.host));
     value["sessions"] = sessions.iter().map(|s| s.to_json()).collect();
     // what the person started it with, to start it again
     let (task, args) = state.runtime().run_launch(&id)?.unwrap_or_default();
