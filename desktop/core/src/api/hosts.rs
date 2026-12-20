@@ -534,15 +534,37 @@ async fn direct(
     direct_json(&state, &id, &link).await
 }
 
+/// Why a server's host did not do what the direct connection asked:
+/// an address it refused, a host older than the app, which a reinstall
+/// brings up to date, or a link that is down.
+fn direct_failure(name: &str, error: pinrail_host::link::HostError) -> Error {
+    use pinrail_host::link::HostError;
+    match error {
+        HostError::Refused { code, message } if code == "invalid" => {
+            Error::invalid("addresses", message)
+        }
+        HostError::Refused { code, message }
+            if code == "unsupported" && message.starts_with("no method") =>
+        {
+            Error::Unavailable(format!(
+                "Pinrail on {name} is older than this app. Reinstall Pinrail on it to use a \
+                 direct connection."
+            ))
+        }
+        error => Error::Unavailable(error.to_string()),
+    }
+}
+
 async fn direct_json(
     state: &Pinrail,
     id: &str,
     link: &pinrail_host::link::HostLink,
 ) -> Result<Json<Value>, ApiError> {
+    let (host, _) = server(state, id)?;
     let found = link
         .call("machine.addresses", json!({}))
         .await
-        .map_err(|e| Error::Unavailable(e.to_string()))?;
+        .map_err(|e| direct_failure(&host.name, e))?;
     let direct = state
         .runtime()
         .hosts()
@@ -592,12 +614,10 @@ async fn apply_direct(
     settings: Option<&pinrail_host::direct::Settings>,
 ) -> Result<Json<Value>, ApiError> {
     let asked = settings.map_or_else(|| json!({"addresses": []}), |s| s.to_json());
-    link.call("host.direct", asked).await.map_err(|e| match e {
-        pinrail_host::link::HostError::Refused { code, message } if code == "invalid" => {
-            Error::invalid("addresses", message)
-        }
-        e => Error::Unavailable(e.to_string()),
-    })?;
+    let (host, _) = server(state, id)?;
+    link.call("host.direct", asked)
+        .await
+        .map_err(|e| direct_failure(&host.name, e))?;
     let text = settings.map(|s| s.to_json().to_string());
     state
         .runtime()
@@ -688,4 +708,35 @@ async fn disconnect_agent(
     let link = server_link(&state, &id)?;
     let params = json!({ "agent": agent, "sha": skill_sha(&state) });
     call_machine(&link, "machine.disconnect", params).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pinrail_host::link::HostError;
+
+    #[test]
+    fn a_server_without_direct_connections_is_asked_to_reinstall() {
+        let older = HostError::Refused {
+            code: "unsupported".into(),
+            message: "no method \"machine.addresses\"".into(),
+        };
+        let message = direct_failure("hetzner", older).to_string();
+        assert!(
+            message.contains("Pinrail on hetzner is older than this app"),
+            "{message}"
+        );
+        let invalid = HostError::Refused {
+            code: "invalid".into(),
+            message: "0.0.0.0 would listen on every address".into(),
+        };
+        assert!(matches!(
+            direct_failure("hetzner", invalid),
+            Error::Invalid(_)
+        ));
+        assert!(matches!(
+            direct_failure("hetzner", HostError::Offline),
+            Error::Unavailable(_)
+        ));
+    }
 }
