@@ -460,3 +460,146 @@ async fn a_link_over_a_command_compresses_what_the_host_sends() {
         .unwrap();
     link.stop();
 }
+
+/// Carries each connection to `listener` to the host through the encrypted
+/// channel, over a stream in memory. What crosses that stream is added to
+/// `carried`, and `cut` cuts the connection that runs.
+async fn through_a_channel(
+    mut listener: pinrail_host::net::AsyncListener,
+    host_socket: PathBuf,
+    carried: Arc<std::sync::Mutex<Vec<u8>>>,
+    cut: Arc<tokio::sync::Notify>,
+) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    /// Copies until either side ends, flushing what it read each time.
+    async fn copy(
+        mut from: impl tokio::io::AsyncRead + Unpin,
+        mut to: impl tokio::io::AsyncWrite + Unpin,
+        carried: Option<&std::sync::Mutex<Vec<u8>>>,
+    ) {
+        let mut buf = vec![0; 64 * 1024];
+        while let Ok(read @ 1..) = from.read(&mut buf).await {
+            if let Some(carried) = carried {
+                carried.lock().unwrap().extend_from_slice(&buf[..read]);
+            }
+            if to.write_all(&buf[..read]).await.is_err() || to.flush().await.is_err() {
+                break;
+            }
+        }
+    }
+
+    let device = pinrail_channel::Keys::generate().unwrap();
+    let host = pinrail_channel::Keys::generate().unwrap();
+    while let Ok(core) = listener.accept().await {
+        let (near, relay_near) = tokio::io::duplex(8 * 1024);
+        let (relay_far, far) = tokio::io::duplex(8 * 1024);
+        let (near_r, near_w) = tokio::io::split(near);
+        let (far_r, far_w) = tokio::io::split(far);
+        let (relay_near_r, relay_near_w) = tokio::io::split(relay_near);
+        let (relay_far_r, relay_far_w) = tokio::io::split(relay_far);
+        let link = async {
+            let (near, far) = tokio::join!(
+                pinrail_channel::connect(near_r, near_w, &device, host.public()),
+                pinrail_channel::accept(far_r, far_w, &host, |key| key == device.public()),
+            );
+            let (near, far) = (near.unwrap(), far.unwrap());
+            let (core_r, core_w) = pinrail_host::net::split(core);
+            let to_host = pinrail_host::net::connect_async(&host_socket)
+                .await
+                .unwrap();
+            let (host_r, host_w) = pinrail_host::net::split(to_host);
+            tokio::join!(
+                copy(core_r, near.writer, None),
+                copy(near.reader, core_w, None),
+                copy(far.reader, host_w, None),
+                copy(host_r, far.writer, None),
+            );
+        };
+        tokio::select! {
+            () = cut.notified() => {}
+            () = copy(relay_near_r, relay_far_w, Some(&carried)) => {}
+            () = copy(relay_far_r, relay_near_w, Some(&carried)) => {}
+            () = link => {}
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_works_through_the_encrypted_channel() {
+    let folders = folders();
+    let _stop = StopHost(folders.data.clone());
+    // a first link starts the host
+    let starter = HostLink::start(launcher(&folders), "pinrail-core/test");
+    connected(&mut starter.events()).await;
+    starter.stop();
+    let registration = registration(&folders);
+
+    let socket = if cfg!(windows) {
+        PathBuf::from(format!(r"\\.\pipe\pinrail-channel-{}", std::process::id()))
+    } else {
+        folders.runtime.join("channel.sock")
+    };
+    let listener = pinrail_host::net::AsyncListener::bind(&socket).unwrap();
+    let carried = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let cut = Arc::new(tokio::sync::Notify::new());
+    tokio::spawn(through_a_channel(
+        listener,
+        registration.socket.clone(),
+        carried.clone(),
+        cut.clone(),
+    ));
+    // compressed, as a link that crosses the network is
+    let link = HostLink::start_compressed(
+        Connector::Socket {
+            socket,
+            secret: registration.secret.clone(),
+        },
+        "pinrail-core/test",
+    );
+    let mut events = link.events();
+    let (instance, _) = connected(&mut events).await;
+
+    let script = "read line; echo \"got $line\"; i=0; \
+                  while [ $i -lt 3000 ]; do echo \"line $i of the output\"; i=$((i+1)); done; \
+                  printf DONE-PRINTING; sleep 30";
+    let spawned = link
+        .call(
+            "terminal.spawn",
+            json!({"argv": common::shell(script), "cwd": "/", "cols": 80, "rows": 24}),
+        )
+        .await
+        .unwrap();
+    let terminal = spawned["terminal"].as_str().unwrap().to_string();
+    let mut channel = link
+        .attach(json!({"terminal": terminal, "cols": 80, "rows": 24, "formats": ["vt"]}))
+        .await
+        .unwrap();
+    channel.send(kind::DATA, b"typed\r".to_vec()).unwrap();
+    let mut output = Vec::new();
+    while !output.windows(13).any(|w| w == b"DONE-PRINTING") {
+        let frame = tokio::time::timeout(common::within(20), channel.frames.recv())
+            .await
+            .expect("the output in time")
+            .expect("the channel is open");
+        if frame.kind == kind::DATA {
+            output.extend(frame.payload);
+        }
+    }
+    assert!(output.windows(9).any(|w| w == b"got typed"));
+    let secret = registration.secret.as_bytes();
+    assert!(
+        !carried
+            .lock()
+            .unwrap()
+            .windows(secret.len())
+            .any(|w| w == secret)
+    );
+
+    // a link that is cut comes back to the same host
+    cut.notify_one();
+    let (again, terminals) = connected(&mut events).await;
+    assert_eq!(again, instance);
+    assert_eq!(terminals[0]["terminal"], terminal.as_str());
+    link.stop();
+}

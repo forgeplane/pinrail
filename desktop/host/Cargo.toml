@@ -67,6 +67,7 @@ required-features = ["server"]
 sha2 = "0.10"
 
 [dev-dependencies]
+pinrail-channel = { path = "../channel" }
 tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
 

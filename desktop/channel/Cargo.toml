@@ -1,0 +1,25 @@
+[package]
+name = "pinrail-channel"
+description = "The encrypted channel of the links that do not run over SSH"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+# only what the two handshakes use: no AES-GCM and no SHA-2
+snow = { version = "0.10.3", default-features = false, features = [
+  "std",
+  "use-blake2",
+  "use-chacha20poly1305",
+  "use-curve25519",
+  "use-getrandom",
+] }
+tokio = { version = "1", features = ["io-util", "time"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "test-util"] }
+
+[lints]
+workspace = true
