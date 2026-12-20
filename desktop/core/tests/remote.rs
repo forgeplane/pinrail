@@ -552,12 +552,7 @@ async fn a_host_installed_over_the_running_one_takes_over_its_agents() {
     linked_within(&linked.app, &linked.host).await;
     // the agent went on, and takes what is sent to it
     assert_eq!(linked.run(id).await["state"], "running");
-    std::fs::write(folder.join("notify"), "still here").unwrap();
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while folder.join("notify").exists() {
-        assert!(Instant::now() < deadline, "the agent does not run");
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
+    common::notify(&folder, "still here").await;
 }
 
 /// Every file and folder in `dir`, by its path there.
@@ -703,7 +698,7 @@ async fn after_a_dropped_link_a_window_resumes_the_output_where_it_stopped() {
         }
     }
     let cut = begin["cut"].as_u64().unwrap();
-    std::fs::write(folder.join("notify"), "first").unwrap();
+    common::notify(&folder, "first").await;
     let (offset, _) = output_until(&mut socket, cut, "first").await;
 
     // the link drops: the window's socket closes as the host goes offline
@@ -715,10 +710,7 @@ async fn after_a_dropped_link_a_window_resumes_the_output_where_it_stopped() {
         }
     }
     // the agent goes on while the link is down
-    std::fs::write(folder.join("notify"), "second").unwrap();
-    while folder.join("notify").exists() {
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
+    common::notify(&folder, "second").await;
 
     // the link comes back, and the window resumes from where it stopped:
     // what it missed comes once, and nothing it had comes again
