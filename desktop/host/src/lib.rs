@@ -28,6 +28,7 @@ pub mod leader;
 pub mod link;
 pub mod log;
 pub mod net;
+pub mod network;
 pub mod outbox;
 pub mod pairing;
 pub mod paths;

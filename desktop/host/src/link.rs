@@ -49,7 +49,10 @@ pub enum Connector {
         device: pinrail_channel::Keys,
         host: pinrail_channel::PublicKey,
     },
-    /// Each of these in turn, until one connects.
+    /// The first of these that connects, best first: the first starts at
+    /// once, and the others [`RACE_DELAY`] later, except that the one that
+    /// won last on this network starts first. A link on another route
+    /// moves to the first when it can.
     Routes(Vec<Connector>),
 }
 
@@ -66,8 +69,16 @@ impl Connector {
 }
 
 /// How long a direct address may take to connect and to finish its
-/// handshake, before the next route is tried.
-const DIRECT_WITHIN: Duration = Duration::from_secs(3);
+/// handshake.
+const DIRECT_WITHIN: Duration = Duration::from_secs(5);
+/// How long after the first route the others start, so that a route that
+/// works wins without waiting, and the others are not held up for long
+/// when it does not.
+const RACE_DELAY: Duration = Duration::from_millis(500);
+/// How often a link on another route tries the first again.
+const BETTER_EVERY: Duration = Duration::from_secs(60);
+/// How long a move to a better route waits for the calls in flight.
+const DRAIN_WITHIN: Duration = Duration::from_secs(2);
 
 /// Which way a link reached its host.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -236,6 +247,15 @@ struct Inner {
     connector: Connector,
     /// The route of the connection, while there is one.
     route: Mutex<Option<Route>>,
+    /// Which of [`Connector::Routes`] won last, by network.
+    won: Mutex<HashMap<Option<String>, usize>>,
+    /// Told to look for a better route now, as when the network changed.
+    look_again: Notify,
+    /// Whether the link is moving to a better route, when a call waits
+    /// for the new connection rather than failing.
+    moving: std::sync::atomic::AtomicBool,
+    /// Notified when a connection can take calls, or a move failed.
+    writable: Notify,
     state: watch::Sender<HostState>,
     events: broadcast::Sender<HostEvent>,
     writer: Mutex<Option<Queues>>,
@@ -277,6 +297,10 @@ impl HostLink {
                 compress,
                 connector,
                 route: Mutex::new(None),
+                won: Mutex::default(),
+                look_again: Notify::new(),
+                moving: std::sync::atomic::AtomicBool::new(false),
+                writable: Notify::new(),
                 state,
                 events,
                 writer: Mutex::new(None),
@@ -288,7 +312,26 @@ impl HostLink {
             }),
         };
         tokio::spawn(link.clone().run());
+        if matches!(link.inner.connector, Connector::Routes(_)) {
+            // weak, so that a link that is dropped is not kept for this
+            let watching = Arc::downgrade(&link.inner);
+            tokio::spawn(async move {
+                let mut network = crate::network::watch();
+                while network.changed().await.is_ok() {
+                    let Some(inner) = watching.upgrade() else {
+                        break;
+                    };
+                    inner.look_again.notify_one();
+                }
+            });
+        }
         link
+    }
+
+    /// Looks for a better route now, as after the network changed. A link
+    /// on its first route, or with one route, has none.
+    pub fn look_again(&self) {
+        self.inner.look_again.notify_one();
     }
 
     /// The route of the connection, while connected.
@@ -391,7 +434,18 @@ impl HostLink {
                 },
             );
         let message = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
-        if let Err(error) = self.enqueue(Frame::json(&message), bulk) {
+        let mut sent = self.enqueue(Frame::json(&message), bulk);
+        if sent.is_err() {
+            // during a move, the call goes on the new connection
+            let writable = self.inner.writable.notified();
+            tokio::pin!(writable);
+            writable.as_mut().enable();
+            if self.inner.moving.load(Ordering::SeqCst) {
+                let _ = tokio::time::timeout(HELLO_WITHIN, writable).await;
+                sent = self.enqueue(Frame::json(&message), bulk);
+            }
+        }
+        if let Err(error) = sent {
             self.inner
                 .pending
                 .lock()
@@ -424,14 +478,39 @@ impl HostLink {
     async fn run(self) {
         let mut attempt = 0u32;
         let mut resume: Option<(String, u64)> = None;
+        let mut next: Option<Established> = None;
         loop {
+            if let Some(moved) = next.take() {
+                // a better route, connected while the old one still ran
+                let outcome = tokio::select! {
+                    () = self.inner.stop.notified() => break,
+                    outcome = self.serve(moved, &mut resume, &mut next) => outcome,
+                };
+                self.moved();
+                if next.is_some() {
+                    continue;
+                }
+                let reason = match outcome {
+                    Ok(reason) | Err(Retry(reason)) => reason,
+                    Err(Fatal(reason)) => reason,
+                };
+                self.disconnected(&reason);
+                continue;
+            }
             let reason = tokio::select! {
                 () = self.inner.stop.notified() => break,
                 () = self.inner.reconnect.notified() => {
                     attempt = 0;
                     "the link starts again".to_string()
                 }
-                outcome = self.connect_once(&mut resume) => match outcome {
+                outcome = self.connect_once(&mut resume, &mut next) => match outcome {
+                    // moving to a better route: no delay, and no gap
+                    Ok(reason) if next.is_some() => {
+                        attempt = 0;
+                        self.inner.moving.store(true, Ordering::SeqCst);
+                        self.disconnected(&reason);
+                        continue;
+                    }
                     // a connection that was ready starts the delays again
                     Ok(reason) => {
                         attempt = 0;
@@ -466,8 +545,15 @@ impl HostLink {
                 () = tokio::time::sleep(delay) => {}
             }
         }
+        self.moved();
         self.disconnected("the link stopped");
         self.inner.state.send_replace(HostState::Offline);
+    }
+
+    /// Ends a move, so that the calls that waited for it go ahead or fail.
+    fn moved(&self) {
+        self.inner.moving.store(false, Ordering::SeqCst);
+        self.inner.writable.notify_waiters();
     }
 
     /// Ends what was in flight on a connection that dropped.
@@ -497,63 +583,176 @@ impl HostLink {
     /// One connection, from finding the host to the connection's end.
     /// Returns why it ended: `Ok` when it had become ready, `Err` when it
     /// never did.
-    async fn connect_once(&self, resume: &mut Option<(String, u64)>) -> Result<String, Failure> {
-        self.inner.state.send_replace(HostState::Connecting);
-        self.connect_by(&self.inner.connector, resume).await
-    }
-
-    /// [`connect_once`](Self::connect_once) by one connector.
-    fn connect_by<'a>(
-        &'a self,
-        connector: &'a Connector,
-        resume: &'a mut Option<(String, u64)>,
-    ) -> std::pin::Pin<Box<dyn Future<Output = Result<String, Failure>> + Send + 'a>> {
-        Box::pin(self.connect_by_inner(connector, resume))
-    }
-
-    async fn connect_by_inner(
+    async fn connect_once(
         &self,
-        connector: &Connector,
         resume: &mut Option<(String, u64)>,
+        next: &mut Option<Established>,
     ) -> Result<String, Failure> {
-        let set_route = |route| {
-            *self.inner.route.lock().unwrap_or_else(|e| e.into_inner()) = Some(route);
+        self.inner.state.send_replace(HostState::Connecting);
+        let established = match &self.inner.connector {
+            Connector::Routes(routes) => self.race(routes).await,
+            connector => establish(connector).await,
+        }
+        .map_err(Retry)?;
+        self.serve(established, resume, next).await
+    }
+
+    /// The first of `routes` to connect, as [`Connector::Routes`] says,
+    /// and the reasons of all when none does.
+    async fn race(&self, routes: &[Connector]) -> Result<Established, String> {
+        let network = crate::network::watch().borrow().clone();
+        let first = self
+            .inner
+            .won
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&network)
+            .copied()
+            .filter(|&i| i < routes.len())
+            .unwrap_or(0);
+        let mut tries = tokio::task::JoinSet::new();
+        let start = |tries: &mut tokio::task::JoinSet<_>, i: usize| {
+            let route = routes[i].clone();
+            tries.spawn(async move { (i, establish(&route).await) });
         };
-        let (socket, secret) = match connector {
-            Connector::Routes(routes) => {
-                let mut failures = Vec::new();
-                for route in routes {
-                    match self.connect_by(route, resume).await {
-                        Err(Retry(reason)) => failures.push(reason),
-                        done => return done,
+        start(&mut tries, first);
+        let mut waiting: Vec<usize> = (0..routes.len()).filter(|&i| i != first).collect();
+        let others = tokio::time::sleep(RACE_DELAY);
+        tokio::pin!(others);
+        let mut failures = Vec::new();
+        loop {
+            tokio::select! {
+                () = &mut others, if !waiting.is_empty() => {
+                    for i in waiting.drain(..) {
+                        start(&mut tries, i);
                     }
                 }
-                return Err(Retry(failures.join("; ")));
+                Some(joined) = tries.join_next() => {
+                    match joined {
+                        Ok((i, Ok(mut established))) => {
+                            established.index = Some(i);
+                            self.inner
+                                .won
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .insert(network, i);
+                            return Ok(established);
+                        }
+                        Ok((_, Err(reason))) => failures.push(reason),
+                        Err(error) => failures.push(error.to_string()),
+                    }
+                    // none left to wait for: start the others now
+                    if tries.is_empty() {
+                        for i in waiting.drain(..) {
+                            start(&mut tries, i);
+                        }
+                    }
+                }
+                else => return Err(failures.join("; ")),
+            }
+        }
+    }
+
+    /// A connection on the first route, once one connects, for a link on
+    /// another: tried every [`BETTER_EVERY`] and when told to look again.
+    async fn better_route(&self, index: Option<usize>) -> Established {
+        let (Connector::Routes(routes), Some(index)) = (&self.inner.connector, index) else {
+            return std::future::pending().await;
+        };
+        if index == 0 {
+            return std::future::pending().await;
+        }
+        loop {
+            tokio::select! {
+                () = tokio::time::sleep(BETTER_EVERY) => {}
+                () = self.inner.look_again.notified() => {}
+            }
+            if let Ok(mut established) = establish(&routes[0]).await {
+                established.index = Some(0);
+                let network = crate::network::watch().borrow().clone();
+                self.inner
+                    .won
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(network, 0);
+                return established;
+            }
+        }
+    }
+
+    /// Waits until no call waits for its reply, for at most `within`.
+    async fn drained(&self, within: Duration) {
+        let deadline = tokio::time::Instant::now() + within;
+        while !self
+            .inner
+            .pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_empty()
+            && tokio::time::Instant::now() < deadline
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+}
+
+/// A connection to the host, before its hello.
+pub(crate) struct Established {
+    reader: Box<dyn tokio::io::AsyncRead + Unpin + Send>,
+    writer: Box<dyn tokio::io::AsyncWrite + Unpin + Send>,
+    secret: String,
+    route: Route,
+    /// Which of [`Connector::Routes`] it is, for a link with several.
+    index: Option<usize>,
+    /// The program that carries the connection, which ends with it.
+    _child: Option<tokio::process::Child>,
+}
+
+/// Connects by one connector, without saying hello.
+fn establish(
+    connector: &Connector,
+) -> std::pin::Pin<Box<dyn Future<Output = Result<Established, String>> + Send + '_>> {
+    Box::pin(async move {
+        let (socket, secret) = match connector {
+            Connector::Routes(routes) => {
+                // only a link's own connector races; one inside it is tried in turn
+                let mut failures = Vec::new();
+                for route in routes {
+                    match establish(route).await {
+                        Ok(established) => return Ok(established),
+                        Err(reason) => failures.push(reason),
+                    }
+                }
+                return Err(failures.join("; "));
             }
             Connector::Direct {
                 addresses,
                 device,
                 host,
             } => {
-                let (address, channel) = direct(addresses, device, host).await.map_err(Retry)?;
-                set_route(Route::Direct(address));
-                return self
-                    .serve(channel.reader, channel.writer, String::new(), resume)
-                    .await;
+                let (address, channel) = direct(addresses, device, host).await?;
+                return Ok(Established {
+                    reader: Box::new(channel.reader),
+                    writer: Box::new(channel.writer),
+                    secret: String::new(),
+                    route: Route::Direct(address),
+                    index: None,
+                    _child: None,
+                });
             }
             Connector::Command { program, args } => {
-                set_route(Route::Command);
-                let (child, reader, writer) = command(program, args).await.map_err(Retry)?;
-                // the program ends with the connection
-                let _child = child;
-                return self.serve(reader, writer, String::new(), resume).await;
+                let (child, reader, writer) = command(program, args).await?;
+                return Ok(Established {
+                    reader: Box::new(reader),
+                    writer: Box::new(writer),
+                    secret: String::new(),
+                    route: Route::Command,
+                    index: None,
+                    _child: Some(child),
+                });
             }
-            Connector::Socket { socket, secret } => {
-                set_route(Route::Local);
-                (socket.clone(), secret.clone())
-            }
+            Connector::Socket { socket, secret } => (socket.clone(), secret.clone()),
             Connector::Launch(launcher) => {
-                set_route(Route::Local);
                 let launcher = launcher.clone();
                 let registration: Registration = tokio::task::spawn_blocking(move || {
                     launcher
@@ -561,30 +760,44 @@ impl HostLink {
                         .map(|(registration, _)| registration)
                 })
                 .await
-                .map_err(|e| Retry(e.to_string()))?
-                .map_err(|e| Retry(e.to_string()))?;
+                .map_err(|e| e.to_string())?
+                .map_err(|e| e.to_string())?;
                 (registration.socket, registration.secret)
             }
         };
         let stream = crate::net::connect_async(&socket)
             .await
-            .map_err(|e| Retry(format!("{}: {e}", socket.display())))?;
+            .map_err(|e| format!("{}: {e}", socket.display()))?;
         let (reader, writer) = crate::net::split(stream);
-        self.serve(reader, writer, secret, resume).await
-    }
+        Ok(Established {
+            reader: Box::new(reader),
+            writer: Box::new(writer),
+            secret,
+            route: Route::Local,
+            index: None,
+            _child: None,
+        })
+    })
+}
 
-    /// Says hello on a connection, then serves it until it ends.
-    async fn serve<R, W>(
+impl HostLink {
+    /// Says hello on a connection, then serves it until it ends, or until
+    /// a better route connects, which it leaves in `next`.
+    async fn serve(
         &self,
-        mut reader: R,
-        mut writer: W,
-        secret: String,
+        established: Established,
         resume: &mut Option<(String, u64)>,
-    ) -> Result<String, Failure>
-    where
-        R: tokio::io::AsyncRead + Unpin + Send + 'static,
-        W: tokio::io::AsyncWrite + Unpin + Send + 'static,
-    {
+        next: &mut Option<Established>,
+    ) -> Result<String, Failure> {
+        let Established {
+            mut reader,
+            mut writer,
+            secret,
+            route,
+            index,
+            _child,
+        } = established;
+
         let features: &[&str] = if self.inner.compress {
             &[crate::compress::FEATURE]
         } else {
@@ -630,6 +843,8 @@ impl HostLink {
         let (usual, mut outgoing) = mpsc::unbounded_channel::<Frame>();
         let (bulk, mut outgoing_bulk) = mpsc::unbounded_channel::<Frame>();
         *self.inner.writer.lock().unwrap_or_else(|e| e.into_inner()) = Some(Queues { usual, bulk });
+        *self.inner.route.lock().unwrap_or_else(|e| e.into_inner()) = Some(route);
+        self.moved();
         let write = tokio::spawn(async move {
             write_frames(&mut writer, &mut outgoing, &mut outgoing_bulk).await;
         });
@@ -660,6 +875,9 @@ impl HostLink {
         );
         let link = self.clone();
         let instance_for_events = instance.clone();
+        // the last event read, also for a move, which drops the reading
+        let seen = Arc::new(AtomicU64::new(after.unwrap_or(0)));
+        let seen_by_reader = seen.clone();
         let read = async move {
             let mut last_seq = after.unwrap_or(0);
             loop {
@@ -687,6 +905,7 @@ impl HostLink {
                 };
                 if let Some(seq) = message["params"]["seq"].as_u64() {
                     last_seq = seq;
+                    seen_by_reader.store(seq, Ordering::Relaxed);
                 }
                 link.control_message(message, &instance_for_events);
             }
@@ -695,9 +914,22 @@ impl HostLink {
             let _ = subscribe.await;
             std::future::pending::<()>().await
         };
+        let better = async {
+            let better = self.better_route(index).await;
+            // the calls in flight get their replies on this connection
+            self.drained(DRAIN_WITHIN).await;
+            better
+        };
+        tokio::pin!(read);
         let (last_seq, reason) = tokio::select! {
-            ended = read => ended,
+            ended = &mut read => ended,
             () = subscribed => unreachable!(),
+            better = better => {
+                *next = Some(better);
+                // what was read up to now; the rest of this connection is dropped
+                let last_seq = seen.load(Ordering::Relaxed);
+                (last_seq, "moving to a better route".to_string())
+            }
         };
         write.abort();
         *resume = Some((instance, last_seq));
@@ -868,7 +1100,8 @@ async fn command(
     })
 }
 
-/// A channel to the host at the first of `addresses` that answers.
+/// A channel to the host at the first of `addresses` that answers, all
+/// tried at once.
 async fn direct(
     addresses: &[std::net::SocketAddr],
     device: &pinrail_channel::Keys,
@@ -880,23 +1113,37 @@ async fn direct(
     ),
     String,
 > {
+    let mut tries = tokio::task::JoinSet::new();
+    for &address in addresses {
+        let (device, host) = (device.clone(), *host);
+        tries.spawn(async move {
+            let channel = async {
+                let stream = tokio::net::TcpStream::connect(address)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                let _ = stream.set_nodelay(true);
+                let (reader, writer) = stream.into_split();
+                pinrail_channel::connect(reader, writer, &device, &host)
+                    .await
+                    .map_err(|e| e.to_string())
+            };
+            match tokio::time::timeout(DIRECT_WITHIN, channel).await {
+                Ok(Ok(channel)) => Ok((address, channel)),
+                Ok(Err(error)) => Err(format!("{address}: {error}")),
+                Err(_) => Err(format!("{address}: no answer")),
+            }
+        });
+    }
     let mut failures = Vec::new();
-    for address in addresses {
-        let channel = async {
-            let stream = tokio::net::TcpStream::connect(address)
-                .await
-                .map_err(|e| e.to_string())?;
-            let _ = stream.set_nodelay(true);
-            let (reader, writer) = stream.into_split();
-            pinrail_channel::connect(reader, writer, device, host)
-                .await
-                .map_err(|e| e.to_string())
-        };
-        match tokio::time::timeout(DIRECT_WITHIN, channel).await {
-            Ok(Ok(channel)) => return Ok((*address, channel)),
-            Ok(Err(error)) => failures.push(format!("{address}: {error}")),
-            Err(_) => failures.push(format!("{address}: no answer")),
+    while let Some(joined) = tries.join_next().await {
+        match joined {
+            Ok(Ok(found)) => return Ok(found),
+            Ok(Err(reason)) => failures.push(reason),
+            Err(error) => failures.push(error.to_string()),
         }
+    }
+    if failures.is_empty() {
+        failures.push("no address to connect to".to_string());
     }
     Err(failures.join("; "))
 }

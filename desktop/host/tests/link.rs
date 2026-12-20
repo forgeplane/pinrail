@@ -695,3 +695,100 @@ async fn a_paired_device_connects_directly_until_it_is_removed() {
     assert_eq!(link.route(), None);
     link.stop();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_races_its_routes_remembers_the_winner_and_moves_to_the_first() {
+    use pinrail_host::link::Route;
+    use pinrail_host::pairing;
+    use pinrail_host::paths::Paths;
+
+    let folders = folders();
+    let _stop = StopHost(folders.data.clone());
+    let starter = HostLink::start(launcher(&folders), "pinrail-core/test");
+    connected(&mut starter.events()).await;
+    starter.stop();
+    let registration = registration(&folders);
+    let device = pinrail_channel::Keys::generate().unwrap();
+    let host = pairing::pair(&Paths::new(&folders.data), device.public(), "laptop").unwrap();
+
+    // the direct address takes connections and never answers them
+    let hanging = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = hanging.local_addr().unwrap();
+    let held = tokio::spawn(async move {
+        let mut kept = Vec::new();
+        while let Ok((stream, _)) = hanging.accept().await {
+            kept.push(stream);
+        }
+    });
+    let routes = Connector::Routes(vec![
+        Connector::Direct {
+            addresses: vec![address],
+            device,
+            host,
+        },
+        Connector::Socket {
+            socket: registration.socket.clone(),
+            secret: registration.secret.clone(),
+        },
+    ]);
+    let started = std::time::Instant::now();
+    let link = HostLink::start(routes, "pinrail-core/test");
+    connected(&mut link.events()).await;
+    // the local route starts half a second after the direct one, and does
+    // not wait for it to give up
+    let took = started.elapsed();
+    assert!(took >= Duration::from_millis(500), "{took:?}");
+    assert!(took < Duration::from_secs(4), "{took:?}");
+    assert_eq!(link.route(), Some(Route::Local));
+
+    // the direct route works from now on
+    held.abort();
+    let _ = held.await;
+    let control = registration.clone();
+    tokio::task::spawn_blocking(move || {
+        Client::observe(&control).unwrap().call(
+            "host.direct",
+            json!({"addresses": ["127.0.0.1"], "port": address.port()}),
+        )
+    })
+    .await
+    .unwrap()
+    .unwrap();
+
+    // on this network the local route won, so it starts first again
+    let mut events = link.events();
+    link.reconnect();
+    connected(&mut events).await;
+    assert_eq!(link.route(), Some(Route::Local));
+
+    // a change of network moves the link to the first route, with no
+    // reconnecting in between
+    let mut states = link.watch();
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seeing = seen.clone();
+    let watched = tokio::spawn(async move {
+        while states.changed().await.is_ok() {
+            let state = states.borrow_and_update().clone();
+            seeing.lock().unwrap().push(state);
+        }
+    });
+    link.look_again();
+    let deadline = std::time::Instant::now() + Duration::from_secs(15);
+    while link.route() != Some(Route::Direct(address)) {
+        assert!(std::time::Instant::now() < deadline, "{:?}", link.route());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(
+        link.call("terminal.list", json!({})).await.unwrap(),
+        json!([])
+    );
+    watched.abort();
+    link.stop();
+    let seen = seen.lock().unwrap().clone();
+    assert!(
+        !seen
+            .iter()
+            .any(|s| matches!(s, HostState::Reconnecting { .. })),
+        "{seen:?}"
+    );
+}
