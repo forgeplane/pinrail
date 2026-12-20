@@ -497,3 +497,20 @@ async fn a_paired_browser_granted_terminals_attaches_from_its_own_origin() {
         .await;
     assert!(closed(4003)(read(&mut socket).await));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_window_keeps_its_terminal_while_the_link_reconnects() {
+    let served = served().await;
+    let terminal = served
+        .spawn("i=0; while [ $i -lt 400 ]; do echo \"tick $i\"; i=$((i+1)); sleep 0.02; done; sleep 30")
+        .await;
+    served.shows(&terminal, "tick 3").await;
+    let mut socket = served.attach(&terminal).await;
+    text(&mut socket, "hello").await;
+    let (cut, _) = snapshot(&mut socket).await;
+    let offset = output_until(&mut socket, cut, "tick 20").await;
+
+    // the window sees no gap and nothing twice, and stays open
+    served.app.state.runtime().host().unwrap().reconnect();
+    output_until(&mut socket, offset, "tick 120").await;
+}

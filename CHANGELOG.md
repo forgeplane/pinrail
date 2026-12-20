@@ -40,7 +40,10 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Connect to a server directly, without SSH, over Tailscale, the local
   network or a VPN. Turn it on with **Direct connection** in the server's
   menu in Settings › Hosts. Pinrail uses SSH when the address cannot be
-  reached, and shows which way each server is connected.
+  reached, switches back to the direct connection once it works again,
+  and shows which way each server is connected.
+- Keep open terminals running when the connection to their host drops for
+  a moment or switches to a faster route. They no longer reconnect.
 - Search across Settings with `/` or the search field in the sidebar.
   Choose a result to open its page and highlight the setting.
 - Add workspaces, such as Work and Personal, which group projects and

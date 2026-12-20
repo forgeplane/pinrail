@@ -210,6 +210,9 @@ async fn relay(
     else {
         return close_with(&mut socket, close::HOST_OFFLINE, "host offline").await;
     };
+    let HostState::Ready { instance } = link.state() else {
+        return close_with(&mut socket, close::HOST_OFFLINE, "host offline").await;
+    };
     let number = |key: &str| query.get(key).and_then(|v| v.parse::<u64>().ok());
     let mut params = json!({
         "terminal": id,
@@ -236,7 +239,7 @@ async fn relay(
     let Some(listed) = listed.filter(|t| t.get("exit").is_none()) else {
         return close_with(&mut socket, close::UNKNOWN_TERMINAL, "unknown terminal").await;
     };
-    let channel = match link.attach(params).await {
+    let channel = match link.attach(params.clone()).await {
         Ok(channel) => channel,
         Err(HostError::Refused { .. }) => {
             return close_with(&mut socket, close::UNKNOWN_TERMINAL, "unknown terminal").await;
@@ -259,7 +262,12 @@ async fn relay(
     {
         return;
     }
-    let code = relay_frames(&mut socket, &mut channel).await;
+    let attached = Attached {
+        link: &link,
+        params,
+        instance,
+    };
+    let code = relay_frames(&mut socket, &mut channel, &attached).await;
     drop(channel);
     if let Some((code, reason)) = code {
         close_with(&mut socket, code, reason).await;
@@ -288,17 +296,71 @@ async fn send(socket: &mut WebSocket, message: Message) -> Result<(), SendError>
     }
 }
 
+/// How long a window's terminal waits for its link to come back, as after
+/// a move to a better route, before the window is told the host is
+/// offline.
+const REATTACH_WITHIN: Duration = Duration::from_secs(5);
+
+/// What a relay attached to, to attach again after the link reconnects.
+struct Attached<'a> {
+    link: &'a pinrail_host::link::HostLink,
+    /// The attach's params, without `resume_from`.
+    params: Value,
+    /// The host instance whose output offsets the window has.
+    instance: String,
+}
+
+impl Attached<'_> {
+    /// The terminal's channel again, from the output byte at `offset`,
+    /// once the link is back to the same host instance within
+    /// [`REATTACH_WITHIN`].
+    async fn again(&self, offset: u64) -> Option<Channel> {
+        let mut params = self.params.clone();
+        params["resume_from"] = json!(offset);
+        let mut state = self.link.watch();
+        tokio::time::timeout(REATTACH_WITHIN, async {
+            loop {
+                let ready = match &*state.borrow_and_update() {
+                    HostState::Ready { instance } if *instance == self.instance => true,
+                    // another host has other offsets
+                    HostState::Ready { .. } => return None,
+                    _ => false,
+                };
+                // a link that still says ready may be dropping: try again
+                // when its state changes
+                if ready && let Ok(channel) = self.link.attach(params.clone()).await {
+                    return Some(channel);
+                }
+                state.changed().await.ok()?;
+            }
+        })
+        .await
+        .ok()
+        .flatten()
+    }
+}
+
 /// Relays until either side ends. Returns the code to close the socket
-/// with, or `None` when the window went away.
+/// with, or `None` when the window went away. When the link drops, as when
+/// it moves to a better route, the terminal is attached again from the
+/// last byte the window has, so that the window misses nothing.
 async fn relay_frames(
     socket: &mut WebSocket,
     channel: &mut Channel,
+    attached: &Attached<'_>,
 ) -> Option<(u16, &'static str)> {
     let mut stream = Stream::default();
     loop {
         tokio::select! {
             frame = channel.frames.recv() => {
                 let Some(frame) = frame else {
+                    // a snapshot cut short cannot be resumed
+                    if !stream.in_snapshot
+                        && let Some(again) = attached.again(stream.offset).await
+                    {
+                        *channel = again;
+                        continue;
+                    }
                     return Some((close::HOST_OFFLINE, "host offline"));
                 };
                 if frame.kind == kind::CLOSE {
@@ -327,6 +389,19 @@ async fn relay_frames(
                     return None;
                 }
                 for (kind, payload) in from_window(&message) {
+                    if channel.send(kind, payload.clone()).is_ok() {
+                        continue;
+                    }
+                    // the link dropped: what the window sent goes on the
+                    // channel attached again
+                    let again = match stream.in_snapshot {
+                        false => attached.again(stream.offset).await,
+                        true => None,
+                    };
+                    let Some(again) = again else {
+                        return Some((close::HOST_OFFLINE, "host offline"));
+                    };
+                    *channel = again;
                     if channel.send(kind, payload).is_err() {
                         return Some((close::HOST_OFFLINE, "host offline"));
                     }

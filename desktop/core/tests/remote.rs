@@ -784,7 +784,7 @@ async fn a_server_where_the_app_keeps_its_data_is_not_uninstalled_from() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn after_a_dropped_link_a_window_resumes_the_output_where_it_stopped() {
+async fn after_a_dropped_link_a_window_gets_the_output_it_missed_once() {
     let linked = linked().await;
     let folder = linked.server.state.join("home/project");
     std::fs::create_dir_all(&folder).unwrap();
@@ -811,27 +811,25 @@ async fn after_a_dropped_link_a_window_resumes_the_output_where_it_stopped() {
     common::notify(&folder, "first").await;
     let (offset, _) = output_until(&mut socket, cut, "first").await;
 
-    // the link drops: the window's socket closes as the host goes offline
+    // the link drops, and the agent goes on while it is down
     linked.server.drop_link();
-    loop {
-        if let Read::Closed(code) = read(&mut socket, "the close as the host goes offline").await {
-            assert_eq!(code, Some(4010));
-            break;
-        }
-    }
-    // the agent goes on while the link is down
     common::notify(&folder, "second").await;
 
-    // the link comes back, and the window resumes from where it stopped:
-    // what it missed comes once, and nothing it had comes again
+    // the window stays open, and gets what it missed once, and nothing it
+    // had again
+    let (_, missed) = output_until(&mut socket, offset, "second").await;
+    assert!(!missed.contains("first"), "{missed:?}");
+
+    // a window that attaches again, as after a longer outage, resumes from
+    // where it stopped
     linked_within(&linked.app, &linked.host).await;
-    let mut socket = linked
+    let mut again = linked
         .attach(&terminal, &format!("history=100&resume_from={offset}"))
         .await;
-    text(&mut socket, "hello").await;
-    let resume = text(&mut socket, "resume").await;
+    text(&mut again, "hello").await;
+    let resume = text(&mut again, "resume").await;
     assert_eq!(resume["offset"], offset);
-    let (_, missed) = output_until(&mut socket, offset, "second").await;
+    let (_, missed) = output_until(&mut again, offset, "second").await;
     assert!(!missed.contains("first"), "{missed:?}");
 }
 
