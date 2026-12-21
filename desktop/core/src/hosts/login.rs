@@ -651,12 +651,43 @@ impl Logins {
         target: &str,
     ) -> Result<(), String> {
         let _pairing = self.pairing.lock().await;
-        let keys = crate::hosts::device::pairing_keys(db, data_dir)?;
         let paired = db.host_key(host).map_err(|e| e.to_string())?.is_some();
         // the connection after the install or the uninstall pairs
         if paired || self.installing().contains_key(host) {
             return Ok(());
         }
+        self.pair_now(db, data_dir, host, target).await
+    }
+
+    /// Pairs this computer again with the server `host`, reached at
+    /// `target`, which another computer removed it from, and clears its
+    /// mark as unpaired. The key and the mark stay as they were when the
+    /// pairing fails.
+    pub async fn pair_again(
+        &self,
+        db: &crate::db::Db,
+        data_dir: &Path,
+        host: &str,
+        target: &str,
+    ) -> Result<(), String> {
+        let _pairing = self.pairing.lock().await;
+        if self.installing().contains_key(host) {
+            return Err("Pinrail is being installed there. Try again once it is done.".to_string());
+        }
+        self.pair_now(db, data_dir, host, target).await?;
+        db.set_host_unpaired(host, false).map_err(|e| e.to_string())
+    }
+
+    /// Pairs this computer with the server `host` over SSH and keeps the
+    /// server's key, unless the same server is added under another name.
+    async fn pair_now(
+        &self,
+        db: &crate::db::Db,
+        data_dir: &Path,
+        host: &str,
+        target: &str,
+    ) -> Result<(), String> {
+        let keys = crate::hosts::device::pairing_keys(db, data_dir)?;
         let key =
             crate::hosts::pair::pair(&self.ssh, self.shared_args(), target, keys.public()).await?;
         // the same server, added under another name

@@ -558,13 +558,9 @@ async fn pair_again(
 ) -> Result<Json<Value>, ApiError> {
     let (host, target) = server(&state, &id)?;
     let hosts = state.runtime().hosts();
-    hosts.set_host_key(&id, None).map_err(Error::Database)?;
-    hosts
-        .set_host_unpaired(&id, false)
-        .map_err(Error::Database)?;
     state
         .logins()
-        .pair(hosts, &state.config().data_dir, &id, &target)
+        .pair_again(hosts, &state.config().data_dir, &id, &target)
         .await
         .map_err(|why| {
             Error::Unavailable(format!(

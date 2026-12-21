@@ -2074,6 +2074,21 @@ async fn a_server_that_another_computer_unpaired_this_one_from_connects_over_ssh
         "ssh"
     );
 
+    // a Pair again that cannot reach the server leaves it unpaired
+    linked.server.refuse_ssh();
+    let (status, failed) = call(
+        app,
+        "POST",
+        &format!("/api/v1/hosts/{host}/pair-again"),
+        None,
+    )
+    .await;
+    assert_eq!(status, 502, "{failed}");
+    assert_eq!(failed["error"], "unavailable", "{failed}");
+    let (_, listed) = call(app, "GET", &format!("/api/v1/hosts/{host}"), None).await;
+    assert_eq!(listed["unpaired"], true, "{listed}");
+    std::fs::remove_file(linked.server.state.join("offline")).unwrap();
+
     let (status, again) = call(
         app,
         "POST",
