@@ -1386,15 +1386,38 @@ function RenameHostDialog({ host, onRenamed, onClose }: { host: Host; onRenamed:
 function RemoveHostDialog({ host, onRemoved, onClose }: { host: Host; onRemoved: () => void; onClose: () => void }) {
   const cancel = useRef<HTMLButtonElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // the command that unpairs this computer there, when the server could not be told
+  const [unpair, setUnpair] = useState<string | null>(null);
 
   const remove = async () => {
     try {
-      await runtime.removeHost(host.id);
-      onRemoved();
+      const removed = await runtime.removeHost(host.id);
+      if (removed?.unpair_command) setUnpair(removed.unpair_command);
+      else onRemoved();
     } catch (e) {
       setProblem(errorMessage(e));
     }
   };
+
+  if (unpair) {
+    return (
+      <Dialog labelledBy="remove-host-title" className="host-dialog" onClose={onRemoved}>
+        <div className="dialog-head">
+          <h2 id="remove-host-title">{host.name} is removed</h2>
+        </div>
+        <p className="dim">
+          Pinrail could not reach {host.name}, so it still lists this computer as a paired device. Run this on{" "}
+          {host.name} to remove it:
+          <ServerCommand command={unpair} />
+        </p>
+        <div className="dialog-actions">
+          <button type="button" className="chrome-button button-primary" onClick={onRemoved}>
+            Done
+          </button>
+        </div>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog labelledBy="remove-host-title" className="host-dialog" initialFocus={cancel} onClose={onClose}>

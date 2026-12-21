@@ -775,17 +775,16 @@ pub(crate) async fn sync_devices(app: &Pinrail, host: &str, link: &pinrail_host:
 
 /// Removes this computer from the devices paired with the server `host`,
 /// when the person removes the server from Pinrail while it is connected.
-pub(crate) async fn unpair_this(app: &Pinrail, link: &pinrail_host::link::HostLink) {
+/// Gives whether the server confirmed it.
+pub(crate) async fn unpair_this(app: &Pinrail, link: &pinrail_host::link::HostLink) -> bool {
     let Some(key) = crate::ssh_pair::device_key(&app.config().data_dir) else {
-        return;
+        return true;
     };
     let unpaired = link.call("machine.unpair", json!({ "device": key }));
-    if !matches!(
+    matches!(
         tokio::time::timeout(DEVICES_WITHIN, unpaired).await,
         Ok(Ok(_))
-    ) {
-        tracing::debug!("the removed server still lists this computer as paired");
-    }
+    )
 }
 
 /// Follows the host until the link stops: reconciles the runs with the

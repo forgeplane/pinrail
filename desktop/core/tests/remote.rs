@@ -91,6 +91,10 @@ impl Server {
 state='{state}'
 for last; do :; done
 case "$1" in -M|-O) exit 0 ;; esac
+if [ -e "$state/offline" ]; then
+  echo "ssh: connect to host box port 22: Connection refused" >&2
+  exit 255
+fi
 [ "$last" = true ] && exit 0
 export HOME="$state/home" SHELL=/bin/sh TMPDIR="$state/run" XDG_RUNTIME_DIR="$state/run"
 export PINRAIL_DATA_DIR="$HOME/.local/share/pinrail" PINRAIL_HOST_START=detached
@@ -151,6 +155,19 @@ exec sh -c "$last"
         let profile = std::fs::read_to_string(home.join(".profile")).unwrap();
         let profile = profile.replacen("PATH=\"", &format!("PATH=\"{}:", bin.display()), 1);
         std::fs::write(home.join(".profile"), profile).unwrap();
+    }
+
+    /// Turns the server off: SSH can no longer reach it, and its host and
+    /// the link's connection end.
+    fn go_offline(&self) {
+        std::fs::write(self.state.join("offline"), "").unwrap();
+        let data = self.state.join("home/.local/share/pinrail");
+        if let Some(registration) =
+            pinrail_host::registration::Registration::read(&data.join("host/host.json"))
+        {
+            kill(registration.pid);
+        }
+        self.drop_link();
     }
 
     /// Drops the link's connection, as a network that goes away does.
@@ -1838,4 +1855,31 @@ async fn a_server_paired_with_a_code_moves_to_a_port_this_computer_reaches() {
     assert_eq!(status["address"], "127.0.0.1", "{status}");
     let (status, _) = call(&app, "GET", &format!("/api/v1/hosts/{host}/folders"), None).await;
     assert_eq!(status, 200);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_removed_while_offline_gives_the_command_that_unpairs_this_computer() {
+    use pinrail_host::pairing;
+    let linked = linked().await;
+    let (app, host) = (&linked.app, &linked.host);
+    paired(app, host).await;
+    let data = linked.server.state.join("home/.local/share/pinrail");
+    let paths = pinrail_host::paths::Paths::new(&data);
+    assert_eq!(pairing::devices(&paths).unwrap().len(), 1);
+    linked.server.go_offline();
+
+    let (status, removed) = call(app, "DELETE", &format!("/api/v1/hosts/{host}"), None).await;
+    assert_eq!(status, 200, "{removed}");
+    let command = removed["unpair_command"].as_str().unwrap().to_string();
+    // the server still trusts this computer, until the command runs there
+    assert_eq!(pairing::devices(&paths).unwrap().len(), 1);
+    let home = linked.server.state.join("home");
+    let ran = std::process::Command::new("sh")
+        .args(["-c", &command])
+        .env("HOME", &home)
+        .env("PINRAIL_DATA_DIR", &data)
+        .output()
+        .unwrap();
+    assert!(ran.status.success(), "{ran:?}");
+    assert_eq!(pairing::devices(&paths).unwrap(), []);
 }

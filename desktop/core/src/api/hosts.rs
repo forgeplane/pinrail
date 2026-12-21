@@ -207,33 +207,52 @@ async fn rename(
 }
 
 /// Removes a server from the hosts Pinrail lists; the sessions that ran on
-/// it stay. Answers 409 while agents still run on it.
+/// it stay. Answers 409 while agents still run on it. A server that could
+/// not be told to forget this computer, as one that is offline, answers 200
+/// with the `unpair_command` that removes it there.
 async fn remove(
     State(state): State<Arc<Pinrail>>,
     _person: Person,
     Path(id): Path<String>,
-) -> Result<StatusCode, ApiError> {
+) -> Result<Response, ApiError> {
     let target = state
         .runtime()
         .hosts()
         .host(&id)
         .map_err(Error::Database)?
         .and_then(|h| h.target);
+    let paired = state
+        .runtime()
+        .hosts()
+        .host_key(&id)
+        .map_err(Error::Database)?
+        .is_some();
     state
         .runtime()
         .hosts()
         .remove_host(&id)
         .map_err(host_error)?;
-    if let Some(link) = state.runtime().link(&id) {
-        crate::runtime::unpair_this(&state, &link).await;
-    }
+    let unpaired = match state.runtime().link(&id) {
+        Some(link) => crate::runtime::unpair_this(&state, &link).await,
+        None => false,
+    };
     // the link goes first, or it would open the shared connection again
     state.runtime().unlink(&id);
     if let Some(target) = target {
         state.logins().forget(&id, &target).await;
     }
-    Ok(StatusCode::NO_CONTENT)
+    let device = crate::ssh_pair::device_key(&state.config().data_dir);
+    match device {
+        Some(device) if paired && !unpaired => Ok(Json(json!({
+            "unpair_command": format!("{HOST_PROGRAM} unpair --device {device}"),
+        }))
+        .into_response()),
+        _ => Ok(StatusCode::NO_CONTENT.into_response()),
+    }
 }
+
+/// Where Pinrail installs `pinrail-host` on a server.
+const HOST_PROGRAM: &str = "~/.local/share/pinrail/bin/pinrail-host";
 
 /// A server, reached with SSH or paired with a code.
 fn remote(state: &Pinrail, id: &str) -> Result<HostRow, ApiError> {

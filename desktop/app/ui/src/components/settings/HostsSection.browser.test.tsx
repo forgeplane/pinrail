@@ -70,6 +70,8 @@ const fake = vi.hoisted(() => ({
   pairingEnds: null as HostPairing | null,
   /** while set, a pairing waits for it */
   holdPairing: null as Promise<void> | null,
+  /** the command a removed server that could not be reached gives */
+  unpairCommand: null as string | null,
   /** while set, starting a pairing waits for it */
   holdStart: null as Promise<void> | null,
   /** why following a pairing fails, if it does */
@@ -204,6 +206,7 @@ vi.mock("../../api/runtime", async (real) => {
       removeHost: async (id: string) => {
         if (fake.refuseRemove) throw new ApiError(409, { error: "conflict", message: fake.refuseRemove });
         fake.hosts = fake.hosts.filter((h) => h.id !== id);
+        return fake.unpairCommand ? { unpair_command: fake.unpairCommand } : undefined;
       },
     },
   };
@@ -234,6 +237,7 @@ afterEach(() => {
   fake.pairingEnds = null;
   fake.holdPairing = null;
   fake.holdStart = null;
+  fake.unpairCommand = null;
   fake.failPolling = null;
   fake.cancelledPairings = [];
   cleanup();
@@ -1085,4 +1089,19 @@ test("the direct connection of a server paired with a code keeps the addresses t
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   expect(fake.direct.h_pi.direct).toEqual({ addresses: ["100.90.142.95", "10.8.0.2"], port: 47700 });
+});
+
+test("a server removed while it cannot be reached shows the command that unpairs this computer there", async () => {
+  const command = "~/.local/share/pinrail/bin/pinrail-host unpair --device abc";
+  fake.unpairCommand = command;
+  fake.hosts = [local, pi];
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Actions for pi" }).click();
+  await page.getByRole("menuitem", { name: "Remove" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+  const dialog = page.getByRole("dialog", { name: "pi is removed" });
+  await expect.element(dialog.getByText(command, { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await expect.element(page.getByTestId("host-h_pi")).not.toBeInTheDocument();
 });

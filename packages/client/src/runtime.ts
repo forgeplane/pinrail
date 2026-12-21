@@ -347,7 +347,9 @@ export const runtime = {
   /** Stops a pairing by code that waits. */
   cancelHostPairing: (id: string) => request<void>("DELETE", `/api/v1/hosts/pairings/${seg(id)}`),
   renameHost: (id: string, name: string) => request<Host>("PATCH", `/api/v1/hosts/${seg(id)}`, { name }),
-  removeHost: (id: string) => request<void>("DELETE", `/api/v1/hosts/${seg(id)}`),
+  /** Removes a host. A server that could not be told to forget this
+   *  computer gives the `unpair_command` to run there. */
+  removeHost: (id: string) => request<{ unpair_command: string } | undefined>("DELETE", `/api/v1/hosts/${seg(id)}`),
   checkHost: (id: string) => request<Host>("POST", `/api/v1/hosts/${seg(id)}/check`),
   /** Connects to a server that another computer took over. */
   takeOverHost: (id: string) => request<Host>("POST", `/api/v1/hosts/${seg(id)}/take-over`),
