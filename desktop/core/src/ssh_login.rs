@@ -31,6 +31,13 @@ const CONNECT_TIMEOUT_SECS: u64 = 15;
 const CHECK_FOR: Duration = Duration::from_secs(30);
 /// How often a server that is logged in is checked again.
 const RECHECK_EVERY: Duration = Duration::from_secs(60);
+
+/// How long to wait before probing again a server whose probe failed
+/// `failures` times in a row: 5 seconds, doubling up to [`RECHECK_EVERY`].
+fn probe_retry_after(failures: u32) -> Duration {
+    let wait = Duration::from_secs(5).saturating_mul(1 << failures.saturating_sub(1).min(6));
+    wait.min(RECHECK_EVERY)
+}
 /// How long an unreachable server waits before the next check.
 const UNREACHABLE_WAIT: Duration = Duration::from_secs(60);
 /// How often the watcher looks for checks that are due.
@@ -420,6 +427,12 @@ impl Logins {
             entry.probe = Some(probed);
         }
         let wait = match &state {
+            // a probe that failed, as when the shell was slow to start, is
+            // tried again sooner, with longer waits between failures
+            LoginState::LoggedIn if matches!(entry.probe, Some(Err(_))) => {
+                entry.failures += 1;
+                probe_retry_after(entry.failures)
+            }
             LoginState::LoggedIn | LoginState::Checking => {
                 entry.failures = 0;
                 RECHECK_EVERY
@@ -630,12 +643,12 @@ impl Logins {
         db.set_host_key(host, Some(&key)).map_err(|e| e.to_string())
     }
 
-    /// Whether the server has no probe yet, or was not logged in when it
-    /// was last checked.
+    /// Whether the server has no probe that worked yet, or was not logged
+    /// in when it was last checked.
     fn needs_probe(&self, host: &str) -> bool {
         self.entries()
             .get(host)
-            .is_none_or(|e| e.probe.is_none() || e.state != LoginState::LoggedIn)
+            .is_none_or(|e| !matches!(e.probe, Some(Ok(_))) || e.state != LoginState::LoggedIn)
     }
 
     /// The servers whose next check is due, of `hosts`.

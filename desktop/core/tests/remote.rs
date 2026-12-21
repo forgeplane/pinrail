@@ -101,6 +101,8 @@ export PINRAIL_DATA_DIR="$HOME/.local/share/pinrail" PINRAIL_HOST_START=detached
 cd "$HOME"
 # the link's connection, which a test drops by its process id
 case "$last" in *connect*) echo $$ > "$state/link.pid" ;; esac
+# a probe that fails once, as a shell slow to start does
+case "$last" in *"sh -s"*) [ -e "$state/fail-probe" ] && rm "$state/fail-probe" && exit 1 ;; esac
 exec sh -c "$last"
 "#,
                 state = state.display()
@@ -109,6 +111,11 @@ exec sh -c "$last"
         .unwrap();
         std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
         Server { ssh, state }
+    }
+
+    /// Makes the next probe of the server fail.
+    fn fail_next_probe(&self) {
+        std::fs::write(self.state.join("fail-probe"), "").unwrap();
     }
 
     /// Puts a stand-in `loginctl` on the login shell's `PATH`, with
@@ -2132,4 +2139,41 @@ async fn a_window_keeps_its_control_and_size_after_the_link_drops() {
     // still the window's size, not the one it attached with
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(size().await, (json!(100), json!(30)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_whose_first_probe_failed_is_probed_again_and_linked() {
+    let dir = tempfile::tempdir().unwrap();
+    let registration = common::host(&dir.path().join("local"));
+    let server = Server::new(dir.path());
+    server.fail_next_probe();
+    let ssh = server.ssh.clone();
+    let app = common::app_with(move |config| {
+        config.ssh_program = ssh;
+        config.host_socket = Some((registration.socket.clone(), registration.secret.clone()));
+    });
+    runtime::watch(app.state.clone());
+    // the checks that come due, as the server starts them
+    pinrail_core::ssh_login::watch(app.state.clone());
+    let (status, added) = call(
+        &app,
+        "POST",
+        "/api/v1/hosts",
+        Some(json!({"target": "p@box"})),
+    )
+    .await;
+    assert_eq!(status, 201, "{added}");
+    let host = added["id"].as_str().unwrap().to_string();
+    // the first probe fails
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let (_, listed) = call(&app, "GET", &format!("/api/v1/hosts/{host}"), None).await;
+        if listed["link"]["probe_error"].is_string() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{listed}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    // probed again without a restart, and then linked
+    linked_within(&app, &host).await;
 }
