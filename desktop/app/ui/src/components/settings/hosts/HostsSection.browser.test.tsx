@@ -652,6 +652,31 @@ test("a server with an older version offers Upgrade, and a failed install says w
   await expect.element(dialog.getByText("The pinrail-host copied does not run there.")).toBeVisible();
 });
 
+test("an upgrade keeps saying Upgrade while it installs", async () => {
+  const older = {
+    enabled: true,
+    state: "logged_in" as const,
+    install: "upgrade" as const,
+    probe: { ...probe, host_version: "0.6.0" },
+  };
+  fake.hosts = [local, { ...box, link: older }];
+  let finish = () => {};
+  fake.holdInstall = new Promise((resolve) => (finish = resolve));
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Upgrade Pinrail on box" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Upgrade", exact: true }).click();
+  // the server's state says it installs now
+  fake.hosts = fake.hosts.map((h) =>
+    h.id === box.id ? { ...h, link: { ...older, install: "installing" as const, progress: { stage: "checking" } } } : h,
+  );
+  await expect.element(dialog.getByText("Checking", { exact: false })).toBeVisible();
+  await expect.element(dialog.getByRole("heading", { name: "Upgrade Pinrail on box?" })).toBeVisible();
+  await expect.element(dialog.getByRole("button", { name: "Upgrading…" })).toBeVisible();
+  finish();
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+});
+
 test("a server with this version offers Reinstall in its menu", async () => {
   const current = { ...notInstalled, install: "current" as const, probe: { ...probe, host_version: "0.7.0" } };
   fake.hosts = [local, { ...box, link: current }, { ...box, id: "h_new", name: "new", link: notInstalled }];

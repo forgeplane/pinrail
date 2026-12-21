@@ -22,8 +22,11 @@ export function InstallDialog({ host, onDone }: { host: Host; onDone: () => void
   const cancel = useRef<HTMLButtonElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [verb, doing] =
-    INSTALL_WORDS[host.link.install === "upgrade" || host.link.install === "current" ? host.link.install : "needed"];
+  // what the dialog opened for: the host's state says installing once it runs
+  const [kind] = useState<keyof typeof INSTALL_WORDS>(() =>
+    host.link.install === "upgrade" || host.link.install === "current" ? host.link.install : "needed",
+  );
+  const [verb, doing] = INSTALL_WORDS[kind];
 
   // the install reports where it is through the host's state
   useHostsEvery(busy ? 500 : null);
