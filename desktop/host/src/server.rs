@@ -183,6 +183,8 @@ struct Shared {
     /// The forwarder of the `pinrail` command, once a core on another
     /// computer started it.
     forwarder: std::sync::OnceLock<Arc<crate::forward::Forwarder>>,
+    /// Held while the forwarder starts, so that it starts once.
+    starting_forwarder: Mutex<()>,
     /// The direct connections from paired devices.
     direct: Arc<crate::direct::Direct>,
     /// Where `host.direct` sends new settings, for the task that listens.
@@ -247,6 +249,7 @@ async fn run(
         log: Log::open(&paths.log()),
         paths: paths.clone(),
         forwarder: std::sync::OnceLock::new(),
+        starting_forwarder: Mutex::new(()),
         direct: crate::direct::Direct::new(paths.clone()),
         listen_as,
         pairing: tokio::sync::Mutex::default(),
@@ -1339,11 +1342,15 @@ fn data_dir(shared: &Shared) -> PathBuf {
 
 /// The forwarder, started the first time a core asks for it.
 fn forwarder(shared: &Shared) -> io::Result<Arc<crate::forward::Forwarder>> {
+    // a second start would listen on another port and write it to
+    // server.json, while the cores send their replies to the first
+    let _starting = shared
+        .starting_forwarder
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     if let Some(forwarder) = shared.forwarder.get() {
         return Ok(forwarder.clone());
     }
-    // two starts at once: the second one's forwarder is dropped, and
-    // its listener with it once its accept loop ends
     let started = crate::forward::Forwarder::start(
         // the host's folder is `host` in the data folder
         shared

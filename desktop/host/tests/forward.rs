@@ -176,3 +176,31 @@ fn a_restarted_host_s_forwarder_listens_on_the_same_address() {
     let (status, _) = request(after.as_str().unwrap(), "POST", REPORT, "{}");
     assert_eq!(status, 202);
 }
+
+#[test]
+fn cores_that_start_the_forwarder_at_once_share_one_port() {
+    let folders = folders();
+    let host = serve(&folders, &[]);
+    let ready = std::sync::Arc::new(std::sync::Barrier::new(8));
+    let starting: Vec<_> = (0..8)
+        .map(|_| {
+            let (registration, ready) = (host.registration.clone(), ready.clone());
+            std::thread::spawn(move || {
+                // observers, which leave each other connected
+                let mut core = Client::observe(&registration).unwrap();
+                ready.wait();
+                core.call("api.start", json!({})).unwrap()["url"]
+                    .as_str()
+                    .unwrap()
+                    .to_string()
+            })
+        })
+        .collect();
+    let urls: Vec<String> = starting.into_iter().map(|t| t.join().unwrap()).collect();
+    assert!(urls.iter().all(|url| *url == urls[0]), "{urls:?}");
+    // and the pinrail command there finds that one
+    let info: Value =
+        serde_json::from_str(&std::fs::read_to_string(folders.data.join("server.json")).unwrap())
+            .unwrap();
+    assert_eq!(info["url"], urls[0].as_str());
+}
