@@ -189,10 +189,8 @@ struct Shared {
     direct: Arc<crate::direct::Direct>,
     /// Where `host.direct` sends new settings, for the task that listens.
     listen_as: mpsc::UnboundedSender<DirectChange>,
-    /// The pairing code that waits for a device, for `host.pair_wait`.
-    pairing: tokio::sync::Mutex<Option<crate::direct::Pairing>>,
-    /// The device that presented the code, for `host.pair_answer`.
-    asking: Mutex<Option<crate::direct::Request>>,
+    /// The pairing by code, from `host.pair_code` to `host.pair_answer`.
+    pairing: Arc<crate::code_pairing::CodePairing>,
 }
 
 /// New settings for direct connections, and where to send what came of
@@ -225,6 +223,7 @@ async fn run(
     // the lock is ours, so a socket left here is from a host that ended
     let mut listener = crate::net::AsyncListener::bind(&socket)?;
     let (listen_as, mut changes) = mpsc::unbounded_channel::<DirectChange>();
+    let pairing = Arc::new(crate::code_pairing::CodePairing::new(paths.clone()));
     let shared = Arc::new(Shared {
         secret: crate::random_hex(32),
         instance: crate::random_hex(8),
@@ -250,10 +249,9 @@ async fn run(
         paths: paths.clone(),
         forwarder: std::sync::OnceLock::new(),
         starting_forwarder: Mutex::new(()),
-        direct: crate::direct::Direct::new(paths.clone()),
+        direct: crate::direct::Direct::new(paths.clone(), pairing.clone()),
         listen_as,
-        pairing: tokio::sync::Mutex::default(),
-        asking: Mutex::default(),
+        pairing,
     });
     Registration {
         pid: std::process::id(),
@@ -613,18 +611,17 @@ async fn pair_code(shared: &Shared, params: &Value) -> Result<Value, String> {
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())?;
-    let pairing = shared.direct.start_pairing().map_err(|e| e.to_string())?;
+    let pairing = shared.pairing.start().map_err(|e| e.to_string())?;
     let link = crate::pairing::Link {
         address,
         host: *keys.public(),
         secret: pairing.secret,
     };
-    *shared.pairing.lock().await = Some(pairing);
-    *shared.asking.lock().unwrap_or_else(|e| e.into_inner()) = None;
     Ok(json!({
         "link": link.to_string(),
         "address": link.address,
-        "expires_in": crate::direct::PAIRING_FOR.as_secs(),
+        "pairing": pairing.id,
+        "expires_in": crate::code_pairing::PAIRING_FOR.as_secs(),
     }))
 }
 
@@ -1005,81 +1002,35 @@ async fn answer(payload: &[u8], shared: &Shared) -> (Option<Value>, bool) {
         // the device that presented the code, once one has; waits up to
         // 10 seconds, so that the call does not time out
         "host.pair_wait" => {
-            let mut pairing = shared.pairing.lock().await;
-            let waited = match pairing.as_mut() {
-                None => Err(("absent", "no pairing code is waiting".to_string())),
-                Some(waiting) => {
-                    let left = waiting
-                        .until
-                        .saturating_duration_since(std::time::Instant::now());
-                    match tokio::time::timeout(
-                        left.min(Duration::from_secs(10)),
-                        &mut waiting.found,
-                    )
-                    .await
-                    {
-                        Ok(Ok(request)) => Ok(Some(request)),
-                        // replaced by a newer code
-                        Ok(Err(_)) => Err(("absent", "the code was replaced".to_string())),
-                        Err(_) if left <= Duration::from_secs(10) => {
-                            Err(("expired", "the pairing code expired".to_string()))
-                        }
-                        Err(_) => Ok(None),
-                    }
-                }
-            };
-            if waited.as_ref().map_or(true, Option::is_some) {
-                *pairing = None;
-            }
-            drop(pairing);
+            let pairing = params(&message)["pairing"].as_u64().unwrap_or_default();
+            let waited = shared.pairing.wait(pairing, Duration::from_secs(10)).await;
             (
                 Some(match waited {
-                    Ok(Some(request)) => {
-                        let value = json!({
+                    Ok(Some(request)) => result(
+                        id,
+                        json!({
                             "device": crate::pairing::key_text(&request.device),
                             "name": request.name,
                             "code": request.code,
-                        });
-                        *shared.asking.lock().unwrap_or_else(|e| e.into_inner()) = Some(request);
-                        result(id, value)
-                    }
+                        }),
+                    ),
                     Ok(None) => result(id, json!({ "device": null })),
-                    Err((code, e)) => error(id, -32602, code, &e),
+                    Err(ended) => error(id, -32602, ended.code(), &ended.to_string()),
                 }),
                 false,
             )
         }
         // pairs the device that presented the code, or refuses it
         "host.pair_answer" => {
-            let device = params(&message)["device"]
+            let params = params(&message);
+            let pairing = params["pairing"].as_u64().unwrap_or_default();
+            let device = params["device"]
                 .as_str()
                 .and_then(crate::pairing::parse_key);
-            let yes = params(&message)["paired"].as_bool() == Some(true);
-            let request = {
-                let mut asking = shared.asking.lock().unwrap_or_else(|e| e.into_inner());
-                match asking.as_ref() {
-                    Some(r) if Some(r.device) == device => asking.take(),
-                    _ => None,
-                }
-            };
-            let done = match request {
-                None => Err("no such device asks to pair".to_string()),
-                Some(request) if yes => {
-                    let paths = shared.paths.clone();
-                    let (key, name) = (request.device, request.name.clone());
-                    let paired = tokio::task::spawn_blocking(move || {
-                        crate::pairing::pair(&paths, &key, &name)
-                    })
-                    .await
-                    .map_err(|e| e.to_string())
-                    .and_then(|r| r.map_err(|e| e.to_string()));
-                    request.answer(paired.is_ok());
-                    paired.map(|_| true)
-                }
-                Some(request) => {
-                    request.answer(false);
-                    Ok(false)
-                }
+            let yes = params["paired"].as_bool() == Some(true);
+            let done = match device {
+                Some(device) => shared.pairing.answer(pairing, &device, yes).await,
+                None => Err("device is not a public key".to_string()),
             };
             (
                 Some(match done {

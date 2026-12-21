@@ -18,9 +18,9 @@ use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 const CONNECT_WITHIN: Duration = Duration::from_secs(5);
 
 /// How long the server's answer may take: the person there has
-/// [`pinrail_host::direct::ANSWER_WITHIN`], and the answer travels after.
+/// [`pinrail_host::code_pairing::ANSWER_WITHIN`], and the answer travels after.
 const ANSWER_WITHIN: Duration =
-    Duration::from_secs(pinrail_host::direct::ANSWER_WITHIN.as_secs() + 15);
+    Duration::from_secs(pinrail_host::code_pairing::ANSWER_WITHIN.as_secs() + 15);
 
 /// A pairing that waits for the person at the server to confirm the code.
 pub struct Asking {

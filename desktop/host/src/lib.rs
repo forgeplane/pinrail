@@ -7,6 +7,7 @@
 pub mod agents;
 mod budget;
 pub mod client;
+pub mod code_pairing;
 pub mod compress;
 pub mod direct;
 pub mod environment;

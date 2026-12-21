@@ -12,17 +12,18 @@
 //! host also takes the one device that proves the code's one-time secret.
 //! That device sends its name, both sides show the six digits of
 //! [`pinrail_channel::pairing_code`], and the device is paired only once
-//! the person at the host has checked them and said yes.
+//! the person at the host has checked them and said yes, as
+//! [`crate::code_pairing`] keeps track of.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use pinrail_channel::{PairingSecret, PublicKey};
+use pinrail_channel::PublicKey;
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
-use tokio::sync::{Notify, oneshot};
+use tokio::sync::Notify;
 
 use crate::frame::{Frame, FrameReader};
 
@@ -30,13 +31,6 @@ use crate::paths::Paths;
 
 /// The port the host listens on unless the person chooses another.
 pub const DEFAULT_PORT: u16 = 47620;
-
-/// How long a pairing code works.
-pub const PAIRING_FOR: Duration = Duration::from_secs(5 * 60);
-
-/// How long the person at the host has to answer once a device has
-/// presented the code.
-pub const ANSWER_WITHIN: Duration = Duration::from_secs(2 * 60);
 
 /// How long a device that proved the code has to send its name.
 const NAME_WITHIN: Duration = Duration::from_secs(10);
@@ -106,41 +100,8 @@ pub struct Direct {
     /// Each open direct connection's device, and how to close it.
     open: Mutex<HashMap<u64, (PublicKey, Arc<Notify>)>>,
     budget: Mutex<crate::budget::Budget>,
-    /// The pairing code that waits for a device, if any.
-    pairing: Mutex<Option<Pending>>,
-}
-
-/// A pairing code that no device has used yet.
-struct Pending {
-    secret: PairingSecret,
-    until: Instant,
-    found: oneshot::Sender<Request>,
-}
-
-/// A pairing code, from [`Direct::start_pairing`].
-pub struct Pairing {
-    pub secret: PairingSecret,
-    /// When the code stops working.
-    pub until: Instant,
-    /// The device that used the code.
-    pub found: oneshot::Receiver<Request>,
-}
-
-/// A device that proved a pairing code and asks to be paired.
-#[derive(Debug)]
-pub struct Request {
-    pub device: PublicKey,
-    pub name: String,
-    /// The six digits the device shows too.
-    pub code: String,
-    answer: oneshot::Sender<bool>,
-}
-
-impl Request {
-    /// Tells the device whether it was paired; pair it first.
-    pub fn answer(self, paired: bool) {
-        let _ = self.answer.send(paired);
-    }
+    /// The pairing by code, which a device that proves the code joins.
+    pairing: Arc<crate::code_pairing::CodePairing>,
 }
 
 /// A direct connection that passed its handshake, for the host to serve.
@@ -166,7 +127,7 @@ impl Drop for Open {
 }
 
 impl Direct {
-    pub fn new(paths: Paths) -> Arc<Self> {
+    pub fn new(paths: Paths, pairing: Arc<crate::code_pairing::CodePairing>) -> Arc<Self> {
         Arc::new(Self {
             paths,
             listeners: Mutex::default(),
@@ -174,54 +135,8 @@ impl Direct {
             changing: tokio::sync::Mutex::new(()),
             open: Mutex::default(),
             budget: Mutex::new(crate::budget::Budget::new()),
-            pairing: Mutex::default(),
+            pairing,
         })
-    }
-
-    fn pending(&self) -> std::sync::MutexGuard<'_, Option<Pending>> {
-        self.pairing.lock().unwrap_or_else(|e| e.into_inner())
-    }
-
-    /// Makes a new pairing code, which replaces the one that waited, if
-    /// any.
-    pub fn start_pairing(&self) -> std::io::Result<Pairing> {
-        let mut secret = [0u8; 32];
-        getrandom::fill(&mut secret).map_err(|e| std::io::Error::other(e.to_string()))?;
-        let until = Instant::now() + PAIRING_FOR;
-        let (found, found_rx) = oneshot::channel();
-        *self.pending() = Some(Pending {
-            secret,
-            until,
-            found,
-        });
-        Ok(Pairing {
-            secret,
-            until,
-            found: found_rx,
-        })
-    }
-
-    /// The secret of the code that waits, while it works.
-    fn pairing_secret(&self) -> Option<PairingSecret> {
-        let pending = self.pending();
-        pending
-            .as_ref()
-            .filter(|p| Instant::now() < p.until)
-            .map(|p| p.secret)
-    }
-
-    /// Takes the code whose secret a device proved, so that no other
-    /// device can use it.
-    fn use_pairing(&self, secret: &PairingSecret) -> Option<oneshot::Sender<Request>> {
-        let mut pending = self.pending();
-        if pending
-            .as_ref()
-            .is_some_and(|p| p.secret == *secret && Instant::now() < p.until)
-        {
-            pending.take().map(|p| p.found)
-        } else {
-            None
-        }
     }
 
     fn open(&self) -> std::sync::MutexGuard<'_, HashMap<u64, (PublicKey, Arc<Notify>)>> {
@@ -395,7 +310,7 @@ impl Direct {
                     return;
                 };
                 let paired = crate::pairing::devices(&direct.paths).unwrap_or_default();
-                let secret = direct.pairing_secret();
+                let secret = direct.pairing.secret();
                 let (reader, writer) = stream.into_split();
                 let channel = match pinrail_channel::accept_or_pair(
                     reader,
@@ -408,8 +323,8 @@ impl Direct {
                 {
                     Ok(pinrail_channel::Accepted::Paired(channel)) => channel,
                     Ok(pinrail_channel::Accepted::Pairing(channel)) => {
-                        if let Some(found) = secret.and_then(|s| direct.use_pairing(&s)) {
-                            pair(channel, found).await;
+                        if let Some(claim) = secret.and_then(|s| direct.pairing.claim(&s)) {
+                            pair(channel, claim).await;
                         }
                         return;
                     }
@@ -439,7 +354,7 @@ async fn pair(
         tokio::net::tcp::OwnedReadHalf,
         tokio::net::tcp::OwnedWriteHalf,
     >,
-    found: oneshot::Sender<Request>,
+    claim: crate::code_pairing::Claim,
 ) {
     let pinrail_channel::Channel {
         reader,
@@ -457,18 +372,13 @@ async fn pair(
         .filter(|name| crate::pairing::valid_name(name));
     let paired = match name {
         Some(name) => {
-            let (answer, answered) = oneshot::channel();
-            let request = Request {
-                device: peer,
-                name: name.trim().to_string(),
-                code: pinrail_channel::pairing_code(&handshake_hash),
-                answer,
-            };
-            found.send(request).is_ok()
-                && matches!(
-                    tokio::time::timeout(ANSWER_WITHIN, answered).await,
-                    Ok(Ok(true))
-                )
+            claim
+                .ask(crate::code_pairing::Request {
+                    device: peer,
+                    name: name.trim().to_string(),
+                    code: pinrail_channel::pairing_code(&handshake_hash),
+                })
+                .await
         }
         None => false,
     };

@@ -381,7 +381,7 @@ Options:
             made["address"].as_str().unwrap_or_default(),
         );
         let request = loop {
-            match client.call("host.pair_wait", json!({})) {
+            match client.call("host.pair_wait", json!({"pairing": made["pairing"]})) {
                 Ok(found) if found["device"].is_string() => break found,
                 Ok(_) => continue,
                 Err(CallError::Rpc(e)) if e["data"]["code"] == "expired" => {
@@ -399,7 +399,7 @@ Options:
         let yes = confirm(&format!("Pair {name}? [y/N] "));
         match client.call(
             "host.pair_answer",
-            json!({"device": request["device"], "paired": yes}),
+            json!({"pairing": made["pairing"], "device": request["device"], "paired": yes}),
         ) {
             Ok(answer) if answer["paired"] == true => {
                 println!("Paired {name}.");
