@@ -18,8 +18,8 @@ use crate::Pinrail;
 use crate::db::HostKind;
 use crate::db::{HostError, HostRow};
 use crate::error::Error;
+use crate::hosts::config;
 use crate::runtime::LOCAL;
-use crate::ssh_config;
 
 pub fn routes() -> Router<ApiState> {
     Router::new()
@@ -115,7 +115,7 @@ fn direct_status(state: &Pinrail, host: &HostRow) -> Value {
         let older = state
             .runtime()
             .server_version(id)
-            .is_some_and(|there| crate::ssh_install::older(&there, crate::VERSION));
+            .is_some_and(|there| crate::hosts::install::older(&there, crate::VERSION));
         if older || incompatible {
             status["install"] = json!("upgrade");
             status["upgrade_command"] = json!(UPGRADE_COMMAND);
@@ -168,7 +168,7 @@ async fn add(
 ) -> Result<Response, ApiError> {
     let typed = body["target"].as_str().unwrap_or_default();
     let destination =
-        ssh_config::destination(typed).map_err(|message| Error::invalid("target", message))?;
+        config::destination(typed).map_err(|message| Error::invalid("target", message))?;
     let name = body["name"]
         .as_str()
         .map(str::to_string)
@@ -265,7 +265,7 @@ async fn remove(
     if let Some(target) = target {
         state.logins().forget(&id, &target).await;
     }
-    let device = crate::ssh_pair::device_key(&state.config().data_dir);
+    let device = crate::hosts::device::device_key(&state.config().data_dir);
     match device {
         Some(device) if paired && !unpaired => Ok(Json(json!({
             "unpair_command": format!("{HOST_PROGRAM} unpair --device {device}"),
@@ -351,9 +351,9 @@ async fn install_on(
     target: String,
 ) -> Result<Json<Value>, ApiError> {
     let config = state.config();
-    let sources = crate::ssh_install::Sources {
+    let sources = crate::hosts::install::Sources {
         archives: config.host_archives.clone(),
-        cache: crate::ssh_install::cache_dir(&config.data_dir),
+        cache: crate::hosts::install::cache_dir(&config.data_dir),
         host_binary: config
             .host_binary
             .clone()
@@ -377,7 +377,7 @@ async fn install_on(
     })?;
     state.runtime().unlink(&id);
     let mut answer = host_json(&state, &host);
-    answer["linked"] = json!(link != crate::ssh_install::Link::Other);
+    answer["linked"] = json!(link != crate::hosts::install::Link::Other);
     Ok(Json(answer))
 }
 
@@ -500,11 +500,10 @@ async fn ssh_hosts(
         .into_iter()
         .filter_map(|h| h.target)
         .collect();
-    let hosts = tokio::task::spawn_blocking(move || {
-        home.as_deref().map(ssh_config::hosts).unwrap_or_default()
-    })
-    .await
-    .map_err(|e| Error::Internal(e.to_string()))?;
+    let hosts =
+        tokio::task::spawn_blocking(move || home.as_deref().map(config::hosts).unwrap_or_default())
+            .await
+            .map_err(|e| Error::Internal(e.to_string()))?;
     let hosts: Vec<Value> = hosts
         .into_iter()
         .map(|h| {
@@ -638,7 +637,7 @@ async fn reconnect(
 /// The devices paired with a server, each with `this` for this computer
 /// and `removing` for one the person removed that the server still has.
 fn devices_json(state: &Pinrail, id: &str) -> Result<Json<Value>, ApiError> {
-    let this = crate::ssh_pair::device_key(&state.config().data_dir);
+    let this = crate::hosts::device::device_key(&state.config().data_dir);
     let devices: Vec<Value> = state
         .runtime()
         .hosts()
@@ -680,7 +679,7 @@ async fn remove_device(
     Path((id, device)): Path<(String, String)>,
 ) -> Result<Json<Value>, ApiError> {
     remote(&state, &id)?;
-    if crate::ssh_pair::device_key(&state.config().data_dir).as_ref() == Some(&device) {
+    if crate::hosts::device::device_key(&state.config().data_dir).as_ref() == Some(&device) {
         return Err(Error::invalid(
             "device",
             "This computer is unpaired by removing the server from Pinrail.",
@@ -866,7 +865,7 @@ async fn reach(
         .flatten()
         .and_then(|key| pinrail_host::pairing::parse_key(&key))
         .ok_or("this computer is not paired with it")?;
-    let (device, _) = crate::ssh_pair::device_keys(&state.config().data_dir)
+    let (device, _) = crate::hosts::device::device_keys(&state.config().data_dir)
         .map_err(|e| format!("this computer's key could not be read: {e}"))?;
     let addresses: Vec<std::net::SocketAddr> = settings
         .addresses
@@ -998,9 +997,10 @@ async fn start_pairing(
             .may_add_direct_host(&name, &key)
             .map_err(host_error)?,
     };
-    let device = crate::ssh_pair::pairing_keys(state.runtime().hosts(), &state.config().data_dir)
-        .map_err(Error::Unavailable)?;
-    let asking = crate::code_pair::ask(&link, &device, &crate::ssh_pair::device_name())
+    let device =
+        crate::hosts::device::pairing_keys(state.runtime().hosts(), &state.config().data_dir)
+            .map_err(Error::Unavailable)?;
+    let asking = crate::hosts::code_pair::ask(&link, &device, &crate::hosts::device::device_name())
         .await
         .map_err(Error::Unavailable)?;
     let code = asking.code.clone();

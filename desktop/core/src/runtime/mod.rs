@@ -575,8 +575,8 @@ fn direct_connector(app: &Pinrail, id: &str) -> Option<pinrail_host::link::Conne
     }
     let settings = hosts.host_direct(id).ok()??;
     let host = pinrail_host::pairing::parse_key(&hosts.host_key(id).ok()??)?;
-    crate::ssh_pair::device_key(&app.config().data_dir)?;
-    let (device, _) = crate::ssh_pair::device_keys(&app.config().data_dir).ok()?;
+    crate::hosts::device::device_key(&app.config().data_dir)?;
+    let (device, _) = crate::hosts::device::device_keys(&app.config().data_dir).ok()?;
     Some(pinrail_host::link::Connector::Direct {
         addresses: settings
             .addresses
@@ -805,7 +805,7 @@ pub(crate) async fn sync_devices(app: &Pinrail, host: &str, link: &pinrail_host:
             .map_err(|e| e.to_string())?;
         // a server reached with SSH that paired this computer, and no longer
         // lists it, had it removed by another computer
-        let this = crate::ssh_pair::device_key(&app.config().data_dir);
+        let this = crate::hosts::device::device_key(&app.config().data_dir);
         let ssh = db
             .host(host)
             .ok()
@@ -834,7 +834,7 @@ pub(crate) async fn sync_devices(app: &Pinrail, host: &str, link: &pinrail_host:
 /// when the person removes the server from Pinrail while it is connected.
 /// Gives whether the server confirmed it.
 pub(crate) async fn unpair_this(app: &Pinrail, link: &pinrail_host::link::HostLink) -> bool {
-    let Some(key) = crate::ssh_pair::device_key(&app.config().data_dir) else {
+    let Some(key) = crate::hosts::device::device_key(&app.config().data_dir) else {
         return true;
     };
     let unpaired = link.call("machine.unpair", json!({ "device": key }));
@@ -1060,7 +1060,7 @@ impl Follower {
                     if let Side::Local { .. } = self.side
                         && let Some(server) = app.logins().login_ended(terminal)
                     {
-                        crate::ssh_login::check_later(app, &server);
+                        crate::hosts::login::check_later(app, &server);
                     }
                 }
                 match app.runtime().exited(&params) {

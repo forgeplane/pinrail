@@ -27,7 +27,7 @@ const INSTALL_FOR: Duration = Duration::from_secs(300);
 /// `tauri.conf.json` holds it: the base64 of a minisign public key.
 fn updater_key() -> String {
     let conf: serde_json::Value =
-        serde_json::from_str(include_str!("../../app/src-tauri/tauri.conf.json"))
+        serde_json::from_str(include_str!("../../../app/src-tauri/tauri.conf.json"))
             .expect("tauri.conf.json is JSON");
     conf["plugins"]["updater"]["pubkey"]
         .as_str()
@@ -487,9 +487,9 @@ mod tests {
 
     // a key pair made with `tauri signer generate`, and a signature it made
     // with `tauri signer sign` of the file below
-    const KEY: &str = include_str!("../tests/fixtures/signer/key.pub");
-    const SIGNATURE: &str = include_str!("../tests/fixtures/signer/signed.txt.sig");
-    const SIGNED: &[u8] = include_bytes!("../tests/fixtures/signer/signed.txt");
+    const KEY: &str = include_str!("../../tests/fixtures/signer/key.pub");
+    const SIGNATURE: &str = include_str!("../../tests/fixtures/signer/signed.txt.sig");
+    const SIGNED: &[u8] = include_bytes!("../../tests/fixtures/signer/signed.txt");
 
     #[test]
     fn a_signature_from_the_key_is_accepted_and_anything_else_refused() {

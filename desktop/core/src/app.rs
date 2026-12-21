@@ -46,7 +46,7 @@ pub struct Pinrail {
     bundles: Bundles,
     telemetry: Arc<Telemetry>,
     runtime: crate::runtime::Runtime,
-    logins: crate::ssh_login::Logins,
+    logins: crate::hosts::login::Logins,
     /// The data directory's lock, held until the application is dropped
     _lock: File,
 }
@@ -136,7 +136,7 @@ impl Pinrail {
     }
 
     /// The logins of the servers reached with SSH.
-    pub fn logins(&self) -> &crate::ssh_login::Logins {
+    pub fn logins(&self) -> &crate::hosts::login::Logins {
         &self.logins
     }
 
@@ -299,7 +299,7 @@ impl Pinrail {
             crate::session_files::root(&config.data_dir),
             browser_link.clone(),
         );
-        let logins = crate::ssh_login::Logins::new(config.ssh_program.clone(), &config.data_dir);
+        let logins = crate::hosts::login::Logins::new(config.ssh_program.clone(), &config.data_dir);
         Ok(Self {
             config,
             logins,

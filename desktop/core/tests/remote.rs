@@ -685,7 +685,8 @@ async fn a_server_is_paired_once_and_not_again_when_it_reconnects() {
     let (host_keys, new) = pairing::keys(&paths.host_key()).unwrap();
     assert!(!new);
     assert_eq!(key, pairing::key_text(host_keys.public()));
-    let (device, new) = pinrail_core::ssh_pair::device_keys(&app.state.config().data_dir).unwrap();
+    let (device, new) =
+        pinrail_core::hosts::device::device_keys(&app.state.config().data_dir).unwrap();
     assert!(!new);
     let devices = pairing::devices(&paths).unwrap();
     assert_eq!(devices.len(), 1);
@@ -1938,7 +1939,7 @@ async fn unpair_elsewhere(server: &Server, app: &App) {
         &pinrail_host::paths::Paths::new(&data).registration(),
     )
     .unwrap();
-    let key = pinrail_core::ssh_pair::device_key(&app.state.config().data_dir).unwrap();
+    let key = pinrail_core::hosts::device::device_key(&app.state.config().data_dir).unwrap();
     tokio::task::spawn_blocking(move || {
         pinrail_host::client::Client::observe(&registration)
             .unwrap()
@@ -2190,7 +2191,7 @@ async fn a_server_whose_first_probe_failed_is_probed_again_and_linked() {
     });
     runtime::watch(app.state.clone());
     // the checks that come due, as the server starts them
-    pinrail_core::ssh_login::watch(app.state.clone());
+    pinrail_core::hosts::login::watch(app.state.clone());
     let (status, added) = call(
         &app,
         "POST",

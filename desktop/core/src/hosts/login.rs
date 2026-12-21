@@ -183,7 +183,7 @@ pub fn classify(code: Option<i32>, stderr: &str) -> LoginState {
 struct Entry {
     state: LoginState,
     /// what the server has, once a probe read it; or why it failed
-    probe: Option<Result<crate::ssh_probe::Probe, String>>,
+    probe: Option<Result<crate::hosts::probe::Probe, String>>,
     /// failed logins in a row
     failures: u32,
     next_check: Instant,
@@ -203,7 +203,7 @@ pub struct Logins {
     pub opening: tokio::sync::Mutex<()>,
     /// the servers Pinrail is being installed on or uninstalled from, with
     /// where each is
-    installing: Arc<Mutex<HashMap<String, crate::ssh_install::Stage>>>,
+    installing: Arc<Mutex<HashMap<String, crate::hosts::install::Stage>>>,
     /// Held while this computer pairs with a server, so that it makes one
     /// key, and so that uninstalling waits until the pairing is done.
     pairing: tokio::sync::Mutex<()>,
@@ -364,12 +364,12 @@ impl Logins {
                 status["install"] = json!(match &probe.host_version {
                     _ if !probe.supported => "unsupported",
                     None => "needed",
-                    Some(there) if crate::ssh_install::older(there, crate::VERSION) => "upgrade",
+                    Some(there) if crate::hosts::install::older(there, crate::VERSION) => "upgrade",
                     Some(_) => "current",
                 });
                 if let Some(stage) = self.installing().get(host) {
                     status["install"] = json!(match stage {
-                        crate::ssh_install::Stage::Uninstalling => "uninstalling",
+                        crate::hosts::install::Stage::Uninstalling => "uninstalling",
                         _ => "installing",
                     });
                     status["progress"] = stage.json();
@@ -425,7 +425,7 @@ impl Logins {
         // new login, since what it has may have changed meanwhile
         let probed = match state {
             LoginState::LoggedIn if self.needs_probe(host) => {
-                Some(crate::ssh_probe::probe(&self.ssh, self.shared_args(), target).await)
+                Some(crate::hosts::probe::probe(&self.ssh, self.shared_args(), target).await)
             }
             _ => None,
         };
@@ -475,7 +475,9 @@ impl Logins {
         self.installing().contains_key(host)
     }
 
-    fn installing(&self) -> std::sync::MutexGuard<'_, HashMap<String, crate::ssh_install::Stage>> {
+    fn installing(
+        &self,
+    ) -> std::sync::MutexGuard<'_, HashMap<String, crate::hosts::install::Stage>> {
         self.installing.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -487,10 +489,10 @@ impl Logins {
         &self,
         host: &str,
         target: &str,
-        sources: &crate::ssh_install::Sources,
-    ) -> Result<crate::ssh_install::Link, crate::error::Error> {
+        sources: &crate::hosts::install::Sources,
+    ) -> Result<crate::hosts::install::Link, crate::error::Error> {
         use crate::error::Error;
-        use crate::ssh_install::Stage;
+        use crate::hosts::install::Stage;
         let probe = match self.entries().get(host) {
             Some(Entry {
                 state: LoginState::LoggedIn,
@@ -503,7 +505,7 @@ impl Logins {
                 ));
             }
         };
-        let linux_target = crate::ssh_install::linux_target(&probe.arch);
+        let linux_target = crate::hosts::install::linux_target(&probe.arch);
         let mac = probe.system == "Darwin";
         if !(probe.system == "Linux" && linux_target.is_some() || mac) {
             return Err(Error::Conflict(format!(
@@ -512,7 +514,7 @@ impl Logins {
             )));
         }
         self.begin(host, Stage::Preparing)?;
-        let report: crate::ssh_install::Report = {
+        let report: crate::hosts::install::Report = {
             let installing = self.installing.clone();
             let host = host.to_string();
             Arc::new(move |stage| {
@@ -525,7 +527,7 @@ impl Logins {
         let installed = async {
             let archive = match linux_target.filter(|_| !mac) {
                 Some(linux) => {
-                    crate::ssh_install::archive(
+                    crate::hosts::install::archive(
                         sources.archives.as_deref(),
                         &sources.cache,
                         crate::VERSION,
@@ -542,13 +544,13 @@ impl Logins {
                     let host_binary = sources.host_binary.clone();
                     let cpu = probe.arch.clone();
                     tokio::task::spawn_blocking(move || {
-                        crate::ssh_install::mac_archive(&host_binary, &cli, &cpu)
+                        crate::hosts::install::mac_archive(&host_binary, &cli, &cpu)
                     })
                     .await
                     .map_err(|e| e.to_string())??
                 }
             };
-            crate::ssh_install::install(
+            crate::hosts::install::install(
                 &self.ssh,
                 self.shared_args(),
                 target,
@@ -571,11 +573,11 @@ impl Logins {
     fn begin(
         &self,
         host: &str,
-        stage: crate::ssh_install::Stage,
+        stage: crate::hosts::install::Stage,
     ) -> Result<(), crate::error::Error> {
         let mut installing = self.installing();
         match installing.get(host) {
-            Some(crate::ssh_install::Stage::Uninstalling) => Err(crate::error::Error::Conflict(
+            Some(crate::hosts::install::Stage::Uninstalling) => Err(crate::error::Error::Conflict(
                 "Pinrail is already being uninstalled there.".into(),
             )),
             Some(_) => Err(crate::error::Error::Conflict(
@@ -598,7 +600,7 @@ impl Logins {
 
     /// Probes the server and records what it has now.
     async fn probe_again(&self, host: &str, target: &str) {
-        let probed = crate::ssh_probe::probe(&self.ssh, self.shared_args(), target).await;
+        let probed = crate::hosts::probe::probe(&self.ssh, self.shared_args(), target).await;
         if let Some(entry) = self.entries().get_mut(host) {
             entry.probe = Some(probed);
         }
@@ -616,8 +618,8 @@ impl Logins {
         stop: impl Future<Output = Result<(), String>>,
     ) -> Result<(), crate::error::Error> {
         use crate::error::Error;
-        self.begin(host, crate::ssh_install::Stage::Uninstalling)?;
-        let app = crate::ssh_uninstall::has_app(&self.ssh, self.shared_args(), target).await;
+        self.begin(host, crate::hosts::install::Stage::Uninstalling)?;
+        let app = crate::hosts::uninstall::has_app(&self.ssh, self.shared_args(), target).await;
         if app == Ok(true) {
             self.done_installing(host);
             return Err(Error::Conflict(
@@ -630,7 +632,7 @@ impl Logins {
             app?;
             stop.await?;
             let _pairing = self.pairing.lock().await;
-            crate::ssh_uninstall::remove(&self.ssh, self.shared_args(), target).await
+            crate::hosts::uninstall::remove(&self.ssh, self.shared_args(), target).await
         }
         .await;
         self.probe_again(host, target).await;
@@ -649,14 +651,14 @@ impl Logins {
         target: &str,
     ) -> Result<(), String> {
         let _pairing = self.pairing.lock().await;
-        let keys = crate::ssh_pair::pairing_keys(db, data_dir)?;
+        let keys = crate::hosts::device::pairing_keys(db, data_dir)?;
         let paired = db.host_key(host).map_err(|e| e.to_string())?.is_some();
         // the connection after the install or the uninstall pairs
         if paired || self.installing().contains_key(host) {
             return Ok(());
         }
         let key =
-            crate::ssh_pair::pair(&self.ssh, self.shared_args(), target, keys.public()).await?;
+            crate::hosts::pair::pair(&self.ssh, self.shared_args(), target, keys.public()).await?;
         // the same server, added under another name
         if let Some(other) = db.host_with_key(&key).map_err(|e| e.to_string())?
             && other.id != host

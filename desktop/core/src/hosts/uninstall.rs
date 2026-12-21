@@ -1,5 +1,5 @@
 //! Uninstalling Pinrail from a server: stopping the host there, and
-//! deleting what [`crate::ssh_install`] and the host wrote.
+//! deleting what [`crate::hosts::install`] and the host wrote.
 //!
 //! The agents are disconnected and their runs ended through the link
 //! before this, while the host still answers. The scripts here run in the
@@ -7,18 +7,8 @@
 //! folder.
 
 use std::path::Path;
-use std::time::Duration;
 
-/// How long each script may take: the host has 15 seconds to exit.
-const SCRIPT_FOR: Duration = Duration::from_secs(60);
-
-/// The remote command: the login shell, which then runs `sh` on the script
-/// it reads from standard input.
-const REMOTE: &str = r#"exec sh -c 'exec "${SHELL:-/bin/sh}" -l -c "exec sh -s"'"#;
-
-/// The host's data folder, as `pinrail-host` finds it.
-pub(crate) const DATA: &str =
-    r#"d="${PINRAIL_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/pinrail}""#;
+use super::ssh::{DATA, run};
 
 /// Prints whether the Pinrail app keeps its data on the server. The app
 /// then uses the same host, data folder and agents' settings.
@@ -65,7 +55,7 @@ rmdir "$d" "$HOME/.local/share/pinrail" 2>/dev/null || true
 echo removed=1
 }} </dev/null
 "#,
-        bin = crate::ssh_probe::BIN_DIR
+        bin = crate::hosts::ssh::BIN_DIR
     )
 }
 
@@ -82,48 +72,6 @@ pub async fn remove(ssh: &Path, shared: Vec<String>, target: &str) -> Result<(),
         .map(|_| ())
 }
 
-/// Runs `script` on the server, and returns what follows `key` in its
-/// output. Without it, the script failed, and the error is the last line
-/// it or `ssh` wrote.
-pub(crate) async fn run(
-    ssh: &Path,
-    shared: Vec<String>,
-    target: &str,
-    script: &str,
-    key: &str,
-) -> Result<String, String> {
-    use tokio::io::AsyncWriteExt;
-    let mut args = vec!["-o".to_string(), "BatchMode=yes".into(), "-T".into()];
-    args.extend(shared);
-    args.extend(["--".into(), target.into(), REMOTE.into()]);
-    let mut child = tokio::process::Command::new(ssh)
-        .args(&args)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|e| format!("ssh could not be run: {e}"))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(script.as_bytes()).await;
-    }
-    let out = tokio::time::timeout(SCRIPT_FOR, child.wait_with_output())
-        .await
-        .map_err(|_| "The server did not finish in time.".to_string())?
-        .map_err(|e| format!("ssh failed: {e}"))?;
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    if let Some(value) = stdout.lines().find_map(|l| l.trim().strip_prefix(key)) {
-        return Ok(value.to_string());
-    }
-    let said = String::from_utf8_lossy(&out.stderr);
-    Err(said
-        .lines()
-        .map(str::trim)
-        .rfind(|l| !l.is_empty())
-        .unwrap_or("The server's shell did not finish.")
-        .to_string())
-}
-
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
@@ -132,7 +80,7 @@ mod tests {
     /// that records its arguments, and gives what it recorded.
     fn removed_in(home: &Path) -> String {
         use std::os::unix::fs::PermissionsExt;
-        let bin = home.join(crate::ssh_probe::BIN_DIR);
+        let bin = home.join(crate::hosts::ssh::BIN_DIR);
         std::fs::create_dir_all(&bin).unwrap();
         let host = bin.join("pinrail-host");
         let record = home.join("asked");

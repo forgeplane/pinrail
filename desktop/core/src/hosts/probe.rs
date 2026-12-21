@@ -16,11 +16,10 @@ use std::time::Duration;
 
 use serde::Serialize;
 
+use super::ssh::BIN_DIR;
+
 /// How long a probe may take in all.
 const PROBE_FOR: Duration = Duration::from_secs(30);
-
-/// Where Pinrail installs its programs on a server, under the home folder.
-pub const BIN_DIR: &str = ".local/share/pinrail/bin";
 
 /// What a server has.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -119,10 +118,6 @@ fi
     )
 }
 
-/// The remote command: the login shell, which then runs `sh` on the
-/// script. `sh -c` first, since the person's shell may not be a POSIX one.
-const REMOTE: &str = r#"exec sh -c 'exec "${SHELL:-/bin/sh}" -l -c "exec sh -s"'"#;
-
 /// Reads the script's output.
 pub fn parse(output: &str) -> Result<Probe, String> {
     let mut probe = Probe::default();
@@ -182,36 +177,18 @@ pub fn parse(output: &str) -> Result<Probe, String> {
 /// Probes the server at `target` through its shared connection, with the
 /// options `shared` gives, using `ssh`.
 pub async fn probe(ssh: &Path, shared: Vec<String>, target: &str) -> Result<Probe, String> {
-    use tokio::io::AsyncWriteExt;
-    let mut args = vec![
-        "-o".to_string(),
-        "BatchMode=yes".to_string(),
-        "-T".to_string(),
-    ];
-    args.extend(shared);
-    args.extend(["--".into(), target.into(), REMOTE.into()]);
-    let mut child = tokio::process::Command::new(ssh)
-        .args(&args)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|e| format!("ssh could not be run: {e}"))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(script().as_bytes()).await;
-    }
-    let out = tokio::time::timeout(PROBE_FOR, child.wait_with_output())
-        .await
-        .map_err(|_| "The server did not answer the probe in time.".to_string())?
-        .map_err(|e| format!("ssh failed: {e}"))?;
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    parse(&stdout).map_err(|error| {
-        let said = String::from_utf8_lossy(&out.stderr);
-        match said.lines().map(str::trim).rfind(|l| !l.is_empty()) {
-            Some(line) => format!("{error} ssh said: {line}"),
-            None => error,
-        }
+    let out = super::ssh::script(
+        ssh,
+        shared,
+        target,
+        &script(),
+        PROBE_FOR,
+        "The server did not answer the probe in time.",
+    )
+    .await?;
+    parse(&out.stdout).map_err(|error| match out.last_error() {
+        Some(line) => format!("{error} ssh said: {line}"),
+        None => error,
     })
 }
 
