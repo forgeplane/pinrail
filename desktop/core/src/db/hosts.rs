@@ -406,26 +406,7 @@ impl Db {
     pub fn remove_host(&self, id: &str) -> Result<(), HostError> {
         let conn = self.conn();
         let tx = conn.unchecked_transaction()?;
-        let kind: Option<String> = tx
-            .query_row(
-                "SELECT kind FROM hosts WHERE id = ?1 AND removed_at IS NULL",
-                params![id],
-                |r| r.get(0),
-            )
-            .optional()?;
-        match kind.as_deref() {
-            None => return Err(HostError::NotFound),
-            Some("local") => return Err(HostError::Local),
-            Some(_) => {}
-        }
-        let running: i64 = tx.query_row(
-            "SELECT COUNT(*) FROM runs WHERE host_id = ?1 AND state != 'ended'",
-            params![id],
-            |r| r.get(0),
-        )?;
-        if running > 0 {
-            return Err(HostError::Running(running as usize));
-        }
+        removable(&tx, id)?;
         tx.execute(
             "UPDATE hosts SET removed_at = ?2 WHERE id = ?1",
             params![id, iso(Utc::now())],
@@ -434,6 +415,38 @@ impl Db {
         tx.commit()?;
         Ok(())
     }
+
+    /// Refuses to remove the host `id` as [`remove_host`](Self::remove_host)
+    /// would, without removing it.
+    pub fn may_remove_host(&self, id: &str) -> Result<(), HostError> {
+        removable(&self.read(), id)
+    }
+}
+
+/// Refuses a host that is not listed, this computer, or one with agents
+/// still running.
+fn removable(conn: &rusqlite::Connection, id: &str) -> Result<(), HostError> {
+    let kind: Option<String> = conn
+        .query_row(
+            "SELECT kind FROM hosts WHERE id = ?1 AND removed_at IS NULL",
+            params![id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    match kind.as_deref() {
+        None => return Err(HostError::NotFound),
+        Some("local") => return Err(HostError::Local),
+        Some(_) => {}
+    }
+    let running: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM runs WHERE host_id = ?1 AND state != 'ended'",
+        params![id],
+        |r| r.get(0),
+    )?;
+    if running > 0 {
+        return Err(HostError::Running(running as usize));
+    }
+    Ok(())
 }
 
 /// The name of the host not removed whose key is `key`, if any.

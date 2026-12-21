@@ -471,9 +471,6 @@ fn connect(app: &Arc<Pinrail>) {
     }
 }
 
-/// How often the links to servers are brought in line with the servers.
-const LINK_SERVERS_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
-
 /// Links to each server that is logged in and has Pinrail's host, over
 /// `ssh`, and to each server paired with a code, directly, and drops the
 /// link of a server that was removed or logged out. A link, once made,
@@ -481,7 +478,7 @@ const LINK_SERVERS_EVERY: std::time::Duration = std::time::Duration::from_secs(1
 fn link_servers(app: Arc<Pinrail>) {
     use pinrail_host::link::{Connector, HostLink};
     tokio::spawn(async move {
-        let mut tick = tokio::time::interval(LINK_SERVERS_EVERY);
+        let mut tick = tokio::time::interval(app.config().link_servers_every);
         loop {
             tick.tick().await;
             let Ok(hosts) = app.runtime().hosts().hosts() else {

@@ -78,6 +78,9 @@ pub struct Config {
     /// Server addresses this computer treats as unreachable. Empty but in
     /// tests, where every address of a server is on this computer.
     pub unreachable: Vec<std::net::IpAddr>,
+    /// How often the links to servers are brought in line with the
+    /// servers: every second, or more often in tests.
+    pub link_servers_every: std::time::Duration,
 }
 
 /// 100 MB: a model, a recording, a document with its images.
@@ -197,6 +200,7 @@ impl Config {
             host_archives: None,
             cli_binary: None,
             unreachable: Vec::new(),
+            link_servers_every: std::time::Duration::from_secs(1),
         }
     }
 

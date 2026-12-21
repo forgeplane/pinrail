@@ -234,15 +234,21 @@ async fn remove(
         .host_key(&id)
         .map_err(Error::Database)?
         .is_some();
+    // unpaired while the link runs, which stops once the host is removed
     state
         .runtime()
         .hosts()
-        .remove_host(&id)
+        .may_remove_host(&id)
         .map_err(host_error)?;
     let unpaired = match state.runtime().link(&id) {
         Some(link) => crate::runtime::unpair_this(&state, &link).await,
         None => false,
     };
+    state
+        .runtime()
+        .hosts()
+        .remove_host(&id)
+        .map_err(host_error)?;
     // the link goes first, or it would open the shared connection again
     state.runtime().unlink(&id);
     if let Some(target) = target {

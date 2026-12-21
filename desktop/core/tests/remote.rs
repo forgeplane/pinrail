@@ -214,6 +214,14 @@ async fn linked() -> Linked {
 
 /// The same, with a server that `change` sets up further.
 async fn linked_to(change: impl FnOnce(&Server)) -> Linked {
+    linked_with(change, |_| {}).await
+}
+
+/// The same, with a core that `configure` sets up further.
+async fn linked_with(
+    change: impl FnOnce(&Server),
+    configure: impl FnOnce(&mut pinrail_core::config::Config) + Send + 'static,
+) -> Linked {
     let dir = tempfile::tempdir().unwrap();
     let local = dir.path().join("local");
     let registration = common::host(&local);
@@ -226,6 +234,7 @@ async fn linked_to(change: impl FnOnce(&Server)) -> Linked {
         config.ssh_program = ssh;
         config.session_env = [("SSH_AUTH_SOCK".into(), "/session/agent".into())].into();
         config.host_socket = Some((registration.socket.clone(), registration.secret.clone()));
+        configure(config);
     });
     runtime::watch(app.state.clone());
     let (status, added) = call(
@@ -1981,4 +1990,23 @@ async fn a_server_paired_with_a_code_that_unpaired_this_computer_pairs_again_in_
     routed(&app, &host, "direct").await;
     let (_, hosts) = call(&app, "GET", "/api/v1/hosts", None).await;
     assert_eq!(hosts["hosts"].as_array().unwrap().len(), 2, "{hosts}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_connected_server_is_told_to_unpair_this_computer_however_soon_its_link_stops() {
+    use pinrail_host::pairing;
+    // the links are brought in line with the servers all the time
+    let linked = linked_with(
+        |_| {},
+        |config| config.link_servers_every = Duration::from_millis(5),
+    )
+    .await;
+    let (app, host) = (&linked.app, &linked.host);
+    paired(app, host).await;
+    linked_within(app, host).await;
+    let (status, removed) = call(app, "DELETE", &format!("/api/v1/hosts/{host}"), None).await;
+    assert_eq!(status, 204, "{removed}");
+    let data = linked.server.state.join("home/.local/share/pinrail");
+    let paths = pinrail_host::paths::Paths::new(&data);
+    assert_eq!(pairing::devices(&paths).unwrap(), []);
 }
