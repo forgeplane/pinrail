@@ -179,14 +179,13 @@ async fn a_device_whose_code_the_person_refuses_is_not_paired() {
     assert_eq!(pairing.exit_code(), Some(1));
     assert_eq!(pairing::devices(&Paths::new(&folders.data)).unwrap(), []);
 
-    // nor can it connect as a paired device
-    let stream = TcpStream::connect(link.address).await.unwrap();
-    let (reader, writer) = stream.into_split();
-    assert!(
-        pinrail_channel::connect(reader, writer, &device, &link.host)
-            .await
-            .is_err()
-    );
+    // nor can it connect as a paired device: with no device paired, the
+    // host no longer listens on the address it added for the code
+    let deadline = std::time::Instant::now() + common::within(10);
+    while TcpStream::connect(link.address).await.is_ok() {
+        assert!(std::time::Instant::now() < deadline, "still listening");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
 }
 
 #[test]
@@ -225,4 +224,114 @@ fn a_new_code_replaces_the_one_that_waited() {
     // the host keeps listening there for the paired device
     let kept = client.call("machine.addresses", json!({})).unwrap();
     assert_eq!(kept["direct"]["addresses"], json!(["127.0.0.1"]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ctrl_c_at_pair_code_ends_the_pairing_and_the_listener_it_added() {
+    let folders = folders();
+    let host = serve(&folders, &[]);
+    let mut pairing = PairCode::start(&folders, free_port());
+    let link: Link = pairing.line_with("pinrail://pair?").parse().unwrap();
+    // as Ctrl+C does
+    let _ = pairing.child.kill();
+    let _ = pairing.child.wait();
+
+    let registration = host.registration.clone();
+    let deadline = std::time::Instant::now() + common::within(10);
+    loop {
+        let registration = registration.clone();
+        let status = tokio::task::spawn_blocking(move || {
+            pinrail_host::client::Client::observe(&registration)
+                .unwrap()
+                .call("machine.addresses", json!({}))
+                .unwrap()
+        })
+        .await
+        .unwrap();
+        if status["direct"].is_null() && status["listening"] == json!([]) {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "{status}");
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    // nothing listens for the link any more
+    assert!(TcpStream::connect(link.address).await.is_err());
+    assert_eq!(pairing::devices(&Paths::new(&folders.data)).unwrap(), []);
+}
+
+#[test]
+fn another_port_is_refused_while_devices_are_paired() {
+    let folders = folders();
+    let host = serve(&folders, &[]);
+    let port = free_port();
+    let mut client = pinrail_host::client::Client::observe(&host.registration).unwrap();
+    client
+        .call(
+            "host.pair_code",
+            json!({"address": "127.0.0.1", "port": port}),
+        )
+        .unwrap();
+    let device = Keys::generate().unwrap();
+    pairing::pair(&Paths::new(&folders.data), device.public(), "laptop").unwrap();
+    let other = client.call(
+        "host.pair_code",
+        json!({"address": "127.0.0.1", "port": free_port()}),
+    );
+    assert!(other.is_err(), "{other:?}");
+    // the same port, or none, still makes a code
+    client
+        .call(
+            "host.pair_code",
+            json!({"address": "127.0.0.1", "port": port}),
+        )
+        .unwrap();
+    client
+        .call("host.pair_code", json!({"address": "127.0.0.1"}))
+        .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paired_device_cannot_make_a_pairing_code() {
+    use pinrail_host::link::{Connector, HostError, HostLink, HostState};
+    let folders = folders();
+    let host = serve(&folders, &[]);
+    let port = free_port();
+    let registration = host.registration.clone();
+    tokio::task::spawn_blocking(move || {
+        pinrail_host::client::Client::observe(&registration)
+            .unwrap()
+            .call(
+                "host.direct",
+                json!({"addresses": ["127.0.0.1"], "port": port}),
+            )
+            .unwrap()
+    })
+    .await
+    .unwrap();
+    let device = Keys::generate().unwrap();
+    let host_key = pairing::pair(&Paths::new(&folders.data), device.public(), "laptop").unwrap();
+    let link = HostLink::start(
+        Connector::Direct {
+            addresses: vec![format!("127.0.0.1:{port}").parse().unwrap()],
+            device,
+            host: host_key,
+        },
+        "pinrail-core/test",
+    );
+    let mut states = link.watch();
+    tokio::time::timeout(common::within(15), async {
+        while !matches!(*states.borrow_and_update(), HostState::Ready { .. }) {
+            states.changed().await.unwrap();
+        }
+    })
+    .await
+    .unwrap();
+    let refused = link
+        .call("host.pair_code", json!({"address": "127.0.0.1"}))
+        .await;
+    assert!(
+        matches!(&refused, Err(HostError::Refused { code, .. }) if code == "refused"),
+        "{refused:?}"
+    );
+    link.stop();
 }

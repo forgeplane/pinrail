@@ -1586,7 +1586,8 @@ async fn a_server_whose_code_the_person_refuses_is_not_added() {
     let (status, _) = call(&app, "GET", &format!("/api/v1/hosts/pairings/{id}"), None).await;
     assert_eq!(status, 404);
 
-    // the link worked once
+    // the link worked once: with no device paired, the server no longer
+    // listens on the address it added for it
     let (status, used) = call(
         &app,
         "POST",
@@ -1596,5 +1597,5 @@ async fn a_server_whose_code_the_person_refuses_is_not_added() {
     .await;
     assert_eq!(status, 502, "{used}");
     let message = used["message"].as_str().unwrap_or_default();
-    assert!(message.contains("refused the link"), "{used}");
+    assert!(message.contains("could not reach the server"), "{used}");
 }
