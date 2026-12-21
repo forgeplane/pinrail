@@ -17,7 +17,12 @@ unsafe_code = "deny"
 dbg_macro = "warn"
 todo = "warn"
 
-# dependencies build without debug info; our own crates keep it
+# file names and line numbers in backtraces, without the rest of the debug
+# info, which takes far more space
+[profile.dev]
+debug = "line-tables-only"
+
+# dependencies build without debug info
 [profile.dev.package."*"]
 debug = false
 
