@@ -706,8 +706,16 @@ fn pair_later(app: Arc<Pinrail>, host: String) {
             return;
         };
         let data_dir = &app.config().data_dir;
+        let before = db.host_key(&host).ok().flatten();
         if let Err(error) = app.logins().pair(db, data_dir, &host, &target).await {
             tracing::warn!("pairing with the server {host} failed: {error}");
+        }
+        // a direct route needs the server's new key: the link starts again
+        // with it
+        let after = db.host_key(&host).ok().flatten();
+        if after.is_some() && after != before && matches!(db.host_direct(&host), Ok(Some(_))) {
+            app.runtime().unlink(&host);
+            return;
         }
         // which now has this computer
         if let Some(link) = app.runtime().link(&host) {

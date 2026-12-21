@@ -561,6 +561,52 @@ async fn a_host_installed_over_the_running_one_takes_over_its_agents() {
     common::notify(&folder, "still here").await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_installed_while_the_direct_route_is_in_use_replaces_the_running_one() {
+    let linked = linked_to(Server::says_it_runs_linux).await;
+    let (app, host) = (&linked.app, &linked.host);
+    let old_key = paired(app, host).await;
+    linked_within(app, host).await;
+    let on = json!({"addresses": ["127.0.0.1"], "port": free_port()});
+    let direct = format!("/api/v1/hosts/{host}/direct");
+    assert_eq!(call(app, "PUT", &direct, Some(on)).await.0, 200);
+    routed(app, host, "direct").await;
+    let folder = linked.server.state.join("home/project");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("records"), "").unwrap();
+    let run = linked.start(&folder).await;
+    let id = run["id"].as_str().unwrap();
+    written(&folder, "token").await;
+    let data = linked.server.state.join("home/.local/share/pinrail");
+    let build = || {
+        pinrail_host::registration::Registration::read(&data.join("host/host.json"))
+            .and_then(|r| r.build)
+    };
+    let before = build().unwrap();
+    // the new host makes a new key, which this computer pairs with again
+    let paths = pinrail_host::paths::Paths::new(&data);
+    std::fs::remove_file(paths.host_key()).unwrap();
+
+    archive_of_another_build(linked._dir.path());
+    let install = format!("/api/v1/hosts/{host}/install");
+    let (status, installed) = call(app, "POST", &install, None).await;
+    assert_eq!(status, 200, "{installed}");
+    assert_ne!(build().unwrap(), before, "the old host still runs");
+
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let key = app.state.runtime().hosts().host_key(host).unwrap();
+        if key.is_some_and(|key| key != old_key) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "not paired with the new key");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    routed(app, host, "direct").await;
+    assert_eq!(linked.run(id).await["state"], "running");
+    common::notify(&folder, "still here").await;
+}
+
 /// Waits until the core is paired with `host`, and gives the host's key.
 async fn paired(app: &App, host: &str) -> String {
     let deadline = Instant::now() + Duration::from_secs(30);

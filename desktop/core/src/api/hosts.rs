@@ -323,11 +323,15 @@ async fn install_on(
         .hosts()
         .set_host_key(&id, None)
         .map_err(Error::Database)?;
-    // the new host replaces the one that runs as the core connects, and
-    // takes over its terminals
-    if let Some(running) = state.runtime().link(&id) {
-        running.reconnect();
-    }
+    // the new host replaces the running one and takes over its terminals;
+    // the link starts again from what is stored, without the old key
+    state.logins().start_host(&target).await.map_err(|why| {
+        Error::Unavailable(format!(
+            "Pinrail was installed on {}, but its new version did not start: {why}.",
+            host.name
+        ))
+    })?;
+    state.runtime().unlink(&id);
     let mut answer = host_json(&state, &host);
     answer["linked"] = json!(link != crate::ssh_install::Link::Other);
     Ok(Json(answer))

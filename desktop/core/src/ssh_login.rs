@@ -69,6 +69,13 @@ pub fn control_dir(data_dir: &Path, uid: u32) -> PathBuf {
 /// installed host's `connect`.
 const LINK_REMOTE: &str = r#"exec sh -c 'exec "${SHELL:-/bin/sh}" -l -c "exec ~/.local/share/pinrail/bin/pinrail-host connect --start"'"#;
 
+/// What starts the installed host on a server, replacing one of another
+/// build, from the person's login shell as [`LINK_REMOTE`] does.
+const START_REMOTE: &str = r#"exec sh -c 'exec "${SHELL:-/bin/sh}" -l -c "exec ~/.local/share/pinrail/bin/pinrail-host start"'"#;
+
+/// How long starting the installed host on a server may take.
+const START_WITHIN: std::time::Duration = std::time::Duration::from_secs(60);
+
 fn shared(dir: &Path) -> Vec<String> {
     vec![
         "-o".into(),
@@ -233,6 +240,41 @@ impl Logins {
             LINK_REMOTE.to_string(),
         ]);
         (self.ssh.clone(), args)
+    }
+
+    /// Starts the installed host on the server at `target`, which replaces
+    /// a running host of another build and takes over its terminals.
+    pub async fn start_host(&self, target: &str) -> Result<(), String> {
+        let mut args = vec![
+            "-o".to_string(),
+            "BatchMode=yes".to_string(),
+            "-T".to_string(),
+        ];
+        args.extend(shared(&self.dir));
+        args.extend([
+            "--".to_string(),
+            target.to_string(),
+            START_REMOTE.to_string(),
+        ]);
+        let run = tokio::process::Command::new(&self.ssh)
+            .args(&args)
+            .stdin(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .output();
+        let out = tokio::time::timeout(START_WITHIN, run)
+            .await
+            .map_err(|_| "it did not start in time".to_string())?
+            .map_err(|e| format!("ssh could not be run: {e}"))?;
+        if out.status.success() {
+            return Ok(());
+        }
+        let said = String::from_utf8_lossy(&out.stderr);
+        Err(said
+            .lines()
+            .map(str::trim)
+            .rfind(|l| !l.is_empty())
+            .unwrap_or("it did not start")
+            .to_string())
     }
 
     /// Whether the server was checked since Pinrail started, and not
