@@ -84,9 +84,12 @@ pub enum HostState {
         next_in: f64,
         reason: String,
     },
-    /// The host speaks another generation of the protocol.
+    /// The host speaks another generation of the protocol: a newer one
+    /// when `newer`, if the host said which. The link tries again every
+    /// [`HostLink::retry_incompatible_every`], or when told to reconnect.
     Incompatible {
         reason: String,
+        newer: Option<bool>,
     },
     /// Another computer's link took the host over. The link waits until
     /// told to reconnect.
@@ -223,7 +226,14 @@ struct Inner {
     next_id: AtomicU64,
     stop: Notify,
     reconnect: Notify,
+    /// How often an incompatible host is tried again, as once it was
+    /// upgraded.
+    retry_incompatible: Mutex<std::time::Duration>,
 }
+
+/// How often a host that speaks another generation of the protocol is
+/// tried again, unless set otherwise.
+const RETRY_INCOMPATIBLE: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// The link to one host. Cheap to clone.
 #[derive(Clone)]
@@ -267,6 +277,7 @@ impl HostLink {
                 next_id: AtomicU64::new(1),
                 stop: Notify::new(),
                 reconnect: Notify::new(),
+                retry_incompatible: Mutex::new(RETRY_INCOMPATIBLE),
             }),
         };
         tokio::spawn(link.clone().run());
@@ -323,6 +334,16 @@ impl HostLink {
     /// not be used, as after another version of it was installed.
     pub fn reconnect(&self) {
         self.inner.reconnect.notify_one();
+    }
+
+    /// Sets how often a host that speaks another generation of the
+    /// protocol is tried again: every minute unless set.
+    pub fn retry_incompatible_every(&self, every: std::time::Duration) {
+        *self
+            .inner
+            .retry_incompatible
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = every;
     }
 
     /// Calls a method and waits for its result.

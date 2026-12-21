@@ -107,6 +107,8 @@ export type HostConnection = {
   attempt?: number;
   next_in?: number;
   reason?: string;
+  /** while `incompatible`, whether the host is the newer side, if it said */
+  newer?: boolean | null;
   /** while `ready`, how the link reaches the server: directly or over SSH */
   route?: "direct" | "ssh";
   /** on the direct route, the address it connected to, and its network */
@@ -362,6 +364,8 @@ export const runtime = {
   /** Pairs this computer again with a server reached with SSH that another
    *  computer removed it from. */
   pairHostAgain: (id: string) => request<Host>("POST", `/api/v1/hosts/${seg(id)}/pair-again`),
+  /** Tries a server that speaks another version of the protocol again. */
+  reconnectHost: (id: string) => request<Host>("POST", `/api/v1/hosts/${seg(id)}/reconnect`),
   loginHost: (id: string) => request<{ terminal: string }>("POST", `/api/v1/hosts/${seg(id)}/login`),
   stopLogin: (id: string) => request<void>("DELETE", `/api/v1/hosts/${seg(id)}/login`),
   /** Installs or upgrades pinrail-host and pinrail on a server; `linked`

@@ -919,3 +919,101 @@ async fn a_link_taken_over_by_another_computer_waits_until_told_to_take_it_back(
     first.stop();
     second.stop();
 }
+
+/// A host that answers `hello` with the generation after this one `newer`
+/// times, then with this one, and takes the subscription.
+async fn host_upgraded_after(mut listener: pinrail_host::net::AsyncListener, newer: usize) {
+    use pinrail_host::frame::{self, Frame};
+    let mut answered = 0;
+    loop {
+        let Ok(stream) = listener.accept().await else {
+            return;
+        };
+        let (mut reader, mut writer) = pinrail_host::net::split(stream);
+        let _hello = frame::read(&mut reader).await;
+        let generation = if answered < newer {
+            pinrail_host::GENERATION + 1
+        } else {
+            pinrail_host::GENERATION
+        };
+        answered += 1;
+        let hello = json!({"jsonrpc": "2.0", "id": 0,
+                           "result": {"generation": generation, "instance": "i1"}});
+        frame::write(&mut writer, &Frame::json(&hello))
+            .await
+            .unwrap();
+        if generation != pinrail_host::GENERATION {
+            continue;
+        }
+        let Ok(Some(subscribe)) = frame::read(&mut reader).await else {
+            return;
+        };
+        let subscribe: Value = serde_json::from_slice(&subscribe.payload).unwrap();
+        let answer = json!({"jsonrpc": "2.0", "id": subscribe["id"], "result": {"terminals": []}});
+        frame::write(&mut writer, &Frame::json(&answer))
+            .await
+            .unwrap();
+        // ready until the link stops
+        let _ = frame::read(&mut reader).await;
+        tokio::time::sleep(Duration::from_secs(60)).await;
+    }
+}
+
+#[tokio::test]
+async fn a_newer_host_is_tried_again_until_it_speaks_this_generation() {
+    #[cfg(unix)]
+    let dir = tempfile::Builder::new()
+        .prefix("pl")
+        .tempdir_in("/tmp")
+        .unwrap();
+    #[cfg(unix)]
+    let socket = dir.path().join("host.sock");
+    #[cfg(windows)]
+    let socket = PathBuf::from(format!(
+        r"\\.\pipe\pinrail-link-test-{}",
+        pinrail_host::random_hex(4)
+    ));
+    let listener = pinrail_host::net::AsyncListener::bind(&socket).unwrap();
+    tokio::spawn(host_upgraded_after(listener, 2));
+    let link = HostLink::start(
+        Connector::Socket {
+            socket,
+            secret: "secret".to_string(),
+        },
+        "test",
+    );
+    link.retry_incompatible_every(Duration::from_millis(300));
+    let mut states = link.watch();
+    let mut seen = Vec::new();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    loop {
+        let state = states.borrow_and_update().clone();
+        if let HostState::Incompatible { newer, .. } = &state {
+            assert_eq!(*newer, Some(true), "{state:?}");
+        }
+        let ready = matches!(state, HostState::Ready { .. });
+        seen.push(state);
+        if ready {
+            break;
+        }
+        tokio::select! {
+            changed = states.changed() => changed.unwrap(),
+            () = tokio::time::sleep_until(deadline) => panic!("{seen:?}"),
+        }
+    }
+    assert!(
+        seen.iter()
+            .any(|s| matches!(s, HostState::Incompatible { .. })),
+        "{seen:?}"
+    );
+    // no Connecting between the tries of an incompatible host
+    let incompatible = seen
+        .iter()
+        .position(|s| matches!(s, HostState::Incompatible { .. }))
+        .unwrap();
+    assert!(
+        !seen[incompatible..].contains(&HostState::Connecting),
+        "{seen:?}"
+    );
+    link.stop();
+}

@@ -251,6 +251,9 @@ export function HostsSection({ open }: { open: boolean }) {
               onTakeOver={() =>
                 void runtime.takeOverHost(host.id).then(load, (e: unknown) => setError(errorMessage(e)))
               }
+              onReconnect={() =>
+                void runtime.reconnectHost(host.id).then(load, (e: unknown) => setError(errorMessage(e)))
+              }
               onPairAgain={() =>
                 host.kind === "direct"
                   ? setPairingAgain(true)
@@ -713,6 +716,7 @@ function problems(
     onTryAgain: () => void;
     onTakeOver: () => void;
     onPairAgain: () => void;
+    onReconnect: () => void;
     trying: boolean;
     tried: boolean;
   },
@@ -775,7 +779,15 @@ function problems(
       action: pairAgain,
     });
   }
-  if (host.kind === "direct" && link.install === "upgrade" && link.upgrade_command) {
+  const incompatible = link.connection?.state === "incompatible";
+  const tryAgain = { label: "Try again", name: `Connect to ${host.name} again`, onClick: actions.onReconnect };
+  if (incompatible && link.connection?.newer === true) {
+    list.push({
+      tone: "warn",
+      text: "This server has a newer Pinrail than this app. Update this app to connect to it.",
+      action: tryAgain,
+    });
+  } else if (host.kind === "direct" && link.install === "upgrade" && link.upgrade_command) {
     list.push({
       tone: "warn",
       text: (
@@ -784,6 +796,7 @@ function problems(
           <ServerCommand command={link.upgrade_command} />
         </>
       ),
+      action: incompatible ? tryAgain : undefined,
     });
   }
   if (link.state !== "logged_in") return list;
@@ -845,6 +858,7 @@ function HostRow({
   onTryAgain,
   onTakeOver,
   onPairAgain,
+  onReconnect,
   onRename,
   onDirect,
   onRemove,
@@ -862,6 +876,8 @@ function HostRow({
   onTakeOver: () => void;
   /** pairs this computer again with a server that no longer lists it */
   onPairAgain: () => void;
+  /** connects again to a server that speaks another version of the protocol */
+  onReconnect: () => void;
   onRename: () => void;
   onDirect: () => void;
   onRemove: () => void;
@@ -938,9 +954,16 @@ function HostRow({
       {loggingIn ? <HostLogin host={host} onDone={onLoginDone} /> : null}
       {local || loggingIn
         ? null
-        : problems(host, { onLogIn, onInstall, onTryAgain: tryAgain, onTakeOver, onPairAgain, trying, tried }).map(
-            (problem, i) => <HostProblem key={i} problem={problem} />,
-          )}
+        : problems(host, {
+            onLogIn,
+            onInstall,
+            onTryAgain: tryAgain,
+            onTakeOver,
+            onPairAgain,
+            onReconnect,
+            trying,
+            tried,
+          }).map((problem, i) => <HostProblem key={i} problem={problem} />)}
       {!local && linked && host.link.install !== "uninstalling" ? <HostAgents host={host} /> : null}
       {local ? null : <HostDevices host={host} linked={linked} />}
       {menu ? (

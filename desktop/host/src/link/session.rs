@@ -228,10 +228,15 @@ impl HostLink {
             serde_json::from_slice(&answer.payload).map_err(|e| Retry(e.to_string()))?;
         let generation = hello["result"]["generation"].as_u64();
         if generation != Some(u64::from(crate::GENERATION)) {
-            return Err(Fatal(format!(
-                "the host speaks generation {generation:?}, this app {}",
-                crate::GENERATION
-            )));
+            let reason = match generation {
+                Some(theirs) => format!(
+                    "the host speaks generation {theirs}, this app {}",
+                    crate::GENERATION
+                ),
+                None => "the host did not say which generation it speaks".to_string(),
+            };
+            let newer = generation.map(|theirs| theirs > u64::from(crate::GENERATION));
+            return Err(Fatal { reason, newer });
         }
         let instance = hello["result"]["instance"]
             .as_str()

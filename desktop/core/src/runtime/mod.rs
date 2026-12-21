@@ -401,8 +401,8 @@ fn link_status(link: &pinrail_host::link::HostLink) -> Value {
             reason,
         } => json!({"enabled": true, "state": "reconnecting", "attempt": attempt,
                     "next_in": next_in, "reason": reason}),
-        HostState::Incompatible { reason } => {
-            json!({"enabled": true, "state": "incompatible", "reason": reason})
+        HostState::Incompatible { reason, newer } => {
+            json!({"enabled": true, "state": "incompatible", "reason": reason, "newer": newer})
         }
         HostState::TakenOver => json!({"enabled": true, "state": "taken_over"}),
         HostState::Unpaired => json!({"enabled": true, "state": "unpaired"}),

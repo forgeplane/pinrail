@@ -77,6 +77,7 @@ const fake = vi.hoisted(() => ({
   /** why following a pairing fails, if it does */
   failPolling: null as string | null,
   cancelledPairings: [] as string[],
+  reconnected: [] as string[],
 }));
 
 vi.mock("../../api/runtime", async (real) => {
@@ -121,6 +122,10 @@ vi.mock("../../api/runtime", async (real) => {
         return end;
       },
       cancelHostPairing: async (id: string) => void fake.cancelledPairings.push(id),
+      reconnectHost: async (id: string) => {
+        fake.reconnected.push(id);
+        return fake.hosts.find((h) => h.id === id);
+      },
       pairHostAgain: async (id: string) => {
         fake.hosts = fake.hosts.map((h) => (h.id === id ? { ...h, unpaired: false } : h));
         return fake.hosts.find((h) => h.id === id);
@@ -244,6 +249,7 @@ afterEach(() => {
   fake.unpairCommand = null;
   fake.failPolling = null;
   fake.cancelledPairings = [];
+  fake.reconnected = [];
   cleanup();
 });
 
@@ -1174,4 +1180,32 @@ test("a server added again under another name says which host it is", async () =
   const row = page.getByTestId("host-h_alias");
   await expect.element(row.getByText("Already added")).toBeVisible();
   await expect.element(row.getByText("This server is already added as box.", { exact: false })).toBeVisible();
+});
+
+test("a server that speaks another version says which side to upgrade, and Try again connects again", async () => {
+  const older = {
+    ...pi,
+    link: {
+      ...pi.link,
+      install: "upgrade" as const,
+      upgrade_command: "curl -fsSL https://pinrail.dev/install.sh | sh -s -- --server",
+      connection: { enabled: true, state: "incompatible" as const, newer: false },
+    },
+  };
+  const newer = {
+    ...pi,
+    id: "h_new",
+    name: "new",
+    link: { ...pi.link, connection: { enabled: true, state: "incompatible" as const, newer: true } },
+  };
+  fake.hosts = [local, older, newer];
+  await render(<HostsSection open />);
+  const old = page.getByTestId("host-h_pi");
+  await expect.element(old.getByText("This server has an older Pinrail", { exact: false })).toBeVisible();
+  await old.getByRole("button", { name: "Connect to pi again" }).click();
+  const recent = page.getByTestId("host-h_new");
+  await expect.element(recent.getByText("Update this app to connect to it.", { exact: false })).toBeVisible();
+  await expect.element(recent.getByText("install.sh", { exact: false })).not.toBeInTheDocument();
+  await recent.getByRole("button", { name: "Connect to new again" }).click();
+  expect(fake.reconnected).toEqual(["h_pi", "h_new"]);
 });

@@ -16,8 +16,9 @@ const BACKOFF: [u64; 7] = [1, 2, 4, 8, 16, 30, 60];
 pub(super) enum Failure {
     /// Try again after a while.
     Retry(String),
-    /// Trying again cannot help.
-    Fatal(String),
+    /// The host speaks another generation of the protocol, a newer one
+    /// when `newer`: trying again helps only once one side is upgraded.
+    Fatal { reason: String, newer: Option<bool> },
     /// Another computer's link took the host over: wait until told to
     /// reconnect.
     TakenOver(String),
@@ -37,9 +38,10 @@ enum Phase {
     /// Wait before connecting again, after the connection ended for this
     /// reason.
     Wait(String),
-    /// Wait until told to reconnect: the host speaks another generation of
-    /// the protocol, or another computer took it over.
-    Held,
+    /// Wait until told to reconnect, or until the time given: the host
+    /// speaks another generation of the protocol, another computer took it
+    /// over, or it no longer lists this computer as paired.
+    Held(Option<std::time::Duration>),
 }
 
 impl HostLink {
@@ -52,7 +54,11 @@ impl HostLink {
         loop {
             phase = match phase {
                 Phase::Connect => {
-                    self.inner.state.send_replace(HostState::Connecting);
+                    // an incompatible host tried again stays so until it
+                    // answers otherwise
+                    if !matches!(*self.inner.state.borrow(), HostState::Incompatible { .. }) {
+                        self.inner.state.send_replace(HostState::Connecting);
+                    }
                     tokio::select! {
                         () = self.inner.stop.notified() => break,
                         () = self.inner.reconnect.notified() => {
@@ -80,7 +86,9 @@ impl HostLink {
                         (
                             Ok(reason)
                             | Err(
-                                Retry(reason) | Fatal(reason) | TakenOver(reason)
+                                Retry(reason)
+                                | Fatal { reason, .. }
+                                | TakenOver(reason)
                                 | Unpaired(reason),
                             ),
                             Some(better),
@@ -96,24 +104,29 @@ impl HostLink {
                             self.ended(&reason)
                         }
                         (Err(Retry(reason)), None) => self.ended(&reason),
-                        (Err(Fatal(reason)), None) => {
+                        (Err(Fatal { reason, newer }), None) => {
                             self.moved();
                             self.inner
                                 .state
-                                .send_replace(HostState::Incompatible { reason });
-                            Phase::Held
+                                .send_replace(HostState::Incompatible { reason, newer });
+                            let every = *self
+                                .inner
+                                .retry_incompatible
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner());
+                            Phase::Held(Some(every))
                         }
                         (Err(TakenOver(reason)), None) => {
                             self.moved();
                             self.disconnected(&reason);
                             self.inner.state.send_replace(HostState::TakenOver);
-                            Phase::Held
+                            Phase::Held(None)
                         }
                         (Err(Unpaired(reason)), None) => {
                             self.moved();
                             self.disconnected(&reason);
                             self.inner.state.send_replace(HostState::Unpaired);
-                            Phase::Held
+                            Phase::Held(None)
                         }
                     }
                 }
@@ -132,15 +145,22 @@ impl HostLink {
                     }
                     Phase::Connect
                 }
-                // an incompatible host, one another computer took over, or one
-                // that no longer lists this computer as paired,
-                // is not retried until the link is told to
-                Phase::Held => tokio::select! {
+                // one another computer took over, or one that no longer lists
+                // this computer as paired, is not retried until the link is
+                // told to; an incompatible host is also tried now and then,
+                // as it may have been upgraded
+                Phase::Held(retry) => tokio::select! {
                     () = self.inner.stop.notified() => break,
                     () = self.inner.reconnect.notified() => {
                         attempt = 0;
                         Phase::Connect
                     }
+                    () = async {
+                        match retry {
+                            Some(every) => tokio::time::sleep(every).await,
+                            None => std::future::pending().await,
+                        }
+                    } => Phase::Connect,
                 },
             };
         }

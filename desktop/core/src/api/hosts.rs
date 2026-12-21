@@ -36,6 +36,7 @@ pub fn routes() -> Router<ApiState> {
         )
         .route("/api/v1/hosts/{host}/check", post(check))
         .route("/api/v1/hosts/{host}/take-over", post(take_over))
+        .route("/api/v1/hosts/{host}/reconnect", post(reconnect))
         .route("/api/v1/hosts/{host}/pair-again", post(pair_again))
         .route("/api/v1/hosts/{host}/login", post(login).delete(stop_login))
         .route(
@@ -107,7 +108,8 @@ fn direct_status(state: &Pinrail, host: &HostRow) -> Value {
         return status;
     }
     if let Some(connection) = state.runtime().server_status(id) {
-        let incompatible = connection["state"] == "incompatible";
+        // a host that speaks an older generation, or did not say which
+        let incompatible = connection["state"] == "incompatible" && connection["newer"] != true;
         status["connection"] = connection;
         let older = state
             .runtime()
@@ -609,6 +611,25 @@ async fn pair_again(
             ))
         })?;
     state.runtime().unlink(&id);
+    let host = remote(&state, &id)?;
+    Ok(Json(host_json(&state, &host)))
+}
+
+/// Tries a server whose host speaks another generation of the protocol
+/// again now, as once one side was upgraded, and answers with the host. A
+/// server in another state is left as it is.
+async fn reconnect(
+    State(state): State<Arc<Pinrail>>,
+    _person: Person,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let link = server_link(&state, &id)?;
+    if matches!(
+        link.state(),
+        pinrail_host::link::HostState::Incompatible { .. }
+    ) {
+        link.reconnect();
+    }
     let host = remote(&state, &id)?;
     Ok(Json(host_json(&state, &host)))
 }
