@@ -49,6 +49,9 @@ pub mod server;
 pub mod service;
 #[cfg(unix)]
 mod sys;
+/// The effective user id of this process.
+#[cfg(unix)]
+pub use sys::uid;
 #[cfg(windows)]
 #[path = "sys_windows.rs"]
 mod sys;

@@ -277,9 +277,10 @@ fn private_of(dir: &Path, uid: u32) -> bool {
 }
 
 /// Creates `dir` with mode 0700, or checks that the one there belongs to
-/// this user and is closed to others.
+/// this user and is closed to others. A folder in a place others can
+/// write, such as `/tmp`, is made with this.
 #[cfg(unix)]
-fn owned_dir(dir: &Path) -> io::Result<()> {
+pub fn owned_dir(dir: &Path) -> io::Result<()> {
     match DirBuilder::new().mode(0o700).create(dir) {
         Ok(()) => return Ok(()),
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}

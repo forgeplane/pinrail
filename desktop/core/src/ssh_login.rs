@@ -48,7 +48,8 @@ pub fn login_retry_after(failures: u32) -> Duration {
 
 /// Where a server's shared connection has its socket, with `%C` for `ssh`
 /// to fill in: under `data_dir` when the path fits a Unix socket, otherwise
-/// in `/tmp/pinrail-<uid>`, a folder only this user can open.
+/// in `/tmp/pinrail-<uid>`, which has to be a folder of this user that
+/// others cannot open.
 pub fn control_dir(data_dir: &Path, uid: u32) -> PathBuf {
     let own = data_dir.join("ssh");
     // the socket's name is the hash, with a suffix while it is created
@@ -197,7 +198,7 @@ impl Logins {
     pub fn new(ssh: PathBuf, data_dir: &Path) -> Self {
         Logins {
             ssh,
-            dir: control_dir(data_dir, owner(data_dir)),
+            dir: control_dir(data_dir, uid()),
             entries: Mutex::default(),
             terminals: Mutex::default(),
             opening: tokio::sync::Mutex::new(()),
@@ -259,24 +260,14 @@ impl Logins {
     }
 
     /// Creates the folder of the shared connections, which only this user
-    /// can open.
-    fn create_dir(&self) {
-        let _ = std::fs::create_dir_all(&self.dir);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let private = std::fs::Permissions::from_mode(0o700);
-            // compared as text: as a path, /tmp/pinrail-501 does not start
-            // with /tmp/pinrail-
-            if let Some(parent) = self
-                .dir
-                .parent()
-                .filter(|p| p.to_string_lossy().starts_with("/tmp/pinrail-"))
-            {
-                let _ = std::fs::set_permissions(parent, private.clone());
-            }
-            let _ = std::fs::set_permissions(&self.dir, private);
-        }
+    /// can open, or says why it cannot be used.
+    fn create_dir(&self) -> Result<(), String> {
+        private_folder(&self.dir).map_err(|error| {
+            format!(
+                "Pinrail cannot keep its SSH connections in {}: {error}",
+                self.dir.display()
+            )
+        })
     }
 
     /// The server's state, as the hosts list shows it.
@@ -347,18 +338,27 @@ impl Logins {
             }
             entry.checking = true;
         }
-        self.create_dir();
-        let run = tokio::process::Command::new(&self.ssh)
-            .args(check_args(&self.dir, target))
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::piped())
-            .kill_on_drop(true)
-            .output();
-        let state = match tokio::time::timeout(CHECK_FOR, run).await {
-            Ok(Ok(out)) => classify(out.status.code(), &String::from_utf8_lossy(&out.stderr)),
-            Ok(Err(error)) => LoginState::Unreachable(format!("ssh could not be run: {error}")),
-            Err(_) => LoginState::Unreachable("The server did not answer in time.".into()),
+        let state = match self.create_dir() {
+            Ok(()) => {
+                let run = tokio::process::Command::new(&self.ssh)
+                    .args(check_args(&self.dir, target))
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::piped())
+                    .kill_on_drop(true)
+                    .output();
+                match tokio::time::timeout(CHECK_FOR, run).await {
+                    Ok(Ok(out)) => {
+                        classify(out.status.code(), &String::from_utf8_lossy(&out.stderr))
+                    }
+                    Ok(Err(error)) => {
+                        LoginState::Unreachable(format!("ssh could not be run: {error}"))
+                    }
+                    Err(_) => LoginState::Unreachable("The server did not answer in time.".into()),
+                }
+            }
+            // a folder that another user could reach is not used
+            Err(why) => LoginState::Unreachable(why),
         };
         // a server is probed when it is first logged in to, and after each
         // new login, since what it has may have changed meanwhile
@@ -636,16 +636,40 @@ impl Logins {
     }
 }
 
-/// The owner of the data folder: the person Pinrail runs as.
-fn owner(data_dir: &Path) -> u32 {
+/// Creates the folder `dir` of the shared connections, with mode 0700. In
+/// `/tmp`, where others can write, its parent `/tmp/pinrail-<uid>` and the
+/// folder itself are made by this user or refused: their sockets let
+/// whoever can open them run commands on the servers.
+fn private_folder(dir: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     {
-        use std::os::unix::fs::MetadataExt;
-        std::fs::metadata(data_dir).map(|m| m.uid()).unwrap_or(0)
+        use std::os::unix::fs::PermissionsExt;
+        // compared as text: as a path, /tmp/pinrail-501 does not start
+        // with /tmp/pinrail-
+        if let Some(parent) = dir
+            .parent()
+            .filter(|p| p.to_string_lossy().starts_with("/tmp/pinrail-"))
+        {
+            pinrail_host::paths::owned_dir(parent)?;
+            return pinrail_host::paths::owned_dir(dir);
+        }
+        std::fs::create_dir_all(dir)?;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
     }
     #[cfg(not(unix))]
     {
-        let _ = data_dir;
+        std::fs::create_dir_all(dir)
+    }
+}
+
+/// The user Pinrail runs as.
+fn uid() -> u32 {
+    #[cfg(unix)]
+    {
+        pinrail_host::uid()
+    }
+    #[cfg(not(unix))]
+    {
         0
     }
 }
@@ -692,6 +716,69 @@ pub fn watch(app: Arc<Pinrail>) {
 mod tests {
     use super::*;
 
+    /// A folder `/tmp/pinrail-<name>` of the test's own, removed at the end.
+    #[cfg(unix)]
+    struct TmpFolder(PathBuf);
+
+    #[cfg(unix)]
+    impl TmpFolder {
+        fn new() -> Self {
+            let name = format!("pinrail-test-{}-{}", std::process::id(), rand_suffix());
+            TmpFolder(PathBuf::from("/tmp").join(name))
+        }
+    }
+
+    #[cfg(unix)]
+    impl Drop for TmpFolder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+
+    #[cfg(unix)]
+    fn rand_suffix() -> u64 {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos() as u64
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_tmp_folder_that_others_can_open_is_refused_and_left_alone() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = TmpFolder::new();
+        std::fs::create_dir(&tmp.0).unwrap();
+        std::fs::set_permissions(&tmp.0, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(private_folder(&tmp.0.join("ssh")).is_err());
+        let mode = std::fs::metadata(&tmp.0).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o755);
+        assert!(!tmp.0.join("ssh").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_tmp_folder_that_is_a_link_is_refused() {
+        let tmp = TmpFolder::new();
+        let elsewhere = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(elsewhere.path(), &tmp.0).unwrap();
+        assert!(private_folder(&tmp.0.join("ssh")).is_err());
+        assert!(!elsewhere.path().join("ssh").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_new_tmp_folder_is_made_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = TmpFolder::new();
+        private_folder(&tmp.0.join("ssh")).unwrap();
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&tmp.0), 0o700);
+        assert_eq!(mode(&tmp.0.join("ssh")), 0o700);
+    }
+
     #[cfg(unix)]
     #[test]
     fn the_folder_of_the_shared_connections_in_tmp_is_private() {
@@ -706,7 +793,7 @@ mod tests {
             "{}",
             tmp.display()
         );
-        logins.create_dir();
+        logins.create_dir().unwrap();
         let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode(&tmp), 0o700);
         assert_eq!(mode(&logins.dir), 0o700);
