@@ -1,0 +1,412 @@
+//! The core's link to one host: a framed connection that it starts or
+//! adopts, keeps up with backoff, and multiplexes calls, events and
+//! terminal channels over.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+
+use serde_json::{Value, json};
+use tokio::sync::{Notify, broadcast, mpsc, oneshot, watch};
+
+use crate::frame::{Frame, kind};
+use crate::launch::Launcher;
+
+mod connect;
+mod routes;
+mod session;
+mod supervisor;
+
+pub use connect::LINK_MARKER;
+use session::Connection;
+
+/// Where the link finds its host.
+#[derive(Clone)]
+pub enum Connector {
+    /// Adopt the running host of this boot, or start one.
+    Launch(Arc<Launcher>),
+    /// A host someone else started, such as a test.
+    Socket { socket: PathBuf, secret: String },
+    /// A program whose standard input and output reach a host, such as
+    /// `ssh box pinrail-host connect --start`: it prints [`LINK_MARKER`],
+    /// then carries the frames, and presents the host's secret itself.
+    Command { program: PathBuf, args: Vec<String> },
+    /// A host that takes direct connections at `addresses`, tried in
+    /// order, through the encrypted channel, as the device `device`. The
+    /// host must have the key `host`.
+    Direct {
+        addresses: Vec<std::net::SocketAddr>,
+        device: pinrail_channel::Keys,
+        host: pinrail_channel::PublicKey,
+    },
+    /// The first of these that connects, best first: the first starts at
+    /// once, and the others half a second later, except that the one that
+    /// won last on this network starts first. A link on another route
+    /// moves to the first when it can.
+    Routes(Vec<Connector>),
+}
+
+impl Connector {
+    /// Whether the connection crosses the network, and is worth
+    /// compressing.
+    fn remote(&self) -> bool {
+        match self {
+            Connector::Command { .. } | Connector::Direct { .. } => true,
+            Connector::Routes(routes) => routes.iter().any(Connector::remote),
+            Connector::Launch(_) | Connector::Socket { .. } => false,
+        }
+    }
+}
+
+/// Which way a link reached its host.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Route {
+    /// The host of this computer.
+    Local,
+    /// A command, such as `ssh`.
+    Command,
+    /// A direct connection, at this address.
+    Direct(std::net::SocketAddr),
+}
+
+/// What the link knows of its host.
+#[derive(Debug, Clone, PartialEq)]
+pub enum HostState {
+    Connecting,
+    Ready {
+        /// The host instance's id; events are numbered within it.
+        instance: String,
+    },
+    Reconnecting {
+        attempt: u32,
+        /// Seconds until the next attempt.
+        next_in: f64,
+        reason: String,
+    },
+    /// The host speaks another generation of the protocol.
+    Incompatible {
+        reason: String,
+    },
+    /// The link was stopped.
+    Offline,
+}
+
+/// Why a call failed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HostError {
+    /// The host is not connected; nothing was sent.
+    Offline,
+    /// The connection dropped after the call was sent, so whether it took
+    /// effect cannot be known. A mutation must not be retried by itself.
+    Unknown,
+    /// The host answered with an error.
+    Refused { code: String, message: String },
+}
+
+impl std::fmt::Display for HostError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            HostError::Offline => write!(f, "the terminal host is not connected"),
+            HostError::Unknown => write!(f, "the connection to the terminal host dropped"),
+            HostError::Refused { code, message } => write!(f, "{code}: {message}"),
+        }
+    }
+}
+
+impl std::error::Error for HostError {}
+
+/// What the link reports about its host.
+#[derive(Debug, Clone)]
+pub enum HostEvent {
+    /// Connected and subscribed: the host's instance and every terminal it
+    /// lists, to reconcile with.
+    Connected { instance: String, terminals: Value },
+    /// An event from the host, such as `exited` or `title`.
+    Event { method: String, params: Value },
+    /// The connection dropped; calls in flight ended as `Unknown`.
+    Disconnected { reason: String },
+}
+
+/// A terminal channel opened by [`HostLink::attach`].
+pub struct Channel {
+    pub channel: u32,
+    /// The snapshot format the host chose.
+    pub format: String,
+    /// The channel's frames, in order; ends when the channel or the
+    /// connection closes.
+    pub frames: mpsc::UnboundedReceiver<Frame>,
+    link: HostLink,
+}
+
+impl Channel {
+    /// Sends a frame on the channel: input, credit, a resize and so on.
+    pub fn send(&self, kind: u8, payload: Vec<u8>) -> Result<(), HostError> {
+        self.link.send(Frame {
+            channel: self.channel,
+            kind,
+            payload,
+        })
+    }
+}
+
+impl Drop for Channel {
+    fn drop(&mut self) {
+        let _ = self.send(kind::CLOSE, b"{}".to_vec());
+        self.link
+            .inner
+            .channels
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&self.channel);
+    }
+}
+
+type Reply = oneshot::Sender<Result<Value, HostError>>;
+
+/// What the reader does with a reply as it reads it, before any frame
+/// after it.
+type OnReply = Box<dyn FnOnce(&Value) + Send>;
+
+/// A call that waits for its reply.
+struct Pending {
+    reply: Reply,
+    on_reply: Option<OnReply>,
+    /// For an attach: where the channel's frames go, registered as soon as
+    /// the reply is read, before any frame of the channel.
+    channel: Option<mpsc::UnboundedSender<Frame>>,
+}
+
+struct Inner {
+    client: String,
+    /// Whether to ask the host to compress the link.
+    compress: bool,
+    connector: Connector,
+    /// The route of the connection, while there is one.
+    route: Mutex<Option<Route>>,
+    /// Which of [`Connector::Routes`] won last, by network.
+    won: Mutex<HashMap<Option<String>, usize>>,
+    /// Told to look for a better route now, as when the network changed.
+    look_again: Notify,
+    /// Whether the link is moving to a better route, when a call waits
+    /// for the new connection rather than failing.
+    moving: std::sync::atomic::AtomicBool,
+    /// Notified when a connection can take calls, or a move failed.
+    writable: Notify,
+    state: watch::Sender<HostState>,
+    events: broadcast::Sender<HostEvent>,
+    /// The connection that takes calls, while there is one.
+    connection: Mutex<Option<Arc<Connection>>>,
+    channels: Mutex<HashMap<u32, mpsc::UnboundedSender<Frame>>>,
+    next_id: AtomicU64,
+    stop: Notify,
+    reconnect: Notify,
+}
+
+/// The link to one host. Cheap to clone.
+#[derive(Clone)]
+pub struct HostLink {
+    inner: Arc<Inner>,
+}
+
+impl HostLink {
+    /// Starts linking to the host in the background. `client` names the
+    /// core, such as "pinrail-core/0.6.0". Must be called in a runtime.
+    /// A link over a command, which crosses the network, is compressed
+    /// when the host can.
+    pub fn start(connector: Connector, client: &str) -> Self {
+        let compress = connector.remote();
+        Self::start_with(connector, client, compress)
+    }
+
+    /// [`HostLink::start`], compressed when the host can, whatever the
+    /// connector, as for a benchmark of a remote link.
+    pub fn start_compressed(connector: Connector, client: &str) -> Self {
+        Self::start_with(connector, client, true)
+    }
+
+    fn start_with(connector: Connector, client: &str, compress: bool) -> Self {
+        let (state, _) = watch::channel(HostState::Connecting);
+        let (events, _) = broadcast::channel(1024);
+        let link = Self {
+            inner: Arc::new(Inner {
+                client: client.to_string(),
+                compress,
+                connector,
+                route: Mutex::new(None),
+                won: Mutex::default(),
+                look_again: Notify::new(),
+                moving: std::sync::atomic::AtomicBool::new(false),
+                writable: Notify::new(),
+                state,
+                events,
+                connection: Mutex::new(None),
+                channels: Mutex::new(HashMap::new()),
+                next_id: AtomicU64::new(1),
+                stop: Notify::new(),
+                reconnect: Notify::new(),
+            }),
+        };
+        tokio::spawn(link.clone().run());
+        if matches!(link.inner.connector, Connector::Routes(_)) {
+            // weak, so that a link that is dropped is not kept for this
+            let watching = Arc::downgrade(&link.inner);
+            tokio::spawn(async move {
+                let mut network = crate::network::watch();
+                while network.changed().await.is_ok() {
+                    let Some(inner) = watching.upgrade() else {
+                        break;
+                    };
+                    inner.look_again.notify_one();
+                }
+            });
+        }
+        link
+    }
+
+    /// Looks for a better route now, as after the network changed. A link
+    /// on its first route, or with one route, has none.
+    pub fn look_again(&self) {
+        self.inner.look_again.notify_one();
+    }
+
+    /// The route of the connection, while connected.
+    pub fn route(&self) -> Option<Route> {
+        match self.state() {
+            HostState::Ready { .. } => *self.inner.route.lock().unwrap_or_else(|e| e.into_inner()),
+            _ => None,
+        }
+    }
+
+    pub fn state(&self) -> HostState {
+        self.inner.state.borrow().clone()
+    }
+
+    /// Follows the state as it changes.
+    pub fn watch(&self) -> watch::Receiver<HostState> {
+        self.inner.state.subscribe()
+    }
+
+    pub fn events(&self) -> broadcast::Receiver<HostEvent> {
+        self.inner.events.subscribe()
+    }
+
+    /// Disconnects and stops reconnecting. The host and its terminals keep
+    /// running.
+    pub fn stop(&self) {
+        self.inner.stop.notify_one();
+    }
+
+    /// Drops the connection and makes a new one, also to a host that could
+    /// not be used, as after another version of it was installed.
+    pub fn reconnect(&self) {
+        self.inner.reconnect.notify_one();
+    }
+
+    /// Calls a method and waits for its result.
+    pub async fn call(&self, method: &str, params: Value) -> Result<Value, HostError> {
+        self.request(method, params, None).await
+    }
+
+    /// Calls a method as [`call`](Self::call) does, with its request
+    /// written only while no other frame waits: for the pieces of an upload.
+    pub async fn call_bulk(&self, method: &str, params: Value) -> Result<Value, HostError> {
+        self.request_on(method, params, None, None, true).await
+    }
+
+    /// Opens a terminal channel with `terminal.attach`.
+    pub async fn attach(&self, params: Value) -> Result<Channel, HostError> {
+        let (sink, frames) = mpsc::unbounded_channel();
+        let result = self.request("terminal.attach", params, Some(sink)).await?;
+        let channel = result["channel"].as_u64().unwrap_or_default() as u32;
+        Ok(Channel {
+            channel,
+            format: result["format"].as_str().unwrap_or_default().to_string(),
+            frames,
+            link: self.clone(),
+        })
+    }
+
+    async fn request(
+        &self,
+        method: &str,
+        params: Value,
+        channel: Option<mpsc::UnboundedSender<Frame>>,
+    ) -> Result<Value, HostError> {
+        self.request_with(method, params, channel, None).await
+    }
+
+    async fn request_with(
+        &self,
+        method: &str,
+        params: Value,
+        channel: Option<mpsc::UnboundedSender<Frame>>,
+        on_reply: Option<OnReply>,
+    ) -> Result<Value, HostError> {
+        self.request_on(method, params, channel, on_reply, false)
+            .await
+    }
+
+    async fn request_on(
+        &self,
+        method: &str,
+        params: Value,
+        channel: Option<mpsc::UnboundedSender<Frame>>,
+        on_reply: Option<OnReply>,
+        bulk: bool,
+    ) -> Result<Value, HostError> {
+        let id = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
+        let (reply, answer) = oneshot::channel();
+        let pending = Pending {
+            reply,
+            on_reply,
+            channel,
+        };
+        let message = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
+        let mut sent = self.call_on(id, pending, Frame::json(&message), bulk);
+        if let Err(pending) = sent {
+            // during a move, the call goes on the new connection
+            let writable = self.inner.writable.notified();
+            tokio::pin!(writable);
+            writable.as_mut().enable();
+            sent = if self.inner.moving.load(Ordering::SeqCst) {
+                let _ = tokio::time::timeout(session::HELLO_WITHIN, writable).await;
+                self.call_on(id, pending, Frame::json(&message), bulk)
+            } else {
+                Err(pending)
+            };
+        }
+        if sent.is_err() {
+            return Err(HostError::Offline);
+        }
+        answer.await.unwrap_or(Err(HostError::Unknown))
+    }
+
+    /// Sends the call `id` on the connection that takes calls. Gives
+    /// `pending` back when there is none.
+    fn call_on(&self, id: u64, pending: Pending, frame: Frame, bulk: bool) -> Result<(), Pending> {
+        match self.connection() {
+            Some(connection) => connection.call(id, pending, frame, bulk),
+            None => Err(pending),
+        }
+    }
+
+    /// The connection that takes calls, while there is one.
+    fn connection(&self) -> Option<Arc<Connection>> {
+        self.inner
+            .connection
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    fn send(&self, frame: Frame) -> Result<(), HostError> {
+        self.enqueue(frame, false)
+    }
+
+    fn enqueue(&self, frame: Frame, bulk: bool) -> Result<(), HostError> {
+        self.connection()
+            .ok_or(HostError::Offline)?
+            .send(frame, bulk)
+    }
+}

@@ -783,7 +783,6 @@ async fn a_link_races_its_routes_remembers_the_winner_and_moves_to_the_first() {
         json!([])
     );
     watched.abort();
-    link.stop();
     let seen = seen.lock().unwrap().clone();
     assert!(
         !seen
@@ -791,4 +790,10 @@ async fn a_link_races_its_routes_remembers_the_winner_and_moves_to_the_first() {
             .any(|s| matches!(s, HostState::Reconnecting { .. })),
         "{seen:?}"
     );
+
+    // the connection it moved to reconnects when told to, as any other
+    let mut events = link.events();
+    link.reconnect();
+    connected(&mut events).await;
+    link.stop();
 }

@@ -1,0 +1,195 @@
+//! The link's supervisor: it finds the host, serves each connection until
+//! it ends or a better route replaces it, and reconnects with backoff,
+//! until the link is stopped.
+
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+use super::connect::{Established, establish};
+use super::{Connector, HostEvent, HostLink, HostState};
+
+/// The delays between attempts to reconnect, each with up to 20 % jitter;
+/// the last repeats.
+const BACKOFF: [u64; 7] = [1, 2, 4, 8, 16, 30, 60];
+
+/// Why a connection ended.
+pub(super) enum Failure {
+    /// Try again after a while.
+    Retry(String),
+    /// Trying again cannot help.
+    Fatal(String),
+}
+use Failure::{Fatal, Retry};
+
+/// What the link does next.
+enum Phase {
+    /// Find the host by the link's connector.
+    Connect,
+    /// Say hello on a connection and serve it: a new one, or one on a
+    /// better route that connected while the last one still ran.
+    Serve(Box<Established>),
+    /// Wait before connecting again, after the connection ended for this
+    /// reason.
+    Wait(String),
+    /// Wait until told to reconnect: the host speaks another generation of
+    /// the protocol.
+    Incompatible,
+}
+
+impl HostLink {
+    /// Connects, serves each connection until it ends or a better route
+    /// replaces it, and reconnects with backoff, until stopped.
+    pub(super) async fn run(self) {
+        let mut attempt = 0u32;
+        let mut resume: Option<(String, u64)> = None;
+        let mut phase = Phase::Connect;
+        loop {
+            phase = match phase {
+                Phase::Connect => {
+                    self.inner.state.send_replace(HostState::Connecting);
+                    tokio::select! {
+                        () = self.inner.stop.notified() => break,
+                        () = self.inner.reconnect.notified() => {
+                            attempt = 0;
+                            self.ended("the link starts again")
+                        }
+                        found = self.connect() => match found {
+                            Ok(established) => Phase::Serve(Box::new(established)),
+                            Err(reason) => self.ended(&reason),
+                        },
+                    }
+                }
+                Phase::Serve(established) => {
+                    let mut next = None;
+                    let outcome = tokio::select! {
+                        () = self.inner.stop.notified() => break,
+                        () = self.inner.reconnect.notified() => {
+                            attempt = 0;
+                            Err(Retry("the link starts again".to_string()))
+                        }
+                        outcome = self.serve(*established, &mut resume, &mut next) => outcome,
+                    };
+                    match (outcome, next) {
+                        // a better route: no delay, and no gap
+                        (Ok(reason) | Err(Retry(reason) | Fatal(reason)), Some(better)) => {
+                            attempt = 0;
+                            self.inner.moving.store(true, Ordering::SeqCst);
+                            self.disconnected(&reason);
+                            Phase::Serve(Box::new(better))
+                        }
+                        // a connection that was ready starts the delays again
+                        (Ok(reason), None) => {
+                            attempt = 0;
+                            self.ended(&reason)
+                        }
+                        (Err(Retry(reason)), None) => self.ended(&reason),
+                        (Err(Fatal(reason)), None) => {
+                            self.moved();
+                            self.inner
+                                .state
+                                .send_replace(HostState::Incompatible { reason });
+                            Phase::Incompatible
+                        }
+                    }
+                }
+                Phase::Wait(reason) => {
+                    let delay = backoff(attempt);
+                    attempt += 1;
+                    self.inner.state.send_replace(HostState::Reconnecting {
+                        attempt,
+                        next_in: delay.as_secs_f64(),
+                        reason,
+                    });
+                    tokio::select! {
+                        () = self.inner.stop.notified() => break,
+                        () = self.inner.reconnect.notified() => attempt = 0,
+                        () = tokio::time::sleep(delay) => {}
+                    }
+                    Phase::Connect
+                }
+                // an incompatible host is not retried until the link is
+                // told to
+                Phase::Incompatible => tokio::select! {
+                    () = self.inner.stop.notified() => break,
+                    () = self.inner.reconnect.notified() => {
+                        attempt = 0;
+                        Phase::Connect
+                    }
+                },
+            };
+        }
+        self.moved();
+        self.disconnected("the link stopped");
+        self.inner.state.send_replace(HostState::Offline);
+    }
+
+    /// Finds the host by the link's connector, racing its routes when it
+    /// has several.
+    async fn connect(&self) -> Result<Established, String> {
+        match &self.inner.connector {
+            Connector::Routes(routes) => self.race(routes).await,
+            connector => establish(connector).await,
+        }
+    }
+
+    /// Ends a connection, or an attempt at one, that ended for `reason`,
+    /// and waits before the next.
+    fn ended(&self, reason: &str) -> Phase {
+        self.moved();
+        self.disconnected(reason);
+        Phase::Wait(reason.to_string())
+    }
+
+    /// Ends a move, so that the calls that waited for it go ahead or fail.
+    pub(super) fn moved(&self) {
+        self.inner.moving.store(false, Ordering::SeqCst);
+        self.inner.writable.notify_waiters();
+    }
+
+    /// Ends what was in flight on the connection that dropped: its calls
+    /// end as `Unknown`, and its channels close.
+    fn disconnected(&self, reason: &str) {
+        let connection = self
+            .inner
+            .connection
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
+        if let Some(connection) = connection {
+            connection.fail_pending();
+        }
+        self.inner
+            .channels
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+        let _ = self.inner.events.send(HostEvent::Disconnected {
+            reason: reason.to_string(),
+        });
+    }
+}
+
+/// The delay before attempt `attempt`, with up to 20 % jitter either way.
+fn backoff(attempt: u32) -> Duration {
+    let base = BACKOFF[(attempt as usize).min(BACKOFF.len() - 1)] as f64;
+    let mut byte = [0u8; 1];
+    getrandom::fill(&mut byte).expect("the operating system's random numbers");
+    let jitter = (f64::from(byte[0]) / 255.0 - 0.5) * 0.4;
+    Duration::from_secs_f64(base * (1.0 + jitter))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_backoff_grows_to_a_minute_with_jitter() {
+        for (attempt, base) in [(0, 1.0), (3, 8.0), (6, 60.0), (40, 60.0)] {
+            let delay = backoff(attempt).as_secs_f64();
+            assert!(
+                (base * 0.8..=base * 1.2).contains(&delay),
+                "{attempt}: {delay}"
+            );
+        }
+    }
+}
