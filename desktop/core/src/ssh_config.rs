@@ -205,8 +205,9 @@ pub struct Destination {
 }
 
 /// Reads `user@host`, `user@host:2222`, `ssh://user@host:2222` or a
-/// `Host` alias. A destination that `ssh` could read as an option, or that
-/// holds spaces or control characters, is refused.
+/// `Host` alias. A destination that `ssh` could read as an option, that
+/// holds spaces or control characters, or whose user name holds other
+/// characters than letters, digits, `.`, `_`, `-` and `+`, is refused.
 pub fn destination(text: &str) -> Result<Destination, String> {
     let text = text.trim();
     if text.is_empty() {
@@ -221,7 +222,15 @@ pub fn destination(text: &str) -> Result<Destination, String> {
         Some((user, hostport)) => (Some(user), hostport),
         None => (None, rest),
     };
-    if user.is_some_and(|u| u.is_empty() || u.contains([':', '/', '@'])) {
+    // a user name that ssh may pass to a shell, as %r in a ProxyCommand,
+    // holds no character the shell reads
+    let valid_user = |u: &str| {
+        !u.is_empty()
+            && !u.starts_with('-')
+            && u.chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '+'))
+    };
+    if user.is_some_and(|u| !valid_user(u)) {
         return Err(format!("{text} is not a destination ssh takes."));
     }
     let (host, port) =
@@ -395,6 +404,24 @@ mod tests {
             "p@box;rm",
         ] {
             assert!(destination(typed).is_err(), "{typed:?}");
+        }
+    }
+
+    #[test]
+    fn a_user_name_with_shell_characters_is_refused() {
+        for typed in [
+            "$(id)@box",
+            "p;id@box",
+            "`id`@box",
+            "p|id@box",
+            "p'x@box",
+            "-p@box",
+            "p%r@box",
+        ] {
+            assert!(destination(typed).is_err(), "{typed:?}");
+        }
+        for typed in ["p.n@box", "p_n@box", "p-n@box", "p+ci@box", "P9@box"] {
+            assert!(destination(typed).is_ok(), "{typed:?}");
         }
     }
 
