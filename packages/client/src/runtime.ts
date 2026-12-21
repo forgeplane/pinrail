@@ -53,18 +53,20 @@ export type HostStatus = {
   info?: { version: string; started_at: string; terminals: number };
 };
 
-/** A host agents run on, as Settings › Hosts lists it: this computer, or
- *  a server the person added, reached with SSH at `target`. */
+/** A host agents run on, as Settings › Hosts lists it: this computer, a
+ *  server the person added, reached with SSH at `target`, or a server
+ *  paired with a code, reached only by direct connection. */
 export type Host = {
   id: string;
   name: string;
-  kind: "local" | "ssh" | "relay";
+  kind: "local" | "ssh" | "direct" | "relay";
   target: string | null;
   created_at: string;
   last_seen_at: string | null;
   /** the link's state: `ready` for this computer once its host runs; for
    *  a server, `checking`, `logged_in`, `login_needed` or `unreachable`,
-   *  with what ssh said and the seconds until the next try */
+   *  with what ssh said and the seconds until the next try; `paired` for a
+   *  server paired with a code */
   link: {
     enabled: boolean;
     state: string;
@@ -75,6 +77,9 @@ export type Host = {
     probe_error?: string;
     /** whether Pinrail is to be installed or upgraded there */
     install?: "needed" | "upgrade" | "current" | "unsupported" | "installing" | "uninstalling";
+    /** for a server paired with a code that needs an upgrade, the command
+     *  to run on it */
+    upgrade_command?: string;
     /** while installing, where the install is, with the bytes so far and in
      *  all while downloading or copying */
     progress?: {
@@ -112,6 +117,15 @@ export type HostDirect = {
   addresses: { address: string; network: HostNetwork }[];
   direct: { addresses: string[]; port: number } | null;
 };
+
+/** A pairing by code under way: `waiting` for the person at the server to
+ *  confirm the code, `paired` with the server added, `refused` when they
+ *  did not, or `failed` with why. */
+export type HostPairing =
+  | { state: "waiting"; code: string }
+  | { state: "paired"; host: Host }
+  | { state: "refused" }
+  | { state: "failed"; message: string };
 
 /** A device paired with a server, which may connect to it directly. */
 export type HostDevice = {
@@ -319,6 +333,15 @@ export const runtime = {
   sshConfigHosts: async () =>
     (await request<{ hosts: SshConfigHost[] }>("GET", "/api/v1/hosts/ssh-config", undefined, { asPerson: true })).hosts,
   addHost: (target: string, name?: string) => request<Host>("POST", "/api/v1/hosts", { target, name }),
+  /** Pairs with a server from the link `pinrail-host pair-code` printed
+   *  there, and answers with the code to compare with the server's. */
+  startHostPairing: (link: string, name?: string) =>
+    request<{ id: string; code: string; address: string }>("POST", "/api/v1/hosts/pairings", { link, name }),
+  /** A pairing by code, waiting up to 25 seconds for it to end. */
+  hostPairing: (id: string) =>
+    request<HostPairing>("GET", `/api/v1/hosts/pairings/${seg(id)}?wait=true`, undefined, { asPerson: true }),
+  /** Stops a pairing by code that waits. */
+  cancelHostPairing: (id: string) => request<void>("DELETE", `/api/v1/hosts/pairings/${seg(id)}`),
   renameHost: (id: string, name: string) => request<Host>("PATCH", `/api/v1/hosts/${seg(id)}`, { name }),
   removeHost: (id: string) => request<void>("DELETE", `/api/v1/hosts/${seg(id)}`),
   checkHost: (id: string) => request<Host>("POST", `/api/v1/hosts/${seg(id)}/check`),

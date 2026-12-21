@@ -1,12 +1,22 @@
 // Settings › Hosts against a fake runtime: the hosts are listed with their
 // states and their problems, a host is added from the SSH config or a typed
-// destination, renamed and removed, and a server's agents are connected.
+// destination, or paired with a code, renamed and removed, and a server's
+// agents are connected.
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
-import type { Host, HostAgent, HostDevice, HostDirect, Run, Shell, SshConfigHost } from "../../api/runtime";
+import type {
+  Host,
+  HostAgent,
+  HostDevice,
+  HostDirect,
+  HostPairing,
+  Run,
+  Shell,
+  SshConfigHost,
+} from "../../api/runtime";
 import { core } from "../../testing/core";
 import { cleanup, render } from "../../testing/render";
-import { HostsSection, defaultName } from "./HostsSection";
+import { HostsSection, defaultName, linkAddress } from "./HostsSection";
 
 vi.mock("../terminal/TerminalPane", () => ({
   TerminalPane: ({ terminal }: { terminal: string }) => <output data-testid="login-terminal">{terminal}</output>,
@@ -52,6 +62,15 @@ const fake = vi.hoisted(() => ({
   devicesWait: false,
   /** each server's direct connection */
   direct: {} as Record<string, HostDirect>,
+  /** the pairings started by code, as link and name */
+  pairings: [] as [string, string | undefined][],
+  /** why starting a pairing fails, if it does */
+  refusePairing: null as string | null,
+  /** how the next pairing ends, once it is released */
+  pairingEnds: null as HostPairing | null,
+  /** while set, a pairing waits for it */
+  holdPairing: null as Promise<void> | null,
+  cancelledPairings: [] as string[],
 }));
 
 vi.mock("../../api/runtime", async (real) => {
@@ -78,6 +97,22 @@ vi.mock("../../api/runtime", async (real) => {
         fake.hosts = [...fake.hosts, host];
         return host;
       },
+      startHostPairing: async (link: string, name?: string) => {
+        if (fake.refusePairing) {
+          throw new ApiError(422, { error: "invalid", violations: [{ path: "link", message: fake.refusePairing }] });
+        }
+        fake.pairings.push([link, name]);
+        return { id: `hp_${fake.pairings.length}`, code: "123 456", address: "100.90.142.95" };
+      },
+      hostPairing: async (): Promise<HostPairing> => {
+        if (fake.holdPairing) await fake.holdPairing;
+        // as the core does, a pairing that still waits answers after a while
+        if (!fake.pairingEnds) await new Promise((resolve) => setTimeout(resolve, 50));
+        const end = fake.pairingEnds ?? { state: "waiting", code: "123 456" };
+        if (end.state === "paired") fake.hosts = [...fake.hosts, end.host];
+        return end;
+      },
+      cancelHostPairing: async (id: string) => void fake.cancelledPairings.push(id),
       renameHost: async (id: string, name: string) => {
         if (fake.hosts.some((h) => h.id !== id && h.name === name)) {
           throw new ApiError(422, {
@@ -184,6 +219,11 @@ afterEach(() => {
   fake.devices = {};
   fake.devicesWait = false;
   fake.direct = {};
+  fake.pairings = [];
+  fake.refusePairing = null;
+  fake.pairingEnds = null;
+  fake.holdPairing = null;
+  fake.cancelledPairings = [];
   cleanup();
 });
 
@@ -223,7 +263,9 @@ test("adds a host picked from the SSH config, named after its alias", async () =
   await page.getByRole("button", { name: "Add a host" }).click();
   const dialog = page.getByRole("dialog");
   // a host already added cannot be picked again
-  await expect.element(dialog.getByRole("radio").first()).toBeDisabled();
+  await expect
+    .element(dialog.getByRole("radiogroup", { name: "From ~/.ssh/config" }).getByRole("radio").first())
+    .toBeDisabled();
   await dialog.getByText("lab", { exact: true }).click();
   await expect.element(dialog.getByLabelText("Name")).toHaveValue("lab");
   await dialog.getByRole("button", { name: "Add host" }).click();
@@ -860,4 +902,104 @@ test("a server that is not connected has no Direct connection", async () => {
   await page.getByRole("button", { name: "Actions for box" }).click();
   await expect.element(page.getByRole("menuitem", { name: "Rename" })).toBeVisible();
   await expect.element(page.getByRole("menuitem", { name: "Direct connection" })).not.toBeInTheDocument();
+});
+
+const LINK = "pinrail://pair?address=100.90.142.95&port=47620&host=aG9zdA&secret=c2VjcmV0";
+
+/** A server paired with a code, connected directly over Tailscale. */
+const pi: Host = {
+  ...local,
+  id: "h_pi",
+  name: "pi",
+  kind: "direct",
+  target: null,
+  link: {
+    enabled: true,
+    state: "paired",
+    connection: { enabled: true, state: "ready", route: "direct", address: "100.90.142.95", network: "tailscale" },
+  },
+};
+
+test("a pairing link's address names the server until the person types a name", () => {
+  expect(linkAddress(LINK)).toBe("100.90.142.95");
+  expect(linkAddress("not a link")).toBe("");
+});
+
+test("Pair with a code shows the code, and adds the server once the server confirms it", async () => {
+  fake.hosts = [local];
+  let release = () => {};
+  fake.holdPairing = new Promise((resolve) => (release = resolve));
+  fake.pairingEnds = { state: "paired", host: pi };
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Add a host" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: "Pair with a code" }).click();
+  await expect.element(dialog.getByText("pinrail-host pair-code", { exact: true })).toBeVisible();
+  await expect.element(dialog.getByRole("button", { name: "Pair" })).toBeDisabled();
+  await dialog.getByLabelText("Pairing link").fill(LINK);
+  await expect.element(dialog.getByLabelText("Name")).toHaveValue("100.90.142.95");
+  await dialog.getByLabelText("Name").fill("pi");
+  await dialog.getByRole("button", { name: "Pair" }).click();
+  await expect.element(dialog.getByLabelText("Pairing code")).toHaveTextContent("123 456");
+  // the way to add it cannot change while it waits
+  await expect.element(dialog.getByRole("radio", { name: "With SSH" })).toBeDisabled();
+  expect(fake.pairings).toEqual([[LINK, "pi"]]);
+
+  release();
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await expect.element(page.getByTestId("host-h_pi").getByText("Paired with a code")).toBeVisible();
+  await expect.element(page.getByTestId("host-h_pi").getByText("Direct over Tailscale")).toBeVisible();
+  expect(fake.cancelledPairings).toEqual([]);
+});
+
+test("a code the server does not confirm, or a link it refuses, says so in the dialog", async () => {
+  fake.hosts = [local];
+  fake.pairingEnds = { state: "refused" };
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Add a host" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: "Pair with a code" }).click();
+  await dialog.getByLabelText("Pairing link").fill(LINK);
+  await dialog.getByRole("button", { name: "Pair" }).click();
+  await expect.element(dialog.getByText("The server did not confirm the code.", { exact: false })).toBeVisible();
+  // the used link is cleared for a new one
+  await expect.element(dialog.getByLabelText("Pairing link")).toHaveValue("");
+
+  fake.refusePairing = "This is not a pairing link.";
+  await dialog.getByLabelText("Pairing link").fill("pinrail://nope");
+  await dialog.getByRole("button", { name: "Pair" }).click();
+  await expect.element(dialog.getByText("This is not a pairing link.", { exact: false })).toBeVisible();
+});
+
+test("closing the dialog while it waits for the server stops the pairing", async () => {
+  fake.hosts = [local];
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Add a host" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: "Pair with a code" }).click();
+  await dialog.getByLabelText("Pairing link").fill(LINK);
+  await dialog.getByRole("button", { name: "Pair" }).click();
+  await expect.element(dialog.getByLabelText("Pairing code")).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  expect(fake.cancelledPairings).toEqual(["hp_1"]);
+});
+
+test("a server paired with a code shows the command that upgrades it, and cannot turn off its direct connection", async () => {
+  const command = "curl -fsSL https://pinrail.dev/install.sh | sh -s -- --server";
+  fake.direct.h_pi = { ...found, direct: { addresses: ["100.90.142.95"], port: 47620 } };
+  fake.hosts = [local, { ...pi, link: { ...pi.link, install: "upgrade", upgrade_command: command } }];
+  await render(<HostsSection open />);
+  const row = page.getByTestId("host-h_pi");
+  await expect.element(row.getByText("Run this on pi to upgrade it", { exact: false })).toBeVisible();
+  await expect.element(row.getByText(command, { exact: true })).toBeVisible();
+  await expect.element(row.getByRole("button", { name: `Copy ${command}` })).toBeVisible();
+
+  await page.getByRole("button", { name: "Actions for pi" }).click();
+  // uninstalling needs SSH
+  await expect.element(page.getByRole("menuitem", { name: "Uninstall Pinrail" })).not.toBeInTheDocument();
+  await page.getByRole("menuitem", { name: "Direct connection" }).click();
+  const dialog = page.getByRole("dialog", { name: "Direct connection to pi" });
+  await expect.element(dialog.getByRole("button", { name: "Save" })).toBeVisible();
+  await expect.element(dialog.getByRole("button", { name: "Turn off" })).not.toBeInTheDocument();
 });

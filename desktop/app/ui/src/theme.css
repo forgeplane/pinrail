@@ -6991,6 +6991,10 @@ button.thread-line:hover strong {
 .host-dialog {
   width: 520px;
 }
+/* wide enough for the install command on one line */
+.host-dialog.add-host-dialog {
+  width: 580px;
+}
 /* a server's login, in its row: what to do, and a terminal with room for
    what ssh asks */
 .host-login {
@@ -7022,6 +7026,8 @@ button.thread-line:hover strong {
 }
 .host-dialog form {
   display: grid;
+  /* a long command scrolls in its box rather than widening the dialog */
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 .host-field {
@@ -7036,6 +7042,39 @@ button.thread-line:hover strong {
 .host-field .settings-input {
   width: 100%;
   box-sizing: border-box;
+}
+/* a command to run on a server, with the button that copies it */
+.server-command {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+}
+.server-command code {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: pre;
+  font-size: var(--text-sm);
+  scrollbar-width: none;
+}
+.host-dialog .server-command {
+  margin-top: -6px;
+}
+/* the code both sides of a pairing show, to compare */
+.pairing-code {
+  margin: 4px 0;
+  text-align: center;
+  font-size: 30px;
+  letter-spacing: 0.12em;
+}
+.pairing-wait {
+  margin: 0;
+  text-align: center;
 }
 .ssh-config-list {
   display: flex;

@@ -1,13 +1,14 @@
-// Settings › Hosts: this computer and the servers the person added. Each
-// row has the host's state, a box for each problem with the button that
-// fixes it, the agents on a connected server in a section that folds, and
-// Rename, Direct connection, Reinstall Pinrail, Uninstall Pinrail and Remove
-// in a menu.
+// Settings › Hosts: this computer and the servers the person added, with
+// SSH or by pairing with a code. Each row has the host's state, a box for
+// each problem with the button that fixes it, the agents on a connected
+// server in a section that folds, and Rename, Direct connection, Reinstall
+// Pinrail, Uninstall Pinrail and Remove in a menu.
 
 import { Laptop, MoreHorizontal, Network, PackageX, Pencil, Plus, RefreshCw, Server, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { agentOf } from "@pinrail/agent-icons";
 import { api, errorMessage } from "../../api/client";
+import { CopyButton } from "../CopyButton";
 import {
   runtime,
   type Host,
@@ -23,6 +24,7 @@ import { shellLabel } from "../../lib/shells";
 import { Dialog } from "../Dialog";
 import { PopoverMenu } from "../PopoverMenu";
 import { TerminalPane } from "../terminal/TerminalPane";
+import { Segmented } from "./controls";
 import { SettingsGroup } from "./layout";
 
 /** The name a host gets from a destination unless the person gives one:
@@ -70,6 +72,8 @@ function stateOf(host: Host): { label: string; tone: Tone; detail?: string } {
       return { label: "Upgrade needed", tone: "warn" };
   }
   switch (host.link.state) {
+    case "paired":
+      return { label: "Connecting…", tone: "neutral" };
     case "logged_in":
       return { label: "Logged in", tone: "ok" };
     case "login_needed":
@@ -193,8 +197,9 @@ export function HostsSection({ open }: { open: boolean }) {
   return (
     <>
       <p className="settings-intro">
-        Hosts are the machines Pinrail starts agents on. Add a server you reach with SSH, and its agents appear in
-        Pinrail beside the ones on this computer. Connect an agent on a server to see its status in Pinrail.
+        Hosts are the machines Pinrail starts agents on. Add a server you reach with SSH, or pair one with a code, and
+        its agents appear in Pinrail beside the ones on this computer. Connect an agent on a server to see its status in
+        Pinrail.
       </p>
       {error ? <p className="notice notice-danger">{error}</p> : null}
       {hosts ? (
@@ -223,8 +228,8 @@ export function HostsSection({ open }: { open: boolean }) {
           ))}
           {servers.length === 0 ? (
             <div className="hosts-empty">
-              No servers yet. <b>Add a host</b> lists the hosts in your SSH config, or takes a destination such as{" "}
-              <span className="mono">p@box</span>.
+              No servers yet. <b>Add a host</b> lists the hosts in your SSH config, takes a destination such as{" "}
+              <span className="mono">p@box</span>, or pairs with a server by code.
             </div>
           ) : null}
         </SettingsGroup>
@@ -294,7 +299,51 @@ export function HostsSection({ open }: { open: boolean }) {
   );
 }
 
+/** How a host is added: with SSH, or by pairing with a code. */
+type AddMode = "ssh" | "code";
+
+/** The head of Add a host, with the choice of how. */
+function AddHostHead({
+  mode,
+  onMode,
+  disabled,
+}: {
+  mode: AddMode;
+  onMode: (mode: AddMode) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="dialog-head add-host-head">
+      <h2 id="add-host-title">Add a host</h2>
+      <Segmented
+        label="How Pinrail reaches the host"
+        value={mode}
+        options={[
+          { value: "ssh", label: "With SSH" },
+          { value: "code", label: "Pair with a code" },
+        ]}
+        disabled={disabled}
+        onChange={onMode}
+      />
+    </div>
+  );
+}
+
 function AddHostDialog({ onAdded, onClose }: { onAdded: (host: Host) => void; onClose: () => void }) {
+  const [mode, setMode] = useState<AddMode>("ssh");
+  if (mode === "code") return <PairHostDialog onPaired={onAdded} onClose={onClose} onMode={setMode} />;
+  return <SshHostDialog onAdded={onAdded} onClose={onClose} onMode={setMode} />;
+}
+
+function SshHostDialog({
+  onAdded,
+  onClose,
+  onMode,
+}: {
+  onAdded: (host: Host) => void;
+  onClose: () => void;
+  onMode: (mode: AddMode) => void;
+}) {
   const [config, setConfig] = useState<SshConfigHost[] | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
@@ -337,11 +386,9 @@ function AddHostDialog({ onAdded, onClose }: { onAdded: (host: Host) => void; on
   };
 
   return (
-    <Dialog labelledBy="add-host-title" className="host-dialog" onClose={onClose}>
+    <Dialog labelledBy="add-host-title" className="host-dialog add-host-dialog" onClose={onClose}>
       <form onSubmit={(e) => void submit(e)}>
-        <div className="dialog-head">
-          <h2 id="add-host-title">Add a host</h2>
-        </div>
+        <AddHostHead mode="ssh" onMode={onMode} disabled={busy} />
         <p className="dim">
           Pick a host from your SSH config, or type a destination as you would give it to{" "}
           <span className="mono">ssh</span>.
@@ -411,6 +458,167 @@ function AddHostDialog({ onAdded, onClose }: { onAdded: (host: Host) => void; on
   );
 }
 
+/** What installs Pinrail on a server to pair with a code, run there. */
+const SERVER_INSTALL = "curl -fsSL https://pinrail.dev/install.sh | sh -s -- --server";
+
+/** The address a pairing link names, for the host's name until the person
+ *  types one. */
+export function linkAddress(link: string): string {
+  const query = link.trim().split("?")[1] ?? "";
+  return new URLSearchParams(query).get("address") ?? "";
+}
+
+/** A command to run on the server, with a button that copies it. */
+function ServerCommand({ command }: { command: string }) {
+  return (
+    <span className="server-command">
+      <code className="mono">{command}</code>
+      <CopyButton text={command} label="Copy the command" ariaLabel={`Copy ${command}`} />
+    </span>
+  );
+}
+
+/** Add a host by pairing with a code: the person runs `pinrail-host
+ *  pair-code` on the server and pastes the link it prints. Both sides then
+ *  show the same code, and the server is added once the person confirms it
+ *  there. */
+function PairHostDialog({
+  onPaired,
+  onClose,
+  onMode,
+}: {
+  onPaired: (host: Host) => void;
+  onClose: () => void;
+  onMode: (mode: AddMode) => void;
+}) {
+  const [link, setLink] = useState("");
+  const [name, setName] = useState("");
+  const [named, setNamed] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  // the pairing that waits for the person at the server
+  const [pairing, setPairing] = useState<{ id: string; code: string } | null>(null);
+  const paired = useEffectEvent(onPaired);
+
+  useEffect(() => {
+    if (!pairing) return;
+    let stopped = false;
+    void (async () => {
+      try {
+        for (;;) {
+          const now = await runtime.hostPairing(pairing.id);
+          if (stopped) return;
+          if (now.state === "waiting") continue;
+          if (now.state === "paired") return paired(now.host);
+          setProblem(
+            now.state === "refused"
+              ? "The server did not confirm the code. Run pinrail-host pair-code there again for a new link."
+              : now.message,
+          );
+          setLink("");
+          setPairing(null);
+          return;
+        }
+      } catch (e) {
+        if (stopped) return;
+        setProblem(errorMessage(e));
+        setPairing(null);
+      }
+    })();
+    return () => {
+      stopped = true;
+    };
+  }, [pairing]);
+
+  const close = () => {
+    if (pairing) void runtime.cancelHostPairing(pairing.id).catch(() => {});
+    onClose();
+  };
+  const changeLink = (value: string) => {
+    setLink(value);
+    if (!named) setName(linkAddress(value));
+    setProblem(null);
+  };
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!link.trim() || busy) return;
+    setBusy(true);
+    try {
+      const started = await runtime.startHostPairing(link.trim(), name.trim() || undefined);
+      setPairing({ id: started.id, code: started.code });
+    } catch (e) {
+      setProblem(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog labelledBy="add-host-title" className="host-dialog add-host-dialog" onClose={close}>
+      <form onSubmit={(e) => void submit(e)}>
+        <AddHostHead mode="code" onMode={onMode} disabled={busy || !!pairing} />
+        {pairing ? (
+          <>
+            <p className="dim">Check that the server shows this code, then confirm it there.</p>
+            <p className="pairing-code mono" aria-label="Pairing code">
+              {pairing.code}
+            </p>
+            <p className="pairing-wait dim">Waiting for the server…</p>
+            <div className="dialog-actions">
+              <button type="button" className="chrome-button" onClick={close}>
+                Cancel
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="dim">
+              Pair with a server that this computer reaches directly, such as over Tailscale, without SSH. On the
+              server, install Pinrail:
+            </p>
+            <ServerCommand command={SERVER_INSTALL} />
+            <p className="dim">Then run this there, and paste the link it prints:</p>
+            <ServerCommand command="pinrail-host pair-code" />
+            <label className="host-field">
+              <span className="host-field-label">Pairing link</span>
+              <input
+                className="settings-input mono"
+                placeholder="pinrail://pair?…"
+                value={link}
+                spellCheck={false}
+                autoCapitalize="off"
+                autoCorrect="off"
+                onChange={(e) => changeLink(e.target.value)}
+              />
+            </label>
+            <label className="host-field">
+              <span className="host-field-label">Name</span>
+              <input
+                className="settings-input"
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setNamed(e.target.value !== "");
+                  setProblem(null);
+                }}
+              />
+            </label>
+            {problem ? <p className="notice notice-danger">{problem}</p> : null}
+            <div className="dialog-actions">
+              <button type="button" className="chrome-button" onClick={close}>
+                Cancel
+              </button>
+              <button type="submit" className="chrome-button button-primary" disabled={!link.trim() || busy}>
+                {busy ? "Connecting…" : "Pair"}
+              </button>
+            </div>
+          </>
+        )}
+      </form>
+    </Dialog>
+  );
+}
+
 /** A problem of a server and the button that fixes it, if one does. */
 type Problem = {
   tone: "warn" | "danger";
@@ -450,6 +658,17 @@ function problems(
   }
   const dropped = reconnecting(host);
   if (dropped) list.push({ tone: "warn", text: dropped });
+  if (host.kind === "direct" && link.install === "upgrade" && link.upgrade_command) {
+    list.push({
+      tone: "warn",
+      text: (
+        <>
+          This server has an older Pinrail than this app. Run this on {host.name} to upgrade it:
+          <ServerCommand command={link.upgrade_command} />
+        </>
+      ),
+    });
+  }
   if (link.state !== "logged_in") return list;
   const probe = link.probe;
   if (link.probe_error) list.push({ tone: "danger", text: link.probe_error });
@@ -549,7 +768,15 @@ function HostRow({
       <span className="settings-row-icon">{local ? <Laptop size={15} /> : <Server size={15} />}</span>
       <div className="host-row-text">
         <div className="settings-label">{host.name}</div>
-        <div className="settings-desc">{local ? "Agents run here." : <span className="mono">{host.target}</span>}</div>
+        <div className="settings-desc">
+          {local ? (
+            "Agents run here."
+          ) : host.kind === "direct" ? (
+            "Paired with a code"
+          ) : (
+            <span className="mono">{host.target}</span>
+          )}
+        </div>
       </div>
       <HostState {...state} />
       <div className="host-row-actions">
@@ -606,7 +833,10 @@ function HostRow({
               ? [{ label: "Reinstall Pinrail", icon: RefreshCw, onPick: onInstall }]
               : []),
             // its agents are disconnected through the link to it
-            ...(linked && host.link.install !== "installing" && host.link.install !== "uninstalling"
+            ...(linked &&
+            host.kind === "ssh" &&
+            host.link.install !== "installing" &&
+            host.link.install !== "uninstalling"
               ? [{ label: "Uninstall Pinrail", icon: PackageX, onPick: onUninstall, danger: true }]
               : []),
             { label: "Remove", icon: Trash2, onPick: onRemove, danger: true },
@@ -1029,7 +1259,7 @@ function DirectConnectionDialog({ host, onClose }: { host: Host; onClose: () => 
         ) : null}
         {problem ? <p className="notice notice-danger">{problem}</p> : null}
         <div className="dialog-actions">
-          {found?.direct ? (
+          {found?.direct && host.kind !== "direct" ? (
             <button
               type="button"
               className="chrome-button dialog-action-start"
