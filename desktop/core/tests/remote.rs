@@ -1951,14 +1951,19 @@ async fn a_second_computer_takes_a_server_in_use_only_on_request() {
     )
     .await;
     // the server is in use, and the second computer leaves it to the first
+    // the link may not be registered yet when the first poll runs
     let in_use = |app: &App, host: &str| {
-        app.state.runtime().server_status(host).unwrap()["state"] == "taken_over"
+        app.state
+            .runtime()
+            .server_status(host)
+            .is_some_and(|s| s["state"] == "taken_over")
     };
     let deadline = Instant::now() + Duration::from_secs(20);
     while !in_use(&second, &other) {
         assert!(
             Instant::now() < deadline,
-            "the second computer took the server"
+            "the second computer took the server: {:?}",
+            second.state.runtime().server_status(&other)
         );
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
