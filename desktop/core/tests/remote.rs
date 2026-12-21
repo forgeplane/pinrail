@@ -2056,3 +2056,80 @@ async fn added_name(app: &App, id: &str) -> String {
     let (_, host) = call(app, "GET", &format!("/api/v1/hosts/{id}"), None).await;
     host["name"].as_str().unwrap().to_string()
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_window_keeps_its_control_and_size_after_the_link_drops() {
+    let linked = linked().await;
+    let folder = linked.server.state.join("home/project");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("records"), "").unwrap();
+    let run = linked.start(&folder).await;
+    let id = run["id"].as_str().unwrap();
+    written(&folder, "token").await;
+    let terminal = linked.run(id).await["terminal"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let size = || async {
+        let link = linked.app.state.runtime().link(&linked.host).unwrap();
+        let listed = link.call("terminal.list", json!({})).await.unwrap();
+        let own = terminal.split_once(':').unwrap().1.to_string();
+        let found = listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["terminal"] == own.as_str())
+            .unwrap()
+            .clone();
+        (found["cols"].clone(), found["rows"].clone())
+    };
+    let sized = |cols: u64, rows: u64| async move {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let now = size().await;
+            if now == (json!(cols), json!(rows)) {
+                return;
+            }
+            assert!(Instant::now() < deadline, "the terminal is {now:?}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+
+    let mut socket = linked
+        .attach(&terminal, "history=100&cols=80&rows=24")
+        .await;
+    text(&mut socket, "hello").await;
+    loop {
+        if let Read::Text(value) = read(&mut socket, "the snapshot's end").await
+            && value["t"] == "snapshot_end"
+        {
+            break;
+        }
+    }
+    for message in [
+        json!({"t": "control", "take": true}),
+        json!({"t": "resize", "cols": 100, "rows": 30}),
+    ] {
+        socket
+            .send(Message::Text(message.to_string().into()))
+            .await
+            .unwrap();
+    }
+    sized(100, 30).await;
+
+    // the link drops, and the window types once it is attached again
+    linked.server.drop_link();
+    text(&mut socket, "resume").await;
+    socket
+        .send(Message::Binary(b"\x10hello\r".to_vec().into()))
+        .await
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !std::fs::read_to_string(folder.join("heard")).is_ok_and(|h| h.contains("hello")) {
+        assert!(Instant::now() < deadline, "the agent heard nothing");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    // still the window's size, not the one it attached with
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(size().await, (json!(100), json!(30)));
+}

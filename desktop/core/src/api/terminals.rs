@@ -310,13 +310,64 @@ struct Attached<'a> {
     instance: String,
 }
 
+/// What the window last told the terminal, which a channel attached again
+/// is told too: its size, its display facts, whether it controls the
+/// terminal, and its focus.
+#[derive(Default)]
+struct Viewer {
+    size: Option<(u16, u16)>,
+    facts: Option<Vec<u8>>,
+    control: Option<Vec<u8>>,
+    focus: Option<Vec<u8>>,
+}
+
+impl Viewer {
+    /// Notes a frame the window sent, and gives whether a channel attached
+    /// again is told it anyway.
+    fn note(&mut self, kind: u8, payload: &[u8]) -> bool {
+        match kind {
+            kind::RESIZE => {
+                if let [a, b, c, d] = *payload {
+                    self.size = Some((u16::from_le_bytes([a, b]), u16::from_le_bytes([c, d])));
+                }
+            }
+            kind::FACTS => self.facts = Some(payload.to_vec()),
+            kind::CONTROL => self.control = Some(payload.to_vec()),
+            kind::FOCUS => self.focus = Some(payload.to_vec()),
+            _ => return false,
+        }
+        true
+    }
+
+    /// Tells a channel attached again what the window told the last: the
+    /// size is in its attach, and the facts go before control, which takes
+    /// them.
+    fn tell(&self, channel: &Channel) -> Result<(), ()> {
+        let frames = [
+            (kind::FACTS, &self.facts),
+            (kind::CONTROL, &self.control),
+            (kind::FOCUS, &self.focus),
+        ];
+        for (kind, payload) in frames {
+            if let Some(payload) = payload {
+                channel.send(kind, payload.clone()).map_err(|_| ())?;
+            }
+        }
+        Ok(())
+    }
+}
+
 impl Attached<'_> {
     /// The terminal's channel again, from the output byte at `offset`,
     /// once the link is back to the same host instance within
-    /// [`REATTACH_WITHIN`].
-    async fn again(&self, offset: u64) -> Option<Channel> {
+    /// [`REATTACH_WITHIN`], and told what `viewer` told the last.
+    async fn again(&self, offset: u64, viewer: &Viewer) -> Option<Channel> {
         let mut params = self.params.clone();
         params["resume_from"] = json!(offset);
+        if let Some((cols, rows)) = viewer.size {
+            params["cols"] = json!(cols);
+            params["rows"] = json!(rows);
+        }
         let mut state = self.link.watch();
         tokio::time::timeout(REATTACH_WITHIN, async {
             loop {
@@ -328,7 +379,10 @@ impl Attached<'_> {
                 };
                 // a link that still says ready may be dropping: try again
                 // when its state changes
-                if ready && let Ok(channel) = self.link.attach(params.clone()).await {
+                if ready
+                    && let Ok(channel) = self.link.attach(params.clone()).await
+                    && viewer.tell(&channel).is_ok()
+                {
                     return Some(channel);
                 }
                 state.changed().await.ok()?;
@@ -350,13 +404,14 @@ async fn relay_frames(
     attached: &Attached<'_>,
 ) -> Option<(u16, &'static str)> {
     let mut stream = Stream::default();
+    let mut viewer = Viewer::default();
     loop {
         tokio::select! {
             frame = channel.frames.recv() => {
                 let Some(frame) = frame else {
                     // a snapshot cut short cannot be resumed
                     if !stream.in_snapshot
-                        && let Some(again) = attached.again(stream.offset).await
+                        && let Some(again) = attached.again(stream.offset, &viewer).await
                     {
                         *channel = again;
                         continue;
@@ -389,20 +444,21 @@ async fn relay_frames(
                     return None;
                 }
                 for (kind, payload) in from_window(&message) {
+                    let told = viewer.note(kind, &payload);
                     if channel.send(kind, payload.clone()).is_ok() {
                         continue;
                     }
                     // the link dropped: what the window sent goes on the
-                    // channel attached again
+                    // channel attached again, unless that is told it anyway
                     let again = match stream.in_snapshot {
-                        false => attached.again(stream.offset).await,
+                        false => attached.again(stream.offset, &viewer).await,
                         true => None,
                     };
                     let Some(again) = again else {
                         return Some((close::HOST_OFFLINE, "host offline"));
                     };
                     *channel = again;
-                    if channel.send(kind, payload).is_err() {
+                    if !told && channel.send(kind, payload).is_err() {
                         return Some((close::HOST_OFFLINE, "host offline"));
                     }
                 }
