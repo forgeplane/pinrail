@@ -1,0 +1,177 @@
+import type { Host, HostNetwork } from "../../../api/runtime";
+
+/** The name a host gets from a destination unless the person gives one:
+ *  an IP address whole, otherwise the host's first label. */
+export function defaultName(destination: string): string {
+  let host = destination
+    .trim()
+    .replace(/^ssh:\/\//, "")
+    .replace(/\/$/, "");
+  host = host.slice(host.lastIndexOf("@") + 1);
+  const bracketed = /^\[([^\]]*)\]/.exec(host);
+  if (bracketed) return bracketed[1];
+  // a single colon separates a port; several make an IPv6 address
+  if ((host.match(/:/g) ?? []).length === 1) host = host.slice(0, host.indexOf(":"));
+  if (host.includes(":") || /^\d+(\.\d+){3}$/.test(host)) return host;
+  return host.split(".")[0];
+}
+
+export type Tone = "ok" | "warn" | "danger" | "neutral";
+
+/** A host's state, as its row's state column says it, with when Pinrail
+ *  tries again where it does. */
+export function stateOf(host: Host): { label: string; tone: Tone; detail?: string } {
+  if (host.kind === "local") {
+    return host.link.state === "ready" ? { label: "Connected", tone: "ok" } : { label: "Starting", tone: "neutral" };
+  }
+  if (host.link.state === "logged_in" && host.link.install === "installing") {
+    return { label: "Installing Pinrail", tone: "neutral" };
+  }
+  if (host.link.state === "logged_in" && host.link.install === "uninstalling") {
+    return { label: "Uninstalling Pinrail", tone: "neutral" };
+  }
+  if (host.link.duplicate_of) return { label: "Already added", tone: "warn" };
+  const connection = host.link.connection;
+  switch (connection?.state) {
+    case "ready":
+      return { label: "Connected", tone: "ok", detail: routeOf(connection) };
+    case "connecting":
+      return { label: "Connecting…", tone: "neutral" };
+    case "reconnecting":
+      return { label: "Reconnecting", tone: "warn", detail: retryIn(connection.next_in) };
+    case "incompatible":
+      return { label: "Upgrade needed", tone: "warn" };
+    case "taken_over":
+      return { label: "In use by another computer", tone: "warn" };
+    case "unpaired":
+      return { label: "No longer paired", tone: "warn" };
+  }
+  switch (host.link.state) {
+    case "paired":
+      return { label: "Connecting…", tone: "neutral" };
+    case "logged_in":
+      return { label: "Logged in", tone: "ok" };
+    case "login_needed":
+      return { label: "Log in needed", tone: "warn", detail: retryIn(host.link.next_try_in) };
+    case "unreachable":
+      return { label: "Unreachable", tone: "danger", detail: retryIn(host.link.next_try_in) };
+    default:
+      return { label: "Checking…", tone: "neutral" };
+  }
+}
+
+/** How a connected server is reached, as its state's second line says. */
+function routeOf(connection: NonNullable<Host["link"]["connection"]>): string | undefined {
+  if (connection.route === "ssh") return "Over SSH";
+  if (connection.route !== "direct") return undefined;
+  return connection.network === "tailscale" ? "Direct over Tailscale" : "Direct";
+}
+
+/** The network of an address typed by hand, as the host tells its own
+ *  apart, or none for one that is not an IP address. */
+export function typedNetwork(address: string): HostNetwork | undefined {
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(address);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    if (v4.slice(1).some((part) => Number(part) > 255)) return undefined;
+    if (a === 127) return undefined;
+    if (a === 100 && b >= 64 && b < 128) return "tailscale";
+    if (a === 10 || (a === 172 && b >= 16 && b < 32) || (a === 192 && b === 168)) return "lan";
+    return "other";
+  }
+  if (!address.includes(":") || !/^[0-9a-fA-F:]+$/.test(address)) return undefined;
+  const first = address.toLowerCase();
+  if (first.startsWith("fd7a:115c:a1e0:")) return "tailscale";
+  if (/^f[cd][0-9a-f]{0,2}:/.test(first)) return "lan";
+  if (first === "::1") return undefined;
+  return "other";
+}
+
+/** What an address's network is called. */
+export const NETWORK_NAMES: Record<HostNetwork, string> = {
+  tailscale: "Tailscale",
+  lan: "Local network",
+  other: "Public address",
+};
+
+/** Why the link to the server's host is down, while it reconnects. */
+export function reconnecting(host: Host): string | null {
+  const connection = host.link.connection;
+  if (connection?.state !== "reconnecting") return null;
+  const reason = connection.reason ?? "";
+  return reason ? `The connection to the server dropped: ${sentence(reason)}` : "The connection to the server dropped.";
+}
+
+/** Whether the server needs the person to log in. */
+export const needsLogin = (host: Host) => host.link.state === "login_needed";
+
+/** What ssh said, ending as a sentence ends. */
+export const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
+
+/** The end of what ssh said, after its last colon, as the reason in a
+ *  sentence: "connection refused" from `ssh: connect to host pi port 22:
+ *  Connection refused`. */
+export function sshReason(message: string): string {
+  const line = message.trim().split("\n")[0];
+  const reason = line
+    .slice(line.lastIndexOf(": ") + 1)
+    .trim()
+    .replace(/[.!?]$/, "");
+  return /^[A-Z][a-z]/.test(reason) ? reason.charAt(0).toLowerCase() + reason.slice(1) : reason;
+}
+
+/** When Pinrail is installed but the login shell finds another pinrail, or
+ *  none, the line to add to the shell profile; agents started outside
+ *  Pinrail need it for their hooks. */
+export function pathHint(host: Host): boolean {
+  const probe = host.link.probe;
+  if (!probe?.host_version) return false;
+  const ours = [`${probe.home}/.local/bin/pinrail`, `${probe.home}/.local/share/pinrail/bin/pinrail`];
+  return !probe.pinrail_path || !ours.includes(probe.pinrail_path);
+}
+
+/** Whether the server stops its agents when the person logs out of it:
+ *  lingering is off, and Pinrail could not turn it on. */
+export const stopsAtLogout = (host: Host) => host.link.probe?.linger === false && !!host.link.probe.host_version;
+
+/** A system's usual name: macOS for Darwin. */
+export const systemName = (system: string) => (system === "Darwin" ? "macOS" : system);
+
+/** When Pinrail tries the server again, in words. */
+function retryIn(seconds: number | undefined): string | undefined {
+  if (seconds === undefined) return undefined;
+  if (seconds < 60) return "Tries again in under a minute";
+  const minutes = Math.round(seconds / 60);
+  return `Tries again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+}
+
+/** The address a pairing link names, for the host's name until the person
+ *  types one. */
+export function linkAddress(link: string): string {
+  const query = link.trim().split("?")[1] ?? "";
+  return new URLSearchParams(query).get("address") ?? "";
+}
+
+/** Megabytes, to one decimal. */
+const megabytes = (bytes: number) => (bytes / 1_000_000).toFixed(1);
+
+/** What an install is doing, in words, with the share done when it is
+ *  known. */
+export function installProgress(host: Host): { text: string; share: number | null } {
+  const progress = host.link.progress;
+  const amount = (done = 0, total = 0) =>
+    total ? ` · ${megabytes(done)} of ${megabytes(total)} MB` : done ? ` · ${megabytes(done)} MB` : "";
+  const share = progress?.total ? Math.min(1, (progress.done ?? 0) / progress.total) : null;
+  switch (progress?.stage) {
+    case "downloading":
+      return { text: `Downloading Pinrail${amount(progress.done, progress.total)}`, share };
+    case "copying":
+      return { text: `Copying to ${host.name}${amount(progress.done, progress.total)}`, share };
+    case "checking":
+      return { text: `Checking the programs on ${host.name}…`, share: null };
+    case "probing":
+      return { text: `Reading what ${host.name} has now…`, share: null };
+    default:
+      return { text: "Preparing the programs…", share: null };
+  }
+}

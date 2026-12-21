@@ -13,15 +13,16 @@ import type {
   Run,
   Shell,
   SshConfigHost,
-} from "../../api/runtime";
-import { core } from "../../testing/core";
-import { cleanup, render } from "../../testing/render";
-import { HostsSection, defaultName, linkAddress, typedNetwork } from "./HostsSection";
+} from "../../../api/runtime";
+import { core } from "../../../testing/core";
+import { cleanup, render } from "../../../testing/render";
+import { defaultName, linkAddress, typedNetwork } from "./format";
+import { HostsSection } from "./HostsSection";
 
-vi.mock("../terminal/TerminalPane", () => ({
+vi.mock("../../terminal/TerminalPane", () => ({
   TerminalPane: ({ terminal }: { terminal: string }) => <output data-testid="login-terminal">{terminal}</output>,
 }));
-vi.mock("../../api/client", async (real) => (await import("../../testing/core")).fakeClient(await real()));
+vi.mock("../../../api/client", async (real) => (await import("../../../testing/core")).fakeClient(await real()));
 
 const local: Host = {
   id: "local",
@@ -83,9 +84,9 @@ const fake = vi.hoisted(() => ({
   reconnected: [] as string[],
 }));
 
-vi.mock("../../api/runtime", async (real) => {
-  const actual = await real<typeof import("../../api/runtime")>();
-  const { ApiError } = await import("../../api/client");
+vi.mock("../../../api/runtime", async (real) => {
+  const actual = await real<typeof import("../../../api/runtime")>();
+  const { ApiError } = await import("../../../api/client");
   const server = (id: string, name: string, target: string): Host => ({
     id,
     name,
@@ -613,6 +614,25 @@ test("Install asks first, then installs Pinrail on the server", async () => {
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   expect(fake.installs).toEqual(["h_box"]);
   await expect.element(page.getByTestId("host-h_box").getByText("0.7.0")).toBeVisible();
+});
+
+test("an install shows its progress as the server's state gives it", async () => {
+  fake.hosts = [local, { ...box, link: notInstalled }];
+  let finish = () => {};
+  fake.holdInstall = new Promise((resolve) => (finish = resolve));
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Install Pinrail on box" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Install", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect.element(dialog.getByText("Preparing the programs…")).toBeVisible();
+  fake.hosts = fake.hosts.map((h) =>
+    h.id === box.id
+      ? { ...h, link: { ...notInstalled, progress: { stage: "copying", done: 1_000_000, total: 4_000_000 } } }
+      : h,
+  );
+  await expect.element(dialog.getByText("Copying to box · 1.0 of 4.0 MB")).toBeVisible();
+  finish();
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 });
 
 test("a server with an older version offers Upgrade, and a failed install says why", async () => {

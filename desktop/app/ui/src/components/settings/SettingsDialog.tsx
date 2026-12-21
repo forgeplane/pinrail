@@ -49,7 +49,7 @@ import { PrivacySection } from "./PrivacySection";
 import { TerminalSection } from "./TerminalSection";
 import { RunningAgentsSection } from "./RunningAgentsSection";
 import { ProjectsSection } from "./ProjectsSection";
-import { HostsSection } from "./HostsSection";
+import { HostsSection } from "./hosts/HostsSection";
 import { useCopy } from "../../lib/useCopy";
 import { SettingsResults, useSettingHighlight, type SettingMatch } from "./SettingsSearch";
 import { useSlashSearch } from "../../lib/useSlashSearch";
