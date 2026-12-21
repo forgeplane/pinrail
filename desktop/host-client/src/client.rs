@@ -52,16 +52,33 @@ impl Client {
     /// Connects to the host a registration names, and says `hello` as its
     /// controller, which replaces the one before.
     pub fn connect(registration: &Registration) -> Result<Self, CallError> {
-        Self::open(registration, false)
+        Self::open(registration, false, None)
+    }
+
+    /// Connects as [`Client::connect`] does, as the link `link`, as a
+    /// core's link names itself: the host then keeps another link's
+    /// controller connected, as it does for another computer.
+    pub fn connect_as(registration: &Registration, link: &str) -> Result<Self, CallError> {
+        Self::open(registration, false, Some((link, false)))
+    }
+
+    /// [`Client::connect_as`], taking the host from another link's
+    /// controller, as Take over in the app does.
+    pub fn take_over(registration: &Registration, link: &str) -> Result<Self, CallError> {
+        Self::open(registration, false, Some((link, true)))
     }
 
     /// Connects to the host a registration names as an observer, which
     /// leaves its controller connected.
     pub fn observe(registration: &Registration) -> Result<Self, CallError> {
-        Self::open(registration, true)
+        Self::open(registration, true, None)
     }
 
-    fn open(registration: &Registration, observe: bool) -> Result<Self, CallError> {
+    fn open(
+        registration: &Registration,
+        observe: bool,
+        link: Option<(&str, bool)>,
+    ) -> Result<Self, CallError> {
         let stream = crate::net::connect(&registration.socket)?;
         stream.set_read_timeout(Some(Duration::from_secs(15)))?;
         let mut client = Self {
@@ -70,16 +87,18 @@ impl Client {
             notifications: std::collections::VecDeque::new(),
             hello: Value::Null,
         };
-        client.hello = client.call(
-            "hello",
-            json!({
-                "secret": registration.secret,
-                "client": format!("pinrail-host-cli/{}", env!("CARGO_PKG_VERSION")),
-                "generation": crate::GENERATION,
-                "features": [],
-                "observe": observe,
-            }),
-        )?;
+        let mut hello = json!({
+            "secret": registration.secret,
+            "client": format!("pinrail-host-cli/{}", env!("CARGO_PKG_VERSION")),
+            "generation": crate::GENERATION,
+            "features": [],
+            "observe": observe,
+        });
+        if let Some((link, take_over)) = link {
+            hello["link"] = json!(link);
+            hello["take_over"] = json!(take_over);
+        }
+        client.hello = client.call("hello", hello)?;
         Ok(client)
     }
 

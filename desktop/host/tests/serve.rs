@@ -88,11 +88,22 @@ fn a_frame_over_the_limit_closes_the_connection() {
 fn a_second_controller_replaces_the_first() {
     let folders = folders();
     let host = serve(&folders, &[]);
-    let first = Client::connect(&host.registration).unwrap();
+    let first = Client::connect_as(&host.registration, "laptop").unwrap();
     let mut second = Client::connect(&host.registration).unwrap();
-    // two clients that name no link are taken for two computers
-    assert_eq!(first.wait_closed(), Some(json!({"reason": "taken over"})));
+    // one that names no link, as an upgrade's, is not another computer
+    assert_eq!(first.wait_closed(), Some(json!({"reason": "replaced"})));
     assert!(second.call("host.info", json!({})).is_ok());
+
+    // another computer's link is refused while this one is connected
+    drop(second);
+    let _first = Client::connect_as(&host.registration, "laptop").unwrap();
+    match Client::connect_as(&host.registration, "desktop") {
+        Err(pinrail_host::client::CallError::Rpc(error)) => {
+            assert_eq!(error["data"]["code"], "in_use", "{error}");
+        }
+        Err(other) => panic!("{other}"),
+        Ok(_) => panic!("another computer's link took the host"),
+    }
 }
 
 #[test]

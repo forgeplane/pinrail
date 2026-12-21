@@ -209,7 +209,7 @@ fn cores_that_start_the_forwarder_at_once_share_one_port() {
 fn a_request_to_a_computer_that_another_took_over_from_answers_503() {
     let folders = folders();
     let host = serve(&folders, &[]);
-    let mut first = Client::connect(&host.registration).unwrap();
+    let mut first = Client::connect_as(&host.registration, "laptop").unwrap();
     first.call("events.subscribe", json!({})).unwrap();
     let url = first.call("api.start", json!({})).unwrap()["url"]
         .as_str()
@@ -231,7 +231,7 @@ fn a_request_to_a_computer_that_another_took_over_from_answers_503() {
         first.call("host.pair_wait", json!({"pairing": pairing["pairing"]}))
     });
     std::thread::sleep(Duration::from_millis(300));
-    let mut second = Client::connect(&host.registration).unwrap();
+    let mut second = Client::take_over(&host.registration, "desktop").unwrap();
     second.call("events.subscribe", json!({})).unwrap();
     let (status, took) = asking.join().unwrap();
     assert_eq!(status, 503);

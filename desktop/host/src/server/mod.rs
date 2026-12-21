@@ -735,8 +735,10 @@ async fn connection<R, W>(
             .unwrap_or_else(|e| e.into_inner())
             .replace(mine)
         {
-            // the same link on a better route, or another computer
-            let other = previous_link.is_none() || previous_link != link;
+            // the same link on a better route, or another computer's link;
+            // a controller that names no link, as an upgrade's or a stop's,
+            // is neither, and the link it replaces connects again
+            let other = previous_link.is_some() && link.is_some() && previous_link != link;
             let _ = previous.send(other);
         }
         *shared.idle_since.lock().unwrap_or_else(|e| e.into_inner()) = None;

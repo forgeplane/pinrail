@@ -132,6 +132,17 @@ async fn after_a_dropped_connection_the_link_gets_the_events_it_missed() {
     .await
     .unwrap();
 
+    // whether the link ever says another computer uses the host
+    let taken = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mut states = link.watch();
+    let seen = taken.clone();
+    tokio::spawn(async move {
+        while states.changed().await.is_ok() {
+            if *states.borrow_and_update() == HostState::TakenOver {
+                seen.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+    });
     // another controller takes the host for a while and starts a terminal
     let registration = registration(&folders);
     let blocking = tokio::task::spawn_blocking(move || {
@@ -146,11 +157,13 @@ async fn after_a_dropped_connection_the_link_gets_the_events_it_missed() {
     let spawned = blocking.await.unwrap();
     let id = spawned["terminal"].as_str().unwrap().to_string();
 
-    // the link waits until it is told to take the host back, then resumes
-    // its events
-    state_until(&link, |s| *s == HostState::TakenOver).await;
-    link.reconnect();
-    let (again, terminals) = connected(&mut events).await;
+    // a controller that names no link, as an upgrade's or a stop's, is
+    // not another computer: the link takes the host back on its own, and
+    // resumes its events
+    let (again, terminals) = tokio::time::timeout(Duration::from_secs(10), connected(&mut events))
+        .await
+        .expect("the link took the host back on its own");
+    assert!(!taken.load(std::sync::atomic::Ordering::SeqCst));
     assert_eq!(again, instance);
     assert!(
         terminals
