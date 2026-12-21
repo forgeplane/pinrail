@@ -415,3 +415,40 @@ fn a_new_address_is_listened_on_beside_a_kept_one_the_machine_lacks() {
         "{status}"
     );
 }
+
+/// Whether the host closed `stream` within `within`, rather than waiting
+/// for it to say something.
+fn closed_within(stream: &mut std::net::TcpStream, within: Duration) -> bool {
+    use std::io::Read;
+    stream.set_read_timeout(Some(within)).unwrap();
+    match stream.read(&mut [0u8; 64]) {
+        Ok(0) => true,
+        Err(e) => !matches!(
+            e.kind(),
+            std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+        ),
+        Ok(_) => false,
+    }
+}
+
+#[test]
+fn a_source_with_handshakes_in_progress_up_to_its_limit_is_refused_another() {
+    let folders = folders();
+    let port = free_port();
+    keep_direct(&folders, json!({"addresses": ["127.0.0.1"], "port": port}));
+    let _host = serve(&folders, &[]);
+    let connect = || std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    // four that never start their handshake, as many as one source may
+    // have in progress
+    let mut silent: Vec<_> = (0..4).map(|_| connect()).collect();
+    let mut fifth = connect();
+    assert!(closed_within(&mut fifth, Duration::from_secs(3)));
+    for stream in &mut silent {
+        assert!(!closed_within(stream, Duration::from_millis(200)));
+    }
+    // once they end, the source may start another
+    drop(silent);
+    std::thread::sleep(Duration::from_millis(1_200));
+    let mut next = connect();
+    assert!(!closed_within(&mut next, Duration::from_secs(1)));
+}

@@ -596,6 +596,45 @@ test("--server on Linux installs the host from the release, links it, and instal
   }
 });
 
+test("--server on Linux over an earlier install replaces the host and installs the service again", async () => {
+  const home = makeTempDir("pinrail-linux-server-again-");
+  const binDir = path.join(home, ".local", "bin");
+  const dest = path.join(home, ".local", "share", "pinrail", "bin");
+  const install = async (version) => {
+    const hostTar = buildTarGz({
+      "pinrail-host": { content: fakeHost(version), mode: 0o755 },
+      pinrail: { content: `#!/bin/sh\necho 'pinrail ${version}'\n`, mode: 0o755 },
+    });
+    const srv = await startAssetServer({
+      [`pinrail-host-${version}-x86_64-unknown-linux-musl.tar.gz`]: hostTar,
+      [`pinrail-host-${version}-x86_64-unknown-linux-musl.tar.gz.sig`]: Buffer.from("signature"),
+    });
+    try {
+      const res = await runInstaller(["--server", "--bin-dir", binDir], {
+        HOME: home,
+        PINRAIL_OS: "Linux",
+        PINRAIL_ARCH: "x86_64",
+        PINRAIL_RELEASES_BASE: srv.baseUrl,
+      });
+      assert.equal(res.status, 0, res.stderr);
+    } finally {
+      await srv.close();
+    }
+  };
+  try {
+    await install("0.8.1");
+    await install("0.8.2");
+    assert.deepEqual(fs.readdirSync(dest).sort(), ["pinrail", "pinrail-host"]);
+    assert.match(fs.readFileSync(path.join(dest, "pinrail-host"), "utf8"), /pinrail-host\/0\.8\.2/);
+    assert.match(fs.readFileSync(path.join(dest, "pinrail"), "utf8"), /pinrail 0\.8\.2/);
+    assert.equal(fs.readlinkSync(path.join(binDir, "pinrail-host")), path.join(dest, "pinrail-host"));
+    assert.equal(fs.readlinkSync(path.join(binDir, "pinrail")), path.join(dest, "pinrail"));
+    assert.equal(fs.readFileSync(path.join(home, "service.log"), "utf8"), "install\ninstall\n");
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test("--server on Linux leaves a pinrail command that is not its link alone", async () => {
   const home = makeTempDir("pinrail-linux-server-cli-");
   const binDir = path.join(home, ".local", "bin");
