@@ -5802,6 +5802,7 @@ fn the_commands_that_act_as_the_person_need_cli_control() {
         &["output", "run_1"],
         &["host", "status"],
         &["send", "codex/ses_1", "Add the tests"],
+        &["resume", "codex/ses_1"],
     ] {
         let out = pinrail()
             .args(args)
@@ -5946,6 +5947,93 @@ fn an_agent_starts_sends_and_lists_runs_from_its_own_session() {
     run(&["send", "codex/ses_2", "Add a test"]);
     let mine = run(&["runs", "--mine"]);
     assert!(mine.contains("run_1"), "{mine}");
+}
+
+#[test]
+fn resume_resumes_a_session_by_its_handle_and_waits_for_the_task() {
+    let server = MockServer::start(Box::new(|method, path, body| match (method, path) {
+        ("GET", "/api/v1/sessions/claude-code/c-1/handles/review") => (
+            200,
+            r#"{"agent":"codex","id":"ses_2","handle":"review","run":"run_1"}"#.into(),
+        ),
+        ("POST", "/api/v1/sessions/codex/ses_2/resume") => {
+            let body: serde_json::Value = serde_json::from_str(body).unwrap();
+            assert!(body["cols"].is_u64() && body["rows"].is_u64(), "{body}");
+            (
+                201,
+                r#"{"run":{"id":"run_2","agent":"codex","state":"running","folder":"/w"},
+                    "session":{"agent":"codex","id":"ses_2"}}"#
+                    .into(),
+            )
+        }
+        ("POST", "/api/v1/sessions/codex/ses_2/messages") => {
+            let body: serde_json::Value = serde_json::from_str(body).unwrap();
+            assert_eq!(body["text"], "Review the fixes");
+            (201, r#"{"id": 9, "route": "queue"}"#.into())
+        }
+        ("GET", p) if p.starts_with("/api/v1/sessions/codex/ses_2/wait?") => {
+            assert!(p.contains("message=9"), "{p}");
+            (
+                200,
+                r#"{"id": "ses_2", "agent": "codex", "attention": "finished"}"#.into(),
+            )
+        }
+        ("GET", "/api/v1/sessions/codex/ses_2?parts=statuses%2Citems") => (200, THREAD.into()),
+        other => panic!("unexpected {other:?}"),
+    }));
+    let data = data_dir_with_token("tok");
+    let out = pinrail()
+        .args(["resume", "review", "--task", "Review the fixes", "--wait"])
+        .env("PINRAIL_JSON", "0")
+        .env("PINRAIL_URL", &server.url)
+        .env("PINRAIL_DATA_DIR", &data.0)
+        .env("CLAUDECODE", "1")
+        .env("CLAUDE_CODE_SESSION_ID", "c-1")
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        stdout.starts_with("Resumed codex in /w: run_2\nSession: ses_2\nHandle: review\n"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("pinrail send review"), "{stdout}");
+    assert!(stdout.contains("\nAmber Iron (ses_1)\n"), "{stdout}");
+}
+
+#[test]
+fn send_to_a_stopped_session_says_how_to_resume_it() {
+    let server = MockServer::start(Box::new(|method, path, _| match (method, path) {
+        ("POST", "/api/v1/sessions/codex/ses_1/messages") => {
+            (201, r#"{"id": 4, "route": "queue"}"#.into())
+        }
+        ("GET", "/api/v1/sessions/codex/ses_1?parts=") => (
+            200,
+            r#"{"session":{"agent":"codex","id":"ses_1","attention":"stopped",
+                "resume":{"resume":true,"while_running":false}}}"#
+                .into(),
+        ),
+        other => panic!("unexpected {other:?}"),
+    }));
+    let data = data_dir_with_token("tok");
+    let out = pinrail()
+        .args(["send", "codex/ses_1", "Review the fixes"])
+        .env("PINRAIL_JSON", "0")
+        .env("PINRAIL_URL", &server.url)
+        .env("PINRAIL_DATA_DIR", &data.0)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "Sent message 4 to ses_1.\nThe session is stopped: the message waits until it is \
+         resumed with pinrail resume codex/ses_1\n"
+    );
 }
 
 #[test]

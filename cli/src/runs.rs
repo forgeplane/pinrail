@@ -1,4 +1,5 @@
-//! `pinrail agents`, `start`, `runs`, `output`, `stop` and `host status`: the
+//! `pinrail agents`, `start`, `resume`, `runs`, `output`, `stop` and
+//! `host status`: the
 //! agents Pinrail runs in its terminal host, for the person at their own
 //! terminal. All but `agents` act as the person, with the person token the
 //! app writes to the data folder while the setting `/runtime/cli_control`
@@ -45,6 +46,30 @@ pub struct StartArgs {
     /// permission checks off are refused.
     #[arg(last = true)]
     args: Vec<String>,
+}
+
+#[derive(Args, Debug)]
+pub struct ResumeArgs {
+    /// The session: a run, such as run_01J…, a session, such as ses_01J…,
+    /// an agent and its session, such as codex/ses_01J…, or the handle
+    /// this agent started it with
+    target: String,
+    /// A message to send once the agent has resumed, as send does
+    #[arg(long)]
+    task: Option<String>,
+    /// The folder to resume it in, when the one it worked in is gone
+    #[arg(long)]
+    folder: Option<PathBuf>,
+    /// Attach this terminal to the agent once it has resumed
+    #[arg(long, conflicts_with = "wait")]
+    attach: bool,
+    /// Wait until the agent has received the --task message and is then
+    /// in one of the --until states, and print the session as session
+    /// show does
+    #[arg(long, requires = "task")]
+    wait: bool,
+    #[command(flatten)]
+    until: crate::sessions::Until,
 }
 
 #[derive(Args, Debug)]
@@ -198,7 +223,7 @@ pub fn start(client: &Client, args: StartArgs, output: Output) -> Result<u8> {
     }
     if args.wait {
         if output.markdown {
-            println!("{}", started_md(&started));
+            println!("{}", started_md("Started", &started));
         }
         // a session can be idle before its first prompt
         let after = [("after_turn", "0".to_string())];
@@ -222,7 +247,55 @@ pub fn start(client: &Client, args: StartArgs, output: Output) -> Result<u8> {
             .to_string();
         return crate::attach_to(client, run);
     }
-    output.data(&started, started_md);
+    output.data(&started, |started| started_md("Started", started));
+    Ok(0)
+}
+
+pub fn resume(client: &Client, args: ResumeArgs, output: Output) -> Result<u8> {
+    let (agent, id) = crate::sessions::resolve(client, &args.target)?;
+    let (cols, rows) = terminal_size().unwrap_or((120, 40));
+    let mut body = json!({"cols": cols, "rows": rows});
+    if let Some(folder) = &args.folder {
+        body["folder"] = json!(crate::full_path(folder)?.to_string_lossy());
+    }
+    let path = format!(
+        "/api/v1/sessions/{}/{}/resume",
+        segment(&agent),
+        segment(&id)
+    );
+    let mut resumed = client.post(&path, Some(&body))?;
+    // the handle names the resumed session as it named the stopped one
+    if crate::sessions::is_handle(&args.target) {
+        resumed["handle"] = json!(args.target);
+    }
+    let message = match &args.task {
+        Some(task) => crate::sessions::post_message(client, (&agent, &id), task)?["id"].as_i64(),
+        None => None,
+    };
+    if args.wait {
+        if output.markdown {
+            println!("{}", started_md("Resumed", &resumed));
+        }
+        let waited = crate::sessions::wait_for_message(
+            client,
+            (&agent, &id),
+            &args.target,
+            &args.until,
+            message,
+        )?;
+        return match waited {
+            Some(thread) => {
+                resumed["thread"] = thread;
+                output.data(&resumed, |both| crate::sessions::show_md(&both["thread"]));
+                Ok(0)
+            }
+            None => Ok(crate::EXIT_TIMEOUT),
+        };
+    }
+    if args.attach {
+        return crate::attach_to(client, text(&resumed["run"]["id"]).to_string());
+    }
+    output.data(&resumed, |resumed| started_md("Resumed", resumed));
     Ok(0)
 }
 
@@ -391,10 +464,12 @@ fn run_line(run: &Value) -> String {
     )
 }
 
-fn started_md(started: &Value) -> String {
+/// What `start` or `resume` did, said with `verb`, and how to reach the
+/// agent next.
+fn started_md(verb: &str, started: &Value) -> String {
     let run = &started["run"];
     let mut md = format!(
-        "Started {} in {}: {}\n",
+        "{verb} {} in {}: {}\n",
         text(&run["agent"]),
         text(&run["folder"]),
         text(&run["id"])

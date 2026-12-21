@@ -289,33 +289,27 @@ pub fn send(client: &Client, args: SendArgs, output: Output) -> Result<u8> {
         bail!("the message is empty");
     }
     let (agent, id) = resolve(client, &args.target)?;
-    let sent = client.post(
-        &format!(
-            "/api/v1/sessions/{}/{}/messages",
-            segment(&agent),
-            segment(&id)
-        ),
-        Some(&{
-            let mut body = serde_json::json!({ "text": text });
-            if let Some(from) = acting_session() {
-                body["from"] = from;
-            }
-            body
-        }),
-    )?;
+    let sent = post_message(client, (&agent, &id), &text)?;
     let message = sent["id"].as_i64();
     if !args.wait {
-        output.data(&sent, |_| sent_line(message, &id));
+        output.data(&sent, |sent| {
+            let mut line = sent_line(message, &id);
+            // nothing runs the session to type it in
+            if sent["route"] == "queue" && stopped(client, &agent, &id) {
+                line.push_str(&format!(
+                    "The session is stopped: the message waits until it is resumed with \
+                     pinrail resume {}\n",
+                    args.target
+                ));
+            }
+            line
+        });
         return Ok(0);
     }
     if output.markdown {
         println!("{}", sent_line(message, &id));
     }
-    let extra: Vec<_> = message
-        .map(|m| ("message", m.to_string()))
-        .into_iter()
-        .collect();
-    match wait_for(client, (&agent, &id), &args.target, &args.until, &extra)? {
+    match wait_for_message(client, (&agent, &id), &args.target, &args.until, message)? {
         Some(thread) => {
             let both = serde_json::json!({ "message": sent, "thread": thread });
             output.data(&both, |both| show_md(&both["thread"]));
@@ -323,6 +317,55 @@ pub fn send(client: &Client, args: SendArgs, output: Output) -> Result<u8> {
         }
         None => Ok(crate::EXIT_TIMEOUT),
     }
+}
+
+/// Sends the session `text` as the person, or as the agent of this
+/// session, and answers the message as the core records it.
+pub(crate) fn post_message(
+    client: &Client,
+    (agent, id): (&str, &str),
+    text: &str,
+) -> Result<Value> {
+    let mut body = serde_json::json!({ "text": text });
+    if let Some(from) = acting_session() {
+        body["from"] = from;
+    }
+    client.post(
+        &format!(
+            "/api/v1/sessions/{}/{}/messages",
+            segment(agent),
+            segment(id)
+        ),
+        Some(&body),
+    )
+}
+
+/// Waits as `wait_for` does, once the agent has received `message`.
+pub(crate) fn wait_for_message(
+    client: &Client,
+    session: (&str, &str),
+    target: &str,
+    until: &Until,
+    message: Option<i64>,
+) -> Result<Option<Value>> {
+    let extra: Vec<_> = message
+        .map(|m| ("message", m.to_string()))
+        .into_iter()
+        .collect();
+    wait_for(client, session, target, until, &extra)
+}
+
+/// Whether the session is stopped and Pinrail can resume it; false when
+/// that cannot be read.
+fn stopped(client: &Client, agent: &str, id: &str) -> bool {
+    let path = format!("/api/v1/sessions/{}/{}", segment(agent), segment(id));
+    // an empty list of parts reads the session alone
+    client
+        .get(&path, &[("parts", String::new())])
+        .is_ok_and(|shown| {
+            shown["session"]["attention"] == "stopped"
+                && shown["session"]["resume"]["resume"] == true
+        })
 }
 
 fn sent_line(message: Option<i64>, session: &str) -> String {
@@ -416,7 +459,7 @@ pub fn resolve(client: &Client, target: &str) -> Result<(String, String)> {
 }
 
 /// Whether `target` is written as a handle rather than an id.
-fn is_handle(target: &str) -> bool {
+pub(crate) fn is_handle(target: &str) -> bool {
     !target.is_empty()
         && !target.contains('/')
         && !target.starts_with("run_")

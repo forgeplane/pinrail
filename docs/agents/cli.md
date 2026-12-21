@@ -346,6 +346,7 @@ pinrail send tests "Run the full suite"
 pinrail output run_01J… --wait-for "test result" --timeout 300
 pinrail attach run_01J…
 pinrail stop run_01J…
+pinrail resume tests --task "Add the missing test" --wait
 ```
 
 | Command | What it does |
@@ -362,6 +363,7 @@ pinrail stop run_01J…
 | `pinrail output <run>` | Prints the last lines the agent's terminal showed: 20, or as many as `--lines` says, up to 500. With `--wait-for <text>`, it waits until the output contains the text. It exits with `4` when `--timeout` runs out, 60 seconds unless you set it, and with `1` when the agent has exited without showing the text. |
 | `pinrail attach <run or session>` | Draws the agent's screen in this terminal. You watch until you press a key, which takes control: your keys then go to the agent, and its terminal takes this one's size. <kbd>Ctrl+&#92;</kbd> and then <kbd>d</kbd> detaches, and the agent keeps running. |
 | `pinrail stop <run>` | Stops the agent, after giving it 2 seconds to exit. `--force` stops it at once. |
+| `pinrail resume <target>` | Resumes a stopped session in a new run, as Resume in the app does, and prints the run. The agent continues its conversation, and the session keeps its thread and its handle. Messages sent to the session while it was stopped are delivered once it runs. `--task` sends a message once it has resumed, and `--wait` then waits as `send --wait` does. `--folder` names the folder to resume it in when the one it worked in is gone, and `--attach` attaches this terminal. |
 | `pinrail host status` | Prints the terminal host's state and its terminals as JSON, for diagnosis. |
 
 :::caution[These commands act as you]

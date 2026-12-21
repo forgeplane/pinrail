@@ -352,6 +352,18 @@ enum Command {
     /// it needs the setting /runtime/cli_control on, as its error says.
     #[command(verbatim_doc_comment)]
     Start(runs::StartArgs),
+    /// Resume a stopped session in Pinrail's terminal host, as Resume in
+    /// the app does, and print its new run
+    ///
+    ///     pinrail resume review-codex
+    ///     pinrail resume ses_01J… --task "Review the fixes" --wait
+    ///     pinrail resume codex/ses_01J… --folder ~/code/app
+    ///
+    /// The session keeps its handle, its thread and the agent's
+    /// conversation. Messages sent to it while it was stopped are
+    /// delivered once it runs. Like start, this command acts as you.
+    #[command(verbatim_doc_comment)]
+    Resume(runs::ResumeArgs),
     /// Attach this terminal to an agent Pinrail started
     ///
     ///     pinrail attach run_01J…
@@ -1278,6 +1290,7 @@ fn run(cli: Cli) -> Result<u8> {
         }
         Command::Items(args) => items::run(&client, args, output),
         Command::Start(args) => runs::start(&runs::as_person(client)?, args, output),
+        Command::Resume(args) => runs::resume(&runs::as_person(client)?, args, output),
         Command::Attach(args) => {
             let client = runs::as_person(client)?;
             let ended = attach::run(&client, &args)?;

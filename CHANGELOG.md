@@ -30,6 +30,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Added
 
+- Add `pinrail resume`, which resumes a stopped session from the command
+  line, as Resume in the app does. The session keeps its handle, so an
+  agent can give the agents it started more work.
 - Add `pinrail browser a11y`, which checks the accessibility of a shared tab
   or of one element with axe-core. It reports problems such as low contrast,
   missing labels, wrong roles and focus order, with how to fix each one.

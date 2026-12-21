@@ -363,6 +363,7 @@ pinrail session show login-fix --stage last --only replies,notes
 pinrail send login-fix "Now add a test for it." --wait
 pinrail runs --mine                              # the agents you started
 pinrail stop login-fix
+pinrail resume login-fix --task "Check the new tests." --wait
 ```
 
 - **Give each agent a handle.** `--handle` names the session for you in
@@ -388,7 +389,7 @@ pinrail stop login-fix
   a note, ask the agent to write its answer to a Markdown file and reply
   with the path, then read the file.
 - **Stop the agents you started** once their work is done, unless the person
-  wants to keep them.
+  wants to keep them. `pinrail resume` gives a stopped one more work.
 
 [Delegating to other agents](references/delegating.md) covers each step,
 with how to write a task and how to run several agents at once.

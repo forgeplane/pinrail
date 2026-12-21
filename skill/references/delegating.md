@@ -129,6 +129,14 @@ pinrail stop login-fix
 each still runs. Stop each agent once its work is done, unless the person
 wants to keep it.
 
+To give a stopped agent more work later, resume its session instead of
+starting a new one. The agent keeps its conversation, and the session
+keeps its handle:
+
+```sh
+pinrail resume login-fix --task "Review the fixes since your last pass." --wait
+```
+
 ## What the person sees
 
 The person sees all of this in the app. Each session you start appears
