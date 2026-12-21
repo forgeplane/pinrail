@@ -107,6 +107,9 @@ export type HostConnection = {
   attempt?: number;
   next_in?: number;
   reason?: string;
+  /** while `reconnecting`, whether the host closed the handshake of the last
+   *  few tries, as it does once this computer is no longer paired */
+  refused?: boolean;
   /** while `incompatible`, whether the host is the newer side, if it said */
   newer?: boolean | null;
   /** while `ready`, how the link reaches the server: directly or over SSH */

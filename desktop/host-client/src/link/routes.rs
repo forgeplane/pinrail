@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use super::connect::{Established, establish};
+use super::connect::{Established, Unreached, establish};
 use super::{Connector, HostLink};
 
 /// How long after the first route the others start, so that a route that
@@ -16,7 +16,7 @@ const BETTER_EVERY: Duration = Duration::from_secs(60);
 impl HostLink {
     /// The first of `routes` to connect, as [`Connector::Routes`] says,
     /// and the reasons of all when none does.
-    pub(super) async fn race(&self, routes: &[Connector]) -> Result<Established, String> {
+    pub(super) async fn race(&self, routes: &[Connector]) -> Result<Established, Unreached> {
         let network = crate::network::watch().borrow().clone();
         let first = self
             .inner
@@ -55,8 +55,8 @@ impl HostLink {
                                 .insert(network, i);
                             return Ok(established);
                         }
-                        Ok((_, Err(reason))) => failures.push(reason),
-                        Err(error) => failures.push(error.to_string()),
+                        Ok((_, Err(unreached))) => failures.push(unreached),
+                        Err(error) => failures.push(Unreached::from(error.to_string())),
                     }
                     // none left to wait for: start the others now
                     if tries.is_empty() {
@@ -65,7 +65,7 @@ impl HostLink {
                         }
                     }
                 }
-                else => return Err(failures.join("; ")),
+                else => return Err(Unreached::all(failures)),
             }
         }
     }

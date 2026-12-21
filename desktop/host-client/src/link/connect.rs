@@ -29,10 +29,42 @@ pub(super) struct Established {
     pub(super) _child: Option<tokio::process::Child>,
 }
 
+/// Why a connector did not reach its host.
+#[derive(Debug)]
+pub(super) struct Unreached {
+    pub(super) reason: String,
+    /// A host closed the handshake of a direct connection, as one does for
+    /// a device it does not list as paired.
+    pub(super) refused: bool,
+}
+
+impl From<String> for Unreached {
+    fn from(reason: String) -> Self {
+        Unreached {
+            reason,
+            refused: false,
+        }
+    }
+}
+
+impl Unreached {
+    /// The failures of several tries in one: refused when any was.
+    pub(super) fn all(failures: Vec<Unreached>) -> Unreached {
+        Unreached {
+            refused: failures.iter().any(|f| f.refused),
+            reason: failures
+                .into_iter()
+                .map(|f| f.reason)
+                .collect::<Vec<_>>()
+                .join("; "),
+        }
+    }
+}
+
 /// Connects by one connector, without saying hello.
 pub(super) fn establish(
     connector: &Connector,
-) -> std::pin::Pin<Box<dyn Future<Output = Result<Established, String>> + Send + '_>> {
+) -> std::pin::Pin<Box<dyn Future<Output = Result<Established, Unreached>> + Send + '_>> {
     Box::pin(async move {
         let (socket, secret) = match connector {
             Connector::Routes(routes) => {
@@ -41,10 +73,10 @@ pub(super) fn establish(
                 for route in routes {
                     match establish(route).await {
                         Ok(established) => return Ok(established),
-                        Err(reason) => failures.push(reason),
+                        Err(unreached) => failures.push(unreached),
                     }
                 }
-                return Err(failures.join("; "));
+                return Err(Unreached::all(failures));
             }
             Connector::Direct {
                 addresses,
@@ -88,7 +120,7 @@ pub(super) fn establish(
         };
         let stream = crate::net::connect_async(&socket)
             .await
-            .map_err(|e| format!("{}: {e}", socket.display()))?;
+            .map_err(|e| Unreached::from(format!("{}: {e}", socket.display())))?;
         let (reader, writer) = crate::net::split(stream);
         Ok(Established {
             reader: Box::new(reader),
@@ -184,6 +216,7 @@ pub async fn reachable(
     direct(addresses, device, host)
         .await
         .map(|(address, _)| address)
+        .map_err(|unreached| unreached.reason)
 }
 
 /// A channel to the host at the first of `addresses` that answers, all
@@ -197,7 +230,7 @@ async fn direct(
         std::net::SocketAddr,
         pinrail_channel::Channel<tokio::net::tcp::OwnedReadHalf, tokio::net::tcp::OwnedWriteHalf>,
     ),
-    String,
+    Unreached,
 > {
     let mut tries = tokio::task::JoinSet::new();
     for &address in addresses {
@@ -206,17 +239,23 @@ async fn direct(
             let channel = async {
                 let stream = tokio::net::TcpStream::connect(address)
                     .await
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| (e.to_string(), false))?;
                 let _ = stream.set_nodelay(true);
                 let (reader, writer) = stream.into_split();
                 pinrail_channel::connect(reader, writer, &device, &host)
                     .await
-                    .map_err(|e| e.to_string())
+                    .map_err(|e| {
+                        let refused = matches!(e, pinrail_channel::Error::Closed);
+                        (e.to_string(), refused)
+                    })
             };
             match tokio::time::timeout(DIRECT_WITHIN, channel).await {
                 Ok(Ok(channel)) => Ok((address, channel)),
-                Ok(Err(error)) => Err(format!("{address}: {error}")),
-                Err(_) => Err(format!("{address}: no answer")),
+                Ok(Err((error, refused))) => Err(Unreached {
+                    reason: format!("{address}: {error}"),
+                    refused,
+                }),
+                Err(_) => Err(Unreached::from(format!("{address}: no answer"))),
             }
         });
     }
@@ -224,12 +263,12 @@ async fn direct(
     while let Some(joined) = tries.join_next().await {
         match joined {
             Ok(Ok(found)) => return Ok(found),
-            Ok(Err(reason)) => failures.push(reason),
-            Err(error) => failures.push(error.to_string()),
+            Ok(Err(unreached)) => failures.push(unreached),
+            Err(error) => failures.push(Unreached::from(error.to_string())),
         }
     }
     if failures.is_empty() {
-        failures.push("no address to connect to".to_string());
+        failures.push(Unreached::from("no address to connect to".to_string()));
     }
-    Err(failures.join("; "))
+    Err(Unreached::all(failures))
 }

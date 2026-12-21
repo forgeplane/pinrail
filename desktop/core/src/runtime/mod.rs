@@ -373,8 +373,9 @@ fn link_status(link: &pinrail_host_client::link::HostLink) -> Value {
             attempt,
             next_in,
             reason,
+            refused,
         } => json!({"enabled": true, "state": "reconnecting", "attempt": attempt,
-                    "next_in": next_in, "reason": reason}),
+                    "next_in": next_in, "reason": reason, "refused": refused}),
         HostState::Incompatible { reason, newer } => {
             json!({"enabled": true, "state": "incompatible", "reason": reason, "newer": newer})
         }

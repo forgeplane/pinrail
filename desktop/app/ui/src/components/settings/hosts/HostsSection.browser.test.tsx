@@ -1197,6 +1197,32 @@ test("a server paired with a code that unpaired this computer opens Pair with a 
     .toBeChecked();
 });
 
+test("a server paired with a code that keeps refusing this computer offers Pair again", async () => {
+  const refused = {
+    ...pi,
+    link: {
+      ...pi.link,
+      connection: {
+        enabled: true,
+        state: "reconnecting" as const,
+        attempt: 4,
+        next_in: 8,
+        reason: "100.64.0.7:7000: the other side closed the connection in the handshake",
+        refused: true,
+      },
+    },
+  };
+  fake.hosts = [local, refused];
+  await render(<HostsSection open />);
+  const row = page.getByTestId("host-h_pi");
+  await expect.element(row.getByText("The server keeps refusing this computer", { exact: false })).toBeVisible();
+  await expect.element(row.getByText("The connection to the server dropped", { exact: false })).not.toBeInTheDocument();
+  await row.getByRole("button", { name: "Pair again with pi" }).click();
+  await expect
+    .element(page.getByRole("dialog", { name: "Add a host" }).getByRole("radio", { name: "Pair with a code" }))
+    .toBeChecked();
+});
+
 test("a server added again under another name says which host it is", async () => {
   fake.hosts = [
     local,

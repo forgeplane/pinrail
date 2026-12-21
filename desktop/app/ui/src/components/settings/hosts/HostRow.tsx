@@ -67,8 +67,22 @@ function problems(
       },
     });
   }
+  const pairAgain = { label: "Pair again", name: `Pair again with ${host.name}`, onClick: actions.onPairAgain };
+  const refused = host.kind === "direct" && link.connection?.state === "reconnecting" && link.connection.refused;
   const dropped = reconnecting(host);
-  if (dropped) list.push({ tone: "warn", text: dropped });
+  if (refused) {
+    list.push({
+      tone: "warn",
+      text: (
+        <>
+          The server keeps refusing this computer, as it does when another computer removed it from the devices paired
+          with the server. To pair again, run this on {host.name}, choose Pair again and paste the link it prints:
+          <ServerCommand command="pinrail-host pair-code" />
+        </>
+      ),
+      action: pairAgain,
+    });
+  } else if (dropped) list.push({ tone: "warn", text: dropped });
   if (link.connection?.state === "taken_over") {
     list.push({
       tone: "warn",
@@ -82,7 +96,6 @@ function problems(
       text: `This server is already added as ${link.duplicate_of}. Pinrail connects to it there, and you can remove this one.`,
     });
   }
-  const pairAgain = { label: "Pair again", name: `Pair again with ${host.name}`, onClick: actions.onPairAgain };
   if (host.kind === "direct" && link.connection?.state === "unpaired") {
     list.push({
       tone: "warn",

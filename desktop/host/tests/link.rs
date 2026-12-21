@@ -683,10 +683,19 @@ async fn a_paired_device_connects_directly_until_it_is_removed() {
     let listed = link.call("terminal.list", json!({})).await.unwrap();
     assert_eq!(listed, json!([]));
 
-    // a device that is not paired is refused
+    // a device that is not paired is refused, and after a few refusals in
+    // a row the link says it may no longer be paired
     let stranger = pinrail_channel::Keys::generate().unwrap();
     let refused = HostLink::start(direct(&stranger), "pinrail-core/test");
-    state_until(&refused, |s| matches!(s, HostState::Reconnecting { .. })).await;
+    let first = state_until(&refused, |s| matches!(s, HostState::Reconnecting { .. })).await;
+    assert!(
+        matches!(first, HostState::Reconnecting { refused: false, .. }),
+        "{first:?}"
+    );
+    state_until(&refused, |s| {
+        matches!(s, HostState::Reconnecting { refused: true, .. })
+    })
+    .await;
     refused.stop();
 
     // removing the device closes its connection, and refuses the next

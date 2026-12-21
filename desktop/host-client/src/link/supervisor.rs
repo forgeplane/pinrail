@@ -5,12 +5,16 @@
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use super::connect::{Established, establish};
+use super::connect::{Established, Unreached, establish};
 use super::{Connector, HostEvent, HostLink, HostState};
 
 /// The delays between attempts to reconnect, each with up to 20 % jitter;
 /// the last repeats.
 const BACKOFF: [u64; 7] = [1, 2, 4, 8, 16, 30, 60];
+/// How many attempts in a row a host closes the handshake of before the
+/// link says it may no longer list this computer as paired: one can also
+/// be its limit on handshakes.
+const REFUSED_IN_A_ROW: u32 = 3;
 
 /// Why a connection ended.
 pub(super) enum Failure {
@@ -49,6 +53,8 @@ impl HostLink {
     /// replaces it, and reconnects with backoff, until stopped.
     pub(super) async fn run(self) {
         let mut attempt = 0u32;
+        // the attempts in a row whose handshake the host closed
+        let mut refused = 0u32;
         let mut resume: Option<(String, u64)> = None;
         let mut phase = Phase::Connect;
         loop {
@@ -71,8 +77,14 @@ impl HostLink {
                             self.ended("the link starts again")
                         }
                         found = self.connect() => match found {
-                            Ok(established) => Phase::Serve(Box::new(established)),
-                            Err(reason) => self.ended(&reason),
+                            Ok(established) => {
+                                refused = 0;
+                                Phase::Serve(Box::new(established))
+                            }
+                            Err(unreached) => {
+                                refused = if unreached.refused { refused + 1 } else { 0 };
+                                self.ended(&unreached.reason)
+                            }
                         },
                     }
                 }
@@ -147,6 +159,7 @@ impl HostLink {
                         attempt,
                         next_in: delay.as_secs_f64(),
                         reason,
+                        refused: refused >= REFUSED_IN_A_ROW,
                     });
                     tokio::select! {
                         () = self.inner.stop.notified() => break,
@@ -181,7 +194,7 @@ impl HostLink {
 
     /// Finds the host by the link's connector, racing its routes when it
     /// has several.
-    async fn connect(&self) -> Result<Established, String> {
+    async fn connect(&self) -> Result<Established, Unreached> {
         match &self.inner.connector {
             Connector::Routes(routes) => self.race(routes).await,
             connector => establish(connector).await,

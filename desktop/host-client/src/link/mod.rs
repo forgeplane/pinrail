@@ -83,6 +83,10 @@ pub enum HostState {
         /// Seconds until the next attempt.
         next_in: f64,
         reason: String,
+        /// The host closed the handshake of the last few attempts, as it
+        /// does once another computer removed this one from its paired
+        /// devices.
+        refused: bool,
     },
     /// The host speaks another generation of the protocol: a newer one
     /// when `newer`, if the host said which. The link tries again every
