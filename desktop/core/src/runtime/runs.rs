@@ -226,7 +226,7 @@ const LOCAL_ID_FOR: std::time::Duration = std::time::Duration::from_secs(600);
 pub struct Reconciled {
     /// The runs that ended, with why.
     pub ended: Vec<RunRow>,
-    /// The terminals whose `run` label names no live run, to stop.
+    /// The terminals of this host's runs that are no longer live, to stop.
     pub orphans: Vec<String>,
 }
 
@@ -1109,8 +1109,8 @@ impl super::Runtime {
     /// Brings the runs in line with the terminals the host listed after
     /// `listing`, the mark of [`Self::before_listing`]: a starting run the
     /// host spawned is running, a run whose terminal exited or is gone
-    /// ends, and a terminal whose `run` label names no live run is to be
-    /// stopped. A run being spawned right now is left alone, and so is one
+    /// ends, and a terminal whose `run` label names a run of this host that
+    /// is no longer live is to be stopped. A run being spawned right now is left alone, and so is one
     /// whose spawn the host answered after the mark, which the list may
     /// not have.
     pub fn reconcile(
@@ -1189,16 +1189,28 @@ impl super::Runtime {
                 live.insert(run.id);
             }
         }
-        done.orphans = terminals
-            .iter()
-            .filter(|t| t.get("exit").is_none())
-            .filter(|t| {
-                t["labels"]["run"]
-                    .as_str()
-                    .is_some_and(|run| !live.contains(run))
-            })
-            .filter_map(|t| t["terminal"].as_str().map(str::to_string))
-            .collect();
+        // on a server, only the terminals of this host's own runs: another
+        // computer paired with it, or the same server added under another
+        // name, runs agents there that this core does not know. This
+        // computer's host serves this core alone, which stops what it
+        // does not know.
+        let mut orphans = Vec::new();
+        for terminal in terminals.iter().filter(|t| t.get("exit").is_none()) {
+            let Some(run) = terminal["labels"]["run"].as_str() else {
+                continue;
+            };
+            if live.contains(run) {
+                continue;
+            }
+            let ours = match self.db.run(run)? {
+                Some(row) => row.host == host,
+                None => host == super::LOCAL,
+            };
+            if ours && let Some(id) = terminal["terminal"].as_str() {
+                orphans.push(id.to_string());
+            }
+        }
+        done.orphans = orphans;
         if let Some(boot) = boot {
             self.db.set_host_boot(host, &boot)?;
         }

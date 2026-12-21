@@ -2106,3 +2106,52 @@ async fn antigravity_preserves_multiple_replies_in_one_turn_without_duplicating_
     assert_eq!(turns[2].prompt.as_deref(), Some("Silent turn"));
     assert!(turns[2].replies.is_empty());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn on_a_server_only_the_terminals_of_its_own_runs_are_stopped() {
+    let setup = Setup::new();
+    let db = setup.db();
+    let folder = setup.folder("app");
+    let runtime = setup.app.runtime();
+    let server = runtime.hosts().add_ssh_host("box", "p@box").unwrap();
+    let alias = runtime.hosts().add_ssh_host("alias", "p@alias").unwrap();
+    let now = chrono::Utc::now();
+    let folder = folder.to_string_lossy().into_owned();
+    for (id, host) in [("run_mine", &server.id), ("run_alias", &alias.id)] {
+        db.insert_run(
+            &NewRun {
+                id,
+                host,
+                agent: "claude-code",
+                kind: "start",
+                folder: &folder,
+                argv: &[],
+                task: None,
+                args: &[],
+                created_by: "app",
+                token_digest: id,
+                session: None,
+                agent_session: None,
+                checkout: None,
+                parent: None,
+            },
+            now,
+        )
+        .unwrap();
+        db.end_run(id, "exited", Some(0), None, now).unwrap();
+    }
+    let terminal = |id: &str, run: &str| json!({"terminal": id, "labels": {"run": run}});
+    let listed = json!([
+        // a run of this host that ended
+        terminal("t_mine", "run_mine"),
+        // the same server added under another name
+        terminal("t_alias", "run_alias"),
+        // another computer paired with the server
+        terminal("t_theirs", "run_of_another_computer"),
+    ]);
+    let listing = runtime.before_listing();
+    let reconciled = runtime
+        .reconcile(&server.id, None, &listed, listing)
+        .unwrap();
+    assert_eq!(reconciled.orphans, ["t_mine"]);
+}
