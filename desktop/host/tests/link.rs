@@ -821,6 +821,103 @@ async fn a_link_races_its_routes_remembers_the_winner_and_moves_to_the_first() {
     link.stop();
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_from_the_server_waits_while_the_link_moves_to_a_better_route() {
+    use base64::Engine;
+    use pinrail_host::link::Route;
+    use pinrail_host::pairing;
+    use pinrail_host::paths::Paths;
+    use std::io::{Read, Write};
+
+    let folders = folders();
+    let _stop = StopHost(folders.data.clone());
+    let starter = HostLink::start(launcher(&folders), "pinrail-core/test");
+    connected(&mut starter.events()).await;
+    starter.stop();
+    let registration = registration(&folders);
+    let device = pinrail_channel::Keys::generate().unwrap();
+    let host = pairing::pair(&Paths::new(&folders.data), device.public(), "laptop").unwrap();
+    // the direct route does not work yet, so the link takes the local one
+    let unused = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = unused.local_addr().unwrap();
+    drop(unused);
+    let link = HostLink::start(
+        Connector::Routes(vec![
+            Connector::Direct {
+                addresses: vec![address],
+                device,
+                host,
+            },
+            Connector::Socket {
+                socket: registration.socket.clone(),
+                secret: registration.secret.clone(),
+            },
+        ]),
+        "pinrail-core/test",
+    );
+    let mut events = link.events();
+    connected(&mut events).await;
+    assert_eq!(link.route(), Some(Route::Local));
+
+    // an agent's pinrail command waits for the person
+    let url = link.call("api.start", json!({})).await.unwrap()["url"]
+        .as_str()
+        .unwrap()
+        .trim_start_matches("http://")
+        .to_string();
+    let asking = std::thread::spawn(move || {
+        let mut stream = std::net::TcpStream::connect(&url).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(30)))
+            .unwrap();
+        write!(
+            stream,
+            "GET /api/v1/reviews/r1/wait HTTP/1.1\r\nhost: {url}\r\n\
+             authorization: Run t0k3n\r\n\r\n"
+        )
+        .unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        response[9..12].to_string()
+    });
+    let forwarded = loop {
+        match tokio::time::timeout(Duration::from_secs(10), events.recv()).await {
+            Ok(Ok(HostEvent::Event { method, params })) if method == "api" => break params,
+            Ok(Ok(_)) => {}
+            other => panic!("no forwarded request: {other:?}"),
+        }
+    };
+
+    // the direct route works now, and the link moves to it
+    let control = registration.clone();
+    tokio::task::spawn_blocking(move || {
+        Client::observe(&control).unwrap().call(
+            "host.direct",
+            json!({"addresses": ["127.0.0.1"], "port": address.port()}),
+        )
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    link.look_again();
+    let deadline = std::time::Instant::now() + Duration::from_secs(15);
+    while link.route() != Some(Route::Direct(address)) {
+        assert!(std::time::Instant::now() < deadline, "{:?}", link.route());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    // the old connection has gone by the time the person answers
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    link.call(
+        "api.reply",
+        json!({"id": forwarded["id"], "status": 200, "headers": [],
+               "body": base64::engine::general_purpose::STANDARD.encode("{}")}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(asking.join().unwrap(), "200");
+    link.stop();
+}
+
 /// A host that a shell stands in for, reached as a command: it answers the
 /// hello and, with `subscribed`, the subscription, then stops reading what
 /// the link writes and pings every half second.

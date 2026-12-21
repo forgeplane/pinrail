@@ -862,8 +862,12 @@ async fn connection<R, W>(
     // a pairing whose pair-code went away, as with Ctrl+C, ends
     shared.pairing.end_owned(id);
     shared.context.events.unsubscribe(id);
-    // the requests the core that went away was to answer
-    if !shared.context.events.subscribed()
+    // the requests the core that went away was to answer; a link that
+    // moved to a better route answers them on its new connection, which
+    // may not have subscribed yet
+    let moved = replaced_until.is_some() && !taken_over;
+    if !moved
+        && !shared.context.events.subscribed()
         && let Some(forwarder) = shared.forwarder.get()
     {
         forwarder.core_gone();

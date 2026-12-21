@@ -23,8 +23,8 @@ pub(super) const HELLO_WITHIN: Duration = Duration::from_secs(10);
 /// How long one write may take before the connection counts as stuck, as
 /// when the host stops reading while it still pings.
 const WRITE_WITHIN: Duration = Duration::from_secs(45);
-/// How long the old connection of a move to a better route answers the
-/// calls sent on it before it closes, as long as the host gives it.
+/// How long the old connection of a move to a better route stays open for
+/// the calls sent on it, until the host closes it for the new one.
 const DRAIN_WITHIN: Duration = Duration::from_secs(15);
 
 /// The frames waiting to be written: the usual ones, and the bulk ones of
@@ -378,18 +378,13 @@ impl HostLink {
                 };
                 *resume = Some((instance, seen));
                 *next = Some(*better);
-                // this one answers the calls sent on it, then closes
+                // this one answers the calls sent on it, and stays open
+                // until the host closes it for the new one, so that the
+                // host never sees this link gone in between and fails the
+                // requests it forwarded to it
                 tokio::spawn(async move {
                     let _child = _child;
-                    let answered = async {
-                        while !connection.pending().is_empty() {
-                            tokio::time::sleep(Duration::from_millis(10)).await;
-                        }
-                    };
-                    tokio::select! {
-                        _ = read => {}
-                        _ = tokio::time::timeout(DRAIN_WITHIN, answered) => {}
-                    }
+                    let _ = tokio::time::timeout(DRAIN_WITHIN, read).await;
                     write.abort();
                     connection.close();
                 });
