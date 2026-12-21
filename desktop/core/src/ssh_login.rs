@@ -435,6 +435,14 @@ impl Logins {
         state
     }
 
+    /// The public key of the host on `host`, as it was last probed.
+    pub fn probed_key(&self, host: &str) -> Option<String> {
+        match &self.entries().get(host)?.probe {
+            Some(Ok(probe)) => probe.host_key.clone(),
+            _ => None,
+        }
+    }
+
     /// Whether Pinrail is being installed on, or removed from, `host`.
     pub fn installing_on(&self, host: &str) -> bool {
         self.installing().contains_key(host)
@@ -613,6 +621,12 @@ impl Logins {
         }
         let key =
             crate::ssh_pair::pair(&self.ssh, self.shared_args(), target, keys.public()).await?;
+        // the same server, added under another name
+        if let Some(other) = db.host_with_key(&key).map_err(|e| e.to_string())?
+            && other.id != host
+        {
+            return Err(format!("This server is already added as {}.", other.name));
+        }
         db.set_host_key(host, Some(&key)).map_err(|e| e.to_string())
     }
 

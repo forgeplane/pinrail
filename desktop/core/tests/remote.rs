@@ -2010,3 +2010,49 @@ async fn a_connected_server_is_told_to_unpair_this_computer_however_soon_its_lin
     let paths = pinrail_host::paths::Paths::new(&data);
     assert_eq!(pairing::devices(&paths).unwrap(), []);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_added_again_under_another_ssh_name_does_not_take_it_over() {
+    let linked = linked().await;
+    let (app, host) = (&linked.app, &linked.host);
+    paired(app, host).await;
+    let folder = linked.server.state.join("home/project");
+    std::fs::create_dir_all(&folder).unwrap();
+    let run = linked.start(&folder).await;
+
+    let (status, added) = call(
+        app,
+        "POST",
+        "/api/v1/hosts",
+        Some(json!({"target": "p@box-alias", "name": "alias"})),
+    )
+    .await;
+    assert_eq!(status, 201, "{added}");
+    let alias = added["id"].as_str().unwrap().to_string();
+    let first = added_name(app, host).await;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let (_, checked) = call(app, "POST", &format!("/api/v1/hosts/{alias}/check"), None).await;
+        if checked["link"]["duplicate_of"] == first.as_str() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{checked}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    // the first keeps its link and its agent, and the second is not linked
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert!(app.state.runtime().server_status(&alias).is_none());
+    assert_eq!(app.state.runtime().hosts().host_key(&alias).unwrap(), None);
+    assert_eq!(
+        app.state.runtime().server_status(host).unwrap()["state"],
+        "ready"
+    );
+    let id = run["id"].as_str().unwrap();
+    assert_eq!(linked.run(id).await["state"], "running");
+}
+
+/// The name of the host `id`.
+async fn added_name(app: &App, id: &str) -> String {
+    let (_, host) = call(app, "GET", &format!("/api/v1/hosts/{id}"), None).await;
+    host["name"].as_str().unwrap().to_string()
+}

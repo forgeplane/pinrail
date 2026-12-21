@@ -52,6 +52,8 @@ Commands:
            --device and --name
   unpair   Refuse direct connections from the device --device, and print
            the paired devices left, as JSON
+  key      Print the host's public key, in hex, or nothing while it has
+           none
   formats  Print the snapshot formats this host reads, best first, as
            JSON; an older host hands its screens over in the first it
            can write
@@ -230,6 +232,17 @@ Options:
             "pair-code" => pair_code(&args),
             "pair" => pair(&args),
             "unpair" => unpair(&args),
+            "key" => {
+                match pinrail_host::pairing::public_key(&Paths::new(&args.data_dir).host_key()) {
+                    Ok(key) => {
+                        if let Some(key) = key {
+                            println!("{key}");
+                        }
+                        ExitCode::SUCCESS
+                    }
+                    Err(error) => fail(&error.to_string()),
+                }
+            }
             "connect" => connect(&args.data_dir, args.start),
             "hold" => match pinrail_host::holder::hold(&args.data_dir, args.idle_exit) {
                 Ok(()) => ExitCode::SUCCESS,

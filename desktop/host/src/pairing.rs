@@ -60,6 +60,18 @@ pub fn keys(path: &Path) -> io::Result<(Keys, bool)> {
     }
 }
 
+/// The host's public key at `path`, in hex, or `None` while it has none.
+/// Unlike [`keys`], it makes no key.
+pub fn public_key(path: &Path) -> io::Result<Option<String>> {
+    match fs::read_to_string(path) {
+        Ok(text) => parse_key(text.trim())
+            .map(|private| Some(key_text(Keys::from_private(private).public())))
+            .ok_or_else(|| invalid(path, "holds no key")),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 /// What a device needs to pair with a host by code: where the host
 /// listens, its key, and the code's one-time secret. The host prints it as
 /// `pinrail://pair?address=…&port=…&host=…&secret=…`, with the key and the

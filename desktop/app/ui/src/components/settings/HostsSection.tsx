@@ -60,6 +60,7 @@ function stateOf(host: Host): { label: string; tone: Tone; detail?: string } {
   if (host.link.state === "logged_in" && host.link.install === "uninstalling") {
     return { label: "Uninstalling Pinrail", tone: "neutral" };
   }
+  if (host.link.duplicate_of) return { label: "Already added", tone: "warn" };
   const connection = host.link.connection;
   switch (connection?.state) {
     case "ready":
@@ -746,6 +747,12 @@ function problems(
       tone: "warn",
       text: "Pinrail on another computer is using this server. A server works with one computer at a time.",
       action: { label: "Take over", name: `Take over ${host.name}`, onClick: actions.onTakeOver },
+    });
+  }
+  if (link.duplicate_of) {
+    list.push({
+      tone: "warn",
+      text: `This server is already added as ${link.duplicate_of}. Pinrail connects to it there, and you can remove this one.`,
     });
   }
   const pairAgain = { label: "Pair again", name: `Pair again with ${host.name}`, onClick: actions.onPairAgain };

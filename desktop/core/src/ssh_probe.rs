@@ -36,6 +36,8 @@ pub struct Probe {
     /// The version `pinrail-host` installed by Pinrail reports, such as
     /// `0.7.0`.
     pub host_version: Option<String>,
+    /// The public key of that host, in hex, once it has one.
+    pub host_key: Option<String>,
     /// The `pinrail` the login shell finds, if it finds one.
     pub pinrail_path: Option<String>,
     /// The version that `pinrail` reports.
@@ -94,6 +96,7 @@ ipath=$(PINRAIL_ENV_PROBE=1 $t "${{SHELL:-/bin/sh}}" -l -i -c 'printf "\nPINRAIL
 if [ -n "$ipath" ]; then PATH="$ipath:$PATH"; fi
 if [ -x "$bin/pinrail-host" ]; then
   echo "host_version=$("$bin/pinrail-host" --version | head -n 1)"
+  echo "host_key=$("$bin/pinrail-host" key 2>/dev/null | head -n 1)"
 fi
 if p=$(command -v pinrail); then
   echo "pinrail_path=$p"
@@ -138,6 +141,10 @@ pub fn parse(output: &str) -> Result<Probe, String> {
             "host_version" => {
                 probe.host_version =
                     some().map(|v| v.strip_prefix("pinrail-host/").unwrap_or(&v).to_string())
+            }
+            "host_key" => {
+                probe.host_key = pinrail_host::pairing::parse_key(value)
+                    .map(|key| pinrail_host::pairing::key_text(&key))
             }
             "pinrail_path" => probe.pinrail_path = some(),
             "pinrail_version" => probe.pinrail_version = some(),
@@ -214,12 +221,13 @@ mod tests {
 
     #[test]
     fn the_output_reads_into_what_the_server_has() {
-        let probe = parse(
+        let probe = parse(&format!(
             "system=Linux\narch=x86_64\nuser=dev\nhome=/home/dev\n\
-             host_version=pinrail-host/0.7.0\npinrail_path=/home/dev/.local/bin/pinrail\n\
+             host_version=pinrail-host/0.7.0\nhost_key={}\npinrail_path=/home/dev/.local/bin/pinrail\n\
              pinrail_version=pinrail 0.7.0\nlinger=no\ntailscale=100.101.2.3\n\
              tailscale=fd7a::1\nagent=claude-code /usr/bin/claude\nagent=unknown /x\nend=1\n",
-        )
+            "ab".repeat(32)
+        ))
         .unwrap();
         assert_eq!(
             probe,
@@ -230,6 +238,7 @@ mod tests {
                 user: "dev".into(),
                 home: "/home/dev".into(),
                 host_version: Some("0.7.0".into()),
+                host_key: Some("ab".repeat(32)),
                 pinrail_path: Some("/home/dev/.local/bin/pinrail".into()),
                 pinrail_version: Some("pinrail 0.7.0".into()),
                 linger: Some(false),

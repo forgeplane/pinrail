@@ -486,7 +486,7 @@ fn link_servers(app: Arc<Pinrail>) {
             };
             let servers: std::collections::HashMap<String, String> = hosts
                 .iter()
-                .filter(|h| h.kind == "ssh")
+                .filter(|h| h.kind == "ssh" && duplicate_of(&app, &hosts, &h.id).is_none())
                 .filter_map(|h| Some((h.id.clone(), h.target.clone()?)))
                 .collect();
             let paired: Vec<String> = hosts
@@ -530,6 +530,26 @@ fn link_servers(app: Arc<Pinrail>) {
             }
         }
     });
+}
+
+/// The host listed before the server `id` in `hosts` that is the same
+/// server, as one added under two SSH names, or by code and with SSH. Its
+/// key is the one the server was paired with or, before that, probed.
+pub(crate) fn duplicate_of(
+    app: &Pinrail,
+    hosts: &[crate::db::HostRow],
+    id: &str,
+) -> Option<crate::db::HostRow> {
+    let key_of = |id: &str| {
+        let paired = app.runtime().hosts().host_key(id).ok().flatten();
+        paired.or_else(|| app.logins().probed_key(id))
+    };
+    let key = key_of(id)?;
+    hosts
+        .iter()
+        .take_while(|h| h.id != id)
+        .find(|h| h.id != LOCAL && key_of(&h.id).as_deref() == Some(key.as_str()))
+        .cloned()
 }
 
 /// The direct route to the server `id`, when the person turned it on and

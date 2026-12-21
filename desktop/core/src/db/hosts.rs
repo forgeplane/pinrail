@@ -189,6 +189,19 @@ impl Db {
         Ok(host)
     }
 
+    /// The host, not removed, whose key is `key`.
+    pub fn host_with_key(&self, key: &str) -> rusqlite::Result<Option<HostRow>> {
+        self.read()
+            .query_row(
+                &format!(
+                    "SELECT {COLUMNS} FROM hosts WHERE removed_at IS NULL AND public_key = ?1"
+                ),
+                params![key],
+                row,
+            )
+            .optional()
+    }
+
     /// The server paired with a code whose host key is `key`, which a new
     /// link pairs again in place.
     pub fn direct_host_with_key(&self, key: &str) -> rusqlite::Result<Option<HostRow>> {

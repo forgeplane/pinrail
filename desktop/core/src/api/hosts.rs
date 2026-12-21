@@ -74,6 +74,12 @@ fn host_json(state: &Pinrail, host: &HostRow) -> Value {
         if let Some(connection) = state.runtime().server_status(&host.id) {
             link["connection"] = connection;
         }
+        // the same server, added before under another name, is linked alone
+        if let Ok(hosts) = state.runtime().hosts().hosts()
+            && let Some(other) = crate::runtime::duplicate_of(state, &hosts, &host.id)
+        {
+            link["duplicate_of"] = json!(other.name);
+        }
         link
     };
     json!({

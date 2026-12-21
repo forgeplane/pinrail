@@ -78,6 +78,9 @@ export type Host = {
     /** what the server had when it was last probed, or why the probe failed */
     probe?: HostProbe;
     probe_error?: string;
+    /** the name of the host added before that is the same server, which
+     *  Pinrail connects to in its place */
+    duplicate_of?: string;
     /** whether Pinrail is to be installed or upgraded there */
     install?: "needed" | "upgrade" | "current" | "unsupported" | "installing" | "uninstalling";
     /** for a server paired with a code that needs an upgrade, the command

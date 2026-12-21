@@ -1163,3 +1163,15 @@ test("a server paired with a code that unpaired this computer opens Pair with a 
     .element(page.getByRole("dialog", { name: "Add a host" }).getByRole("radio", { name: "Pair with a code" }))
     .toBeChecked();
 });
+
+test("a server added again under another name says which host it is", async () => {
+  fake.hosts = [
+    local,
+    { ...box, link: linkedLink },
+    { ...box, id: "h_alias", name: "alias", link: { ...box.link, duplicate_of: "box" } },
+  ];
+  await render(<HostsSection open />);
+  const row = page.getByTestId("host-h_alias");
+  await expect.element(row.getByText("Already added")).toBeVisible();
+  await expect.element(row.getByText("This server is already added as box.", { exact: false })).toBeVisible();
+});
