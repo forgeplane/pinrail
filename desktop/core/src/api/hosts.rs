@@ -831,30 +831,44 @@ async fn start_pairing(
         port: link.address.port(),
     };
     let app = state.clone();
+    let deciding = Arc::new(std::sync::Mutex::new(false));
+    let decided = deciding.clone();
+    let ended_id = id.clone();
     let task = tokio::spawn(async move {
-        let finished = match asking.answer().await {
-            Ok(true) => match app.runtime().hosts().add_direct_host(
-                &name,
-                &key,
-                &settings.to_json().to_string(),
-            ) {
-                Ok(host) => json!({"state": "paired", "host": host_json(&app, &host)}),
-                Err(error) => {
-                    let message = match error {
-                        HostError::NameTaken(m) | HostError::KeyTaken(m) => m,
-                        other => format!("{other:?}"),
-                    };
-                    json!({"state": "failed", "message": message})
-                }
-            },
-            Ok(false) => json!({"state": "refused"}),
-            Err(message) => json!({"state": "failed", "message": message}),
-        };
-        let _ = done.send(finished);
+        let answer = asking.answer().await;
+        {
+            // a cancel waits until the server is added, or not
+            let cancelled = decided.lock().unwrap_or_else(|e| e.into_inner());
+            if *cancelled {
+                return;
+            }
+            let finished = match answer {
+                Ok(true) => match app.runtime().hosts().add_direct_host(
+                    &name,
+                    &key,
+                    &settings.to_json().to_string(),
+                ) {
+                    Ok(host) => json!({"state": "paired", "host": host_json(&app, &host)}),
+                    Err(error) => {
+                        let message = match error {
+                            HostError::NameTaken(m) | HostError::KeyTaken(m) => m,
+                            other => format!("{other:?}"),
+                        };
+                        json!({"state": "failed", "message": message})
+                    }
+                },
+                Ok(false) => json!({"state": "refused"}),
+                Err(message) => json!({"state": "failed", "message": message}),
+            };
+            let _ = done.send(finished);
+        }
+        // an ended pairing that is never read is forgotten after a while
+        tokio::time::sleep(PAIRING_KEPT).await;
+        app.runtime().forget_pairing(&ended_id);
     });
     state
         .runtime()
-        .add_pairing(&id, state_rx, task.abort_handle());
+        .add_pairing(&id, state_rx, task.abort_handle(), deciding);
     Ok((
         StatusCode::CREATED,
         Json(json!({"id": id, "code": code, "address": link.address})),
@@ -890,17 +904,21 @@ async fn pairing(
     Ok(Json(now))
 }
 
+/// How long an ended pairing by code is kept for the person to read.
+const PAIRING_KEPT: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
 /// Stops a pairing by code that waits, as when the person closes the
 /// dialog: the server is not added, whatever the person there answers.
+/// Answers 409 when the pairing has ended, as when the server was added.
 async fn cancel_pairing(
     State(state): State<Arc<Pinrail>>,
     _person: Person,
     Path(id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
-    if state.runtime().forget_pairing(&id) {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(Error::NotFound(format!("pairing {id}")).into())
+    match state.runtime().cancel_pairing(&id) {
+        Some(true) => Ok(StatusCode::NO_CONTENT),
+        Some(false) => Err(Error::Conflict("The pairing has ended already.".into()).into()),
+        None => Err(Error::NotFound(format!("pairing {id}")).into()),
     }
 }
 

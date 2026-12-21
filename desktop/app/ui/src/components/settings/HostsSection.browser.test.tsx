@@ -70,6 +70,10 @@ const fake = vi.hoisted(() => ({
   pairingEnds: null as HostPairing | null,
   /** while set, a pairing waits for it */
   holdPairing: null as Promise<void> | null,
+  /** while set, starting a pairing waits for it */
+  holdStart: null as Promise<void> | null,
+  /** why following a pairing fails, if it does */
+  failPolling: null as string | null,
   cancelledPairings: [] as string[],
 }));
 
@@ -101,11 +105,13 @@ vi.mock("../../api/runtime", async (real) => {
         if (fake.refusePairing) {
           throw new ApiError(422, { error: "invalid", violations: [{ path: "link", message: fake.refusePairing }] });
         }
+        if (fake.holdStart) await fake.holdStart;
         fake.pairings.push([link, name]);
         return { id: `hp_${fake.pairings.length}`, code: "123 456", address: "100.90.142.95" };
       },
       hostPairing: async (): Promise<HostPairing> => {
         if (fake.holdPairing) await fake.holdPairing;
+        if (fake.failPolling) throw new ApiError(500, { error: "internal", message: fake.failPolling });
         // as the core does, a pairing that still waits answers after a while
         if (!fake.pairingEnds) await new Promise((resolve) => setTimeout(resolve, 50));
         const end = fake.pairingEnds ?? { state: "waiting", code: "123 456" };
@@ -223,6 +229,8 @@ afterEach(() => {
   fake.refusePairing = null;
   fake.pairingEnds = null;
   fake.holdPairing = null;
+  fake.holdStart = null;
+  fake.failPolling = null;
   fake.cancelledPairings = [];
   cleanup();
 });
@@ -982,6 +990,48 @@ test("closing the dialog while it waits for the server stops the pairing", async
   await expect.element(dialog.getByLabelText("Pairing code")).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  expect(fake.cancelledPairings).toEqual(["hp_1"]);
+});
+
+test("closing the dialog before the pairing has started stops it once it starts", async () => {
+  fake.hosts = [local];
+  let release = () => {};
+  fake.holdStart = new Promise((resolve) => (release = resolve));
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Add a host" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: "Pair with a code" }).click();
+  await dialog.getByLabelText("Pairing link").fill(LINK);
+  await dialog.getByRole("button", { name: "Pair" }).click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  release();
+  await expect.poll(() => fake.cancelledPairings).toEqual(["hp_1"]);
+});
+
+test("a pairing that cannot be followed is stopped", async () => {
+  fake.hosts = [local];
+  fake.failPolling = "The app stopped answering.";
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Add a host" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: "Pair with a code" }).click();
+  await dialog.getByLabelText("Pairing link").fill(LINK);
+  await dialog.getByRole("button", { name: "Pair" }).click();
+  await expect.element(dialog.getByText("The app stopped answering.", { exact: false })).toBeVisible();
+  expect(fake.cancelledPairings).toEqual(["hp_1"]);
+});
+
+test("leaving Settings while a pairing waits stops it", async () => {
+  fake.hosts = [local];
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Add a host" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: "Pair with a code" }).click();
+  await dialog.getByLabelText("Pairing link").fill(LINK);
+  await dialog.getByRole("button", { name: "Pair" }).click();
+  await expect.element(dialog.getByLabelText("Pairing code")).toBeVisible();
+  await cleanup();
   expect(fake.cancelledPairings).toEqual(["hp_1"]);
 });
 

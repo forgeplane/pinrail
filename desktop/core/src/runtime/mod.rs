@@ -316,14 +316,23 @@ impl Runtime {
         lock(&self.versions).insert(host.to_string(), version);
     }
 
-    /// Records a pairing by code under way.
+    /// Records a pairing by code under way. `deciding` is held while the
+    /// server is added on a yes, and set once the pairing is cancelled.
     pub(crate) fn add_pairing(
         &self,
         id: &str,
         state: tokio::sync::watch::Receiver<Value>,
         task: tokio::task::AbortHandle,
+        deciding: Arc<Mutex<bool>>,
     ) {
-        lock(&self.pairings).insert(id.to_string(), Pairing { state, task });
+        lock(&self.pairings).insert(
+            id.to_string(),
+            Pairing {
+                state,
+                task,
+                deciding,
+            },
+        );
     }
 
     /// The state of the pairing by code `id`.
@@ -332,12 +341,25 @@ impl Runtime {
     }
 
     /// Forgets the pairing by code `id`, and stops waiting for the server's
-    /// answer if it has not come; whether there was one.
-    pub(crate) fn forget_pairing(&self, id: &str) -> bool {
-        lock(&self.pairings)
-            .remove(id)
-            .map(|p| p.task.abort())
-            .is_some()
+    /// answer if it has not come.
+    pub(crate) fn forget_pairing(&self, id: &str) {
+        if let Some(pairing) = lock(&self.pairings).remove(id) {
+            pairing.task.abort();
+        }
+    }
+
+    /// Cancels the pairing by code `id`, unless it has ended, as when the
+    /// server was added meanwhile. Gives whether it was cancelled, or none
+    /// when there is no such pairing.
+    pub(crate) fn cancel_pairing(&self, id: &str) -> Option<bool> {
+        let pairing = lock(&self.pairings).remove(id)?;
+        let mut cancelled = lock(&pairing.deciding);
+        if pairing.state.borrow()["state"] != "waiting" {
+            return Some(false);
+        }
+        *cancelled = true;
+        pairing.task.abort();
+        Some(true)
     }
 }
 
@@ -345,6 +367,8 @@ impl Runtime {
 struct Pairing {
     state: tokio::sync::watch::Receiver<Value>,
     task: tokio::task::AbortHandle,
+    /// Held while the server is added, and set once cancelled.
+    deciding: Arc<Mutex<bool>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {

@@ -1599,3 +1599,73 @@ async fn a_server_whose_code_the_person_refuses_is_not_added() {
     let message = used["message"].as_str().unwrap_or_default();
     assert!(message.contains("could not reach the server"), "{used}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pairing_cancelled_here_is_not_paired_at_the_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::new(dir.path());
+    let app = common::app();
+    let mut pairing = PairCode::start(&server, free_port());
+    let link = pairing.line_with("pinrail://pair?").trim().to_string();
+    let (status, started) = call(
+        &app,
+        "POST",
+        "/api/v1/hosts/pairings",
+        Some(json!({"link": link})),
+    )
+    .await;
+    assert_eq!(status, 201, "{started}");
+    pairing.line_with("asks to pair");
+    let id = started["id"].as_str().unwrap();
+    let pairing_url = format!("/api/v1/hosts/pairings/{id}");
+    assert_eq!(call(&app, "DELETE", &pairing_url, None).await.0, 204);
+    // the person at the server says yes too late
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    pairing.answer(true);
+    let exited = tokio::task::spawn_blocking(move || pairing.child.wait().unwrap())
+        .await
+        .unwrap();
+    assert!(!exited.success(), "{exited:?}");
+    let data = server.state.join("home/.local/share/pinrail");
+    let devices = pinrail_host::pairing::devices(&pinrail_host::paths::Paths::new(&data)).unwrap();
+    assert_eq!(devices, []);
+    let (_, hosts) = call(&app, "GET", "/api/v1/hosts", None).await;
+    assert_eq!(hosts["hosts"].as_array().unwrap().len(), 1, "{hosts}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pairing_that_added_its_server_cannot_be_cancelled() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::new(dir.path());
+    let app = common::app();
+    let mut pairing = PairCode::start(&server, free_port());
+    let link = pairing.line_with("pinrail://pair?").trim().to_string();
+    let (status, started) = call(
+        &app,
+        "POST",
+        "/api/v1/hosts/pairings",
+        Some(json!({"link": link})),
+    )
+    .await;
+    assert_eq!(status, 201, "{started}");
+    pairing.line_with("asks to pair");
+    pairing.answer(true);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    loop {
+        let (_, hosts) = call(&app, "GET", "/api/v1/hosts", None).await;
+        if hosts["hosts"].as_array().unwrap().len() == 2 {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "{hosts}");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let id = started["id"].as_str().unwrap();
+    let (status, ended) = call(
+        &app,
+        "DELETE",
+        &format!("/api/v1/hosts/pairings/{id}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, 409, "{ended}");
+}

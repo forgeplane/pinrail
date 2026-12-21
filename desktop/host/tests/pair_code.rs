@@ -219,11 +219,11 @@ fn a_new_code_replaces_the_one_that_waited() {
                 .is_ok()
         })
     };
-    assert!(!pair_with(first));
-    assert!(pair_with(second));
-    // the host keeps listening there for the paired device
+    // the host keeps listening there for the new code
     let kept = client.call("machine.addresses", json!({})).unwrap();
     assert_eq!(kept["direct"]["addresses"], json!(["127.0.0.1"]));
+    assert!(!pair_with(first));
+    assert!(pair_with(second));
 }
 
 #[tokio::test(flavor = "multi_thread")]

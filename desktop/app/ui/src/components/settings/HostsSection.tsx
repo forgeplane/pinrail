@@ -478,6 +478,13 @@ function ServerCommand({ command }: { command: string }) {
   );
 }
 
+/** Stops the pairing by code that `unfinished` holds, if any. */
+function stopPairing(unfinished: { current: string | null }) {
+  const id = unfinished.current;
+  unfinished.current = null;
+  if (id) void runtime.cancelHostPairing(id).catch(() => {});
+}
+
 /** Add a host by pairing with a code: the person runs `pinrail-host
  *  pair-code` on the server and pastes the link it prints. Both sides then
  *  show the same code, and the server is added once the person confirms it
@@ -499,6 +506,18 @@ function PairHostDialog({
   // the pairing that waits for the person at the server
   const [pairing, setPairing] = useState<{ id: string; code: string } | null>(null);
   const paired = useEffectEvent(onPaired);
+  // the pairing to stop if the dialog goes away before it ends, also one
+  // whose start returns after that
+  const unfinished = useRef<string | null>(null);
+  const gone = useRef(false);
+  const stop = () => stopPairing(unfinished);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      stopPairing(unfinished);
+    };
+  }, []);
 
   useEffect(() => {
     if (!pairing) return;
@@ -509,6 +528,7 @@ function PairHostDialog({
           const now = await runtime.hostPairing(pairing.id);
           if (stopped) return;
           if (now.state === "waiting") continue;
+          unfinished.current = null;
           if (now.state === "paired") return paired(now.host);
           setProblem(
             now.state === "refused"
@@ -521,6 +541,7 @@ function PairHostDialog({
         }
       } catch (e) {
         if (stopped) return;
+        stop();
         setProblem(errorMessage(e));
         setPairing(null);
       }
@@ -531,7 +552,7 @@ function PairHostDialog({
   }, [pairing]);
 
   const close = () => {
-    if (pairing) void runtime.cancelHostPairing(pairing.id).catch(() => {});
+    stop();
     onClose();
   };
   const changeLink = (value: string) => {
@@ -545,6 +566,8 @@ function PairHostDialog({
     setBusy(true);
     try {
       const started = await runtime.startHostPairing(link.trim(), name.trim() || undefined);
+      unfinished.current = started.id;
+      if (gone.current) return stop();
       setPairing({ id: started.id, code: started.code });
     } catch (e) {
       setProblem(errorMessage(e));

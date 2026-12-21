@@ -370,17 +370,21 @@ async fn pair(
         .ok()
         .and_then(|hello| hello["name"].as_str().map(str::to_string))
         .filter(|name| crate::pairing::valid_name(name));
-    let paired = match name {
-        Some(name) => {
-            claim
-                .ask(crate::code_pairing::Request {
-                    device: peer,
-                    name: name.trim().to_string(),
-                    code: pinrail_channel::pairing_code(&handshake_hash),
-                })
-                .await
-        }
-        None => false,
+    let Some(name) = name else {
+        let _ = crate::frame::write(&mut writer, &Frame::json(&json!({ "paired": false }))).await;
+        return;
+    };
+    let asked = claim.ask(crate::code_pairing::Request {
+        device: peer,
+        name: name.trim().to_string(),
+        code: pinrail_channel::pairing_code(&handshake_hash),
+    });
+    // the device sends nothing more, so its connection ending means it
+    // left: the pairing then ends, and a later yes pairs nothing
+    let left = async { while let Ok(Some(_)) = reader.next().await {} };
+    let paired = tokio::select! {
+        paired = asked => paired,
+        () = left => return,
     };
     let _ = crate::frame::write(&mut writer, &Frame::json(&json!({ "paired": paired }))).await;
     let _ = writer.shutdown().await;
