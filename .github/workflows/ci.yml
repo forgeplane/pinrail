@@ -165,8 +165,10 @@ jobs:
           # cache written under a tag is visible to that tag alone, which
           # is why the release cannot warm itself.
           shared-key: pinrail-${{ matrix.os }}
-          # a red run still built its dependencies; keep them
-          cache-on-failure: true
+          # A run that fails before the Rust build ends would save a cache
+          # without most dependencies, and every run would restore it until
+          # a manifest changes. The step after the build turns this on.
+          cache-on-failure: false
           # only main saves: every branch and pull request restores main's
           # cache, and none of them crowd the repository's cache quota
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -282,10 +284,21 @@ jobs:
         run: |
           sh scripts/test-server.sh start "$RUNNER_TEMP/test-server" \
             | sed 's/^export //' >> "$GITHUB_ENV"
+      # both workspaces, so that one run shows every error, clippy's
+      # findings among them
+      - name: Build the Rust tests
+        run: |
+          failed=0
+          cargo test --manifest-path cli/Cargo.toml --locked --no-run || failed=1
+          cargo nextest run --manifest-path desktop/Cargo.toml --workspace --locked --no-run || failed=1
+          exit $failed
+      # every dependency is built, so the Rust cache is worth saving even if
+      # a test fails: its step reads this variable when the job ends
+      - name: Save the Rust cache even if a test fails
+        run: echo "CACHE_ON_FAILURE=true" >> "$GITHUB_ENV"
       # every test binary of both workspaces, so that one run shows every
-      # failure; the step fails at the end if any did. The build reports
-      # clippy's findings as errors. nextest runs the desktop's test
-      # binaries in parallel, which have no doc tests
+      # failure; the step fails at the end if any did. nextest runs the
+      # desktop's test binaries in parallel, which have no doc tests
       - name: Rust tests
         run: |
           failed=0
@@ -351,8 +364,6 @@ jobs:
           # cache written under a tag is visible to that tag alone, which
           # is why the release cannot warm itself.
           shared-key: pinrail-${{ matrix.os }}
-          # a red run still built its dependencies; keep them
-          cache-on-failure: true
           # the desktop job saves it, with the tests' dependencies, which
           # this job does not build
           save-if: false
@@ -504,13 +515,15 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           shared-key: pinrail-cli
-          cache-on-failure: true
+          # turned on once the CLI is built, as in the desktop job
+          cache-on-failure: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: cli
       - name: Build the CLI
         run: |
           cargo build --manifest-path cli/Cargo.toml --locked
           echo "$PWD/cli/target/debug" >> "$GITHUB_PATH"
+          echo "CACHE_ON_FAILURE=true" >> "$GITHUB_ENV"
       # what `pinrail plugins new` writes, in each template, builds where it
       # has a build and passes the check before a line of it is changed
       - name: New plugins

@@ -274,7 +274,8 @@ jobs:
           workspaces: |
             desktop
             cli
-          cache-on-failure: true
+          # a failed build would save a cache without some dependencies
+          cache-on-failure: false
           # a cache written under a tag is visible to that tag alone, so a
           # release restores and does not save
           save-if: ${{ github.ref == 'refs/heads/main' }}
