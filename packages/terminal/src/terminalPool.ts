@@ -118,6 +118,11 @@ export class PooledTerminal {
     if (this.current.role === "observer" && !this.current.exit) this.stream.control(true);
   }
 
+  /** Takes control of the terminal unless another viewer has it. */
+  takeFreeControl() {
+    if (this.current.role === "observer" && !this.current.exit) this.stream.controlIfFree();
+  }
+
   /** The app's theme changed: the view takes its colours and font, and the
    *  host answers the program's colour queries with them. */
   restyle(look: Appearance) {

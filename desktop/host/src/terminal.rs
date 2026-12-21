@@ -1253,6 +1253,11 @@ impl Actor {
                 .and_then(Value::as_str)
             {
                 Some("take") => self.take_control(viewer),
+                // for a view that is shown: it fits the terminal, unless
+                // another viewer controls it
+                Some("take_if_free") if self.viewers.controller().is_none() => {
+                    self.take_control(viewer);
+                }
                 Some("release") if controller => {
                     self.viewers.release(viewer);
                     self.set_focus(false);

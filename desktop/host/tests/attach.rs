@@ -311,6 +311,36 @@ fn the_controller_s_size_is_the_terminal_s_and_observers_get_a_fresh_snapshot() 
 }
 
 #[test]
+fn a_viewer_that_asks_for_free_control_takes_it_only_while_nobody_controls() {
+    let folders = folders();
+    let host = serve(&folders, &[]);
+    let mut connection = Connection::open(&host);
+    let terminal = spawn(&mut connection, &folders, "echo ready; sleep 30");
+    wait_for_text(&mut connection, &terminal, "ready");
+    let cols = |connection: &mut Connection| {
+        connection.call("terminal.list", json!({}))["result"][0]["cols"].clone()
+    };
+    let (first, _) = attach(&mut connection, &terminal, json!({"cols": 80, "rows": 20}));
+    connection.send(first, kind::CONTROL, b"\"take_if_free\"".to_vec());
+    let (role, _) = connection.until_meta(first, "role");
+    assert_eq!(role["role"], "controller");
+    assert_eq!(cols(&mut connection), 80);
+
+    // while the first controls, the second only watches
+    let (second, _) = attach(&mut connection, &terminal, json!({"cols": 90, "rows": 25}));
+    connection.send(second, kind::CONTROL, b"\"take_if_free\"".to_vec());
+    assert_eq!(cols(&mut connection), 80);
+
+    // the first goes away, and the terminal is free again
+    connection.send(first, kind::CLOSE, b"{}".to_vec());
+    connection.send(second, kind::CONTROL, b"\"take_if_free\"".to_vec());
+    let (role, _) = connection.until_meta(second, "role");
+    assert_eq!(role["role"], "controller");
+    assert_eq!(cols(&mut connection), 90);
+    connection.call("terminal.stop", json!({"terminal": terminal}));
+}
+
+#[test]
 fn an_observer_keeps_the_history_it_attached_with_when_the_controller_resizes() {
     let folders = folders();
     let host = serve(&folders, &[]);

@@ -31,7 +31,7 @@ A session that Pinrail runs has three views, which the buttons at the right of i
 
 - **Switch** between the summary and the terminal with <kbd>Ctrl+&#96;</kbd> or <kbd>⌘⇧T</kbd>. On Linux, the second shortcut is <kbd>Ctrl+⇧T</kbd>. Each session remembers the view you used last.
 - **Resize the split view** by dragging the divider between the summary and the terminal. Pinrail keeps the size for every session.
-- **Take control of the terminal** by clicking it or typing. One viewer at a time types into a terminal and sets its size.
+- **Take control of the terminal** by clicking it or typing. One viewer at a time types into a terminal and sets its size. A terminal that you open takes the size of its view, unless another viewer controls it.
 
 The bar under the terminal shows its state with a coloured dot:
 

@@ -43,6 +43,10 @@ mod close {
     pub const REPLACED: u16 = 4011;
 }
 
+/// The control request that is granted only while nobody controls the
+/// terminal.
+const TAKE_IF_FREE: &str = "take_if_free";
+
 /// The binary message kinds.
 const OUTPUT: u8 = 0x01;
 const SNAPSHOT: u8 = 0x02;
@@ -332,6 +336,10 @@ impl Viewer {
                 }
             }
             kind::FACTS => self.facts = Some(payload.to_vec()),
+            // the window may not be given it: the role it hears says so
+            kind::CONTROL if *payload == *json!(TAKE_IF_FREE).to_string().as_bytes() => {
+                return false;
+            }
             kind::CONTROL => self.control = Some(payload.to_vec()),
             kind::FOCUS => self.focus = Some(payload.to_vec()),
             _ => return false,
@@ -561,10 +569,10 @@ fn from_window(message: &Message) -> Vec<(u8, Vec<u8>)> {
                     _ => vec![],
                 },
                 Some("control") => {
-                    let take = if value["take"] == true {
-                        "take"
-                    } else {
-                        "release"
+                    let take = match (value["take"] == true, value["if_free"] == true) {
+                        (true, true) => TAKE_IF_FREE,
+                        (true, false) => "take",
+                        (false, _) => "release",
                     };
                     vec![(kind::CONTROL, json!(take).to_string().into_bytes())]
                 }
@@ -675,6 +683,12 @@ mod tests {
         assert_eq!(
             from_window(&text(json!({"t": "control", "take": true}))),
             [(kind::CONTROL, b"\"take\"".to_vec())]
+        );
+        assert_eq!(
+            from_window(&text(
+                json!({"t": "control", "take": true, "if_free": true})
+            )),
+            [(kind::CONTROL, b"\"take_if_free\"".to_vec())]
         );
         assert_eq!(
             from_window(&text(json!({"t": "focus", "in": true}))),

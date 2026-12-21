@@ -13,8 +13,9 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-/** A session with a live run, and what its program receives. */
-async function sessionWithRun(page: Page) {
+/** A session with a live run, and what its program receives. Its terminal
+ *  is 80 × 24, and with `controlledElsewhere`, another viewer controls it. */
+async function sessionWithRun(page: Page, { controlledElsewhere = false } = {}) {
   const session = fresh();
   const response = await page.request.post(`${core}/api/v1/sessions/claude-code/${session}/status`, {
     data: { kind: "start", text: "Fix the login redirect", origin: { repo: "acme/api" } },
@@ -56,7 +57,13 @@ async function sessionWithRun(page: Page) {
     ws.send(Buffer.concat([Buffer.from([0x02]), Buffer.from("agent ready\r\n")]));
     ws.send(JSON.stringify({ t: "snapshot_end" }));
     ws.onMessage((message) => {
-      if (typeof message === "string") return;
+      if (typeof message === "string") {
+        const sent = JSON.parse(message) as { t: string; take?: boolean; if_free?: boolean };
+        if (sent.t === "control" && sent.take && !(sent.if_free && controlledElsewhere)) {
+          ws.send(JSON.stringify({ t: "role", role: "controller" }));
+        }
+        return;
+      }
       if (message[0] !== 0x10) return;
       const text = message.subarray(1).toString();
       received.push(text);
@@ -113,6 +120,26 @@ test("the terminal keeps room from the left edge of its view", async ({ page }) 
   await expect(surface).toBeVisible();
   const [view, drawn] = [await page.locator(".thread-terminal").boundingBox(), await surface.boundingBox()];
   expect(drawn!.x - view!.x).toBeGreaterThanOrEqual(8);
+});
+
+test("a terminal nobody controls takes the size of its view, also after a reload", async ({ page }) => {
+  const { session } = await sessionWithRun(page);
+  await page.goto(`/#/sessions/claude-code/${await sessionId(page.request, "claude-code", session)}?view=terminal`);
+  await expect(terminalBar(page)).toContainText("You are typing");
+  await expect(terminalBar(page)).not.toContainText("80 × 24");
+  await page.reload();
+  await expect(terminalBar(page)).toContainText("You are typing");
+  await expect(terminalBar(page)).not.toContainText("80 × 24");
+});
+
+test("a terminal another viewer controls keeps its size until it is clicked", async ({ page }) => {
+  const { session } = await sessionWithRun(page, { controlledElsewhere: true });
+  await page.goto(`/#/sessions/claude-code/${await sessionId(page.request, "claude-code", session)}?view=terminal`);
+  await expect(terminalBar(page)).toContainText("Size set by another viewer");
+  await expect(terminalBar(page)).toContainText("80 × 24");
+  await page.locator(".thread-terminal .terminal-surface").click();
+  await expect(terminalBar(page)).toContainText("You are typing");
+  await expect(terminalBar(page)).not.toContainText("80 × 24");
 });
 
 test("Settings › Terminal names the renderer the open terminal uses", async ({ page }) => {

@@ -57,12 +57,14 @@ const SUMMARY = [{ keys: ["Ctrl", "`"], label: "Summary" }];
 type HostedProps = Omit<ComponentProps<typeof HostedTerminal>, "settings">;
 
 /** A hosted terminal, of a session unless it has `hints` of its own; with
- *  `autoFocus`, it takes the keyboard once it is shown. */
+ *  `autoFocus`, it takes the keyboard once it is shown. The terminal takes
+ *  its size unless another viewer controls it. */
 export function TerminalPane({ hints = SUMMARY, ...props }: HostedProps) {
   const { settings } = useSettings();
   const { renderer, option_as_meta, screen_reader, clipboard_write } = settings.runtime.terminal;
   return (
     <HostedTerminal
+      takeFreeControl
       {...props}
       hints={hints}
       settings={{

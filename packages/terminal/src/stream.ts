@@ -133,6 +133,11 @@ export class TerminalStream {
     this.text({ t: "control", take });
   }
 
+  /** Takes control unless another viewer has it. */
+  controlIfFree() {
+    this.text({ t: "control", take: true, if_free: true });
+  }
+
   /** The view's colours, which the host answers the program's colour
    *  queries with while this viewer controls the terminal. */
   facts(facts: { fg: string; bg: string; cursor?: string; color_scheme: "dark" | "light" }) {

@@ -27,6 +27,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   installed.
 - Align the text of a long answer choice to the left when it wraps onto
   a second line.
+- Fit a session's terminal to its view when you open it. It could keep an
+  earlier size until you clicked it.
 
 ### Added
 

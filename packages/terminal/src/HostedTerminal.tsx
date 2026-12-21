@@ -45,13 +45,16 @@ const none = () => () => {};
 
 /** A hosted terminal; with `autoFocus`, it takes the keyboard once it is
  *  shown, and with `takeControl`, control of the terminal once it is
- *  connected, so that the terminal fits it. `hints` are the page's keys
- *  shown in the bar, and `onExit` hears that its program ended. */
+ *  connected, so that the terminal fits it. With `takeFreeControl`, it
+ *  takes control while it is shown whenever no other viewer has it.
+ *  `hints` are the page's keys shown in the bar, and `onExit` hears that
+ *  its program ended. */
 export function HostedTerminal({
   terminal,
   settings,
   autoFocus = false,
   takeControl = false,
+  takeFreeControl = false,
   hints = [],
   onExit,
 }: {
@@ -59,6 +62,7 @@ export function HostedTerminal({
   settings: TerminalSettings;
   autoFocus?: boolean;
   takeControl?: boolean;
+  takeFreeControl?: boolean;
   hints?: KeyHint[];
   /** called once the program in the terminal has ended */
   onExit?: (exit: ExitInfo) => void;
@@ -184,6 +188,14 @@ export function HostedTerminal({
     tookControl.current = true;
     entry.takeControl();
   }, [takeControl, entry, state]);
+
+  // asked again after a reconnect, which starts as an observer, and when
+  // the pane changes size, as the controller may have gone away since
+  const watching = state?.stream === "live" && state.role === "observer";
+  const fit = state?.fit;
+  useEffect(() => {
+    if (takeFreeControl && watching) entry?.takeFreeControl();
+  }, [takeFreeControl, watching, entry, fit]);
 
   return (
     <div className="terminal-pane">

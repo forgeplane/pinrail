@@ -79,7 +79,7 @@ A restart ends the host, the holder and every agent. When you open Pinrail again
 
 A terminal can have several viewers at once: the **Terminal** view of its [session](/docs/concepts/sessions/) in the app, and every terminal in which you run `pinrail attach`. Each viewer first receives the terminal's screen, and then its output as the agent prints it.
 
-One viewer at a time controls the terminal. Its typing goes to the agent, and the terminal takes its size. The other viewers only watch. Click the terminal in the app, or press a key in `pinrail attach`, to take control.
+One viewer at a time controls the terminal. Its typing goes to the agent, and the terminal takes its size. The other viewers only watch. When you open a terminal in the app and no other viewer controls it, the app takes control. Otherwise, click the terminal in the app, or press a key in `pinrail attach`, to take control.
 
 The host keeps the output of a terminal for you to read later:
 
