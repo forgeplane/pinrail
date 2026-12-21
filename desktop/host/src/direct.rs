@@ -177,14 +177,41 @@ impl Direct {
         if let Some((address, error)) = unavailable.iter().find(|(a, _)| !kept(a)) {
             return Err(format!("{address}: {error}"));
         }
-        let listening = self.replace(bound, unavailable, &accepted);
+        // kept first, so that a restart listens as the host does now
         if settings.addresses.is_empty() {
-            let _ = std::fs::remove_file(self.file());
+            match std::fs::remove_file(self.file()) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.to_string()),
+                _ => {}
+            }
         } else {
             let text = settings.to_json().to_string();
             crate::write_private(&self.file(), text.as_bytes()).map_err(|e| e.to_string())?;
         }
-        Ok(listening)
+        Ok(self.replace(bound, unavailable, &accepted))
+    }
+
+    /// Listens on the addresses `settings` names as well as on those
+    /// listened on, without keeping them: for a computer to check that it
+    /// can reach them before they replace the others. Each must be listened
+    /// on now, or nothing changes. Gives the addresses listened on.
+    pub async fn add(
+        self: &Arc<Self>,
+        settings: &Settings,
+        accepted: Arc<dyn Fn(Accepted) + Send + Sync>,
+    ) -> Result<Vec<SocketAddr>, String> {
+        let _changing = self.changing.lock().await;
+        let (bound, unavailable) = self.bind(settings).await;
+        if let Some((address, error)) = unavailable.first() {
+            return Err(format!("{address}: {error}"));
+        }
+        let mut listeners = self.listeners.lock().unwrap_or_else(|e| e.into_inner());
+        for (address, listener) in bound {
+            if let Some(listener) = listener {
+                let task = tokio::spawn(self.clone().accept(listener, accepted.clone()));
+                listeners.push((address, task));
+            }
+        }
+        Ok(listeners.iter().map(|(a, _)| *a).collect())
     }
 
     /// Listens on the kept addresses that could not be listened on before,

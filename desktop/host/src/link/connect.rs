@@ -174,6 +174,18 @@ async fn command(
     })
 }
 
+/// The first of `addresses` where the host `host` accepts this computer,
+/// `device`, through the encrypted channel, or why none does.
+pub async fn reachable(
+    addresses: &[std::net::SocketAddr],
+    device: &pinrail_channel::Keys,
+    host: &pinrail_channel::PublicKey,
+) -> Result<std::net::SocketAddr, String> {
+    direct(addresses, device, host)
+        .await
+        .map(|(address, _)| address)
+}
+
 /// A channel to the host at the first of `addresses` that answers, all
 /// tried at once.
 async fn direct(

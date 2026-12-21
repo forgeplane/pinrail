@@ -1150,10 +1150,13 @@ async fn answer(payload: &[u8], shared: &Arc<Shared>, caller: Caller) -> (Option
                 false,
             )
         }
-        // listens for direct connections on other addresses, or on none
+        // listens for direct connections on other addresses, or on none; with
+        // `add`, on these as well, until the next change
         "host.direct" => {
             let settings = crate::direct::Settings::from_json(params(&message));
+            let adding = params(&message)["add"] == true;
             let listened = match settings {
+                Ok(settings) if adding => shared.direct.add(&settings, accepted(shared)).await,
                 Ok(settings) => {
                     let (done, answer) = oneshot::channel();
                     let _ = shared.listen_as.send((settings, done));

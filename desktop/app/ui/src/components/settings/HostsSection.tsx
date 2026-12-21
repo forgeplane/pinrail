@@ -1216,9 +1216,11 @@ function DirectConnectionDialog({ host, onClose }: { host: Host; onClose: () => 
       setBusy(false);
     }
   };
+  // the dialog shows the first address; the others stay as they are
+  const others = (found?.direct?.addresses.slice(1) ?? []).filter((a) => a !== address);
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    void run(() => runtime.setHostDirect(host.id, [address], Number(port)));
+    void run(() => runtime.setHostDirect(host.id, [address, ...others], Number(port)));
   };
 
   return (
@@ -1227,10 +1229,18 @@ function DirectConnectionDialog({ host, onClose }: { host: Host; onClose: () => 
         <div className="dialog-head">
           <h2 id="direct-title">Direct connection to {host.name}</h2>
         </div>
-        <p className="dim">
-          Pinrail connects to {host.name} at the address you choose, without SSH, and uses SSH when the address cannot
-          be reached. The connection is encrypted, and only devices paired with the server are accepted.
-        </p>
+        {host.kind === "direct" ? (
+          <p className="dim">
+            Pinrail connects to {host.name} at the address you choose. Before {host.name} stops listening on its current
+            address, Pinrail checks that this computer can reach it at the new one. The connection is encrypted, and
+            only devices paired with the server are accepted.
+          </p>
+        ) : (
+          <p className="dim">
+            Pinrail connects to {host.name} at the address you choose, without SSH, and uses SSH when the address cannot
+            be reached. The connection is encrypted, and only devices paired with the server are accepted.
+          </p>
+        )}
         {found ? (
           <div className="host-field">
             <span className="host-field-label" id="direct-address-label">

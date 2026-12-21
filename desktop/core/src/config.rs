@@ -75,6 +75,9 @@ pub struct Config {
     /// else `pinrail-cli` beside the app's binary, as the macOS bundle has
     /// it, else, in a development build, the CLI's own debug build.
     pub cli_binary: Option<PathBuf>,
+    /// Server addresses this computer treats as unreachable. Empty but in
+    /// tests, where every address of a server is on this computer.
+    pub unreachable: Vec<std::net::IpAddr>,
 }
 
 /// 100 MB: a model, a recording, a document with its images.
@@ -193,6 +196,7 @@ impl Config {
             ssh_program: PathBuf::from("ssh"),
             host_archives: None,
             cli_binary: None,
+            unreachable: Vec::new(),
         }
     }
 

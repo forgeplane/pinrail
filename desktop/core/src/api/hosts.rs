@@ -653,12 +653,17 @@ async fn direct_json(
         .call("machine.addresses", json!({}))
         .await
         .map_err(|e| direct_failure(&host.name, e))?;
-    let direct = state
-        .runtime()
-        .hosts()
-        .host_direct(id)
-        .map_err(Error::Database)?
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok());
+    // the server's own, which another computer may have changed
+    let direct = match found.get("direct") {
+        Some(direct) => direct.clone(),
+        None => state
+            .runtime()
+            .hosts()
+            .host_direct(id)
+            .map_err(Error::Database)?
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .into(),
+    };
     Ok(Json(json!({
         "addresses": found["addresses"],
         "direct": direct,
@@ -711,6 +716,37 @@ async fn apply_direct(
         )
         .into());
     }
+    // a server that connects only directly first listens on the new
+    // addresses as well, and keeps them only once this computer reaches it
+    // there: otherwise nothing would reach it to change them back
+    if host.kind == "direct"
+        && let Some(settings) = settings
+    {
+        let before = link
+            .call("machine.addresses", json!({}))
+            .await
+            .map_err(|e| direct_failure(&host.name, e))?["direct"]
+            .clone();
+        let mut trial = asked.clone();
+        trial["add"] = json!(true);
+        link.call("host.direct", trial)
+            .await
+            .map_err(|e| direct_failure(&host.name, e))?;
+        if let Err(why) = reach(state, id, settings).await {
+            if before.is_object() {
+                let _ = link.call("host.direct", before).await;
+            }
+            return Err(Error::invalid(
+                "addresses",
+                format!(
+                    "This computer could not reach {} there: {why}. It keeps its current \
+                     address.",
+                    host.name
+                ),
+            )
+            .into());
+        }
+    }
     link.call("host.direct", asked)
         .await
         .map_err(|e| direct_failure(&host.name, e))?;
@@ -723,6 +759,37 @@ async fn apply_direct(
     let answer = direct_json(state, id, link).await;
     state.runtime().unlink(id);
     answer
+}
+
+/// Whether this computer reaches the server `id`, paired with it, at the
+/// addresses of `settings`.
+async fn reach(
+    state: &Pinrail,
+    id: &str,
+    settings: &pinrail_host::direct::Settings,
+) -> Result<(), String> {
+    let host = state
+        .runtime()
+        .hosts()
+        .host_key(id)
+        .ok()
+        .flatten()
+        .and_then(|key| pinrail_host::pairing::parse_key(&key))
+        .ok_or("this computer is not paired with it")?;
+    let (device, _) = crate::ssh_pair::device_keys(&state.config().data_dir)
+        .map_err(|e| format!("this computer's key could not be read: {e}"))?;
+    let addresses: Vec<std::net::SocketAddr> = settings
+        .addresses
+        .iter()
+        .filter(|ip| !state.config().unreachable.contains(ip))
+        .map(|ip| std::net::SocketAddr::new(*ip, settings.port))
+        .collect();
+    if addresses.is_empty() {
+        return Err("it did not answer".to_string());
+    }
+    pinrail_host::link::reachable(&addresses, &device, &host)
+        .await
+        .map(|_| ())
 }
 
 /// The skill the app sent, for a call that writes it.

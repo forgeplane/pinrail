@@ -1766,3 +1766,76 @@ async fn a_server_another_computer_took_over_is_taken_back_on_request() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }
+
+/// A core paired by code with a server that listens on 127.0.0.1, with the
+/// addresses `unreachable` this computer cannot reach; the core and the
+/// host's id.
+async fn a_server_paired_by_code(
+    dir: &Path,
+    unreachable: Vec<std::net::IpAddr>,
+) -> (App, Server, PairCode, String) {
+    let registration = common::host(&dir.join("local"));
+    let server = Server::new(dir);
+    let app = common::app_with(move |config| {
+        config.host_socket = Some((registration.socket.clone(), registration.secret.clone()));
+        config.unreachable = unreachable;
+    });
+    runtime::watch(app.state.clone());
+    let mut pairing = PairCode::start(&server, free_port());
+    let link = pairing.line_with("pinrail://pair?").trim().to_string();
+    let (status, started) = call(
+        &app,
+        "POST",
+        "/api/v1/hosts/pairings",
+        Some(json!({"link": link, "name": "pi"})),
+    )
+    .await;
+    assert_eq!(status, 201, "{started}");
+    pairing.line_with("asks to pair");
+    pairing.answer(true);
+    let done = paired_by_code(&app, started["id"].as_str().unwrap()).await;
+    let host = done["host"]["id"].as_str().unwrap().to_string();
+    routed(&app, &host, "direct").await;
+    (app, server, pairing, host)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_paired_with_a_code_keeps_an_address_this_computer_cannot_reach_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let localhost: std::net::IpAddr = "127.0.0.1".parse().unwrap();
+    let (app, _server, _pairing, host) = a_server_paired_by_code(dir.path(), vec![localhost]).await;
+    let direct = format!("/api/v1/hosts/{host}/direct");
+    let (_, before) = call(&app, "GET", &direct, None).await;
+
+    let elsewhere = json!({"addresses": ["127.0.0.1"], "port": free_port()});
+    let (status, refused) = call(&app, "PUT", &direct, Some(elsewhere)).await;
+    assert_eq!(status, 422, "{refused}");
+    assert!(
+        refused["violations"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("could not reach pi"),
+        "{refused}"
+    );
+    // the server listens as it did, and the link still works
+    let (_, after) = call(&app, "GET", &direct, None).await;
+    assert_eq!(after["direct"], before["direct"], "{after}");
+    let (status, _) = call(&app, "GET", &format!("/api/v1/hosts/{host}/folders"), None).await;
+    assert_eq!(status, 200);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_paired_with_a_code_moves_to_a_port_this_computer_reaches() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, _server, _pairing, host) = a_server_paired_by_code(dir.path(), Vec::new()).await;
+    let direct = format!("/api/v1/hosts/{host}/direct");
+    let port = free_port();
+    let moved = json!({"addresses": ["127.0.0.1"], "port": port});
+    let (status, set) = call(&app, "PUT", &direct, Some(moved.clone())).await;
+    assert_eq!(status, 200, "{set}");
+    assert_eq!(set["direct"], moved, "{set}");
+    let status = routed(&app, &host, "direct").await;
+    assert_eq!(status["address"], "127.0.0.1", "{status}");
+    let (status, _) = call(&app, "GET", &format!("/api/v1/hosts/{host}/folders"), None).await;
+    assert_eq!(status, 200);
+}

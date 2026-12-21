@@ -18,7 +18,7 @@ mod routes;
 mod session;
 mod supervisor;
 
-pub use connect::LINK_MARKER;
+pub use connect::{LINK_MARKER, reachable};
 use session::Connection;
 
 /// Where the link finds its host.

@@ -1071,3 +1071,18 @@ test("a server another computer took over says so, and Take over connects to it 
   await expect.element(row.getByText("Direct over Tailscale")).toBeVisible();
   await expect.element(row.getByRole("button", { name: "Take over pi" })).not.toBeInTheDocument();
 });
+
+test("the direct connection of a server paired with a code keeps the addresses the dialog does not show", async () => {
+  fake.direct.h_pi = { ...found, direct: { addresses: ["100.90.142.95", "10.8.0.2"], port: 47620 } };
+  fake.hosts = [local, pi];
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Actions for pi" }).click();
+  await page.getByRole("menuitem", { name: "Direct connection" }).click();
+  const dialog = page.getByRole("dialog", { name: "Direct connection to pi" });
+  await expect.element(dialog.getByText("checks that this computer can reach it", { exact: false })).toBeVisible();
+  await expect.element(dialog.getByText("uses SSH", { exact: false })).not.toBeInTheDocument();
+  await dialog.getByLabelText("Port").fill("47700");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  expect(fake.direct.h_pi.direct).toEqual({ addresses: ["100.90.142.95", "10.8.0.2"], port: 47700 });
+});

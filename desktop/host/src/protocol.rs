@@ -135,7 +135,7 @@ pub const METHODS: &[Method] = &[
     Method {
         name: "host.direct",
         required: &["addresses"],
-        optional: &["port"],
+        optional: &["port", "add"],
     },
     Method {
         name: "machine.devices",
