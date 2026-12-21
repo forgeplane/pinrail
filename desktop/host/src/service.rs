@@ -1,7 +1,8 @@
-//! The user service that starts the host when the person logs in, or when
-//! the machine starts, for a machine reached without SSH: nothing else
-//! starts its host after a restart. It is a systemd user unit on Linux and
-//! a launchd agent on macOS.
+//! The user service that starts the host for a machine reached without
+//! SSH: nothing else starts its host after a restart. It is a systemd user
+//! unit on Linux, which starts when the machine starts while lingering is
+//! on, and a launchd agent on macOS, which starts when the person logs in,
+//! at the screen or over SSH.
 //!
 //! The service runs `pinrail-host start` once, in the person's login shell,
 //! so that the host and its agents get the environment an SSH login gives
@@ -66,6 +67,8 @@ Description=Start the Pinrail host
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+# the host runs apart from the unit: a restart of the unit leaves it
+KillMode=process
 ExecStart={} -l -c '{line}'
 
 [Install]
@@ -98,6 +101,8 @@ pub fn job(shell: &Path, exe: &Path, data_dir: &Path) -> io::Result<String> {
     <string>{}</string>
   </array>
   <key>RunAtLoad</key>
+  <true/>
+  <key>AbandonProcessGroup</key>
   <true/>
 </dict>
 </plist>
@@ -170,13 +175,24 @@ pub fn install(exe: &Path, data_dir: &Path) -> io::Result<Lingering> {
     }
     if cfg!(target_os = "macos") {
         std::fs::write(&path, job(&shell(), exe, data_dir)?)?;
-        let domain = format!("gui/{}", uid()?);
-        // the agent that was loaded before, if any, goes first
+        let domain = launchd_domain()?;
+        // the agent that was loaded before, if any, goes first; launchd
+        // may take a moment to let it go
         let _ = run("/bin/launchctl", &["bootout", &format!("{domain}/{LABEL}")]);
-        run(
-            "/bin/launchctl",
-            &["bootstrap", &domain, &path.to_string_lossy()],
-        )?;
+        let mut tries = 0;
+        loop {
+            match run(
+                "/bin/launchctl",
+                &["bootstrap", &domain, &path.to_string_lossy()],
+            ) {
+                Ok(_) => break,
+                Err(_) if tries < BOOTSTRAP_TRIES => {
+                    tries += 1;
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                }
+                Err(error) => return Err(error),
+            }
+        }
         Ok(Lingering::NotNeeded)
     } else {
         std::fs::write(&path, unit(&shell(), exe, data_dir)?)?;
@@ -194,7 +210,7 @@ pub fn remove() -> io::Result<()> {
     if cfg!(target_os = "macos") {
         let _ = run(
             "/bin/launchctl",
-            &["bootout", &format!("gui/{}/{LABEL}", uid()?)],
+            &["bootout", &format!("{}/{LABEL}", launchd_domain()?)],
         );
     } else if path.exists() {
         run("systemctl", &["--user", "disable", UNIT])?;
@@ -211,6 +227,22 @@ pub fn remove() -> io::Result<()> {
 
 fn uid() -> io::Result<String> {
     run("id", &["-u"])
+}
+
+/// How many times installing the agent tries `bootstrap` again.
+const BOOTSTRAP_TRIES: u32 = 5;
+
+/// The launchd domain of this user's agents: the `gui` one of a person
+/// logged in at the screen, else the `user` one, which exists while they
+/// are logged in over SSH.
+fn launchd_domain() -> io::Result<String> {
+    let uid = uid()?;
+    let gui = format!("gui/{uid}");
+    Ok(if run("/bin/launchctl", &["print", &gui]).is_ok() {
+        gui
+    } else {
+        format!("user/{uid}")
+    })
 }
 
 /// Turns lingering on for this user, if it is off.
@@ -246,6 +278,8 @@ mod tests {
              start --data-dir \"/home/me/.local/share/pinrail\"'"
         ), "{unit}");
         assert!(unit.contains("Type=oneshot"));
+        // a restart of the unit leaves the host it started
+        assert!(unit.contains("KillMode=process"));
         assert!(unit.contains("WantedBy=default.target"));
     }
 
@@ -267,6 +301,7 @@ mod tests {
             "{job}"
         );
         assert!(job.contains("<key>RunAtLoad</key>\n  <true/>"));
+        assert!(job.contains("<key>AbandonProcessGroup</key>\n  <true/>"));
     }
 
     #[test]

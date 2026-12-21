@@ -41,7 +41,14 @@ fn remove_script() -> String {
 set -e
 {DATA}
 b="$HOME/{bin}"
-if [ -x "$b/pinrail-host" ]; then "$b/pinrail-host" stop --data-dir "$d" >&2; fi
+if [ -x "$b/pinrail-host" ]; then
+  # the service that starts the host at login, if one was installed
+  if [ -e "${{XDG_CONFIG_HOME:-$HOME/.config}}/systemd/user/pinrail-host.service" ] ||
+     [ -e "$HOME/Library/LaunchAgents/dev.pinrail.host-start.plist" ]; then
+    "$b/pinrail-host" service remove --data-dir "$d" >&2 || true
+  fi
+  "$b/pinrail-host" stop --data-dir "$d" >&2
+fi
 s=$(cat "$d/host/socket_dir" 2>/dev/null || true)
 if [ -n "$s" ] && [ -d "$s" ]; then
   rm -f "$s/host.sock" "$s"/holder.*.sock
@@ -115,4 +122,47 @@ pub(crate) async fn run(
         .rfind(|l| !l.is_empty())
         .unwrap_or("The server's shell did not finish.")
         .to_string())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    /// Runs the removal script in `home`, with a stand-in `pinrail-host`
+    /// that records its arguments, and gives what it recorded.
+    fn removed_in(home: &Path) -> String {
+        use std::os::unix::fs::PermissionsExt;
+        let bin = home.join(crate::ssh_probe::BIN_DIR);
+        std::fs::create_dir_all(&bin).unwrap();
+        let host = bin.join("pinrail-host");
+        let record = home.join("asked");
+        std::fs::write(
+            &host,
+            format!("#!/bin/sh\necho \"$1 $2\" >> '{}'\n", record.display()),
+        )
+        .unwrap();
+        std::fs::set_permissions(&host, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let out = std::process::Command::new("sh")
+            .args(["-c", &remove_script()])
+            .env("HOME", home)
+            .env_remove("XDG_CONFIG_HOME")
+            .env_remove("XDG_DATA_HOME")
+            .env_remove("PINRAIL_DATA_DIR")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        std::fs::read_to_string(record).unwrap_or_default()
+    }
+
+    #[test]
+    fn uninstalling_removes_the_service_that_starts_the_host_when_there_is_one() {
+        let home = tempfile::tempdir().unwrap();
+        assert_eq!(removed_in(home.path()), "stop --data-dir\n");
+
+        let home = tempfile::tempdir().unwrap();
+        let units = home.path().join(".config/systemd/user");
+        std::fs::create_dir_all(&units).unwrap();
+        std::fs::write(units.join("pinrail-host.service"), "").unwrap();
+        assert_eq!(removed_in(home.path()), "service remove\nstop --data-dir\n");
+    }
 }
