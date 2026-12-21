@@ -408,9 +408,10 @@ fn a_new_address_is_listened_on_beside_a_kept_one_the_machine_lacks() {
         json!([format!("127.0.0.1:{port}")]),
         "{status}"
     );
+    // the code's address is kept only once a device pairs
     assert_eq!(
         status["direct"]["addresses"],
-        json!(["192.0.2.1", "127.0.0.1"]),
+        json!(["192.0.2.1"]),
         "{status}"
     );
 }

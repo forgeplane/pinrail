@@ -122,11 +122,20 @@ async fn answer(reader: &mut Answers) -> Value {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_device_pairs_with_the_link_once_the_person_confirms_its_code() {
     let folders = folders();
-    let _host = serve(&folders, &[]);
+    let host = serve(&folders, &[]);
     let port = free_port();
     let mut pairing = PairCode::start(&folders, port);
     let link: Link = pairing.line_with("pinrail://pair?").parse().unwrap();
     assert_eq!(link.address, format!("127.0.0.1:{port}").parse().unwrap());
+    // the address is listened on, and kept only once a device pairs
+    let kept = || {
+        pinrail_host::client::Client::observe(&host.registration)
+            .unwrap()
+            .call("machine.addresses", json!({}))
+            .unwrap()["direct"]
+            .clone()
+    };
+    assert_eq!(kept(), Value::Null);
 
     let device = Keys::generate().unwrap();
     let (code, mut reader, _asking) = ask_to_pair(&link, &device, "MacBook").await;
@@ -138,6 +147,11 @@ async fn a_device_pairs_with_the_link_once_the_person_confirms_its_code() {
     assert_eq!(answer(&mut reader).await, json!({"paired": true}));
     pairing.line_with("Paired MacBook.");
     assert_eq!(pairing.exit_code(), Some(0));
+    let deadline = std::time::Instant::now() + common::within(10);
+    while kept() != json!({"addresses": ["127.0.0.1"], "port": port}) {
+        assert!(std::time::Instant::now() < deadline, "{}", kept());
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
 
     let devices = pairing::devices(&Paths::new(&folders.data)).unwrap();
     assert_eq!(devices.len(), 1);
@@ -220,8 +234,8 @@ fn a_new_code_replaces_the_one_that_waited() {
         })
     };
     // the host keeps listening there for the new code
-    let kept = client.call("machine.addresses", json!({})).unwrap();
-    assert_eq!(kept["direct"]["addresses"], json!(["127.0.0.1"]));
+    let found = client.call("machine.addresses", json!({})).unwrap();
+    assert_eq!(found["listening"], json!([format!("127.0.0.1:{port}")]));
     assert!(!pair_with(first));
     assert!(pair_with(second));
 }
@@ -267,8 +281,8 @@ fn another_port_is_refused_while_devices_are_paired() {
     let mut client = pinrail_host::client::Client::observe(&host.registration).unwrap();
     client
         .call(
-            "host.pair_code",
-            json!({"address": "127.0.0.1", "port": port}),
+            "host.direct",
+            json!({"addresses": ["127.0.0.1"], "port": port}),
         )
         .unwrap();
     let device = Keys::generate().unwrap();
@@ -334,4 +348,26 @@ async fn a_paired_device_cannot_make_a_pairing_code() {
         "{refused:?}"
     );
     link.stop();
+}
+
+#[test]
+fn pair_code_asks_before_it_listens_on_a_public_address() {
+    let folders = folders();
+    let host = serve(&folders, &[]);
+    let mut child = command(&folders, &["pair-code", "--address", "203.0.113.7"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(b"n\n").unwrap();
+    let out = child.wait_with_output().unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(!out.status.success(), "{said}");
+    assert!(said.contains("203.0.113.7 is a public address"), "{said}");
+    assert!(!said.contains("pinrail://pair?"), "{said}");
+    let found = pinrail_host::client::Client::observe(&host.registration)
+        .unwrap()
+        .call("machine.addresses", json!({}))
+        .unwrap();
+    assert_eq!(found["listening"], json!([]));
 }

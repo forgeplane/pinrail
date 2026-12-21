@@ -94,6 +94,26 @@ function routeOf(connection: NonNullable<Host["link"]["connection"]>): string | 
   return connection.network === "tailscale" ? "Direct over Tailscale" : "Direct";
 }
 
+/** The network of an address typed by hand, as the host tells its own
+ *  apart, or none for one that is not an IP address. */
+export function typedNetwork(address: string): HostNetwork | undefined {
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(address);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    if (v4.slice(1).some((part) => Number(part) > 255)) return undefined;
+    if (a === 127) return undefined;
+    if (a === 100 && b >= 64 && b < 128) return "tailscale";
+    if (a === 10 || (a === 172 && b >= 16 && b < 32) || (a === 192 && b === 168)) return "lan";
+    return "other";
+  }
+  if (!address.includes(":") || !/^[0-9a-fA-F:]+$/.test(address)) return undefined;
+  const first = address.toLowerCase();
+  if (first.startsWith("fd7a:115c:a1e0:")) return "tailscale";
+  if (/^f[cd][0-9a-f]{0,2}:/.test(first)) return "lan";
+  if (first === "::1") return undefined;
+  return "other";
+}
+
 /** What an address's network is called. */
 const NETWORK_NAMES: Record<HostNetwork, string> = {
   tailscale: "Tailscale",
@@ -1205,7 +1225,8 @@ function DirectConnectionDialog({ host, onClose }: { host: Host; onClose: () => 
   }, [host.id]);
 
   const address = picked === "other" ? typed.trim() : picked;
-  const network = found?.addresses.find((a) => a.address === picked)?.network;
+  const network =
+    picked === "other" ? typedNetwork(typed.trim()) : found?.addresses.find((a) => a.address === picked)?.network;
   const run = async (change: () => Promise<HostDirect>) => {
     setBusy(true);
     try {

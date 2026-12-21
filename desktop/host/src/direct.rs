@@ -247,8 +247,16 @@ impl Direct {
         let Some(settings) = self.kept() else {
             return;
         };
+        // adds them, and leaves the others, such as a pairing code's
         let (bound, unavailable) = self.bind(&settings).await;
-        self.replace(bound, unavailable, &accepted);
+        let mut listeners = self.listeners.lock().unwrap_or_else(|e| e.into_inner());
+        for (address, listener) in bound {
+            if let Some(listener) = listener {
+                let task = tokio::spawn(self.clone().accept(listener, accepted.clone()));
+                listeners.push((address, task));
+            }
+        }
+        *self.unavailable.lock().unwrap_or_else(|e| e.into_inner()) = unavailable;
     }
 
     /// Binds each address of `settings` that is not listened on yet. Gives

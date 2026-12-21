@@ -38,9 +38,11 @@ Commands:
   pair-code
            Print a link that pairs a computer with this host, without SSH,
            then ask you to confirm the code the computer shows. The host
-           listens for direct connections on --address, or on this
-           machine's Tailscale address, else its LAN address. The link
-           works once, for 5 minutes
+           listens for direct connections on --address, else on the
+           address it listens on already, else on this machine's
+           Tailscale address, else on its local network address. It
+           chooses a public address only with --address, and asks first.
+           The link works once, for 5 minutes
   connect  Bridge standard input and output to the running host's socket,
            presenting its secret in the first message, for SSH. It
            first prints the line PINRAIL-LINK/1, after which the frames
@@ -360,6 +362,21 @@ Options:
                 .to_string(),
             other => other.to_string(),
         };
+        let public = args
+            .address
+            .as_deref()
+            .and_then(|a| a.parse::<std::net::IpAddr>().ok())
+            .filter(|ip| !ip.is_loopback() && pinrail_host::interfaces::network(ip) == "other");
+        if let Some(ip) = public {
+            println!(
+                "{ip} is a public address: anyone on the internet may reach the port there. \
+                 Only paired devices are let in, but use it only if a firewall limits who can \
+                 reach the port.\n"
+            );
+            if !confirm(&format!("Listen on {ip}? [y/N] ")) {
+                return ExitCode::FAILURE;
+            }
+        }
         if let Err(error) = start_host(&args.data_dir) {
             return fail(&error);
         }

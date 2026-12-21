@@ -626,11 +626,19 @@ async fn pair_code(shared: &Arc<Shared>, params: &Value, owner: u64) -> Result<V
         Some(address) => address
             .parse()
             .map_err(|_| format!("{address} is not an IP address"))?,
+        // never a public address on its own
         None => kept
             .as_ref()
             .and_then(|k| k.addresses.first().copied())
-            .or_else(|| crate::interfaces::addresses().first().copied())
-            .ok_or("this machine has no address another computer could reach")?,
+            .or_else(|| {
+                crate::interfaces::addresses()
+                    .into_iter()
+                    .find(|ip| crate::interfaces::network(ip) != "other")
+            })
+            .ok_or(
+                "this machine has no Tailscale or local network address; to pair at a public \
+                 address, choose it with --address, once a firewall limits who can reach the port",
+            )?,
     };
     let mut addresses = kept
         .as_ref()
@@ -669,19 +677,13 @@ async fn pair_code(shared: &Arc<Shared>, params: &Value, owner: u64) -> Result<V
         let mut restore = shared.restore.lock().unwrap_or_else(|e| e.into_inner());
         restore.take().map_or(kept.clone(), |(_, before)| before)
     };
-    let (done, answer) = oneshot::channel();
-    let _ = shared.listen_as.send((settings.clone(), done));
-    let listening = answer.await.map_err(|e| e.to_string())??;
+    // listened on now, and kept only once a device pairs
+    let adding = crate::direct::Settings {
+        addresses: vec![ip],
+        port: settings.port,
+    };
+    shared.direct.add(&adding, accepted(shared)).await?;
     let address = std::net::SocketAddr::new(ip, settings.port);
-    if !listening.contains(&address) {
-        let why = shared
-            .direct
-            .unavailable()
-            .into_iter()
-            .find(|(a, _)| *a == address)
-            .map_or_else(|| "it is not listened on".to_string(), |(_, e)| e);
-        return Err(format!("{address}: {why}"));
-    }
     let paths = shared.paths.clone();
     let (keys, _) = tokio::task::spawn_blocking(move || crate::pairing::keys(&paths.host_key()))
         .await
@@ -702,14 +704,15 @@ async fn pair_code(shared: &Arc<Shared>, params: &Value, owner: u64) -> Result<V
     Ok(json!({
         "link": link.to_string(),
         "address": link.address,
+        "network": crate::interfaces::network(&ip),
         "pairing": pairing.id,
         "expires_in": crate::code_pairing::PAIRING_FOR.as_secs(),
     }))
 }
 
-/// Listens on the addresses from before the pairing `id` once it ends,
-/// unless it paired its device, a newer pairing replaced it, or the
-/// addresses changed meanwhile.
+/// Once the pairing `id` ends, keeps the addresses it listened on when it
+/// paired its device, or listens on those from before it otherwise, unless
+/// a newer pairing replaced it or the addresses changed meanwhile.
 async fn restore_unless_paired(shared: Arc<Shared>, id: u64, set: crate::direct::Settings) {
     let paired = shared.pairing.finished(id).await;
     let before = {
@@ -720,15 +723,19 @@ async fn restore_unless_paired(shared: Arc<Shared>, id: u64, set: crate::direct:
         }
     };
     let Some(before) = before else { return };
-    if paired || shared.direct.kept().as_ref() != Some(&set) {
+    if shared.direct.kept() != before {
         return;
     }
-    let before = before.unwrap_or_else(|| crate::direct::Settings {
-        addresses: Vec::new(),
-        port: set.port,
-    });
+    let next = if paired {
+        set
+    } else {
+        before.unwrap_or_else(|| crate::direct::Settings {
+            addresses: Vec::new(),
+            port: set.port,
+        })
+    };
     let (done, answer) = oneshot::channel();
-    let _ = shared.listen_as.send((before, done));
+    let _ = shared.listen_as.send((next, done));
     let _ = answer.await;
 }
 

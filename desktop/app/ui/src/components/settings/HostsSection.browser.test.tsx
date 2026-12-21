@@ -16,7 +16,7 @@ import type {
 } from "../../api/runtime";
 import { core } from "../../testing/core";
 import { cleanup, render } from "../../testing/render";
-import { HostsSection, defaultName, linkAddress } from "./HostsSection";
+import { HostsSection, defaultName, linkAddress, typedNetwork } from "./HostsSection";
 
 vi.mock("../terminal/TerminalPane", () => ({
   TerminalPane: ({ terminal }: { terminal: string }) => <output data-testid="login-terminal">{terminal}</output>,
@@ -1104,4 +1104,30 @@ test("a server removed while it cannot be reached shows the command that unpairs
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   await expect.element(page.getByTestId("host-h_pi")).not.toBeInTheDocument();
+});
+
+test("an address typed by hand is told apart by its network", () => {
+  expect(typedNetwork("100.90.142.95")).toBe("tailscale");
+  expect(typedNetwork("192.168.1.20")).toBe("lan");
+  expect(typedNetwork("10.8.0.2")).toBe("lan");
+  expect(typedNetwork("203.0.113.7")).toBe("other");
+  expect(typedNetwork("fd7a:115c:a1e0::1")).toBe("tailscale");
+  expect(typedNetwork("2001:db8::1")).toBe("other");
+  expect(typedNetwork("not an address")).toBeUndefined();
+});
+
+test("a public address typed in the Direct connection dialog is warned about", async () => {
+  fake.direct.h_box = found;
+  fake.hosts = [local, { ...box, link: linkedLink }];
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Actions for box" }).click();
+  await page.getByRole("menuitem", { name: "Direct connection" }).click();
+  const dialog = page.getByRole("dialog", { name: "Direct connection to box" });
+  await dialog.getByRole("radio", { name: /^Another address/ }).click();
+  await dialog.getByLabelText("IP address").fill("203.0.113.7");
+  await expect.element(dialog.getByText("may be reachable from the internet", { exact: false })).toBeVisible();
+  await dialog.getByLabelText("IP address").fill("10.8.0.2");
+  await expect
+    .element(dialog.getByText("may be reachable from the internet", { exact: false }))
+    .not.toBeInTheDocument();
 });
