@@ -38,7 +38,8 @@ pub(super) async fn answer(
             if let (Some(forwarder), Some(key)) =
                 (shared.forwarder.get(), params(message)["key"].as_str())
             {
-                forwarder.defer(key);
+                let link = shared.controller_link();
+                forwarder.defer(key, link.as_deref());
             }
             (Some(result(id, json!({}))), false)
         }

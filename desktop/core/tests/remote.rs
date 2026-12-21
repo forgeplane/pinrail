@@ -1151,24 +1151,15 @@ async fn a_report_of_another_computers_run_stays_on_the_server_for_it() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     // and the report waits on the server for the computer whose run it is
-    let data = linked.server.state.join("home/.local/share/pinrail");
-    let registration = pinrail_host::registration::Registration::read(
-        &pinrail_host::paths::Paths::new(&data).registration(),
-    )
-    .unwrap();
-    let pending = tokio::task::spawn_blocking(move || {
-        pinrail_host::client::Client::observe(&registration)
-            .unwrap()
-            .call("api.pending", json!({}))
-            .unwrap()
-    })
-    .await
-    .unwrap();
-    let paths: Vec<&str> = pending["requests"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|r| r["request"]["path"].as_str())
+    let outbox = linked
+        .server
+        .state
+        .join("home/.local/share/pinrail/host/outbox.jsonl");
+    let kept = std::fs::read_to_string(outbox).unwrap();
+    let paths: Vec<String> = kept
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter_map(|e| e["request"]["path"].as_str().map(str::to_string))
         .collect();
     assert_eq!(paths, ["/api/v1/sessions/claude-code/s-theirs/reports"]);
 }

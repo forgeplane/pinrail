@@ -31,6 +31,9 @@ const MAX_HEAD: usize = 64 * 1024;
 /// the oldest are dropped.
 const OUTBOX_REQUESTS: usize = 1_000;
 const OUTBOX_BYTES: usize = 1024 * 1024;
+/// How long a request may stay in the outbox, as one of a computer that
+/// does not come back: a report that old says nothing a core needs.
+const OUTBOX_FOR_SECS: u64 = 24 * 60 * 60;
 /// How long a request may wait for the core's answer: longer than the
 /// CLI's longest poll.
 const ANSWER_WITHIN: Duration = Duration::from_secs(10 * 60);
@@ -59,8 +62,17 @@ struct Outbox {
     entries: VecDeque<Value>,
     bytes: usize,
     /// The keys of the entries the connected core set aside, as those of
-    /// another computer's runs, until another core connects.
+    /// another computer's runs, until another computer's link connects.
     deferred: std::collections::HashSet<String>,
+    /// The link that set them aside.
+    deferred_by: Option<String>,
+}
+
+/// The time now, in seconds since the epoch.
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 impl Outbox {
@@ -76,6 +88,7 @@ impl Outbox {
             entries,
             bytes,
             deferred: Default::default(),
+            deferred_by: None,
         };
         outbox.trim();
         outbox
@@ -110,7 +123,15 @@ impl Outbox {
     /// Drops the oldest past the bounds, and writes the file again if any
     /// went.
     fn trim(&mut self) -> bool {
-        let mut dropped = false;
+        // an entry without its time, as an older host's, is kept
+        let oldest_kept = now_secs().saturating_sub(OUTBOX_FOR_SECS);
+        let before = self.entries.len();
+        self.entries
+            .retain(|e| e["at"].as_u64().is_none_or(|at| at >= oldest_kept));
+        let mut dropped = self.entries.len() != before;
+        if dropped {
+            self.bytes = self.entries.iter().map(|e| e.to_string().len() + 1).sum();
+        }
         while self.entries.len() > OUTBOX_REQUESTS || self.bytes > OUTBOX_BYTES {
             let Some(oldest) = self.entries.pop_front() else {
                 break;
@@ -211,9 +232,20 @@ impl Forwarder {
     }
 
     /// The requests answered at once that the core has not taken, oldest
-    /// first.
+    /// first, without those the connected core set aside.
     pub fn pending(&self) -> Vec<Value> {
-        self.outbox().entries.iter().cloned().collect()
+        let mut outbox = self.outbox();
+        outbox.trim();
+        outbox
+            .entries
+            .iter()
+            .filter(|e| {
+                e["key"]
+                    .as_str()
+                    .is_none_or(|key| !outbox.deferred.contains(key))
+            })
+            .cloned()
+            .collect()
     }
 
     /// Forgets a request of the outbox that the core took.
@@ -224,16 +256,31 @@ impl Forwarder {
     /// Keeps a request of the outbox that the core refused as another
     /// computer's, for the core that takes the host next, and lets the
     /// statuses that come after it go to this core at once.
-    pub fn defer(&self, key: &str) {
+    /// `link` is the controller's link, which set it aside.
+    pub fn defer(&self, key: &str, link: Option<&str>) {
         let mut outbox = self.outbox();
+        if outbox.deferred_by.as_deref() != link {
+            outbox.deferred.clear();
+            outbox.deferred_by = link.map(str::to_string);
+        }
         if outbox.entries.iter().any(|e| e["key"] == key) {
             outbox.deferred.insert(key.to_string());
         }
     }
 
-    /// A new core connected: the requests set aside are its to take too.
-    pub fn new_controller(&self) {
-        self.outbox().deferred.clear();
+    /// A controller connected with the link id `link`: the requests set
+    /// aside are its to take too, unless it is the link that set them
+    /// aside, connected again. A connection that names no link, as an
+    /// upgrade's, takes no requests.
+    pub fn new_controller(&self, link: Option<&str>) {
+        let Some(link) = link else {
+            return;
+        };
+        let mut outbox = self.outbox();
+        if outbox.deferred_by.as_deref() != Some(link) {
+            outbox.deferred.clear();
+            outbox.deferred_by = None;
+        }
     }
 
     /// Answers a waiting request with the core's reply.
@@ -293,7 +340,8 @@ impl Forwarder {
     /// connected, and answers 202.
     fn queue(&self, request: Value) -> Value {
         let n = self.next.fetch_add(1, Ordering::Relaxed);
-        let entry = json!({"key": format!("{}-{n}", self.instance), "request": request});
+        let entry = json!({"key": format!("{}-{n}", self.instance), "request": request,
+                           "at": now_secs()});
         if self.outbox().push(entry.clone()).is_err() {
             return failed(
                 413,
@@ -590,6 +638,28 @@ mod tests {
             Outbox::load(dir.path().join("full.jsonl")).entries.len(),
             OUTBOX_REQUESTS
         );
+    }
+
+    #[test]
+    fn a_request_no_core_took_for_a_day_is_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("outbox.jsonl");
+        let mut outbox = Outbox::load(file.clone());
+        outbox.push(json!({"key": "i-0", "request": {}})).unwrap();
+        outbox.push(json!({"key": "i-1", "request": {}})).unwrap();
+        // the first was queued two days ago
+        let mut first = outbox.entries[0].clone();
+        first["at"] = json!(now_secs() - 2 * 24 * 60 * 60);
+        let second = outbox.entries[1].clone();
+        let lines = format!("{first}\n{second}\n");
+        std::fs::write(&file, lines).unwrap();
+        let again = Outbox::load(file);
+        let keys: Vec<&str> = again
+            .entries
+            .iter()
+            .map(|e| e["key"].as_str().unwrap())
+            .collect();
+        assert_eq!(keys, ["i-1"]);
     }
 
     #[test]

@@ -746,7 +746,7 @@ async fn connection<R, W>(
         *shared.idle_since.lock().unwrap_or_else(|e| e.into_inner()) = None;
         shared.context.controlled.store(true, Ordering::Relaxed);
         if let Some(forwarder) = shared.forwarder.get() {
-            forwarder.new_controller();
+            forwarder.new_controller(link.as_deref());
         }
     }
     if !compressed {
@@ -938,6 +938,16 @@ struct Hello {
 /// link, and the links differ. A controller that names none, such as
 /// `pinrail-host stop`, neither keeps the host nor is kept from it.
 impl Shared {
+    /// The link id of the controller, while one that names its link is
+    /// connected.
+    pub(super) fn controller_link(&self) -> Option<String> {
+        self.controller
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .and_then(|(_, link, _)| link.clone())
+    }
+
     /// Whether a computer's link controls the host, as opposed to no
     /// controller or a maintenance connection, such as an upgrade's.
     pub(super) fn controlled_by_a_link(&self) -> bool {

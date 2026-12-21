@@ -269,6 +269,14 @@ fn a_report_set_aside_for_another_computer_holds_no_status_back() {
     .unwrap();
     assert_eq!(asking.join().unwrap().0, 200);
 
+    // the same computer connected again, as after a restart or on a
+    // better route, is not sent it again
+    drop(core);
+    let mut core = Client::connect_as(&host.registration, "laptop").unwrap();
+    core.call("events.subscribe", json!({})).unwrap();
+    let pending = core.call("api.pending", json!({})).unwrap();
+    assert_eq!(pending["requests"], json!([]), "{pending}");
+
     // the computer that takes the server over gets the report
     let mut other = Client::take_over(&host.registration, "desktop").unwrap();
     other.call("events.subscribe", json!({})).unwrap();
