@@ -13,6 +13,9 @@
 //   node scripts/build-cli.mjs universal-apple-darwin   # arm64, x86_64, and the two joined with lipo
 //   node scripts/build-cli.mjs x86_64-unknown-linux-gnu
 //
+// With PREBUILT set, it takes the binaries that are already in cli/target,
+// which the release's macOS job gets from a job for each architecture.
+//
 // The release build merges src-tauri/tauri.release.conf.json (and, on Linux,
 // tauri.release.linux.conf.json), which name the sidecar; a development
 // build does not, so it never needs this.
@@ -28,9 +31,18 @@ const out = path.join(app, "src-tauri", "binaries");
 const run = (cmd, args) => execFileSync(cmd, args, { stdio: "inherit" });
 const host = () => /host: (\S+)/.exec(execFileSync("rustc", ["-vV"], { encoding: "utf8" }))[1];
 
-/** Builds for one target and returns the binary's path. */
+/** Builds for one target, unless PREBUILT is set, and returns the binary's path. */
 function build(target) {
-  run("cargo", ["build", "--release", "--locked", "--manifest-path", path.join(cli, "Cargo.toml"), "--target", target]);
+  if (!process.env.PREBUILT)
+    run("cargo", [
+      "build",
+      "--release",
+      "--locked",
+      "--manifest-path",
+      path.join(cli, "Cargo.toml"),
+      "--target",
+      target,
+    ]);
   return path.join(cli, "target", target, "release", target.includes("-windows-") ? "pinrail.exe" : "pinrail");
 }
 

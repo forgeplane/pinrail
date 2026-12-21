@@ -146,13 +146,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: macos
-            runner: macos-latest
-            triple: universal-apple-darwin
-            args: --target universal-apple-darwin --config src-tauri/tauri.release.conf.json
-            targets: aarch64-apple-darwin,x86_64-apple-darwin
-            bundles: |
-              desktop/target/universal-apple-darwin/release/bundle/dmg/*.dmg
           - name: linux
             # the oldest supported Ubuntu, so the AppImage runs on older glibc
             runner: ubuntu-22.04
@@ -161,7 +154,6 @@ jobs:
             musl: x86_64-unknown-linux-musl
             # pinrail-desktop and /usr/bin/pinrail: the command is the CLI's
             args: --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.release.linux.conf.json
-            targets: ""
             bundles: |
               desktop/target/release/bundle/appimage/*.AppImage
               desktop/target/release/bundle/deb/*.deb
@@ -172,7 +164,6 @@ jobs:
             triple: aarch64-unknown-linux-gnu
             musl: aarch64-unknown-linux-musl
             args: --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.release.linux.conf.json
-            targets: ""
             bundles: |
               desktop/target/release/bundle/appimage/*.AppImage
               desktop/target/release/bundle/deb/*.deb
@@ -183,30 +174,23 @@ jobs:
             runner: windows-latest
             triple: x86_64-pc-windows-msvc
             args: --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.release.windows.conf.json
-            targets: ""
             bundles: |
               desktop/target/release/bundle/nsis/*.exe
           - name: windows-arm
             runner: windows-11-arm
             triple: aarch64-pc-windows-msvc
             args: --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.release.windows.conf.json
-            targets: ""
             bundles: |
               desktop/target/release/bundle/nsis/*.exe
     runs-on: ${{ matrix.runner }}
-    # The universal macOS build compiles twice, about 20 minutes, then
-    # waits in Apple's notary queue, which can take most of an hour. Two
-    # hours leaves room for both, and a stuck notarization still fails
-    # well before the default six.
-    timeout-minutes: 120
+    timeout-minutes: 60
     # the steps are written for a Unix shell, which is Git Bash on Windows
     defaults:
       run:
         shell: bash
     env:
       # a step cannot read a secret in its condition, only an environment
-      # value: this says whether this run has what it takes to sign
-      SIGNED: ${{ secrets.APPLE_SIGNING_IDENTITY != '' && secrets.APPLE_API_KEY_P8 != '' }}
+      # value: this says whether this run can sign the update bundles
       UPDATER: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
     permissions:
       contents: write
@@ -236,16 +220,9 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: desktop/app/package-lock.json
-      # the version rust-toolchain.toml pins, and the matrix's targets
+      # the version rust-toolchain.toml pins
       - name: Rust toolchain
-        run: |
-          rustup toolchain install
-          if [ -n "$TARGETS" ]; then
-            IFS=, read -ra targets <<< "$TARGETS"
-            rustup target add "${targets[@]}"
-          fi
-        env:
-          TARGETS: ${{ matrix.targets }}
+        run: rustup toolchain install
       # Zig at the version mise.toml pins, which builds libghostty-vt for
       # the terminal host
       - name: Zig version
@@ -266,11 +243,10 @@ jobs:
           fi
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with: # zizmor: ignore[cache-poisoning]
-          # The name the CI workflow saves under, keyed by the runner image
-          # so a tag starts from what a push to main already compiled. macOS
-          # matches and shares; Linux does not, because CI runs on the
-          # current Ubuntu and a release on 22.04, and artifacts built
-          # against a newer glibc would undo the floor that image is for.
+          # Never the cache CI saves: the key includes the job's environment
+          # and the runner image, which differ, and CI's debug build would
+          # not help. A manual run on main saves one, which a tag restores
+          # while the lock files are unchanged.
           shared-key: pinrail-${{ matrix.runner }}
           workspaces: |
             desktop
@@ -297,72 +273,22 @@ jobs:
       - name: Build the CLI
         working-directory: desktop/app
         run: npm run cli:build -- ${{ matrix.triple }}
-      # and the terminal host, which the core copies into the data folder
-      # and starts from there: on Linux the pinrail-host sidecar, on macOS
-      # Pinrail Host.app in Contents/Helpers. Tauri does not sign a bundle
-      # it is given as a file, so the host's is signed here with the
-      # Developer ID and its own entitlements, from a keychain of its own
-      # that is removed again before Tauri makes its keychain for the app
+      # and the terminal host, the pinrail-host sidecar, which the core copies
+      # into the data folder and starts from there
       - name: Build the terminal host
         working-directory: desktop/app
-        env:
-          TRIPLE: ${{ matrix.triple }}
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-        run: |
-          set -euo pipefail
-          if [ "$RUNNER_OS" != macOS ] || [ "$SIGNED" != true ]; then
-            npm run host:build -- "$TRIPLE"
-            exit 0
-          fi
-          keychain="$RUNNER_TEMP/host-signing.keychain-db"
-          password=$(openssl rand -hex 32)
-          searched=$(security list-keychains -d user | tr -d '"')
-          cleanup() {
-            # shellcheck disable=SC2086
-            security list-keychains -d user -s $searched
-            security delete-keychain "$keychain" || true
-            rm -f "$RUNNER_TEMP/host-certificate.p12"
-          }
-          trap cleanup EXIT
-          printf %s "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/host-certificate.p12"
-          security create-keychain -p "$password" "$keychain"
-          security set-keychain-settings -lut 3600 "$keychain"
-          security unlock-keychain -p "$password" "$keychain"
-          security import "$RUNNER_TEMP/host-certificate.p12" -k "$keychain" \
-            -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
-          # shellcheck disable=SC2086
-          security list-keychains -d user -s "$keychain" $searched
-          HOST_SIGNING_IDENTITY="$APPLE_SIGNING_IDENTITY" npm run host:build -- "$TRIPLE"
+        run: npm run host:build -- ${{ matrix.triple }}
       # a tag that cannot sign is a mistake, not an unsigned release
       - name: Refuse to build a tag with nowhere to upload
         if: startsWith(github.ref, 'refs/tags/v') && needs.draft.outputs.id == ''
         run: |
           echo "the draft release has no id, so the bundles would be built and dropped" >&2
           exit 1
-      - name: Refuse to build a tag that cannot be signed
-        if: runner.os == 'macOS' && startsWith(github.ref, 'refs/tags/v') && env.SIGNED != 'true'
-        run: |
-          echo "the repository has no Apple secrets, so this tag would ship unsigned" >&2
-          exit 1
       - name: Refuse to build a tag without the updater key
         if: startsWith(github.ref, 'refs/tags/v') && env.UPDATER != 'true'
         run: |
           echo "the repository has no updater key, so installed copies would never see this release" >&2
           exit 1
-      # notarization takes the key as a file; the secret carries it base64
-      - name: Write the notarization key (macOS)
-        id: notarize
-        if: runner.os == 'macOS' && env.SIGNED == 'true'
-        env:
-          P8: ${{ secrets.APPLE_API_KEY_P8 }}
-        run: |
-          install -m 700 -d "$RUNNER_TEMP/notarize"
-          printf %s "$P8" | base64 --decode > "$RUNNER_TEMP/notarize/AuthKey.p8"
-          chmod 600 "$RUNNER_TEMP/notarize/AuthKey.p8"
-          echo "path=$RUNNER_TEMP/notarize/AuthKey.p8" >> "$GITHUB_OUTPUT"
       # the changelog's section for this version, which latest.json carries
       # to the app as the update's notes
       - name: Read the release notes
@@ -381,14 +307,6 @@ jobs:
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          # signing: the certificate and its key, into a keychain the action makes
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          # notarization: the App Store Connect key, by id, issuer and file
-          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-          APPLE_API_KEY_PATH: ${{ steps.notarize.outputs.path }}
           # the updater's key signs the update bundles
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -402,13 +320,13 @@ jobs:
           tauriScript: npx tauri
           # no version in the files' names, so the site links to
           # releases/latest/download/<name> and never goes stale; latest.json
-          # names them the same: pinrail-app-universal.dmg, pinrail-app-amd64.AppImage,
+          # names them the same: pinrail-app-amd64.AppImage,
           # pinrail-app-amd64.deb, pinrail-app-x86_64.rpm, and on ARM64
           # pinrail-app-aarch64.AppImage, pinrail-app-arm64.deb and
           # pinrail-app-aarch64.rpm; on Windows pinrail-app-x64.exe and
           # pinrail-app-arm64.exe
           releaseAssetNamePattern: "pinrail-app-[arch][ext]"
-          # a flaky upload or a notarization hiccup costs a retry, not a release
+          # a flaky upload costs a retry, not a release
           retryAttempts: 3
           # without the updater key, the build goes without update bundles
           args: ${{ matrix.args }}${{ env.UPDATER != 'true' && ' --config src-tauri/tauri.no-updater.conf.json' || '' }} -- --locked
@@ -418,32 +336,6 @@ jobs:
           uploadUpdaterJson: true
           uploadWorkflowArtifacts: true
           workflowArtifactNamePattern: pinrail-[platform]-[arch]-[bundle]
-      # what the person downloading gets: a signature that checks out, and
-      # a notarization ticket stapled to the bundle
-      - name: Check the signature and the notarization (macOS)
-        if: runner.os == 'macOS' && env.SIGNED == 'true'
-        run: |
-          app=$(find desktop/target/universal-apple-darwin/release/bundle/macos -maxdepth 1 -name '*.app' | head -1)
-          test -n "$app" || { echo "no .app was built"; exit 1; }
-          codesign --verify --deep --strict --verbose=2 "$app"
-          codesign -dvv "$app" 2>&1 | grep -E 'Authority|TeamIdentifier'
-          # the terminal host: its own bundle id, the same team, the
-          # hardened runtime and its own entitlements
-          host="$app/Contents/Helpers/Pinrail Host.app"
-          codesign --verify --deep --strict --verbose=2 "$host"
-          signature=$(codesign -dvv "$host" 2>&1)
-          echo "$signature"
-          app_team=$(codesign -dvv "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')
-          grep -qx 'Identifier=dev.pinrail.host' <<< "$signature"
-          grep -qx "TeamIdentifier=$app_team" <<< "$signature"
-          grep -q 'flags=.*runtime' <<< "$signature"
-          entitlements=$(codesign -d --entitlements - --xml "$host" 2>/dev/null)
-          for key in device.camera device.audio-input personal-information.addressbook \
-            personal-information.calendars personal-information.photos-library automation.apple-events; do
-            grep -q "com.apple.security.$key" <<< "$entitlements" || { echo "the host lacks com.apple.security.$key"; exit 1; }
-          done
-          spctl --assess --type execute --verbose=4 "$app"
-          xcrun stapler validate "$app"
       # What the person installing gets on the oldest Ubuntu Pinrail
       # supports: the .deb installs with its dependencies, the command runs,
       # and the app and the AppImage each start and serve, the SDK included.
@@ -515,17 +407,14 @@ jobs:
           echo
           curl -fsS -o /dev/null "http://127.0.0.1:4792/sdk/v1/pinrail-plugin.js"
       # The CLI on its own, for machines without the app, such as a plugin's
-      # CI running `pinrail plugins check`. On macOS it is the copy inside
-      # the app, which the bundle's signing and notarization cover; on Linux,
-      # the sidecar the packages carry; on Windows, the CLI sidecar, in a
-      # zip, which Windows opens itself. The name has no version, so that
+      # CI running `pinrail plugins check`. On Linux it is the sidecar the
+      # packages carry; on Windows, the CLI sidecar, in a zip, which Windows
+      # opens itself. The name has no version, so that
       # releases/latest/download/<name> stays the same from one release to
       # the next.
       - name: Package the CLI on its own
         env:
           TRIPLE: ${{ matrix.triple }}
-          # macOS tar leaves out its ._ metadata files
-          COPYFILE_DISABLE: 1
         run: |
           set -eu
           staging=$(mktemp -d)
@@ -537,13 +426,7 @@ jobs:
             (cd "$staging" && 7z a -tzip "$OLDPWD/cli-dist/pinrail-cli-$TRIPLE.zip" . > /dev/null)
             exit 0
           fi
-          if [ "$RUNNER_OS" = macOS ]; then
-            app=$(find desktop/target/universal-apple-darwin/release/bundle/macos -maxdepth 1 -name '*.app' | head -1)
-            binary="$app/Contents/MacOS/pinrail-cli"
-          else
-            binary="desktop/app/src-tauri/binaries/pinrail-$TRIPLE"
-          fi
-          cp "$binary" "$staging/pinrail"
+          cp "desktop/app/src-tauri/binaries/pinrail-$TRIPLE" "$staging/pinrail"
           "$staging/pinrail" --version
           tar -czf "cli-dist/pinrail-cli-$TRIPLE.tar.gz" -C "$staging" .
       # What the app installs on a Linux server: static builds, which run
@@ -614,6 +497,337 @@ jobs:
             ${{ matrix.bundles }}
             cli-dist/*
 
+  # The macOS programs, each architecture on a runner of its own: compiling
+  # them takes most of the build. The macos job joins and signs them.
+  macos-binaries:
+    needs: [draft]
+    # a tag builds into its draft; a manual run builds with nothing to release
+    if: always() && (needs.draft.result == 'success' || needs.draft.result == 'skipped')
+    strategy:
+      matrix:
+        triple: [aarch64-apple-darwin, x86_64-apple-darwin]
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      TRIPLE: ${{ matrix.triple }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Both caches are restored on purpose, from what CI saved on main:
+      # only a push to main writes them, and npm checks every package
+      # against the lock file's hashes.
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with: # zizmor: ignore[cache-poisoning]
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/app/package-lock.json
+      # the version rust-toolchain.toml pins, and the target
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install
+          rustup target add "$TRIPLE"
+      # Zig at the version mise.toml pins, which builds libghostty-vt for
+      # the terminal host
+      - name: Zig version
+        id: zig
+        run: echo "version=$(sed -n 's/^zig = "\(.*\)"$/\1/p' mise.toml)" >> "$GITHUB_OUTPUT"
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ steps.zig.outputs.version }}
+          use-cache: false
+      # libghostty-vt as WebAssembly, which the shell's build serves, from
+      # main's cache while the pin is unchanged
+      - uses: ./.github/actions/ghostty-wasm # zizmor: ignore[self-repository]
+      # the plugins with a build of their own, whose view/ the core embeds,
+      # from main's cache while their sources are unchanged
+      - uses: ./.github/actions/plugin-views # zizmor: ignore[self-repository]
+      - name: Install the shell's dependencies
+        working-directory: desktop/app
+        run: npm ci
+      # the release build writes the third-party notices it bundles
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-about
+      # the app's build looks for the CLI and the host, so they come first
+      - name: Build the CLI
+        working-directory: desktop/app
+        run: npm run cli:build -- "$TRIPLE"
+      - name: Build the terminal host
+        working-directory: desktop/app
+        run: npm run host:build -- "$TRIPLE"
+      # with the configuration the macos job bundles with, which the app embeds
+      - name: Build the app
+        working-directory: desktop/app
+        run: npx tauri build --no-bundle --target "$TRIPLE" --config src-tauri/tauri.release.conf.json -- --locked
+      # by their paths in the repository, where the macos job needs them
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: binaries-${{ matrix.triple }}
+          path: |
+            cli/target/${{ matrix.triple }}/release/pinrail
+            desktop/target/${{ matrix.triple }}/release/pinrail-host
+            desktop/target/${{ matrix.triple }}/release/Pinrail
+          if-no-files-found: error
+          retention-days: 1
+
+  # The universal macOS app, from the programs macos-binaries built: joined,
+  # signed, notarized and uploaded.
+  macos:
+    needs: [draft, macos-binaries]
+    if: always() && needs.macos-binaries.result == 'success'
+    runs-on: macos-latest
+    # Apple's notary queue can take most of an hour. A stuck notarization
+    # still fails well before the default six.
+    timeout-minutes: 90
+    env:
+      # a step cannot read a secret in its condition, only an environment
+      # value: this says whether this run has what it takes to sign
+      SIGNED: ${{ secrets.APPLE_SIGNING_IDENTITY != '' && secrets.APPLE_API_KEY_P8 != '' }}
+      UPDATER: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+      # what the scripts below would build is already there
+      PREBUILT: 1
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Both caches are restored on purpose, from what CI saved on main:
+      # only a push to main writes them, and npm checks every package
+      # against the lock file's hashes.
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with: # zizmor: ignore[cache-poisoning]
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/app/package-lock.json
+      # Tauri refuses a universal build without both targets installed
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      # Zig at the version mise.toml pins, which builds libghostty-vt's
+      # WebAssembly when the cache has none
+      - name: Zig version
+        id: zig
+        run: echo "version=$(sed -n 's/^zig = "\(.*\)"$/\1/p' mise.toml)" >> "$GITHUB_OUTPUT"
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ steps.zig.outputs.version }}
+          use-cache: false
+      # libghostty-vt as WebAssembly, which the shell's build serves, from
+      # main's cache while the pin is unchanged
+      - uses: ./.github/actions/ghostty-wasm # zizmor: ignore[self-repository]
+      - name: Install the shell's dependencies
+        working-directory: desktop/app
+        run: npm ci
+      # the release build writes the third-party notices it bundles
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-about
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: binaries-*
+          merge-multiple: true
+      # an artifact does not keep the permission to run
+      - name: Make the programs executable
+        run: chmod +x cli/target/*/release/pinrail desktop/target/*/release/{pinrail-host,Pinrail}
+      # the CLI ships inside the bundle as the pinrail-cli sidecar
+      - name: Build the CLI
+        working-directory: desktop/app
+        run: npm run cli:build -- universal-apple-darwin
+      # and the terminal host, Pinrail Host.app in Contents/Helpers, which the
+      # core copies into the data folder and starts from there. Tauri does
+      # not sign a bundle it is given as a file, so the host's is signed here
+      # with the Developer ID and its own entitlements, from a keychain of
+      # its own that is removed again before Tauri makes its keychain for
+      # the app
+      - name: Build the terminal host
+        working-directory: desktop/app
+        env:
+          TRIPLE: universal-apple-darwin
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          set -euo pipefail
+          if [ "$SIGNED" != true ]; then
+            npm run host:build -- "$TRIPLE"
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/host-signing.keychain-db"
+          password=$(openssl rand -hex 32)
+          searched=$(security list-keychains -d user | tr -d '"')
+          cleanup() {
+            # shellcheck disable=SC2086
+            security list-keychains -d user -s $searched
+            security delete-keychain "$keychain" || true
+            rm -f "$RUNNER_TEMP/host-certificate.p12"
+          }
+          trap cleanup EXIT
+          printf %s "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/host-certificate.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/host-certificate.p12" -k "$keychain" \
+            -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
+          # shellcheck disable=SC2086
+          security list-keychains -d user -s "$keychain" $searched
+          HOST_SIGNING_IDENTITY="$APPLE_SIGNING_IDENTITY" npm run host:build -- "$TRIPLE"
+      # a tag that cannot sign is a mistake, not an unsigned release
+      - name: Refuse to build a tag with nowhere to upload
+        if: startsWith(github.ref, 'refs/tags/v') && needs.draft.outputs.id == ''
+        run: |
+          echo "the draft release has no id, so the bundles would be built and dropped" >&2
+          exit 1
+      - name: Refuse to build a tag that cannot be signed
+        if: startsWith(github.ref, 'refs/tags/v') && env.SIGNED != 'true'
+        run: |
+          echo "the repository has no Apple secrets, so this tag would ship unsigned" >&2
+          exit 1
+      - name: Refuse to build a tag without the updater key
+        if: startsWith(github.ref, 'refs/tags/v') && env.UPDATER != 'true'
+        run: |
+          echo "the repository has no updater key, so installed copies would never see this release" >&2
+          exit 1
+      # notarization takes the key as a file; the secret carries it base64
+      - name: Write the notarization key
+        id: notarize
+        if: env.SIGNED == 'true'
+        env:
+          P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          install -m 700 -d "$RUNNER_TEMP/notarize"
+          printf %s "$P8" | base64 --decode > "$RUNNER_TEMP/notarize/AuthKey.p8"
+          chmod 600 "$RUNNER_TEMP/notarize/AuthKey.p8"
+          echo "path=$RUNNER_TEMP/notarize/AuthKey.p8" >> "$GITHUB_OUTPUT"
+      # the changelog's section for this version, which latest.json carries
+      # to the app as the update's notes
+      - name: Read the release notes
+        id: notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          VERSION: ${{ needs.draft.outputs.version }}
+        run: |
+          {
+            echo 'body<<NOTES_END'
+            node scripts/release-notes.mjs "$VERSION"
+            echo 'NOTES_END'
+          } >> "$GITHUB_OUTPUT"
+      - name: Build and upload the bundles
+        id: build
+        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          # signing: the certificate and its key, into a keychain the action makes
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          # notarization: the App Store Connect key, by id, issuer and file
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_PATH: ${{ steps.notarize.outputs.path }}
+          # the updater's key signs the update bundles
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: desktop/app
+          tauriScript: npx tauri
+          # no version in the file's name, as in the build job:
+          # pinrail-app-universal.dmg
+          releaseAssetNamePattern: "pinrail-app-[arch][ext]"
+          # a flaky upload or a notarization hiccup costs a retry, not a release
+          retryAttempts: 3
+          # without the updater key, the build goes without update bundles
+          args: --target universal-apple-darwin --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.prebuilt.conf.json${{ env.UPDATER != 'true' && ' --config src-tauri/tauri.no-updater.conf.json' || '' }} -- --locked
+          releaseId: ${{ needs.draft.outputs.id }}
+          releaseBody: ${{ steps.notes.outputs.body }}
+          # each build adds its platforms to the release's latest.json
+          uploadUpdaterJson: true
+          uploadWorkflowArtifacts: true
+          workflowArtifactNamePattern: pinrail-[platform]-[arch]-[bundle]
+      # what the person downloading gets: a signature that checks out, and
+      # a notarization ticket stapled to the bundle
+      - name: Check the signature and the notarization
+        if: env.SIGNED == 'true'
+        run: |
+          app=$(find desktop/target/universal-apple-darwin/release/bundle/macos -maxdepth 1 -name '*.app' | head -1)
+          test -n "$app" || { echo "no .app was built"; exit 1; }
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dvv "$app" 2>&1 | grep -E 'Authority|TeamIdentifier'
+          # the terminal host: its own bundle id, the same team, the
+          # hardened runtime and its own entitlements
+          host="$app/Contents/Helpers/Pinrail Host.app"
+          codesign --verify --deep --strict --verbose=2 "$host"
+          signature=$(codesign -dvv "$host" 2>&1)
+          echo "$signature"
+          app_team=$(codesign -dvv "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')
+          grep -qx 'Identifier=dev.pinrail.host' <<< "$signature"
+          grep -qx "TeamIdentifier=$app_team" <<< "$signature"
+          grep -q 'flags=.*runtime' <<< "$signature"
+          entitlements=$(codesign -d --entitlements - --xml "$host" 2>/dev/null)
+          for key in device.camera device.audio-input personal-information.addressbook \
+            personal-information.calendars personal-information.photos-library automation.apple-events; do
+            grep -q "com.apple.security.$key" <<< "$entitlements" || { echo "the host lacks com.apple.security.$key"; exit 1; }
+          done
+          spctl --assess --type execute --verbose=4 "$app"
+          xcrun stapler validate "$app"
+      # The CLI on its own, as in the build job: the copy inside the app,
+      # which the bundle's signing and notarization cover.
+      - name: Package the CLI on its own
+        env:
+          # macOS tar leaves out its ._ metadata files
+          COPYFILE_DISABLE: 1
+        run: |
+          set -eu
+          staging=$(mktemp -d)
+          mkdir -p cli-dist
+          cp LICENSE NOTICE desktop/app/notices/THIRD_PARTY_NOTICES.txt "$staging/"
+          app=$(find desktop/target/universal-apple-darwin/release/bundle/macos -maxdepth 1 -name '*.app' | head -1)
+          cp "$app/Contents/MacOS/pinrail-cli" "$staging/pinrail"
+          "$staging/pinrail" --version
+          tar -czf cli-dist/pinrail-cli-universal-apple-darwin.tar.gz -C "$staging" .
+      - name: Upload the CLI
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" cli-dist/* --repo "$GITHUB_REPOSITORY" --clobber
+      # tried up to three times, for the reasons the build job gives
+      - name: Attest the build provenance
+        id: attest
+        if: startsWith(github.ref, 'refs/tags/v') && !github.event.repository.private
+        continue-on-error: true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            desktop/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            cli-dist/*
+      - name: Wait before attesting again
+        if: steps.attest.outcome == 'failure'
+        run: sleep 30
+      - name: Attest the build provenance, second try
+        id: attest-again
+        if: steps.attest.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            desktop/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            cli-dist/*
+      - name: Wait before the last try
+        if: steps.attest-again.outcome == 'failure'
+        run: sleep 90
+      - name: Attest the build provenance, last try
+        if: steps.attest-again.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            desktop/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            cli-dist/*
+
   # The browser extension, unpacked, as a zip on the release: until it is in
   # the Chrome Web Store, a person loads it from there in Developer mode.
   # It bundles libghostty-vt's WebAssembly, which needs Zig.
@@ -659,8 +873,8 @@ jobs:
   checksums:
     # the CI passed, on main or here. always(), as a test job skipped
     # because main's CI ran would otherwise skip this job too
-    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.ci.result == 'success' && (needs.test.result == 'success' || needs.test.result == 'skipped') && needs.draft.result == 'success' && needs.build.result == 'success' && needs.extension.result == 'success'
-    needs: [ci, test, draft, build, extension]
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.ci.result == 'success' && (needs.test.result == 'success' || needs.test.result == 'skipped') && needs.draft.result == 'success' && needs.build.result == 'success' && needs.macos.result == 'success' && needs.extension.result == 'success'
+    needs: [ci, test, draft, build, macos, extension]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

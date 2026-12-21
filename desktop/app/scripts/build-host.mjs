@@ -23,6 +23,10 @@
 //   node scripts/build-host.mjs x86_64-unknown-linux-gnu
 //   node scripts/build-host.mjs --dev                    # a debug build, as target/debug/Pinrail Host.app on macOS
 //
+// With PREBUILT set, a release build takes the binaries that are already in
+// desktop/target, which the release's macOS job gets from a job for each
+// architecture.
+//
 // The release build merges src-tauri/tauri.release.conf.json (and, on Linux,
 // tauri.release.linux.conf.json), which name the bundle or the sidecar.
 import { execFileSync } from "node:child_process";
@@ -55,7 +59,7 @@ function build(target, { dev = false } = {}) {
     run("cargo", ["-q", ...args]);
     return path.join(workspace, "target", "debug", exe(target));
   }
-  run("cargo", [...args, "--release", "--target", target]);
+  if (!process.env.PREBUILT) run("cargo", [...args, "--release", "--target", target]);
   return path.join(workspace, "target", target, "release", exe(target));
 }
 
