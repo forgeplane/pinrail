@@ -6,7 +6,7 @@
 //!
 //! The host never listens on every address (`0.0.0.0` or `::`), reads
 //! nothing from a connection before its handshake ends, and starts at most
-//! [`HANDSHAKES_PER_SECOND`] handshakes a second.
+//! [`crate::budget::HANDSHAKES_PER_SECOND`] handshakes a second.
 //!
 //! A device pairs by code on the same listener: while a code waits, the
 //! host also takes the one device that proves the code's one-time secret.
@@ -30,9 +30,6 @@ use crate::paths::Paths;
 
 /// The port the host listens on unless the person chooses another.
 pub const DEFAULT_PORT: u16 = 47620;
-
-/// The most handshakes the host starts in a second, from every address.
-pub const HANDSHAKES_PER_SECOND: u32 = 10;
 
 /// How long a pairing code works.
 pub const PAIRING_FOR: Duration = Duration::from_secs(5 * 60);
@@ -93,122 +90,6 @@ impl Settings {
     }
 }
 
-/// The network an address is on: `tailscale`, `lan` or `other`.
-pub fn network(ip: &IpAddr) -> &'static str {
-    match ip {
-        IpAddr::V4(v4) => {
-            let [a, b, ..] = v4.octets();
-            if a == 100 && (64..128).contains(&b) {
-                "tailscale"
-            } else if v4.is_private() {
-                "lan"
-            } else {
-                "other"
-            }
-        }
-        IpAddr::V6(v6) => {
-            let s = v6.segments();
-            if s[0] == 0xfd7a && s[1] == 0x115c && s[2] == 0xa1e0 {
-                "tailscale"
-            } else if s[0] & 0xfe00 == 0xfc00 {
-                "lan"
-            } else {
-                "other"
-            }
-        }
-    }
-}
-
-/// The addresses of this machine's interfaces that a device could reach,
-/// without loopback and link-local addresses: Tailscale's first, then the
-/// LAN's, then the rest.
-pub fn addresses() -> Vec<IpAddr> {
-    let mut found = interface_addresses();
-    found.retain(|ip| {
-        !ip.is_loopback()
-            && !ip.is_unspecified()
-            && match ip {
-                IpAddr::V4(v4) => !v4.is_link_local(),
-                IpAddr::V6(v6) => v6.segments()[0] & 0xffc0 != 0xfe80,
-            }
-    });
-    found.sort_by_key(|ip| match network(ip) {
-        "tailscale" => 0,
-        "lan" => 1,
-        _ => 2,
-    });
-    found.dedup();
-    found
-}
-
-#[cfg(unix)]
-#[allow(unsafe_code)]
-fn interface_addresses() -> Vec<IpAddr> {
-    let mut found = Vec::new();
-    let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
-    // SAFETY: getifaddrs fills `list`, which is freed below, and each entry
-    // is read only while the list lives
-    unsafe {
-        if libc::getifaddrs(&mut list) != 0 {
-            return found;
-        }
-        let mut entry = list;
-        while !entry.is_null() {
-            let address = (*entry).ifa_addr;
-            if !address.is_null() {
-                match i32::from((*address).sa_family) {
-                    libc::AF_INET => {
-                        let v4 = &*(address as *const libc::sockaddr_in);
-                        found.push(IpAddr::from(u32::from_be(v4.sin_addr.s_addr).to_be_bytes()));
-                    }
-                    libc::AF_INET6 => {
-                        let v6 = &*(address as *const libc::sockaddr_in6);
-                        found.push(IpAddr::from(v6.sin6_addr.s6_addr));
-                    }
-                    _ => {}
-                }
-            }
-            entry = (*entry).ifa_next;
-        }
-        libc::freeifaddrs(list);
-    }
-    found
-}
-
-#[cfg(not(unix))]
-fn interface_addresses() -> Vec<IpAddr> {
-    Vec::new()
-}
-
-/// Starts handshakes at a steady rate, refusing those beyond it.
-struct Budget {
-    tokens: f64,
-    at: Instant,
-}
-
-impl Budget {
-    fn new() -> Self {
-        Self {
-            tokens: f64::from(HANDSHAKES_PER_SECOND),
-            at: Instant::now(),
-        }
-    }
-
-    /// Whether one more handshake may start now.
-    fn take(&mut self, now: Instant) -> bool {
-        let rate = f64::from(HANDSHAKES_PER_SECOND);
-        let elapsed = now.saturating_duration_since(self.at).as_secs_f64();
-        self.tokens = (self.tokens + elapsed * rate).min(rate);
-        self.at = now;
-        if self.tokens >= 1.0 {
-            self.tokens -= 1.0;
-            true
-        } else {
-            false
-        }
-    }
-}
-
 /// The host's listeners and the direct connections they took.
 pub struct Direct {
     paths: Paths,
@@ -217,7 +98,7 @@ pub struct Direct {
     changing: tokio::sync::Mutex<()>,
     /// Each open direct connection's device, and how to close it.
     open: Mutex<HashMap<u64, (PublicKey, Arc<Notify>)>>,
-    budget: Mutex<Budget>,
+    budget: Mutex<crate::budget::Budget>,
     /// The pairing code that waits for a device, if any.
     pairing: Mutex<Option<Pending>>,
 }
@@ -284,7 +165,7 @@ impl Direct {
             listeners: Mutex::default(),
             changing: tokio::sync::Mutex::new(()),
             open: Mutex::default(),
-            budget: Mutex::new(Budget::new()),
+            budget: Mutex::new(crate::budget::Budget::new()),
             pairing: Mutex::default(),
         })
     }
@@ -535,49 +416,6 @@ async fn pair(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn handshakes_beyond_ten_a_second_are_refused() {
-        let start = Instant::now();
-        let mut budget = Budget::new();
-        let first: usize = (0..30).filter(|_| budget.take(start)).count();
-        assert_eq!(first, 10);
-        // half a second later, five more
-        let later = start + std::time::Duration::from_millis(500);
-        assert_eq!((0..30).filter(|_| budget.take(later)).count(), 5);
-    }
-
-    #[test]
-    fn addresses_are_sorted_by_their_network() {
-        let kinds: Vec<&str> = [
-            "100.90.142.95",
-            "100.128.0.1",
-            "192.168.1.20",
-            "10.0.0.2",
-            "204.168.232.241",
-            "fd7a:115c:a1e0::1",
-            "fd00::5",
-            "2a01:4f9::1",
-        ]
-        .iter()
-        .map(|a| network(&a.parse().unwrap()))
-        .collect();
-        assert_eq!(
-            kinds,
-            [
-                "tailscale",
-                "other",
-                "lan",
-                "lan",
-                "other",
-                "tailscale",
-                "lan",
-                "other"
-            ]
-        );
-        let found = addresses();
-        assert!(found.iter().all(|ip| !ip.is_loopback()), "{found:?}");
-    }
 
     #[test]
     fn settings_list_each_address_once() {

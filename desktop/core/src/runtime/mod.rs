@@ -363,7 +363,7 @@ fn link_status(link: &pinrail_host::link::HostLink) -> Value {
                 Some(Route::Direct(address)) => {
                     status["route"] = json!("direct");
                     status["address"] = json!(address.ip());
-                    status["network"] = json!(pinrail_host::direct::network(&address.ip()));
+                    status["network"] = json!(pinrail_host::interfaces::network(&address.ip()));
                 }
                 Some(Route::Command) => status["route"] = json!("ssh"),
                 Some(Route::Local) | None => {}

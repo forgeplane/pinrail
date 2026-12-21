@@ -560,7 +560,7 @@ async fn pair_code(shared: &Shared, params: &Value) -> Result<Value, String> {
         None => kept
             .as_ref()
             .and_then(|k| k.addresses.first().copied())
-            .or_else(|| crate::direct::addresses().first().copied())
+            .or_else(|| crate::interfaces::addresses().first().copied())
             .ok_or("this machine has no address another computer could reach")?,
     };
     let mut addresses = kept
@@ -918,9 +918,9 @@ async fn answer(payload: &[u8], shared: &Shared) -> (Option<Value>, bool) {
         // the addresses a device could reach this host at, and those it
         // listens on
         "machine.addresses" => {
-            let found: Vec<Value> = crate::direct::addresses()
+            let found: Vec<Value> = crate::interfaces::addresses()
                 .iter()
-                .map(|ip| json!({"address": ip, "network": crate::direct::network(ip)}))
+                .map(|ip| json!({"address": ip, "network": crate::interfaces::network(ip)}))
                 .collect();
             let kept = shared.direct.kept().map(|s| s.to_json());
             (

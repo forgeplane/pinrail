@@ -5,6 +5,7 @@
 //! Agents run in PTYs on Unix and on pseudo consoles (ConPTY) on Windows.
 
 pub mod agents;
+mod budget;
 pub mod client;
 pub mod compress;
 pub mod direct;
@@ -23,6 +24,7 @@ pub mod frame;
 pub mod holder;
 #[cfg(feature = "server")]
 pub mod holders;
+pub mod interfaces;
 pub mod launch;
 pub mod leader;
 pub mod link;
