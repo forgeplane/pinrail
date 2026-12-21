@@ -298,6 +298,7 @@ impl Pinrail {
             config.session_env.clone(),
             crate::session_files::root(&config.data_dir),
             browser_link.clone(),
+            &config.data_dir,
         );
         let logins = crate::hosts::login::Logins::new(config.ssh_program.clone(), &config.data_dir);
         Ok(Self {

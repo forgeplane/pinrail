@@ -2108,6 +2108,24 @@ async fn antigravity_preserves_multiple_replies_in_one_turn_without_duplicating_
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn on_this_computer_the_terminals_another_computer_started_are_kept() {
+    let setup = Setup::new();
+    let runtime = setup.app.runtime();
+    let owner = runtime.owner().to_string();
+    let listed = json!([
+        // started by this core, whose run it no longer has
+        {"terminal": "t_mine", "labels": {"run": "run_mine", "core": owner}},
+        // started by a computer that reaches this one as a server
+        {"terminal": "t_theirs", "labels": {"run": "run_theirs", "core": "c0ffee"}},
+        // started before terminals named their core
+        {"terminal": "t_old", "labels": {"run": "run_old"}},
+    ]);
+    let listing = runtime.before_listing();
+    let reconciled = runtime.reconcile("local", None, &listed, listing).unwrap();
+    assert_eq!(reconciled.orphans, ["t_mine", "t_old"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn on_a_server_only_the_terminals_of_its_own_runs_are_stopped() {
     let setup = Setup::new();
     let db = setup.db();

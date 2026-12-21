@@ -68,6 +68,8 @@ pub struct Runtime {
     /// The Tokio runtime the runtime's tasks run on, from [`watch`], so that
     /// a caller outside it, such as the app's main thread, can start one.
     tasks: std::sync::OnceLock<tokio::runtime::Handle>,
+    /// This core's id, which labels the terminals of its runs.
+    owner: String,
 }
 
 impl std::fmt::Debug for Runtime {
@@ -84,6 +86,7 @@ impl Runtime {
         session_env: BTreeMap<String, String>,
         session_files: std::path::PathBuf,
         browser_link: Arc<crate::browser_link::BrowserLink>,
+        data_dir: &std::path::Path,
     ) -> Self {
         Runtime {
             link: Mutex::new(None),
@@ -106,7 +109,14 @@ impl Runtime {
             resubmitted: Mutex::default(),
             skill: Mutex::default(),
             tasks: std::sync::OnceLock::new(),
+            owner: core_id(data_dir),
         }
+    }
+
+    /// This core's id, which labels the terminals of its runs, so that
+    /// another computer's core using the same host leaves them running.
+    pub fn owner(&self) -> &str {
+        &self.owner
     }
 
     /// The link to the host, while the runtime is on.
@@ -547,6 +557,26 @@ fn direct_connector(app: &Pinrail, id: &str) -> Option<pinrail_host_client::link
         device,
         host,
     })
+}
+
+/// The id kept in `core-id` in the data folder, made the first time.
+/// A core that cannot keep it uses a new one until it quits.
+fn core_id(data_dir: &std::path::Path) -> String {
+    let path = data_dir.join("core-id");
+    if let Ok(kept) = std::fs::read_to_string(&path) {
+        let kept = kept.trim();
+        if kept.len() == 32 && kept.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return kept.to_string();
+        }
+    }
+    let id = pinrail_host_client::random_hex(16);
+    if let Err(error) = pinrail_host_client::write_private(&path, id.as_bytes()) {
+        tracing::warn!(
+            "keeping this core's id in {} failed: {error}",
+            path.display()
+        );
+    }
+    id
 }
 
 fn start(app: &Pinrail) -> pinrail_host_client::link::HostLink {

@@ -783,7 +783,7 @@ impl super::Runtime {
                     "rows": rows,
                     "env": env,
                     "session_env": self.session_env(&run.host),
-                    "labels": {"run": id},
+                    "labels": {"run": id, "core": self.owner()},
                 }),
             )
             .await;
@@ -1190,11 +1190,13 @@ impl super::Runtime {
                 live.insert(run.id);
             }
         }
-        // on a server, only the terminals of this host's own runs: another
-        // computer paired with it, or the same server added under another
+        // only the terminals of this host's own runs: another computer
+        // paired with a server, or the same server added under another
         // name, runs agents there that this core does not know. This
-        // computer's host serves this core alone, which stops what it
-        // does not know.
+        // computer's host can be a server too, for the computers that
+        // reach it over SSH, so an unknown run is this core's only when
+        // its terminal names this core, or names none, as before terminals
+        // named their core, on this computer's host.
         let mut orphans = Vec::new();
         for terminal in terminals.iter().filter(|t| t.get("exit").is_none()) {
             let Some(run) = terminal["labels"]["run"].as_str() else {
@@ -1205,7 +1207,10 @@ impl super::Runtime {
             }
             let ours = match self.db.run(run)? {
                 Some(row) => row.host == host,
-                None => host == super::LOCAL,
+                None => match terminal["labels"]["core"].as_str() {
+                    Some(core) => core == self.owner(),
+                    None => host == super::LOCAL,
+                },
             };
             if ours && let Some(id) = terminal["terminal"].as_str() {
                 orphans.push(id.to_string());
