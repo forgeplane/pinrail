@@ -629,6 +629,7 @@ async fn usage(
 /// computer, or on the server `host`, whose host reads their state.
 async fn recent_folders(
     State(state): State<Arc<Pinrail>>,
+    _person: Person,
     Query(query): Query<std::collections::HashMap<String, String>>,
 ) -> Result<Json<Value>, ApiError> {
     let host = query.get("host").map_or(LOCAL, String::as_str);

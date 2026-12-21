@@ -313,12 +313,16 @@ export const runtime = {
       await request<{ folders: RecentFolder[] }>(
         "GET",
         `/api/v1/folders/recent${host ? `?host=${encodeURIComponent(host)}` : ""}`,
+        undefined,
+        { asPerson: true },
       )
     ).folders,
   /** A folder on a server, the home folder unless `path` names one, with
    *  its parent and its subfolders by name. */
   hostFolders: (id: string, path = "") =>
-    request<HostFolders>("GET", `/api/v1/hosts/${seg(id)}/folders?path=${encodeURIComponent(path)}`),
+    request<HostFolders>("GET", `/api/v1/hosts/${seg(id)}/folders?path=${encodeURIComponent(path)}`, undefined, {
+      asPerson: true,
+    }),
   start: (body: StartRequest) =>
     // why the new session could not claim the item it was started on
     request<{ run: Run; session: RunSession; claim_refused?: string }>("POST", "/api/v1/runs", {

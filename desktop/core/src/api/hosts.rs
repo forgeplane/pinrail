@@ -721,6 +721,7 @@ async fn call_machine(
 /// parent and its subfolders, for the New session page to browse.
 async fn folders(
     State(state): State<Arc<Pinrail>>,
+    _person: Person,
     Path(id): Path<String>,
     Query(query): Query<std::collections::HashMap<String, String>>,
 ) -> Result<Json<Value>, ApiError> {
