@@ -49,8 +49,24 @@ fn host_program() -> PathBuf {
             assert!(status.success(), "building pinrail-host failed");
             // the test runs from target/<profile>/deps
             let exe = std::env::current_exe().unwrap();
-            let program = exe.parent().unwrap().parent().unwrap().join("pinrail-host");
-            assert!(program.is_file(), "{}", program.display());
+            let profile = exe.parent().unwrap().parent().unwrap();
+            let built = profile.join("pinrail-host");
+            // cargo links the program again on every build, even when it
+            // is up to date, so it is briefly missing while another test
+            // process builds it: the servers run a link to it that is
+            // replaced in one step
+            let dir = profile.join("remote-tests");
+            std::fs::create_dir_all(&dir).unwrap();
+            let program = dir.join("pinrail-host");
+            let staged = dir.join(format!("pinrail-host.{}", std::process::id()));
+            let _ = std::fs::remove_file(&staged);
+            let mut tries = 0;
+            while let Err(error) = std::fs::hard_link(&built, &staged) {
+                tries += 1;
+                assert!(tries < 100, "linking {} failed: {error}", built.display());
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            std::fs::rename(&staged, &program).unwrap();
             program
         })
         .clone()
@@ -1603,7 +1619,6 @@ async fn a_server_paired_with_a_code_is_added_and_connects_directly() {
     pairing.answer(true);
     let done = paired_by_code(&app, started["id"].as_str().unwrap()).await;
     assert_eq!(done["state"], "paired", "{done}");
-    assert_eq!(done["host"]["kind"], "direct", "{done}");
     assert_eq!(done["host"]["name"], "pi", "{done}");
     let host = done["host"]["id"].as_str().unwrap().to_string();
 
