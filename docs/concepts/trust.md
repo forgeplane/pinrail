@@ -5,7 +5,7 @@ description: "What stays on your machine, who can act as you, what a plugin's vi
 
 Pinrail runs your agents and sits between them and the things they do, so it matters what it can reach. This page lists what runs where, and what each part is allowed to do.
 
-## Everything is on your machine
+## What is on your machine
 
 ![A diagram of what runs on your computer. The Pinrail app has a window and a core. The window carries your token, shows plugin views in a sandbox, and is the only part that acts as you. The core serves its API on loopback only and keeps the data directory, with your sessions, work items, reviews and their files. The core reaches the terminal host and its holder over a local socket, with a secret, and they run the agents you start. Agents and other programs use the pinrail command, which reads and submits but never acts as you. Anonymous usage data and crash reports, update checks, and feedback that you send leave your computer, and you can turn off the first two.](diagram:trust-boundary "What runs on your computer, what acts as you, and what leaves it")
 
@@ -13,6 +13,7 @@ Pinrail runs your agents and sits between them and the things they do, so it mat
 - **Your sessions, work items, reviews and decisions** are stored in your data directory, `~/.local/share/pinrail` by default (`%LOCALAPPDATA%\dev.pinrail.desktop` on Windows), with the files sent beside reviews. Pinrail makes that directory readable only by your user account, so other users of the computer cannot read them. There is no account and no cloud service.
 - **The app** shows your sessions, work items and reviews, and sends your decisions. No review, decision or file leaves your machine unless an agent, acting on your decision, sends it. Pinrail sends anonymous usage data and crash reports, which hold none of these, and you can turn them off. See [Usage data and crash reports](/docs/using/privacy/).
 - **The terminal host** is a separate program on your computer that runs the agents you start in Pinrail. It listens on a socket that only your user account can reach, and accepts a connection only with a secret that it keeps in a file only you can read. See [The terminal host](/docs/concepts/terminal-host/).
+- **A server that you add** in *Settings › Hosts* runs a terminal host of its own, with the agents and terminals that you start there. The app reaches it over SSH, or over a direct connection. For the direct connection, the server's host also listens on the address and the port that you choose, and accepts only an encrypted connection from a paired device. A computer that is paired with a server can start any program there as your user, as an SSH login can. See [Servers](/docs/using/servers/#what-a-paired-computer-can-do).
 
 ## Who can act as you
 

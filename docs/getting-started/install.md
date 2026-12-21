@@ -108,6 +108,20 @@ cargo install --path cli
 ```
 :::
 
+## On a server
+
+To run agents on a server that you reach with SSH, you do not need to install anything there. Add the server in *Settings › Hosts*, and Pinrail installs its host on the server.
+
+To pair a server with a code instead, without SSH, install the host on the server with the `--server` option:
+
+```sh
+curl -fsSL https://pinrail.dev/install.sh | sh -s -- --server
+```
+
+On Linux, this installs `pinrail-host` and `pinrail` in `~/.local/share/pinrail/bin`, with links in `~/.local/bin`. On macOS, it installs the Pinrail app. It then runs `pinrail-host service install`, which installs a user service that starts the host, and starts the host now. Run `pinrail-host pair-code` on the server to print the link that pairs it with your computer. Running the same command again upgrades the host. See [Servers](/docs/using/servers/#pair-with-a-code).
+
+To remove it, run `pinrail-host service remove` and `pinrail-host stop` on the server, then delete the programs. When the install finishes, it prints the full command that does this.
+
 ## On macOS: add Pinrail Host to Developer Tools
 
 Do this if your agents build and run software, such as a test suite. Without it, macOS checks every newly built program the first time it runs, which makes an agent's builds and tests much slower in Pinrail than in a terminal that you already allowed. [The terminal host](/docs/concepts/terminal-host/#pinrail-host-in-macos-privacy-prompts) explains why.

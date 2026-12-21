@@ -135,6 +135,18 @@ Pinrail lists the agents it knows and finds each one by its configuration folder
 
 The hooks let Pinrail show when an agent works, waits for you or finishes, and show its turns, prompts and replies in its session. Pinrail adds them beside your own hooks in the agent's settings file, such as `~/.claude/settings.json`, and removes only its own. Pi takes an extension file and OpenCode a plugin instead. Codex runs a hook only once you have trusted it, so Pinrail trusts its hooks when it connects Codex. For Codex, connecting also writes a rule to `~/.codex/rules/pinrail.rules`, which runs the `pinrail` command outside Codex's sandbox, so that the command reaches the app. If Pinrail cannot read the file, it leaves the file as it is and connects the skill alone.
 
+## Hosts
+
+The machines on which Pinrail starts agents and terminals: this computer, and the servers that you add. [Servers](/docs/using/servers/) describes each step.
+
+| Setting | What it does |
+|---|---|
+| **Add a host** | Adds a server. *With SSH* adds one from your SSH config or by its destination. *Pair with a code* adds one from the link that `pinrail-host pair-code` prints on the server. |
+| **Install Pinrail**, **Upgrade Pinrail** | Installs Pinrail's host on a server reached with SSH, or updates it to the app's version. |
+| **Direct connection** | In a connected server's menu: the address and the port on which the server's host takes connections from paired devices without SSH. |
+| **Paired devices** | Under a server with more than one paired computer: the computers that may connect to it directly. *Remove* stops one from connecting. |
+| **Rename**, **Remove** | In a server's menu. *Remove* forgets the server and leaves Pinrail installed there. **Uninstall Pinrail** deletes Pinrail from a server reached with SSH. |
+
 ## Browser
 
 ![Settings, Browser: the switch that lets agents open tabs of their own, and Chrome on macOS listed under Connected browsers with its scopes and Remove button.](screenshot:settings-browser)

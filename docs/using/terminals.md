@@ -22,7 +22,7 @@ To open a terminal somewhere else, click the arrow beside **+**.
 ![The menu beside the New terminal button. It lists the folder of this session, the recent folders, the home folder and Choose a folder.](screenshot:terminal-menu "The menu lists the folders in which a terminal can start.")
 
 - **Recent folders** are the folders in which your agents worked.
-- **Servers** are the ones in [Settings › Hosts](/docs/using/settings/). The terminal opens in your home folder on the server. A server that is not connected is disabled.
+- **Servers** are the ones in [Settings › Hosts](/docs/using/servers/). The terminal opens in your home folder on the server. A server that is not connected is disabled.
 - **Choose a folder…** opens the system's dialog.
 
 **Open terminal here**, in a session's **⋯** menu, opens a terminal in the session's folder. The Terminal view of a session that has ended has the same button.

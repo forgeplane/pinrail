@@ -18,7 +18,7 @@ Three programs take part in running an agent. Each one owns a different part of 
 | Process | What it owns | When it ends |
 |---|---|---|
 | **The app** | The window, and the core behind it, which keeps your sessions, work items and reviews. The app starts the host when none runs, and asks it to start, show and stop agents. | When you quit Pinrail. |
-| **The terminal host** | The terminals. For each one, it reads what the agent prints, keeps the screen and its history, sends them to the views that show the terminal, and types what you type. | When Pinrail stops it, or after 10 minutes with no terminal and no app connected. |
+| **The terminal host** | The terminals. For each one, it reads what the agent prints, keeps the screen and its history, sends them to the views that show the terminal, and types what you type. | When Pinrail stops it, or after 10 minutes with no terminal and no app connected. A host that listens for [direct connections](/docs/using/servers/#the-direct-connection) does not stop when it is idle. |
 | **The holder** | The agents themselves. It starts each agent as its child, in a terminal that it opens, and keeps that terminal open. | 30 seconds after its last agent has ended and no host is connected. |
 
 The app does not start the host as its own child. It starts it through `launchd` on macOS and as a unit of your `systemd` user manager on Linux, so that the system does not end the host with the app. The host runs from a copy of its program in Pinrail's data directory, which an update of the app does not replace.
@@ -99,6 +99,11 @@ The host's files are in the `host` folder of Pinrail's data directory, which is 
 | `terminals.json` | A record of each terminal that runs or ended recently. |
 | `host.log` | The host's log. |
 | `bin/` | The copies of the host's program, one for each build that still has a host or a holder running. |
+| `host-key` | On a server, the host's key pair, with which paired devices recognize it. Only your user account can read it. |
+| `devices.json` | On a server, the devices paired with the host, each with its public key and its name. |
+| `direct.json` | On a server, the address and the port on which the host takes direct connections, while the direct connection is on. |
+| `forwarder-port` | On a server, the port on which the host serves the `pinrail` command of the agents there, so that it stays the same when the host restarts. |
+| `outbox.jsonl` | On a server, the statuses and hook reports of its agents that the app has not received yet, while it is not connected. |
 
 The app finds the host through `host.json`. It connects to the socket, which is in your user's runtime directory, and presents the secret. The host accepts no connection without it. To see the host's state and its terminals, run `pinrail host status`.
 
