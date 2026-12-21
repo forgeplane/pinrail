@@ -146,8 +146,9 @@ impl HostLink {
         self.inner.writable.notify_waiters();
     }
 
-    /// Ends what was in flight on the connection that dropped: its calls
-    /// end as `Unknown`, and its channels close.
+    /// Ends what was in flight on the connection that takes calls, if a
+    /// stop or a reconnect cut its serving short, and says the link
+    /// disconnected.
     fn disconnected(&self, reason: &str) {
         let connection = self
             .inner
@@ -156,13 +157,8 @@ impl HostLink {
             .unwrap_or_else(|e| e.into_inner())
             .take();
         if let Some(connection) = connection {
-            connection.fail_pending();
+            connection.close();
         }
-        self.inner
-            .channels
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clear();
         let _ = self.inner.events.send(HostEvent::Disconnected {
             reason: reason.to_string(),
         });

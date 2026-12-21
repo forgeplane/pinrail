@@ -553,6 +553,48 @@ fn restore(
 
 /// How long a closing connection's queued frames get to go out.
 const FLUSH_WITHIN: Duration = Duration::from_secs(5);
+
+/// How long a replaced controller's connection gets to answer the calls it
+/// was sent before it closes.
+const REPLACED_ANSWER_WITHIN: Duration = Duration::from_secs(15);
+
+/// The calls a connection is answering, each in a task of its own.
+#[derive(Default)]
+struct InFlight {
+    count: std::sync::atomic::AtomicUsize,
+    done: Notify,
+}
+
+impl InFlight {
+    /// Counts a call until the guard it gives is dropped.
+    fn start(self: &Arc<Self>) -> Answering {
+        self.count.fetch_add(1, Ordering::SeqCst);
+        Answering(self.clone())
+    }
+
+    /// Waits until no call is being answered.
+    async fn none(&self) {
+        loop {
+            let done = self.done.notified();
+            tokio::pin!(done);
+            done.as_mut().enable();
+            if self.count.load(Ordering::SeqCst) == 0 {
+                return;
+            }
+            done.await;
+        }
+    }
+}
+
+/// A call being answered, from [`InFlight::start`].
+struct Answering(Arc<InFlight>);
+
+impl Drop for Answering {
+    fn drop(&mut self) {
+        self.0.count.fetch_sub(1, Ordering::SeqCst);
+        self.0.done.notify_waiters();
+    }
+}
 /// How often the controller hears from an idle host.
 pub const PING_EVERY: Duration = Duration::from_secs(15);
 
@@ -729,6 +771,10 @@ async fn connection<R, W>(
     );
     let mut stop = false;
     let mut overflowed = false;
+    let in_flight = Arc::new(InFlight::default());
+    // when a replaced controller's connection closes, once it has answered
+    // the calls it was sent
+    let mut replaced_until: Option<tokio::time::Instant> = None;
     // this connection's terminal channels, and the terminal of each
     let channels: Arc<Mutex<BTreeMap<u32, String>>> = Arc::default();
     let next_channel = Arc::new(std::sync::atomic::AtomicU32::new(1));
@@ -747,7 +793,17 @@ async fn connection<R, W>(
                 });
                 break;
             }
-            _ = &mut replaced => {
+            // the new controller takes the events; this connection answers
+            // the calls it was sent, as the link that moved to a better
+            // route waits for them, then closes
+            _ = &mut replaced, if replaced_until.is_none() => {
+                shared.context.events.unsubscribe(id);
+                replaced_until = Some(tokio::time::Instant::now() + REPLACED_ANSWER_WITHIN);
+            }
+            () = async {
+                let until = replaced_until.expect("replaced");
+                let _ = tokio::time::timeout_at(until, in_flight.none()).await;
+            }, if replaced_until.is_some() => {
                 out.frame(Frame {
                     channel: CONTROL_CHANNEL,
                     kind: kind::CLOSE,
@@ -777,7 +833,9 @@ async fn connection<R, W>(
                         continue;
                     }
                     let (out, shared, stopping) = (out.clone(), shared.clone(), stopping.clone());
+                    let answering = in_flight.start();
                     tokio::spawn(async move {
+                        let _answering = answering;
                         let (reply, stops) = answer(&frame.payload, &shared).await;
                         if let Some(reply) = reply {
                             out.reply(&reply);

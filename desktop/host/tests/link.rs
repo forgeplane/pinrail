@@ -761,6 +761,19 @@ async fn a_link_races_its_routes_remembers_the_winner_and_moves_to_the_first() {
     connected(&mut events).await;
     assert_eq!(link.route(), Some(Route::Local));
 
+    // a call that waits on the host while the link moves: pair_wait waits
+    // for a device for 10 seconds
+    let pairing = link
+        .call("host.pair_code", json!({"address": "127.0.0.1"}))
+        .await
+        .unwrap();
+    let waiting = link.clone();
+    let in_flight = tokio::spawn(async move {
+        waiting
+            .call("host.pair_wait", json!({"pairing": pairing["pairing"]}))
+            .await
+    });
+
     // a change of network moves the link to the first route, with no
     // reconnecting in between
     let mut states = link.watch();
@@ -783,6 +796,12 @@ async fn a_link_races_its_routes_remembers_the_winner_and_moves_to_the_first() {
         json!([])
     );
     watched.abort();
+    // the call gets its answer on the connection it was sent on
+    assert_eq!(
+        in_flight.await.unwrap(),
+        Ok(json!({"device": null})),
+        "the call in flight during the move"
+    );
     let seen = seen.lock().unwrap().clone();
     assert!(
         !seen
@@ -795,5 +814,74 @@ async fn a_link_races_its_routes_remembers_the_winner_and_moves_to_the_first() {
     let mut events = link.events();
     link.reconnect();
     connected(&mut events).await;
+    link.stop();
+}
+
+/// A host that a shell stands in for, reached as a command: it answers the
+/// hello and, with `subscribed`, the subscription, then stops reading what
+/// the link writes and pings every half second.
+fn a_host_that_stops_reading(dir: &std::path::Path, subscribed: Value) -> Connector {
+    use pinrail_host::frame::Frame;
+    let frames = |messages: &[Value]| -> Vec<u8> {
+        messages
+            .iter()
+            .flat_map(|m| Frame::json(m).encode())
+            .collect()
+    };
+    let hello = frames(&[json!({"jsonrpc": "2.0", "id": 0, "result": {
+        "generation": pinrail_host::GENERATION, "instance": "i_1"}})]);
+    let ping = frames(&[json!({"jsonrpc": "2.0", "method": "ping"})]);
+    std::fs::write(dir.join("hello"), hello).unwrap();
+    std::fs::write(dir.join("subscribed"), frames(&[subscribed])).unwrap();
+    std::fs::write(dir.join("ping"), ping).unwrap();
+    // the subscription reaches the pipe before its input closes; what the
+    // link writes after cannot be written
+    let script = r#"printf 'PINRAIL-LINK/1\n'
+cat "$0/hello"
+sleep 0.5
+exec 0<&-
+cat "$0/subscribed"
+while sleep 0.5; do cat "$0/ping"; done"#;
+    Connector::Command {
+        program: PathBuf::from("/bin/sh"),
+        args: vec![
+            "-c".into(),
+            script.into(),
+            dir.to_string_lossy().into_owned(),
+        ],
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_connection_that_cannot_be_written_to_ends_though_the_host_pings() {
+    let dir = tempfile::tempdir().unwrap();
+    let subscribed = json!({"jsonrpc": "2.0", "id": 1, "result": {"terminals": []}});
+    let link = HostLink::start(
+        a_host_that_stops_reading(dir.path(), subscribed),
+        "pinrail-core/test",
+    );
+    state_until(&link, |s| matches!(s, HostState::Ready { .. })).await;
+    let call = tokio::time::timeout(common::within(10), link.call("terminal.list", json!({})))
+        .await
+        .expect("the call ends");
+    assert_eq!(call, Err(HostError::Unknown));
+    state_until(&link, |s| matches!(s, HostState::Reconnecting { .. })).await;
+    link.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_subscription_ends_the_connection() {
+    let dir = tempfile::tempdir().unwrap();
+    let refused = json!({"jsonrpc": "2.0", "id": 1, "error": {
+        "code": -32602, "message": "no", "data": {"code": "invalid"}}});
+    let link = HostLink::start(
+        a_host_that_stops_reading(dir.path(), refused),
+        "pinrail-core/test",
+    );
+    let state = state_until(&link, |s| matches!(s, HostState::Reconnecting { .. })).await;
+    let HostState::Reconnecting { reason, .. } = state else {
+        unreachable!()
+    };
+    assert!(reason.contains("events.subscribe"), "{reason}");
     link.stop();
 }

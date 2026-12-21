@@ -3,7 +3,7 @@
 //! better route replaces it.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -20,8 +20,12 @@ use crate::frame::{self, CONTROL_CHANNEL, Frame, kind};
 const SILENCE: Duration = Duration::from_secs(45);
 /// How long the hello may take.
 pub(super) const HELLO_WITHIN: Duration = Duration::from_secs(10);
-/// How long a move to a better route waits for the calls in flight.
-const DRAIN_WITHIN: Duration = Duration::from_secs(2);
+/// How long one write may take before the connection counts as stuck, as
+/// when the host stops reading while it still pings.
+const WRITE_WITHIN: Duration = Duration::from_secs(45);
+/// How long the old connection of a move to a better route answers the
+/// calls sent on it before it closes, as long as the host gives it.
+const DRAIN_WITHIN: Duration = Duration::from_secs(15);
 
 /// The frames waiting to be written: the usual ones, and the bulk ones of
 /// uploads, written only while no usual frame waits, so that a keystroke
@@ -31,11 +35,13 @@ struct Queues {
     bulk: mpsc::UnboundedSender<Frame>,
 }
 
-/// A connection that takes calls: the queues of its frames, and the calls
-/// sent on it that wait for their replies, which end with it.
+/// A connection that takes calls: the queues of its frames, the calls sent
+/// on it that wait for their replies, and the terminal channels opened on
+/// it, which all end with it.
 pub(super) struct Connection {
     queues: Queues,
     pending: Mutex<HashMap<u64, Pending>>,
+    channels: Mutex<HashMap<u32, mpsc::UnboundedSender<Frame>>>,
 }
 
 impl Connection {
@@ -66,17 +72,74 @@ impl Connection {
         Err(self.pending().remove(&id).expect("inserted above"))
     }
 
-    /// Ends each call that waits for its reply as `Unknown`.
-    pub(super) fn fail_pending(&self) {
+    /// Stops waiting for the reply to the call `id`, as when its caller
+    /// went away.
+    pub(super) fn forget(&self, id: u64) {
+        self.pending().remove(&id);
+    }
+
+    /// Ends what is in flight on the connection: each call that waits for
+    /// its reply ends as `Unknown`, and each channel closes.
+    pub(super) fn close(&self) {
         let pending: Vec<Pending> = self.pending().drain().map(|(_, p)| p).collect();
         for pending in pending {
             let _ = pending.reply.send(Err(HostError::Unknown));
+        }
+        self.channels().clear();
+    }
+
+    /// Closes the channel `channel` opened on this connection.
+    pub(super) fn close_channel(&self, channel: u32) {
+        let _ = self.send(
+            Frame {
+                channel,
+                kind: kind::CLOSE,
+                payload: b"{}".to_vec(),
+            },
+            false,
+        );
+        self.channels().remove(&channel);
+    }
+
+    /// Passes a frame of a terminal channel on to where it goes.
+    fn channel_frame(&self, frame: Frame) {
+        let mut channels = self.channels();
+        let closing = frame.kind == kind::CLOSE;
+        let channel = frame.channel;
+        if let Some(sink) = channels.get(&channel)
+            && (sink.send(frame).is_err() || closing)
+        {
+            channels.remove(&channel);
         }
     }
 
     fn pending(&self) -> std::sync::MutexGuard<'_, HashMap<u64, Pending>> {
         self.pending.lock().unwrap_or_else(|e| e.into_inner())
     }
+
+    fn channels(&self) -> std::sync::MutexGuard<'_, HashMap<u32, mpsc::UnboundedSender<Frame>>> {
+        self.channels.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// The events a connection's reader passes on, and the last it passed on.
+/// The old connection of a move stops passing them on, and the new one
+/// subscribes from the last.
+struct Events {
+    passing: bool,
+    seen: u64,
+}
+
+/// How a connection's serving ended.
+enum Ending {
+    /// The reader stopped, at the last event it read, for this reason.
+    Read(String),
+    /// The host refused the subscription to its events.
+    Refused(HostError),
+    /// A frame could not be written.
+    Unwritable,
+    /// A better route connected.
+    Moved(Box<Established>),
 }
 
 /// Writes the frames of both queues to `writer`, each usual frame before
@@ -100,15 +163,17 @@ async fn write_frames<W: tokio::io::AsyncWrite + Unpin>(
             }),
         };
         let Some(frame) = frame else { continue };
-        if tokio::io::AsyncWriteExt::write_all(writer, &frame.encode())
-            .await
-            .is_err()
-        {
-            break;
-        }
-        // flushed once no usual frame waits, which sends a compressed
-        // link's batch, and a keystroke at once
-        if usual.is_empty() && tokio::io::AsyncWriteExt::flush(writer).await.is_err() {
+        let written = tokio::time::timeout(WRITE_WITHIN, async {
+            tokio::io::AsyncWriteExt::write_all(writer, &frame.encode()).await?;
+            // flushed once no usual frame waits, which sends a compressed
+            // link's batch, and a keystroke at once
+            if usual.is_empty() {
+                tokio::io::AsyncWriteExt::flush(writer).await?;
+            }
+            std::io::Result::Ok(())
+        })
+        .await;
+        if !matches!(written, Ok(Ok(()))) {
             break;
         }
     }
@@ -179,6 +244,7 @@ impl HostLink {
         let connection = Arc::new(Connection {
             queues: Queues { usual, bulk },
             pending: Mutex::default(),
+            channels: Mutex::default(),
         });
         *self
             .inner
@@ -187,7 +253,7 @@ impl HostLink {
             .unwrap_or_else(|e| e.into_inner()) = Some(connection.clone());
         *self.inner.route.lock().unwrap_or_else(|e| e.into_inner()) = Some(route);
         self.moved();
-        let write = tokio::spawn(async move {
+        let mut write = tokio::spawn(async move {
             write_frames(&mut writer, &mut outgoing, &mut outgoing_bulk).await;
         });
 
@@ -217,73 +283,119 @@ impl HostLink {
         );
         let link = self.clone();
         let instance_for_events = instance.clone();
-        // the last event read, also for a move, which drops the reading
-        let seen = Arc::new(AtomicU64::new(after.unwrap_or(0)));
-        let seen_by_reader = seen.clone();
+        let events = Arc::new(Mutex::new(Events {
+            passing: true,
+            seen: after.unwrap_or(0),
+        }));
+        let passing = events.clone();
         let reading = connection.clone();
-        let read = async move {
-            let mut last_seq = after.unwrap_or(0);
+        let read = Box::pin(async move {
             loop {
                 let frame = match tokio::time::timeout(SILENCE, frame::read(&mut reader)).await {
-                    Err(_) => return (last_seq, "the host went silent".to_string()),
+                    Err(_) => return "the host went silent".to_string(),
                     Ok(Ok(Some(frame))) => frame,
-                    Ok(Ok(None)) => {
-                        return (last_seq, "the host closed the connection".to_string());
-                    }
-                    Ok(Err(error)) => return (last_seq, error.to_string()),
+                    Ok(Ok(None)) => return "the host closed the connection".to_string(),
+                    Ok(Err(error)) => return error.to_string(),
                 };
                 if frame.channel != CONTROL_CHANNEL {
-                    link.channel_frame(frame);
+                    reading.channel_frame(frame);
                     continue;
                 }
                 if frame.kind == kind::CLOSE {
                     let reason = String::from_utf8_lossy(&frame.payload).into_owned();
-                    return (
-                        last_seq,
-                        format!("the host closed the connection: {reason}"),
-                    );
+                    return format!("the host closed the connection: {reason}");
                 }
                 let Ok(message) = serde_json::from_slice::<Value>(&frame.payload) else {
                     continue;
                 };
-                if let Some(seq) = message["params"]["seq"].as_u64() {
-                    last_seq = seq;
-                    seen_by_reader.store(seq, Ordering::Relaxed);
+                if message.get("id").is_some() {
+                    link.reply(&reading, &message);
+                    continue;
                 }
-                link.control_message(&reading, message, &instance_for_events);
+                // passed on under the lock, so that a move takes the last
+                // event passed on
+                let mut events = passing.lock().unwrap_or_else(|e| e.into_inner());
+                if !events.passing {
+                    continue;
+                }
+                if let Some(seq) = message["params"]["seq"].as_u64() {
+                    events.seen = seq;
+                }
+                link.notification(message, &instance_for_events);
             }
-        };
+        });
         let subscribed = async {
-            let _ = subscribe.await;
-            std::future::pending::<()>().await
-        };
-        let better = async {
-            let better = self.better_route(index).await;
-            // the calls in flight get their replies on this connection
-            Self::drained(&connection, DRAIN_WITHIN).await;
-            better
-        };
-        tokio::pin!(read);
-        let (last_seq, reason) = tokio::select! {
-            ended = &mut read => ended,
-            () = subscribed => unreachable!(),
-            better = better => {
-                *next = Some(better);
-                // what was read up to now; the rest of this connection is dropped
-                let last_seq = seen.load(Ordering::Relaxed);
-                (last_seq, "moving to a better route".to_string())
+            match subscribe.await {
+                Ok(_) => std::future::pending().await,
+                Err(error) => error,
             }
+        };
+        let mut read = read;
+        let ending = tokio::select! {
+            reason = &mut read => Ending::Read(reason),
+            error = subscribed => Ending::Refused(error),
+            _ = &mut write => Ending::Unwritable,
+            better = self.better_route(index) => Ending::Moved(Box::new(better)),
+        };
+        let reason = match ending {
+            Ending::Moved(better) => {
+                // the new connection takes the calls from now on, and the
+                // events from the last one passed on
+                self.inner.moving.store(true, Ordering::SeqCst);
+                self.release(&connection);
+                let seen = {
+                    let mut events = events.lock().unwrap_or_else(|e| e.into_inner());
+                    events.passing = false;
+                    events.seen
+                };
+                *resume = Some((instance, seen));
+                *next = Some(*better);
+                // this one answers the calls sent on it, then closes
+                tokio::spawn(async move {
+                    let _child = _child;
+                    let answered = async {
+                        while !connection.pending().is_empty() {
+                            tokio::time::sleep(Duration::from_millis(10)).await;
+                        }
+                    };
+                    tokio::select! {
+                        _ = read => {}
+                        _ = tokio::time::timeout(DRAIN_WITHIN, answered) => {}
+                    }
+                    write.abort();
+                    connection.close();
+                });
+                return Ok("moving to a better route".to_string());
+            }
+            Ending::Read(reason) => reason,
+            Ending::Refused(error) => format!("events.subscribe failed: {error}"),
+            Ending::Unwritable => "the connection to the host could not be written to".to_string(),
         };
         write.abort();
-        *resume = Some((instance, last_seq));
+        self.release(&connection);
+        connection.close();
+        let seen = events.lock().unwrap_or_else(|e| e.into_inner()).seen;
+        *resume = Some((instance, seen));
         if matches!(*self.inner.state.borrow(), HostState::Ready { .. }) {
             return Ok(reason);
         }
         Err(Retry(reason))
     }
 
-    /// A reply or a notification on channel 0.
-    fn control_message(&self, connection: &Connection, message: Value, instance: &str) {
+    /// Stops taking calls on `connection`, if it still takes them.
+    fn release(&self, connection: &Arc<Connection>) {
+        let mut current = self
+            .inner
+            .connection
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if current.as_ref().is_some_and(|c| Arc::ptr_eq(c, connection)) {
+            *current = None;
+        }
+    }
+
+    /// A reply on channel 0, to a call sent on `connection`.
+    fn reply(&self, connection: &Connection, message: &Value) {
         if let Some(id) = message["id"].as_u64() {
             let Some(pending) = connection.pending().remove(&id) else {
                 return;
@@ -301,15 +413,14 @@ impl HostLink {
             if let (Ok(result), Some(sink)) = (&outcome, pending.channel)
                 && let Some(channel) = result["channel"].as_u64()
             {
-                self.inner
-                    .channels
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .insert(channel as u32, sink);
+                connection.channels().insert(channel as u32, sink);
             }
             let _ = pending.reply.send(outcome);
-            return;
         }
+    }
+
+    /// A notification on channel 0, such as an event.
+    fn notification(&self, message: Value, instance: &str) {
         let method = message["method"].as_str().unwrap_or("").to_string();
         match method.as_str() {
             "ping" => {}
@@ -335,30 +446,6 @@ impl HostLink {
                     params: message["params"].clone(),
                 });
             }
-        }
-    }
-
-    fn channel_frame(&self, frame: Frame) {
-        let mut channels = self
-            .inner
-            .channels
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        let closing = frame.kind == kind::CLOSE;
-        let channel = frame.channel;
-        if let Some(sink) = channels.get(&channel)
-            && (sink.send(frame).is_err() || closing)
-        {
-            channels.remove(&channel);
-        }
-    }
-
-    /// Waits until no call on `connection` waits for its reply, for at
-    /// most `within`.
-    async fn drained(connection: &Connection, within: Duration) {
-        let deadline = tokio::time::Instant::now() + within;
-        while !connection.pending().is_empty() && tokio::time::Instant::now() < deadline {
-            tokio::time::sleep(Duration::from_millis(10)).await;
         }
     }
 }

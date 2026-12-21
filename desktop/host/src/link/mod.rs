@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 use tokio::sync::{Notify, broadcast, mpsc, oneshot, watch};
 
-use crate::frame::{Frame, kind};
+use crate::frame::Frame;
 use crate::launch::Launcher;
 
 mod connect;
@@ -136,29 +136,43 @@ pub struct Channel {
     /// The channel's frames, in order; ends when the channel or the
     /// connection closes.
     pub frames: mpsc::UnboundedReceiver<Frame>,
-    link: HostLink,
+    /// The connection the channel was opened on, which carries its frames
+    /// until it closes, also after the link moved to a better route.
+    connection: Arc<Connection>,
 }
 
 impl Channel {
     /// Sends a frame on the channel: input, credit, a resize and so on.
     pub fn send(&self, kind: u8, payload: Vec<u8>) -> Result<(), HostError> {
-        self.link.send(Frame {
-            channel: self.channel,
-            kind,
-            payload,
-        })
+        self.connection.send(
+            Frame {
+                channel: self.channel,
+                kind,
+                payload,
+            },
+            false,
+        )
     }
 }
 
 impl Drop for Channel {
     fn drop(&mut self) {
-        let _ = self.send(kind::CLOSE, b"{}".to_vec());
-        self.link
-            .inner
-            .channels
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(&self.channel);
+        self.connection.close_channel(self.channel);
+    }
+}
+
+/// A call that waits for its reply, which stops waiting when dropped, as
+/// when its caller gave up.
+struct Waiting {
+    connection: std::sync::Weak<Connection>,
+    id: u64,
+}
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        if let Some(connection) = self.connection.upgrade() {
+            connection.forget(self.id);
+        }
     }
 }
 
@@ -197,7 +211,6 @@ struct Inner {
     events: broadcast::Sender<HostEvent>,
     /// The connection that takes calls, while there is one.
     connection: Mutex<Option<Arc<Connection>>>,
-    channels: Mutex<HashMap<u32, mpsc::UnboundedSender<Frame>>>,
     next_id: AtomicU64,
     stop: Notify,
     reconnect: Notify,
@@ -241,7 +254,6 @@ impl HostLink {
                 state,
                 events,
                 connection: Mutex::new(None),
-                channels: Mutex::new(HashMap::new()),
                 next_id: AtomicU64::new(1),
                 stop: Notify::new(),
                 reconnect: Notify::new(),
@@ -305,25 +317,29 @@ impl HostLink {
 
     /// Calls a method and waits for its result.
     pub async fn call(&self, method: &str, params: Value) -> Result<Value, HostError> {
-        self.request(method, params, None).await
+        self.request(method, params, None)
+            .await
+            .map(|(value, _)| value)
     }
 
     /// Calls a method as [`call`](Self::call) does, with its request
     /// written only while no other frame waits: for the pieces of an upload.
     pub async fn call_bulk(&self, method: &str, params: Value) -> Result<Value, HostError> {
-        self.request_on(method, params, None, None, true).await
+        self.request_on(method, params, None, None, true)
+            .await
+            .map(|(value, _)| value)
     }
 
     /// Opens a terminal channel with `terminal.attach`.
     pub async fn attach(&self, params: Value) -> Result<Channel, HostError> {
         let (sink, frames) = mpsc::unbounded_channel();
-        let result = self.request("terminal.attach", params, Some(sink)).await?;
+        let (result, connection) = self.request("terminal.attach", params, Some(sink)).await?;
         let channel = result["channel"].as_u64().unwrap_or_default() as u32;
         Ok(Channel {
             channel,
             format: result["format"].as_str().unwrap_or_default().to_string(),
             frames,
-            link: self.clone(),
+            connection,
         })
     }
 
@@ -332,7 +348,7 @@ impl HostLink {
         method: &str,
         params: Value,
         channel: Option<mpsc::UnboundedSender<Frame>>,
-    ) -> Result<Value, HostError> {
+    ) -> Result<(Value, Arc<Connection>), HostError> {
         self.request_with(method, params, channel, None).await
     }
 
@@ -342,7 +358,7 @@ impl HostLink {
         params: Value,
         channel: Option<mpsc::UnboundedSender<Frame>>,
         on_reply: Option<OnReply>,
-    ) -> Result<Value, HostError> {
+    ) -> Result<(Value, Arc<Connection>), HostError> {
         self.request_on(method, params, channel, on_reply, false)
             .await
     }
@@ -354,7 +370,7 @@ impl HostLink {
         channel: Option<mpsc::UnboundedSender<Frame>>,
         on_reply: Option<OnReply>,
         bulk: bool,
-    ) -> Result<Value, HostError> {
+    ) -> Result<(Value, Arc<Connection>), HostError> {
         let id = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
         let (reply, answer) = oneshot::channel();
         let pending = Pending {
@@ -376,19 +392,31 @@ impl HostLink {
                 Err(pending)
             };
         }
-        if sent.is_err() {
+        let Ok(connection) = sent else {
             return Err(HostError::Offline);
-        }
-        answer.await.unwrap_or(Err(HostError::Unknown))
+        };
+        let _waiting = Waiting {
+            connection: Arc::downgrade(&connection),
+            id,
+        };
+        let value = answer.await.unwrap_or(Err(HostError::Unknown))?;
+        Ok((value, connection))
     }
 
-    /// Sends the call `id` on the connection that takes calls. Gives
-    /// `pending` back when there is none.
-    fn call_on(&self, id: u64, pending: Pending, frame: Frame, bulk: bool) -> Result<(), Pending> {
-        match self.connection() {
-            Some(connection) => connection.call(id, pending, frame, bulk),
-            None => Err(pending),
-        }
+    /// Sends the call `id` on the connection that takes calls, and gives
+    /// that connection, or `pending` back when there is none.
+    fn call_on(
+        &self,
+        id: u64,
+        pending: Pending,
+        frame: Frame,
+        bulk: bool,
+    ) -> Result<Arc<Connection>, Pending> {
+        let Some(connection) = self.connection() else {
+            return Err(pending);
+        };
+        connection.call(id, pending, frame, bulk)?;
+        Ok(connection)
     }
 
     /// The connection that takes calls, while there is one.
@@ -398,15 +426,5 @@ impl HostLink {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone()
-    }
-
-    fn send(&self, frame: Frame) -> Result<(), HostError> {
-        self.enqueue(frame, false)
-    }
-
-    fn enqueue(&self, frame: Frame, bulk: bool) -> Result<(), HostError> {
-        self.connection()
-            .ok_or(HostError::Offline)?
-            .send(frame, bulk)
     }
 }
