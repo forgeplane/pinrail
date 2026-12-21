@@ -234,6 +234,31 @@ fn a_host_with_no_controller_exits_when_idle() {
 }
 
 #[test]
+fn a_host_that_listens_for_direct_connections_does_not_exit_when_idle() {
+    let folders = folders();
+    let mut host = serve(&folders, &["--idle-exit", "1"]);
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    Client::observe(&host.registration)
+        .unwrap()
+        .call(
+            "host.direct",
+            json!({"addresses": ["127.0.0.1"], "port": port}),
+        )
+        .unwrap();
+    assert!(!exits_within(&mut host, Duration::from_secs(3)));
+    // with direct connections off, it is idle again
+    Client::observe(&host.registration)
+        .unwrap()
+        .call("host.direct", json!({"addresses": []}))
+        .unwrap();
+    assert!(exits_within(&mut host, Duration::from_secs(5)));
+}
+
+#[test]
 fn a_controller_keeps_the_host_from_idling() {
     let folders = folders();
     let mut host = serve(&folders, &["--idle-exit", "1"]);

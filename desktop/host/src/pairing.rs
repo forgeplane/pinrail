@@ -56,11 +56,79 @@ pub fn keys(path: &Path) -> io::Result<(Keys, bool)> {
     }
 }
 
+/// What a device needs to pair with a host by code: where the host
+/// listens, its key, and the code's one-time secret. The host prints it as
+/// `pinrail://pair?address=…&port=…&host=…&secret=…`, with the key and the
+/// secret in unpadded URL-safe base64.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Link {
+    pub address: std::net::SocketAddr,
+    pub host: PublicKey,
+    pub secret: pinrail_channel::PairingSecret,
+}
+
+const LINK_START: &str = "pinrail://pair?";
+
+impl std::fmt::Display for Link {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use base64::Engine;
+        let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        write!(
+            f,
+            "{LINK_START}address={}&port={}&host={}&secret={}",
+            self.address.ip(),
+            self.address.port(),
+            b64.encode(self.host),
+            b64.encode(self.secret)
+        )
+    }
+}
+
+impl std::str::FromStr for Link {
+    type Err = String;
+
+    /// Reads a link that [`Link`]'s `Display` wrote, with spaces around it
+    /// and the fields in any order.
+    fn from_str(text: &str) -> Result<Self, String> {
+        use base64::Engine;
+        let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        let invalid = || "this is not a Pinrail pairing link".to_string();
+        let query = text.trim().strip_prefix(LINK_START).ok_or_else(invalid)?;
+        let (mut ip, mut port, mut host, mut secret) = (None, None, None, None);
+        for field in query.split('&') {
+            let (name, value) = field.split_once('=').ok_or_else(invalid)?;
+            let key = || -> Option<[u8; 32]> { b64.decode(value).ok()?.try_into().ok() };
+            match name {
+                "address" => ip = value.parse::<std::net::IpAddr>().ok(),
+                "port" => port = value.parse::<u16>().ok(),
+                "host" => host = key(),
+                "secret" => secret = key(),
+                _ => {}
+            }
+        }
+        match (ip, port, host, secret) {
+            (Some(ip), Some(port), Some(host), Some(secret)) => Ok(Link {
+                address: std::net::SocketAddr::new(ip, port),
+                host,
+                secret,
+            }),
+            _ => Err("the pairing link is incomplete: copy all of it".to_string()),
+        }
+    }
+}
+
+/// Whether `name`, without the spaces around it, may name a device: 1 to
+/// 100 characters, on one line.
+pub fn valid_name(name: &str) -> bool {
+    let name = name.trim();
+    !name.is_empty() && name.chars().count() <= MAX_NAME && !name.chars().any(char::is_control)
+}
+
 /// Adds the device whose key is `device` to those paired with the host, or
 /// renames it, and gives the host's public key, made if there is none.
 pub fn pair(paths: &Paths, device: &PublicKey, name: &str) -> io::Result<PublicKey> {
     let name = name.trim();
-    if name.is_empty() || name.chars().count() > MAX_NAME || name.chars().any(char::is_control) {
+    if !valid_name(name) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             format!("a device's name has 1 to {MAX_NAME} characters, on one line"),
@@ -234,6 +302,23 @@ mod tests {
         });
         assert!(hosts.iter().all(|h| *h == hosts[0]));
         assert_eq!(devices(&paths).unwrap().len(), 8);
+    }
+
+    #[test]
+    fn a_pairing_link_reads_back_as_it_was_written() {
+        for address in ["100.90.142.95:47620", "[fd7a:115c:a1e0::1]:50000"] {
+            let link = Link {
+                address: address.parse().unwrap(),
+                host: [171; 32],
+                secret: [7; 32],
+            };
+            let text = link.to_string();
+            assert!(text.starts_with("pinrail://pair?address="), "{text}");
+            assert_eq!(format!("  {text}\n").parse::<Link>(), Ok(link));
+        }
+        assert!("https://pinrail.dev".parse::<Link>().is_err());
+        let cut = "pinrail://pair?address=10.0.0.2&port=47620&host=q6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s";
+        assert!(cut.parse::<Link>().unwrap_err().contains("incomplete"));
     }
 
     #[test]

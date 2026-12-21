@@ -7,15 +7,24 @@
 //! The host never listens on every address (`0.0.0.0` or `::`), reads
 //! nothing from a connection before its handshake ends, and starts at most
 //! [`HANDSHAKES_PER_SECOND`] handshakes a second.
+//!
+//! A device pairs by code on the same listener: while a code waits, the
+//! host also takes the one device that proves the code's one-time secret.
+//! That device sends its name, both sides show the six digits of
+//! [`pinrail_channel::pairing_code`], and the device is paired only once
+//! the person at the host has checked them and said yes.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use pinrail_channel::PublicKey;
+use pinrail_channel::{PairingSecret, PublicKey};
 use serde_json::{Value, json};
-use tokio::sync::Notify;
+use tokio::io::AsyncWriteExt;
+use tokio::sync::{Notify, oneshot};
+
+use crate::frame::{Frame, FrameReader};
 
 use crate::paths::Paths;
 
@@ -24,6 +33,16 @@ pub const DEFAULT_PORT: u16 = 47620;
 
 /// The most handshakes the host starts in a second, from every address.
 pub const HANDSHAKES_PER_SECOND: u32 = 10;
+
+/// How long a pairing code works.
+pub const PAIRING_FOR: Duration = Duration::from_secs(5 * 60);
+
+/// How long the person at the host has to answer once a device has
+/// presented the code.
+pub const ANSWER_WITHIN: Duration = Duration::from_secs(2 * 60);
+
+/// How long a device that proved the code has to send its name.
+const NAME_WITHIN: Duration = Duration::from_secs(10);
 
 /// What the host listens on, as `host/direct.json` keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -190,6 +209,41 @@ pub struct Direct {
     /// Each open direct connection's device, and how to close it.
     open: Mutex<HashMap<u64, (PublicKey, Arc<Notify>)>>,
     budget: Mutex<Budget>,
+    /// The pairing code that waits for a device, if any.
+    pairing: Mutex<Option<Pending>>,
+}
+
+/// A pairing code that no device has used yet.
+struct Pending {
+    secret: PairingSecret,
+    until: Instant,
+    found: oneshot::Sender<Request>,
+}
+
+/// A pairing code, from [`Direct::start_pairing`].
+pub struct Pairing {
+    pub secret: PairingSecret,
+    /// When the code stops working.
+    pub until: Instant,
+    /// The device that used the code.
+    pub found: oneshot::Receiver<Request>,
+}
+
+/// A device that proved a pairing code and asks to be paired.
+#[derive(Debug)]
+pub struct Request {
+    pub device: PublicKey,
+    pub name: String,
+    /// The six digits the device shows too.
+    pub code: String,
+    answer: oneshot::Sender<bool>,
+}
+
+impl Request {
+    /// Tells the device whether it was paired; pair it first.
+    pub fn answer(self, paired: bool) {
+        let _ = self.answer.send(paired);
+    }
 }
 
 /// A direct connection that passed its handshake, for the host to serve.
@@ -221,7 +275,54 @@ impl Direct {
             listeners: Mutex::default(),
             open: Mutex::default(),
             budget: Mutex::new(Budget::new()),
+            pairing: Mutex::default(),
         })
+    }
+
+    fn pending(&self) -> std::sync::MutexGuard<'_, Option<Pending>> {
+        self.pairing.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Makes a new pairing code, which replaces the one that waited, if
+    /// any.
+    pub fn start_pairing(&self) -> std::io::Result<Pairing> {
+        let mut secret = [0u8; 32];
+        getrandom::fill(&mut secret).map_err(|e| std::io::Error::other(e.to_string()))?;
+        let until = Instant::now() + PAIRING_FOR;
+        let (found, found_rx) = oneshot::channel();
+        *self.pending() = Some(Pending {
+            secret,
+            until,
+            found,
+        });
+        Ok(Pairing {
+            secret,
+            until,
+            found: found_rx,
+        })
+    }
+
+    /// The secret of the code that waits, while it works.
+    fn pairing_secret(&self) -> Option<PairingSecret> {
+        let pending = self.pending();
+        pending
+            .as_ref()
+            .filter(|p| Instant::now() < p.until)
+            .map(|p| p.secret)
+    }
+
+    /// Takes the code whose secret a device proved, so that no other
+    /// device can use it.
+    fn use_pairing(&self, secret: &PairingSecret) -> Option<oneshot::Sender<Request>> {
+        let mut pending = self.pending();
+        if pending
+            .as_ref()
+            .is_some_and(|p| p.secret == *secret && Instant::now() < p.until)
+        {
+            pending.take().map(|p| p.found)
+        } else {
+            None
+        }
     }
 
     fn open(&self) -> std::sync::MutexGuard<'_, HashMap<u64, (PublicKey, Arc<Notify>)>> {
@@ -339,13 +440,25 @@ impl Direct {
                     return;
                 };
                 let paired = crate::pairing::devices(&direct.paths).unwrap_or_default();
+                let secret = direct.pairing_secret();
                 let (reader, writer) = stream.into_split();
-                let Ok(channel) = pinrail_channel::accept(reader, writer, &keys, |key| {
-                    paired.iter().any(|d| d.key == *key)
-                })
+                let channel = match pinrail_channel::accept_or_pair(
+                    reader,
+                    writer,
+                    &keys,
+                    |key| paired.iter().any(|d| d.key == *key),
+                    secret.as_ref(),
+                )
                 .await
-                else {
-                    return;
+                {
+                    Ok(pinrail_channel::Accepted::Paired(channel)) => channel,
+                    Ok(pinrail_channel::Accepted::Pairing(channel)) => {
+                        if let Some(found) = secret.and_then(|s| direct.use_pairing(&s)) {
+                            pair(channel, found).await;
+                        }
+                        return;
+                    }
+                    Err(_) => return,
                 };
                 let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let closing = Arc::new(Notify::new());
@@ -361,6 +474,51 @@ impl Direct {
             });
         }
     }
+}
+
+/// Pairs the device on `channel`, which proved the code, if the person at
+/// the host says yes: it sends its name as `{"name": …}`, and is answered
+/// `{"paired": true}` or `{"paired": false}`.
+async fn pair(
+    channel: pinrail_channel::Channel<
+        tokio::net::tcp::OwnedReadHalf,
+        tokio::net::tcp::OwnedWriteHalf,
+    >,
+    found: oneshot::Sender<Request>,
+) {
+    let pinrail_channel::Channel {
+        reader,
+        mut writer,
+        peer,
+        handshake_hash,
+    } = channel;
+    let mut reader = FrameReader::new(reader);
+    let Ok(Ok(Some(first))) = tokio::time::timeout(NAME_WITHIN, reader.next()).await else {
+        return;
+    };
+    let name = serde_json::from_slice::<Value>(&first.payload)
+        .ok()
+        .and_then(|hello| hello["name"].as_str().map(str::to_string))
+        .filter(|name| crate::pairing::valid_name(name));
+    let paired = match name {
+        Some(name) => {
+            let (answer, answered) = oneshot::channel();
+            let request = Request {
+                device: peer,
+                name: name.trim().to_string(),
+                code: pinrail_channel::pairing_code(&handshake_hash),
+                answer,
+            };
+            found.send(request).is_ok()
+                && matches!(
+                    tokio::time::timeout(ANSWER_WITHIN, answered).await,
+                    Ok(Ok(true))
+                )
+        }
+        None => false,
+    };
+    let _ = crate::frame::write(&mut writer, &Frame::json(&json!({ "paired": paired }))).await;
+    let _ = writer.shutdown().await;
 }
 
 #[cfg(test)]

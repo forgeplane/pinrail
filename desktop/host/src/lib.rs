@@ -46,6 +46,7 @@ pub mod registration;
 pub mod ring;
 #[cfg(feature = "server")]
 pub mod server;
+pub mod service;
 #[cfg(unix)]
 mod sys;
 #[cfg(windows)]

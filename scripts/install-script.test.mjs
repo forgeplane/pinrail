@@ -551,3 +551,127 @@ test("stops with a clear message when awk is missing", async () => {
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
+
+// A pinrail-host that prints its version and records each service command
+// in $HOME/service.log.
+function fakeHost(version) {
+  return `#!/bin/sh
+case "$1" in
+  --version) echo "pinrail-host/${version}" ;;
+  service) echo "$2" >> "$HOME/service.log" ;;
+esac
+`;
+}
+
+test("--server on Linux installs the host from the release, links it, and installs the service", async () => {
+  const home = makeTempDir("pinrail-linux-server-");
+  const binDir = path.join(home, ".local", "bin");
+  const hostTar = buildTarGz({
+    "pinrail-host": { content: fakeHost("0.8.1"), mode: 0o755 },
+    pinrail: { content: "#!/bin/sh\necho 'pinrail 0.8.1'\n", mode: 0o755 },
+  });
+  const srv = await startAssetServer({
+    "pinrail-host-0.8.1-aarch64-unknown-linux-musl.tar.gz": Buffer.from("not this one"),
+    "pinrail-host-0.8.1-x86_64-unknown-linux-musl.tar.gz": hostTar,
+    "pinrail-host-0.8.1-x86_64-unknown-linux-musl.tar.gz.sig": Buffer.from("signature"),
+  });
+  try {
+    const res = await runInstaller(["--server", "--bin-dir", binDir], {
+      HOME: home,
+      PINRAIL_OS: "Linux",
+      PINRAIL_ARCH: "x86_64",
+      PINRAIL_RELEASES_BASE: srv.baseUrl,
+    });
+    assert.equal(res.status, 0, res.stderr);
+    assert.match(res.stdout, /Verified SHA-256 for pinrail-host-0\.8\.1-x86_64-unknown-linux-musl\.tar\.gz/);
+    const dest = path.join(home, ".local", "share", "pinrail", "bin");
+    assert.deepEqual(fs.readdirSync(dest).sort(), ["pinrail", "pinrail-host"]);
+    assert.equal(fs.readlinkSync(path.join(binDir, "pinrail-host")), path.join(dest, "pinrail-host"));
+    assert.equal(fs.readlinkSync(path.join(binDir, "pinrail")), path.join(dest, "pinrail"));
+    assert.equal(fs.readFileSync(path.join(home, "service.log"), "utf8"), "install\n");
+    assert.match(res.stdout, /pinrail-host pair-code/);
+  } finally {
+    await srv.close();
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("--server on Linux leaves a pinrail command that is not its link alone", async () => {
+  const home = makeTempDir("pinrail-linux-server-cli-");
+  const binDir = path.join(home, ".local", "bin");
+  writeExecutable(path.join(binDir, "pinrail"), "#!/bin/sh\necho 'pinrail from the app'\n");
+  const hostTar = buildTarGz({
+    "pinrail-host": { content: fakeHost("0.8.1"), mode: 0o755 },
+    pinrail: { content: "#!/bin/sh\necho 'pinrail 0.8.1'\n", mode: 0o755 },
+  });
+  const srv = await startAssetServer({ "pinrail-host-0.8.1-aarch64-unknown-linux-musl.tar.gz": hostTar });
+  try {
+    const res = await runInstaller(["--server", "--bin-dir", binDir], {
+      HOME: home,
+      PINRAIL_OS: "Linux",
+      PINRAIL_ARCH: "aarch64",
+      PINRAIL_RELEASES_BASE: srv.baseUrl,
+    });
+    assert.equal(res.status, 0, res.stderr);
+    assert.match(res.stderr, /left .*pinrail as it is/);
+    assert.equal(execFileSync(path.join(binDir, "pinrail"), { encoding: "utf8" }).trim(), "pinrail from the app");
+  } finally {
+    await srv.close();
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("--server on Linux stops when the release has no host for the machine", async () => {
+  const home = makeTempDir("pinrail-linux-server-none-");
+  const srv = await startAssetServer({ "pinrail-app-amd64.AppImage": Buffer.from("app") });
+  try {
+    const res = await runInstaller(["--server"], {
+      HOME: home,
+      PINRAIL_OS: "Linux",
+      PINRAIL_ARCH: "x86_64",
+      PINRAIL_RELEASES_BASE: srv.baseUrl,
+    });
+    assert.notEqual(res.status, 0);
+    assert.match(res.stderr, /no Pinrail host for x86_64-unknown-linux-musl/);
+    assert.equal(fs.existsSync(path.join(home, "service.log")), false);
+  } finally {
+    await srv.close();
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("--server --dry-run plans the host and the service", async () => {
+  const res = await runInstaller(["--server", "--dry-run"], { PINRAIL_OS: "Linux", PINRAIL_ARCH: "aarch64" });
+  assert.equal(res.status, 0, res.stderr);
+  assert.match(res.stdout, /pinrail-host-<version>-aarch64-unknown-linux-musl\.tar\.gz/);
+  assert.match(res.stdout, /Service:\s+pinrail-host service install/);
+});
+
+test("--server on macOS installs the app and the service of the host inside it", async () => {
+  const home = makeTempDir("pinrail-mac-server-");
+  const appDir = path.join(home, "Applications");
+  const binDir = path.join(home, ".local", "bin");
+  const host = "Pinrail.app/Contents/Helpers/Pinrail Host.app/Contents/MacOS/pinrail-host";
+  const bundle = buildTarGz({
+    "Pinrail.app/Contents/Info.plist": { content: "<plist>0.8.1</plist>\n" },
+    "Pinrail.app/Contents/MacOS/pinrail-cli": { content: '#!/bin/sh\necho "pinrail 0.8.1"\n', mode: 0o755 },
+    [host]: { content: fakeHost("0.8.1"), mode: 0o755 },
+  });
+  const srv = await startAssetServer({ "pinrail-app-universal.app.tar.gz": bundle });
+  try {
+    const res = await runInstaller(["--server", "--app-dir", appDir, "--bin-dir", binDir], {
+      HOME: home,
+      PINRAIL_OS: "Darwin",
+      PINRAIL_ARCH: "arm64",
+      PINRAIL_RELEASES_BASE: srv.baseUrl,
+      PINRAIL_SKIP_CODESIGN: "1",
+    });
+    assert.equal(res.status, 0, res.stderr);
+    assert.equal(fs.readlinkSync(path.join(binDir, "pinrail-host")), path.join(appDir, host));
+    assert.equal(fs.readFileSync(path.join(home, "service.log"), "utf8"), "install\n");
+    assert.match(res.stdout, /pinrail-host pair-code/);
+  } finally {
+    await srv.close();
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});

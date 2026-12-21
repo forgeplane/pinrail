@@ -187,6 +187,10 @@ struct Shared {
     direct: Arc<crate::direct::Direct>,
     /// Where `host.direct` sends new settings, for the task that listens.
     listen_as: mpsc::UnboundedSender<DirectChange>,
+    /// The pairing code that waits for a device, for `host.pair_wait`.
+    pairing: tokio::sync::Mutex<Option<crate::direct::Pairing>>,
+    /// The device that presented the code, for `host.pair_answer`.
+    asking: Mutex<Option<crate::direct::Request>>,
 }
 
 /// New settings for direct connections, and where to send what came of
@@ -245,6 +249,8 @@ async fn run(
         forwarder: std::sync::OnceLock::new(),
         direct: crate::direct::Direct::new(paths.clone()),
         listen_as,
+        pairing: tokio::sync::Mutex::default(),
+        asking: Mutex::default(),
     });
     Registration {
         pid: std::process::id(),
@@ -326,7 +332,9 @@ async fn run(
             _ = tick.tick() => {
                 shared.prune();
                 let idle = *shared.idle_since.lock().unwrap_or_else(|e| e.into_inner());
+                // a host that listens for direct connections waits for them
                 if shared.live_terminals() == 0
+                    && shared.direct.listening().is_empty()
                     && idle.is_some_and(|since| since.elapsed() >= idle_exit)
                 {
                     break "idle";
@@ -537,6 +545,57 @@ pub const PING_EVERY: Duration = Duration::from_secs(15);
 const DIRECT_SWEEP_EVERY: Duration = Duration::from_secs(2);
 
 /// The ids of the connections, local and direct.
+/// Makes a pairing code for `host.pair_code`: listens on `params.address`,
+/// or on the first address listened on, or on this machine's first
+/// address, Tailscale's before the LAN's, as well as on those listened on.
+async fn pair_code(shared: &Shared, params: &Value) -> Result<Value, String> {
+    let kept = shared.direct.kept();
+    let ip: std::net::IpAddr = match params["address"].as_str() {
+        Some(address) => address
+            .parse()
+            .map_err(|_| format!("{address} is not an IP address"))?,
+        None => kept
+            .as_ref()
+            .and_then(|k| k.addresses.first().copied())
+            .or_else(|| crate::direct::addresses().first().copied())
+            .ok_or("this machine has no address another computer could reach")?,
+    };
+    let mut addresses = kept
+        .as_ref()
+        .map(|k| k.addresses.clone())
+        .unwrap_or_default();
+    if !addresses.contains(&ip) {
+        addresses.push(ip);
+    }
+    let port = match &params["port"] {
+        Value::Null => json!(kept.map_or(crate::direct::DEFAULT_PORT, |k| k.port)),
+        port => port.clone(),
+    };
+    let settings =
+        crate::direct::Settings::from_json(&json!({ "addresses": addresses, "port": port }))?;
+    let (done, answer) = oneshot::channel();
+    let _ = shared.listen_as.send((settings.clone(), done));
+    answer.await.map_err(|e| e.to_string())??;
+    let paths = shared.paths.clone();
+    let (keys, _) = tokio::task::spawn_blocking(move || crate::pairing::keys(&paths.host_key()))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    let pairing = shared.direct.start_pairing().map_err(|e| e.to_string())?;
+    let link = crate::pairing::Link {
+        address: std::net::SocketAddr::new(ip, settings.port),
+        host: *keys.public(),
+        secret: pairing.secret,
+    };
+    *shared.pairing.lock().await = Some(pairing);
+    *shared.asking.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    Ok(json!({
+        "link": link.to_string(),
+        "address": link.address,
+        "expires_in": crate::direct::PAIRING_FOR.as_secs(),
+    }))
+}
+
 static CONNECTIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 /// Listens for direct connections as `settings` says, and serves each that
@@ -887,6 +946,102 @@ async fn answer(payload: &[u8], shared: &Shared) -> (Option<Value>, bool) {
             (
                 Some(match listened {
                     Ok(addresses) => result(id, json!({ "listening": addresses })),
+                    Err(e) => error(id, -32602, "invalid", &e),
+                }),
+                false,
+            )
+        }
+        // a pairing code: listens on the address it names, as well as on
+        // those listened on, and gives the link for the device
+        "host.pair_code" => (
+            Some(match pair_code(shared, params(&message)).await {
+                Ok(value) => result(id, value),
+                Err(e) => error(id, -32602, "invalid", &e),
+            }),
+            false,
+        ),
+        // the device that presented the code, once one has; waits up to
+        // 10 seconds, so that the call does not time out
+        "host.pair_wait" => {
+            let mut pairing = shared.pairing.lock().await;
+            let waited = match pairing.as_mut() {
+                None => Err(("absent", "no pairing code is waiting".to_string())),
+                Some(waiting) => {
+                    let left = waiting
+                        .until
+                        .saturating_duration_since(std::time::Instant::now());
+                    match tokio::time::timeout(
+                        left.min(Duration::from_secs(10)),
+                        &mut waiting.found,
+                    )
+                    .await
+                    {
+                        Ok(Ok(request)) => Ok(Some(request)),
+                        // replaced by a newer code
+                        Ok(Err(_)) => Err(("absent", "the code was replaced".to_string())),
+                        Err(_) if left <= Duration::from_secs(10) => {
+                            Err(("expired", "the pairing code expired".to_string()))
+                        }
+                        Err(_) => Ok(None),
+                    }
+                }
+            };
+            if waited.as_ref().map_or(true, Option::is_some) {
+                *pairing = None;
+            }
+            drop(pairing);
+            (
+                Some(match waited {
+                    Ok(Some(request)) => {
+                        let value = json!({
+                            "device": crate::pairing::key_text(&request.device),
+                            "name": request.name,
+                            "code": request.code,
+                        });
+                        *shared.asking.lock().unwrap_or_else(|e| e.into_inner()) = Some(request);
+                        result(id, value)
+                    }
+                    Ok(None) => result(id, json!({ "device": null })),
+                    Err((code, e)) => error(id, -32602, code, &e),
+                }),
+                false,
+            )
+        }
+        // pairs the device that presented the code, or refuses it
+        "host.pair_answer" => {
+            let device = params(&message)["device"]
+                .as_str()
+                .and_then(crate::pairing::parse_key);
+            let yes = params(&message)["paired"].as_bool() == Some(true);
+            let request = {
+                let mut asking = shared.asking.lock().unwrap_or_else(|e| e.into_inner());
+                match asking.as_ref() {
+                    Some(r) if Some(r.device) == device => asking.take(),
+                    _ => None,
+                }
+            };
+            let done = match request {
+                None => Err("no such device asks to pair".to_string()),
+                Some(request) if yes => {
+                    let paths = shared.paths.clone();
+                    let (key, name) = (request.device, request.name.clone());
+                    let paired = tokio::task::spawn_blocking(move || {
+                        crate::pairing::pair(&paths, &key, &name)
+                    })
+                    .await
+                    .map_err(|e| e.to_string())
+                    .and_then(|r| r.map_err(|e| e.to_string()));
+                    request.answer(paired.is_ok());
+                    paired.map(|_| true)
+                }
+                Some(request) => {
+                    request.answer(false);
+                    Ok(false)
+                }
+            };
+            (
+                Some(match done {
+                    Ok(paired) => result(id, json!({ "paired": paired })),
                     Err(e) => error(id, -32602, "invalid", &e),
                 }),
                 false,

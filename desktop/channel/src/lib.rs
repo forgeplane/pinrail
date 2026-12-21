@@ -214,6 +214,55 @@ where
     in_time(host(reader, writer, keys, Some(secret), |_| true)).await
 }
 
+/// What [`accept_or_pair`] took: a paired device, or a device that has the
+/// pairing code's secret.
+#[derive(Debug)]
+pub enum Accepted<R, W> {
+    Paired(Channel<R, W>),
+    Pairing(Channel<R, W>),
+}
+
+/// Answers a device whose key `paired` accepts, as [`accept`] does, and
+/// also, while `secret` is given, a device that has the secret of the
+/// pairing code, as [`accept_to_pair`] does.
+pub async fn accept_or_pair<R, W>(
+    mut reader: R,
+    writer: W,
+    keys: &Keys,
+    paired: impl FnOnce(&PublicKey) -> bool,
+    secret: Option<&PairingSecret>,
+) -> Result<Accepted<R, W>, Error>
+where
+    R: AsyncRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    in_time(async move {
+        let asked = reader.read_u8().await?;
+        if asked == Handshake::Paired as u8 {
+            answer(reader, writer, keys, None, paired)
+                .await
+                .map(Accepted::Paired)
+        } else if asked == Handshake::Pairing as u8
+            && let Some(secret) = secret
+        {
+            answer(reader, writer, keys, Some(secret), |_| true)
+                .await
+                .map(Accepted::Pairing)
+        } else {
+            Err(Error::NotOffered(asked))
+        }
+    })
+    .await
+}
+
+/// The six digits that the people on both sides of a pairing compare, as
+/// `123 456`. Both sides derive them from the handshake hash, which differs
+/// on a channel that someone else opened in between.
+pub fn pairing_code(handshake_hash: &[u8; 32]) -> String {
+    let number = u32::from_be_bytes(handshake_hash[..4].try_into().expect("4 bytes")) % 1_000_000;
+    format!("{:03} {:03}", number / 1000, number % 1000)
+}
+
 async fn in_time<T>(handshake: impl Future<Output = Result<T, Error>>) -> Result<T, Error> {
     tokio::time::timeout(HANDSHAKE_WITHIN, handshake)
         .await
@@ -305,6 +354,25 @@ where
 
 async fn host<R, W>(
     mut reader: R,
+    writer: W,
+    keys: &Keys,
+    secret: Option<&PairingSecret>,
+    paired: impl FnOnce(&PublicKey) -> bool,
+) -> Result<Channel<R, W>, Error>
+where
+    R: AsyncRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    let asked = reader.read_u8().await?;
+    if asked != Handshake::of(secret) as u8 {
+        return Err(Error::NotOffered(asked));
+    }
+    answer(reader, writer, keys, secret, paired).await
+}
+
+/// The host's part of the handshake, after the byte that names it.
+async fn answer<R, W>(
+    mut reader: R,
     mut writer: W,
     keys: &Keys,
     secret: Option<&PairingSecret>,
@@ -315,10 +383,6 @@ where
     W: AsyncWrite + Unpin,
 {
     let handshake = Handshake::of(secret);
-    let asked = reader.read_u8().await?;
-    if asked != handshake as u8 {
-        return Err(Error::NotOffered(asked));
-    }
     let mut first = [0u8; DEVICE_MESSAGE];
     reader.read_exact(&mut first).await?;
     let mut state = handshake

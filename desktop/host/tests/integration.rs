@@ -12,6 +12,7 @@ mod holder;
 mod launch;
 mod link;
 mod many;
+mod pair_code;
 mod probe;
 mod protocol;
 mod prune;

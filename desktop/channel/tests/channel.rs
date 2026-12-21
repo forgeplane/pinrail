@@ -290,6 +290,79 @@ async fn a_host_that_is_not_pairing_refuses_to_pair() {
     assert!(matches!(near, Err(Error::Closed)));
 }
 
+#[tokio::test]
+async fn a_host_that_is_pairing_takes_paired_devices_and_the_code_alike() {
+    use pinrail_channel::Accepted;
+    let (device, host) = (Keys::generate().unwrap(), Keys::generate().unwrap());
+    let accept = |secret: Option<[u8; 32]>, device: Keys, to_pair: Option<[u8; 32]>| {
+        let host = host.clone();
+        async move {
+            let (near, far) = duplex(1024);
+            let ((near_r, near_w), (far_r, far_w)) = (split(near), split(far));
+            let connecting = async {
+                match to_pair {
+                    Some(typed) => {
+                        pinrail_channel::connect_to_pair(
+                            near_r,
+                            near_w,
+                            &device,
+                            host.public(),
+                            &typed,
+                        )
+                        .await
+                    }
+                    None => pinrail_channel::connect(near_r, near_w, &device, host.public()).await,
+                }
+            };
+            let paired = *device.public();
+            let accepting = pinrail_channel::accept_or_pair(
+                far_r,
+                far_w,
+                &host,
+                |key| *key == paired,
+                secret.as_ref(),
+            );
+            let (near, far) = tokio::join!(connecting, accepting);
+            (near, far)
+        }
+    };
+
+    let (near, far) = accept(Some([7; 32]), device.clone(), None).await;
+    assert!(near.is_ok());
+    assert!(matches!(far, Ok(Accepted::Paired(c)) if &c.peer == device.public()));
+
+    let stranger = Keys::generate().unwrap();
+    let (near, far) = accept(Some([7; 32]), stranger.clone(), Some([7; 32])).await;
+    let near = near.unwrap();
+    let Ok(Accepted::Pairing(far)) = far else {
+        panic!("not pairing: {far:?}");
+    };
+    assert_eq!(&far.peer, stranger.public());
+    let code = pinrail_channel::pairing_code(&near.handshake_hash);
+    assert_eq!(code, pinrail_channel::pairing_code(&far.handshake_hash));
+    assert!(
+        code.len() == 7
+            && code.as_bytes()[3] == b' '
+            && code.replace(' ', "").bytes().all(|b| b.is_ascii_digit()),
+        "{code}"
+    );
+
+    // a wrong secret, or none while the host is not pairing
+    let (near, far) = accept(Some([7; 32]), stranger.clone(), Some([8; 32])).await;
+    assert!(matches!(near, Err(Error::Refused)), "{near:?}");
+    assert!(matches!(far, Err(Error::Closed)), "{far:?}");
+    let (_, far) = accept(None, stranger, Some([7; 32])).await;
+    assert!(matches!(far, Err(Error::NotOffered(2))), "{far:?}");
+}
+
+#[test]
+fn a_pairing_code_has_six_digits_with_leading_zeros() {
+    let mut hash = [0u8; 32];
+    assert_eq!(pinrail_channel::pairing_code(&hash), "000 000");
+    hash[..4].copy_from_slice(&1_000_042u32.to_be_bytes());
+    assert_eq!(pinrail_channel::pairing_code(&hash), "000 042");
+}
+
 #[test]
 fn a_stored_private_key_gives_the_same_key_pair() {
     let keys = Keys::generate().unwrap();

@@ -7,6 +7,8 @@
 # when /Applications is not writable) and links ~/.local/bin/pinrail.
 # Linux: verifies and installs the native .deb (Debian/Ubuntu), .rpm (Fedora/RHEL)
 # or AppImage + desktop entry and ~/.local/bin/pinrail.
+# With --server, it installs only what a server needs to be reached without
+# SSH: the Pinrail host and a user service that starts it at login.
 # Running this script again upgrades an existing installation.
 set -eu
 
@@ -155,6 +157,9 @@ Options:
   --format <fmt>        Linux format: auto (default), deb, rpm, or appimage
   --app-dir <dir>       macOS Applications directory (default: /Applications or ~/Applications)
   --bin-dir <dir>       Directory for CLI symlinks/binaries (default: ~/.local/bin)
+  --server              Install the Pinrail host and a user service that starts it
+                        at login, for a machine you pair with a code instead of SSH
+                        (on macOS, it installs the app, which includes the host)
   --dry-run             Show what would be downloaded and installed without making changes
   -h, --help            Show this help message
 
@@ -574,12 +579,98 @@ EOF
   esac
 }
 
+# Links $bin_dir/$name to $target, unless something else is there already.
+link_command() {
+  target=$1
+  bin_dir=$2
+  name=$3
+  link="$bin_dir/$name"
+  if [ -L "$link" ] || [ ! -e "$link" ]; then
+    ln -sfn "$target" "$link"
+  else
+    warn "left $link as it is; $target is the $name this script installed"
+  fi
+}
+
+# Installs the service that starts the host at login, and says how to pair.
+install_service() {
+  host=$1
+  "$host" service install || fail "could not install the service that starts the Pinrail host"
+  say ""
+  say "To pair this machine with Pinrail on your computer, run:"
+  say ""
+  say "  pinrail-host pair-code"
+  say ""
+  say "It prints a link to paste into Pinrail, in Settings > Hosts > Add a host > Pair with a code."
+}
+
+install_server_linux() {
+  base_url=$1
+  arch=$2
+  bin_dir=$3
+  dry_run=$4
+  target="$arch-unknown-linux-musl"
+  dest="$HOME/.local/share/pinrail/bin"
+
+  if [ "$dry_run" = "1" ]; then
+    say "[dry-run] OS: Linux ($arch), server"
+    say "[dry-run] Checksums: $base_url/SHA256SUMS"
+    say "[dry-run] Download:  $base_url/pinrail-host-<version>-$target.tar.gz"
+    say "[dry-run] Install:   $dest/pinrail-host and $dest/pinrail"
+    say "[dry-run] Links:     $bin_dir/pinrail-host, $bin_dir/pinrail"
+    say "[dry-run] Service:   pinrail-host service install"
+    return 0
+  fi
+
+  need curl
+  need awk
+  need tar
+
+  TMP_DIR=$(mktemp -d)
+  say "Fetching SHA256SUMS..."
+  curl -fsSL "$base_url/SHA256SUMS" -o "$TMP_DIR/SHA256SUMS" \
+    || fail "failed to fetch $base_url/SHA256SUMS"
+  # the archive's name holds the release's version, which SHA256SUMS lists
+  asset=$(awk -v t="$target" '
+    {
+      name = $2
+      sub(/^\*/, "", name)
+      if (name ~ ("^pinrail-host-.*-" t "\\.tar\\.gz$")) {
+        print name
+        exit
+      }
+    }
+  ' "$TMP_DIR/SHA256SUMS")
+  [ -n "$asset" ] || fail "this release has no Pinrail host for $target"
+  download_and_verify "$base_url" "$TMP_DIR/SHA256SUMS" "$asset" "$TMP_DIR/$asset"
+
+  mkdir -p "$TMP_DIR/host"
+  tar -xzf "$TMP_DIR/$asset" -C "$TMP_DIR/host"
+  for program in pinrail-host pinrail; do
+    [ -f "$TMP_DIR/host/$program" ] || fail "the archive did not contain $program"
+    "$TMP_DIR/host/$program" --version >/dev/null 2>&1 \
+      || fail "the $program in the archive does not run on this machine"
+  done
+  mkdir -p "$dest" "$bin_dir"
+  install_file_atomic "$TMP_DIR/host/pinrail-host" "$dest" "pinrail-host"
+  install_file_atomic "$TMP_DIR/host/pinrail" "$dest" "pinrail"
+  link_command "$dest/pinrail-host" "$bin_dir" "pinrail-host"
+  link_command "$dest/pinrail" "$bin_dir" "pinrail"
+
+  say ""
+  say "Pinrail host installed to $dest"
+  print_path_hint "$bin_dir"
+  install_service "$dest/pinrail-host"
+  say "Uninstall: pinrail-host service remove; pinrail-host stop; rm -rf \"$dest\" \"$bin_dir/pinrail-host\" \"$bin_dir/pinrail\""
+}
+
 main() {
   version=${PINRAIL_VERSION:-}
   format=${PINRAIL_FORMAT:-auto}
   app_dir=${PINRAIL_APP_DIR:-}
   bin_dir=${PINRAIL_BIN_DIR:-$HOME/.local/bin}
   dry_run=0
+  server=0
 
   while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -623,6 +714,10 @@ main() {
         dry_run=1
         shift
         ;;
+      --server)
+        server=1
+        shift
+        ;;
       -h | --help)
         usage
         exit 0
@@ -655,6 +750,17 @@ main() {
   if [ "$os" = "macos" ]; then
     chosen_app_dir=$(choose_mac_app_dir "$app_dir")
     install_macos "$base_url" "$chosen_app_dir" "$bin_dir" "$dry_run"
+    if [ "$server" = "1" ]; then
+      mac_host="$chosen_app_dir/Pinrail.app/Contents/Helpers/Pinrail Host.app/Contents/MacOS/pinrail-host"
+      if [ "$dry_run" = "1" ]; then
+        say "[dry-run] Service:   pinrail-host service install"
+      else
+        link_command "$mac_host" "$bin_dir" "pinrail-host"
+        install_service "$mac_host"
+      fi
+    fi
+  elif [ "$server" = "1" ]; then
+    install_server_linux "$base_url" "$arch" "$bin_dir" "$dry_run"
   else
     chosen_format=$(choose_linux_format "$format")
     install_linux "$base_url" "$arch" "$chosen_format" "$bin_dir" "$dry_run"

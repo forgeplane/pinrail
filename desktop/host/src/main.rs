@@ -23,9 +23,24 @@ mod cli {
 Usage: pinrail-host <command> [--data-dir <dir>]
 
 Commands:
-  serve    Run the host until it is stopped or idle for 10 minutes
+  serve    Run the host until it is stopped, or until it has been idle for
+           10 minutes while it listens for no direct connections
+  start    Start a host from this binary when none of its build runs
   status   Print the running host's registration and terminal count as JSON
   stop     Stop the running host and its terminals
+  service install
+           Install a user service that starts the host when you log in
+           (systemd on Linux, launchd on macOS), and start the host now. On
+           Linux, it also turns on lingering, so that the host keeps
+           running after you log out
+  service remove
+           Remove that service; the running host keeps running
+  pair-code
+           Print a link that pairs a computer with this host, without SSH,
+           then ask you to confirm the code the computer shows. The host
+           listens for direct connections on --address, or on this
+           machine's Tailscale address, else its LAN address. The link
+           works once, for 5 minutes
   connect  Bridge standard input and output to the running host's socket,
            presenting its secret in the first message, for SSH. It
            first prints the line PINRAIL-LINK/1, after which the frames
@@ -51,6 +66,9 @@ Options:
                          no terminals and no host (default: 30)
   --device <key>         With pair and unpair: the device's public key, in hex
   --name <name>          With pair: the device's name, such as MacBook
+  --address <ip>         With pair-code: the address to listen on
+  --port <port>          With pair-code: the port to listen on (default:
+                         the port listened on, else 47620)
   --start                With connect: start a host from this binary first
                          when none of its build runs, as the app does on
                          its own computer
@@ -72,6 +90,10 @@ Options:
         start: bool,
         device: Option<String>,
         name: Option<String>,
+        /// What `service` does: install or remove.
+        action: Option<String>,
+        address: Option<String>,
+        port: Option<u16>,
     }
 
     fn parse() -> Result<Args, String> {
@@ -86,6 +108,9 @@ Options:
         let mut start = false;
         let mut device = None;
         let mut name = None;
+        let mut action = None;
+        let mut address = None;
+        let mut port = None;
         while let Some(arg) = args.next() {
             match arg.as_str() {
                 "--data-dir" => {
@@ -119,6 +144,14 @@ Options:
                 "--start" => start = true,
                 "--device" => device = Some(args.next().ok_or("--device needs a key")?),
                 "--name" => name = Some(args.next().ok_or("--name needs a name")?),
+                "--address" => address = Some(args.next().ok_or("--address needs an IP address")?),
+                "--port" => {
+                    port = Some(
+                        args.next()
+                            .and_then(|p| p.parse().ok())
+                            .ok_or("--port needs a port number")?,
+                    )
+                }
                 "--handshake" => {
                     handshake = Some(PathBuf::from(
                         args.next().ok_or("--handshake needs a socket")?,
@@ -130,6 +163,12 @@ Options:
                     std::process::exit(0);
                 }
                 _ if command.is_none() && !arg.starts_with('-') => command = Some(arg),
+                _ if command.as_deref() == Some("service")
+                    && action.is_none()
+                    && !arg.starts_with('-') =>
+                {
+                    action = Some(arg)
+                }
                 _ => return Err(format!("unexpected argument {arg:?}")),
             }
         }
@@ -150,6 +189,9 @@ Options:
             start,
             device,
             name,
+            action,
+            address,
+            port,
         })
     }
 
@@ -178,6 +220,12 @@ Options:
             }
             "status" => status(&args.data_dir),
             "stop" => stop(&args.data_dir),
+            "start" => match start_host(&args.data_dir) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => fail(&error),
+            },
+            "service" => service(&args),
+            "pair-code" => pair_code(&args),
             "pair" => pair(&args),
             "unpair" => unpair(&args),
             "connect" => connect(&args.data_dir, args.start),
@@ -259,6 +307,125 @@ Options:
             }
             Err(error) => fail(&error.to_string()),
         }
+    }
+
+    /// Installs or removes the user service that starts the host.
+    fn service(args: &Args) -> ExitCode {
+        use pinrail_host::service::{self, Lingering};
+        match args.action.as_deref() {
+            Some("install") => {
+                let exe = match std::env::current_exe().and_then(|e| e.canonicalize()) {
+                    Ok(exe) => exe,
+                    Err(error) => return fail(&format!("this program cannot be found: {error}")),
+                };
+                match service::install(&exe, &args.data_dir) {
+                    Ok(lingering) => {
+                        println!(
+                            "Installed the service that starts the Pinrail host when you log in."
+                        );
+                        match lingering {
+                            Lingering::NotNeeded => {}
+                            Lingering::TurnedOn => println!(
+                                "Turned on lingering, so the host keeps running after you log out."
+                            ),
+                            Lingering::Refused(command) => println!(
+                                "The host stops when you log out until lingering is on. To turn \
+                                 it on, run:\n\n  {command}"
+                            ),
+                        }
+                        ExitCode::SUCCESS
+                    }
+                    Err(error) => fail(&error.to_string()),
+                }
+            }
+            Some("remove") => match service::remove() {
+                Ok(()) => {
+                    println!("Removed the service. The host that runs keeps running.");
+                    ExitCode::SUCCESS
+                }
+                Err(error) => fail(&error.to_string()),
+            },
+            _ => fail("service needs install or remove"),
+        }
+    }
+
+    /// Prints a pairing link, waits for a computer to use it, and pairs
+    /// that computer once the person confirms its code.
+    fn pair_code(args: &Args) -> ExitCode {
+        use pinrail_host::client::CallError;
+        let message = |error: CallError| match error {
+            CallError::Rpc(e) => e["message"]
+                .as_str()
+                .unwrap_or("the host refused")
+                .to_string(),
+            other => other.to_string(),
+        };
+        if let Err(error) = start_host(&args.data_dir) {
+            return fail(&error);
+        }
+        let Some((_, mut client)) = running(&args.data_dir, true) else {
+            return fail("no host is running");
+        };
+        let made = match client.call(
+            "host.pair_code",
+            json!({"address": args.address, "port": args.port}),
+        ) {
+            Ok(made) => made,
+            Err(error) => return fail(&message(error)),
+        };
+        println!(
+            "In Pinrail on your computer, open Settings › Hosts, choose Add a host › Pair \
+             with a code, and paste this link:\n\n  {}\n\nThe link works once, for 5 \
+             minutes. Pinrail connects to this machine at {}.\n",
+            made["link"].as_str().unwrap_or_default(),
+            made["address"].as_str().unwrap_or_default(),
+        );
+        let request = loop {
+            match client.call("host.pair_wait", json!({})) {
+                Ok(found) if found["device"].is_string() => break found,
+                Ok(_) => continue,
+                Err(CallError::Rpc(e)) if e["data"]["code"] == "expired" => {
+                    return fail("the link expired; run pair-code again for a new one");
+                }
+                Err(error) => return fail(&message(error)),
+            }
+        };
+        let name = request["name"].as_str().unwrap_or_default();
+        println!(
+            "{name} asks to pair with this machine. Check that Pinrail on it shows the \
+             code {}.\n",
+            request["code"].as_str().unwrap_or_default()
+        );
+        let yes = confirm(&format!("Pair {name}? [y/N] "));
+        match client.call(
+            "host.pair_answer",
+            json!({"device": request["device"], "paired": yes}),
+        ) {
+            Ok(answer) if answer["paired"] == true => {
+                println!("Paired {name}.");
+                ExitCode::SUCCESS
+            }
+            Ok(_) => {
+                println!("Did not pair {name}.");
+                ExitCode::FAILURE
+            }
+            Err(error) => fail(&format!(
+                "{}; run pair-code again for a new link",
+                message(error)
+            )),
+        }
+    }
+
+    /// Asks `question` and reads a yes, `y` or `yes`, from standard input.
+    fn confirm(question: &str) -> bool {
+        use std::io::Write;
+        print!("{question}");
+        let _ = std::io::stdout().flush();
+        let mut line = String::new();
+        if std::io::stdin().read_line(&mut line).is_err() {
+            return false;
+        }
+        matches!(line.trim().to_lowercase().as_str(), "y" | "yes")
     }
 
     /// Removes a device from those paired with the host of this data
