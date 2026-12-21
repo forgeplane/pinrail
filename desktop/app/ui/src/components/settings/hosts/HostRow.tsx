@@ -288,6 +288,15 @@ export function HostRow({
         </dl>
       ) : null}
       {loggingIn ? <HostLogin host={host} onDone={onLoginDone} /> : null}
+      {local && host.link.state === "taken_over" ? (
+        <HostProblem
+          problem={{
+            tone: "warn",
+            text: "Pinrail on another computer is using this computer as a server. A host works with one computer at a time.",
+            action: { label: "Take over", name: `Take over ${host.name}`, onClick: onTakeOver },
+          }}
+        />
+      ) : null}
       {local || loggingIn
         ? null
         : problems(host, {

@@ -535,19 +535,29 @@ pub(super) fn server_link(
         .ok_or_else(|| Error::Unavailable("The server is not connected.".into()).into())
 }
 
-/// Takes a server from another computer that uses it, which that
-/// computer then waits for, and answers with the host. A server that no
-/// other computer uses is left as it is.
+/// Takes a host from another computer that uses it, which that computer
+/// then waits for, and answers with the host: a server, or this
+/// computer's own host when another computer uses it as a server. A host
+/// that no other computer uses is left as it is.
 async fn take_over(
     State(state): State<Arc<Pinrail>>,
     _person: Person,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    let link = server_link(&state, &id)?;
+    // this computer's own host, too, when another computer uses it
+    let host = state
+        .runtime()
+        .hosts()
+        .host(&id)
+        .map_err(Error::Database)?
+        .ok_or_else(|| Error::NotFound(format!("host {id}")))?;
+    let link = state
+        .runtime()
+        .link(&id)
+        .ok_or_else(|| Error::Unavailable("The host is not connected.".into()))?;
     if link.state() == pinrail_host_client::link::HostState::TakenOver {
         link.take_over();
     }
-    let host = remote(&state, &id)?;
     Ok(Json(host_json(&state, &host)))
 }
 

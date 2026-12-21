@@ -36,6 +36,7 @@ const local: Host = {
 
 const fake = vi.hoisted(() => ({
   hosts: [] as Host[],
+  takenOver: [] as string[],
   config: [] as SshConfigHost[],
   added: [] as [string, string | undefined][],
   refuseRemove: null as string | null,
@@ -135,8 +136,10 @@ vi.mock("../../../api/runtime", async (real) => {
         return fake.hosts.find((h) => h.id === id);
       },
       takeOverHost: async (id: string) => {
-        fake.hosts = fake.hosts.map((h) => (h.id === id ? pi : h));
-        return pi;
+        fake.takenOver.push(id);
+        const taken = id === local.id ? local : pi;
+        fake.hosts = fake.hosts.map((h) => (h.id === id ? taken : h));
+        return taken;
       },
       renameHost: async (id: string, name: string) => {
         if (fake.hosts.some((h) => h.id !== id && h.name === name)) {
@@ -237,6 +240,7 @@ afterEach(() => {
   fake.logins = [];
   fake.stoppedLogins = [];
   fake.installs = [];
+  fake.takenOver = [];
   fake.refuseInstall = null;
   fake.holdInstall = null;
   fake.uninstalls = [];
@@ -1136,6 +1140,19 @@ test("a server another computer took over says so, and Take over connects to it 
   await row.getByRole("button", { name: "Take over pi" }).click();
   await expect.element(row.getByText("Direct over Tailscale")).toBeVisible();
   await expect.element(row.getByRole("button", { name: "Take over pi" })).not.toBeInTheDocument();
+});
+
+test("this computer, used as a server by another computer, says so and offers Take over", async () => {
+  fake.hosts = [{ ...local, link: { enabled: true, state: "taken_over" } }];
+  await render(<HostsSection open />);
+  const row = page.getByTestId("host-local");
+  await expect.element(row.getByText("In use by another computer")).toBeVisible();
+  await expect
+    .element(row.getByText("Pinrail on another computer is using this computer as a server.", { exact: false }))
+    .toBeVisible();
+  await row.getByRole("button", { name: "Take over This computer" }).click();
+  await expect.element(row.getByText("Connected")).toBeVisible();
+  expect(fake.takenOver).toEqual(["local"]);
 });
 
 test("the direct connection of a server paired with a code keeps the addresses the dialog does not show", async () => {

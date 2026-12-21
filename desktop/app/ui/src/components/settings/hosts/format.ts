@@ -22,6 +22,7 @@ export type Tone = "ok" | "warn" | "danger" | "neutral";
  *  tries again where it does. */
 export function stateOf(host: Host): { label: string; tone: Tone; detail?: string } {
   if (host.kind === "local") {
+    if (host.link.state === "taken_over") return { label: "In use by another computer", tone: "warn" };
     return host.link.state === "ready" ? { label: "Connected", tone: "ok" } : { label: "Starting", tone: "neutral" };
   }
   if (host.link.state === "logged_in" && host.link.install === "installing") {

@@ -1833,6 +1833,54 @@ async fn a_pairing_that_added_its_server_cannot_be_cancelled() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn pinrail_on_a_server_in_use_shows_its_own_host_in_use_and_takes_it_over() {
+    let first = linked().await;
+    // Pinrail opens on the server, and finds its host used by the first
+    let data = first.server.state.join("home/.local/share/pinrail");
+    let registration =
+        pinrail_host::registration::Registration::read(&data.join("host/host.json")).unwrap();
+    let on_server = common::app_with(move |config| {
+        config.host_socket = Some((registration.socket.clone(), registration.secret.clone()));
+    });
+    runtime::watch(on_server.state.clone());
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while local_state(&on_server).await != "taken_over" {
+        assert!(
+            Instant::now() < deadline,
+            "{}",
+            local_state(&on_server).await
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    // taking it over
+    let (status, taken) = call(&on_server, "POST", "/api/v1/hosts/local/take-over", None).await;
+    assert_eq!(status, 200, "{taken}");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while local_state(&on_server).await != "ready" {
+        assert!(
+            Instant::now() < deadline,
+            "{}",
+            local_state(&on_server).await
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let server_state = || {
+        first
+            .app
+            .state
+            .runtime()
+            .server_status(&first.host)
+            .map(|s| s["state"].clone())
+    };
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while server_state() != Some(json!("taken_over")) {
+        assert!(Instant::now() < deadline, "{:?}", server_state());
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_second_computer_takes_a_server_in_use_only_on_request() {
     let first = linked().await;
     let local = first._dir.path().join("second");
@@ -2046,6 +2094,18 @@ async fn a_server_paired_with_a_code_removed_while_offline_gives_the_installers_
         .unwrap();
     assert!(ran.status.success(), "{command}: {ran:?}");
     assert_eq!(pairing::devices(&paths).unwrap(), []);
+}
+
+/// The state of the link to this computer's own host, as Settings shows it.
+async fn local_state(app: &App) -> Value {
+    let (_, hosts) = call(app, "GET", "/api/v1/hosts", None).await;
+    hosts["hosts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|h| h["id"] == "local")
+        .unwrap()["link"]["state"]
+        .clone()
 }
 
 /// Removes this computer from the devices the host on `server` pairs, as
