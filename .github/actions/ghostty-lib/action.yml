@@ -1,0 +1,33 @@
+# The static library of libghostty-vt that desktop/screen/build.rs builds
+# with Zig and the terminal host links, from the cache while the pin and
+# the build script are unchanged: Zig takes minutes, longer than the rest
+# of the workspace. It is kept outside the target folder, from which the
+# Rust cache removes what it does not know, and PINRAIL_GHOSTTY_CACHE tells
+# the build script where. Only main saves, as with the other caches. It
+# needs the Rust toolchain and Zig, and goes after the Rust cache.
+name: libghostty-vt static library
+description: Restore the static library of libghostty-vt, and save it on main
+runs:
+  using: composite
+  steps:
+    # the folder is the runner's own, not from anything a pull request sets
+    - name: Where the build script keeps it
+      shell: bash
+      env:
+        DIR: ${{ runner.temp }}/ghostty-lib
+      run: echo "PINRAIL_GHOSTTY_CACHE=$DIR" >> "$GITHUB_ENV" # zizmor: ignore[github-env]
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: lib
+      with:
+        path: ${{ runner.temp }}/ghostty-lib
+        key: ghostty-lib-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('desktop/screen/ghostty.lock', 'desktop/screen/build.rs') }}
+    # made here when the cache had none, so that main can save it
+    - name: Build libghostty-vt
+      if: steps.lib.outputs.cache-hit != 'true'
+      shell: bash
+      run: cargo build --manifest-path desktop/Cargo.toml -p pinrail-screen --locked
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: github.ref == 'refs/heads/main' && steps.lib.outputs.cache-hit != 'true'
+      with:
+        path: ${{ runner.temp }}/ghostty-lib
+        key: ${{ steps.lib.outputs.cache-primary-key }}

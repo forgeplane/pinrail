@@ -138,14 +138,19 @@ fn cache_dir() -> PathBuf {
     if let Some(dir) = env::var_os("PINRAIL_GHOSTTY_CACHE") {
         return PathBuf::from(dir);
     }
+    // OUT_DIR is `<target folder>/<profile>/build/<package>/out`, with the
+    // target's name before the profile in a build with --target
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
-    // cargo marks the target folder with CACHEDIR.TAG, and the folder of
-    // each --target inside it too: the outermost is the one all share
-    out.ancestors()
-        .filter(|dir| dir.join("CACHEDIR.TAG").exists())
-        .last()
-        .unwrap_or(&out)
-        .join("ghostty")
+    let above = out
+        .ancestors()
+        .nth(4)
+        .expect("OUT_DIR is in a target folder");
+    let target = env::var("TARGET").unwrap();
+    let folder = match above.file_name().is_some_and(|name| *name == *target) {
+        true => above.parent().unwrap(),
+        false => above,
+    };
+    folder.join("ghostty")
 }
 
 /// The folder a tarball unpacks to in `work`, downloading it into `cache`

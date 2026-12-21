@@ -47,12 +47,18 @@ jobs:
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: ${{ steps.zig.outputs.version }}
+          # both builds of libghostty-vt start from empty Zig caches and
+          # have a cache of their own, so Zig's would never be read
+          use-cache: false
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           # the release build of the host, apart from the test builds
           shared-key: bench-host-${{ runner.os }}-${{ runner.arch }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: desktop
+      # libghostty-vt as a static library, which the terminal host links,
+      # from main's cache while the pin is unchanged
+      - uses: ./.github/actions/ghostty-lib # zizmor: ignore[self-repository]
       # runners of one label have different CPUs, so a run compares with a
       # baseline from the same CPU model
       - name: CPU model
