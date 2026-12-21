@@ -29,23 +29,29 @@ const KEPT_KEYS: usize = 4_096;
 /// Answers the requests a server's host forwards.
 #[derive(Clone)]
 pub(super) struct Forwarded {
+    answers: Arc<Answers>,
+    queued: mpsc::UnboundedSender<(HostLink, Value)>,
+}
+
+/// What answers a server's forwarded requests. The worker that takes the
+/// queued ones holds this and not the queue's sender, so that it ends
+/// once the `Forwarded` is dropped.
+struct Answers {
     app: Arc<Pinrail>,
     host: String,
     router: axum::Router,
-    queued: mpsc::UnboundedSender<(HostLink, Value)>,
 }
 
 impl Forwarded {
     /// For the server `host`, taking its queued requests one at a time.
     pub(super) fn new(app: Arc<Pinrail>, host: &str) -> Forwarded {
         let (queued, mut taking) = mpsc::unbounded_channel::<(HostLink, Value)>();
-        let forwarded = Forwarded {
+        let answers = Arc::new(Answers {
             router: crate::api::router(app.clone()),
             app,
             host: host.to_string(),
-            queued,
-        };
-        let worker = forwarded.clone();
+        });
+        let worker = answers.clone();
         tokio::spawn(async move {
             let mut taken: (HashSet<String>, VecDeque<String>) = Default::default();
             while let Some((link, entry)) = taking.recv().await {
@@ -65,7 +71,7 @@ impl Forwarded {
                 let _ = link.call("api.done", json!({"key": key})).await;
             }
         });
-        forwarded
+        Forwarded { answers, queued }
     }
 
     /// Starts the host's forwarder, and takes the requests that waited in
@@ -101,14 +107,16 @@ impl Forwarded {
         let Some(id) = params["id"].as_u64() else {
             return;
         };
-        let (forwarded, link) = (self.clone(), link.clone());
+        let (answers, link) = (self.answers.clone(), link.clone());
         tokio::spawn(async move {
-            let mut reply = forwarded.answer(&params["request"]).await;
+            let mut reply = answers.answer(&params["request"]).await;
             reply["id"] = json!(id);
             let _ = link.call("api.reply", reply).await;
         });
     }
+}
 
+impl Answers {
     /// This core's answer to a forwarded request, as `{status, headers,
     /// body}` with the body in base64.
     async fn answer(&self, request: &Value) -> Value {
@@ -210,4 +218,27 @@ fn refused(status: u16, code: &str, message: &str) -> Value {
         "headers": [["content-type", "application/json"]],
         "body": BASE64.encode(body),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn dropping_a_server_s_forwarded_requests_ends_their_worker() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = Arc::new(Pinrail::open(Config::new(dir.path(), 0)).unwrap());
+        let before = Arc::strong_count(&app);
+        drop(Forwarded::new(app.clone(), "h_1"));
+        // the worker holds the app until its queue closes
+        let ended = tokio::time::timeout(Duration::from_secs(5), async {
+            while Arc::strong_count(&app) != before {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await;
+        assert!(ended.is_ok(), "the worker still holds the app");
+    }
 }
