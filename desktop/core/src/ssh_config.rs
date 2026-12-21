@@ -41,7 +41,10 @@ fn read_file(file: &Path, home: &Path, depth: usize, hosts: &mut Vec<SshHost>) {
             "host" => {
                 let names: Vec<String> = words(value)
                     .into_iter()
-                    .filter(|name| !name.contains(['*', '?', '!']))
+                    // patterns, and names ssh cannot be given whole
+                    .filter(|name| {
+                        !name.contains(['*', '?', '!']) && !name.contains(char::is_whitespace)
+                    })
                     .collect();
                 current = names.first().and_then(|first| {
                     if hosts.iter().any(|h| &h.alias == first) {
@@ -299,7 +302,7 @@ mod tests {
         write(
             &home.path().join(".ssh/config"),
             "# work\nHost box box-alias\n  HostName 10.0.0.7\n  User root\n  Port 2222\n  User other\n\
-             Host *.internal !secret\n  User p\nHost=lab\n  hostname = lab.example.com\nMatch host x\n  User y\nHost \"quoted name\"\n",
+             Host *.internal !secret\n  User p\nHost=lab\n  hostname = lab.example.com\nMatch host x\n  User y\nHost \"quoted name\"\n  User q\n",
         );
         assert_eq!(
             hosts(home.path()),
@@ -313,12 +316,6 @@ mod tests {
                 SshHost {
                     alias: "lab".into(),
                     hostname: Some("lab.example.com".into()),
-                    user: None,
-                    port: None,
-                },
-                SshHost {
-                    alias: "quoted name".into(),
-                    hostname: None,
                     user: None,
                     port: None,
                 },

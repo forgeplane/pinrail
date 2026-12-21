@@ -42,6 +42,7 @@ const fake = vi.hoisted(() => ({
   checks: {} as Record<string, Host["link"]>,
   /** while set, a check waits for it */
   holdCheck: null as Promise<void> | null,
+  failCheck: false,
   logins: [] as string[],
   stoppedLogins: [] as string[],
   installs: [] as string[],
@@ -146,6 +147,7 @@ vi.mock("../../api/runtime", async (real) => {
       },
       checkHost: async (id: string) => {
         if (fake.holdCheck) await fake.holdCheck;
+        if (fake.failCheck) throw new ApiError(502, { error: "unavailable", message: "The check failed." });
         fake.hosts = fake.hosts.map((h) =>
           h.id === id ? { ...h, link: fake.checks[h.target ?? ""] ?? { enabled: true, state: "logged_in" } } : h,
         );
@@ -250,6 +252,7 @@ afterEach(() => {
   fake.failPolling = null;
   fake.cancelledPairings = [];
   fake.reconnected = [];
+  fake.failCheck = false;
   cleanup();
 });
 
@@ -1208,4 +1211,40 @@ test("a server that speaks another version says which side to upgrade, and Try a
   await expect.element(recent.getByText("install.sh", { exact: false })).not.toBeInTheDocument();
   await recent.getByRole("button", { name: "Connect to new again" }).click();
   expect(fake.reconnected).toEqual(["h_pi", "h_new"]);
+});
+
+test("a port that is not a number is refused in the Direct connection dialog", async () => {
+  fake.direct.h_box = found;
+  fake.hosts = [local, { ...box, link: linkedLink }];
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Actions for box" }).click();
+  await page.getByRole("menuitem", { name: "Direct connection" }).click();
+  const dialog = page.getByRole("dialog", { name: "Direct connection to box" });
+  await dialog.getByLabelText("Port").fill("4762o");
+  await dialog.getByRole("button", { name: "Turn on" }).click();
+  await expect.element(dialog.getByText("The port must be a number from 1024 to 65535.")).toBeVisible();
+  expect(fake.direct.h_box.direct).toBeNull();
+});
+
+test("a host that is added closes the dialog even when its first check fails", async () => {
+  fake.hosts = [local];
+  fake.failCheck = true;
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Add a host" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabelText("Destination").fill("deploy@stage.example.com");
+  await dialog.getByRole("button", { name: "Add host" }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  await expect.element(page.getByText("stage", { exact: true })).toBeVisible();
+});
+
+test("the devices paired with a server are read again when their list opens", async () => {
+  fake.devices.h_box = [device("a1", "MacBook", true), device("b2", "Studio")];
+  fake.hosts = [local, { ...box, link: linkedLink }];
+  await render(<HostsSection open />);
+  const line = page.getByTestId("host-devices-line");
+  await expect.element(line).toHaveTextContent("2 paired devices· MacBook· Studio");
+  fake.devices.h_box = [...fake.devices.h_box, device("c3", "Laptop")];
+  await line.click();
+  await expect.element(line).toHaveTextContent("3 paired devices· MacBook· Studio· Laptop");
 });

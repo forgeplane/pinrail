@@ -433,8 +433,9 @@ function SshHostDialog({
     setBusy(true);
     try {
       const host = await runtime.addHost(target, name.trim() || undefined);
-      // logging in with a key, or finding that a login is needed
-      onAdded(await runtime.checkHost(host.id));
+      // logging in with a key, or finding that a login is needed; the row
+      // shows what a check that fails found
+      onAdded(await runtime.checkHost(host.id).catch(() => host));
     } catch (e) {
       setProblem(errorMessage(e));
       setBusy(false);
@@ -1168,15 +1169,21 @@ function HostDevices({ host, linked }: { host: Host; linked: boolean }) {
   const [devices, setDevices] = useState<HostDevice[]>([]);
   const [removing, setRemoving] = useState<HostDevice | null>(null);
 
-  // read again once the server connects, which then lists its devices
-  useEffect(() => {
+  // read again once the server connects, which then lists its devices,
+  // and each time the list is opened
+  const read = useCallback(() => {
     runtime.hostDevices(host.id).then(setDevices, () => {});
-  }, [host.id, linked]);
+  }, [host.id]);
+  useEffect(read, [read, linked]);
 
   if (devices.every((d) => d.this)) return null;
   return (
     <div className="host-agents-fold">
-      <details>
+      <details
+        onToggle={(e) => {
+          if (e.currentTarget.open) read();
+        }}
+      >
         <summary data-testid="host-devices-line">
           <span className="host-agents-count">
             {devices.length} paired {devices.length === 1 ? "device" : "devices"}
@@ -1322,7 +1329,12 @@ function DirectConnectionDialog({ host, onClose }: { host: Host; onClose: () => 
   const others = (found?.direct?.addresses.slice(1) ?? []).filter((a) => a !== address);
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    void run(() => runtime.setHostDirect(host.id, [address, ...others], Number(port)));
+    const number = /^\d+$/.test(port.trim()) ? Number(port.trim()) : NaN;
+    if (!(number >= 1024 && number <= 65535)) {
+      setProblem("The port must be a number from 1024 to 65535.");
+      return;
+    }
+    void run(() => runtime.setHostDirect(host.id, [address, ...others], number));
   };
 
   return (
