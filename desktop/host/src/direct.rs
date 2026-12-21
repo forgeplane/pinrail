@@ -4,9 +4,11 @@
 //! against the list of paired devices as it connects, and its connection
 //! closes once it is no longer on the list.
 //!
-//! The host never listens on every address (`0.0.0.0` or `::`), reads
-//! nothing from a connection before its handshake ends, and starts at most
-//! [`crate::budget::HANDSHAKES_PER_SECOND`] handshakes a second.
+//! The host never listens on every address (`0.0.0.0` or `::`), and reads
+//! nothing from a connection before its handshake ends. Each source
+//! address may start [`crate::budget::PER_SOURCE_PER_SECOND`] handshakes a
+//! second, all of them together [`crate::budget::TOTAL_PER_SECOND`], and a
+//! limited number may be in progress at once.
 //!
 //! A device pairs by code on the same listener: while a code waits, the
 //! host also takes the one device that proves the code's one-time secret.
@@ -99,9 +101,28 @@ pub struct Direct {
     changing: tokio::sync::Mutex<()>,
     /// Each open direct connection's device, and how to close it.
     open: Mutex<HashMap<u64, (PublicKey, Arc<Notify>)>>,
-    budget: Mutex<crate::budget::Budget>,
+    budget: crate::budget::Budget,
+    /// The host's key pair, read once.
+    keys: std::sync::OnceLock<pinrail_channel::Keys>,
+    /// The paired devices, and the state of their file when it was read.
+    devices: Mutex<Option<ReadDevices>>,
     /// The pairing by code, which a device that proves the code joins.
     pairing: Arc<crate::code_pairing::CodePairing>,
+}
+
+/// How long the listener waits after an error accepting a connection.
+const ACCEPT_ERROR_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// When a file was last changed, and its length: a file written again
+/// differs in one of them.
+type FileState = (std::time::SystemTime, u64);
+
+/// The paired devices as read, with the state of their file then.
+type ReadDevices = (Option<FileState>, Arc<Vec<crate::pairing::Device>>);
+
+fn file_state(path: &std::path::Path) -> Option<FileState> {
+    let metadata = std::fs::metadata(path).ok()?;
+    Some((metadata.modified().ok()?, metadata.len()))
 }
 
 /// A direct connection that passed its handshake, for the host to serve.
@@ -134,7 +155,9 @@ impl Direct {
             unavailable: Mutex::default(),
             changing: tokio::sync::Mutex::new(()),
             open: Mutex::default(),
-            budget: Mutex::new(crate::budget::Budget::new()),
+            budget: crate::budget::Budget::new(),
+            keys: std::sync::OnceLock::new(),
+            devices: Mutex::default(),
             pairing,
         })
     }
@@ -312,6 +335,31 @@ impl Direct {
         }
     }
 
+    /// The host's key pair, read the first time it is needed.
+    fn host_keys(&self) -> Option<pinrail_channel::Keys> {
+        if let Some(keys) = self.keys.get() {
+            return Some(keys.clone());
+        }
+        let (keys, _) = crate::pairing::keys(&self.paths.host_key()).ok()?;
+        Some(self.keys.get_or_init(|| keys).clone())
+    }
+
+    /// The paired devices, read again when their file changed, as when
+    /// `pinrail-host pair` or `unpair` wrote it.
+    fn paired(&self) -> Arc<Vec<crate::pairing::Device>> {
+        let now = file_state(&self.paths.devices());
+        let mut devices = self.devices.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((state, devices)) = devices.as_ref()
+            && *state == now
+            && now.is_some()
+        {
+            return devices.clone();
+        }
+        let read = Arc::new(crate::pairing::devices(&self.paths).unwrap_or_default());
+        *devices = Some((now, read.clone()));
+        read
+    }
+
     async fn accept(
         self: Arc<Self>,
         listener: tokio::net::TcpListener,
@@ -319,35 +367,36 @@ impl Direct {
     ) {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         loop {
-            let Ok((stream, _)) = listener.accept().await else {
+            let (stream, source) = match listener.accept().await {
+                Ok(accepted) => accepted,
+                // such as too many open files: waits, rather than spin
+                Err(_) => {
+                    tokio::time::sleep(ACCEPT_ERROR_WAIT).await;
+                    continue;
+                }
+            };
+            let Some(permit) = self.budget.take(source.ip(), Instant::now()) else {
                 continue;
             };
-            let allowed = self
-                .budget
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .take(Instant::now());
-            if !allowed {
-                continue;
-            }
             let _ = stream.set_nodelay(true);
             let (direct, accepted) = (self.clone(), accepted.clone());
             tokio::spawn(async move {
-                let Ok((keys, _)) = crate::pairing::keys(&direct.paths.host_key()) else {
+                let Some(keys) = direct.host_keys() else {
                     return;
                 };
-                let paired = crate::pairing::devices(&direct.paths).unwrap_or_default();
+                let paired = direct.paired();
                 let secret = direct.pairing.secret();
                 let (reader, writer) = stream.into_split();
-                let channel = match pinrail_channel::accept_or_pair(
+                let shaken = pinrail_channel::accept_or_pair(
                     reader,
                     writer,
                     &keys,
                     |key| paired.iter().any(|d| d.key == *key),
                     secret.as_ref(),
                 )
-                .await
-                {
+                .await;
+                drop(permit);
+                let channel = match shaken {
                     Ok(pinrail_channel::Accepted::Paired(channel)) => channel,
                     Ok(pinrail_channel::Accepted::Pairing(channel)) => {
                         if let Some(claim) = secret.and_then(|s| direct.pairing.claim(&s)) {
