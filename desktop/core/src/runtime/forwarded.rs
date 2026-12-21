@@ -28,7 +28,9 @@ const MAX_ANSWER: usize = pinrail_protocol::forward::MAX_BODY;
 /// How many keys of taken requests are remembered.
 const KEPT_KEYS: usize = 4_096;
 
-/// Answers the requests a server's host forwards.
+/// Answers the requests a host forwards: a server's, or this computer's
+/// own while another computer uses it as a server, whose agents' runs
+/// this core does not know and refuses.
 #[derive(Clone)]
 pub(super) struct Forwarded {
     answers: Arc<Answers>,

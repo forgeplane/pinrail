@@ -1059,6 +1059,58 @@ async fn the_pinrail_command_on_a_server_reaches_the_core_and_waits_while_the_li
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn pinrail_on_the_server_answers_another_computers_agent_at_once() {
+    let linked = linked().await;
+    let folder = linked.server.state.join("home/project");
+    std::fs::create_dir_all(&folder).unwrap();
+    linked.start(&folder).await;
+    let token = written(&folder, "token").await;
+    let url = written(&folder, "url").await;
+
+    // Pinrail opens on the server and takes its host over
+    let data = linked.server.state.join("home/.local/share/pinrail");
+    let registration =
+        pinrail_host::registration::Registration::read(&data.join("host/host.json")).unwrap();
+    let on_server = common::app_with(move |config| {
+        config.host_socket = Some((registration.socket.clone(), registration.secret.clone()));
+    });
+    runtime::watch(on_server.state.clone());
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while local_state(&on_server).await != "taken_over" {
+        assert!(
+            Instant::now() < deadline,
+            "{}",
+            local_state(&on_server).await
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    call(&on_server, "POST", "/api/v1/hosts/local/take-over", None).await;
+    while local_state(&on_server).await != "ready" {
+        assert!(
+            Instant::now() < deadline,
+            "{}",
+            local_state(&on_server).await
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    // the agent the first computer started asks something: it learns at
+    // once that this Pinrail does not know its run
+    let asked = tokio::time::timeout(
+        Duration::from_secs(10),
+        forwarded(
+            &url,
+            "/api/v1/questions",
+            Some(&token),
+            json!({"questions": []}),
+        ),
+    )
+    .await;
+    let (code, answer) = asked.expect("the request waited for an answer");
+    assert_eq!(code, 401, "{answer}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_report_of_another_computers_run_stays_on_the_server_for_it() {
     let linked = linked().await;
     let folder = linked.server.state.join("home/project");

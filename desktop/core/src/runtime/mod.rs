@@ -875,6 +875,9 @@ async fn follow(app: Arc<Pinrail>, host: String, link: pinrail_host_client::link
             // 30 minutes
             messages: tokio::time::interval(std::time::Duration::from_secs(2)),
             sweep: tokio::time::interval(std::time::Duration::from_secs(60)),
+            // the requests of another computer's agents, while this
+            // computer is that computer's server and this core controls it
+            forwarded: forwarded::Forwarded::new(app.clone(), &host),
         }
     } else {
         // the requests of the pinrail command on the server
@@ -902,6 +905,7 @@ enum Side {
     Local {
         messages: tokio::time::Interval,
         sweep: tokio::time::Interval,
+        forwarded: forwarded::Forwarded,
     },
     /// A server's host, with the requests of the `pinrail` command there.
     Server(forwarded::Forwarded),
@@ -914,10 +918,19 @@ enum Sweep {
 }
 
 impl Side {
+    /// What answers the requests the host forwards.
+    fn forwarded(&self) -> &forwarded::Forwarded {
+        match self {
+            Side::Local { forwarded, .. } | Side::Server(forwarded) => forwarded,
+        }
+    }
+
     /// The next sweep due, or never on a server.
     async fn due(&mut self) -> Sweep {
         match self {
-            Side::Local { messages, sweep } => tokio::select! {
+            Side::Local {
+                messages, sweep, ..
+            } => tokio::select! {
                 _ = messages.tick() => Sweep::Messages,
                 _ = sweep.tick() => Sweep::Tokens,
             },
@@ -960,9 +973,7 @@ impl Follower {
                     // events were missed: the host's list says where things are
                     Err(RecvError::Lagged(_)) => {
                         self.pending_auth.clear();
-                        if let Side::Server(forwarded) = &self.side {
-                            forwarded.take_pending(&self.link).await;
-                        }
+                        self.side.forwarded().take_pending(&self.link).await;
                         reconcile_listed(&self.app, &self.host, &self.link).await;
                     }
                     Err(RecvError::Closed) => break,
@@ -1024,6 +1035,10 @@ impl Follower {
             if let Some(url) = forwarded.connected(link).await {
                 app.runtime().set_forwarder(host, url);
             }
+        } else if new && let Side::Local { forwarded, .. } = &self.side {
+            // what another computer's agents sent while no core controlled
+            // this computer's host
+            forwarded.take_pending(link).await;
         }
         reconcile_listed(app, host, link).await;
         if !new {
@@ -1044,11 +1059,7 @@ impl Follower {
     async fn event(&mut self, method: &str, params: Value) {
         let (app, host) = (&self.app, &self.host);
         match method {
-            "api" => {
-                if let Side::Server(forwarded) = &self.side {
-                    forwarded.notified(&self.link, params);
-                }
-            }
+            "api" => self.side.forwarded().notified(&self.link, params),
             "program_status" => {
                 if let Some(params) = self
                     .pending_auth
