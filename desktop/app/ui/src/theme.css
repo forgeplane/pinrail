@@ -6022,7 +6022,10 @@ button.thread-line:hover strong {
   align-items: center;
   gap: 7px;
   min-height: 32px;
-  padding: 0 14px;
+  /* a long choice wraps, and reads from the left as the question does */
+  padding: 5px 14px;
+  text-align: left;
+  line-height: 1.4;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   background: var(--bg-hover);

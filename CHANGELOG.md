@@ -25,6 +25,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   the side panel.
 - Fix a plugin that could be missing from the list right after it was
   installed.
+- Align the text of a long answer choice to the left when it wraps onto
+  a second line.
 
 ### Added
 
