@@ -79,6 +79,9 @@ pub struct Db {
     next: AtomicUsize,
     /// the request or job that holds `conn`, for the log of slow requests
     holder: Mutex<Option<Arc<str>>>,
+    /// Told when a host is added, removed, paired or unpaired, for the
+    /// core to link to the servers again.
+    hosts_changed: tokio::sync::Notify,
 }
 
 /// The write connection, held until it is dropped.
@@ -195,6 +198,7 @@ impl Db {
             readers: Vec::new(),
             next: AtomicUsize::new(0),
             holder: Mutex::new(None),
+            hosts_changed: tokio::sync::Notify::new(),
         })
     }
 }

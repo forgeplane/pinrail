@@ -79,7 +79,8 @@ pub struct Config {
     /// tests, where every address of a server is on this computer.
     pub unreachable: Vec<std::net::IpAddr>,
     /// How often the links to servers are brought in line with the
-    /// servers: every second, or more often in tests.
+    /// servers when nothing says they changed: every 10 seconds, or more
+    /// often in tests.
     pub link_servers_every: std::time::Duration,
 }
 
@@ -200,7 +201,7 @@ impl Config {
             host_archives: None,
             cli_binary: None,
             unreachable: Vec::new(),
-            link_servers_every: std::time::Duration::from_secs(1),
+            link_servers_every: std::time::Duration::from_secs(10),
         }
     }
 

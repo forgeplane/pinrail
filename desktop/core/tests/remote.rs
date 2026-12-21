@@ -2200,3 +2200,28 @@ async fn a_server_with_a_direct_route_connects_directly_before_ssh_is_checked() 
     app.state.runtime().unlink(host);
     routed(app, host, "direct").await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_is_linked_as_soon_as_its_login_is_checked() {
+    // the links are brought in line by themselves only once an hour
+    let started = Instant::now();
+    let linked = linked_with(
+        |_| {},
+        |config| config.link_servers_every = Duration::from_secs(3600),
+    )
+    .await;
+    let took = started.elapsed();
+    assert!(took < Duration::from_secs(10), "{took:?}");
+    // and a removed server's link stops at once
+    let (app, host) = (&linked.app, &linked.host);
+    let (status, removed) = call(app, "DELETE", &format!("/api/v1/hosts/{host}"), None).await;
+    assert_eq!(status, 204, "{removed}");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while app.state.runtime().link(host).is_some() {
+        assert!(
+            Instant::now() < deadline,
+            "the removed server is still linked"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}

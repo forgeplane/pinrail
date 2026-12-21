@@ -206,6 +206,9 @@ pub struct Logins {
     /// Held while this computer pairs with a server, so that it makes one
     /// key, and so that uninstalling waits until the pairing is done.
     pairing: tokio::sync::Mutex<()>,
+    /// Told when a server is checked, forgotten, or installed on, for the
+    /// core to link to the servers again.
+    changed: tokio::sync::Notify,
 }
 
 impl Logins {
@@ -218,7 +221,14 @@ impl Logins {
             opening: tokio::sync::Mutex::new(()),
             installing: Arc::default(),
             pairing: tokio::sync::Mutex::new(()),
+            changed: tokio::sync::Notify::new(),
         }
+    }
+
+    /// Notified when what [`Logins::known`], [`Logins::linkable`] or
+    /// [`Logins::installing_on`] say of a server may have changed.
+    pub fn changed(&self) -> &tokio::sync::Notify {
+        &self.changed
     }
 
     fn entries(&self) -> std::sync::MutexGuard<'_, HashMap<String, Entry>> {
@@ -387,6 +397,7 @@ impl Logins {
             }
             entry.checking = true;
         }
+        self.changed.notify_one();
         let state = match self.create_dir() {
             Ok(()) => {
                 let run = tokio::process::Command::new(&self.ssh)
@@ -445,6 +456,8 @@ impl Logins {
         };
         entry.next_check = Instant::now() + wait;
         entry.state = state.clone();
+        drop(entries);
+        self.changed.notify_one();
         state
     }
 
@@ -548,7 +561,7 @@ impl Logins {
         // what the server has now, installed or not
         report(Stage::Probing);
         self.probe_again(host, target).await;
-        self.installing().remove(host);
+        self.done_installing(host);
         installed.map_err(Error::Unavailable)
     }
 
@@ -569,9 +582,17 @@ impl Logins {
             )),
             None => {
                 installing.insert(host.to_string(), stage);
+                drop(installing);
+                self.changed.notify_one();
                 Ok(())
             }
         }
+    }
+
+    /// Notes that installing on the server `host`, or uninstalling, ended.
+    fn done_installing(&self, host: &str) {
+        self.installing().remove(host);
+        self.changed.notify_one();
     }
 
     /// Probes the server and records what it has now.
@@ -580,6 +601,7 @@ impl Logins {
         if let Some(entry) = self.entries().get_mut(host) {
             entry.probe = Some(probed);
         }
+        self.changed.notify_one();
     }
 
     /// Uninstalls Pinrail from the server at `target`: `stop` disconnects
@@ -596,7 +618,7 @@ impl Logins {
         self.begin(host, crate::ssh_install::Stage::Uninstalling)?;
         let app = crate::ssh_uninstall::has_app(&self.ssh, self.shared_args(), target).await;
         if app == Ok(true) {
-            self.installing().remove(host);
+            self.done_installing(host);
             return Err(Error::Conflict(
                 "The Pinrail app keeps its data on this server and uses the same host and \
                  agents, so Pinrail cannot be uninstalled from here."
@@ -611,7 +633,7 @@ impl Logins {
         }
         .await;
         self.probe_again(host, target).await;
-        self.installing().remove(host);
+        self.done_installing(host);
         removed.map_err(Error::Unavailable)
     }
 
@@ -695,6 +717,7 @@ impl Logins {
     /// Forgets the server and closes its shared connection.
     pub async fn forget(&self, host: &str, target: &str) {
         self.entries().remove(host);
+        self.changed.notify_one();
         let close = tokio::process::Command::new(&self.ssh)
             .args(exit_args(&self.dir, target))
             .stdin(std::process::Stdio::null())

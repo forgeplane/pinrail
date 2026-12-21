@@ -200,6 +200,8 @@ impl Runtime {
         if let Some(link) = self.servers().remove(host) {
             link.stop();
         }
+        // the server may be linked again at once, as after pairing again
+        self.db.hosts_changed().notify_one();
     }
 
     fn servers(
@@ -478,9 +480,15 @@ fn connect(app: &Arc<Pinrail>) {
 fn link_servers(app: Arc<Pinrail>) {
     use pinrail_host::link::{Connector, HostLink};
     tokio::spawn(async move {
+        // the hosts and the logins say when they change; the tick is for
+        // what they do not say, such as a link that failed for good
         let mut tick = tokio::time::interval(app.config().link_servers_every);
         loop {
-            tick.tick().await;
+            tokio::select! {
+                _ = tick.tick() => {}
+                () = app.runtime().hosts().hosts_changed().notified() => {}
+                () = app.logins().changed().notified() => {}
+            }
             let Ok(hosts) = app.runtime().hosts().hosts() else {
                 continue;
             };

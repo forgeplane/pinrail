@@ -102,6 +102,12 @@ impl Db {
         stmt.query_map([], row)?.collect()
     }
 
+    /// Notified when a host is added, removed, paired or unpaired, or its
+    /// direct route changes.
+    pub fn hosts_changed(&self) -> &tokio::sync::Notify {
+        &self.hosts_changed
+    }
+
     /// The host `id`, unless it was removed.
     pub fn host(&self, id: &str) -> rusqlite::Result<Option<HostRow>> {
         self.read()
@@ -153,6 +159,7 @@ impl Db {
             row,
         )?;
         tx.commit()?;
+        self.hosts_changed.notify_one();
         Ok(host)
     }
 
@@ -186,6 +193,7 @@ impl Db {
             row,
         )?;
         tx.commit()?;
+        self.hosts_changed.notify_one();
         Ok(host)
     }
 
@@ -225,6 +233,7 @@ impl Db {
             "UPDATE hosts SET direct = ?2, unpaired_at = NULL WHERE id = ?1",
             params![id, direct],
         )?;
+        self.hosts_changed.notify_one();
         conn.query_row(
             &format!("SELECT {COLUMNS} FROM hosts WHERE id = ?1"),
             params![id],
@@ -240,6 +249,7 @@ impl Db {
             "UPDATE hosts SET unpaired_at = ?2 WHERE id = ?1",
             params![id, at],
         )?;
+        self.hosts_changed.notify_one();
         Ok(())
     }
 
@@ -321,6 +331,7 @@ impl Db {
             "UPDATE hosts SET public_key = ?2 WHERE id = ?1",
             params![id, key],
         )?;
+        self.hosts_changed.notify_one();
         Ok(())
     }
 
@@ -344,6 +355,7 @@ impl Db {
             "UPDATE hosts SET direct = ?2 WHERE id = ?1",
             params![id, direct],
         )?;
+        self.hosts_changed.notify_one();
         Ok(())
     }
 
@@ -356,6 +368,7 @@ impl Db {
             "UPDATE hosts SET public_key = NULL WHERE kind != 'direct'",
             [],
         )?;
+        self.hosts_changed.notify_one();
         Ok(())
     }
 
@@ -426,6 +439,7 @@ impl Db {
         )?;
         tx.execute("DELETE FROM host_devices WHERE host_id = ?1", params![id])?;
         tx.commit()?;
+        self.hosts_changed.notify_one();
         Ok(())
     }
 
