@@ -9,7 +9,7 @@ Pinrail runs a [terminal host](/docs/concepts/terminal-host/) on each server, as
 
 ## Adding a server
 
-Click **Add a host** in *Settings › Hosts*. The dialog offers two ways for Pinrail to reach the host.
+Click **Add a server** in *Settings › Hosts*. The dialog offers two ways for Pinrail to reach the host.
 
 ### With SSH
 
@@ -17,9 +17,11 @@ Choose **With SSH** when you can log in to the server with `ssh`. Pick the serve
 
 Pinrail uses your SSH config, your keys and your SSH agent, as `ssh` does in your terminal. If the server needs a password or a two-factor code, its row shows **Log in**, which opens a terminal in the row where you log in once. Pinrail then keeps that connection open and uses it for the server.
 
-Once Pinrail can log in, the row shows the server's system and its agents. If Pinrail is not installed there, click **Install Pinrail**. Pinrail can install itself on a Linux server, and on a Mac with the same kind of processor as this computer. Once it is installed, the app connects to the server, and the row shows **Connected**.
+Once Pinrail can log in, the row shows how many agents it found on the server. If Pinrail is not installed there, the row shows **Pinrail not installed**: click **Install Pinrail**. Pinrail can install itself on a Linux server, and on a Mac with the same kind of processor as this computer. Once it is installed, the app connects to the server, and the row shows **Connected**.
 
 On a Linux server, Pinrail also turns on lingering for your user, so that the agents keep running after you log out. If the server does not allow it, the row shows the command to run there.
+
+When a server needs something from you, its row shows the most pressing problem with the button that fixes it: first what stops agents from starting there, then what could stop them later, then an agent whose reporting needs an update or is not set up. Click **+1 more** to see the others.
 
 ### Pair with a code
 
@@ -72,7 +74,7 @@ Once a second computer is paired with a server, the server's row lists the paire
 
 When another computer removes this one, the row shows **No longer paired**. Pinrail then connects to the server over SSH only, if it can. Click **Pair again** to pair this computer again. If this computer was removed while it was not connected, a server paired with a code cannot say so: the row says that the server keeps refusing this computer, and offers **Pair again** as well.
 
-A server works with one computer at a time. When Pinrail on another computer is using the server, the row shows **In use by another computer**, and **Take over** connects this computer instead. Once the other computer stops using the server, this computer connects to it again on its own.
+A server works with one computer at a time. When Pinrail on another computer is using the server, the row shows **In use**, and **Take over** connects this computer instead. Once the other computer stops using the server, this computer connects to it again on its own.
 
 ## Upgrading a server
 

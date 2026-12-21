@@ -285,7 +285,7 @@ test("lists this computer first, then each server with its destination and state
   expect(page.getByRole("button", { name: /^Actions for/ }).elements()).toHaveLength(1);
 });
 
-test("with no server, the card says what Add a host does", async () => {
+test("with no server, the card says what Add a server does", async () => {
   fake.hosts = [local];
   await render(<HostsSection open />);
   await expect.element(page.getByText("No servers yet.", { exact: false })).toBeVisible();
@@ -298,7 +298,7 @@ test("adds a host picked from the SSH config, named after its alias", async () =
     { alias: "lab", hostname: "lab.example.com", user: "p", port: null, added: false },
   ];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Add a host" }).click();
+  await page.getByRole("button", { name: "Add a server" }).click();
   const dialog = page.getByRole("dialog");
   // a host already added cannot be picked again
   await expect
@@ -317,7 +317,7 @@ test("adds a host picked from the SSH config, named after its alias", async () =
 test("a typed destination names the host until the person types a name", async () => {
   fake.hosts = [local];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Add a host" }).click();
+  await page.getByRole("button", { name: "Add a server" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabelText("Destination").fill("deploy@10.0.0.7:2222");
   await expect.element(dialog.getByLabelText("Name")).toHaveValue("10.0.0.7");
@@ -397,13 +397,14 @@ test("a server that needs a login says why in short, when it is tried again, and
   await render(<HostsSection open />);
   const boxRow = page.getByTestId("host-h_box");
   await expect.element(boxRow.getByText("Log in needed")).toBeVisible();
-  await expect.element(boxRow.getByText("Tries again in 2 minutes")).toBeVisible();
+  await expect.element(boxRow.getByText("Trying again")).not.toBeInTheDocument();
   await expect
     .element(boxRow.getByText("Pinrail needs you to log in to this server: permission denied (publickey,password)."))
     .toBeVisible();
   const piRow = page.getByTestId("host-h_pi");
   await expect.element(piRow.getByText("Pinrail cannot reach this server: connection refused.")).toBeVisible();
-  await expect.element(piRow.getByText("Tries again in under a minute")).toBeVisible();
+  // that it tries again, without a time that changes every second
+  await expect.element(piRow.getByText("Trying again", { exact: true })).toBeVisible();
   // what ssh said in full, on request
   await expect.element(piRow.getByText("ssh: connect to host pi port 22: Connection refused")).not.toBeVisible();
   await piRow.getByText("Show the SSH error").click();
@@ -467,7 +468,7 @@ test("adding a server that cannot be reached shows why in its row, without a log
   fake.hosts = [local];
   fake.checks["p@pi"] = refused as Host["link"];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Add a host" }).click();
+  await page.getByRole("button", { name: "Add a server" }).click();
   await page.getByRole("dialog").getByLabelText("Destination").fill("p@pi");
   await page.getByRole("dialog").getByRole("button", { name: "Add host" }).click();
   await expect.element(page.getByRole("button", { name: "Try pi again" })).toBeVisible();
@@ -479,7 +480,7 @@ test("adding a server that needs a password opens its login, which closes once i
   fake.hosts = [local];
   fake.checks["p@pw"] = { enabled: true, state: "login_needed", message: "p@pw: Permission denied (password)." };
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Add a host" }).click();
+  await page.getByRole("button", { name: "Add a server" }).click();
   await page.getByRole("dialog").getByLabelText("Destination").fill("p@pw");
   await page.getByRole("dialog").getByRole("button", { name: "Add host" }).click();
   const login = page.getByRole("group", { name: "Log in to pw" });
@@ -511,7 +512,7 @@ const probe = {
   ],
 };
 
-test("a probed server shows its system, its Pinrail version and its agents", async () => {
+test("a probed server counts the agents found on it", async () => {
   fake.hosts = [
     local,
     { ...box, link: { enabled: true, state: "logged_in", probe } },
@@ -523,16 +524,12 @@ test("a probed server shows its system, its Pinrail version and its agents", asy
     },
   ];
   await render(<HostsSection open />);
-  const boxRow = page.getByTestId("host-h_box");
-  await expect.element(boxRow.getByText("Linux x86_64")).toBeVisible();
-  await expect.element(boxRow.getByText("Not installed")).toBeVisible();
-  await expect.element(boxRow.getByText("Claude Code, Codex")).toBeVisible();
-  const labRow = page.getByTestId("host-h_lab");
-  await expect.element(labRow.getByText("0.7.0")).toBeVisible();
-  await expect.element(labRow.getByText("None found")).toBeVisible();
+  // the count of the agents found, before Pinrail connects
+  await expect.element(page.getByTestId("host-h_box").getByTestId("host-agent-count")).toHaveTextContent("2 agents");
+  await expect.element(page.getByTestId("host-h_lab").getByTestId("host-agent-count")).toHaveTextContent("No agents");
 });
 
-test("a linked server shows its connection, and why and when it reconnects", async () => {
+test("a linked server shows its connection, and why it reconnects", async () => {
   const linked = { probe: { ...probe, host_version: "0.7.0" }, install: "current" as const };
   fake.hosts = [
     local,
@@ -553,7 +550,6 @@ test("a linked server shows its connection, and why and when it reconnects", asy
   // box; this computer is Ready
   expect(page.getByText("Connected", { exact: true }).elements()).toHaveLength(1);
   await expect.element(page.getByText("Reconnecting", { exact: true })).toBeVisible();
-  await expect.element(page.getByText("Tries again in under a minute")).toBeVisible();
   await expect
     .element(page.getByText("The connection to the server dropped: the host closed the connection."))
     .toBeVisible();
@@ -636,7 +632,7 @@ test("Install asks first, then installs Pinrail on the server", async () => {
   await page.getByRole("dialog").getByRole("button", { name: "Install", exact: true }).click();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   expect(fake.installs).toEqual(["h_box"]);
-  await expect.element(page.getByTestId("host-h_box").getByText("0.7.0")).toBeVisible();
+  await expect.element(page.getByTestId("host-h_box").getByText("Connecting…")).toBeVisible();
 });
 
 test("an install shows its progress as the server's state gives it", async () => {
@@ -780,7 +776,7 @@ test("adding a server a key logs in to goes on to the install", async () => {
   fake.hosts = [local];
   fake.checks["p@box"] = notInstalled;
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Add a host" }).click();
+  await page.getByRole("button", { name: "Add a server" }).click();
   await page.getByRole("dialog").getByLabelText("Destination").fill("p@box");
   await page.getByRole("dialog").getByRole("button", { name: "Add host" }).click();
   await expect
@@ -788,13 +784,15 @@ test("adding a server a key logs in to goes on to the install", async () => {
     .toBeVisible();
 });
 
-test("a server whose login shell does not find pinrail shows the line to add", async () => {
+test("a server whose login shell does not find pinrail has no problem in its row", async () => {
   fake.hosts = [
     local,
     { ...box, link: { ...notInstalled, install: "current", probe: { ...probe, host_version: "0.7.0" } } },
   ];
   await render(<HostsSection open />);
-  await expect.element(page.getByText('export PATH="$HOME/.local/bin:$PATH"')).toBeVisible();
+  await expect.element(page.getByTestId("host-h_box").getByText("Connecting…")).toBeVisible();
+  // it matters only to agents started outside Pinrail, so the server's page shows it
+  await expect.element(page.getByText('export PATH="$HOME/.local/bin:$PATH"')).not.toBeInTheDocument();
 });
 
 test("while Pinrail installs, the dialog shows how far it got", async () => {
@@ -821,7 +819,7 @@ test("while Pinrail installs, the dialog shows how far it got", async () => {
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 });
 
-test("a connected server folds its agents into a line, with the button for the first that needs one", async () => {
+test("a connected server counts its agents and offers to fix the first that needs the person", async () => {
   fake.agents.h_box = [
     agent("claude-code", "Claude Code", "absent"),
     agent("codex", "Codex", "outdated"),
@@ -830,31 +828,42 @@ test("a connected server folds its agents into a line, with the button for the f
   fake.hosts = [local, { ...box, link: linkedLink }];
   await render(<HostsSection open />);
   const row = page.getByTestId("host-h_box");
-  // only the agents found on the server, counted and named in one line
-  const line = row.getByTestId("host-agents-line");
-  await expect.element(line).toHaveTextContent("2 agents· Claude Code does not report· Codex update available");
-  // folded, the list of agents is hidden
-  await expect.element(page.getByRole("list", { name: "Agents on box" })).not.toBeInTheDocument();
+  // only the agents found on the server
+  await expect.element(row.getByTestId("host-agent-count")).toHaveTextContent("2 agents");
+  // an update comes before an agent that does not report
+  await expect.element(row.getByText("Codex needs an update.", { exact: false })).toBeVisible();
+  await expect.element(row.getByText("Claude Code does not report its status to Pinrail.")).not.toBeInTheDocument();
+  await row.getByRole("button", { name: "Update Codex on box" }).click();
+  await expect.element(row.getByText("Claude Code does not report its status to Pinrail.")).toBeVisible();
+  await row.getByRole("button", { name: "Set up Claude Code on box" }).click();
+  await expect.element(row.getByText("Claude Code does not report its status to Pinrail.")).not.toBeInTheDocument();
+  await expect.element(row.getByRole("button", { name: /^(Set up|Update) .* on box$/ })).not.toBeInTheDocument();
+});
 
-  // the line's button fixes the first, then the next
-  await row.getByRole("button", { name: "Set up Claude Code" }).click();
-  await expect.element(line).toHaveTextContent("2 agents· Claude Code reports· Codex update available");
-  await row.getByRole("button", { name: "Update Codex" }).click();
-  await expect.element(line).toHaveTextContent("2 agents· all report");
-  await expect.element(row.getByRole("button", { name: /^(Set up|Update) / })).not.toBeInTheDocument();
+test("a row shows its most pressing problem, and the others on request", async () => {
+  fake.agents.h_box = [agent("codex", "Codex", "outdated")];
+  fake.hosts = [
+    local,
+    { ...box, link: { ...linkedLink, probe: { ...linkedLink.probe!, linger: false, user: "root" } } },
+  ];
+  await render(<HostsSection open />);
+  const row = page.getByTestId("host-h_box");
+  // losing work comes before an agent's update
+  await expect.element(row.getByText("Agents on box stop when you log out of it.", { exact: false })).toBeVisible();
+  await expect.element(row.getByText("Codex needs an update.", { exact: false })).not.toBeInTheDocument();
+  await row.getByRole("button", { name: "+1 more" }).click();
+  await expect.element(row.getByText("Codex needs an update.", { exact: false })).toBeVisible();
+  await expect.element(row.getByRole("button", { name: "+1 more" })).not.toBeInTheDocument();
 });
 
 test("unfolded, each agent on a server has its state and its buttons", async () => {
   fake.agents.h_box = [agent("claude-code", "Claude Code", "absent"), agent("codex", "Codex", "outdated")];
   fake.hosts = [local, { ...box, link: linkedLink }];
   await render(<HostsSection open />);
-  await page.getByText("2 agents", { exact: true }).click();
+  await page.getByTestId("host-agents-line").click();
   const list = page.getByRole("list", { name: "Agents on box" });
   await expect.element(list).toBeVisible();
   await expect.element(page.getByTestId("host-agent-codex").getByText("Update available")).toBeVisible();
-  // the line's own button gives way to the agents' buttons
-  expect(page.getByRole("button", { name: "Set up reporting for Claude Code" }).elements()).toHaveLength(1);
-  await expect.element(page.getByRole("button", { name: "Set up Claude Code" })).not.toBeInTheDocument();
 
   await list.getByRole("button", { name: "Set up reporting for Claude Code" }).click();
   await expect.element(page.getByTestId("host-agent-claude-code").getByText("Reports to Pinrail")).toBeVisible();
@@ -864,12 +873,12 @@ test("unfolded, each agent on a server has its state and its buttons", async () 
   await expect.element(page.getByTestId("host-agent-claude-code").getByText("Does not report")).toBeVisible();
 });
 
-test("a server that is not connected lists the agents the probe found, with nothing to connect", async () => {
+test("a server that is not connected counts the agents the probe found, with nothing to set up", async () => {
   fake.hosts = [local, { ...box, link: { enabled: true, state: "logged_in", probe } }];
   await render(<HostsSection open />);
-  await expect.element(page.getByTestId("host-h_box").getByText("Claude Code, Codex")).toBeVisible();
+  await expect.element(page.getByTestId("host-h_box").getByTestId("host-agent-count")).toHaveTextContent("2 agents");
   await expect.element(page.getByRole("list", { name: "Agents on box" })).not.toBeInTheDocument();
-  await expect.element(page.getByRole("button", { name: /^Connect/ })).not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: /^(Set up|Update) / })).not.toBeInTheDocument();
 });
 
 test("a server that keeps lingering off shows the command that keeps its agents running", async () => {
@@ -1033,7 +1042,7 @@ test("Pair with a code shows the code, and adds the server once the server confi
   fake.holdPairing = new Promise((resolve) => (release = resolve));
   fake.pairingEnds = { state: "paired", host: pi };
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Add a host" }).click();
+  await page.getByRole("button", { name: "Add a server" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("radio", { name: "Pair with a code" }).click();
   await expect.element(dialog.getByText("pinrail-host pair-code", { exact: true })).toBeVisible();
@@ -1058,7 +1067,7 @@ test("a code the server does not confirm, or a link it refuses, says so in the d
   fake.hosts = [local];
   fake.pairingEnds = { state: "refused" };
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Add a host" }).click();
+  await page.getByRole("button", { name: "Add a server" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("radio", { name: "Pair with a code" }).click();
   await dialog.getByLabelText("Pairing link").fill(LINK);
@@ -1076,7 +1085,7 @@ test("a code the server does not confirm, or a link it refuses, says so in the d
 test("closing the dialog while it waits for the server stops the pairing", async () => {
   fake.hosts = [local];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Add a host" }).click();
+  await page.getByRole("button", { name: "Add a server" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("radio", { name: "Pair with a code" }).click();
   await dialog.getByLabelText("Pairing link").fill(LINK);
@@ -1092,7 +1101,7 @@ test("closing the dialog before the pairing has started stops it once it starts"
   let release = () => {};
   fake.holdStart = new Promise((resolve) => (release = resolve));
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Add a host" }).click();
+  await page.getByRole("button", { name: "Add a server" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("radio", { name: "Pair with a code" }).click();
   await dialog.getByLabelText("Pairing link").fill(LINK);
@@ -1107,7 +1116,7 @@ test("a pairing that cannot be followed is stopped", async () => {
   fake.hosts = [local];
   fake.failPolling = "The app stopped answering.";
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Add a host" }).click();
+  await page.getByRole("button", { name: "Add a server" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("radio", { name: "Pair with a code" }).click();
   await dialog.getByLabelText("Pairing link").fill(LINK);
@@ -1119,7 +1128,7 @@ test("a pairing that cannot be followed is stopped", async () => {
 test("leaving Settings while a pairing waits stops it", async () => {
   fake.hosts = [local];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Add a host" }).click();
+  await page.getByRole("button", { name: "Add a server" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("radio", { name: "Pair with a code" }).click();
   await dialog.getByLabelText("Pairing link").fill(LINK);
@@ -1153,7 +1162,7 @@ test("a server another computer took over says so, and Take over connects to it 
   fake.hosts = [local, taken];
   await render(<HostsSection open />);
   const row = page.getByTestId("host-h_pi");
-  await expect.element(row.getByText("In use by another computer")).toBeVisible();
+  await expect.element(row.getByText("In use", { exact: true })).toBeVisible();
   await expect
     .element(row.getByText("Pinrail on another computer is using this server.", { exact: false }))
     .toBeVisible();
@@ -1166,7 +1175,7 @@ test("this computer, used as a server by another computer, says so and offers Ta
   fake.hosts = [{ ...local, link: { enabled: true, state: "taken_over" } }];
   await render(<HostsSection open />);
   const row = page.getByTestId("host-local");
-  await expect.element(row.getByText("In use by another computer")).toBeVisible();
+  await expect.element(row.getByText("In use", { exact: true })).toBeVisible();
   await expect
     .element(row.getByText("Pinrail on another computer is using this computer as a server.", { exact: false }))
     .toBeVisible();
@@ -1342,7 +1351,7 @@ test("a host that is added closes the dialog even when its first check fails", a
   fake.hosts = [local];
   fake.failCheck = true;
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Add a host" }).click();
+  await page.getByRole("button", { name: "Add a server" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabelText("Destination").fill("deploy@stage.example.com");
   await dialog.getByRole("button", { name: "Add host" }).click();

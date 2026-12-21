@@ -78,18 +78,14 @@ export function HostsSection({ open }: { open: boolean }) {
 
   return (
     <HostsPolling value={hurry}>
-      <p className="settings-intro">
-        Hosts are the machines Pinrail starts agents on. Add a server you reach with SSH, or pair one with a code, and
-        its agents appear in Pinrail beside the ones on this computer. Set up reporting for an agent on a server to see
-        its status in Pinrail.
-      </p>
+      <p className="settings-intro">The machines Pinrail starts agents on.</p>
       {error ? <p className="notice notice-danger">{error}</p> : null}
       {hosts ? (
         <SettingsGroup
           caption="Hosts"
           action={
             <button type="button" className="chrome-button settings-caption-action" onClick={() => setAdding(true)}>
-              <Plus size={13} /> Add a host
+              <Plus size={13} /> Add a server
             </button>
           }
         >
@@ -121,7 +117,7 @@ export function HostsSection({ open }: { open: boolean }) {
           ))}
           {servers.length === 0 ? (
             <div className="hosts-empty">
-              No servers yet. <b>Add a host</b> lists the hosts in your SSH config, takes a destination such as{" "}
+              No servers yet. <b>Add a server</b> lists the hosts in your SSH config, takes a destination such as{" "}
               <span className="mono">p@box</span>, or pairs with a server by code.
             </div>
           ) : null}

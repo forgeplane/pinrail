@@ -2,7 +2,7 @@ import { Laptop, MoreHorizontal, Network, PackageX, Pencil, RefreshCw, Server, T
 import { useState, type ReactNode } from "react";
 import type { Host } from "../../../api/runtime";
 import { PopoverMenu } from "../../PopoverMenu";
-import { HostAgents } from "./HostAgents";
+import { agentsInNeed, HostAgents, useHostAgents, type HostAgentsState } from "./HostAgents";
 import { HostDevices } from "./HostDevices";
 import { HostLogin } from "./HostLogin";
 import { ServerCommand } from "./ServerCommand";
@@ -12,11 +12,11 @@ import {
   needsLogin,
   sentence,
   sshReason,
-  pathHint,
   stopsAtLogout,
-  systemName,
+  installProgress,
   type Tone,
 } from "./format";
+import { useHostsEvery } from "./polling";
 
 /** How long Try again shows that it checks, at least. */
 const TRYING_SHOWS_MS = 800;
@@ -27,10 +27,12 @@ type Problem = {
   text: ReactNode;
   /** what ssh said in full, behind Show the SSH error */
   ssh?: string;
-  action?: { label: string; name: string; onClick: () => void; busy?: boolean };
+  action?: { label: string; name: string; onClick: () => void; busy?: boolean; primary?: boolean };
 };
 
-/** The problems of a server, a box each, most pressing first. */
+/** The problems of a server, most pressing first: what stops agents from
+ *  starting there, then what can lose work, then an agent that needs the
+ *  person. The row shows the first, and the others on request. */
 function problems(
   host: Host,
   actions: {
@@ -43,6 +45,7 @@ function problems(
     trying: boolean;
     tried: boolean;
   },
+  agents: HostAgentsState,
 ): Problem[] {
   const list: Problem[] = [];
   const { link } = host;
@@ -52,7 +55,7 @@ function problems(
       tone: "warn",
       text: `Pinrail needs you to log in to this server${why}`,
       ssh: link.message,
-      action: { label: "Log in", name: `Log in to ${host.name}`, onClick: actions.onLogIn },
+      action: { label: "Log in", name: `Log in to ${host.name}`, onClick: actions.onLogIn, primary: true },
     });
   } else if (link.state === "unreachable") {
     list.push({
@@ -67,7 +70,12 @@ function problems(
       },
     });
   }
-  const pairAgain = { label: "Pair again", name: `Pair again with ${host.name}`, onClick: actions.onPairAgain };
+  const pairAgain = {
+    label: "Pair again",
+    name: `Pair again with ${host.name}`,
+    onClick: actions.onPairAgain,
+    primary: true,
+  };
   const refused = host.kind === "direct" && link.connection?.state === "reconnecting" && link.connection.refused;
   const dropped = reconnecting(host);
   if (refused) {
@@ -135,7 +143,7 @@ function problems(
       action: incompatible ? tryAgain : undefined,
     });
   }
-  if (link.state !== "logged_in") return list;
+  if (link.state !== "logged_in") return [...list, ...agentProblems(host, agents)];
   const probe = link.probe;
   if (link.probe_error) list.push({ tone: "danger", text: link.probe_error });
   else if (probe && !probe.supported) {
@@ -148,25 +156,23 @@ function problems(
     list.push({
       tone: "warn",
       text: "Pinrail is not installed on this server. Install it to start agents there.",
-      action: { label: "Install Pinrail", name: `Install Pinrail on ${host.name}`, onClick: actions.onInstall },
+      action: {
+        label: "Install Pinrail",
+        name: `Install Pinrail on ${host.name}`,
+        onClick: actions.onInstall,
+        primary: true,
+      },
     });
   } else if (link.install === "upgrade") {
     list.push({
       tone: "warn",
       text: `This server has Pinrail ${probe?.host_version ?? "of an older version"}, and this app needs a newer one.`,
-      action: { label: "Upgrade Pinrail", name: `Upgrade Pinrail on ${host.name}`, onClick: actions.onInstall },
-    });
-  }
-  if (pathHint(host)) {
-    list.push({
-      tone: "warn",
-      text: (
-        <>
-          Your login shell does not find <span className="mono">pinrail</span>. Add{" "}
-          <span className="mono">export PATH="$HOME/.local/bin:$PATH"</span> to your shell profile, so that agents you
-          start yourself can report to Pinrail.
-        </>
-      ),
+      action: {
+        label: "Upgrade Pinrail",
+        name: `Upgrade Pinrail on ${host.name}`,
+        onClick: actions.onInstall,
+        primary: true,
+      },
     });
   }
   if (stopsAtLogout(host)) {
@@ -180,10 +186,39 @@ function problems(
       ),
     });
   }
-  return list;
+  return [...list, ...agentProblems(host, agents)];
 }
 
-/** A host's row: its name and destination, its state, its menu, what the probe found, its problems and its agents. */
+/** The agents on a server that need the person, an update first. */
+function agentProblems(host: Host, { found, busy, change }: HostAgentsState): Problem[] {
+  return agentsInNeed(found ?? []).map((agent) =>
+    agent.state === "outdated"
+      ? {
+          tone: "warn",
+          text: `${agent.name} needs an update. Its Pinrail skill and hooks are from an older version.`,
+          action: {
+            label: "Update",
+            name: `Update ${agent.name} on ${host.name}`,
+            onClick: () => void change(agent, true),
+            busy: busy !== null,
+          },
+        }
+      : {
+          tone: "warn",
+          text: `${agent.name} does not report its status to Pinrail.`,
+          action: {
+            label: "Set up reporting",
+            name: `Set up ${agent.name} on ${host.name}`,
+            onClick: () => void change(agent, true),
+            busy: busy !== null,
+          },
+        },
+  );
+}
+
+/** A host's row: its name and destination, how many agents it has, its
+ *  state and its menu, then its most pressing problem with the button that
+ *  fixes it. */
 export function HostRow({
   host,
   loggingIn,
@@ -238,6 +273,31 @@ export function HostRow({
     trying && unreachable ? { label: "Checking…", tone: "neutral" } : stateOf(host);
   const probe = host.link.probe;
   const linked = host.link.connection?.state === "ready";
+  const agents = useHostAgents(host, !local && linked && host.link.install !== "uninstalling");
+  const [more, setMore] = useState(false);
+  const installing = host.link.state === "logged_in" && host.link.install === "installing";
+  // the install reports where it is through the host's state
+  useHostsEvery(installing ? 500 : null);
+  const progress = installing ? installProgress(host) : null;
+  const count = agents.found?.length ?? (linked ? null : probe?.supported ? probe.agents.length : null);
+  const list: Problem[] = local
+    ? host.link.state === "taken_over"
+      ? [
+          {
+            tone: "warn",
+            text: "Pinrail on another computer is using this computer as a server. A host works with one computer at a time.",
+            action: { label: "Take over", name: `Take over ${host.name}`, onClick: onTakeOver },
+          },
+        ]
+      : []
+    : loggingIn || installing
+      ? []
+      : problems(
+          host,
+          { onLogIn, onInstall, onTryAgain: tryAgain, onTakeOver, onPairAgain, onReconnect, trying, tried },
+          agents,
+        );
+  const shown = more ? list : list.slice(0, 1);
   return (
     <div className="host-row" data-testid={`host-${host.id}`}>
       <span className="settings-row-icon">{local ? <Laptop size={15} /> : <Server size={15} />}</span>
@@ -253,6 +313,9 @@ export function HostRow({
           )}
         </div>
       </div>
+      <span className="host-row-count" data-testid="host-agent-count">
+        {count === null ? null : count === 0 ? "No agents" : `${count} ${count === 1 ? "agent" : "agents"}`}
+      </span>
       <HostState {...state} />
       <div className="host-row-actions">
         {local ? null : (
@@ -267,49 +330,27 @@ export function HostRow({
           </button>
         )}
       </div>
-      {!local && host.link.state === "logged_in" && probe?.supported ? (
-        <dl className="host-facts">
-          <div>
-            <dt>System</dt>
-            <dd>
-              {systemName(probe.system)} {probe.arch}
-            </dd>
-          </div>
-          <div>
-            <dt>Pinrail</dt>
-            <dd>{probe.host_version ?? "Not installed"}</dd>
-          </div>
-          {linked ? null : (
-            <div>
-              <dt>Agents</dt>
-              <dd>{probe.agents.length ? probe.agents.map((a) => a.label).join(", ") : "None found"}</dd>
-            </div>
-          )}
-        </dl>
+      {progress ? (
+        <div className="host-install-progress host-row-progress" role="status">
+          <span>{progress.text}</span>
+          <progress
+            aria-label={progress.text}
+            max={1}
+            {...(progress.share === null ? {} : { value: progress.share })}
+          />
+        </div>
       ) : null}
       {loggingIn ? <HostLogin host={host} onDone={onLoginDone} /> : null}
-      {local && host.link.state === "taken_over" ? (
+      {shown.map((problem, i) => (
         <HostProblem
-          problem={{
-            tone: "warn",
-            text: "Pinrail on another computer is using this computer as a server. A host works with one computer at a time.",
-            action: { label: "Take over", name: `Take over ${host.name}`, onClick: onTakeOver },
-          }}
+          key={i}
+          problem={problem}
+          more={
+            !more && i === 0 && list.length > 1 ? { count: list.length - 1, onClick: () => setMore(true) } : undefined
+          }
         />
-      ) : null}
-      {local || loggingIn
-        ? null
-        : problems(host, {
-            onLogIn,
-            onInstall,
-            onTryAgain: tryAgain,
-            onTakeOver,
-            onPairAgain,
-            onReconnect,
-            trying,
-            tried,
-          }).map((problem, i) => <HostProblem key={i} problem={problem} />)}
-      {!local && linked && host.link.install !== "uninstalling" ? <HostAgents host={host} /> : null}
+      ))}
+      {!local && linked && host.link.install !== "uninstalling" ? <HostAgents host={host} state={agents} /> : null}
       {local ? null : <HostDevices host={host} linked={linked} />}
       {menu ? (
         <PopoverMenu
@@ -340,7 +381,7 @@ export function HostRow({
   );
 }
 
-/** A state as a coloured dot and its name, with a line under it. */
+/** A state as a coloured dot and its name, with a detail after it. */
 export function HostState({ label, tone, detail }: { label: string; tone: Tone | "off"; detail?: string }) {
   return (
     <span className={`host-state is-${tone}`}>
@@ -351,9 +392,10 @@ export function HostState({ label, tone, detail }: { label: string; tone: Tone |
   );
 }
 
-/** A problem's box: what is wrong in a sentence, what ssh said behind
- *  Show the SSH error, and the button that fixes it. */
-function HostProblem({ problem }: { problem: Problem }) {
+/** A problem's line: what is wrong in a sentence, what ssh said behind
+ *  Show the SSH error, how many other problems there are, and the button
+ *  that fixes it. */
+function HostProblem({ problem, more }: { problem: Problem; more?: { count: number; onClick: () => void } }) {
   return (
     <div className={`host-problem is-${problem.tone}`}>
       <div className="host-problem-text">
@@ -365,10 +407,15 @@ function HostProblem({ problem }: { problem: Problem }) {
           </details>
         ) : null}
       </div>
+      {more ? (
+        <button type="button" className="host-more-button" onClick={more.onClick}>
+          +{more.count} more
+        </button>
+      ) : null}
       {problem.action ? (
         <button
           type="button"
-          className="chrome-button button-primary"
+          className={`chrome-button ${problem.action.primary ? "button-primary" : ""}`}
           aria-label={problem.action.name}
           disabled={problem.action.busy}
           onClick={problem.action.onClick}

@@ -66,8 +66,9 @@ The `pinrail` command ships inside the app and carries the app's version.
   quiet while another is selected.
 - Add a Hosts page to Settings that lists the machines Pinrail starts
   agents on. You can add a server from your SSH config or by its SSH
-  destination, and rename or remove it. Each server shows its system, the
-  agents installed on it and whether Pinrail is installed. A server that
+  destination, and rename or remove it. Each server shows how many agents
+  it has, its state, and its most pressing problem with the button that
+  fixes it. A server that
   needs a password or a two-factor code shows **Log in**, which opens a
   terminal in its row where you log in once. **Install** puts Pinrail on a Linux
   server, or on a Mac with the same kind of processor, and shows its

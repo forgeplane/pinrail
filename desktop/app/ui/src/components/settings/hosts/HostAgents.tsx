@@ -34,21 +34,20 @@ const AGENT_SHORT: Record<HostAgent["state"], string> = {
   theirs: "has its own skill",
 };
 
-/** The agents found on a connected server, folded into a line that counts
- *  them and names what needs the person, with the button for the first of
- *  those. Unfolded, each agent has its state and Set up reporting, Update
- *  or Stop reporting. Setting up reporting writes the app's skill and the
- *  hooks that report the agent's status on the server. */
-export function HostAgents({ host }: { host: Host }) {
+/** The agents on a connected server, as the host lists them, and a change
+ *  to one: setting up its reporting, updating it, or stopping it. Changing
+ *  one writes or removes the app's skill and the hooks that report the
+ *  agent's status on the server. */
+export function useHostAgents(host: Host, linked: boolean) {
   const [agents, setAgents] = useState<HostAgent[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   // the agent whose change is on its way
   const [busy, setBusy] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
 
   useEffect(() => {
+    if (!linked) return;
     runtime.hostAgents(host.id).then(setAgents, (e: unknown) => setProblem(errorMessage(e)));
-  }, [host.id]);
+  }, [host.id, linked]);
 
   const change = async (agent: HostAgent, connect: boolean) => {
     setBusy(agent.id);
@@ -64,17 +63,33 @@ export function HostAgents({ host }: { host: Host }) {
     }
   };
 
-  if (agents === null) {
+  const found = linked && agents ? agents.filter((a) => a.found) : null;
+  return { found, problem, busy, change };
+}
+
+export type HostAgentsState = ReturnType<typeof useHostAgents>;
+
+/** The agents that need the person: those with an update first, then
+ *  those that do not report. */
+export const agentsInNeed = (found: HostAgent[]) => [
+  ...found.filter((a) => a.state === "outdated"),
+  ...found.filter((a) => a.state === "absent"),
+];
+
+/** The agents found on a connected server, folded into a line that counts
+ *  them and names their states. Unfolded, each agent has its state and Set
+ *  up reporting, Update or Stop reporting. */
+export function HostAgents({ host, state }: { host: Host; state: HostAgentsState }) {
+  const { found, problem, busy, change } = state;
+  if (found === null) {
     return problem ? <p className="host-agents-line host-agents-error">{problem}</p> : null;
   }
-  const found = agents.filter((a) => a.found);
-  if (found.length === 0) return <p className="host-agents-line">No agents were found on this server.</p>;
-  const needs = found.filter((a) => a.state === "absent" || a.state === "outdated");
-  const first = needs[0];
+  if (found.length === 0) return null;
+  const needs = agentsInNeed(found);
   const count = `${found.length} ${found.length === 1 ? "agent" : "agents"}`;
   return (
     <div className="host-agents-fold">
-      <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <details>
         <summary data-testid="host-agents-line">
           <span className="host-agents-count">{count}</span>
           {found.every((a) => a.state === "connected") && found.length > 1 ? (
@@ -123,16 +138,6 @@ export function HostAgents({ host }: { host: Host }) {
           ))}
         </ul>
       </details>
-      {first && !open ? (
-        <button
-          type="button"
-          className="chrome-button button-primary host-agents-action"
-          disabled={busy !== null}
-          onClick={() => void change(first, true)}
-        >
-          {first.state === "absent" ? "Set up" : "Update"} {first.name}
-        </button>
-      ) : null}
       {problem ? <p className="host-agents-error">{problem}</p> : null}
     </div>
   );

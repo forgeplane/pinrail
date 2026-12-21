@@ -22,7 +22,7 @@ export type Tone = "ok" | "warn" | "danger" | "neutral";
  *  tries again where it does. */
 export function stateOf(host: Host): { label: string; tone: Tone; detail?: string } {
   if (host.kind === "local") {
-    if (host.link.state === "taken_over") return { label: "In use by another computer", tone: "warn" };
+    if (host.link.state === "taken_over") return { label: "In use", tone: "warn" };
     return host.link.state === "ready" ? { label: "Ready", tone: "ok" } : { label: "Starting", tone: "neutral" };
   }
   if (host.link.state === "logged_in" && host.link.install === "installing") {
@@ -39,11 +39,11 @@ export function stateOf(host: Host): { label: string; tone: Tone; detail?: strin
     case "connecting":
       return { label: "Connecting…", tone: "neutral" };
     case "reconnecting":
-      return { label: "Reconnecting", tone: "warn", detail: retryIn(connection.next_in) };
+      return { label: "Reconnecting", tone: "warn" };
     case "incompatible":
       return { label: "Upgrade needed", tone: "warn" };
     case "taken_over":
-      return { label: "In use by another computer", tone: "warn" };
+      return { label: "In use", tone: "warn" };
     case "unpaired":
       return { label: "No longer paired", tone: "warn" };
   }
@@ -53,7 +53,7 @@ export function stateOf(host: Host): { label: string; tone: Tone; detail?: strin
     case "logged_in":
       return loggedIn(host);
     case "login_needed":
-      return { label: "Log in needed", tone: "warn", detail: retryIn(host.link.next_try_in) };
+      return { label: "Log in needed", tone: "warn" };
     case "unreachable":
       return { label: "Unreachable", tone: "danger", detail: retryIn(host.link.next_try_in) };
     default:
@@ -149,13 +149,9 @@ export const stopsAtLogout = (host: Host) => host.link.probe?.linger === false &
 /** A system's usual name: macOS for Darwin. */
 export const systemName = (system: string) => (system === "Darwin" ? "macOS" : system);
 
-/** When Pinrail tries the server again, in words. */
-function retryIn(seconds: number | undefined): string | undefined {
-  if (seconds === undefined) return undefined;
-  if (seconds < 60) return "Tries again in under a minute";
-  const minutes = Math.round(seconds / 60);
-  return `Tries again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
-}
+/** That Pinrail tries the server again, when it will. The time is left out,
+ *  so that the row does not change every second. */
+const retryIn = (seconds: number | undefined) => (seconds === undefined ? undefined : "Trying again");
 
 /** The address a pairing link names, for the host's name until the person
  *  types one. */
