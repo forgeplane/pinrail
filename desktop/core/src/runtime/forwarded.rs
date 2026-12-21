@@ -5,7 +5,9 @@
 //!
 //! The reports and statuses the forwarder answered itself come in order,
 //! each with a key, and are taken one at a time; a key already taken, as
-//! after a reconnect, is only acknowledged again.
+//! after a reconnect, is only acknowledged again. One with the token of a
+//! run this core does not know, as another computer's run there, is set
+//! aside on the host for the core that takes it next.
 
 use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
@@ -59,7 +61,11 @@ impl Forwarded {
                     continue;
                 };
                 if !taken.0.contains(&key) {
-                    worker.answer(&entry["request"]).await;
+                    let reply = worker.answer(&entry["request"]).await;
+                    if reply["status"] == 401 && run_token(&entry["request"]).is_some() {
+                        let _ = link.call("api.defer", json!({"key": key})).await;
+                        continue;
+                    }
                     taken.0.insert(key.clone());
                     taken.1.push_back(key.clone());
                     if taken.1.len() > KEPT_KEYS
@@ -116,6 +122,25 @@ impl Forwarded {
     }
 }
 
+/// The headers of a forwarded request, as names and values.
+fn headers(forwarded: &Value) -> Vec<(String, String)> {
+    forwarded["headers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|h| Some((h[0].as_str()?.to_string(), h[1].as_str()?.to_string())))
+        .collect()
+}
+
+/// The run token a forwarded request carries, if any.
+fn run_token(forwarded: &Value) -> Option<String> {
+    headers(forwarded)
+        .into_iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("authorization"))
+        .and_then(|(_, value)| value.strip_prefix("Run ").map(|t| t.trim().to_string()))
+        .filter(|token| !token.is_empty())
+}
+
 impl Answers {
     /// This core's answer to a forwarded request, as `{status, headers,
     /// body}` with the body in base64.
@@ -149,18 +174,8 @@ impl Answers {
     /// The request to give this core's API, as the run whose token it
     /// carries, or why it is refused.
     fn request(&self, forwarded: &Value) -> Result<Request<Body>, Value> {
-        let headers: Vec<(String, String)> = forwarded["headers"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|h| Some((h[0].as_str()?.to_string(), h[1].as_str()?.to_string())))
-            .collect();
-        let token = headers
-            .iter()
-            .find(|(name, _)| name.eq_ignore_ascii_case("authorization"))
-            .and_then(|(_, value)| value.strip_prefix("Run "))
-            .map(str::trim)
-            .filter(|token| !token.is_empty());
+        let headers = headers(forwarded);
+        let token = run_token(forwarded);
         let unauthorized = || {
             refused(
                 401,
@@ -173,7 +188,7 @@ impl Answers {
             .app
             .runtime()
             .db
-            .run_for_token(&super::digest(token), chrono::Utc::now())
+            .run_for_token(&super::digest(&token), chrono::Utc::now())
             .map_err(|_| refused(500, "internal", "the run could not be read"))?;
         if run.is_none_or(|run| run.host != self.host) {
             return Err(unauthorized());

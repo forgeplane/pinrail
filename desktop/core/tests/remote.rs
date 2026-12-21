@@ -1057,6 +1057,69 @@ async fn the_pinrail_command_on_a_server_reaches_the_core_and_waits_while_the_li
     assert!(has_stage(&linked.app, "Firstwhiledown").await);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_report_of_another_computers_run_stays_on_the_server_for_it() {
+    let linked = linked().await;
+    let folder = linked.server.state.join("home/project");
+    std::fs::create_dir_all(&folder).unwrap();
+    let run = linked.start(&folder).await;
+    let token = written(&folder, "token").await;
+    let url = written(&folder, "url").await;
+    let session = run["session"]["agent_session"].as_str().unwrap();
+    let status = format!("/api/v1/sessions/claude-code/{session}/status");
+
+    // a hook's report of a run another computer started there
+    let (code, _) = forwarded(
+        &url,
+        "/api/v1/sessions/claude-code/s-theirs/reports",
+        Some("their-token"),
+        json!({"event": "stop"}),
+    )
+    .await;
+    assert_eq!(code, 202);
+    // once this core has looked at it, statuses are answered at once again
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let (code, answer) = forwarded(
+            &url,
+            &status,
+            Some(&token),
+            json!({"text": "Lookingaround", "kind": "start"}),
+        )
+        .await;
+        if code == 200 {
+            break;
+        }
+        assert_eq!(code, 202, "{answer}");
+        assert!(
+            Instant::now() < deadline,
+            "the report held the statuses back"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    // and the report waits on the server for the computer whose run it is
+    let data = linked.server.state.join("home/.local/share/pinrail");
+    let registration = pinrail_host::registration::Registration::read(
+        &pinrail_host::paths::Paths::new(&data).registration(),
+    )
+    .unwrap();
+    let pending = tokio::task::spawn_blocking(move || {
+        pinrail_host::client::Client::observe(&registration)
+            .unwrap()
+            .call("api.pending", json!({}))
+            .unwrap()
+    })
+    .await
+    .unwrap();
+    let paths: Vec<&str> = pending["requests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|r| r["request"]["path"].as_str())
+        .collect();
+    assert_eq!(paths, ["/api/v1/sessions/claude-code/s-theirs/reports"]);
+}
+
 /// The skill as the app sends it, with `sha` in its front matter.
 fn skill(sha: &str) -> Value {
     use base64::Engine;

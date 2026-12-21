@@ -58,6 +58,9 @@ struct Outbox {
     file: PathBuf,
     entries: VecDeque<Value>,
     bytes: usize,
+    /// The keys of the entries the connected core set aside, as those of
+    /// another computer's runs, until another core connects.
+    deferred: std::collections::HashSet<String>,
 }
 
 impl Outbox {
@@ -72,6 +75,7 @@ impl Outbox {
             file,
             entries,
             bytes,
+            deferred: Default::default(),
         };
         outbox.trim();
         outbox
@@ -120,7 +124,18 @@ impl Outbox {
         dropped
     }
 
+    /// Whether an entry waits that the connected core has not set aside,
+    /// which a status then waits behind, in order.
+    fn waiting(&self) -> bool {
+        self.entries.iter().any(|e| {
+            e["key"]
+                .as_str()
+                .is_none_or(|key| !self.deferred.contains(key))
+        })
+    }
+
     fn done(&mut self, key: &str) {
+        self.deferred.remove(key);
         let before = self.entries.len();
         self.entries.retain(|e| e["key"] != key);
         if self.entries.len() != before {
@@ -206,6 +221,21 @@ impl Forwarder {
         self.outbox().done(key);
     }
 
+    /// Keeps a request of the outbox that the core refused as another
+    /// computer's, for the core that takes the host next, and lets the
+    /// statuses that come after it go to this core at once.
+    pub fn defer(&self, key: &str) {
+        let mut outbox = self.outbox();
+        if outbox.entries.iter().any(|e| e["key"] == key) {
+            outbox.deferred.insert(key.to_string());
+        }
+    }
+
+    /// A new core connected: the requests set aside are its to take too.
+    pub fn new_controller(&self) {
+        self.outbox().deferred.clear();
+    }
+
     /// Answers a waiting request with the core's reply.
     pub fn reply(&self, id: u64, reply: Value) {
         let waiting = self
@@ -248,7 +278,7 @@ impl Forwarder {
             // a status answers at once when it cannot be answered in order
             // now; one with files needs the answer, to send them
             Kind::Status if !carries_files(&request) => {
-                let waiting = !self.outbox().entries.is_empty();
+                let waiting = self.outbox().waiting();
                 if waiting || !self.events.subscribed() {
                     self.queue(request)
                 } else {

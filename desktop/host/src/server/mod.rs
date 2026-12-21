@@ -743,6 +743,9 @@ async fn connection<R, W>(
         }
         *shared.idle_since.lock().unwrap_or_else(|e| e.into_inner()) = None;
         shared.context.controlled.store(true, Ordering::Relaxed);
+        if let Some(forwarder) = shared.forwarder.get() {
+            forwarder.new_controller();
+        }
     }
     if !compressed {
         out.reply(&result(call_id, hello_result(&shared, false)));

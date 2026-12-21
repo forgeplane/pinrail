@@ -237,3 +237,43 @@ fn a_request_to_a_computer_that_another_took_over_from_answers_503() {
     assert_eq!(status, 503);
     assert!(took < Duration::from_secs(5), "{took:?}");
 }
+
+#[test]
+fn a_report_set_aside_for_another_computer_holds_no_status_back() {
+    let folders = folders();
+    let host = serve(&folders, &[]);
+    let mut core = Client::connect_as(&host.registration, "laptop").unwrap();
+    core.call("events.subscribe", json!({})).unwrap();
+    let url = core.call("api.start", json!({})).unwrap()["url"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    // a report of a run this core does not know, which it sets aside
+    assert_eq!(request(&url, "POST", REPORT, "{}").0, 202);
+    let entry = api(&mut core);
+    core.call("api.defer", json!({"key": entry["key"]}))
+        .unwrap();
+
+    // a status is still answered by this core, not queued behind it
+    let status = "/api/v1/sessions/claude-code/s1/status";
+    let asking = {
+        let url = url.clone();
+        std::thread::spawn(move || request(&url, "POST", status, "{}"))
+    };
+    let live = api(&mut core);
+    assert!(live.get("key").is_none(), "{live}");
+    core.call(
+        "api.reply",
+        json!({"id": live["id"], "status": 200, "headers": [], "body": BASE64.encode("{}")}),
+    )
+    .unwrap();
+    assert_eq!(asking.join().unwrap().0, 200);
+
+    // the computer that takes the server over gets the report
+    let mut other = Client::take_over(&host.registration, "desktop").unwrap();
+    other.call("events.subscribe", json!({})).unwrap();
+    let pending = other.call("api.pending", json!({})).unwrap();
+    assert_eq!(pending["requests"][0]["key"], entry["key"]);
+    // and statuses wait behind it again, in order
+    assert_eq!(request(&url, "POST", status, "{}").0, 202);
+}

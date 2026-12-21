@@ -34,6 +34,14 @@ pub(super) async fn answer(
             }
             (Some(result(id, json!({}))), false)
         }
+        "api.defer" => {
+            if let (Some(forwarder), Some(key)) =
+                (shared.forwarder.get(), params(message)["key"].as_str())
+            {
+                forwarder.defer(key);
+            }
+            (Some(result(id, json!({}))), false)
+        }
         "api.reply" => {
             let reply = params(message);
             if let (Some(forwarder), Some(call)) = (shared.forwarder.get(), reply["id"].as_u64()) {

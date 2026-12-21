@@ -225,6 +225,11 @@ pub const METHODS: &[Method] = &[
         optional: &[],
     },
     Method {
+        name: "api.defer",
+        required: &["key"],
+        optional: &[],
+    },
+    Method {
         name: "api.reply",
         required: &["id", "status"],
         optional: &["headers", "body"],
