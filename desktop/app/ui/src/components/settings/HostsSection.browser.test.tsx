@@ -43,6 +43,8 @@ const fake = vi.hoisted(() => ({
   /** while set, a check waits for it */
   holdCheck: null as Promise<void> | null,
   failCheck: false,
+  /** the hosts whose check ended, in order */
+  checked: [] as string[],
   logins: [] as string[],
   stoppedLogins: [] as string[],
   installs: [] as string[],
@@ -151,6 +153,7 @@ vi.mock("../../api/runtime", async (real) => {
         fake.hosts = fake.hosts.map((h) =>
           h.id === id ? { ...h, link: fake.checks[h.target ?? ""] ?? { enabled: true, state: "logged_in" } } : h,
         );
+        fake.checked.push(id);
         return fake.hosts.find((h) => h.id === id)!;
       },
       loginHost: async (id: string) => {
@@ -253,6 +256,7 @@ afterEach(() => {
   fake.cancelledPairings = [];
   fake.reconnected = [];
   fake.failCheck = false;
+  fake.checked = [];
   cleanup();
 });
 
@@ -447,9 +451,9 @@ test("a server that Try again cannot reach either says so", async () => {
   await expect.element(page.getByText("Pinrail cannot reach this server: connection refused.")).toBeVisible();
   await again.click();
   // the check ends at once, and still shows for long enough to see
-  await new Promise((resolve) => setTimeout(resolve, 300));
-  await expect.element(again, { timeout: 100 }).toHaveTextContent("Trying…");
-  await expect.element(page.getByText("Checking…"), { timeout: 100 }).toBeVisible();
+  await expect.poll(() => fake.checked).toEqual([box.id]);
+  await expect.element(again).toHaveTextContent("Trying…");
+  await expect.element(page.getByText("Checking…")).toBeVisible();
   await expect.element(page.getByText("Pinrail still cannot reach this server: connection refused.")).toBeVisible();
   await expect.element(again).toHaveTextContent("Try again");
 });

@@ -117,14 +117,14 @@ fn a_report_waits_in_the_outbox_until_the_core_takes_it() {
     let key = sent["key"].as_str().unwrap().to_string();
     assert_eq!(decoded(&sent["request"]), r#"{"event":"working"}"#);
 
-    // the core goes away: reports still answer at once, the rest 503
+    // the core goes away: the rest answer 503, once the host sees it gone,
+    // and reports still answer at once
     drop(core);
-    std::thread::sleep(Duration::from_millis(200));
-    let (status, _) = request(&url, "POST", REPORT, r#"{"event":"idle"}"#);
-    assert_eq!(status, 202);
     let (status, body) = request(&url, "POST", "/api/v1/reviews", "{}");
     assert_eq!(status, 503);
     assert!(body.contains("pinrail_unreachable"), "{body}");
+    let (status, _) = request(&url, "POST", REPORT, r#"{"event":"idle"}"#);
+    assert_eq!(status, 202);
     // a status answers at once too, as it cannot cross now
     let (status, body) = request(
         &url,

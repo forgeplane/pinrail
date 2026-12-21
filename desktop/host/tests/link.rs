@@ -781,16 +781,8 @@ async fn a_link_races_its_routes_remembers_the_winner_and_moves_to_the_first() {
     });
 
     // a change of network moves the link to the first route, with no
-    // reconnecting in between
-    let mut states = link.watch();
-    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let seeing = seen.clone();
-    let watched = tokio::spawn(async move {
-        while states.changed().await.is_ok() {
-            let state = states.borrow_and_update().clone();
-            seeing.lock().unwrap().push(state);
-        }
-    });
+    // reconnecting in between: the events, unlike the state, are each kept
+    let mut moving = link.events();
     link.look_again();
     let deadline = std::time::Instant::now() + Duration::from_secs(15);
     while link.route() != Some(Route::Direct(address)) {
@@ -801,18 +793,23 @@ async fn a_link_races_its_routes_remembers_the_winner_and_moves_to_the_first() {
         link.call("terminal.list", json!({})).await.unwrap(),
         json!([])
     );
-    watched.abort();
     // the call gets its answer on the connection it was sent on
     assert_eq!(
         in_flight.await.unwrap(),
         Ok(json!({"device": null})),
         "the call in flight during the move"
     );
-    let seen = seen.lock().unwrap().clone();
+    let mut seen = Vec::new();
+    while let Ok(event) = moving.try_recv() {
+        seen.push(event);
+    }
+    // the move, and nothing else: no drop, no second connect
     assert!(
-        !seen
-            .iter()
-            .any(|s| matches!(s, HostState::Reconnecting { .. })),
+        matches!(
+            seen.as_slice(),
+            [HostEvent::Disconnected { reason }, HostEvent::Connected { .. }]
+                if reason == "moving to a better route"
+        ),
         "{seen:?}"
     );
 

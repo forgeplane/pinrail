@@ -686,7 +686,12 @@ async fn a_server_is_paired_once_and_not_again_when_it_reconnects() {
     })
     .await
     .expect("linked again");
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    // the server is marked as no longer paired before pairing could run
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !app.state.runtime().hosts().host_unpaired(host).unwrap() {
+        assert!(Instant::now() < deadline, "not marked as unpaired");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     assert_eq!(pairing::devices(&paths).unwrap(), []);
 }
 
@@ -831,8 +836,10 @@ async fn uninstalling_stops_what_runs_on_the_server_and_leaves_nothing_of_pinrai
         "{settings}"
     );
     assert!(!settings.contains("pinrail"), "{settings}");
-    // the core does not link to it, which would start a host again
-    tokio::time::sleep(Duration::from_millis(2_500)).await;
+    // the core does not link to it, which would start a host again: the
+    // server is known to have no host now
+    assert!(!app.state.logins().linkable(host));
+    assert!(!app.state.logins().installing_on(host));
     assert!(app.state.runtime().link(host).is_none());
     assert!(!data.exists(), "{:?}", contents(&data));
 }
@@ -1945,7 +1952,14 @@ async fn a_server_that_another_computer_unpaired_this_one_from_connects_over_ssh
     // and it stays removed, over reconnects too
     let paths =
         pinrail_host::paths::Paths::new(&linked.server.state.join("home/.local/share/pinrail"));
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    let mut events = app.state.runtime().link(host).unwrap().events();
+    linked.server.drop_link();
+    tokio::time::timeout(Duration::from_secs(30), async {
+        use pinrail_host::link::HostEvent;
+        while !matches!(events.recv().await.unwrap(), HostEvent::Connected { .. }) {}
+    })
+    .await
+    .expect("linked again");
     assert_eq!(pairing::devices(&paths).unwrap(), []);
     assert_eq!(
         app.state.runtime().server_status(host).unwrap()["route"],
