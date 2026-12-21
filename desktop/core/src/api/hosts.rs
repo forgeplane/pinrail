@@ -82,6 +82,8 @@ fn host_json(state: &Pinrail, host: &HostRow) -> Value {
         }
         link
     };
+    // also while the link has ended so, before the flag is recorded
+    let unpaired = host.unpaired || link["connection"]["state"] == "unpaired";
     json!({
         "id": host.id,
         "name": host.name,
@@ -89,7 +91,7 @@ fn host_json(state: &Pinrail, host: &HostRow) -> Value {
         "target": host.target,
         "created_at": host.created_at,
         "last_seen_at": host.last_seen_at,
-        "unpaired": host.unpaired,
+        "unpaired": unpaired,
         "link": link,
     })
 }
