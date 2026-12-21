@@ -1114,6 +1114,51 @@ async fn host_upgraded_after(mut listener: pinrail_host::net::AsyncListener, new
 }
 
 #[tokio::test]
+async fn a_take_over_is_asked_for_in_one_attempt_only() {
+    #[cfg(unix)]
+    let dir = tempfile::Builder::new()
+        .prefix("pl")
+        .tempdir_in("/tmp")
+        .unwrap();
+    #[cfg(unix)]
+    let socket = dir.path().join("host.sock");
+    #[cfg(windows)]
+    let socket = PathBuf::from(format!(
+        r"\\.\pipe\pinrail-link-test-{}",
+        pinrail_host::random_hex(4)
+    ));
+    let mut listener = pinrail_host::net::AsyncListener::bind(&socket).unwrap();
+    // a host that closes each connection on its hello, as one that stops
+    let (asked, mut hellos) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        while let Ok(stream) = listener.accept().await {
+            let (mut reader, _writer) = pinrail_host::net::split(stream);
+            if let Ok(Some(hello)) = pinrail_host::frame::read(&mut reader).await {
+                let hello: Value = serde_json::from_slice(&hello.payload).unwrap();
+                let _ = asked.send(hello["params"]["take_over"] == true);
+            }
+        }
+    });
+    let link = HostLink::start(
+        Connector::Socket {
+            socket,
+            secret: "secret".to_string(),
+        },
+        "test",
+    );
+    link.take_over();
+    let mut seen = Vec::new();
+    while seen.len() < 3 {
+        let next = tokio::time::timeout(Duration::from_secs(20), hellos.recv()).await;
+        seen.push(next.expect("no hello").unwrap());
+    }
+    link.stop();
+    // the first hello after the request asks; the attempts after it do not
+    assert_eq!(seen.iter().filter(|asked| **asked).count(), 1, "{seen:?}");
+    assert!(!seen[seen.len() - 1], "{seen:?}");
+}
+
+#[tokio::test]
 async fn a_newer_host_is_tried_again_until_it_speaks_this_generation() {
     #[cfg(unix)]
     let dir = tempfile::Builder::new()

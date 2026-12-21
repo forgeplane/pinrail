@@ -107,6 +107,28 @@ fn a_second_controller_replaces_the_first() {
 }
 
 #[test]
+fn an_app_of_another_generation_taking_over_leaves_the_controller_connected() {
+    let folders = folders();
+    let host = serve(&folders, &[]);
+    let mut first = Client::connect_as(&host.registration, "laptop").unwrap();
+    let mut stream = net::connect(&host.registration.socket).unwrap();
+    let hello = json!({"jsonrpc": "2.0", "id": 0, "method": "hello", "params": {
+        "secret": host.registration.secret, "link": "older-app",
+        "generation": pinrail_host::GENERATION + 1, "take_over": true}});
+    frame::write_blocking(&mut stream, &Frame::json(&hello)).unwrap();
+    let reply = frame::read_blocking(&mut stream).unwrap().unwrap();
+    let reply: serde_json::Value = serde_json::from_slice(&reply.payload).unwrap();
+    assert_eq!(
+        reply["result"]["generation"],
+        pinrail_host::GENERATION,
+        "{reply}"
+    );
+    // the app learns that it cannot work with this host, and leaves it
+    drop(stream);
+    assert!(first.call("host.info", json!({})).is_ok());
+}
+
+#[test]
 fn status_leaves_the_controller_connected() {
     let folders = folders();
     let host = serve(&folders, &[]);

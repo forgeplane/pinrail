@@ -209,7 +209,9 @@ impl HostLink {
         } else {
             &[]
         };
-        let take_over = self.inner.take_over.load(Ordering::SeqCst);
+        // asked for in this hello only, whether or not it goes through: a
+        // later attempt leaves a computer that started using the host since
+        let take_over = self.inner.take_over.swap(false, Ordering::SeqCst);
         let hello = json!({"jsonrpc": "2.0", "id": 0, "method": "hello", "params": {
             "secret": secret,
             "client": self.inner.client,
@@ -245,8 +247,6 @@ impl HostLink {
             let newer = generation.map(|theirs| theirs > u64::from(crate::GENERATION));
             return Err(Fatal { reason, newer });
         }
-        // taken over: the next hello leaves another link the host again
-        self.inner.take_over.store(false, Ordering::SeqCst);
         let instance = hello["result"]["instance"]
             .as_str()
             .unwrap_or_default()

@@ -973,7 +973,13 @@ fn hello_id(frame: &Frame, secret: Option<&str>) -> Option<Hello> {
         return None;
     }
     let params = message.get("params")?;
-    let observes = params.get("observe").and_then(Value::as_bool) == Some(true);
+    // an app of another generation learns from the answer that it cannot
+    // work with this host, and leaves it: it is not given the host meanwhile
+    let other_generation = params
+        .get("generation")
+        .and_then(Value::as_u64)
+        .is_some_and(|theirs| theirs != u64::from(crate::GENERATION));
+    let observes = params.get("observe").and_then(Value::as_bool) == Some(true) || other_generation;
     if let Some(secret) = secret {
         let given = params.get("secret")?.as_str()?;
         if !same(given.as_bytes(), secret.as_bytes()) {

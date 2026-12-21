@@ -82,6 +82,9 @@ impl HostLink {
                                 Phase::Serve(Box::new(established))
                             }
                             Err(unreached) => {
+                                // a take-over asked for while the host
+                                // could not be reached is not kept for later
+                                self.inner.take_over.store(false, Ordering::SeqCst);
                                 refused = if unreached.refused { refused + 1 } else { 0 };
                                 self.ended(&unreached.reason)
                             }
