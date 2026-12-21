@@ -282,3 +282,32 @@ fn a_registration_from_another_boot_is_not_adopted() {
     let output = run(&folders, &["status"]);
     assert_eq!(output.status.code(), Some(1));
 }
+
+#[test]
+fn an_address_listed_twice_is_refused_and_the_host_goes_on() {
+    let folders = folders();
+    let host = serve(&folders, &[]);
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let mut client = Client::observe(&host.registration).unwrap();
+    client
+        .call(
+            "host.direct",
+            json!({"addresses": ["127.0.0.1"], "port": port}),
+        )
+        .unwrap();
+    // the address it listens on, twice
+    let twice = client.call(
+        "host.direct",
+        json!({"addresses": ["127.0.0.1", "127.0.0.1"], "port": port}),
+    );
+    assert!(twice.is_err(), "{twice:?}");
+    // the settings can still change
+    let off = client
+        .call("host.direct", json!({"addresses": []}))
+        .unwrap();
+    assert!(off["direct"].is_null(), "{off}");
+}

@@ -52,8 +52,8 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// The settings in a `host.direct` call or `direct.json`. Every address
-    /// must be one of a single interface.
+    /// The settings in a `host.direct` call or `direct.json`. Each address
+    /// is a single interface's, listed once.
     pub fn from_json(value: &Value) -> Result<Self, String> {
         let addresses = value["addresses"]
             .as_array()
@@ -70,6 +70,13 @@ impl Settings {
                 Ok(ip)
             })
             .collect::<Result<Vec<_>, String>>()?;
+        if let Some(ip) = addresses
+            .iter()
+            .enumerate()
+            .find_map(|(i, ip)| addresses[..i].contains(ip).then_some(ip))
+        {
+            return Err(format!("{ip} is listed twice"));
+        }
         let port = match &value["port"] {
             Value::Null => DEFAULT_PORT,
             port => port
@@ -206,6 +213,8 @@ impl Budget {
 pub struct Direct {
     paths: Paths,
     listeners: Mutex<Vec<(SocketAddr, tokio::task::JoinHandle<()>)>>,
+    /// Held while the listeners change, so that changes run one at a time.
+    changing: tokio::sync::Mutex<()>,
     /// Each open direct connection's device, and how to close it.
     open: Mutex<HashMap<u64, (PublicKey, Arc<Notify>)>>,
     budget: Mutex<Budget>,
@@ -273,6 +282,7 @@ impl Direct {
         Arc::new(Self {
             paths,
             listeners: Mutex::default(),
+            changing: tokio::sync::Mutex::new(()),
             open: Mutex::default(),
             budget: Mutex::new(Budget::new()),
             pairing: Mutex::default(),
@@ -351,6 +361,7 @@ impl Direct {
         settings: &Settings,
         accepted: Arc<dyn Fn(Accepted) + Send + Sync>,
     ) -> Result<Vec<SocketAddr>, String> {
+        let _changing = self.changing.lock().await;
         let mut bound = Vec::new();
         for ip in &settings.addresses {
             let address = SocketAddr::new(*ip, settings.port);
@@ -373,12 +384,12 @@ impl Direct {
                     let task = tokio::spawn(self.clone().accept(listener, accepted.clone()));
                     kept.push((address, task));
                 }
+                // changes run one at a time and addresses are listed
+                // once, so the listener is still there
                 None => {
-                    let i = old
-                        .iter()
-                        .position(|(a, _)| *a == address)
-                        .expect("listened");
-                    kept.push(old.remove(i));
+                    if let Some(i) = old.iter().position(|(a, _)| *a == address) {
+                        kept.push(old.remove(i));
+                    }
                 }
             }
         }
@@ -566,6 +577,15 @@ mod tests {
         );
         let found = addresses();
         assert!(found.iter().all(|ip| !ip.is_loopback()), "{found:?}");
+    }
+
+    #[test]
+    fn settings_list_each_address_once() {
+        let twice = json!({"addresses": ["100.90.1.2", "10.0.0.2", "100.90.1.2"]});
+        assert_eq!(
+            Settings::from_json(&twice),
+            Err("100.90.1.2 is listed twice".to_string())
+        );
     }
 
     #[test]
