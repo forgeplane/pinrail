@@ -131,6 +131,13 @@ impl CodePairing {
         Ok(Started { id, secret })
     }
 
+    /// Whether a pairing runs and has not expired, at any stage.
+    pub fn running(&self) -> bool {
+        self.current()
+            .as_ref()
+            .is_some_and(|c| Instant::now() < c.until)
+    }
+
     /// The secret of the code that waits for a device, while it works.
     pub fn secret(&self) -> Option<PairingSecret> {
         match &*self.current() {

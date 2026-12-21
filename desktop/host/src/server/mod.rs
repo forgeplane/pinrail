@@ -362,9 +362,11 @@ async fn run(
                 shared.prune();
                 let idle = *shared.idle_since.lock().unwrap_or_else(|e| e.into_inner());
                 // a host with direct addresses waits for their connections,
-                // also while it cannot listen on them yet
+                // also while it cannot listen on them yet, and one that
+                // pairs by code waits for the device
                 if shared.live_terminals() == 0
                     && !shared.direct.wanted()
+                    && !shared.pairing.running()
                     && idle.is_some_and(|since| since.elapsed() >= idle_exit)
                 {
                     break "idle";

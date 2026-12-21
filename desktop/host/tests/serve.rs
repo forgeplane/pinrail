@@ -271,6 +271,21 @@ fn a_host_that_listens_for_direct_connections_does_not_exit_when_idle() {
 }
 
 #[test]
+fn a_pairing_by_code_keeps_the_host_from_idling() {
+    let folders = folders();
+    let mut host = serve(&folders, &["--idle-exit", "1"]);
+    // pair-code observes, and its listener is not kept until a device pairs
+    let mut pairing = Client::observe(&host.registration).unwrap();
+    pairing
+        .call("host.pair_code", json!({"address": "127.0.0.1"}))
+        .unwrap();
+    assert!(!exits_within(&mut host, Duration::from_secs(3)));
+    // once the pairing ends with pair-code, it is idle again
+    drop(pairing);
+    assert!(exits_within(&mut host, Duration::from_secs(5)));
+}
+
+#[test]
 fn a_controller_keeps_the_host_from_idling() {
     let folders = folders();
     let mut host = serve(&folders, &["--idle-exit", "1"]);
