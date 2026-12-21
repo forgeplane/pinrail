@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use crate::Pinrail;
 use crate::db::Db;
+use crate::db::HostKind;
 use crate::error::Error;
 use crate::events::Bus;
 
@@ -494,12 +495,12 @@ fn link_servers(app: Arc<Pinrail>) {
             };
             let servers: std::collections::HashMap<String, String> = hosts
                 .iter()
-                .filter(|h| h.kind == "ssh" && duplicate_of(&app, &hosts, &h.id).is_none())
+                .filter(|h| h.kind == HostKind::Ssh && duplicate_of(&app, &hosts, &h.id).is_none())
                 .filter_map(|h| Some((h.id.clone(), h.target.clone()?)))
                 .collect();
             let paired: Vec<String> = hosts
                 .into_iter()
-                .filter(|h| h.kind == "direct" && !h.unpaired)
+                .filter(|h| h.kind == HostKind::Direct && !h.unpaired)
                 .map(|h| h.id)
                 .collect();
             let mut linked = app.runtime().servers();
@@ -572,8 +573,7 @@ fn direct_connector(app: &Pinrail, id: &str) -> Option<pinrail_host::link::Conne
     if hosts.host_unpaired(id).ok()? {
         return None;
     }
-    let settings: Value = serde_json::from_str(&hosts.host_direct(id).ok()??).ok()?;
-    let settings = pinrail_host::direct::Settings::from_json(&settings).ok()?;
+    let settings = hosts.host_direct(id).ok()??;
     let host = pinrail_host::pairing::parse_key(&hosts.host_key(id).ok()??)?;
     crate::ssh_pair::device_key(&app.config().data_dir)?;
     let (device, _) = crate::ssh_pair::device_keys(&app.config().data_dir).ok()?;
@@ -810,7 +810,7 @@ pub(crate) async fn sync_devices(app: &Pinrail, host: &str, link: &pinrail_host:
             .host(host)
             .ok()
             .flatten()
-            .is_some_and(|h| h.kind == "ssh");
+            .is_some_and(|h| h.kind == HostKind::Ssh);
         if ssh
             && let Some(this) = this
             && db.host_key(host).ok().flatten().is_some()

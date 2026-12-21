@@ -2,18 +2,60 @@
 //! added in Settings › Hosts.
 
 use chrono::Utc;
+use pinrail_host::direct::Settings;
+use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
 use rusqlite::{OptionalExtension, params};
 
 use super::Db;
 use crate::reviews::iso;
+
+/// How Pinrail reaches a host. The database keeps it as text, and only
+/// these values are read back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HostKind {
+    /// This computer.
+    Local,
+    /// A server reached with SSH, and directly once that is turned on.
+    Ssh,
+    /// A server paired with a code, reached only directly.
+    Direct,
+}
+
+impl HostKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            HostKind::Local => "local",
+            HostKind::Ssh => "ssh",
+            HostKind::Direct => "direct",
+        }
+    }
+}
+
+impl FromSql for HostKind {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        match value.as_str()? {
+            "local" => Ok(HostKind::Local),
+            "ssh" => Ok(HostKind::Ssh),
+            "direct" => Ok(HostKind::Direct),
+            other => Err(FromSqlError::Other(
+                format!("{other} is not a kind of host").into(),
+            )),
+        }
+    }
+}
+
+impl serde::Serialize for HostKind {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
 
 /// A host as Settings lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostRow {
     pub id: String,
     pub name: String,
-    /// `local`, `ssh`, or `direct` for a server paired with a code
-    pub kind: String,
+    pub kind: HostKind,
     /// the SSH destination, for an `ssh` host
     pub target: Option<String>,
     pub created_at: String,
@@ -170,7 +212,7 @@ impl Db {
         &self,
         name: &str,
         key: &str,
-        direct: &str,
+        direct: &Settings,
     ) -> Result<HostRow, HostError> {
         let name = clean_name(name)?;
         let conn = self.conn();
@@ -185,7 +227,7 @@ impl Db {
         tx.execute(
             "INSERT INTO hosts (id, name, kind, public_key, direct, created_at)
              VALUES (?1, ?2, 'direct', ?3, ?4, ?5)",
-            params![id, name, key, direct, iso(Utc::now())],
+            params![id, name, key, direct.to_json().to_string(), iso(Utc::now())],
         )?;
         let host = tx.query_row(
             &format!("SELECT {COLUMNS} FROM hosts WHERE id = ?1"),
@@ -227,11 +269,11 @@ impl Db {
 
     /// Records that the server paired with a code `id` paired this computer
     /// again, at the addresses `direct`.
-    pub fn pair_direct_again(&self, id: &str, direct: &str) -> rusqlite::Result<HostRow> {
+    pub fn pair_direct_again(&self, id: &str, direct: &Settings) -> rusqlite::Result<HostRow> {
         let conn = self.conn();
         conn.execute(
             "UPDATE hosts SET direct = ?2, unpaired_at = NULL WHERE id = ?1",
-            params![id, direct],
+            params![id, direct.to_json().to_string()],
         )?;
         self.hosts_changed.notify_one();
         conn.query_row(
@@ -284,16 +326,16 @@ impl Db {
         let name = clean_name(name)?;
         let conn = self.conn();
         let tx = conn.unchecked_transaction()?;
-        let kind: Option<String> = tx
+        let kind: Option<HostKind> = tx
             .query_row(
                 "SELECT kind FROM hosts WHERE id = ?1 AND removed_at IS NULL",
                 params![id],
                 |r| r.get(0),
             )
             .optional()?;
-        match kind.as_deref() {
+        match kind {
             None => return Err(HostError::NotFound),
-            Some("local") => return Err(HostError::Local),
+            Some(HostKind::Local) => return Err(HostError::Local),
             Some(_) => {}
         }
         name_free(&tx, &name, Some(id))?;
@@ -337,23 +379,29 @@ impl Db {
 
     /// The addresses and the port the server `id` takes direct connections
     /// on, as JSON, once the person turned them on.
-    pub fn host_direct(&self, id: &str) -> rusqlite::Result<Option<String>> {
-        self.read()
+    pub fn host_direct(&self, id: &str) -> rusqlite::Result<Option<Settings>> {
+        let text: Option<String> = self
+            .read()
             .query_row(
                 "SELECT direct FROM hosts WHERE id = ?1 AND removed_at IS NULL",
                 params![id],
                 |r| r.get(0),
             )
             .optional()
-            .map(Option::flatten)
+            .map(Option::flatten)?;
+        // settings that no longer read are as none
+        Ok(text
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .and_then(|value| Settings::from_json(&value).ok()))
     }
 
     /// Records the addresses and the port the server `id` takes direct
     /// connections on; `None` records that it takes none.
-    pub fn set_host_direct(&self, id: &str, direct: Option<&str>) -> rusqlite::Result<()> {
+    pub fn set_host_direct(&self, id: &str, direct: Option<&Settings>) -> rusqlite::Result<()> {
+        let text = direct.map(|d| d.to_json().to_string());
         self.conn().execute(
             "UPDATE hosts SET direct = ?2 WHERE id = ?1",
-            params![id, direct],
+            params![id, text],
         )?;
         self.hosts_changed.notify_one();
         Ok(())
@@ -453,16 +501,16 @@ impl Db {
 /// Refuses a host that is not listed, this computer, or one with agents
 /// still running.
 fn removable(conn: &rusqlite::Connection, id: &str) -> Result<(), HostError> {
-    let kind: Option<String> = conn
+    let kind: Option<HostKind> = conn
         .query_row(
             "SELECT kind FROM hosts WHERE id = ?1 AND removed_at IS NULL",
             params![id],
             |r| r.get(0),
         )
         .optional()?;
-    match kind.as_deref() {
+    match kind {
         None => return Err(HostError::NotFound),
-        Some("local") => return Err(HostError::Local),
+        Some(HostKind::Local) => return Err(HostError::Local),
         Some(_) => {}
     }
     let running: i64 = conn.query_row(
@@ -524,8 +572,8 @@ mod tests {
         assert_eq!(names, ["This computer", "box", "lab"]);
         let lab = db.hosts().unwrap().pop().unwrap();
         assert_eq!(
-            (lab.kind.as_str(), lab.target.as_deref()),
-            ("ssh", Some("lab"))
+            (lab.kind, lab.target.as_deref()),
+            (HostKind::Ssh, Some("lab"))
         );
         assert!(lab.id.starts_with("h_"), "{}", lab.id);
     }
@@ -558,12 +606,15 @@ mod tests {
     #[test]
     fn a_server_paired_with_a_code_is_added_once_by_its_key() {
         let db = db();
-        let direct = r#"{"addresses":["100.90.142.95"],"port":47620}"#;
+        let direct = &Settings::from_json(
+            &serde_json::json!({"addresses": ["100.90.142.95"], "port": 47620}),
+        )
+        .unwrap();
         assert_eq!(db.may_add_direct_host(" pi ", "ab").unwrap(), "pi");
         let pi = db.add_direct_host("pi", "ab", direct).unwrap();
-        assert_eq!((pi.kind.as_str(), pi.target), ("direct", None));
+        assert_eq!((pi.kind, pi.target), (HostKind::Direct, None));
         assert_eq!(db.host_key(&pi.id).unwrap().as_deref(), Some("ab"));
-        assert_eq!(db.host_direct(&pi.id).unwrap().as_deref(), Some(direct));
+        assert_eq!(db.host_direct(&pi.id).unwrap().as_ref(), Some(direct));
         for refused in [
             db.may_add_direct_host("other", "ab").unwrap_err(),
             db.add_direct_host("other", "ab", direct).unwrap_err(),

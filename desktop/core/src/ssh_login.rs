@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use tokio::time::Instant;
 
 use crate::Pinrail;
+use crate::db::HostKind;
 
 /// The longest Unix socket path the system accepts, without the final NUL.
 const MAX_SOCKET_PATH: usize = if cfg!(target_os = "macos") { 103 } else { 107 };
@@ -792,7 +793,7 @@ pub fn watch(app: Arc<Pinrail>) {
             };
             let servers: Vec<(String, String)> = hosts
                 .into_iter()
-                .filter(|h| h.kind == "ssh")
+                .filter(|h| h.kind == HostKind::Ssh)
                 .filter_map(|h| Some((h.id, h.target?)))
                 .collect();
             for (id, target) in app.logins().due(&servers) {

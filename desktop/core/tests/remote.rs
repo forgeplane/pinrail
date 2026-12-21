@@ -273,6 +273,7 @@ async fn linked_with(
     )
     .await;
     assert_eq!(status, 201, "{added}");
+    assert_eq!(added["kind"], "ssh", "{added}");
     let host = added["id"].as_str().unwrap().to_string();
     let (_, checked) = call(&app, "POST", &format!("/api/v1/hosts/{host}/check"), None).await;
     assert_eq!(checked["link"]["install"], "current", "{checked}");
@@ -1620,6 +1621,7 @@ async fn a_server_paired_with_a_code_is_added_and_connects_directly() {
     let done = paired_by_code(&app, started["id"].as_str().unwrap()).await;
     assert_eq!(done["state"], "paired", "{done}");
     assert_eq!(done["host"]["name"], "pi", "{done}");
+    assert_eq!(done["host"]["kind"], "direct", "{done}");
     let host = done["host"]["id"].as_str().unwrap().to_string();
 
     let status = routed(&app, &host, "direct").await;

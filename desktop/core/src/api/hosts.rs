@@ -15,6 +15,7 @@ use super::ApiState;
 use super::error::ApiError;
 use super::guard::Person;
 use crate::Pinrail;
+use crate::db::HostKind;
 use crate::db::{HostError, HostRow};
 use crate::error::Error;
 use crate::runtime::LOCAL;
@@ -68,7 +69,7 @@ pub fn routes() -> Router<ApiState> {
 fn host_json(state: &Pinrail, host: &HostRow) -> Value {
     let link = if host.id == LOCAL {
         state.runtime().status()
-    } else if host.kind == "direct" {
+    } else if host.kind == HostKind::Direct {
         direct_status(state, host)
     } else {
         let mut link = state.logins().status(&host.id);
@@ -285,7 +286,7 @@ fn remote(state: &Pinrail, id: &str) -> Result<HostRow, ApiError> {
         .host(id)
         .map_err(Error::Database)?
         .ok_or_else(|| Error::NotFound(format!("host {id}")))?;
-    if host.kind == "local" {
+    if host.kind == HostKind::Local {
         return Err(Error::invalid("host", "This is this computer.").into());
     }
     Ok(host)
@@ -301,8 +302,8 @@ fn server(state: &Pinrail, id: &str) -> Result<(HostRow, String), ApiError> {
         .map_err(Error::Database)?
         .ok_or_else(|| Error::NotFound(format!("host {id}")))?;
     match host.target.clone() {
-        Some(target) if host.kind == "ssh" => Ok((host, target)),
-        _ if host.kind == "direct" => Err(Error::invalid(
+        Some(target) if host.kind == HostKind::Ssh => Ok((host, target)),
+        _ if host.kind == HostKind::Direct => Err(Error::invalid(
             "host",
             "This server is paired with a code, and Pinrail does not reach it with SSH.",
         )
@@ -751,7 +752,7 @@ async fn direct_json(
             .hosts()
             .host_direct(id)
             .map_err(Error::Database)?
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .map(|settings| settings.to_json())
             .into(),
     };
     Ok(Json(json!({
@@ -798,7 +799,7 @@ async fn apply_direct(
 ) -> Result<Json<Value>, ApiError> {
     let asked = settings.map_or_else(|| json!({"addresses": []}), |s| s.to_json());
     let host = remote(state, id)?;
-    if host.kind == "direct" && settings.is_none() {
+    if host.kind == HostKind::Direct && settings.is_none() {
         return Err(Error::invalid(
             "addresses",
             "A server paired with a code connects only directly, so its direct connection \
@@ -809,7 +810,7 @@ async fn apply_direct(
     // a server that connects only directly first listens on the new
     // addresses as well, and keeps them only once this computer reaches it
     // there: otherwise nothing would reach it to change them back
-    if host.kind == "direct"
+    if host.kind == HostKind::Direct
         && let Some(settings) = settings
     {
         let before = link
@@ -840,11 +841,10 @@ async fn apply_direct(
     link.call("host.direct", asked)
         .await
         .map_err(|e| direct_failure(&host.name, e))?;
-    let text = settings.map(|s| s.to_json().to_string());
     state
         .runtime()
         .hosts()
-        .set_host_direct(id, text.as_deref())
+        .set_host_direct(id, settings)
         .map_err(Error::Database)?;
     let answer = direct_json(state, id, link).await;
     state.runtime().unlink(id);
@@ -1023,15 +1023,17 @@ async fn start_pairing(
                 return;
             }
             let add = || {
-                let direct = settings.to_json().to_string();
                 match &again {
                     Some(host) => {
-                        let paired = app.runtime().hosts().pair_direct_again(&host.id, &direct);
+                        let paired = app.runtime().hosts().pair_direct_again(&host.id, &settings);
                         // the link starts again at the new address
                         app.runtime().unlink(&host.id);
                         paired.map_err(HostError::Database)
                     }
-                    None => app.runtime().hosts().add_direct_host(&name, &key, &direct),
+                    None => app
+                        .runtime()
+                        .hosts()
+                        .add_direct_host(&name, &key, &settings),
                 }
             };
             let finished = match answer {

@@ -10,6 +10,7 @@ use chrono::{DateTime, Utc};
 use pinrail_host::link::{HostError, HostLink, HostState};
 use serde_json::{Value, json};
 
+use crate::db::HostKind;
 use crate::db::{NewRun, RunFilters, RunRow};
 use crate::error::Error;
 use crate::events::Notice;
@@ -267,7 +268,7 @@ impl super::Runtime {
             && self
                 .db
                 .host(&start.host)?
-                .is_none_or(|h| h.kind != "ssh" && h.kind != "direct")
+                .is_none_or(|h| h.kind != HostKind::Ssh && h.kind != HostKind::Direct)
         {
             return Err(RunError::invalid("host", format!("no host {}", start.host)));
         }

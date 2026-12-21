@@ -32,7 +32,7 @@ mod workspaces;
 pub use browser::{BrowserExtension, NewBrowserExtension};
 pub use bundles::BundleRecord;
 pub use events::{Event, EventActor, EventSubject, NewEvent, recording};
-pub use hosts::{HostDevice, HostError, HostRow};
+pub use hosts::{HostDevice, HostError, HostKind, HostRow};
 pub use item_work::{Claim, Comment, Edited, Entry, ItemChange, ItemReview, ItemSession, Place};
 pub use items::{ItemFilters, ItemTag, Refused, Related, State, WorkItem};
 pub use messages::{Deleted, FIRST_TASK, MessageChange, MessageRow, SentMessage, message_notice};
