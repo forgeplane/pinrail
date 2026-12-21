@@ -305,6 +305,20 @@ async fn run(
     {
         log.line(&format!("direct connections: {error}"));
     }
+    for (address, error) in shared.direct.unavailable() {
+        log.line(&format!(
+            "direct connections: {address}: {error}; retrying every {} s",
+            DIRECT_RETRY_EVERY.as_secs()
+        ));
+    }
+    let retrying = shared.clone();
+    tokio::spawn(async move {
+        let mut every = tokio::time::interval(DIRECT_RETRY_EVERY);
+        loop {
+            every.tick().await;
+            retrying.direct.retry(accepted(&retrying)).await;
+        }
+    });
     let listening = shared.clone();
     tokio::spawn(async move {
         while let Some((settings, done)) = changes.recv().await {
@@ -335,9 +349,10 @@ async fn run(
             _ = tick.tick() => {
                 shared.prune();
                 let idle = *shared.idle_since.lock().unwrap_or_else(|e| e.into_inner());
-                // a host that listens for direct connections waits for them
+                // a host with direct addresses waits for their connections,
+                // also while it cannot listen on them yet
                 if shared.live_terminals() == 0
-                    && shared.direct.listening().is_empty()
+                    && !shared.direct.wanted()
                     && idle.is_some_and(|since| since.elapsed() >= idle_exit)
                 {
                     break "idle";
@@ -547,6 +562,10 @@ pub const PING_EVERY: Duration = Duration::from_secs(15);
 /// devices, for a device removed with `pinrail-host unpair`.
 const DIRECT_SWEEP_EVERY: Duration = Duration::from_secs(2);
 
+/// How often the host tries again to listen on the kept addresses it could
+/// not listen on, such as one whose interface was not up at start.
+const DIRECT_RETRY_EVERY: Duration = Duration::from_secs(3);
+
 /// The ids of the connections, local and direct.
 /// Makes a pairing code for `host.pair_code`: listens on `params.address`,
 /// or on the first address listened on, or on this machine's first
@@ -578,7 +597,17 @@ async fn pair_code(shared: &Shared, params: &Value) -> Result<Value, String> {
         crate::direct::Settings::from_json(&json!({ "addresses": addresses, "port": port }))?;
     let (done, answer) = oneshot::channel();
     let _ = shared.listen_as.send((settings.clone(), done));
-    answer.await.map_err(|e| e.to_string())??;
+    let listening = answer.await.map_err(|e| e.to_string())??;
+    let address = std::net::SocketAddr::new(ip, settings.port);
+    if !listening.contains(&address) {
+        let why = shared
+            .direct
+            .unavailable()
+            .into_iter()
+            .find(|(a, _)| *a == address)
+            .map_or_else(|| "it is not listened on".to_string(), |(_, e)| e);
+        return Err(format!("{address}: {why}"));
+    }
     let paths = shared.paths.clone();
     let (keys, _) = tokio::task::spawn_blocking(move || crate::pairing::keys(&paths.host_key()))
         .await
@@ -586,7 +615,7 @@ async fn pair_code(shared: &Shared, params: &Value) -> Result<Value, String> {
         .map_err(|e| e.to_string())?;
     let pairing = shared.direct.start_pairing().map_err(|e| e.to_string())?;
     let link = crate::pairing::Link {
-        address: std::net::SocketAddr::new(ip, settings.port),
+        address,
         host: *keys.public(),
         secret: pairing.secret,
     };
@@ -607,23 +636,26 @@ async fn listen(
     shared: &Arc<Shared>,
     settings: &crate::direct::Settings,
 ) -> Result<Vec<std::net::SocketAddr>, String> {
+    shared.direct.listen(settings, accepted(shared)).await
+}
+
+/// Serves a direct connection that passed its handshake.
+fn accepted(shared: &Arc<Shared>) -> Arc<dyn Fn(crate::direct::Accepted) + Send + Sync> {
     let serving = shared.clone();
-    let accepted: Arc<dyn Fn(crate::direct::Accepted) + Send + Sync> =
-        Arc::new(move |accepted: crate::direct::Accepted| {
-            let id = CONNECTIONS.fetch_add(1, Ordering::Relaxed);
-            let shared = serving.clone();
-            tokio::spawn(async move {
-                let crate::direct::Accepted {
-                    reader,
-                    writer,
-                    closing,
-                    open,
-                } = accepted;
-                connection(reader, writer, id, shared, Some(closing)).await;
-                drop(open);
-            });
+    Arc::new(move |accepted: crate::direct::Accepted| {
+        let id = CONNECTIONS.fetch_add(1, Ordering::Relaxed);
+        let shared = serving.clone();
+        tokio::spawn(async move {
+            let crate::direct::Accepted {
+                reader,
+                writer,
+                closing,
+                open,
+            } = accepted;
+            connection(reader, writer, id, shared, Some(closing)).await;
+            drop(open);
         });
-    shared.direct.listen(settings, accepted).await
+    })
 }
 
 /// One connection: its `hello`, then JSON-RPC calls on channel 0, each
@@ -923,6 +955,12 @@ async fn answer(payload: &[u8], shared: &Shared) -> (Option<Value>, bool) {
                 .map(|ip| json!({"address": ip, "network": crate::interfaces::network(ip)}))
                 .collect();
             let kept = shared.direct.kept().map(|s| s.to_json());
+            let unavailable: Vec<Value> = shared
+                .direct
+                .unavailable()
+                .into_iter()
+                .map(|(address, error)| json!({"address": address, "error": error}))
+                .collect();
             (
                 Some(result(
                     id,
@@ -930,6 +968,7 @@ async fn answer(payload: &[u8], shared: &Shared) -> (Option<Value>, bool) {
                         "addresses": found,
                         "direct": kept,
                         "listening": shared.direct.listening(),
+                        "unavailable": unavailable,
                     }),
                 )),
                 false,

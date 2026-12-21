@@ -62,7 +62,6 @@ pub fn unit(shell: &Path, exe: &Path, data_dir: &Path) -> io::Result<String> {
     Ok(format!(
         "[Unit]
 Description=Start the Pinrail host
-After=network-online.target
 
 [Service]
 Type=oneshot

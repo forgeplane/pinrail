@@ -311,3 +311,105 @@ fn an_address_listed_twice_is_refused_and_the_host_goes_on() {
         .unwrap();
     assert!(off["direct"].is_null(), "{off}");
 }
+
+/// Keeps `settings` as the direct addresses of the host of `folders`, as a
+/// host that listened on them before would have.
+fn keep_direct(folders: &common::Folders, settings: serde_json::Value) {
+    let dir = folders.data.join("host");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("direct.json"), settings.to_string()).unwrap();
+}
+
+/// A port no one listens on, for now.
+fn free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+#[test]
+fn a_kept_address_the_machine_lacks_leaves_the_others_listening() {
+    let folders = folders();
+    let port = free_port();
+    // 192.0.2.1 is kept for documentation, so no machine has it
+    keep_direct(
+        &folders,
+        json!({"addresses": ["127.0.0.1", "192.0.2.1"], "port": port}),
+    );
+    let mut host = serve(&folders, &["--idle-exit", "1"]);
+    let status = Client::observe(&host.registration)
+        .unwrap()
+        .call("machine.addresses", json!({}))
+        .unwrap();
+    assert_eq!(
+        status["listening"],
+        json!([format!("127.0.0.1:{port}")]),
+        "{status}"
+    );
+    let unavailable = &status["unavailable"];
+    assert_eq!(
+        unavailable[0]["address"],
+        format!("192.0.2.1:{port}"),
+        "{status}"
+    );
+    assert!(unavailable[0]["error"].is_string(), "{status}");
+    assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_ok());
+    assert!(!exits_within(&mut host, Duration::from_secs(3)));
+}
+
+#[test]
+fn a_kept_address_that_cannot_be_listened_on_at_start_is_retried() {
+    let folders = folders();
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = taken.local_addr().unwrap().port();
+    keep_direct(&folders, json!({"addresses": ["127.0.0.1"], "port": port}));
+    let mut host = serve(&folders, &["--idle-exit", "1"]);
+    let mut client = Client::observe(&host.registration).unwrap();
+    let status = client.call("machine.addresses", json!({})).unwrap();
+    assert_eq!(status["listening"], json!([]), "{status}");
+    // with nothing to listen on yet, the host still waits for its address
+    assert!(!exits_within(&mut host, Duration::from_secs(2)));
+    drop(taken);
+    let deadline = std::time::Instant::now() + Duration::from_secs(15);
+    loop {
+        let status = client.call("machine.addresses", json!({})).unwrap();
+        if status["listening"] == json!([format!("127.0.0.1:{port}")]) {
+            assert_eq!(status["unavailable"], json!([]), "{status}");
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "{status}");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+#[test]
+fn a_new_address_is_listened_on_beside_a_kept_one_the_machine_lacks() {
+    let folders = folders();
+    let port = free_port();
+    keep_direct(&folders, json!({"addresses": ["192.0.2.1"], "port": port}));
+    let host = serve(&folders, &[]);
+    let mut client = Client::observe(&host.registration).unwrap();
+    let code = client
+        .call("host.pair_code", json!({"address": "127.0.0.1"}))
+        .unwrap();
+    assert_eq!(code["address"], format!("127.0.0.1:{port}"), "{code}");
+    // a new address that cannot be listened on is refused
+    let refused = client.call(
+        "host.direct",
+        json!({"addresses": ["192.0.2.1", "127.0.0.1", "192.0.2.2"], "port": port}),
+    );
+    assert!(refused.is_err(), "{refused:?}");
+    let status = client.call("machine.addresses", json!({})).unwrap();
+    assert_eq!(
+        status["listening"],
+        json!([format!("127.0.0.1:{port}")]),
+        "{status}"
+    );
+    assert_eq!(
+        status["direct"]["addresses"],
+        json!(["192.0.2.1", "127.0.0.1"]),
+        "{status}"
+    );
+}

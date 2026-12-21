@@ -90,10 +90,17 @@ impl Settings {
     }
 }
 
+/// An address to listen on, with its new listener, or none when it is
+/// listened on already.
+type Bound = (SocketAddr, Option<tokio::net::TcpListener>);
+
 /// The host's listeners and the direct connections they took.
 pub struct Direct {
     paths: Paths,
     listeners: Mutex<Vec<(SocketAddr, tokio::task::JoinHandle<()>)>>,
+    /// The kept addresses that could not be listened on, and why, until a
+    /// retry succeeds.
+    unavailable: Mutex<Vec<(SocketAddr, String)>>,
     /// Held while the listeners change, so that changes run one at a time.
     changing: tokio::sync::Mutex<()>,
     /// Each open direct connection's device, and how to close it.
@@ -163,6 +170,7 @@ impl Direct {
         Arc::new(Self {
             paths,
             listeners: Mutex::default(),
+            unavailable: Mutex::default(),
             changing: tokio::sync::Mutex::new(()),
             open: Mutex::default(),
             budget: Mutex::new(crate::budget::Budget::new()),
@@ -230,46 +238,95 @@ impl Direct {
         Settings::from_json(&serde_json::from_slice(&text).ok()?).ok()
     }
 
-    /// Listens on what `settings` names instead of what it listened on,
-    /// and keeps the settings for the next start; no address stops
-    /// listening. Connections already open stay open, so that the one
-    /// that asked gets its answer. When an address
-    /// cannot be listened on, nothing changes. `accepted` serves each
-    /// connection that passes its handshake. Gives the addresses listened
-    /// on.
+    /// Listens on the addresses `settings` names, stops listening on the
+    /// others, and keeps `settings` for the next start. Connections already
+    /// open stay open, so that the one that asked gets its answer. An
+    /// address listed for the first time must be listened on now, or
+    /// nothing changes. An address kept from before that cannot be listened
+    /// on, such as one whose interface is not up yet, is retried by
+    /// [`Direct::retry`]. `accepted` serves each connection that passes its
+    /// handshake. Gives the addresses listened on.
     pub async fn listen(
         self: &Arc<Self>,
         settings: &Settings,
         accepted: Arc<dyn Fn(Accepted) + Send + Sync>,
     ) -> Result<Vec<SocketAddr>, String> {
         let _changing = self.changing.lock().await;
+        let before = self.kept();
+        let kept = |address: &SocketAddr| {
+            before
+                .as_ref()
+                .is_some_and(|b| b.port == address.port() && b.addresses.contains(&address.ip()))
+        };
+        let (bound, unavailable) = self.bind(settings).await;
+        if let Some((address, error)) = unavailable.iter().find(|(a, _)| !kept(a)) {
+            return Err(format!("{address}: {error}"));
+        }
+        let listening = self.replace(bound, unavailable, &accepted);
+        if settings.addresses.is_empty() {
+            let _ = std::fs::remove_file(self.file());
+        } else {
+            let text = settings.to_json().to_string();
+            crate::write_private(&self.file(), text.as_bytes()).map_err(|e| e.to_string())?;
+        }
+        Ok(listening)
+    }
+
+    /// Listens on the kept addresses that could not be listened on before,
+    /// if they can be now.
+    pub async fn retry(self: &Arc<Self>, accepted: Arc<dyn Fn(Accepted) + Send + Sync>) {
+        let _changing = self.changing.lock().await;
+        if self.unavailable().is_empty() {
+            return;
+        }
+        let Some(settings) = self.kept() else {
+            return;
+        };
+        let (bound, unavailable) = self.bind(&settings).await;
+        self.replace(bound, unavailable, &accepted);
+    }
+
+    /// Binds each address of `settings` that is not listened on yet. Gives
+    /// each address with its new listener, or none when it listens
+    /// already, and the addresses that could not be bound, with why.
+    async fn bind(&self, settings: &Settings) -> (Vec<Bound>, Vec<(SocketAddr, String)>) {
+        let listening = self.listening();
         let mut bound = Vec::new();
+        let mut unavailable = Vec::new();
         for ip in &settings.addresses {
             let address = SocketAddr::new(*ip, settings.port);
-            // the listener of this address, if it listens already
-            if let Some(i) = self.listening().iter().position(|a| *a == address) {
-                bound.push((address, None, i));
+            if listening.contains(&address) {
+                bound.push((address, None));
                 continue;
             }
-            let listener = tokio::net::TcpListener::bind(address)
-                .await
-                .map_err(|e| format!("{address}: {e}"))?;
-            bound.push((address, Some(listener), 0));
+            match tokio::net::TcpListener::bind(address).await {
+                Ok(listener) => bound.push((address, Some(listener))),
+                Err(error) => unavailable.push((address, error.to_string())),
+            }
         }
+        (bound, unavailable)
+    }
+
+    /// Serves the new listeners of `bound`, keeps its old ones, and stops
+    /// every other listener. Gives the addresses listened on.
+    fn replace(
+        self: &Arc<Self>,
+        bound: Vec<Bound>,
+        unavailable: Vec<(SocketAddr, String)>,
+        accepted: &Arc<dyn Fn(Accepted) + Send + Sync>,
+    ) -> Vec<SocketAddr> {
         let mut listeners = self.listeners.lock().unwrap_or_else(|e| e.into_inner());
-        let mut kept: Vec<(SocketAddr, tokio::task::JoinHandle<()>)> = Vec::new();
         let mut old = std::mem::take(&mut *listeners);
-        for (address, listener, _) in bound {
+        for (address, listener) in bound {
             match listener {
                 Some(listener) => {
                     let task = tokio::spawn(self.clone().accept(listener, accepted.clone()));
-                    kept.push((address, task));
+                    listeners.push((address, task));
                 }
-                // changes run one at a time and addresses are listed
-                // once, so the listener is still there
+                // changes run one at a time, so the listener is still there
                 None => {
                     if let Some(i) = old.iter().position(|(a, _)| *a == address) {
-                        kept.push(old.remove(i));
+                        listeners.push(old.remove(i));
                     }
                 }
             }
@@ -277,16 +334,22 @@ impl Direct {
         for (_, task) in old {
             task.abort();
         }
-        *listeners = kept;
-        let addresses: Vec<SocketAddr> = listeners.iter().map(|(a, _)| *a).collect();
-        drop(listeners);
-        if settings.addresses.is_empty() {
-            let _ = std::fs::remove_file(self.file());
-        } else {
-            let text = settings.to_json().to_string();
-            crate::write_private(&self.file(), text.as_bytes()).map_err(|e| e.to_string())?;
-        }
-        Ok(addresses)
+        *self.unavailable.lock().unwrap_or_else(|e| e.into_inner()) = unavailable;
+        listeners.iter().map(|(a, _)| *a).collect()
+    }
+
+    /// The kept addresses that could not be listened on, and why.
+    pub fn unavailable(&self) -> Vec<(SocketAddr, String)> {
+        self.unavailable
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    /// Whether the person chose addresses to listen on, whether or not
+    /// they can be listened on now.
+    pub fn wanted(&self) -> bool {
+        self.kept().is_some_and(|k| !k.addresses.is_empty())
     }
 
     /// The addresses listened on.
