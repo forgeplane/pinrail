@@ -1715,3 +1715,54 @@ async fn a_pairing_that_added_its_server_cannot_be_cancelled() {
     .await;
     assert_eq!(status, 409, "{ended}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_another_computer_took_over_is_taken_back_on_request() {
+    let first = linked().await;
+    let local = first._dir.path().join("second");
+    let registration = common::host(&local);
+    let ssh = first.server.ssh.clone();
+    let second = common::app_with(move |config| {
+        config.ssh_program = ssh;
+        config.host_socket = Some((registration.socket.clone(), registration.secret.clone()));
+    });
+    runtime::watch(second.state.clone());
+    let (status, added) = call(
+        &second,
+        "POST",
+        "/api/v1/hosts",
+        Some(json!({"target": "p@box"})),
+    )
+    .await;
+    assert_eq!(status, 201, "{added}");
+    let other = added["id"].as_str().unwrap().to_string();
+    call(
+        &second,
+        "POST",
+        &format!("/api/v1/hosts/{other}/check"),
+        None,
+    )
+    .await;
+    linked_within(&second, &other).await;
+
+    let shown = format!("/api/v1/hosts/{}", first.host);
+    let state = || async { call(&first.app, "GET", &shown, None).await.1 };
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while state().await["link"]["connection"]["state"] != "taken_over" {
+        assert!(Instant::now() < deadline, "{}", state().await);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    let take_over = format!("/api/v1/hosts/{}/take-over", first.host);
+    let (status, taken) = call(&first.app, "POST", &take_over, None).await;
+    assert_eq!(status, 200, "{taken}");
+    linked_within(&first.app, &first.host).await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while second.state.runtime().server_status(&other).unwrap()["state"] != "taken_over" {
+        assert!(
+            Instant::now() < deadline,
+            "the second computer kept the server"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}

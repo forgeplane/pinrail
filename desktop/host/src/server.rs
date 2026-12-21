@@ -154,9 +154,10 @@ struct Shared {
     instance: String,
     boot_id: String,
     started_at: String,
-    /// The connection that is the controller, and how to tell it that it
-    /// was replaced.
-    controller: Mutex<Option<(u64, oneshot::Sender<()>)>>,
+    /// The connection that is the controller, the link it said hello
+    /// for, and how to tell it that it was replaced, and whether by
+    /// another link.
+    controller: Mutex<Option<Controller>>,
     /// Since when the host has had no controller.
     idle_since: Mutex<Option<Instant>>,
     stop: Notify,
@@ -558,6 +559,11 @@ fn restore(
 /// How long a closing connection's queued frames get to go out.
 const FLUSH_WITHIN: Duration = Duration::from_secs(5);
 
+/// The connection that is the controller: its id, the id of the link
+/// that said hello on it, and how to tell it that it was replaced, and
+/// whether by another link.
+type Controller = (u64, Option<String>, oneshot::Sender<bool>);
+
 /// How long a replaced controller's connection gets to answer the calls it
 /// was sent before it closes.
 const REPLACED_ANSWER_WITHIN: Duration = Duration::from_secs(15);
@@ -776,7 +782,12 @@ async fn connection<R, W>(
         return;
     };
     let secret = closing.is_none().then_some(shared.secret.as_str());
-    let Some((call_id, observes)) = hello_id(&first, secret) else {
+    let Some(Hello {
+        id: call_id,
+        observes,
+        link,
+    }) = hello_id(&first, secret)
+    else {
         return;
     };
     let compressed = serde_json::from_slice::<Value>(&first.payload)
@@ -805,17 +816,20 @@ async fn connection<R, W>(
     let (out, mut writer) = Outbox::new(writer);
     // an observer, such as `pinrail-host status`, leaves the controller
     // connected
-    let (replace, mut replaced) = oneshot::channel();
+    let (replace, mut replaced) = oneshot::channel::<bool>();
     // an observer keeps the sender, so that it is never told it was replaced
     let mut _replace = Some(replace);
     if !observes {
-        if let Some((_, previous)) = shared
+        let mine = (id, link.clone(), _replace.take().expect("not taken yet"));
+        if let Some((_, previous_link, previous)) = shared
             .controller
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .replace((id, _replace.take().expect("not taken yet")))
+            .replace(mine)
         {
-            let _ = previous.send(());
+            // the same link on a better route, or another computer
+            let other = previous_link.is_none() || previous_link != link;
+            let _ = previous.send(other);
         }
         *shared.idle_since.lock().unwrap_or_else(|e| e.into_inner()) = None;
         shared.context.controlled.store(true, Ordering::Relaxed);
@@ -835,6 +849,8 @@ async fn connection<R, W>(
     // when a replaced controller's connection closes, once it has answered
     // the calls it was sent
     let mut replaced_until: Option<tokio::time::Instant> = None;
+    // whether another computer's link replaced it
+    let mut taken_over = false;
     // this connection's terminal channels, and the terminal of each
     let channels: Arc<Mutex<BTreeMap<u32, String>>> = Arc::default();
     let next_channel = Arc::new(std::sync::atomic::AtomicU32::new(1));
@@ -856,18 +872,25 @@ async fn connection<R, W>(
             // the new controller takes the events; this connection answers
             // the calls it was sent, as the link that moved to a better
             // route waits for them, then closes
-            _ = &mut replaced, if replaced_until.is_none() => {
+            other = &mut replaced, if replaced_until.is_none() => {
                 shared.context.events.unsubscribe(id);
                 replaced_until = Some(tokio::time::Instant::now() + REPLACED_ANSWER_WITHIN);
+                taken_over = other.unwrap_or(false);
+                // the requests forwarded to this computer, which will not
+                // answer them now
+                if taken_over && let Some(forwarder) = shared.forwarder.get() {
+                    forwarder.core_gone();
+                }
             }
             () = async {
                 let until = replaced_until.expect("replaced");
                 let _ = tokio::time::timeout_at(until, in_flight.none()).await;
             }, if replaced_until.is_some() => {
+                let reason = if taken_over { crate::TAKEN_OVER } else { "replaced" };
                 out.frame(Frame {
                     channel: CONTROL_CHANNEL,
                     kind: kind::CLOSE,
-                    payload: json!({"reason": "replaced"}).to_string().into_bytes(),
+                    payload: json!({ "reason": reason }).to_string().into_bytes(),
                 });
                 break;
             }
@@ -963,7 +986,7 @@ async fn connection<R, W>(
     }
     {
         let mut controller = shared.controller.lock().unwrap_or_else(|e| e.into_inner());
-        if controller.as_ref().is_some_and(|(c, _)| *c == id) {
+        if controller.as_ref().is_some_and(|(c, _, _)| *c == id) {
             *controller = None;
             *shared.idle_since.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
             shared.context.controlled.store(false, Ordering::Relaxed);
@@ -974,10 +997,17 @@ async fn connection<R, W>(
     }
 }
 
-/// The id of a `hello` call on channel 0 with the right secret, or with
-/// none when `secret` is `None`, and whether the client only observes
-/// rather than taking control.
-fn hello_id(frame: &Frame, secret: Option<&str>) -> Option<(Value, bool)> {
+/// A `hello` call: its id, whether the client only observes rather than
+/// taking control, and the id of the link that sent it.
+struct Hello {
+    id: Value,
+    observes: bool,
+    link: Option<String>,
+}
+
+/// The `hello` call on channel 0 with the right secret, or with none when
+/// `secret` is `None`.
+fn hello_id(frame: &Frame, secret: Option<&str>) -> Option<Hello> {
     if frame.channel != CONTROL_CHANNEL || frame.kind != kind::DATA {
         return None;
     }
@@ -993,7 +1023,14 @@ fn hello_id(frame: &Frame, secret: Option<&str>) -> Option<(Value, bool)> {
             return None;
         }
     }
-    message.get("id").cloned().map(|id| (id, observes))
+    let link = params
+        .get("link")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    message
+        .get("id")
+        .cloned()
+        .map(|id| Hello { id, observes, link })
 }
 
 /// Compares in time that does not depend on where the inputs differ.

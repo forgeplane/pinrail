@@ -3,7 +3,7 @@
 //! better route replaces it.
 
 use std::collections::HashMap;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -205,6 +205,7 @@ impl HostLink {
         let hello = json!({"jsonrpc": "2.0", "id": 0, "method": "hello", "params": {
             "secret": secret,
             "client": self.inner.client,
+            "link": self.inner.id,
             "generation": crate::GENERATION,
             "features": features,
         }});
@@ -289,6 +290,8 @@ impl HostLink {
         }));
         let passing = events.clone();
         let reading = connection.clone();
+        let taken = Arc::new(AtomicBool::new(false));
+        let taking = taken.clone();
         let read = Box::pin(async move {
             loop {
                 let frame = match tokio::time::timeout(SILENCE, frame::read(&mut reader)).await {
@@ -302,6 +305,11 @@ impl HostLink {
                     continue;
                 }
                 if frame.kind == kind::CLOSE {
+                    let close = serde_json::from_slice::<Value>(&frame.payload).unwrap_or_default();
+                    if close["reason"] == crate::TAKEN_OVER {
+                        taking.store(true, Ordering::SeqCst);
+                        return "another computer took over the host".to_string();
+                    }
                     let reason = String::from_utf8_lossy(&frame.payload).into_owned();
                     return format!("the host closed the connection: {reason}");
                 }
@@ -376,6 +384,9 @@ impl HostLink {
         connection.close();
         let seen = events.lock().unwrap_or_else(|e| e.into_inner()).seen;
         *resume = Some((instance, seen));
+        if taken.load(Ordering::SeqCst) {
+            return Err(Failure::TakenOver(reason));
+        }
         if matches!(*self.inner.state.borrow(), HostState::Ready { .. }) {
             return Ok(reason);
         }

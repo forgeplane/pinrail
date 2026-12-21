@@ -70,6 +70,8 @@ function stateOf(host: Host): { label: string; tone: Tone; detail?: string } {
       return { label: "Reconnecting", tone: "warn", detail: retryIn(connection.next_in) };
     case "incompatible":
       return { label: "Upgrade needed", tone: "warn" };
+    case "taken_over":
+      return { label: "In use by another computer", tone: "warn" };
   }
   switch (host.link.state) {
     case "paired":
@@ -221,6 +223,9 @@ export function HostsSection({ open }: { open: boolean }) {
               onInstall={() => setInstalling(host)}
               onUninstall={() => setUninstalling(host)}
               onTryAgain={() => runtime.checkHost(host.id).then(load, (e: unknown) => setError(errorMessage(e)))}
+              onTakeOver={() =>
+                void runtime.takeOverHost(host.id).then(load, (e: unknown) => setError(errorMessage(e)))
+              }
               onRename={() => setRenaming(host)}
               onDirect={() => setDirecting(host)}
               onRemove={() => setRemoving(host)}
@@ -654,7 +659,14 @@ type Problem = {
 /** The problems of a server, a box each, most pressing first. */
 function problems(
   host: Host,
-  actions: { onLogIn: () => void; onInstall: () => void; onTryAgain: () => void; trying: boolean; tried: boolean },
+  actions: {
+    onLogIn: () => void;
+    onInstall: () => void;
+    onTryAgain: () => void;
+    onTakeOver: () => void;
+    trying: boolean;
+    tried: boolean;
+  },
 ): Problem[] {
   const list: Problem[] = [];
   const { link } = host;
@@ -681,6 +693,13 @@ function problems(
   }
   const dropped = reconnecting(host);
   if (dropped) list.push({ tone: "warn", text: dropped });
+  if (link.connection?.state === "taken_over") {
+    list.push({
+      tone: "warn",
+      text: "Pinrail on another computer is using this server. A server works with one computer at a time.",
+      action: { label: "Take over", name: `Take over ${host.name}`, onClick: actions.onTakeOver },
+    });
+  }
   if (host.kind === "direct" && link.install === "upgrade" && link.upgrade_command) {
     list.push({
       tone: "warn",
@@ -749,6 +768,7 @@ function HostRow({
   onInstall,
   onUninstall,
   onTryAgain,
+  onTakeOver,
   onRename,
   onDirect,
   onRemove,
@@ -762,6 +782,8 @@ function HostRow({
   onUninstall: () => void;
   /** checks the server now, until it says what it found */
   onTryAgain: () => Promise<void>;
+  /** connects to the server that another computer took over */
+  onTakeOver: () => void;
   onRename: () => void;
   onDirect: () => void;
   onRemove: () => void;
@@ -838,7 +860,7 @@ function HostRow({
       {loggingIn ? <HostLogin host={host} onDone={onLoginDone} /> : null}
       {local || loggingIn
         ? null
-        : problems(host, { onLogIn, onInstall, onTryAgain: tryAgain, trying, tried }).map((problem, i) => (
+        : problems(host, { onLogIn, onInstall, onTryAgain: tryAgain, onTakeOver, trying, tried }).map((problem, i) => (
             <HostProblem key={i} problem={problem} />
           ))}
       {!local && linked && host.link.install !== "uninstalling" ? <HostAgents host={host} /> : null}

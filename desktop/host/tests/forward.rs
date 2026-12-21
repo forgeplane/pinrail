@@ -204,3 +204,36 @@ fn cores_that_start_the_forwarder_at_once_share_one_port() {
             .unwrap();
     assert_eq!(info["url"], urls[0].as_str());
 }
+
+#[test]
+fn a_request_to_a_computer_that_another_took_over_from_answers_503() {
+    let folders = folders();
+    let host = serve(&folders, &[]);
+    let mut first = Client::connect(&host.registration).unwrap();
+    first.call("events.subscribe", json!({})).unwrap();
+    let url = first.call("api.start", json!({})).unwrap()["url"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let pairing = first
+        .call("host.pair_code", json!({"address": "127.0.0.1"}))
+        .unwrap();
+    let asking = std::thread::spawn(move || {
+        let started = std::time::Instant::now();
+        let (status, _) = request(&url, "POST", "/api/v1/reviews", "{}");
+        (status, started.elapsed())
+    });
+    api(&mut first);
+    // the first computer still answers a call that waits for a device
+    // when another takes the host over, so its connection stays open
+    // while the other subscribes
+    let _answering = std::thread::spawn(move || {
+        first.call("host.pair_wait", json!({"pairing": pairing["pairing"]}))
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    let mut second = Client::connect(&host.registration).unwrap();
+    second.call("events.subscribe", json!({})).unwrap();
+    let (status, took) = asking.join().unwrap();
+    assert_eq!(status, 503);
+    assert!(took < Duration::from_secs(5), "{took:?}");
+}

@@ -90,7 +90,8 @@ fn a_second_controller_replaces_the_first() {
     let host = serve(&folders, &[]);
     let first = Client::connect(&host.registration).unwrap();
     let mut second = Client::connect(&host.registration).unwrap();
-    assert_eq!(first.wait_closed(), Some(json!({"reason": "replaced"})));
+    // two clients that name no link are taken for two computers
+    assert_eq!(first.wait_closed(), Some(json!({"reason": "taken over"})));
     assert!(second.call("host.info", json!({})).is_ok());
 }
 

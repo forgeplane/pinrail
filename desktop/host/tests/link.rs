@@ -145,7 +145,10 @@ async fn after_a_dropped_connection_the_link_gets_the_events_it_missed() {
     let spawned = blocking.await.unwrap();
     let id = spawned["terminal"].as_str().unwrap().to_string();
 
-    // the link comes back to the same host and resumes its events
+    // the link waits until it is told to take the host back, then resumes
+    // its events
+    state_until(&link, |s| *s == HostState::TakenOver).await;
+    link.reconnect();
     let (again, terminals) = connected(&mut events).await;
     assert_eq!(again, instance);
     assert!(
@@ -884,4 +887,32 @@ async fn a_refused_subscription_ends_the_connection() {
     };
     assert!(reason.contains("events.subscribe"), "{reason}");
     link.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_taken_over_by_another_computer_waits_until_told_to_take_it_back() {
+    let folders = folders();
+    let _stop = StopHost(folders.data.clone());
+    let first = HostLink::start(launcher(&folders), "pinrail-core/test");
+    state_until(&first, |s| matches!(s, HostState::Ready { .. })).await;
+    let second = HostLink::start(launcher(&folders), "pinrail-core/test");
+    state_until(&second, |s| matches!(s, HostState::Ready { .. })).await;
+    state_until(&first, |s| *s == HostState::TakenOver).await;
+
+    // over several of the delays between reconnects, neither replaces the
+    // other again
+    let mut states = second.watch();
+    states.borrow_and_update();
+    tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+    assert!(!states.has_changed().unwrap(), "{:?}", second.state());
+    assert_eq!(first.state(), HostState::TakenOver);
+    assert!(second.call("host.info", json!({})).await.is_ok());
+
+    // taking it back
+    first.reconnect();
+    state_until(&first, |s| matches!(s, HostState::Ready { .. })).await;
+    state_until(&second, |s| *s == HostState::TakenOver).await;
+    assert!(first.call("host.info", json!({})).await.is_ok());
+    first.stop();
+    second.stop();
 }

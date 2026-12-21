@@ -18,8 +18,11 @@ pub(super) enum Failure {
     Retry(String),
     /// Trying again cannot help.
     Fatal(String),
+    /// Another computer's link took the host over: wait until told to
+    /// reconnect.
+    TakenOver(String),
 }
-use Failure::{Fatal, Retry};
+use Failure::{Fatal, Retry, TakenOver};
 
 /// What the link does next.
 enum Phase {
@@ -32,8 +35,8 @@ enum Phase {
     /// reason.
     Wait(String),
     /// Wait until told to reconnect: the host speaks another generation of
-    /// the protocol.
-    Incompatible,
+    /// the protocol, or another computer took it over.
+    Held,
 }
 
 impl HostLink {
@@ -71,7 +74,10 @@ impl HostLink {
                     };
                     match (outcome, next) {
                         // a better route: no delay, and no gap
-                        (Ok(reason) | Err(Retry(reason) | Fatal(reason)), Some(better)) => {
+                        (
+                            Ok(reason) | Err(Retry(reason) | Fatal(reason) | TakenOver(reason)),
+                            Some(better),
+                        ) => {
                             attempt = 0;
                             self.inner.moving.store(true, Ordering::SeqCst);
                             self.disconnected(&reason);
@@ -88,7 +94,13 @@ impl HostLink {
                             self.inner
                                 .state
                                 .send_replace(HostState::Incompatible { reason });
-                            Phase::Incompatible
+                            Phase::Held
+                        }
+                        (Err(TakenOver(reason)), None) => {
+                            self.moved();
+                            self.disconnected(&reason);
+                            self.inner.state.send_replace(HostState::TakenOver);
+                            Phase::Held
                         }
                     }
                 }
@@ -107,9 +119,9 @@ impl HostLink {
                     }
                     Phase::Connect
                 }
-                // an incompatible host is not retried until the link is
-                // told to
-                Phase::Incompatible => tokio::select! {
+                // an incompatible host, or one another computer took over,
+                // is not retried until the link is told to
+                Phase::Held => tokio::select! {
                     () = self.inner.stop.notified() => break,
                     () = self.inner.reconnect.notified() => {
                         attempt = 0;

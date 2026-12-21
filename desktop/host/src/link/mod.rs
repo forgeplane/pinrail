@@ -88,6 +88,9 @@ pub enum HostState {
     Incompatible {
         reason: String,
     },
+    /// Another computer's link took the host over. The link waits until
+    /// told to reconnect.
+    TakenOver,
     /// The link was stopped.
     Offline,
 }
@@ -193,6 +196,9 @@ struct Pending {
 
 struct Inner {
     client: String,
+    /// This link's id, which the host tells apart from another
+    /// computer's link that takes its place.
+    id: String,
     /// Whether to ask the host to compress the link.
     compress: bool,
     connector: Connector,
@@ -244,6 +250,7 @@ impl HostLink {
         let link = Self {
             inner: Arc::new(Inner {
                 client: client.to_string(),
+                id: link_id(),
                 compress,
                 connector,
                 route: Mutex::new(None),
@@ -427,4 +434,17 @@ impl HostLink {
             .unwrap_or_else(|e| e.into_inner())
             .clone()
     }
+}
+
+/// A random id for a new link.
+fn link_id() -> String {
+    let mut bytes = [0u8; 8];
+    // a link without a random id is told apart by its time
+    if getrandom::fill(&mut bytes).is_err() {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default();
+        bytes = (now.as_nanos() as u64).to_le_bytes();
+    }
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }

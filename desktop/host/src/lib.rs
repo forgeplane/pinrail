@@ -70,6 +70,10 @@ mod win;
 /// `terminal.list` and `host.stop`, which never change within one.
 pub const GENERATION: u32 = 1;
 
+/// The reason in the `CLOSE` a host sends to a controller whose place
+/// another computer's link took.
+pub const TAKEN_OVER: &str = "taken over";
+
 /// "pinrail-host/<version>"
 pub fn name() -> String {
     format!("pinrail-host/{}", env!("CARGO_PKG_VERSION"))

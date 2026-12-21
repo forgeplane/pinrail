@@ -375,8 +375,8 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// A link's state: `connecting`, `ready`, `reconnecting`, `incompatible`
-/// or `offline`.
+/// A link's state: `connecting`, `ready`, `reconnecting`, `incompatible`,
+/// `taken_over` when another computer took the server over, or `offline`.
 fn link_status(link: &pinrail_host::link::HostLink) -> Value {
     use pinrail_host::link::{HostState, Route};
     match link.state() {
@@ -403,6 +403,7 @@ fn link_status(link: &pinrail_host::link::HostLink) -> Value {
         HostState::Incompatible { reason } => {
             json!({"enabled": true, "state": "incompatible", "reason": reason})
         }
+        HostState::TakenOver => json!({"enabled": true, "state": "taken_over"}),
         HostState::Offline => json!({"enabled": true, "state": "offline"}),
     }
 }

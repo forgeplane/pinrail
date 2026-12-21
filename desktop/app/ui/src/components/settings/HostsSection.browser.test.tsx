@@ -119,6 +119,10 @@ vi.mock("../../api/runtime", async (real) => {
         return end;
       },
       cancelHostPairing: async (id: string) => void fake.cancelledPairings.push(id),
+      takeOverHost: async (id: string) => {
+        fake.hosts = fake.hosts.map((h) => (h.id === id ? pi : h));
+        return pi;
+      },
       renameHost: async (id: string, name: string) => {
         if (fake.hosts.some((h) => h.id !== id && h.name === name)) {
           throw new ApiError(422, {
@@ -1052,4 +1056,18 @@ test("a server paired with a code shows the command that upgrades it, and cannot
   const dialog = page.getByRole("dialog", { name: "Direct connection to pi" });
   await expect.element(dialog.getByRole("button", { name: "Save" })).toBeVisible();
   await expect.element(dialog.getByRole("button", { name: "Turn off" })).not.toBeInTheDocument();
+});
+
+test("a server another computer took over says so, and Take over connects to it again", async () => {
+  const taken = { ...pi, link: { ...pi.link, connection: { enabled: true, state: "taken_over" as const } } };
+  fake.hosts = [local, taken];
+  await render(<HostsSection open />);
+  const row = page.getByTestId("host-h_pi");
+  await expect.element(row.getByText("In use by another computer")).toBeVisible();
+  await expect
+    .element(row.getByText("Pinrail on another computer is using this server.", { exact: false }))
+    .toBeVisible();
+  await row.getByRole("button", { name: "Take over pi" }).click();
+  await expect.element(row.getByText("Direct over Tailscale")).toBeVisible();
+  await expect.element(row.getByRole("button", { name: "Take over pi" })).not.toBeInTheDocument();
 });

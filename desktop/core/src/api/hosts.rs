@@ -35,6 +35,7 @@ pub fn routes() -> Router<ApiState> {
             get(show).patch(rename).delete(remove),
         )
         .route("/api/v1/hosts/{host}/check", post(check))
+        .route("/api/v1/hosts/{host}/take-over", post(take_over))
         .route("/api/v1/hosts/{host}/login", post(login).delete(stop_login))
         .route(
             "/api/v1/hosts/{host}/install",
@@ -525,6 +526,22 @@ pub(super) fn server_link(
         .runtime()
         .link(id)
         .ok_or_else(|| Error::Unavailable("The server is not connected.".into()).into())
+}
+
+/// Connects to a server that another computer took over, which that
+/// computer then gives up, and answers with the host. A server that was
+/// not taken over is left as it is.
+async fn take_over(
+    State(state): State<Arc<Pinrail>>,
+    _person: Person,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let link = server_link(&state, &id)?;
+    if link.state() == pinrail_host::link::HostState::TakenOver {
+        link.reconnect();
+    }
+    let host = remote(&state, &id)?;
+    Ok(Json(host_json(&state, &host)))
 }
 
 /// The devices paired with a server, each with `this` for this computer

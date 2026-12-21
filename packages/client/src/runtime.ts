@@ -97,7 +97,7 @@ export type Host = {
  *  when the host there speaks another version of the protocol. */
 export type HostConnection = {
   enabled: boolean;
-  state: "connecting" | "ready" | "reconnecting" | "incompatible" | "offline";
+  state: "connecting" | "ready" | "reconnecting" | "incompatible" | "taken_over" | "offline";
   attempt?: number;
   next_in?: number;
   reason?: string;
@@ -349,6 +349,8 @@ export const runtime = {
   renameHost: (id: string, name: string) => request<Host>("PATCH", `/api/v1/hosts/${seg(id)}`, { name }),
   removeHost: (id: string) => request<void>("DELETE", `/api/v1/hosts/${seg(id)}`),
   checkHost: (id: string) => request<Host>("POST", `/api/v1/hosts/${seg(id)}/check`),
+  /** Connects to a server that another computer took over. */
+  takeOverHost: (id: string) => request<Host>("POST", `/api/v1/hosts/${seg(id)}/take-over`),
   loginHost: (id: string) => request<{ terminal: string }>("POST", `/api/v1/hosts/${seg(id)}/login`),
   stopLogin: (id: string) => request<void>("DELETE", `/api/v1/hosts/${seg(id)}/login`),
   /** Installs or upgrades pinrail-host and pinrail on a server; `linked`
