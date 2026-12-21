@@ -290,12 +290,14 @@ fn a_starting_program_is_left_to_go_quiet_first() {
     // Git's shell on Windows takes seconds to start, quiet all the while,
     // and can pause between two lines for longer than a program that
     // draws does: there the message is sent once the program has started
-    // to draw, and waits for a longer quiet
+    // to draw, and waits for a longer quiet. Elsewhere each line starts a
+    // `sleep`, which on a busy machine, as under the whole suite, can take
+    // a few hundred milliseconds
     let quiet_ms = if cfg!(windows) {
         screen_shows(&mut client, &id, "drawing");
         1_500
     } else {
-        300
+        800
     };
     let started = Instant::now();
     client
