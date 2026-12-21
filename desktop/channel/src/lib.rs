@@ -1,12 +1,12 @@
 //! The encrypted channel of the links that do not run over SSH: a host
-//! reached directly, and a host or a phone reached through the relay.
+//! reached directly.
 //!
 //! A channel runs over any byte stream. The device opens it with
-//! [`connect`], and the host, or the core for a phone, answers with
-//! [`accept`]. Each side has a key pair of its own, and the device knows
-//! the host's public key from pairing. To pair by QR code, the two sides
-//! use [`connect_to_pair`] and [`accept_to_pair`], which also prove that
-//! both know the code's one-time secret.
+//! [`connect`], and the host answers with [`accept`]. Each side has a key
+//! pair of its own, and the device knows the host's public key from
+//! pairing. To pair by code, the two sides use [`connect_to_pair`] and
+//! [`accept_to_pair`], which also prove that both know the code's one-time
+//! secret.
 //!
 //! The handshake is Noise `IK`, or `IKpsk2` to pair. On the wire, the
 //! device sends a byte that names the handshake and then its message, and

@@ -70,8 +70,6 @@ pub fn control_dir(data_dir: &Path, uid: u32) -> PathBuf {
     }
 }
 
-/// The options that make `ssh` use the server's shared connection at
-/// `dir`, creating it when it is not there.
 /// The remote command of the link: the login shell, which then runs the
 /// installed host's `connect`.
 const LINK_REMOTE: &str = r#"exec sh -c 'exec "${SHELL:-/bin/sh}" -l -c "exec ~/.local/share/pinrail/bin/pinrail-host connect --start"'"#;
@@ -83,6 +81,8 @@ const START_REMOTE: &str = r#"exec sh -c 'exec "${SHELL:-/bin/sh}" -l -c "exec ~
 /// How long starting the installed host on a server may take.
 const START_WITHIN: std::time::Duration = std::time::Duration::from_secs(60);
 
+/// The options that make `ssh` use the server's shared connection at
+/// `dir`, creating it when it is not there.
 fn shared(dir: &Path) -> Vec<String> {
     vec![
         "-o".into(),

@@ -616,10 +616,10 @@ const DIRECT_SWEEP_EVERY: Duration = Duration::from_secs(2);
 /// not listen on, such as one whose interface was not up at start.
 const DIRECT_RETRY_EVERY: Duration = Duration::from_secs(3);
 
-/// The ids of the connections, local and direct.
 /// Makes a pairing code for `host.pair_code`: listens on `params.address`,
-/// or on the first address listened on, or on this machine's first
-/// address, Tailscale's before the LAN's, as well as on those listened on.
+/// or on the first address listened on, or on this machine's Tailscale
+/// address, else its address on the local network, as well as on those
+/// listened on. It never chooses a public address on its own.
 async fn pair_code(shared: &Arc<Shared>, params: &Value, owner: u64) -> Result<Value, String> {
     let kept = shared.direct.kept();
     let ip: std::net::IpAddr = match params["address"].as_str() {
@@ -739,6 +739,7 @@ async fn restore_unless_paired(shared: Arc<Shared>, id: u64, set: crate::direct:
     let _ = answer.await;
 }
 
+/// The ids of the connections, local and direct.
 static CONNECTIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 /// Listens for direct connections as `settings` says, and serves each that
@@ -1588,8 +1589,6 @@ impl Shared {
         terminals.insert(id, terminal);
     }
 
-    /// Stops every live terminal as the host shuts down, and waits until
-    /// they have ended.
     /// Hands every live terminal over to the next host, which finds the
     /// screens in `<data dir>/host/handover/`. The programs keep running
     /// in their holders.
@@ -1610,6 +1609,8 @@ impl Shared {
         answered_within(answers, Duration::from_secs(5)).await;
     }
 
+    /// Stops every live terminal as the host shuts down, and waits until
+    /// they have ended.
     async fn stop_all(&self) {
         {
             let terminals = self.terminals.lock().unwrap_or_else(|e| e.into_inner());

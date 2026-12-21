@@ -14,7 +14,7 @@ use crate::db::{NewRun, RunFilters, RunRow};
 use crate::error::Error;
 use crate::events::Notice;
 
-/// The host every run is on, until Pinrail reaches other computers.
+/// The id of this computer's host.
 pub const LOCAL: &str = "local";
 
 /// How long a stopped agent has to exit before it is killed.

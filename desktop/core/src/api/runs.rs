@@ -44,8 +44,8 @@ pub fn routes() -> Router<ApiState> {
 }
 
 /// Starts `agent` in `folder`, with an optional first `task`, extra `args`
-/// and the terminal's `cols` and `rows`. `host` is `local`, the only host
-/// so far. A `local_id` makes the call idempotent for 10 minutes. Answers
+/// and the terminal's `cols` and `rows`. `host` is `local` for this
+/// computer, or a server's id. A `local_id` makes the call idempotent for 10 minutes. Answers
 /// 201 with the run and its session, by Pinrail's id, whose
 /// `agent_session` is null until an agent that names its session itself
 /// reports it. A work `item`, by its key, is claimed for the new session,

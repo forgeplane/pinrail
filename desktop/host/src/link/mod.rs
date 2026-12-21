@@ -244,8 +244,8 @@ pub struct HostLink {
 impl HostLink {
     /// Starts linking to the host in the background. `client` names the
     /// core, such as "pinrail-core/0.6.0". Must be called in a runtime.
-    /// A link over a command, which crosses the network, is compressed
-    /// when the host can.
+    /// A link that crosses the network, over a command or directly, is
+    /// compressed when the host can.
     pub fn start(connector: Connector, client: &str) -> Self {
         let compress = connector.remote();
         Self::start_with(connector, client, compress)

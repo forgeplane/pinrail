@@ -5,7 +5,7 @@
 //! closes once it is no longer on the list.
 //!
 //! The host never listens on every address (`0.0.0.0` or `::`), and reads
-//! nothing from a connection before its handshake ends. Each source
+//! nothing from a connection but its handshake until the handshake ends. Each source
 //! address may start [`crate::budget::PER_SOURCE_PER_SECOND`] handshakes a
 //! second, all of them together [`crate::budget::TOTAL_PER_SECOND`], and a
 //! limited number may be in progress at once.
@@ -46,7 +46,7 @@ pub struct Settings {
 
 impl Settings {
     /// The settings in a `host.direct` call or `direct.json`. Each address
-    /// is a single interface's, listed once.
+    /// is a specific one, not `0.0.0.0` or `::`, and is listed once.
     pub fn from_json(value: &Value) -> Result<Self, String> {
         let addresses = value["addresses"]
             .as_array()

@@ -163,11 +163,11 @@ function pathHint(host: Host): boolean {
   return !probe.pinrail_path || !ours.includes(probe.pinrail_path);
 }
 
-/** A system's usual name: macOS for Darwin. */
 /** Whether the server stops its agents when the person logs out of it:
  *  lingering is off, and Pinrail could not turn it on. */
 const stopsAtLogout = (host: Host) => host.link.probe?.linger === false && !!host.link.probe.host_version;
 
+/** A system's usual name: macOS for Darwin. */
 const systemName = (system: string) => (system === "Darwin" ? "macOS" : system);
 
 /** When Pinrail tries the server again, in words. */
