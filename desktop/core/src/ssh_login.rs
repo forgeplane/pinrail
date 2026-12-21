@@ -435,6 +435,11 @@ impl Logins {
         state
     }
 
+    /// Whether Pinrail is being installed on, or removed from, `host`.
+    pub fn installing_on(&self, host: &str) -> bool {
+        self.installing().contains_key(host)
+    }
+
     fn installing(&self) -> std::sync::MutexGuard<'_, HashMap<String, crate::ssh_install::Stage>> {
         self.installing.lock().unwrap_or_else(|e| e.into_inner())
     }

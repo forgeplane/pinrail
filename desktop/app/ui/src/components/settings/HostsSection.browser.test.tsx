@@ -121,6 +121,10 @@ vi.mock("../../api/runtime", async (real) => {
         return end;
       },
       cancelHostPairing: async (id: string) => void fake.cancelledPairings.push(id),
+      pairHostAgain: async (id: string) => {
+        fake.hosts = fake.hosts.map((h) => (h.id === id ? { ...h, unpaired: false } : h));
+        return fake.hosts.find((h) => h.id === id);
+      },
       takeOverHost: async (id: string) => {
         fake.hosts = fake.hosts.map((h) => (h.id === id ? pi : h));
         return pi;
@@ -1130,4 +1134,32 @@ test("a public address typed in the Direct connection dialog is warned about", a
   await expect
     .element(dialog.getByText("may be reachable from the internet", { exact: false }))
     .not.toBeInTheDocument();
+});
+
+test("a server reached with SSH that another computer unpaired this one from offers Pair again", async () => {
+  fake.hosts = [local, { ...box, link: linkedLink, unpaired: true }];
+  await render(<HostsSection open />);
+  const row = page.getByTestId("host-h_box");
+  await expect.element(row.getByText("Pinrail connects to it over SSH only.", { exact: false })).toBeVisible();
+  await row.getByRole("button", { name: "Pair again with box" }).click();
+  await expect
+    .element(row.getByText("Pinrail connects to it over SSH only.", { exact: false }))
+    .not.toBeInTheDocument();
+});
+
+test("a server paired with a code that unpaired this computer opens Pair with a code from Pair again", async () => {
+  const unpaired = {
+    ...pi,
+    unpaired: true,
+    link: { ...pi.link, connection: { enabled: true, state: "unpaired" as const } },
+  };
+  fake.hosts = [local, unpaired];
+  await render(<HostsSection open />);
+  const row = page.getByTestId("host-h_pi");
+  await expect.element(row.getByText("No longer paired")).toBeVisible();
+  await expect.element(row.getByText("pinrail-host pair-code")).toBeVisible();
+  await row.getByRole("button", { name: "Pair again with pi" }).click();
+  await expect
+    .element(page.getByRole("dialog", { name: "Add a host" }).getByRole("radio", { name: "Pair with a code" }))
+    .toBeChecked();
 });

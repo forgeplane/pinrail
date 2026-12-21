@@ -694,8 +694,11 @@ async fn a_paired_device_connects_directly_until_it_is_removed() {
             break;
         }
     }
-    state_until(&link, |s| matches!(s, HostState::Reconnecting { .. })).await;
+    // and the link stops trying until it is told to
+    state_until(&link, |s| *s == HostState::Unpaired).await;
     assert_eq!(link.route(), None);
+    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    assert_eq!(link.state(), HostState::Unpaired);
     link.stop();
 }
 

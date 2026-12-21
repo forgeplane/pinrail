@@ -74,6 +74,10 @@ pub const GENERATION: u32 = 1;
 /// another computer's link took.
 pub const TAKEN_OVER: &str = "taken over";
 
+/// The reason in the `CLOSE` a host sends to a direct connection whose
+/// device is no longer paired.
+pub const UNPAIRED: &str = "unpaired";
+
 /// "pinrail-host/<version>"
 pub fn name() -> String {
     format!("pinrail-host/{}", env!("CARGO_PKG_VERSION"))

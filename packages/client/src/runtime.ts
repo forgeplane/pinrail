@@ -63,6 +63,9 @@ export type Host = {
   target: string | null;
   created_at: string;
   last_seen_at: string | null;
+  /** whether the server no longer lists this computer as paired, as when
+   *  another computer removed it */
+  unpaired?: boolean;
   /** the link's state: `ready` for this computer once its host runs; for
    *  a server, `checking`, `logged_in`, `login_needed` or `unreachable`,
    *  with what ssh said and the seconds until the next try; `paired` for a
@@ -97,7 +100,7 @@ export type Host = {
  *  when the host there speaks another version of the protocol. */
 export type HostConnection = {
   enabled: boolean;
-  state: "connecting" | "ready" | "reconnecting" | "incompatible" | "taken_over" | "offline";
+  state: "connecting" | "ready" | "reconnecting" | "incompatible" | "taken_over" | "unpaired" | "offline";
   attempt?: number;
   next_in?: number;
   reason?: string;
@@ -353,6 +356,9 @@ export const runtime = {
   checkHost: (id: string) => request<Host>("POST", `/api/v1/hosts/${seg(id)}/check`),
   /** Connects to a server that another computer took over. */
   takeOverHost: (id: string) => request<Host>("POST", `/api/v1/hosts/${seg(id)}/take-over`),
+  /** Pairs this computer again with a server reached with SSH that another
+   *  computer removed it from. */
+  pairHostAgain: (id: string) => request<Host>("POST", `/api/v1/hosts/${seg(id)}/pair-again`),
   loginHost: (id: string) => request<{ terminal: string }>("POST", `/api/v1/hosts/${seg(id)}/login`),
   stopLogin: (id: string) => request<void>("DELETE", `/api/v1/hosts/${seg(id)}/login`),
   /** Installs or upgrades pinrail-host and pinrail on a server; `linked`

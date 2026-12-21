@@ -91,6 +91,9 @@ pub enum HostState {
     /// Another computer's link took the host over. The link waits until
     /// told to reconnect.
     TakenOver,
+    /// The host no longer lists this computer as paired, as when another
+    /// computer removed it. The link waits until told to reconnect.
+    Unpaired,
     /// The link was stopped.
     Offline,
 }

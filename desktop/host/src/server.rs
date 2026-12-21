@@ -872,7 +872,7 @@ async fn connection<R, W>(
                 out.frame(Frame {
                     channel: CONTROL_CHANNEL,
                     kind: kind::CLOSE,
-                    payload: json!({"reason": "unpaired"}).to_string().into_bytes(),
+                    payload: json!({ "reason": crate::UNPAIRED }).to_string().into_bytes(),
                 });
                 break;
             }

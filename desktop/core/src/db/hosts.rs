@@ -18,6 +18,9 @@ pub struct HostRow {
     pub target: Option<String>,
     pub created_at: String,
     pub last_seen_at: Option<String>,
+    /// whether the server no longer lists this computer as paired, as when
+    /// another computer removed it
+    pub unpaired: bool,
 }
 
 /// A device paired with a server, as Settings lists it.
@@ -59,7 +62,7 @@ impl From<rusqlite::Error> for HostError {
 /// The longest name a host may have.
 pub const MAX_NAME: usize = 40;
 
-const COLUMNS: &str = "id, name, kind, target, created_at, last_seen_at";
+const COLUMNS: &str = "id, name, kind, target, created_at, last_seen_at, unpaired_at";
 
 fn row(r: &rusqlite::Row) -> rusqlite::Result<HostRow> {
     Ok(HostRow {
@@ -69,6 +72,7 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<HostRow> {
         target: r.get(3)?,
         created_at: r.get(4)?,
         last_seen_at: r.get(5)?,
+        unpaired: r.get::<_, Option<String>>(6)?.is_some(),
     })
 }
 
@@ -183,6 +187,59 @@ impl Db {
         )?;
         tx.commit()?;
         Ok(host)
+    }
+
+    /// The server paired with a code whose host key is `key`, which a new
+    /// link pairs again in place.
+    pub fn direct_host_with_key(&self, key: &str) -> rusqlite::Result<Option<HostRow>> {
+        self.read()
+            .query_row(
+                &format!(
+                    "SELECT {COLUMNS} FROM hosts
+                     WHERE removed_at IS NULL AND kind = 'direct' AND public_key = ?1"
+                ),
+                params![key],
+                row,
+            )
+            .optional()
+    }
+
+    /// Records that the server paired with a code `id` paired this computer
+    /// again, at the addresses `direct`.
+    pub fn pair_direct_again(&self, id: &str, direct: &str) -> rusqlite::Result<HostRow> {
+        let conn = self.conn();
+        conn.execute(
+            "UPDATE hosts SET direct = ?2, unpaired_at = NULL WHERE id = ?1",
+            params![id, direct],
+        )?;
+        conn.query_row(
+            &format!("SELECT {COLUMNS} FROM hosts WHERE id = ?1"),
+            params![id],
+            row,
+        )
+    }
+
+    /// Records that the server `id` no longer lists this computer as
+    /// paired, or, with `false`, that it pairs it again.
+    pub fn set_host_unpaired(&self, id: &str, unpaired: bool) -> rusqlite::Result<()> {
+        let at = unpaired.then(|| iso(Utc::now()));
+        self.conn().execute(
+            "UPDATE hosts SET unpaired_at = ?2 WHERE id = ?1",
+            params![id, at],
+        )?;
+        Ok(())
+    }
+
+    /// Whether the server `id` no longer lists this computer as paired.
+    pub fn host_unpaired(&self, id: &str) -> rusqlite::Result<bool> {
+        self.read()
+            .query_row(
+                "SELECT unpaired_at IS NOT NULL FROM hosts WHERE id = ?1",
+                params![id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map(|found| found.unwrap_or(false))
     }
 
     /// Refuses a server paired with a code before it is paired: a name that

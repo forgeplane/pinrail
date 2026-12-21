@@ -72,6 +72,8 @@ function stateOf(host: Host): { label: string; tone: Tone; detail?: string } {
       return { label: "Upgrade needed", tone: "warn" };
     case "taken_over":
       return { label: "In use by another computer", tone: "warn" };
+    case "unpaired":
+      return { label: "No longer paired", tone: "warn" };
   }
   switch (host.link.state) {
     case "paired":
@@ -179,6 +181,8 @@ export function HostsSection({ open }: { open: boolean }) {
   const [hosts, setHosts] = useState<Host[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  // the Pair with a code dialog, for a server that no longer pairs this computer
+  const [pairingAgain, setPairingAgain] = useState(false);
   const [renaming, setRenaming] = useState<Host | null>(null);
   const [directing, setDirecting] = useState<Host | null>(null);
   const [removing, setRemoving] = useState<Host | null>(null);
@@ -246,6 +250,11 @@ export function HostsSection({ open }: { open: boolean }) {
               onTakeOver={() =>
                 void runtime.takeOverHost(host.id).then(load, (e: unknown) => setError(errorMessage(e)))
               }
+              onPairAgain={() =>
+                host.kind === "direct"
+                  ? setPairingAgain(true)
+                  : void runtime.pairHostAgain(host.id).then(load, (e: unknown) => setError(errorMessage(e)))
+              }
               onRename={() => setRenaming(host)}
               onDirect={() => setDirecting(host)}
               onRemove={() => setRemoving(host)}
@@ -271,6 +280,16 @@ export function HostsSection({ open }: { open: boolean }) {
             else if (host.link.install === "needed") setInstalling(host);
           }}
           onClose={() => setAdding(false)}
+        />
+      ) : null}
+      {pairingAgain ? (
+        <AddHostDialog
+          mode="code"
+          onAdded={() => {
+            setPairingAgain(false);
+            void load();
+          }}
+          onClose={() => setPairingAgain(false)}
         />
       ) : null}
       {directing ? (
@@ -354,8 +373,16 @@ function AddHostHead({
   );
 }
 
-function AddHostDialog({ onAdded, onClose }: { onAdded: (host: Host) => void; onClose: () => void }) {
-  const [mode, setMode] = useState<AddMode>("ssh");
+function AddHostDialog({
+  mode: first = "ssh",
+  onAdded,
+  onClose,
+}: {
+  mode?: AddMode;
+  onAdded: (host: Host) => void;
+  onClose: () => void;
+}) {
+  const [mode, setMode] = useState<AddMode>(first);
   if (mode === "code") return <PairHostDialog onPaired={onAdded} onClose={onClose} onMode={setMode} />;
   return <SshHostDialog onAdded={onAdded} onClose={onClose} onMode={setMode} />;
 }
@@ -684,6 +711,7 @@ function problems(
     onInstall: () => void;
     onTryAgain: () => void;
     onTakeOver: () => void;
+    onPairAgain: () => void;
     trying: boolean;
     tried: boolean;
   },
@@ -718,6 +746,26 @@ function problems(
       tone: "warn",
       text: "Pinrail on another computer is using this server. A server works with one computer at a time.",
       action: { label: "Take over", name: `Take over ${host.name}`, onClick: actions.onTakeOver },
+    });
+  }
+  const pairAgain = { label: "Pair again", name: `Pair again with ${host.name}`, onClick: actions.onPairAgain };
+  if (host.kind === "direct" && link.connection?.state === "unpaired") {
+    list.push({
+      tone: "warn",
+      text: (
+        <>
+          Another computer removed this computer from the devices paired with this server. To connect again, run this on{" "}
+          {host.name}, choose Pair again and paste the link it prints:
+          <ServerCommand command="pinrail-host pair-code" />
+        </>
+      ),
+      action: pairAgain,
+    });
+  } else if (host.kind === "ssh" && host.unpaired) {
+    list.push({
+      tone: "warn",
+      text: "Another computer removed this computer from the devices paired with this server. Pinrail connects to it over SSH only.",
+      action: pairAgain,
     });
   }
   if (host.kind === "direct" && link.install === "upgrade" && link.upgrade_command) {
@@ -789,6 +837,7 @@ function HostRow({
   onUninstall,
   onTryAgain,
   onTakeOver,
+  onPairAgain,
   onRename,
   onDirect,
   onRemove,
@@ -804,6 +853,8 @@ function HostRow({
   onTryAgain: () => Promise<void>;
   /** connects to the server that another computer took over */
   onTakeOver: () => void;
+  /** pairs this computer again with a server that no longer lists it */
+  onPairAgain: () => void;
   onRename: () => void;
   onDirect: () => void;
   onRemove: () => void;
@@ -880,9 +931,9 @@ function HostRow({
       {loggingIn ? <HostLogin host={host} onDone={onLoginDone} /> : null}
       {local || loggingIn
         ? null
-        : problems(host, { onLogIn, onInstall, onTryAgain: tryAgain, onTakeOver, trying, tried }).map((problem, i) => (
-            <HostProblem key={i} problem={problem} />
-          ))}
+        : problems(host, { onLogIn, onInstall, onTryAgain: tryAgain, onTakeOver, onPairAgain, trying, tried }).map(
+            (problem, i) => <HostProblem key={i} problem={problem} />,
+          )}
       {!local && linked && host.link.install !== "uninstalling" ? <HostAgents host={host} /> : null}
       {local ? null : <HostDevices host={host} linked={linked} />}
       {menu ? (
@@ -1177,8 +1228,8 @@ function RemoveDeviceDialog({
         </h2>
       </div>
       <p className="dim">
-        {device.name} can no longer connect directly to this server. It can still log in with SSH if it has a key for
-        the server. To prevent that, remove its SSH key from the server too.
+        {device.name} can no longer connect directly to this server. If it has an SSH key for the server, it can still
+        log in with SSH and pair again from there. To prevent that, remove its SSH key from the server too.
       </p>
       {problem ? <p className="notice notice-danger">{problem}</p> : null}
       <div className="dialog-actions">

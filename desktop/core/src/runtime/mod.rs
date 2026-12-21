@@ -376,7 +376,8 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 /// A link's state: `connecting`, `ready`, `reconnecting`, `incompatible`,
-/// `taken_over` when another computer took the server over, or `offline`.
+/// `taken_over` when another computer took the server over, `unpaired` when
+/// the server no longer lists this computer, or `offline`.
 fn link_status(link: &pinrail_host::link::HostLink) -> Value {
     use pinrail_host::link::{HostState, Route};
     match link.state() {
@@ -404,6 +405,7 @@ fn link_status(link: &pinrail_host::link::HostLink) -> Value {
             json!({"enabled": true, "state": "incompatible", "reason": reason})
         }
         HostState::TakenOver => json!({"enabled": true, "state": "taken_over"}),
+        HostState::Unpaired => json!({"enabled": true, "state": "unpaired"}),
         HostState::Offline => json!({"enabled": true, "state": "offline"}),
     }
 }
@@ -492,7 +494,7 @@ fn link_servers(app: Arc<Pinrail>) {
                 .collect();
             let paired: Vec<String> = hosts
                 .into_iter()
-                .filter(|h| h.kind == "direct")
+                .filter(|h| h.kind == "direct" && !h.unpaired)
                 .map(|h| h.id)
                 .collect();
             let mut linked = app.runtime().servers();
@@ -534,9 +536,12 @@ fn link_servers(app: Arc<Pinrail>) {
 }
 
 /// The direct route to the server `id`, when the person turned it on and
-/// this computer is paired with the server.
+/// this computer is paired with the server, and the server still lists it.
 fn direct_connector(app: &Pinrail, id: &str) -> Option<pinrail_host::link::Connector> {
     let hosts = app.runtime().hosts();
+    if hosts.host_unpaired(id).ok()? {
+        return None;
+    }
     let settings: Value = serde_json::from_str(&hosts.host_direct(id).ok()??).ok()?;
     let settings = pinrail_host::direct::Settings::from_json(&settings).ok()?;
     let host = pinrail_host::pairing::parse_key(&hosts.host_key(id).ok()??)?;
@@ -706,6 +711,10 @@ fn pair_later(app: Arc<Pinrail>, host: String) {
         let Ok(Some(target)) = db.host(&host).map(|h| h.and_then(|h| h.target)) else {
             return;
         };
+        // another computer removed this one: paired again only on request
+        if db.host_unpaired(&host).unwrap_or(true) {
+            return;
+        }
         let data_dir = &app.config().data_dir;
         let before = db.host_key(&host).ok().flatten();
         if let Err(error) = app.logins().pair(db, data_dir, &host, &target).await {
@@ -763,7 +772,25 @@ pub(crate) async fn sync_devices(app: &Pinrail, host: &str, link: &pinrail_host:
             .map(|d| (pairing::key_text(&d.key), d.name, d.paired_at))
             .collect();
         db.set_host_devices(host, &devices)
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
+        // a server reached with SSH that paired this computer, and no longer
+        // lists it, had it removed by another computer
+        let this = crate::ssh_pair::device_key(&app.config().data_dir);
+        let ssh = db
+            .host(host)
+            .ok()
+            .flatten()
+            .is_some_and(|h| h.kind == "ssh");
+        if ssh
+            && let Some(this) = this
+            && db.host_key(host).ok().flatten().is_some()
+            && !devices.iter().any(|(key, _, _)| *key == this)
+            && !app.logins().installing_on(host)
+        {
+            db.set_host_unpaired(host, true)
+                .map_err(|e| e.to_string())?;
+        }
+        Ok::<(), String>(())
     };
     let done = tokio::time::timeout(DEVICES_WITHIN, sync)
         .await
@@ -924,6 +951,16 @@ async fn follow(app: Arc<Pinrail>, host: String, link: pinrail_host::link::HostL
             }
             changed = state.changed() => {
                 if changed.is_err() || *state.borrow() == HostState::Offline {
+                    break;
+                }
+                // another computer removed this one: the link starts again
+                // without the direct route, or, for a server paired with a
+                // code, not at all
+                if *state.borrow() == HostState::Unpaired {
+                    if let Err(error) = app.runtime().hosts().set_host_unpaired(&host, true) {
+                        tracing::warn!("recording that {host} unpaired this computer failed: {error}");
+                    }
+                    app.runtime().unlink(&host);
                     break;
                 }
             }

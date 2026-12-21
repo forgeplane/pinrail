@@ -36,6 +36,7 @@ pub fn routes() -> Router<ApiState> {
         )
         .route("/api/v1/hosts/{host}/check", post(check))
         .route("/api/v1/hosts/{host}/take-over", post(take_over))
+        .route("/api/v1/hosts/{host}/pair-again", post(pair_again))
         .route("/api/v1/hosts/{host}/login", post(login).delete(stop_login))
         .route(
             "/api/v1/hosts/{host}/install",
@@ -67,7 +68,7 @@ fn host_json(state: &Pinrail, host: &HostRow) -> Value {
     let link = if host.id == LOCAL {
         state.runtime().status()
     } else if host.kind == "direct" {
-        direct_status(state, &host.id)
+        direct_status(state, host)
     } else {
         let mut link = state.logins().status(&host.id);
         if let Some(connection) = state.runtime().server_status(&host.id) {
@@ -82,6 +83,7 @@ fn host_json(state: &Pinrail, host: &HostRow) -> Value {
         "target": host.target,
         "created_at": host.created_at,
         "last_seen_at": host.last_seen_at,
+        "unpaired": host.unpaired,
         "link": link,
     })
 }
@@ -89,8 +91,13 @@ fn host_json(state: &Pinrail, host: &HostRow) -> Value {
 /// The state of a server paired with a code: `paired`, with its
 /// `connection` once the core links to it, and `install` as `upgrade`, with
 /// the command to run there, while its Pinrail is older than this app's.
-fn direct_status(state: &Pinrail, id: &str) -> Value {
+fn direct_status(state: &Pinrail, host: &HostRow) -> Value {
+    let id = &host.id;
     let mut status = json!({"enabled": true, "state": "paired"});
+    if host.unpaired {
+        status["connection"] = json!({"enabled": true, "state": "unpaired"});
+        return status;
+    }
     if let Some(connection) = state.runtime().server_status(id) {
         let incompatible = connection["state"] == "incompatible";
         status["connection"] = connection;
@@ -563,6 +570,35 @@ async fn take_over(
     Ok(Json(host_json(&state, &host)))
 }
 
+/// Pairs this computer again with a server reached with SSH that another
+/// computer removed it from, and answers with the host. The link starts
+/// again with the direct route, if the person turned it on.
+async fn pair_again(
+    State(state): State<Arc<Pinrail>>,
+    _person: Person,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let (host, target) = server(&state, &id)?;
+    let hosts = state.runtime().hosts();
+    hosts.set_host_key(&id, None).map_err(Error::Database)?;
+    hosts
+        .set_host_unpaired(&id, false)
+        .map_err(Error::Database)?;
+    state
+        .logins()
+        .pair(hosts, &state.config().data_dir, &id, &target)
+        .await
+        .map_err(|why| {
+            Error::Unavailable(format!(
+                "Pinrail could not pair this computer with {} again: {why}",
+                host.name
+            ))
+        })?;
+    state.runtime().unlink(&id);
+    let host = remote(&state, &id)?;
+    Ok(Json(host_json(&state, &host)))
+}
+
 /// The devices paired with a server, each with `this` for this computer
 /// and `removing` for one the person removed that the server still has.
 fn devices_json(state: &Pinrail, id: &str) -> Result<Json<Value>, ApiError> {
@@ -913,11 +949,20 @@ async fn start_pairing(
     let name = body["name"]
         .as_str()
         .map_or_else(|| link.address.ip().to_string(), str::to_string);
-    let name = state
+    // a server already added pairs again in place, with its id and history
+    let again = state
         .runtime()
         .hosts()
-        .may_add_direct_host(&name, &key)
-        .map_err(host_error)?;
+        .direct_host_with_key(&key)
+        .map_err(Error::Database)?;
+    let name = match &again {
+        Some(host) => host.name.clone(),
+        None => state
+            .runtime()
+            .hosts()
+            .may_add_direct_host(&name, &key)
+            .map_err(host_error)?,
+    };
     let device = crate::ssh_pair::pairing_keys(state.runtime().hosts(), &state.config().data_dir)
         .map_err(Error::Unavailable)?;
     let asking = crate::code_pair::ask(&link, &device, &crate::ssh_pair::device_name())
@@ -942,12 +987,20 @@ async fn start_pairing(
             if *cancelled {
                 return;
             }
+            let add = || {
+                let direct = settings.to_json().to_string();
+                match &again {
+                    Some(host) => {
+                        let paired = app.runtime().hosts().pair_direct_again(&host.id, &direct);
+                        // the link starts again at the new address
+                        app.runtime().unlink(&host.id);
+                        paired.map_err(HostError::Database)
+                    }
+                    None => app.runtime().hosts().add_direct_host(&name, &key, &direct),
+                }
+            };
             let finished = match answer {
-                Ok(true) => match app.runtime().hosts().add_direct_host(
-                    &name,
-                    &key,
-                    &settings.to_json().to_string(),
-                ) {
+                Ok(true) => match add() {
                     Ok(host) => json!({"state": "paired", "host": host_json(&app, &host)}),
                     Err(error) => {
                         let message = match error {

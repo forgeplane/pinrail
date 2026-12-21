@@ -21,8 +21,11 @@ pub(super) enum Failure {
     /// Another computer's link took the host over: wait until told to
     /// reconnect.
     TakenOver(String),
+    /// The host no longer lists this computer as paired: wait until told
+    /// to reconnect.
+    Unpaired(String),
 }
-use Failure::{Fatal, Retry, TakenOver};
+use Failure::{Fatal, Retry, TakenOver, Unpaired};
 
 /// What the link does next.
 enum Phase {
@@ -75,7 +78,11 @@ impl HostLink {
                     match (outcome, next) {
                         // a better route: no delay, and no gap
                         (
-                            Ok(reason) | Err(Retry(reason) | Fatal(reason) | TakenOver(reason)),
+                            Ok(reason)
+                            | Err(
+                                Retry(reason) | Fatal(reason) | TakenOver(reason)
+                                | Unpaired(reason),
+                            ),
                             Some(better),
                         ) => {
                             attempt = 0;
@@ -102,6 +109,12 @@ impl HostLink {
                             self.inner.state.send_replace(HostState::TakenOver);
                             Phase::Held
                         }
+                        (Err(Unpaired(reason)), None) => {
+                            self.moved();
+                            self.disconnected(&reason);
+                            self.inner.state.send_replace(HostState::Unpaired);
+                            Phase::Held
+                        }
                     }
                 }
                 Phase::Wait(reason) => {
@@ -119,7 +132,8 @@ impl HostLink {
                     }
                     Phase::Connect
                 }
-                // an incompatible host, or one another computer took over,
+                // an incompatible host, one another computer took over, or one
+                // that no longer lists this computer as paired,
                 // is not retried until the link is told to
                 Phase::Held => tokio::select! {
                     () = self.inner.stop.notified() => break,

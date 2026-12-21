@@ -3,7 +3,7 @@
 //! better route replaces it.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -128,6 +128,13 @@ impl Connection {
 struct Events {
     passing: bool,
     seen: u64,
+}
+
+/// Why the host closed a connection in a way that ends the link's tries.
+#[derive(Clone, Copy)]
+enum Held {
+    TakenOver,
+    Unpaired,
 }
 
 /// How a connection's serving ended.
@@ -290,8 +297,9 @@ impl HostLink {
         }));
         let passing = events.clone();
         let reading = connection.clone();
-        let taken = Arc::new(AtomicBool::new(false));
-        let taking = taken.clone();
+        // why the host closed it, when that ends the link's tries
+        let held = Arc::new(Mutex::new(None::<Held>));
+        let holding = held.clone();
         let read = Box::pin(async move {
             loop {
                 let frame = match tokio::time::timeout(SILENCE, frame::read(&mut reader)).await {
@@ -307,8 +315,12 @@ impl HostLink {
                 if frame.kind == kind::CLOSE {
                     let close = serde_json::from_slice::<Value>(&frame.payload).unwrap_or_default();
                     if close["reason"] == crate::TAKEN_OVER {
-                        taking.store(true, Ordering::SeqCst);
+                        *holding.lock().unwrap_or_else(|e| e.into_inner()) = Some(Held::TakenOver);
                         return "another computer took over the host".to_string();
+                    }
+                    if close["reason"] == crate::UNPAIRED {
+                        *holding.lock().unwrap_or_else(|e| e.into_inner()) = Some(Held::Unpaired);
+                        return "the host no longer lists this computer as paired".to_string();
                     }
                     let reason = String::from_utf8_lossy(&frame.payload).into_owned();
                     return format!("the host closed the connection: {reason}");
@@ -384,8 +396,10 @@ impl HostLink {
         connection.close();
         let seen = events.lock().unwrap_or_else(|e| e.into_inner()).seen;
         *resume = Some((instance, seen));
-        if taken.load(Ordering::SeqCst) {
-            return Err(Failure::TakenOver(reason));
+        match *held.lock().unwrap_or_else(|e| e.into_inner()) {
+            Some(Held::TakenOver) => return Err(Failure::TakenOver(reason)),
+            Some(Held::Unpaired) => return Err(Failure::Unpaired(reason)),
+            None => {}
         }
         if matches!(*self.inner.state.borrow(), HostState::Ready { .. }) {
             return Ok(reason);

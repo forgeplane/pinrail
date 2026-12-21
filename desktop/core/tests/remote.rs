@@ -1588,8 +1588,8 @@ async fn a_server_paired_with_a_code_is_added_and_connects_directly() {
     assert_eq!(listed["link"]["connection"]["state"], "ready", "{listed}");
     assert_eq!(listed["link"].get("install"), None, "{listed}");
 
-    // the same link does not add it again, nor does SSH reach it, nor can
-    // its direct connection be turned off
+    // the same link works once, SSH does not reach the server, and its
+    // direct connection cannot be turned off
     let (status, again) = call(
         &app,
         "POST",
@@ -1597,8 +1597,9 @@ async fn a_server_paired_with_a_code_is_added_and_connects_directly() {
         Some(json!({"link": link, "name": "pi again"})),
     )
     .await;
-    assert_eq!(status, 422, "{again}");
-    assert_eq!(again["violations"][0]["path"], "link", "{again}");
+    assert_eq!(status, 502, "{again}");
+    let (_, hosts) = call(&app, "GET", "/api/v1/hosts", None).await;
+    assert_eq!(hosts["hosts"].as_array().unwrap().len(), 2, "{hosts}");
     let check = format!("/api/v1/hosts/{host}/check");
     assert_eq!(call(&app, "POST", &check, None).await.0, 422);
     let direct = format!("/api/v1/hosts/{host}/direct");
@@ -1882,4 +1883,102 @@ async fn a_server_removed_while_offline_gives_the_command_that_unpairs_this_comp
         .unwrap();
     assert!(ran.status.success(), "{ran:?}");
     assert_eq!(pairing::devices(&paths).unwrap(), []);
+}
+
+/// Removes this computer from the devices the host on `server` pairs, as
+/// another computer does in Settings.
+async fn unpair_elsewhere(server: &Server, app: &App) {
+    let data = server.state.join("home/.local/share/pinrail");
+    let registration = pinrail_host::registration::Registration::read(
+        &pinrail_host::paths::Paths::new(&data).registration(),
+    )
+    .unwrap();
+    let key = pinrail_core::ssh_pair::device_key(&app.state.config().data_dir).unwrap();
+    tokio::task::spawn_blocking(move || {
+        pinrail_host::client::Client::observe(&registration)
+            .unwrap()
+            .call("machine.unpair", json!({ "device": key }))
+            .unwrap();
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_that_another_computer_unpaired_this_one_from_connects_over_ssh_until_paired_again()
+ {
+    use pinrail_host::pairing;
+    let linked = linked().await;
+    let (app, host) = (&linked.app, &linked.host);
+    paired(app, host).await;
+    let port = free_port();
+    let on = json!({"addresses": ["127.0.0.1"], "port": port});
+    let direct = format!("/api/v1/hosts/{host}/direct");
+    assert_eq!(call(app, "PUT", &direct, Some(on)).await.0, 200);
+    routed(app, host, "direct").await;
+
+    unpair_elsewhere(&linked.server, app).await;
+    routed(app, host, "ssh").await;
+    let (_, listed) = call(app, "GET", &format!("/api/v1/hosts/{host}"), None).await;
+    assert_eq!(listed["unpaired"], true, "{listed}");
+    // and it stays removed, over reconnects too
+    let paths =
+        pinrail_host::paths::Paths::new(&linked.server.state.join("home/.local/share/pinrail"));
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(pairing::devices(&paths).unwrap(), []);
+    assert_eq!(
+        app.state.runtime().server_status(host).unwrap()["route"],
+        "ssh"
+    );
+
+    let (status, again) = call(
+        app,
+        "POST",
+        &format!("/api/v1/hosts/{host}/pair-again"),
+        None,
+    )
+    .await;
+    assert_eq!(status, 200, "{again}");
+    assert_eq!(again["unpaired"], false, "{again}");
+    assert_eq!(pairing::devices(&paths).unwrap().len(), 1);
+    routed(app, host, "direct").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_paired_with_a_code_that_unpaired_this_computer_pairs_again_in_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, server, _pairing, host) = a_server_paired_by_code(dir.path(), Vec::new()).await;
+    unpair_elsewhere(&server, &app).await;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let listed = loop {
+        let (_, listed) = call(&app, "GET", &format!("/api/v1/hosts/{host}"), None).await;
+        if listed["link"]["connection"]["state"] == "unpaired" {
+            break listed;
+        }
+        assert!(Instant::now() < deadline, "{listed}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    assert_eq!(listed["unpaired"], true, "{listed}");
+
+    // a new link pairs the same server again, keeping its id
+    let mut pairing = PairCode::start(&server, free_port());
+    let link = pairing.line_with("pinrail://pair?").trim().to_string();
+    let (status, started) = call(
+        &app,
+        "POST",
+        "/api/v1/hosts/pairings",
+        Some(json!({"link": link, "name": "another name"})),
+    )
+    .await;
+    assert_eq!(status, 201, "{started}");
+    pairing.line_with("asks to pair");
+    pairing.answer(true);
+    let done = paired_by_code(&app, started["id"].as_str().unwrap()).await;
+    assert_eq!(done["state"], "paired", "{done}");
+    assert_eq!(done["host"]["id"], host.as_str(), "{done}");
+    assert_eq!(done["host"]["name"], "pi", "{done}");
+    assert_eq!(done["host"]["unpaired"], false, "{done}");
+    routed(&app, &host, "direct").await;
+    let (_, hosts) = call(&app, "GET", "/api/v1/hosts", None).await;
+    assert_eq!(hosts["hosts"].as_array().unwrap().len(), 2, "{hosts}");
 }
