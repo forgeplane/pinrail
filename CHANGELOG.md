@@ -42,6 +42,11 @@ The `pinrail` command ships inside the app and carries the app's version.
   menu in Settings › Hosts. Pinrail uses SSH when the address cannot be
   reached, switches back to the direct connection once it works again,
   and shows which way each server is connected.
+- Add a server without SSH by pairing it with a code. Install Pinrail on
+  the server with `install.sh --server` and run `pinrail-host pair-code`
+  there. Then paste the link it prints in Settings › Hosts › Add a host ›
+  **Pair with a code**, and confirm on the server that both show the same
+  code. Pinrail starts the host at login there with a user service.
 - Keep open terminals running when the connection to their host drops for
   a moment or switches to a faster route. They no longer reconnect.
 - Search across Settings with `/` or the search field in the sidebar.
