@@ -2,7 +2,7 @@
 // (deb, rpm, AppImage), SHA-256 verification, --dry-run, and error paths.
 
 import assert from "node:assert/strict";
-import { execFile, execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -589,7 +589,7 @@ test("--server on Linux installs the host from the release, links it, and instal
     assert.equal(fs.readlinkSync(path.join(binDir, "pinrail-host")), path.join(dest, "pinrail-host"));
     assert.equal(fs.readlinkSync(path.join(binDir, "pinrail")), path.join(dest, "pinrail"));
     assert.equal(fs.readFileSync(path.join(home, "service.log"), "utf8"), "install\n");
-    assert.match(res.stdout, /pinrail-host pair-code/);
+    assert.match(res.stdout, /pinrail-host"? pair-code/);
   } finally {
     await srv.close();
     fs.rmSync(home, { recursive: true, force: true });
@@ -669,7 +669,108 @@ test("--server on macOS installs the app and the service of the host inside it",
     assert.equal(res.status, 0, res.stderr);
     assert.equal(fs.readlinkSync(path.join(binDir, "pinrail-host")), path.join(appDir, host));
     assert.equal(fs.readFileSync(path.join(home, "service.log"), "utf8"), "install\n");
-    assert.match(res.stdout, /pinrail-host pair-code/);
+    assert.match(res.stdout, /pinrail-host"? pair-code/);
+  } finally {
+    await srv.close();
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// The command the installer prints after "Uninstall: ".
+function uninstallLine(stdout) {
+  const line = stdout.split("\n").find((l) => l.startsWith("Uninstall: "));
+  assert.ok(line, stdout);
+  return line.slice("Uninstall: ".length);
+}
+
+test("--server on Linux removes only what it installed, and leaves another link and file alone", async () => {
+  const home = makeTempDir("pinrail-linux-server-remove-");
+  const binDir = path.join(home, ".local", "bin");
+  const dest = path.join(home, ".local", "share", "pinrail", "bin");
+  // a pinrail-host link of another program, and a file of the person's
+  const other = path.join(home, "other-host");
+  writeExecutable(other, "#!/bin/sh\n");
+  fs.mkdirSync(binDir, { recursive: true });
+  fs.symlinkSync(other, path.join(binDir, "pinrail-host"));
+  fs.mkdirSync(dest, { recursive: true });
+  fs.writeFileSync(path.join(dest, "notes.txt"), "mine\n");
+  const hostTar = buildTarGz({
+    "pinrail-host": { content: fakeHost("0.8.1"), mode: 0o755 },
+    pinrail: { content: "#!/bin/sh\necho 'pinrail 0.8.1'\n", mode: 0o755 },
+  });
+  const srv = await startAssetServer({ "pinrail-host-0.8.1-x86_64-unknown-linux-musl.tar.gz": hostTar });
+  try {
+    const res = await runInstaller(["--server", "--bin-dir", binDir], {
+      HOME: home,
+      PINRAIL_OS: "Linux",
+      PINRAIL_ARCH: "x86_64",
+      PINRAIL_RELEASES_BASE: srv.baseUrl,
+    });
+    assert.equal(res.status, 0, res.stderr);
+    assert.equal(fs.readlinkSync(path.join(binDir, "pinrail-host")), other);
+    const line = uninstallLine(res.stdout);
+    assert.doesNotMatch(line, /rm -rf/);
+    const removed = spawnSync("/bin/sh", ["-c", line], { env: { PATH: process.env.PATH, HOME: home } });
+    assert.equal(removed.status, 0, String(removed.stderr));
+    assert.equal(fs.existsSync(path.join(dest, "pinrail-host")), false);
+    assert.equal(fs.existsSync(path.join(binDir, "pinrail")), false);
+    assert.equal(fs.readlinkSync(path.join(binDir, "pinrail-host")), other);
+    assert.equal(fs.readFileSync(path.join(dest, "notes.txt"), "utf8"), "mine\n");
+  } finally {
+    await srv.close();
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("--server on Linux names its commands in full when their folder is not on the PATH", async () => {
+  const home = makeTempDir("pinrail-linux-server-path-");
+  const binDir = path.join(home, "bin-not-on-path");
+  const hostTar = buildTarGz({
+    "pinrail-host": { content: fakeHost("0.8.1"), mode: 0o755 },
+    pinrail: { content: "#!/bin/sh\necho 'pinrail 0.8.1'\n", mode: 0o755 },
+  });
+  const srv = await startAssetServer({ "pinrail-host-0.8.1-x86_64-unknown-linux-musl.tar.gz": hostTar });
+  try {
+    const res = await runInstaller(["--server", "--bin-dir", binDir], {
+      HOME: home,
+      PINRAIL_OS: "Linux",
+      PINRAIL_ARCH: "x86_64",
+      PINRAIL_RELEASES_BASE: srv.baseUrl,
+    });
+    assert.equal(res.status, 0, res.stderr);
+    const host = path.join(home, ".local", "share", "pinrail", "bin", "pinrail-host");
+    assert.ok(res.stdout.includes(`"${host}" pair-code`), res.stdout);
+    assert.ok(uninstallLine(res.stdout).startsWith(`"${host}" service remove`), res.stdout);
+  } finally {
+    await srv.close();
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("--server on macOS says how to pair and remove the service, and leaves another pinrail alone", async () => {
+  const home = makeTempDir("pinrail-mac-server-text-");
+  const appDir = path.join(home, "Applications");
+  const binDir = path.join(home, ".local", "bin");
+  writeExecutable(path.join(binDir, "pinrail"), "#!/bin/sh\necho 'pinrail of my own'\n");
+  const host = "Pinrail.app/Contents/Helpers/Pinrail Host.app/Contents/MacOS/pinrail-host";
+  const bundle = buildTarGz({
+    "Pinrail.app/Contents/Info.plist": { content: "<plist>0.8.1</plist>\n" },
+    "Pinrail.app/Contents/MacOS/pinrail-cli": { content: '#!/bin/sh\necho "pinrail 0.8.1"\n', mode: 0o755 },
+    [host]: { content: fakeHost("0.8.1"), mode: 0o755 },
+  });
+  const srv = await startAssetServer({ "pinrail-app-universal.app.tar.gz": bundle });
+  try {
+    const res = await runInstaller(["--server", "--app-dir", appDir, "--bin-dir", binDir], {
+      HOME: home,
+      PINRAIL_OS: "Darwin",
+      PINRAIL_ARCH: "arm64",
+      PINRAIL_RELEASES_BASE: srv.baseUrl,
+      PINRAIL_SKIP_CODESIGN: "1",
+    });
+    assert.equal(res.status, 0, res.stderr);
+    assert.doesNotMatch(res.stdout, /open Pinrail/);
+    assert.match(uninstallLine(res.stdout), /service remove/);
+    assert.equal(execFileSync(path.join(binDir, "pinrail"), { encoding: "utf8" }).trim(), "pinrail of my own");
   } finally {
     await srv.close();
     fs.rmSync(home, { recursive: true, force: true });

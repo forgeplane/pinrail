@@ -16,6 +16,8 @@ REPO="forgeplane/pinrail"
 DOWNLOAD_PAGE="https://pinrail.dev/download/"
 DOCS_URL="https://pinrail.dev/docs/getting-started/install/"
 TMP_DIR=""
+# the links to programs this script made, quoted, for the uninstall line
+LINKED=""
 STAGE_DIR=""
 BACKUP_DIR=""
 TARGET_APP=""
@@ -338,6 +340,7 @@ install_macos() {
   app_dir=$2
   bin_dir=$3
   dry_run=$4
+  server=$5
   if [ "$app_dir" != "/" ]; then
     app_dir=${app_dir%/}
   fi
@@ -420,6 +423,20 @@ install_macos() {
   fi
 
   mkdir -p "$bin_dir"
+  if [ "$server" = "1" ]; then
+    # a server: the host and the CLI, linked unless others are there
+    LINKED=""
+    host="$app_path/Contents/Helpers/Pinrail Host.app/Contents/MacOS/pinrail-host"
+    link_command "$app_path/Contents/MacOS/pinrail-cli" "$bin_dir" "pinrail"
+    link_command "$host" "$bin_dir" "pinrail-host"
+    say ""
+    say "Pinrail installed to $app_path"
+    print_path_hint "$bin_dir"
+    run=$(command_name "$bin_dir" "$host" pinrail-host)
+    install_service "$host" "$run"
+    say "Uninstall: $run service remove; $run stop; rm -rf \"$app_path\"; rm -f$LINKED"
+    return 0
+  fi
   ln -sfn "$app_path/Contents/MacOS/pinrail-cli" "$bin_dir/pinrail"
 
   say ""
@@ -579,27 +596,58 @@ EOF
   esac
 }
 
-# Links $bin_dir/$name to $target, unless something else is there already.
+# Links $bin_dir/$name to $target, unless something else is there
+# already: a file, or a link to a program that is not Pinrail's. Adds the
+# link to LINKED, for the uninstall line.
 link_command() {
   target=$1
   bin_dir=$2
   name=$3
   link="$bin_dir/$name"
-  if [ -L "$link" ] || [ ! -e "$link" ]; then
+  if [ ! -e "$link" ] && [ ! -L "$link" ]; then
+    ln -sfn "$target" "$link"
+  elif [ -L "$link" ] && pinrail_link "$link"; then
     ln -sfn "$target" "$link"
   else
     warn "left $link as it is; $target is the $name this script installed"
+    return 0
   fi
+  LINKED="$LINKED \"$link\""
+}
+
+# Whether the link $1 leads to a program of Pinrail's: one installed for a
+# server, or one inside the app.
+pinrail_link() {
+  case "$(readlink "$1")" in
+    "$HOME/.local/share/pinrail/"* | */Pinrail.app/* | */pinrail-app*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# How to run the program $2, linked in $1 as $3: by its name when $1 is
+# on the PATH and the link is the script's, otherwise by its full path.
+command_name() {
+  case ":${PATH:-}:" in
+    *":$1:"*)
+      if [ "$(readlink "$1/$3" 2>/dev/null)" = "$2" ]; then
+        printf '%s' "$3"
+        return 0
+      fi
+      ;;
+  esac
+  printf '"%s"' "$2"
 }
 
 # Installs the service that starts the host at login, and says how to pair.
+# $2 is how to run the host, as command_name gives it.
 install_service() {
   host=$1
+  run=$2
   "$host" service install || fail "could not install the service that starts the Pinrail host"
   say ""
   say "To pair this machine with Pinrail on your computer, run:"
   say ""
-  say "  pinrail-host pair-code"
+  say "  $run pair-code"
   say ""
   say "It prints a link to paste into Pinrail, in Settings > Hosts > Add a host > Pair with a code."
 }
@@ -626,7 +674,10 @@ install_server_linux() {
   need awk
   need tar
 
-  TMP_DIR=$(mktemp -d)
+  # staged beside where it is installed: the programs run once before they
+  # are installed, and /tmp may not allow that
+  mkdir -p "$dest" "$bin_dir"
+  TMP_DIR=$(mktemp -d "$dest/.install.XXXXXX")
   say "Fetching SHA256SUMS..."
   curl -fsSL "$base_url/SHA256SUMS" -o "$TMP_DIR/SHA256SUMS" \
     || fail "failed to fetch $base_url/SHA256SUMS"
@@ -651,7 +702,6 @@ install_server_linux() {
     "$TMP_DIR/host/$program" --version >/dev/null 2>&1 \
       || fail "the $program in the archive does not run on this machine"
   done
-  mkdir -p "$dest" "$bin_dir"
   install_file_atomic "$TMP_DIR/host/pinrail-host" "$dest" "pinrail-host"
   install_file_atomic "$TMP_DIR/host/pinrail" "$dest" "pinrail"
   link_command "$dest/pinrail-host" "$bin_dir" "pinrail-host"
@@ -660,8 +710,11 @@ install_server_linux() {
   say ""
   say "Pinrail host installed to $dest"
   print_path_hint "$bin_dir"
-  install_service "$dest/pinrail-host"
-  say "Uninstall: pinrail-host service remove; pinrail-host stop; rm -rf \"$dest\" \"$bin_dir/pinrail-host\" \"$bin_dir/pinrail\""
+  run=$(command_name "$bin_dir" "$dest/pinrail-host" pinrail-host)
+  install_service "$dest/pinrail-host" "$run"
+  # the programs and the links this script made, one by one: the folder
+  # is removed only once nothing else is left in it
+  say "Uninstall: $run service remove; $run stop; rm -f \"$dest/pinrail-host\" \"$dest/pinrail\"$LINKED; rmdir \"$dest\" 2>/dev/null || true"
 }
 
 main() {
@@ -749,15 +802,9 @@ main() {
 
   if [ "$os" = "macos" ]; then
     chosen_app_dir=$(choose_mac_app_dir "$app_dir")
-    install_macos "$base_url" "$chosen_app_dir" "$bin_dir" "$dry_run"
-    if [ "$server" = "1" ]; then
-      mac_host="$chosen_app_dir/Pinrail.app/Contents/Helpers/Pinrail Host.app/Contents/MacOS/pinrail-host"
-      if [ "$dry_run" = "1" ]; then
-        say "[dry-run] Service:   pinrail-host service install"
-      else
-        link_command "$mac_host" "$bin_dir" "pinrail-host"
-        install_service "$mac_host"
-      fi
+    install_macos "$base_url" "$chosen_app_dir" "$bin_dir" "$dry_run" "$server"
+    if [ "$server" = "1" ] && [ "$dry_run" = "1" ]; then
+      say "[dry-run] Service:   pinrail-host service install"
     fi
   elif [ "$server" = "1" ]; then
     install_server_linux "$base_url" "$arch" "$bin_dir" "$dry_run"
