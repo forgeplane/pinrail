@@ -7,7 +7,7 @@ use crate::common;
 use std::io::Write;
 use std::time::Duration;
 
-use common::{exits_within, folders, registration_path, run, serve};
+use common::{exits_within, folders, free_port, registration_path, run, serve};
 
 use pinrail_host::client::{CallError, Client};
 use pinrail_host::frame::{self, Frame, kind};
@@ -249,11 +249,7 @@ fn a_host_with_no_controller_exits_when_idle() {
 fn a_host_that_listens_for_direct_connections_does_not_exit_when_idle() {
     let folders = folders();
     let mut host = serve(&folders, &["--idle-exit", "1"]);
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    let port = free_port();
     Client::observe(&host.registration)
         .unwrap()
         .call(
@@ -314,11 +310,7 @@ fn a_registration_from_another_boot_is_not_adopted() {
 fn an_address_listed_twice_is_refused_and_the_host_goes_on() {
     let folders = folders();
     let host = serve(&folders, &[]);
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    let port = free_port();
     let mut client = Client::observe(&host.registration).unwrap();
     client
         .call(
@@ -348,14 +340,6 @@ fn keep_direct(folders: &common::Folders, settings: serde_json::Value) {
 }
 
 /// A port no one listens on, for now.
-fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
-}
-
 #[test]
 fn a_kept_address_the_machine_lacks_leaves_the_others_listening() {
     let folders = folders();

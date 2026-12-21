@@ -7,7 +7,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, Stdio};
 use std::sync::mpsc;
 
-use common::{Folders, command, folders, serve};
+use common::{Folders, command, folders, free_port, serve};
 use pinrail_channel::Keys;
 use pinrail_host::frame::{Frame, FrameReader};
 use pinrail_host::pairing::{self, Link};
@@ -16,14 +16,6 @@ use serde_json::{Value, json};
 use tokio::net::TcpStream;
 
 /// A free port on the loopback address.
-fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
-}
-
 /// A running `pair-code`, and the lines it prints.
 struct PairCode {
     child: Child,

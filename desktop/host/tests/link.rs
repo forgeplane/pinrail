@@ -16,7 +16,7 @@ use pinrail_host::registration::Registration;
 use serde_json::{Value, json};
 use tokio::sync::broadcast;
 
-use common::{Folders, folders};
+use common::{Folders, folders, free_port};
 
 fn launcher(folders: &Folders) -> Connector {
     let mut env: Vec<(String, String)> = std::env::vars()
@@ -652,11 +652,7 @@ async fn a_paired_device_connects_directly_until_it_is_removed() {
 
     let device = pinrail_channel::Keys::generate().unwrap();
     let host = pairing::pair(&Paths::new(&folders.data), device.public(), "laptop").unwrap();
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    let port = free_port();
     let control = registration.clone();
     let listening = tokio::task::spawn_blocking(move || {
         Client::connect(&control).unwrap().call(
@@ -860,9 +856,7 @@ async fn a_request_from_the_server_waits_while_the_link_moves_to_a_better_route(
     let device = pinrail_channel::Keys::generate().unwrap();
     let host = pairing::pair(&Paths::new(&folders.data), device.public(), "laptop").unwrap();
     // the direct route does not work yet, so the link takes the local one
-    let unused = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = unused.local_addr().unwrap();
-    drop(unused);
+    let address = std::net::SocketAddr::from(([127, 0, 0, 1], free_port()));
     let link = HostLink::start(
         Connector::Routes(vec![
             Connector::Direct {

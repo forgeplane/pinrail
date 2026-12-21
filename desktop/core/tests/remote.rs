@@ -10,6 +10,7 @@
 #![cfg(unix)]
 
 use crate::common;
+use crate::common::free_port;
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -1513,11 +1514,7 @@ async fn a_server_connects_directly_once_direct_connections_are_on() {
 
     let refused = json!({"addresses": ["0.0.0.0"]});
     assert_eq!(call(app, "PUT", &direct, Some(refused)).await.0, 422);
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    let port = free_port();
     let on = json!({"addresses": ["127.0.0.1"], "port": port});
     let (status, set) = call(app, "PUT", &direct, Some(on)).await;
     assert_eq!(status, 200, "{set}");
@@ -1647,14 +1644,6 @@ async fn paired_by_code(app: &App, id: &str) -> Value {
     assert_eq!(status, 200, "{state}");
     assert_ne!(state["state"], "waiting", "{state}");
     state
-}
-
-fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
 }
 
 #[tokio::test(flavor = "multi_thread")]

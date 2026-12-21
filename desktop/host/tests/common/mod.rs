@@ -7,6 +7,9 @@ use std::time::{Duration, Instant};
 
 use pinrail_host::registration::Registration;
 
+mod ports;
+pub use ports::free_port;
+
 /// A data folder and a runtime folder of the test's own.
 pub struct Folders {
     _root: tempfile::TempDir,

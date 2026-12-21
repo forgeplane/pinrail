@@ -15,6 +15,10 @@ use pinrail_core::{Config, Pinrail};
 use serde_json::Value;
 use tower::ServiceExt;
 
+#[path = "../../../host/tests/common/ports.rs"]
+mod ports;
+pub use ports::free_port;
+
 /// A core on a data directory of its own, and its router.
 pub struct App {
     /// the data directory, removed when the test ends
