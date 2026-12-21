@@ -138,8 +138,8 @@ pub fn parse(output: &str) -> Result<Probe, String> {
                     some().map(|v| v.strip_prefix("pinrail-host/").unwrap_or(&v).to_string())
             }
             "host_key" => {
-                probe.host_key = pinrail_host::pairing::parse_key(value)
-                    .map(|key| pinrail_host::pairing::key_text(&key))
+                probe.host_key = pinrail_protocol::pairing::parse_key(value)
+                    .map(|key| pinrail_protocol::pairing::key_text(&key))
             }
             "pinrail_path" => probe.pinrail_path = some(),
             "pinrail_version" => probe.pinrail_version = some(),

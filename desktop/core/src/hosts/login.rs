@@ -746,8 +746,8 @@ fn private_folder(dir: &Path) -> std::io::Result<()> {
             .parent()
             .filter(|p| p.to_string_lossy().starts_with("/tmp/pinrail-"))
         {
-            pinrail_host::paths::owned_dir(parent)?;
-            return pinrail_host::paths::owned_dir(dir);
+            pinrail_host_client::paths::owned_dir(parent)?;
+            return pinrail_host_client::paths::owned_dir(dir);
         }
         std::fs::create_dir_all(dir)?;
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
@@ -762,7 +762,7 @@ fn private_folder(dir: &Path) -> std::io::Result<()> {
 fn uid() -> u32 {
     #[cfg(unix)]
     {
-        pinrail_host::uid()
+        pinrail_host_client::uid()
     }
     #[cfg(not(unix))]
     {

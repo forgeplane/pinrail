@@ -1,8 +1,8 @@
 //! A server's direct connection: the addresses and the port its host
 //! listens on for this computer, without SSH.
 
-use pinrail_host::direct::Settings;
-use pinrail_host::link::HostLink;
+use pinrail_host_client::link::HostLink;
+use pinrail_protocol::direct::Settings;
 use serde_json::{Value, json};
 
 use crate::Pinrail;
@@ -12,8 +12,8 @@ use crate::error::Error;
 /// Why a server's host did not do what the direct connection asked:
 /// an address it refused, a host older than the app, which a reinstall
 /// brings up to date, or a link that is down.
-pub(crate) fn failure(name: &str, error: pinrail_host::link::HostError) -> Error {
-    use pinrail_host::link::HostError;
+pub(crate) fn failure(name: &str, error: pinrail_host_client::link::HostError) -> Error {
+    use pinrail_host_client::link::HostError;
     match error {
         HostError::Refused { code, message } if code == "invalid" => {
             Error::invalid("addresses", message)
@@ -127,7 +127,7 @@ async fn reach(app: &Pinrail, id: &str, settings: &Settings) -> Result<(), Strin
         .host_key(id)
         .ok()
         .flatten()
-        .and_then(|key| pinrail_host::pairing::parse_key(&key))
+        .and_then(|key| pinrail_protocol::pairing::parse_key(&key))
         .ok_or("this computer is not paired with it")?;
     let (device, _) = super::device::device_keys(&app.config().data_dir)
         .map_err(|e| format!("this computer's key could not be read: {e}"))?;
@@ -140,7 +140,7 @@ async fn reach(app: &Pinrail, id: &str, settings: &Settings) -> Result<(), Strin
     if addresses.is_empty() {
         return Err("it did not answer".to_string());
     }
-    pinrail_host::link::reachable(&addresses, &device, &host)
+    pinrail_host_client::link::reachable(&addresses, &device, &host)
         .await
         .map(|_| ())
 }
@@ -148,7 +148,7 @@ async fn reach(app: &Pinrail, id: &str, settings: &Settings) -> Result<(), Strin
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pinrail_host::link::HostError;
+    use pinrail_host_client::link::HostError;
 
     #[test]
     fn a_server_without_direct_connections_is_asked_to_reinstall() {

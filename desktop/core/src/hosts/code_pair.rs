@@ -10,8 +10,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use pinrail_channel::{Keys, Reader, Writer};
-use pinrail_host::frame::{Frame, FrameReader};
-use pinrail_host::pairing::Link;
+use pinrail_protocol::frame::{Frame, FrameReader};
+use pinrail_protocol::pairing::Link;
 use serde_json::{Value, json};
 use tokio::net::TcpStream;
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
@@ -21,9 +21,9 @@ use tokio::sync::watch;
 const CONNECT_WITHIN: Duration = Duration::from_secs(5);
 
 /// How long the server's answer may take: the person there has
-/// [`pinrail_host::code_pairing::ANSWER_WITHIN`], and the answer travels after.
+/// [`pinrail_protocol::pairing::ANSWER_WITHIN`], and the answer travels after.
 const ANSWER_WITHIN: Duration =
-    Duration::from_secs(pinrail_host::code_pairing::ANSWER_WITHIN.as_secs() + 15);
+    Duration::from_secs(pinrail_protocol::pairing::ANSWER_WITHIN.as_secs() + 15);
 
 /// A pairing that waits for the person at the server to confirm the code.
 pub struct Asking {
@@ -63,7 +63,7 @@ pub async fn ask(link: &Link, device: &Keys, name: &str) -> Result<Asking, Strin
                       pinrail-host pair-code there again for a new one."
                     .to_string(),
             })?;
-    pinrail_host::frame::write(&mut channel.writer, &Frame::json(&json!({ "name": name })))
+    pinrail_protocol::frame::write(&mut channel.writer, &Frame::json(&json!({ "name": name })))
         .await
         .map_err(|error| unreachable(&address, &error.to_string()))?;
     Ok(Asking {
@@ -184,7 +184,7 @@ pub(crate) async fn start(
 ) -> Result<Started, StartError> {
     use crate::db::HostError;
     let hosts = app.runtime().hosts();
-    let key = pinrail_host::pairing::key_text(&link.host);
+    let key = pinrail_protocol::pairing::key_text(&link.host);
     let again = hosts
         .direct_host_with_key(&key)
         .map_err(|e| StartError::Host(HostError::Database(e)))?;
@@ -205,7 +205,7 @@ pub(crate) async fn start(
     let code = asking.code.clone();
     let id = crate::id::next_host_pairing();
     let (done, state) = watch::channel(PairingState::Waiting { code: code.clone() });
-    let settings = pinrail_host::direct::Settings {
+    let settings = pinrail_protocol::direct::Settings {
         addresses: vec![link.address.ip()],
         port: link.address.port(),
     };

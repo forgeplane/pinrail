@@ -6,6 +6,7 @@
 //! the pairing ends when the connection that started it closes, or the
 //! device leaves before the answer.
 
+pub use pinrail_protocol::pairing::ANSWER_WITHIN;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -18,10 +19,6 @@ use crate::paths::Paths;
 
 /// How long a pairing code works.
 pub const PAIRING_FOR: Duration = Duration::from_secs(5 * 60);
-
-/// How long the person at the host has to answer once a device has
-/// presented the code.
-pub const ANSWER_WITHIN: Duration = Duration::from_secs(2 * 60);
 
 /// A device that proved the code and asks to be paired.
 #[derive(Debug, Clone)]

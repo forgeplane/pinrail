@@ -9,7 +9,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use pinrail_host::link::HostLink;
+use pinrail_host_client::link::HostLink;
 use serde_json::json;
 
 use super::ssh::{DATA, run};

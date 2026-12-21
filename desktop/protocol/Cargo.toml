@@ -1,0 +1,21 @@
+[package]
+name = "pinrail-protocol"
+description = "What Pinrail and its terminal host say to each other: framing, methods, compression and pairing text"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+async-compression = { version = "0.4.54", features = ["tokio", "zstd"] }
+base64 = "0.22"
+pinrail-channel = { path = "../channel" }
+serde_json = "1"
+tokio = { version = "1", features = ["io-util"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt", "macros", "io-util"] }
+
+[lints]
+workspace = true

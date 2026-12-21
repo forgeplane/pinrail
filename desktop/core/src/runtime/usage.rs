@@ -2,7 +2,7 @@
 //! last read them from the agents.
 
 use chrono::{DateTime, TimeDelta, Utc};
-use pinrail_host::link::HostError;
+use pinrail_host_client::link::HostError;
 use serde_json::{Value, json};
 
 use super::runs::RunError;

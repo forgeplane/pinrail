@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use pinrail_channel::PublicKey;
-use pinrail_host::pairing;
+use pinrail_host_client::pairing;
 
 use super::device::device_name;
 use super::ssh::{DATA, run};

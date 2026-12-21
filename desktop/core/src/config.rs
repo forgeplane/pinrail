@@ -190,7 +190,7 @@ impl Config {
             host_binary: None,
             host_socket: None,
             run_env: Default::default(),
-            session_env: pinrail_host::environment::session_variables(
+            session_env: pinrail_host_client::environment::session_variables(
                 // one that is not text has no place in a message to the host
                 std::env::vars_os()
                     .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))),

@@ -5,7 +5,7 @@ use std::io;
 use std::path::Path;
 
 use pinrail_channel::Keys;
-use pinrail_host::pairing;
+use pinrail_host_client::pairing;
 
 /// This computer's key pair, in `<data dir>/device-key`, and whether it
 /// was made now.

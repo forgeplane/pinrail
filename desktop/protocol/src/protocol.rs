@@ -1,6 +1,6 @@
 //! The protocol's schema: its methods with their parameters, its events
 //! with their fields, and its error codes. A test compares it with the
-//! schema of the released generation, in `protocol/generation-1.json`, and
+//! schema of the released generation, in `generation-1.json`, and
 //! fails on a breaking change; anything else is added as a feature.
 
 use serde_json::{Map, Value, json};
@@ -342,7 +342,7 @@ mod tests {
     use super::*;
 
     fn released() -> Value {
-        serde_json::from_str(include_str!("../protocol/generation-1.json")).unwrap()
+        serde_json::from_str(include_str!("../generation-1.json")).unwrap()
     }
 
     #[test]

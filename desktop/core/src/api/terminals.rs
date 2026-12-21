@@ -15,8 +15,8 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use pinrail_host::frame::{Frame, kind};
-use pinrail_host::link::{Channel, HostError, HostState};
+use pinrail_host_client::link::{Channel, HostError, HostState};
+use pinrail_protocol::frame::{Frame, kind};
 use serde_json::{Value, json};
 
 use super::ApiState;
@@ -303,7 +303,7 @@ const REATTACH_WITHIN: Duration = Duration::from_secs(5);
 
 /// What a relay attached to, to attach again after the link reconnects.
 struct Attached<'a> {
-    link: &'a pinrail_host::link::HostLink,
+    link: &'a pinrail_host_client::link::HostLink,
     /// The attach's params, without `resume_from`.
     params: Value,
     /// The host instance whose output offsets the window has.

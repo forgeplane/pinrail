@@ -524,7 +524,7 @@ async fn set_skill(
 pub(super) fn server_link(
     state: &Pinrail,
     id: &str,
-) -> Result<pinrail_host::link::HostLink, ApiError> {
+) -> Result<pinrail_host_client::link::HostLink, ApiError> {
     remote(state, id)?;
     state
         .runtime()
@@ -541,7 +541,7 @@ async fn take_over(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
     let link = server_link(&state, &id)?;
-    if link.state() == pinrail_host::link::HostState::TakenOver {
+    if link.state() == pinrail_host_client::link::HostState::TakenOver {
         link.reconnect();
     }
     let host = remote(&state, &id)?;
@@ -588,7 +588,7 @@ async fn reconnect(
     let link = server_link(&state, &id)?;
     if matches!(
         link.state(),
-        pinrail_host::link::HostState::Incompatible { .. }
+        pinrail_host_client::link::HostState::Incompatible { .. }
     ) {
         link.reconnect();
     }
@@ -685,7 +685,7 @@ async fn set_direct(
     Json(body): Json<Value>,
 ) -> Result<Json<Value>, ApiError> {
     let link = server_link(&state, &id)?;
-    let settings = pinrail_host::direct::Settings::from_json(&body)
+    let settings = pinrail_protocol::direct::Settings::from_json(&body)
         .map_err(|e| Error::invalid("addresses", e))?;
     if settings.addresses.is_empty() {
         return Err(Error::invalid("addresses", "Choose at least one address.").into());
@@ -717,7 +717,7 @@ fn skill(state: &Pinrail) -> Result<Value, ApiError> {
 
 /// Asks the server's host to run `method`, and answers with what it says.
 async fn call_machine(
-    link: &pinrail_host::link::HostLink,
+    link: &pinrail_host_client::link::HostLink,
     method: &str,
     params: Value,
 ) -> Result<Json<Value>, ApiError> {
@@ -796,11 +796,12 @@ async fn start_pairing(
     _person: Person,
     Json(body): Json<Value>,
 ) -> Result<Response, ApiError> {
-    let link: pinrail_host::pairing::Link = body["link"]
-        .as_str()
-        .unwrap_or_default()
-        .parse()
-        .map_err(|message: String| Error::invalid("link", message))?;
+    let link: pinrail_protocol::pairing::Link =
+        body["link"]
+            .as_str()
+            .unwrap_or_default()
+            .parse()
+            .map_err(|message: String| Error::invalid("link", message))?;
     let name = body["name"].as_str().map(str::to_string);
     let started = code_pair::start(&state, &link, name)
         .await

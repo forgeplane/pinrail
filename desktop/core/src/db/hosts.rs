@@ -2,7 +2,7 @@
 //! added in Settings › Hosts.
 
 use chrono::Utc;
-use pinrail_host::direct::Settings;
+use pinrail_protocol::direct::Settings;
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
 use rusqlite::{OptionalExtension, params};
 

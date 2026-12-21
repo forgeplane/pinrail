@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
 
-use pinrail_host::link::{HostError, HostLink};
+use pinrail_host_client::link::{HostError, HostLink};
 use serde_json::{Value, json};
 
 use super::{LOCAL, RunError, Runtime};

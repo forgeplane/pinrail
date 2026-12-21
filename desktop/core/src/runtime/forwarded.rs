@@ -14,7 +14,7 @@ use axum::body::Body;
 use axum::http::{Request, header};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use pinrail_host::link::HostLink;
+use pinrail_host_client::link::HostLink;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tower::ServiceExt;
@@ -22,7 +22,7 @@ use tower::ServiceExt;
 use crate::Pinrail;
 
 /// The most an answer's body may be: it crosses the link in one frame.
-const MAX_ANSWER: usize = pinrail_host::forward::MAX_BODY;
+const MAX_ANSWER: usize = pinrail_protocol::forward::MAX_BODY;
 /// How many keys of taken requests are remembered.
 const KEPT_KEYS: usize = 4_096;
 

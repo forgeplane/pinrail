@@ -20,7 +20,7 @@ use super::{LOCAL, Runtime};
 /// of a server over its link.
 pub enum Transcripts {
     Local,
-    Server(pinrail_host::link::HostLink),
+    Server(pinrail_host_client::link::HostLink),
 }
 
 impl Transcripts {

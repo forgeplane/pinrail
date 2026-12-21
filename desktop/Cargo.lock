@@ -3982,6 +3982,8 @@ dependencies = [
  "pinrail-channel",
  "pinrail-format",
  "pinrail-host",
+ "pinrail-host-client",
+ "pinrail-protocol",
  "pinrail-runtime",
  "rusqlite",
  "serde",
@@ -4066,6 +4068,8 @@ dependencies = [
  "httparse",
  "libc",
  "pinrail-channel",
+ "pinrail-host-client",
+ "pinrail-protocol",
  "pinrail-runtime",
  "pinrail-screen",
  "serde_json",
@@ -4073,6 +4077,35 @@ dependencies = [
  "tempfile",
  "tokio",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "pinrail-host-client"
+version = "0.8.1"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "getrandom 0.3.4",
+ "libc",
+ "pinrail-channel",
+ "pinrail-protocol",
+ "pinrail-runtime",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "pinrail-protocol"
+version = "0.8.1"
+dependencies = [
+ "async-compression",
+ "base64 0.22.1",
+ "pinrail-channel",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

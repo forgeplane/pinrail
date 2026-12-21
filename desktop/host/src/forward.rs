@@ -23,11 +23,10 @@ use tokio::net::TcpStream;
 use tokio::sync::oneshot;
 
 use crate::events::Events;
+pub use pinrail_protocol::forward::MAX_BODY;
 
 /// The most a request's head may be.
 const MAX_HEAD: usize = 64 * 1024;
-/// The most a forwarded body may be: it crosses the link in one frame.
-pub const MAX_BODY: usize = 2 * 1024 * 1024 + 512 * 1024;
 /// The most requests the outbox keeps, and the most bytes: past either,
 /// the oldest are dropped.
 const OUTBOX_REQUESTS: usize = 1_000;

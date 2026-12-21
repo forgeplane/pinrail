@@ -448,7 +448,7 @@ fn private_dir(dir: &std::path::Path) -> std::io::Result<()> {
         }
     }
     #[cfg(windows)]
-    pinrail_host::make_private(dir)?;
+    pinrail_host_client::make_private(dir)?;
     Ok(())
 }
 

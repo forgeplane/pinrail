@@ -231,7 +231,7 @@ async fn echo_delay(channel: &mut Channel, round_trip: f64) -> f64 {
 async fn upload(link: HostLink, size: u64) -> f64 {
     let mut data = tokio::io::repeat(7).take(size);
     let started = Instant::now();
-    pinrail_host::uploads::send(&link, "bench", "s1", "upload.bin", &mut data)
+    pinrail_host_client::uploads::send(&link, "bench", "s1", "upload.bin", &mut data)
         .await
         .expect("the upload");
     size as f64 / 1e6 / started.elapsed().as_secs_f64()

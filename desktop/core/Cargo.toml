@@ -30,7 +30,8 @@ jsonschema = { version = "0.56", default-features = false }
 mime_guess = "2"
 pinrail-format = { path = "../format" }
 pinrail-channel = { path = "../channel" }
-pinrail-host = { path = "../host", default-features = false }
+pinrail-host-client = { path = "../host-client" }
+pinrail-protocol = { path = "../protocol" }
 pinrail-runtime = { path = "../runtime" }
 minijinja = { version = "2", features = ["fuel"] }
 rusqlite = { version = "0.41", features = ["bundled", "functions"] }

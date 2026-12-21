@@ -29,9 +29,9 @@ pub use tokens::{Admitted, Mismatch, digest};
 /// The link to the host, once the server has started it, and the runs it
 /// starts.
 pub struct Runtime {
-    link: Mutex<Option<pinrail_host::link::HostLink>>,
+    link: Mutex<Option<pinrail_host_client::link::HostLink>>,
     /// The links to the hosts of servers, by host id.
-    servers: Mutex<std::collections::HashMap<String, pinrail_host::link::HostLink>>,
+    servers: Mutex<std::collections::HashMap<String, pinrail_host_client::link::HostLink>>,
     /// The address of each server's forwarder, which its runs' `pinrail`
     /// command reaches, by host id.
     forwarders: Mutex<std::collections::HashMap<String, String>>,
@@ -110,13 +110,13 @@ impl Runtime {
     }
 
     /// The link to the host, while the runtime is on.
-    pub fn host(&self) -> Option<pinrail_host::link::HostLink> {
+    pub fn host(&self) -> Option<pinrail_host_client::link::HostLink> {
         self.link.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     /// The link to `host`: this computer's, or a server's while the core
     /// links to it.
-    pub fn link(&self, host: &str) -> Option<pinrail_host::link::HostLink> {
+    pub fn link(&self, host: &str) -> Option<pinrail_host_client::link::HostLink> {
         if host == LOCAL {
             return self.host();
         }
@@ -139,7 +139,7 @@ impl Runtime {
     pub(crate) async fn forwarder_of(
         &self,
         host: &str,
-        link: &pinrail_host::link::HostLink,
+        link: &pinrail_host_client::link::HostLink,
     ) -> Option<String> {
         if let Some(url) = self.forwarder(host) {
             return Some(url);
@@ -219,8 +219,10 @@ impl Runtime {
 
     fn servers(
         &self,
-    ) -> std::sync::MutexGuard<'_, std::collections::HashMap<String, pinrail_host::link::HostLink>>
-    {
+    ) -> std::sync::MutexGuard<
+        '_,
+        std::collections::HashMap<String, pinrail_host_client::link::HostLink>,
+    > {
         self.servers.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -339,8 +341,8 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 /// A link's state: `connecting`, `ready`, `reconnecting`, `incompatible`,
 /// `taken_over` when another computer took the server over, `unpaired` when
 /// the server no longer lists this computer, or `offline`.
-fn link_status(link: &pinrail_host::link::HostLink) -> Value {
-    use pinrail_host::link::{HostState, Route};
+fn link_status(link: &pinrail_host_client::link::HostLink) -> Value {
+    use pinrail_host_client::link::{HostState, Route};
     match link.state() {
         HostState::Connecting => json!({"enabled": true, "state": "connecting"}),
         HostState::Ready { instance } => {
@@ -349,7 +351,8 @@ fn link_status(link: &pinrail_host::link::HostLink) -> Value {
                 Some(Route::Direct(address)) => {
                     status["route"] = json!("direct");
                     status["address"] = json!(address.ip());
-                    status["network"] = json!(pinrail_host::interfaces::network(&address.ip()));
+                    status["network"] =
+                        json!(pinrail_host_client::interfaces::network(&address.ip()));
                 }
                 Some(Route::Command) => status["route"] = json!("ssh"),
                 Some(Route::Local) | None => {}
@@ -437,7 +440,7 @@ fn connect(app: &Arc<Pinrail>) {
 /// link of a server that was removed or logged out. A link, once made,
 /// reconnects by itself while the server is down.
 fn link_servers(app: Arc<Pinrail>) {
-    use pinrail_host::link::{Connector, HostLink};
+    use pinrail_host_client::link::{Connector, HostLink};
     tokio::spawn(async move {
         // the hosts and the logins say when they change; the tick is for
         // what they do not say, such as a link that failed for good
@@ -526,16 +529,16 @@ pub(crate) fn duplicate_of(
 
 /// The direct route to the server `id`, when the person turned it on and
 /// this computer is paired with the server, and the server still lists it.
-fn direct_connector(app: &Pinrail, id: &str) -> Option<pinrail_host::link::Connector> {
+fn direct_connector(app: &Pinrail, id: &str) -> Option<pinrail_host_client::link::Connector> {
     let hosts = app.runtime().hosts();
     if hosts.host_unpaired(id).ok()? {
         return None;
     }
     let settings = hosts.host_direct(id).ok()??;
-    let host = pinrail_host::pairing::parse_key(&hosts.host_key(id).ok()??)?;
+    let host = pinrail_protocol::pairing::parse_key(&hosts.host_key(id).ok()??)?;
     crate::hosts::device::device_key(&app.config().data_dir)?;
     let (device, _) = crate::hosts::device::device_keys(&app.config().data_dir).ok()?;
-    Some(pinrail_host::link::Connector::Direct {
+    Some(pinrail_host_client::link::Connector::Direct {
         addresses: settings
             .addresses
             .iter()
@@ -546,9 +549,9 @@ fn direct_connector(app: &Pinrail, id: &str) -> Option<pinrail_host::link::Conne
     })
 }
 
-fn start(app: &Pinrail) -> pinrail_host::link::HostLink {
-    use pinrail_host::launch::Launcher;
-    use pinrail_host::link::{Connector, HostLink};
+fn start(app: &Pinrail) -> pinrail_host_client::link::HostLink {
+    use pinrail_host_client::launch::Launcher;
+    use pinrail_host_client::link::{Connector, HostLink};
     let config = app.config();
     let connector = match &config.host_socket {
         Some((socket, secret)) => Connector::Socket {
@@ -724,7 +727,7 @@ fn pair_later(app: Arc<Pinrail>, host: String) {
 
 /// Records the version of the server `host`'s host, which Settings
 /// compares with the app's.
-async fn record_version(app: &Pinrail, host: &str, link: &pinrail_host::link::HostLink) {
+async fn record_version(app: &Pinrail, host: &str, link: &pinrail_host_client::link::HostLink) {
     if let Ok(info) = tokio::time::timeout(DEVICES_WITHIN, link.call("host.info", json!({}))).await
         && let Ok(info) = info
         && let Some(version) = info["version"].as_str()
@@ -739,8 +742,12 @@ const DEVICES_WITHIN: std::time::Duration = std::time::Duration::from_secs(5);
 /// Removes from the server `host` the paired devices the person removed,
 /// then records those it lists. Whatever fails is tried again at the next
 /// connection, or when the devices are shown.
-pub(crate) async fn sync_devices(app: &Pinrail, host: &str, link: &pinrail_host::link::HostLink) {
-    use pinrail_host::pairing;
+pub(crate) async fn sync_devices(
+    app: &Pinrail,
+    host: &str,
+    link: &pinrail_host_client::link::HostLink,
+) {
+    use pinrail_host_client::pairing;
     let db = app.runtime().hosts();
     let sync = async {
         for device in db.host_devices(host).map_err(|e| e.to_string())? {
@@ -791,7 +798,7 @@ pub(crate) async fn sync_devices(app: &Pinrail, host: &str, link: &pinrail_host:
 /// Removes this computer from the devices paired with the server `host`,
 /// when the person removes the server from Pinrail while it is connected.
 /// Gives whether the server confirmed it.
-pub(crate) async fn unpair_this(app: &Pinrail, link: &pinrail_host::link::HostLink) -> bool {
+pub(crate) async fn unpair_this(app: &Pinrail, link: &pinrail_host_client::link::HostLink) -> bool {
     let Some(key) = crate::hosts::device::device_key(&app.config().data_dir) else {
         return true;
     };
@@ -805,7 +812,7 @@ pub(crate) async fn unpair_this(app: &Pinrail, link: &pinrail_host::link::HostLi
 /// Follows the host until the link stops: sets up each connection,
 /// reconciles the runs with the host's terminals on every connect, ends
 /// the run of a terminal that exits, and records what its agents report.
-async fn follow(app: Arc<Pinrail>, host: String, link: pinrail_host::link::HostLink) {
+async fn follow(app: Arc<Pinrail>, host: String, link: pinrail_host_client::link::HostLink) {
     let side = if host == LOCAL {
         Side::Local {
             // typed messages unconfirmed after 10 seconds, held ones after
@@ -866,9 +873,9 @@ impl Side {
 struct Follower {
     app: Arc<Pinrail>,
     host: String,
-    link: pinrail_host::link::HostLink,
-    events: tokio::sync::broadcast::Receiver<pinrail_host::link::HostEvent>,
-    state: tokio::sync::watch::Receiver<pinrail_host::link::HostState>,
+    link: pinrail_host_client::link::HostLink,
+    events: tokio::sync::broadcast::Receiver<pinrail_host_client::link::HostEvent>,
+    state: tokio::sync::watch::Receiver<pinrail_host_client::link::HostState>,
     side: Side,
     pending_auth: PendingAuth,
     /// The connection that was set up last, by its generation.
@@ -877,7 +884,7 @@ struct Follower {
 
 impl Follower {
     async fn run(mut self) {
-        use pinrail_host::link::{HostEvent, HostState};
+        use pinrail_host_client::link::{HostEvent, HostState};
         use tokio::sync::broadcast::error::RecvError;
         // a link that connected before this listened
         if matches!(self.link.state(), HostState::Ready { .. }) {
@@ -1095,10 +1102,14 @@ fn just_before() -> chrono::DateTime<chrono::Utc> {
     chrono::Utc::now() - chrono::TimeDelta::seconds(1)
 }
 
-async fn reconcile_listed(app: &Arc<Pinrail>, host: &str, link: &pinrail_host::link::HostLink) {
+async fn reconcile_listed(
+    app: &Arc<Pinrail>,
+    host: &str,
+    link: &pinrail_host_client::link::HostLink,
+) {
     // the boot of the host's computer, which ends its agents when it changes
     let boot = if host == LOCAL {
-        pinrail_host::boot_id()
+        pinrail_host_client::boot_id()
     } else {
         match link.call("host.info", json!({})).await {
             Ok(info) => info["boot_id"].as_str().map(str::to_string),
@@ -1119,7 +1130,7 @@ async fn reconcile(
     app: &Arc<Pinrail>,
     host: &str,
     boot: Option<String>,
-    link: &pinrail_host::link::HostLink,
+    link: &pinrail_host_client::link::HostLink,
     terminals: &Value,
     listing: u64,
 ) {

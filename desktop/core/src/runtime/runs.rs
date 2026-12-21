@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
-use pinrail_host::link::{HostError, HostLink, HostState};
+use pinrail_host_client::link::{HostError, HostLink, HostState};
 use serde_json::{Value, json};
 
 use crate::db::HostKind;
@@ -413,7 +413,7 @@ impl super::Runtime {
     /// folder there, and the task names their paths on the server.
     async fn take_files(
         &self,
-        link: Option<&pinrail_host::link::HostLink>,
+        link: Option<&pinrail_host_client::link::HostLink>,
         agent: &str,
         session: &str,
         task: Option<&str>,
@@ -460,7 +460,7 @@ impl super::Runtime {
     /// needs them.
     async fn with_server_files(
         &self,
-        link: &pinrail_host::link::HostLink,
+        link: &pinrail_host_client::link::HostLink,
         agent: &dyn pinrail_runtime::Agent,
         argv: Vec<String>,
     ) -> Vec<String> {
