@@ -312,7 +312,7 @@ struct Attached<'a> {
 
 /// What the window last told the terminal, which a channel attached again
 /// is told too: its size, its display facts, whether it controls the
-/// terminal, and its focus.
+/// terminal, as the host last said, and its focus.
 #[derive(Default)]
 struct Viewer {
     size: Option<(u16, u16)>,
@@ -337,6 +337,23 @@ impl Viewer {
             _ => return false,
         }
         true
+    }
+
+    /// Notes the role the host gave the window: it takes control by typing
+    /// too, and loses it to another window, which no frame of its own says.
+    fn heard(&mut self, frame: &Frame) {
+        if frame.kind != kind::META {
+            return;
+        }
+        let Ok(meta) = serde_json::from_slice::<Value>(&frame.payload) else {
+            return;
+        };
+        if meta["type"] == "role" {
+            self.control = match meta["role"].as_str() {
+                Some("controller") => Some(json!("take").to_string().into_bytes()),
+                _ => None,
+            };
+        }
     }
 
     /// Tells a channel attached again what the window told the last: the
@@ -426,6 +443,7 @@ async fn relay_frames(
                         _ => (close::HOST_OFFLINE, "host offline"),
                     });
                 }
+                viewer.heard(&frame);
                 let Some(message) = to_window(&frame, &mut stream) else {
                     continue;
                 };

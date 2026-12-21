@@ -2284,6 +2284,77 @@ async fn a_window_keeps_its_control_and_size_after_the_link_drops() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_window_that_took_control_by_typing_keeps_it_after_the_link_drops() {
+    let linked = linked().await;
+    let folder = linked.server.state.join("home/project");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("records"), "").unwrap();
+    let run = linked.start(&folder).await;
+    let id = run["id"].as_str().unwrap();
+    written(&folder, "token").await;
+    let terminal = linked.run(id).await["terminal"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let own = terminal.split_once(':').unwrap().1.to_string();
+    let sized = |cols: u64, rows: u64| {
+        let (linked, own) = (&linked, own.clone());
+        async move {
+            let link = linked.app.state.runtime().link(&linked.host).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(10);
+            loop {
+                let listed = link.call("terminal.list", json!({})).await.unwrap();
+                let found = listed
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|t| t["terminal"] == own.as_str())
+                    .unwrap()
+                    .clone();
+                if (found["cols"].clone(), found["rows"].clone()) == (json!(cols), json!(rows)) {
+                    return;
+                }
+                assert!(Instant::now() < deadline, "the terminal is {found}");
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        }
+    };
+    let resize = |cols: u64, rows: u64| {
+        Message::Text(
+            json!({"t": "resize", "cols": cols, "rows": rows})
+                .to_string()
+                .into(),
+        )
+    };
+
+    let mut socket = linked
+        .attach(&terminal, "history=100&cols=80&rows=24")
+        .await;
+    text(&mut socket, "hello").await;
+    loop {
+        if let Read::Text(value) = read(&mut socket, "the snapshot's end").await
+            && value["t"] == "snapshot_end"
+        {
+            break;
+        }
+    }
+    // a window that watches takes control by typing, with no control frame
+    socket.send(resize(100, 30)).await.unwrap();
+    socket
+        .send(Message::Binary(b"\x10x".to_vec().into()))
+        .await
+        .unwrap();
+    sized(100, 30).await;
+
+    // the link drops; attached again, the window still controls the
+    // terminal, and its size goes on to it
+    linked.server.drop_link();
+    text(&mut socket, "resume").await;
+    socket.send(resize(110, 32)).await.unwrap();
+    sized(110, 32).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_server_whose_first_probe_failed_is_probed_again_and_linked() {
     let dir = tempfile::tempdir().unwrap();
     let registration = common::host(&dir.path().join("local"));
