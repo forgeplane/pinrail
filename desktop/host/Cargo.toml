@@ -13,7 +13,7 @@ autotests = false
 default = ["server"]
 # the host process itself, which links libghostty-vt; without it, the
 # crate is the client side the core uses: framing, registration, launch
-server = ["dep:pinrail-screen"]
+server = ["dep:pinrail-screen", "dep:clap"]
 
 [[bin]]
 name = "pinrail-host"
@@ -23,6 +23,8 @@ required-features = ["server"]
 async-compression = { version = "0.4.54", features = ["tokio", "zstd"] }
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# the command line of the host program
+clap = { version = "4.6", features = ["derive"], optional = true }
 getrandom = "0.3"
 httparse = "1"
 pinrail-channel = { path = "../channel" }

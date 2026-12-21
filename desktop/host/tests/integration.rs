@@ -5,6 +5,7 @@ mod common;
 
 mod adopt;
 mod attach;
+mod cli;
 mod filter;
 mod foreground;
 mod forward;
