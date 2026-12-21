@@ -4,6 +4,8 @@
 
 use crate::common;
 
+use std::time::Duration;
+
 use axum::http::StatusCode;
 use serde_json::json;
 
@@ -161,7 +163,8 @@ async fn only_the_person_reads_and_changes_the_hosts() {
 
 /// A stand-in `ssh` in `dir`: a target with `key` logs in, one with `pw`
 /// needs a password until a login with `-M` has run, and any other is
-/// unreachable. It records each call's arguments in `calls`.
+/// unreachable. A target with `lag` answers each call a second late. It
+/// records each call's arguments in `calls`.
 fn stand_in_ssh(dir: &std::path::Path) -> std::path::PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let script = dir.join("ssh");
@@ -183,6 +186,7 @@ state='{state}'
 echo "$*" >> "$state/calls"
 for last; do :; done
 target=$(echo "$*" | sed 's/.* -- \([^ ]*\).*/\1/')
+case "$target" in *lag*) sleep 1 ;; esac
 case "$1" in
   -M) echo "$SSH_AUTH_SOCK" > "$state/ssh_agent"
       echo "p@pw's password: "
@@ -268,7 +272,7 @@ async fn a_check_logs_in_with_a_key_and_says_when_a_login_is_needed() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_login_in_a_terminal_logs_the_server_in_once_it_exits() {
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
     let dir = tempfile::tempdir().unwrap();
     let ssh = stand_in_ssh(dir.path());
     let registration = common::host(dir.path());
@@ -625,4 +629,62 @@ async fn a_mac_server_gets_this_macs_host_bundle_and_pinrail() {
     );
     assert!(bin.join("pinrail").is_file());
     assert_eq!(after["link"]["probe"]["host_version"], version, "{after}");
+}
+
+/// Sends a request and drops it after `after`, as a window that closes
+/// does.
+async fn cancelled(app: &common::App, method: &str, path: &str, after: Duration) {
+    let dropped = tokio::time::timeout(after, call(app, method, path, None)).await;
+    assert!(
+        dropped.is_err(),
+        "{method} {path} ended before it was dropped"
+    );
+}
+
+#[tokio::test]
+async fn a_check_whose_request_is_dropped_still_ends() {
+    let dir = tempfile::tempdir().unwrap();
+    let ssh = stand_in_ssh(dir.path());
+    let app = common::app_with(move |config| config.ssh_program = ssh);
+    let lag = add(&app, "p@lag-key-box").await;
+    let path = format!("/api/v1/hosts/{lag}/check");
+    cancelled(&app, "POST", &path, Duration::from_millis(300)).await;
+    // a check later finds the server logged in, not a check stuck midway
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+    loop {
+        let (_, host) = call(&app, "POST", &path, None).await;
+        if host["link"]["state"] == "logged_in" {
+            break;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "{host}");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+}
+
+#[tokio::test]
+async fn an_install_whose_request_is_dropped_still_ends() {
+    let dir = tempfile::tempdir().unwrap();
+    let ssh = stand_in_ssh(dir.path());
+    as_linux(dir.path());
+    let folder = archives(dir.path(), pinrail_core::VERSION);
+    let app = common::app_with(move |config| {
+        config.ssh_program = ssh;
+        config.host_archives = Some(folder);
+    });
+    let lag = add(&app, "p@lag-key-box").await;
+    call(&app, "POST", &format!("/api/v1/hosts/{lag}/check"), None).await;
+    let path = format!("/api/v1/hosts/{lag}/install");
+    cancelled(&app, "POST", &path, Duration::from_millis(1500)).await;
+    // the install goes on to its end, and the server can be installed on again
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    loop {
+        let (_, host) = call(&app, "GET", &format!("/api/v1/hosts/{lag}"), None).await;
+        if host["link"]["install"] == "current" {
+            break;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "{host}");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    let (status, host) = call(&app, "POST", &path, None).await;
+    assert_eq!(status, StatusCode::OK, "{host}");
 }

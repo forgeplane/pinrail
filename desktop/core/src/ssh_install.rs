@@ -160,7 +160,14 @@ pub async fn archive(
 fn download(url: &str, progress: &dyn Fn(u64, u64)) -> Result<Vec<u8>, String> {
     use std::io::Read;
     let failed = |e: &dyn std::fmt::Display| format!("{url} could not be downloaded: {e}");
-    let mut response = ureq::get(url).call().map_err(|e| failed(&e))?;
+    // a stalled download fails instead of keeping the install going for good
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(30)))
+        .timeout_recv_response(Some(Duration::from_secs(60)))
+        .timeout_recv_body(Some(Duration::from_secs(10 * 60)))
+        .build()
+        .into();
+    let mut response = agent.get(url).call().map_err(|e| failed(&e))?;
     let total = response.body().content_length().unwrap_or(0);
     let mut reader = response
         .body_mut()

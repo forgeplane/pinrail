@@ -269,27 +269,43 @@ fn server(state: &Pinrail, id: &str) -> Result<(HostRow, String), ApiError> {
 }
 
 /// Checks a server's login now, without prompting, and answers with the
-/// host as it then stands.
+/// host as it then stands. The check runs in a task of its own, so that it
+/// ends when the window that asked closes.
 async fn check(
     State(state): State<Arc<Pinrail>>,
     _person: Person,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
     let (host, target) = server(&state, &id)?;
-    state.logins().check(&id, &target).await;
+    let checking = state.clone();
+    tokio::spawn(async move { checking.logins().check(&id, &target).await })
+        .await
+        .map_err(|e| Error::Internal(e.to_string()))?;
     Ok(Json(host_json(&state, &host)))
 }
 
 /// Installs this version of `pinrail-host` and `pinrail` on a server that
 /// is logged in to, or upgrades them, and answers with the host as it is
 /// probed afterwards, with `linked` saying whether `~/.local/bin/pinrail`
-/// is Pinrail's.
+/// is Pinrail's. The install runs in a task of its own, so that it ends
+/// when the window that asked closes.
 async fn install(
     State(state): State<Arc<Pinrail>>,
     _person: Person,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
     let (host, target) = server(&state, &id)?;
+    tokio::spawn(install_on(state, host, id, target))
+        .await
+        .map_err(|e| Error::Internal(e.to_string()))?
+}
+
+async fn install_on(
+    state: Arc<Pinrail>,
+    host: HostRow,
+    id: String,
+    target: String,
+) -> Result<Json<Value>, ApiError> {
     let config = state.config();
     let sources = crate::ssh_install::Sources {
         archives: config.host_archives.clone(),
