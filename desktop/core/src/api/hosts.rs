@@ -18,7 +18,7 @@ use crate::Pinrail;
 use crate::db::HostKind;
 use crate::db::{HostError, HostRow};
 use crate::error::Error;
-use crate::hosts::config;
+use crate::hosts::{code_pair, config, direct};
 use crate::runtime::LOCAL;
 
 pub fn routes() -> Router<ApiState> {
@@ -392,45 +392,7 @@ async fn uninstall(
 ) -> Result<Json<Value>, ApiError> {
     let (host, target) = server(&state, &id)?;
     let link = server_link(&state, &id)?;
-    let app = state.clone();
-    // a task of its own, so that it goes on when the window is closed
-    tokio::spawn(async move {
-        let stop = async {
-            let sha = skill_sha(&app);
-            let agents = link
-                .call("machine.agents", json!({ "sha": sha }))
-                .await
-                .map_err(|e| e.to_string())?;
-            for agent in agents.as_array().into_iter().flatten() {
-                if agent["found"] == true {
-                    let params = json!({ "agent": agent["id"], "sha": sha });
-                    link.call("machine.disconnect", params)
-                        .await
-                        .map_err(|e| format!("{}: {e}", agent["name"].as_str().unwrap_or("")))?;
-                }
-            }
-            app.runtime().stop_host(&id).await?;
-            // or it would start the host again
-            app.runtime().unlink(&id);
-            Ok(())
-        };
-        app.logins().uninstall(&id, &target, stop).await?;
-        // the server's key went with its files
-        app.runtime()
-            .hosts()
-            .set_host_key(&id, None)
-            .map_err(Error::Database)?;
-        app.runtime()
-            .hosts()
-            .set_host_direct(&id, None)
-            .map_err(Error::Database)?;
-        app.runtime()
-            .hosts()
-            .set_host_devices(&id, &[])
-            .map_err(Error::Database)
-    })
-    .await
-    .map_err(|e| Error::Internal(e.to_string()))??;
+    crate::hosts::uninstall::uninstall(&state, &id, &target, link).await?;
     Ok(Json(host_json(&state, &host)))
 }
 
@@ -708,56 +670,9 @@ async fn direct(
     _person: Person,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
+    let host = remote(&state, &id)?;
     let link = server_link(&state, &id)?;
-    direct_json(&state, &id, &link).await
-}
-
-/// Why a server's host did not do what the direct connection asked:
-/// an address it refused, a host older than the app, which a reinstall
-/// brings up to date, or a link that is down.
-fn direct_failure(name: &str, error: pinrail_host::link::HostError) -> Error {
-    use pinrail_host::link::HostError;
-    match error {
-        HostError::Refused { code, message } if code == "invalid" => {
-            Error::invalid("addresses", message)
-        }
-        HostError::Refused { code, message }
-            if code == "unsupported" && message.starts_with("no method") =>
-        {
-            Error::Unavailable(format!(
-                "Pinrail on {name} is older than this app. Reinstall Pinrail on it to use a \
-                 direct connection."
-            ))
-        }
-        error => Error::Unavailable(error.to_string()),
-    }
-}
-
-async fn direct_json(
-    state: &Pinrail,
-    id: &str,
-    link: &pinrail_host::link::HostLink,
-) -> Result<Json<Value>, ApiError> {
-    let host = remote(state, id)?;
-    let found = link
-        .call("machine.addresses", json!({}))
-        .await
-        .map_err(|e| direct_failure(&host.name, e))?;
-    // the server's own, which another computer may have changed
-    let direct = match found.get("direct") {
-        Some(direct) => direct.clone(),
-        None => state
-            .runtime()
-            .hosts()
-            .host_direct(id)
-            .map_err(Error::Database)?
-            .map(|settings| settings.to_json())
-            .into(),
-    };
-    Ok(Json(json!({
-        "addresses": found["addresses"],
-        "direct": direct,
-    })))
+    Ok(Json(direct::addresses(&state, &host, &link).await?))
 }
 
 /// Turns on the direct connection of a connected server, on the addresses
@@ -775,7 +690,10 @@ async fn set_direct(
     if settings.addresses.is_empty() {
         return Err(Error::invalid("addresses", "Choose at least one address.").into());
     }
-    apply_direct(&state, &id, &link, Some(&settings)).await
+    let host = remote(&state, &id)?;
+    Ok(Json(
+        direct::apply(&state, &host, &link, Some(&settings)).await?,
+    ))
 }
 
 /// Turns off the direct connection of a connected server.
@@ -784,101 +702,9 @@ async fn stop_direct(
     _person: Person,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
+    let host = remote(&state, &id)?;
     let link = server_link(&state, &id)?;
-    apply_direct(&state, &id, &link, None).await
-}
-
-/// Tells the server's host what to listen on, records it, and connects
-/// again so that the link takes the new route.
-async fn apply_direct(
-    state: &Arc<Pinrail>,
-    id: &str,
-    link: &pinrail_host::link::HostLink,
-    settings: Option<&pinrail_host::direct::Settings>,
-) -> Result<Json<Value>, ApiError> {
-    let asked = settings.map_or_else(|| json!({"addresses": []}), |s| s.to_json());
-    let host = remote(state, id)?;
-    if host.kind == HostKind::Direct && settings.is_none() {
-        return Err(Error::invalid(
-            "addresses",
-            "A server paired with a code connects only directly, so its direct connection \
-             stays on.",
-        )
-        .into());
-    }
-    // a server that connects only directly first listens on the new
-    // addresses as well, and keeps them only once this computer reaches it
-    // there: otherwise nothing would reach it to change them back
-    if host.kind == HostKind::Direct
-        && let Some(settings) = settings
-    {
-        let before = link
-            .call("machine.addresses", json!({}))
-            .await
-            .map_err(|e| direct_failure(&host.name, e))?["direct"]
-            .clone();
-        let mut trial = asked.clone();
-        trial["add"] = json!(true);
-        link.call("host.direct", trial)
-            .await
-            .map_err(|e| direct_failure(&host.name, e))?;
-        if let Err(why) = reach(state, id, settings).await {
-            if before.is_object() {
-                let _ = link.call("host.direct", before).await;
-            }
-            return Err(Error::invalid(
-                "addresses",
-                format!(
-                    "This computer could not reach {} there: {why}. It keeps its current \
-                     address.",
-                    host.name
-                ),
-            )
-            .into());
-        }
-    }
-    link.call("host.direct", asked)
-        .await
-        .map_err(|e| direct_failure(&host.name, e))?;
-    state
-        .runtime()
-        .hosts()
-        .set_host_direct(id, settings)
-        .map_err(Error::Database)?;
-    let answer = direct_json(state, id, link).await;
-    state.runtime().unlink(id);
-    answer
-}
-
-/// Whether this computer reaches the server `id`, paired with it, at the
-/// addresses of `settings`.
-async fn reach(
-    state: &Pinrail,
-    id: &str,
-    settings: &pinrail_host::direct::Settings,
-) -> Result<(), String> {
-    let host = state
-        .runtime()
-        .hosts()
-        .host_key(id)
-        .ok()
-        .flatten()
-        .and_then(|key| pinrail_host::pairing::parse_key(&key))
-        .ok_or("this computer is not paired with it")?;
-    let (device, _) = crate::hosts::device::device_keys(&state.config().data_dir)
-        .map_err(|e| format!("this computer's key could not be read: {e}"))?;
-    let addresses: Vec<std::net::SocketAddr> = settings
-        .addresses
-        .iter()
-        .filter(|ip| !state.config().unreachable.contains(ip))
-        .map(|ip| std::net::SocketAddr::new(*ip, settings.port))
-        .collect();
-    if addresses.is_empty() {
-        return Err("it did not answer".to_string());
-    }
-    pinrail_host::link::reachable(&addresses, &device, &host)
-        .await
-        .map(|_| ())
+    Ok(Json(direct::apply(&state, &host, &link, None).await?))
 }
 
 /// The skill the app sent, for a call that writes it.
@@ -887,15 +713,6 @@ fn skill(state: &Pinrail) -> Result<Value, ApiError> {
         .runtime()
         .skill()
         .ok_or_else(|| Error::Unavailable("The app has not sent the skill yet.".into()).into())
-}
-
-/// The sha of the skill the app sent, or none.
-fn skill_sha(state: &Pinrail) -> String {
-    state
-        .runtime()
-        .skill()
-        .and_then(|skill| skill["sha"].as_str().map(str::to_string))
-        .unwrap_or_default()
 }
 
 /// Asks the server's host to run `method`, and answers with what it says.
@@ -935,7 +752,12 @@ async fn agents(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
     let link = server_link(&state, &id)?;
-    call_machine(&link, "machine.agents", json!({ "sha": skill_sha(&state) })).await
+    call_machine(
+        &link,
+        "machine.agents",
+        json!({ "sha": state.runtime().skill_sha() }),
+    )
+    .await
 }
 
 /// Connects an agent on a server: writes the app's skill and the hooks
@@ -959,7 +781,7 @@ async fn disconnect_agent(
     Path((id, agent)): Path<(String, String)>,
 ) -> Result<Json<Value>, ApiError> {
     let link = server_link(&state, &id)?;
-    let params = json!({ "agent": agent, "sha": skill_sha(&state) });
+    let params = json!({ "agent": agent, "sha": state.runtime().skill_sha() });
     call_machine(&link, "machine.disconnect", params).await
 }
 
@@ -979,89 +801,16 @@ async fn start_pairing(
         .unwrap_or_default()
         .parse()
         .map_err(|message: String| Error::invalid("link", message))?;
-    let key = pinrail_host::pairing::key_text(&link.host);
-    let name = body["name"]
-        .as_str()
-        .map_or_else(|| link.address.ip().to_string(), str::to_string);
-    // a server already added pairs again in place, with its id and history
-    let again = state
-        .runtime()
-        .hosts()
-        .direct_host_with_key(&key)
-        .map_err(Error::Database)?;
-    let name = match &again {
-        Some(host) => host.name.clone(),
-        None => state
-            .runtime()
-            .hosts()
-            .may_add_direct_host(&name, &key)
-            .map_err(host_error)?,
-    };
-    let device =
-        crate::hosts::device::pairing_keys(state.runtime().hosts(), &state.config().data_dir)
-            .map_err(Error::Unavailable)?;
-    let asking = crate::hosts::code_pair::ask(&link, &device, &crate::hosts::device::device_name())
+    let name = body["name"].as_str().map(str::to_string);
+    let started = code_pair::start(&state, &link, name)
         .await
-        .map_err(Error::Unavailable)?;
-    let code = asking.code.clone();
-    let id = crate::id::next_host_pairing();
-    let (done, state_rx) = tokio::sync::watch::channel(json!({"state": "waiting", "code": code}));
-    let settings = pinrail_host::direct::Settings {
-        addresses: vec![link.address.ip()],
-        port: link.address.port(),
-    };
-    let app = state.clone();
-    let deciding = Arc::new(std::sync::Mutex::new(false));
-    let decided = deciding.clone();
-    let ended_id = id.clone();
-    let task = tokio::spawn(async move {
-        let answer = asking.answer().await;
-        {
-            // a cancel waits until the server is added, or not
-            let cancelled = decided.lock().unwrap_or_else(|e| e.into_inner());
-            if *cancelled {
-                return;
-            }
-            let add = || {
-                match &again {
-                    Some(host) => {
-                        let paired = app.runtime().hosts().pair_direct_again(&host.id, &settings);
-                        // the link starts again at the new address
-                        app.runtime().unlink(&host.id);
-                        paired.map_err(HostError::Database)
-                    }
-                    None => app
-                        .runtime()
-                        .hosts()
-                        .add_direct_host(&name, &key, &settings),
-                }
-            };
-            let finished = match answer {
-                Ok(true) => match add() {
-                    Ok(host) => json!({"state": "paired", "host": host_json(&app, &host)}),
-                    Err(error) => {
-                        let message = match error {
-                            HostError::NameTaken(m) | HostError::KeyTaken(m) => m,
-                            other => format!("{other:?}"),
-                        };
-                        json!({"state": "failed", "message": message})
-                    }
-                },
-                Ok(false) => json!({"state": "refused"}),
-                Err(message) => json!({"state": "failed", "message": message}),
-            };
-            let _ = done.send(finished);
-        }
-        // an ended pairing that is never read is forgotten after a while
-        tokio::time::sleep(PAIRING_KEPT).await;
-        app.runtime().forget_pairing(&ended_id);
-    });
-    state
-        .runtime()
-        .add_pairing(&id, state_rx, task.abort_handle(), deciding);
+        .map_err(|error| match error {
+            code_pair::StartError::Host(error) => host_error(error),
+            code_pair::StartError::Unavailable(message) => Error::Unavailable(message).into(),
+        })?;
     Ok((
         StatusCode::CREATED,
-        Json(json!({"id": id, "code": code, "address": link.address})),
+        Json(json!({"id": started.id, "code": started.code, "address": started.address})),
     )
         .into_response())
 }
@@ -1076,26 +825,31 @@ async fn pairing(
     Path(id): Path<String>,
     Query(query): Query<std::collections::HashMap<String, String>>,
 ) -> Result<Json<Value>, ApiError> {
+    use code_pair::PairingState;
     let mut watching = state
         .runtime()
-        .pairing(&id)
+        .pairings()
+        .state(&id)
         .ok_or_else(|| Error::NotFound(format!("pairing {id}")))?;
+    let waiting = |s: &PairingState| matches!(s, PairingState::Waiting { .. });
     if query.get("wait").map(String::as_str) == Some("true") {
         let _ = tokio::time::timeout(
             std::time::Duration::from_secs(25),
-            watching.wait_for(|s| s["state"] != "waiting"),
+            watching.wait_for(|s| !waiting(s)),
         )
         .await;
     }
     let now = watching.borrow().clone();
-    if now["state"] != "waiting" {
-        state.runtime().forget_pairing(&id);
+    if !waiting(&now) {
+        state.runtime().pairings().forget(&id);
     }
-    Ok(Json(now))
+    Ok(Json(match now {
+        PairingState::Waiting { code } => json!({"state": "waiting", "code": code}),
+        PairingState::Paired(host) => json!({"state": "paired", "host": host_json(&state, &host)}),
+        PairingState::Refused => json!({"state": "refused"}),
+        PairingState::Failed(message) => json!({"state": "failed", "message": message}),
+    }))
 }
-
-/// How long an ended pairing by code is kept for the person to read.
-const PAIRING_KEPT: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
 /// Stops a pairing by code that waits, as when the person closes the
 /// dialog: the server is not added, whatever the person there answers.
@@ -1105,40 +859,9 @@ async fn cancel_pairing(
     _person: Person,
     Path(id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
-    match state.runtime().cancel_pairing(&id) {
+    match state.runtime().pairings().cancel(&id) {
         Some(true) => Ok(StatusCode::NO_CONTENT),
         Some(false) => Err(Error::Conflict("The pairing has ended already.".into()).into()),
         None => Err(Error::NotFound(format!("pairing {id}")).into()),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use pinrail_host::link::HostError;
-
-    #[test]
-    fn a_server_without_direct_connections_is_asked_to_reinstall() {
-        let older = HostError::Refused {
-            code: "unsupported".into(),
-            message: "no method \"machine.addresses\"".into(),
-        };
-        let message = direct_failure("hetzner", older).to_string();
-        assert!(
-            message.contains("Pinrail on hetzner is older than this app"),
-            "{message}"
-        );
-        let invalid = HostError::Refused {
-            code: "invalid".into(),
-            message: "0.0.0.0 would listen on every address".into(),
-        };
-        assert!(matches!(
-            direct_failure("hetzner", invalid),
-            Error::Invalid(_)
-        ));
-        assert!(matches!(
-            direct_failure("hetzner", HostError::Offline),
-            Error::Unavailable(_)
-        ));
     }
 }

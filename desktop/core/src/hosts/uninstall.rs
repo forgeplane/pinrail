@@ -7,8 +7,57 @@
 //! folder.
 
 use std::path::Path;
+use std::sync::Arc;
+
+use pinrail_host::link::HostLink;
+use serde_json::json;
 
 use super::ssh::{DATA, run};
+use crate::Pinrail;
+use crate::error::Error;
+
+/// Uninstalls Pinrail from the server `id` at `target`, connected through
+/// `link`: disconnects its agents, stops its host, deletes Pinrail there,
+/// and forgets the server's key, direct connection and devices. The server
+/// and the sessions that ran on it stay listed. It goes on in a task of its
+/// own, so that closing the window does not stop it halfway.
+pub(crate) async fn uninstall(
+    app: &Arc<Pinrail>,
+    id: &str,
+    target: &str,
+    link: HostLink,
+) -> Result<(), Error> {
+    let (app, id, target) = (app.clone(), id.to_string(), target.to_string());
+    tokio::spawn(async move {
+        let stop = async {
+            let sha = app.runtime().skill_sha();
+            let agents = link
+                .call("machine.agents", json!({ "sha": sha }))
+                .await
+                .map_err(|e| e.to_string())?;
+            for agent in agents.as_array().into_iter().flatten() {
+                if agent["found"] == true {
+                    let params = json!({ "agent": agent["id"], "sha": sha });
+                    link.call("machine.disconnect", params)
+                        .await
+                        .map_err(|e| format!("{}: {e}", agent["name"].as_str().unwrap_or("")))?;
+                }
+            }
+            app.runtime().stop_host(&id).await?;
+            // or it would start the host again
+            app.runtime().unlink(&id);
+            Ok(())
+        };
+        app.logins().uninstall(&id, &target, stop).await?;
+        // the server's key went with its files
+        let hosts = app.runtime().hosts();
+        hosts.set_host_key(&id, None).map_err(Error::Database)?;
+        hosts.set_host_direct(&id, None).map_err(Error::Database)?;
+        hosts.set_host_devices(&id, &[]).map_err(Error::Database)
+    })
+    .await
+    .map_err(|e| Error::Internal(e.to_string()))?
+}
 
 /// Prints whether the Pinrail app keeps its data on the server. The app
 /// then uses the same host, data folder and agents' settings.

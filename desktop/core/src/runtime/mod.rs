@@ -38,9 +38,8 @@ pub struct Runtime {
     /// The version of each server's host, as it said when it last
     /// connected, by host id.
     versions: Mutex<std::collections::HashMap<String, String>>,
-    /// The pairings by code under way, by id: their state, and the task
-    /// that waits for the server's answer.
-    pairings: Mutex<std::collections::HashMap<String, Pairing>>,
+    /// The pairings by code under way.
+    pairings: crate::hosts::code_pair::Pairings,
     db: Arc<Db>,
     bus: Bus,
     /// Variables added to every run's environment, from the config.
@@ -91,7 +90,7 @@ impl Runtime {
             servers: Mutex::default(),
             forwarders: Mutex::default(),
             versions: Mutex::default(),
-            pairings: Mutex::default(),
+            pairings: Default::default(),
             db,
             bus,
             run_env,
@@ -170,6 +169,19 @@ impl Runtime {
     /// The skill the app built, as [`Runtime::set_skill`] took it.
     pub fn skill(&self) -> Option<Value> {
         self.skill.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// The pairings by code under way.
+    pub(crate) fn pairings(&self) -> &crate::hosts::code_pair::Pairings {
+        &self.pairings
+    }
+
+    /// The sha of the skill the app built, or an empty one before it sent
+    /// it.
+    pub fn skill_sha(&self) -> String {
+        self.skill()
+            .and_then(|skill| skill["sha"].as_str().map(str::to_string))
+            .unwrap_or_default()
     }
 
     /// Takes the skill the app built, and returns the servers linked now,
@@ -318,60 +330,6 @@ impl Runtime {
     fn set_server_version(&self, host: &str, version: String) {
         lock(&self.versions).insert(host.to_string(), version);
     }
-
-    /// Records a pairing by code under way. `deciding` is held while the
-    /// server is added on a yes, and set once the pairing is cancelled.
-    pub(crate) fn add_pairing(
-        &self,
-        id: &str,
-        state: tokio::sync::watch::Receiver<Value>,
-        task: tokio::task::AbortHandle,
-        deciding: Arc<Mutex<bool>>,
-    ) {
-        lock(&self.pairings).insert(
-            id.to_string(),
-            Pairing {
-                state,
-                task,
-                deciding,
-            },
-        );
-    }
-
-    /// The state of the pairing by code `id`.
-    pub(crate) fn pairing(&self, id: &str) -> Option<tokio::sync::watch::Receiver<Value>> {
-        lock(&self.pairings).get(id).map(|p| p.state.clone())
-    }
-
-    /// Forgets the pairing by code `id`, and stops waiting for the server's
-    /// answer if it has not come.
-    pub(crate) fn forget_pairing(&self, id: &str) {
-        if let Some(pairing) = lock(&self.pairings).remove(id) {
-            pairing.task.abort();
-        }
-    }
-
-    /// Cancels the pairing by code `id`, unless it has ended, as when the
-    /// server was added meanwhile. Gives whether it was cancelled, or none
-    /// when there is no such pairing.
-    pub(crate) fn cancel_pairing(&self, id: &str) -> Option<bool> {
-        let pairing = lock(&self.pairings).remove(id)?;
-        let mut cancelled = lock(&pairing.deciding);
-        if pairing.state.borrow()["state"] != "waiting" {
-            return Some(false);
-        }
-        *cancelled = true;
-        pairing.task.abort();
-        Some(true)
-    }
-}
-
-/// A pairing by code under way.
-struct Pairing {
-    state: tokio::sync::watch::Receiver<Value>,
-    task: tokio::task::AbortHandle,
-    /// Held while the server is added, and set once cancelled.
-    deciding: Arc<Mutex<bool>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {

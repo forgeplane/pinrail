@@ -4,6 +4,7 @@
 pub mod code_pair;
 pub mod config;
 pub mod device;
+pub mod direct;
 pub mod install;
 pub mod login;
 pub mod pair;

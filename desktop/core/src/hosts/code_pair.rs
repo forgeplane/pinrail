@@ -5,6 +5,8 @@
 //! six digits, and the server adds this computer to its paired devices
 //! once the person there confirms them.
 
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use pinrail_channel::{Keys, Reader, Writer};
@@ -13,6 +15,7 @@ use pinrail_host::pairing::Link;
 use serde_json::{Value, json};
 use tokio::net::TcpStream;
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
+use tokio::sync::watch;
 
 /// How long reaching the server may take.
 const CONNECT_WITHIN: Duration = Duration::from_secs(5);
@@ -91,4 +94,170 @@ fn unreachable(address: &std::net::SocketAddr, why: &str) -> String {
         "Pinrail could not reach the server at {address}: {why}. Check that the server is on \
          and that this computer can reach that address."
     )
+}
+
+/// How long an ended pairing is kept for the person to read.
+const PAIRING_KEPT: Duration = Duration::from_secs(10 * 60);
+
+/// Where a pairing by code stands.
+#[derive(Debug, Clone)]
+pub enum PairingState {
+    /// Waiting for the person at the server, who sees the same code.
+    Waiting { code: String },
+    /// The person confirmed the code, and the server was added.
+    Paired(crate::db::HostRow),
+    /// The person at the server did not confirm the code.
+    Refused,
+    /// The pairing failed, as the message says.
+    Failed(String),
+}
+
+/// A pairing by code under way.
+struct Pairing {
+    state: watch::Receiver<PairingState>,
+    task: tokio::task::AbortHandle,
+    /// Held while the server is added, and set once cancelled.
+    deciding: Arc<Mutex<bool>>,
+}
+
+/// The pairings by code under way, by id.
+#[derive(Default)]
+pub(crate) struct Pairings(Mutex<HashMap<String, Pairing>>);
+
+impl Pairings {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Pairing>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The state of the pairing `id`.
+    pub fn state(&self, id: &str) -> Option<watch::Receiver<PairingState>> {
+        self.lock().get(id).map(|p| p.state.clone())
+    }
+
+    /// Forgets the pairing `id`, and stops waiting for the server's answer
+    /// if it has not come.
+    pub fn forget(&self, id: &str) {
+        if let Some(pairing) = self.lock().remove(id) {
+            pairing.task.abort();
+        }
+    }
+
+    /// Cancels the pairing `id`, unless it has ended, as when the server
+    /// was added meanwhile. Gives whether it was cancelled, or none when
+    /// there is no such pairing.
+    pub fn cancel(&self, id: &str) -> Option<bool> {
+        let pairing = self.lock().remove(id)?;
+        let mut cancelled = pairing.deciding.lock().unwrap_or_else(|e| e.into_inner());
+        if !matches!(*pairing.state.borrow(), PairingState::Waiting { .. }) {
+            return Some(false);
+        }
+        *cancelled = true;
+        pairing.task.abort();
+        Some(true)
+    }
+}
+
+/// A pairing that started: its id, the code this computer shows, and the
+/// server's address.
+pub(crate) struct Started {
+    pub id: String,
+    pub code: String,
+    pub address: std::net::SocketAddr,
+}
+
+/// Why a pairing did not start.
+pub(crate) enum StartError {
+    /// The server cannot be added, as with a name or a key already taken.
+    Host(crate::db::HostError),
+    /// The server or this computer's key could not be reached.
+    Unavailable(String),
+}
+
+/// Starts pairing with the server that `link` names, to add it as `name`,
+/// the server's address by default. A server already added pairs again in
+/// place, with its id and history. The server is added once the person
+/// there confirms the code; follow it with [`Pairings::state`].
+pub(crate) async fn start(
+    app: &Arc<crate::Pinrail>,
+    link: &Link,
+    name: Option<String>,
+) -> Result<Started, StartError> {
+    use crate::db::HostError;
+    let hosts = app.runtime().hosts();
+    let key = pinrail_host::pairing::key_text(&link.host);
+    let again = hosts
+        .direct_host_with_key(&key)
+        .map_err(|e| StartError::Host(HostError::Database(e)))?;
+    let name = match &again {
+        Some(host) => host.name.clone(),
+        None => {
+            let name = name.unwrap_or_else(|| link.address.ip().to_string());
+            hosts
+                .may_add_direct_host(&name, &key)
+                .map_err(StartError::Host)?
+        }
+    };
+    let device = super::device::pairing_keys(hosts, &app.config().data_dir)
+        .map_err(StartError::Unavailable)?;
+    let asking = ask(link, &device, &super::device::device_name())
+        .await
+        .map_err(StartError::Unavailable)?;
+    let code = asking.code.clone();
+    let id = crate::id::next_host_pairing();
+    let (done, state) = watch::channel(PairingState::Waiting { code: code.clone() });
+    let settings = pinrail_host::direct::Settings {
+        addresses: vec![link.address.ip()],
+        port: link.address.port(),
+    };
+    let deciding = Arc::new(Mutex::new(false));
+    let (decided, ended_id, app_) = (deciding.clone(), id.clone(), app.clone());
+    let task = tokio::spawn(async move {
+        let app = app_;
+        let answer = asking.answer().await;
+        {
+            // a cancel waits until the server is added, or not
+            let cancelled = decided.lock().unwrap_or_else(|e| e.into_inner());
+            if *cancelled {
+                return;
+            }
+            let hosts = app.runtime().hosts();
+            let add = || match &again {
+                Some(host) => {
+                    let paired = hosts.pair_direct_again(&host.id, &settings);
+                    // the link starts again at the new address
+                    app.runtime().unlink(&host.id);
+                    paired.map_err(HostError::Database)
+                }
+                None => hosts.add_direct_host(&name, &key, &settings),
+            };
+            let finished = match answer {
+                Ok(true) => match add() {
+                    Ok(host) => PairingState::Paired(host),
+                    Err(HostError::NameTaken(m) | HostError::KeyTaken(m)) => {
+                        PairingState::Failed(m)
+                    }
+                    Err(other) => PairingState::Failed(format!("{other:?}")),
+                },
+                Ok(false) => PairingState::Refused,
+                Err(message) => PairingState::Failed(message),
+            };
+            let _ = done.send(finished);
+        }
+        // an ended pairing that is never read is forgotten after a while
+        tokio::time::sleep(PAIRING_KEPT).await;
+        app.runtime().pairings().forget(&ended_id);
+    });
+    app.runtime().pairings().lock().insert(
+        id.clone(),
+        Pairing {
+            state,
+            task: task.abort_handle(),
+            deciding,
+        },
+    );
+    Ok(Started {
+        id,
+        code,
+        address: link.address,
+    })
 }
