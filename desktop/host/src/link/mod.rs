@@ -282,15 +282,29 @@ impl HostLink {
         };
         tokio::spawn(link.clone().run());
         if matches!(link.inner.connector, Connector::Routes(_)) {
-            // weak, so that a link that is dropped is not kept for this
+            // weak, so that a link that is dropped is not kept for this;
+            // it ends with the link
             let watching = Arc::downgrade(&link.inner);
+            let mut state = link.watch();
             tokio::spawn(async move {
                 let mut network = crate::network::watch();
-                while network.changed().await.is_ok() {
-                    let Some(inner) = watching.upgrade() else {
-                        break;
-                    };
-                    inner.look_again.notify_one();
+                loop {
+                    tokio::select! {
+                        changed = network.changed() => {
+                            if changed.is_err() {
+                                break;
+                            }
+                            let Some(inner) = watching.upgrade() else {
+                                break;
+                            };
+                            inner.look_again.notify_one();
+                        }
+                        changed = state.changed() => {
+                            if changed.is_err() || *state.borrow() == HostState::Offline {
+                                break;
+                            }
+                        }
+                    }
                 }
             });
         }

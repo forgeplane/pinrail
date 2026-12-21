@@ -1017,3 +1017,27 @@ async fn a_newer_host_is_tried_again_until_it_speaks_this_generation() {
     );
     link.stop();
 }
+
+#[tokio::test]
+async fn a_link_with_several_routes_stops_watching_the_network_when_it_stops() {
+    let unanswered = |port| Connector::Socket {
+        socket: PathBuf::from(format!("/tmp/pinrail-no-such-{port}.sock")),
+        secret: String::new(),
+    };
+    let routes = Connector::Routes(vec![unanswered(1), unanswered(2)]);
+    let before = pinrail_host::network::watchers();
+    let link = HostLink::start(routes, "test");
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while pinrail_host::network::watchers() <= before {
+        assert!(tokio::time::Instant::now() < deadline, "not watching");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    link.stop();
+    while pinrail_host::network::watchers() > before {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "still watching after the link stopped"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
