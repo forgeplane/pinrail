@@ -129,8 +129,14 @@ impl std::error::Error for HostError {}
 #[derive(Debug, Clone)]
 pub enum HostEvent {
     /// Connected and subscribed: the host's instance and every terminal it
-    /// lists, to reconcile with.
-    Connected { instance: String, terminals: Value },
+    /// lists, to reconcile with. `generation` numbers the connection, as
+    /// [`HostLink::generation`] does: a host that is subscribed to again
+    /// on the same connection, after missed events, keeps its number.
+    Connected {
+        instance: String,
+        terminals: Value,
+        generation: u64,
+    },
     /// An event from the host, such as `exited` or `title`.
     Event { method: String, params: Value },
     /// The connection dropped; calls in flight ended as `Unknown`.
@@ -229,6 +235,8 @@ struct Inner {
     /// How often an incompatible host is tried again, as once it was
     /// upgraded.
     retry_incompatible: Mutex<std::time::Duration>,
+    /// How many connections were made, the current one last.
+    generation: AtomicU64,
 }
 
 /// How often a host that speaks another generation of the protocol is
@@ -278,6 +286,7 @@ impl HostLink {
                 stop: Notify::new(),
                 reconnect: Notify::new(),
                 retry_incompatible: Mutex::new(RETRY_INCOMPATIBLE),
+                generation: AtomicU64::new(0),
             }),
         };
         tokio::spawn(link.clone().run());
@@ -315,6 +324,13 @@ impl HostLink {
     /// on its first route, or with one route, has none.
     pub fn look_again(&self) {
         self.inner.look_again.notify_one();
+    }
+
+    /// The number of the current connection, or of the last one: 1 for
+    /// the first, and 0 before there is one. A connection to a better
+    /// route is a new one.
+    pub fn generation(&self) -> u64 {
+        self.inner.generation.load(Ordering::SeqCst)
     }
 
     /// The route of the connection, while connected.

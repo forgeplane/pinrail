@@ -280,12 +280,15 @@ impl HostLink {
         let link = self.clone();
         let ready_instance = instance.clone();
         let announce: OnReply = Box::new(move |snapshot: &Value| {
+            // numbered before it is ready, so that a ready link has its number
+            let generation = link.inner.generation.fetch_add(1, Ordering::SeqCst) + 1;
             link.inner.state.send_replace(HostState::Ready {
                 instance: ready_instance.clone(),
             });
             let _ = link.inner.events.send(HostEvent::Connected {
                 instance: ready_instance,
                 terminals: snapshot["terminals"].clone(),
+                generation,
             });
         });
         let subscribe = self.request_with(
@@ -466,6 +469,7 @@ impl HostLink {
                         let _ = link.inner.events.send(HostEvent::Connected {
                             instance,
                             terminals: snapshot["terminals"].clone(),
+                            generation: link.generation(),
                         });
                     }
                 });

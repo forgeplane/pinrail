@@ -844,166 +844,236 @@ pub(crate) async fn unpair_this(app: &Pinrail, link: &pinrail_host::link::HostLi
     )
 }
 
-/// Follows the host until the link stops: reconciles the runs with the
-/// host's terminals on every connect, ends the run of a terminal that
-/// exits, and forgets the tokens of runs that ended long enough ago.
+/// Follows the host until the link stops: sets up each connection,
+/// reconciles the runs with the host's terminals on every connect, ends
+/// the run of a terminal that exits, and records what its agents report.
 async fn follow(app: Arc<Pinrail>, host: String, link: pinrail_host::link::HostLink) {
-    use pinrail_host::link::{HostEvent, HostState};
-    use tokio::sync::broadcast::error::RecvError;
-    let local = host == LOCAL;
-    let mut events = link.events();
-    let mut state = link.watch();
-    // the requests of the pinrail command on a server
-    let forwarded = (!local).then(|| forwarded::Forwarded::new(app.clone(), &host));
-    // a link that connected before this listened
-    if matches!(link.state(), HostState::Ready { .. }) {
-        if !local {
-            record_version(&app, &host, &link).await;
-            sync_devices(&app, &host, &link).await;
+    let side = if host == LOCAL {
+        Side::Local {
+            // typed messages unconfirmed after 10 seconds, held ones after
+            // 30 minutes
+            messages: tokio::time::interval(std::time::Duration::from_secs(2)),
+            sweep: tokio::time::interval(std::time::Duration::from_secs(60)),
         }
-        if let Some(forwarded) = &forwarded
-            && let Some(url) = forwarded.connected(&link).await
-        {
-            app.runtime().set_forwarder(&host, url);
-        }
-        reconcile_listed(&app, &host, &link).await;
-        if local {
-            check_startable_later(app.clone(), just_before());
-        } else {
-            update_skills_later(app.clone(), host.clone());
-            pair_later(app.clone(), host.clone());
+    } else {
+        // the requests of the pinrail command on the server
+        Side::Server(forwarded::Forwarded::new(app.clone(), &host))
+    };
+    Follower {
+        events: link.events(),
+        state: link.watch(),
+        app,
+        host,
+        link,
+        side,
+        pending_auth: PendingAuth::new(AUTH_WAIT_HOLD),
+        set_up: None,
+    }
+    .run()
+    .await;
+}
+
+/// What following a host does that differs between this computer and a
+/// server.
+enum Side {
+    /// This computer's host, which also times the sweeps of the queued
+    /// messages and the run tokens.
+    Local {
+        messages: tokio::time::Interval,
+        sweep: tokio::time::Interval,
+    },
+    /// A server's host, with the requests of the `pinrail` command there.
+    Server(forwarded::Forwarded),
+}
+
+/// A sweep that [`Side::Local`] times.
+enum Sweep {
+    Messages,
+    Tokens,
+}
+
+impl Side {
+    /// The next sweep due, or never on a server.
+    async fn due(&mut self) -> Sweep {
+        match self {
+            Side::Local { messages, sweep } => tokio::select! {
+                _ = messages.tick() => Sweep::Messages,
+                _ = sweep.tick() => Sweep::Tokens,
+            },
+            Side::Server(_) => std::future::pending().await,
         }
     }
-    let mut sweep = tokio::time::interval(std::time::Duration::from_secs(60));
-    // typed messages unconfirmed after 10 seconds, held ones after 30 minutes
-    let mut messages = tokio::time::interval(std::time::Duration::from_secs(2));
-    let mut pending_auth = PendingAuth::new(AUTH_WAIT_HOLD);
-    loop {
-        let next_auth = pending_auth.next();
-        tokio::select! {
-            event = events.recv() => match event {
-                Ok(HostEvent::Disconnected { .. }) if !local => {
-                    app.runtime().forget_forwarder(&host);
-                }
-                Ok(HostEvent::Connected { .. }) => {
-                    pending_auth.clear();
-                    // before anything else: a device the person removed
-                    if !local {
-                        record_version(&app, &host, &link).await;
-                        sync_devices(&app, &host, &link).await;
+}
+
+struct Follower {
+    app: Arc<Pinrail>,
+    host: String,
+    link: pinrail_host::link::HostLink,
+    events: tokio::sync::broadcast::Receiver<pinrail_host::link::HostEvent>,
+    state: tokio::sync::watch::Receiver<pinrail_host::link::HostState>,
+    side: Side,
+    pending_auth: PendingAuth,
+    /// The connection that was set up last, by its generation.
+    set_up: Option<u64>,
+}
+
+impl Follower {
+    async fn run(mut self) {
+        use pinrail_host::link::{HostEvent, HostState};
+        use tokio::sync::broadcast::error::RecvError;
+        // a link that connected before this listened
+        if matches!(self.link.state(), HostState::Ready { .. }) {
+            self.connected(self.link.generation()).await;
+        }
+        loop {
+            let next_auth = self.pending_auth.next();
+            tokio::select! {
+                event = self.events.recv() => match event {
+                    Ok(HostEvent::Connected { generation, .. }) => self.connected(generation).await,
+                    Ok(HostEvent::Disconnected { .. }) => {
+                        if let Side::Server(_) = self.side {
+                            self.app.runtime().forget_forwarder(&self.host);
+                        }
                     }
-                    if let Some(forwarded) = &forwarded
-                        && let Some(url) = forwarded.connected(&link).await
+                    Ok(HostEvent::Event { method, params }) => self.event(&method, params).await,
+                    // events were missed: the host's list says where things are
+                    Err(RecvError::Lagged(_)) => {
+                        self.pending_auth.clear();
+                        if let Side::Server(forwarded) = &self.side {
+                            forwarded.take_pending(&self.link).await;
+                        }
+                        reconcile_listed(&self.app, &self.host, &self.link).await;
+                    }
+                    Err(RecvError::Closed) => break,
+                },
+                _ = async {
+                    match next_auth {
+                        Some(at) => tokio::time::sleep_until(at).await,
+                        None => std::future::pending::<()>().await,
+                    }
+                } => {
+                    for params in self.pending_auth.take_due(tokio::time::Instant::now()) {
+                        record_program_status(&self.app, &self.host, &params).await;
+                    }
+                }
+                changed = self.state.changed() => {
+                    if changed.is_err() || *self.state.borrow() == HostState::Offline {
+                        break;
+                    }
+                    // another computer removed this one: the link starts again
+                    // without the direct route, or, for a server paired with a
+                    // code, not at all
+                    if *self.state.borrow() == HostState::Unpaired {
+                        let host = &self.host;
+                        if let Err(error) = self.app.runtime().hosts().set_host_unpaired(host, true) {
+                            tracing::warn!("recording that {host} unpaired this computer failed: {error}");
+                        }
+                        self.app.runtime().unlink(host);
+                        break;
+                    }
+                }
+                sweep = self.side.due() => match sweep {
+                    Sweep::Messages => {
+                        if let Err(error) = self.app.runtime().sweep_messages().await {
+                            tracing::warn!("sweeping the messages failed: {error}");
+                        }
+                    }
+                    Sweep::Tokens => {
+                        if let Err(error) = self.app.runtime().forget_tokens() {
+                            tracing::warn!("forgetting run tokens failed: {error}");
+                        }
+                    }
+                },
+            }
+        }
+    }
+
+    /// Sets up the connection `generation` once, as it is seen ready and
+    /// as its event, and reconciles the runs each time: the event's list
+    /// is as old as the connect, and runs may have started since.
+    async fn connected(&mut self, generation: u64) {
+        let (app, host, link) = (&self.app, &self.host, &self.link);
+        self.pending_auth.clear();
+        let new = self.set_up != Some(generation);
+        self.set_up = Some(generation);
+        if new && let Side::Server(forwarded) = &self.side {
+            // before anything else: a device the person removed
+            record_version(app, host, link).await;
+            sync_devices(app, host, link).await;
+            if let Some(url) = forwarded.connected(link).await {
+                app.runtime().set_forwarder(host, url);
+            }
+        }
+        reconcile_listed(app, host, link).await;
+        if !new {
+            return;
+        }
+        match self.side {
+            // the agents this host finds, for the Start an agent dialog
+            Side::Local { .. } => check_startable_later(app.clone(), just_before()),
+            // a server's agents take the app's skill as it is now
+            Side::Server(_) => {
+                update_skills_later(app.clone(), host.clone());
+                pair_later(app.clone(), host.clone());
+            }
+        }
+    }
+
+    /// Acts on an event from the host.
+    async fn event(&mut self, method: &str, params: Value) {
+        let (app, host) = (&self.app, &self.host);
+        match method {
+            "api" => {
+                if let Side::Server(forwarded) = &self.side {
+                    forwarded.notified(&self.link, params);
+                }
+            }
+            "program_status" => {
+                if let Some(params) = self
+                    .pending_auth
+                    .handle(params, tokio::time::Instant::now())
+                {
+                    record_program_status(app, host, &params).await;
+                }
+            }
+            "notify" => {
+                let now = chrono::Utc::now();
+                match app.runtime().notification(&params, now) {
+                    Ok(Some((agent, session, report))) => {
+                        if let Err(error) =
+                            app.reviews().report(&agent, &session, &report, false, now)
+                        {
+                            tracing::warn!("recording a notification failed: {error:?}");
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(error) => tracing::warn!("reading a notification failed: {error}"),
+                }
+            }
+            "foreground" => app.runtime().shell_event(host, method, &params),
+            "exited" => {
+                app.runtime().shell_event(host, method, &params);
+                if let Some(terminal) = params["terminal"].as_str() {
+                    self.pending_auth.cancel(terminal);
+                    // a login terminal's end, on this computer: check the
+                    // server at once
+                    if let Side::Local { .. } = self.side
+                        && let Some(server) = app.logins().login_ended(terminal)
                     {
-                        app.runtime().set_forwarder(&host, url);
-                    }
-                    // listed again: the event's list is as old as the
-                    // connect, and runs may have started since
-                    reconcile_listed(&app, &host, &link).await;
-                    // a server's agents take the app's skill as it is now
-                    if !local {
-                        update_skills_later(app.clone(), host.clone());
-                        pair_later(app.clone(), host.clone());
-                    }
-                    // the agents this host finds, for the Start an agent
-                    // dialog; a connect can be seen twice, as a ready
-                    // link and as its event, and checks once
-                    if local {
-                        check_startable_later(app.clone(), just_before());
+                        crate::ssh_login::check_later(app, &server);
                     }
                 }
-                Ok(HostEvent::Event { method, params }) if method == "api" => {
-                    if let Some(forwarded) = &forwarded {
-                        forwarded.notified(&link, params);
+                match app.runtime().exited(&params) {
+                    Ok(Some(run)) => {
+                        report_exit(app, &run);
+                        // messages waiting to be typed go to the Queue
+                        deliver_later(app, &run);
                     }
-                }
-                Ok(HostEvent::Event { method, params }) if method == "program_status" => {
-                    if let Some(params) = pending_auth.handle(params, tokio::time::Instant::now()) {
-                        record_program_status(&app, &host, &params).await;
-                    }
-                }
-                Ok(HostEvent::Event { method, params }) if method == "notify" => {
-                    let now = chrono::Utc::now();
-                    match app.runtime().notification(&params, now) {
-                        Ok(Some((agent, session, report))) => {
-                            if let Err(error) =
-                                app.reviews().report(&agent, &session, &report, false, now)
-                            {
-                                tracing::warn!("recording a notification failed: {error:?}");
-                            }
-                        }
-                        Ok(None) => {}
-                        Err(error) => tracing::warn!("reading a notification failed: {error}"),
-                    }
-                }
-                Ok(HostEvent::Event { method, params }) if method == "foreground" => {
-                    app.runtime().shell_event(&host, &method, &params);
-                }
-                Ok(HostEvent::Event { method, params }) if method == "exited" => {
-                    app.runtime().shell_event(&host, &method, &params);
-                    if let Some(terminal) = params["terminal"].as_str() {
-                        pending_auth.cancel(terminal);
-                        // a login terminal's end: check the server at once
-                        if let Some(host) = app.logins().login_ended(terminal).filter(|_| local) {
-                            crate::ssh_login::check_later(&app, &host);
-                        }
-                    }
-                    match app.runtime().exited(&params) {
-                        Ok(Some(run)) => {
-                            report_exit(&app, &run);
-                            // messages waiting to be typed go to the Queue
-                            deliver_later(&app, &run);
-                        }
-                        Ok(None) => {}
-                        Err(error) => tracing::warn!("ending a run failed: {error}"),
-                    }
-                }
-                Ok(_) => {}
-                // events were missed: the host's list says where things are
-                Err(RecvError::Lagged(_)) => {
-                    pending_auth.clear();
-                    if let Some(forwarded) = &forwarded {
-                        forwarded.take_pending(&link).await;
-                    }
-                    reconcile_listed(&app, &host, &link).await;
-                }
-                Err(RecvError::Closed) => break,
-            },
-            _ = async {
-                match next_auth {
-                    Some(at) => tokio::time::sleep_until(at).await,
-                    None => std::future::pending::<()>().await,
-                }
-            } => {
-                for params in pending_auth.take_due(tokio::time::Instant::now()) {
-                    record_program_status(&app, &host, &params).await;
+                    Ok(None) => {}
+                    Err(error) => tracing::warn!("ending a run failed: {error}"),
                 }
             }
-            changed = state.changed() => {
-                if changed.is_err() || *state.borrow() == HostState::Offline {
-                    break;
-                }
-                // another computer removed this one: the link starts again
-                // without the direct route, or, for a server paired with a
-                // code, not at all
-                if *state.borrow() == HostState::Unpaired {
-                    if let Err(error) = app.runtime().hosts().set_host_unpaired(&host, true) {
-                        tracing::warn!("recording that {host} unpaired this computer failed: {error}");
-                    }
-                    app.runtime().unlink(&host);
-                    break;
-                }
-            }
-            _ = messages.tick(), if local => {
-                if let Err(error) = app.runtime().sweep_messages().await {
-                    tracing::warn!("sweeping the messages failed: {error}");
-                }
-            }
-            _ = sweep.tick(), if local => {
-                if let Err(error) = app.runtime().forget_tokens() {
-                    tracing::warn!("forgetting run tokens failed: {error}");
-                }
-            }
+            _ => {}
         }
     }
 }

@@ -49,6 +49,7 @@ async fn connected(events: &mut broadcast::Receiver<HostEvent>) -> (String, Valu
             HostEvent::Connected {
                 instance,
                 terminals,
+                ..
             } => return (instance, terminals),
             _ => continue,
         }
@@ -1037,4 +1038,32 @@ async fn a_link_with_several_routes_stops_watching_the_network_when_it_stops() {
         );
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn each_connection_of_a_link_has_the_next_number() {
+    let folders = folders();
+    let _stop = StopHost(folders.data.clone());
+    let link = HostLink::start(launcher(&folders), "pinrail-core/test");
+    assert_eq!(link.generation(), 0);
+    let mut events = link.events();
+    let generation = |event: HostEvent| match event {
+        HostEvent::Connected { generation, .. } => Some(generation),
+        _ => None,
+    };
+    let next = async |events: &mut broadcast::Receiver<HostEvent>| loop {
+        let event = tokio::time::timeout(common::within(15), events.recv())
+            .await
+            .expect("connected in time")
+            .unwrap();
+        if let Some(number) = generation(event) {
+            return number;
+        }
+    };
+    assert_eq!(next(&mut events).await, 1);
+    assert_eq!(link.generation(), 1);
+    link.reconnect();
+    assert_eq!(next(&mut events).await, 2);
+    assert_eq!(link.generation(), 2);
+    link.stop();
 }
