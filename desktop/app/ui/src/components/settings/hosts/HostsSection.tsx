@@ -1,22 +1,24 @@
 // Settings › Hosts: this computer and the servers the person added, with
-// SSH or by pairing with a code. Each row has the host's state, a box for
-// each problem with the button that fixes it, the agents on a connected
-// server in a section that folds, and Rename, Direct connection, Reinstall
-// Pinrail, Uninstall Pinrail and Remove in a menu.
+// SSH or by pairing with a code. Each row has the host's state and its most
+// pressing problem with the button that fixes it. A server's row opens its
+// page, with its agents, its connection, its paired devices, Uninstall and
+// Remove.
 
 import { Plus } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { errorMessage } from "../../../api/client";
 import { runtime, type Host } from "../../../api/runtime";
 import { SettingsGroup } from "../layout";
 import { AddHostDialog } from "./AddHostDialog";
 import { DirectConnectionDialog } from "./DirectConnectionDialog";
+import { HostPage } from "./HostPage";
 import { HostRow } from "./HostRow";
 import { InstallDialog, UninstallDialog } from "./InstallDialogs";
 import { HostsPolling } from "./polling";
 import { RemoveHostDialog } from "./RemoveHostDialog";
 import { RenameHostDialog } from "./RenameHostDialog";
 import { needsLogin } from "./format";
+import type { HostActions } from "./problems";
 
 /** How often the hosts are read again while the section is open. */
 const REFRESH_MS = 3_000;
@@ -34,8 +36,10 @@ export function HostsSection({ open }: { open: boolean }) {
   const [loggingIn, setLoggingIn] = useState<string[]>([]);
   const [installing, setInstalling] = useState<Host | null>(null);
   const [uninstalling, setUninstalling] = useState<Host | null>(null);
+  // the server whose page is open, in place of the list
+  const [opened, setOpened] = useState<string | null>(null);
   // a server just added goes on to the install once it is logged in to
-  const added = useRef<string | null>(null);
+  const [added, setAdded] = useState<string | null>(null);
 
   const load = useCallback(
     () =>
@@ -71,16 +75,41 @@ export function HostsSection({ open }: { open: boolean }) {
   const loginDone = (id: string, loggedIn?: Host) => {
     setLoggingIn((open) => open.filter((other) => other !== id));
     void load();
-    if (loggedIn && id === added.current && loggedIn.link.install === "needed") setInstalling(loggedIn);
+    if (loggedIn && id === added && loggedIn.link.install === "needed") setInstalling(loggedIn);
   };
 
   const servers = (hosts ?? []).filter((h) => h.kind !== "local");
+  const page = servers.find((h) => h.id === opened);
+
+  const actionsOf = (host: Host): HostActions => ({
+    onLogIn: () => logIn(host),
+    onLoginDone: (loggedIn) => loginDone(host.id, loggedIn),
+    onInstall: () => setInstalling(host),
+    onUninstall: () => setUninstalling(host),
+    onTryAgain: () => runtime.checkHost(host.id).then(load, (e: unknown) => setError(errorMessage(e))),
+    onTakeOver: () => void runtime.takeOverHost(host.id).then(load, (e: unknown) => setError(errorMessage(e))),
+    onReconnect: () => void runtime.reconnectHost(host.id).then(load, (e: unknown) => setError(errorMessage(e))),
+    onPairAgain: () =>
+      host.kind === "direct"
+        ? setPairingAgain(true)
+        : void runtime.pairHostAgain(host.id).then(load, (e: unknown) => setError(errorMessage(e))),
+    onRename: () => setRenaming(host),
+    onDirect: () => setDirecting(host),
+    onRemove: () => setRemoving(host),
+  });
 
   return (
     <HostsPolling value={hurry}>
-      <p className="settings-intro">The machines Pinrail starts agents on.</p>
+      {page ? null : <p className="settings-intro">The machines Pinrail starts agents on.</p>}
       {error ? <p className="notice notice-danger">{error}</p> : null}
-      {hosts ? (
+      {page ? (
+        <HostPage
+          host={page}
+          loggingIn={loggingIn.includes(page.id)}
+          actions={actionsOf(page)}
+          onBack={() => setOpened(null)}
+        />
+      ) : hosts ? (
         <SettingsGroup
           caption="Hosts"
           action={
@@ -94,25 +123,8 @@ export function HostsSection({ open }: { open: boolean }) {
               key={host.id}
               host={host}
               loggingIn={loggingIn.includes(host.id)}
-              onLogIn={() => logIn(host)}
-              onLoginDone={(loggedIn) => loginDone(host.id, loggedIn)}
-              onInstall={() => setInstalling(host)}
-              onUninstall={() => setUninstalling(host)}
-              onTryAgain={() => runtime.checkHost(host.id).then(load, (e: unknown) => setError(errorMessage(e)))}
-              onTakeOver={() =>
-                void runtime.takeOverHost(host.id).then(load, (e: unknown) => setError(errorMessage(e)))
-              }
-              onReconnect={() =>
-                void runtime.reconnectHost(host.id).then(load, (e: unknown) => setError(errorMessage(e)))
-              }
-              onPairAgain={() =>
-                host.kind === "direct"
-                  ? setPairingAgain(true)
-                  : void runtime.pairHostAgain(host.id).then(load, (e: unknown) => setError(errorMessage(e)))
-              }
-              onRename={() => setRenaming(host)}
-              onDirect={() => setDirecting(host)}
-              onRemove={() => setRemoving(host)}
+              actions={actionsOf(host)}
+              onOpen={host.kind === "local" ? undefined : () => setOpened(host.id)}
             />
           ))}
           {servers.length === 0 ? (
@@ -130,7 +142,7 @@ export function HostsSection({ open }: { open: boolean }) {
             void load();
             // a server that a key does not log in to opens its login at once,
             // and the install follows, as it does for one a key logs in to
-            added.current = host.id;
+            setAdded(host.id);
             if (needsLogin(host)) logIn(host);
             else if (host.link.install === "needed") setInstalling(host);
           }}

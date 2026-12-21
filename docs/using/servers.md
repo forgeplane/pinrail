@@ -21,7 +21,7 @@ Once Pinrail can log in, the row shows how many agents it found on the server. I
 
 On a Linux server, Pinrail also turns on lingering for your user, so that the agents keep running after you log out. If the server does not allow it, the row shows the command to run there.
 
-When a server needs something from you, its row shows the most pressing problem with the button that fixes it: first what stops agents from starting there, then what could stop them later, then an agent whose reporting needs an update or is not set up. Click **+1 more** to see the others.
+When a server needs something from you, its row shows the most pressing problem with the button that fixes it: first what stops agents from starting there, then what could stop them later, then an agent whose reporting needs an update or is not set up. Click **+1 more** to see the others. Click a server's row to open its page, which shows every problem, the agents on the server, how it is connected, its system and Pinrail version with **Reinstall**, and the devices paired with it.
 
 ### Pair with a code
 
@@ -59,7 +59,7 @@ This computer proves who it is with the key in the file `device-key` in Pinrail'
 
 Over a direct connection, Pinrail reaches the server's host without SSH, for example over Tailscale, the local network or a VPN. The connection is encrypted, and the host accepts only the devices paired with it.
 
-To turn it on for a server that you added with SSH, choose **Direct connection** in the server's menu while the server is connected. Choose an address that the server has, or **Another address**, such as one on a VPN, then the port, and click **Turn on**. The port must be from 1024 to 65535, and is 47620 by default. Pinrail pairs this computer with each server that it connects to over SSH, so the server already accepts this computer.
+To turn it on for a server that you added with SSH, open the server's page by clicking its row, and click **Direct connection** while the server is connected. Choose an address that the server has, or **Another address**, such as one on a VPN, then the port, and click **Turn on**. The port must be from 1024 to 65535, and is 47620 by default. Pinrail pairs this computer with each server that it connects to over SSH, so the server already accepts this computer.
 
 - The row shows how the server is connected: **Direct over Tailscale**, **Direct**, or **Over SSH**.
 - When the address cannot be reached, Pinrail connects over SSH, and it switches back to the direct connection once that works again.
@@ -70,7 +70,7 @@ To change the address or the port, open **Direct connection** again and click **
 
 ## Paired devices
 
-Once a second computer is paired with a server, the server's row lists the paired devices, with the date each was paired. Click **Unpair** beside a device to stop it from connecting directly. A device with an SSH key for the server can still log in with SSH and pair again from there. To prevent that, remove its SSH key from the server too.
+The server's page lists the devices paired with the server, with the date each was paired. Click **Unpair** beside a device to stop it from connecting directly. A device with an SSH key for the server can still log in with SSH and pair again from there. To prevent that, remove its SSH key from the server too.
 
 When another computer removes this one, the row shows **No longer paired**. Pinrail then connects to the server over SSH only, if it can. Click **Pair again** to pair this computer again. If this computer was removed while it was not connected, a server paired with a code cannot say so: the row says that the server keeps refusing this computer, and offers **Pair again** as well.
 
@@ -87,9 +87,9 @@ When a server has a newer Pinrail than the app, the row says so. Update the app,
 
 ## Removing a server
 
-Choose **Remove** in the server's menu. Pinrail forgets the server and tells its host to forget this computer. Sessions that ran on the server stay in Pinrail, and you can add the server again later. If Pinrail cannot reach the server, the dialog shows the command to run there to remove this computer from its paired devices.
+Click **Remove** on the server's page, or choose **Remove** in the menu of its row. Pinrail forgets the server and tells its host to forget this computer. Sessions that ran on the server stay in Pinrail, and you can add the server again later. If Pinrail cannot reach the server, the dialog shows the command to run there to remove this computer from its paired devices.
 
-Removing a server leaves Pinrail installed there. To delete Pinrail from a server added with SSH, choose **Uninstall Pinrail** in its menu first, while the server is connected. This stops the agents and terminals that run there, stops the host and deletes Pinrail's programs and files on the server.
+Removing a server leaves Pinrail installed there. To delete Pinrail from a server added with SSH, click **Uninstall Pinrail** on its page first, while the server is connected. This stops the agents and terminals that run there, stops the host and deletes Pinrail's programs and files on the server.
 
 ## The service on a server
 

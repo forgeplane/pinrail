@@ -696,12 +696,12 @@ test("an upgrade keeps saying Upgrade while it installs", async () => {
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 });
 
-test("a server with this version offers Reinstall in its menu", async () => {
+test("a server with this version offers Reinstall on its page", async () => {
   const current = { ...notInstalled, install: "current" as const, probe: { ...probe, host_version: "0.7.0" } };
   fake.hosts = [local, { ...box, link: current }, { ...box, id: "h_new", name: "new", link: notInstalled }];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Actions for box" }).click();
-  await page.getByRole("menuitem", { name: "Reinstall Pinrail" }).click();
+  await page.getByRole("button", { name: "Open box" }).click();
+  await page.getByRole("button", { name: "Reinstall" }).click();
   const dialog = page.getByRole("dialog");
   await expect.element(dialog.getByRole("heading", { name: "Reinstall Pinrail on box?" })).toBeVisible();
   await dialog.getByRole("button", { name: "Reinstall", exact: true }).click();
@@ -709,9 +709,10 @@ test("a server with this version offers Reinstall in its menu", async () => {
   expect(fake.installs).toEqual(["h_box"]);
 
   // one without Pinrail has the button alone
-  await page.getByRole("button", { name: "Actions for new" }).click();
-  await expect.element(page.getByRole("menuitem", { name: "Rename" })).toBeVisible();
-  await expect.element(page.getByRole("menuitem", { name: "Reinstall Pinrail" })).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Back to Hosts" }).click();
+  await page.getByRole("button", { name: "Open new" }).click();
+  await expect.element(page.getByRole("button", { name: "Install Pinrail on new" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Reinstall" })).not.toBeInTheDocument();
 });
 
 test("Uninstall names what stops, says why it failed, and leaves the server to install on again", async () => {
@@ -741,17 +742,14 @@ test("Uninstall names what stops, says why it failed, and leaves the server to i
     ],
   });
   await render(<HostsSection open />);
-  const choose = async (item: string) => {
-    await page.getByRole("button", { name: "Actions for box" }).click();
-    await page.getByRole("menuitem", { name: item }).click();
-  };
+  await page.getByRole("button", { name: "Open box" }).click();
   const dialog = page.getByRole("dialog");
-  await choose("Remove");
+  await page.getByRole("button", { name: "Remove box" }).click();
   await expect.element(dialog.getByText("Pinrail stays installed on the server.", { exact: false })).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
   fake.refuseUninstall = "The Pinrail app keeps its data on this server.";
-  await choose("Uninstall Pinrail");
+  await page.getByRole("button", { name: "Uninstall Pinrail" }).click();
   await expect.element(dialog.getByRole("heading", { name: "Uninstall Pinrail from box?" })).toBeVisible();
   await expect.element(dialog.getByRole("listitem").first()).toHaveTextContent("Fix the loginAgent");
   await expect.element(dialog.getByRole("listitem").last()).toHaveTextContent("siteTerminal");
@@ -767,9 +765,8 @@ test("Uninstall names what stops, says why it failed, and leaves the server to i
   expect(fake.uninstalls).toEqual(["h_box", "h_box"]);
   await expect.element(page.getByRole("button", { name: "Install Pinrail on box" })).toBeVisible();
   // there is nothing left to uninstall
-  await page.getByRole("button", { name: "Actions for box" }).click();
-  await expect.element(page.getByRole("menuitem", { name: "Remove" })).toBeVisible();
-  await expect.element(page.getByRole("menuitem", { name: "Uninstall Pinrail" })).not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: "Remove box" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Uninstall Pinrail" })).not.toBeInTheDocument();
 });
 
 test("adding a server a key logs in to goes on to the install", async () => {
@@ -860,7 +857,7 @@ test("unfolded, each agent on a server has its state and its buttons", async () 
   fake.agents.h_box = [agent("claude-code", "Claude Code", "absent"), agent("codex", "Codex", "outdated")];
   fake.hosts = [local, { ...box, link: linkedLink }];
   await render(<HostsSection open />);
-  await page.getByTestId("host-agents-line").click();
+  await page.getByRole("button", { name: "Open box" }).click();
   const list = page.getByRole("list", { name: "Agents on box" });
   await expect.element(list).toBeVisible();
   await expect.element(page.getByTestId("host-agent-codex").getByText("Update available")).toBeVisible();
@@ -907,22 +904,21 @@ const device = (key: string, name: string, self = false): HostDevice => ({
   removing: false,
 });
 
-test("a server paired with this computer alone lists no devices", async () => {
+test("a server paired with this computer alone lists it, with nothing to unpair", async () => {
   fake.devices.h_box = [device("a1", "MacBook", true)];
-  fake.agents.h_box = [agent("codex", "Codex", "connected")];
   fake.hosts = [local, { ...box, link: linkedLink }];
   await render(<HostsSection open />);
-  await expect.element(page.getByTestId("host-agents-line")).toBeVisible();
-  await expect.element(page.getByTestId("host-devices-line")).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Open box" }).click();
+  const list = page.getByRole("list", { name: "Devices paired with box" });
+  await expect.element(list.getByText("This computer.", { exact: false })).toBeVisible();
+  await expect.element(list.getByRole("button", { name: /^Unpair/ })).not.toBeInTheDocument();
 });
 
 test("another device paired with a server is removed after asking", async () => {
   fake.devices.h_box = [device("a1", "MacBook", true), device("b2", "Studio")];
   fake.hosts = [local, { ...box, link: linkedLink }];
   await render(<HostsSection open />);
-  const line = page.getByTestId("host-devices-line");
-  await expect.element(line).toHaveTextContent("2 paired devices· MacBook· Studio");
-  await line.click();
+  await page.getByRole("button", { name: "Open box" }).click();
   const list = page.getByRole("list", { name: "Devices paired with box" });
   await expect.element(list.getByText("This computer.", { exact: false })).toBeVisible();
   await expect.element(list.getByRole("button", { name: "Unpair MacBook" })).not.toBeInTheDocument();
@@ -932,7 +928,7 @@ test("another device paired with a server is removed after asking", async () => 
   await expect.element(dialog).toBeVisible();
   expect(fake.devices.h_box).toHaveLength(2);
   await dialog.getByRole("button", { name: "Unpair" }).click();
-  await expect.element(line).not.toBeInTheDocument();
+  await expect.element(list.getByText("Studio")).not.toBeInTheDocument();
   expect(fake.devices.h_box.map((d) => d.name)).toEqual(["MacBook"]);
 });
 
@@ -941,7 +937,7 @@ test("a device removed while its server is not connected says when it goes", asy
   fake.devicesWait = true;
   fake.hosts = [local, { ...box, link: { enabled: true, state: "unreachable" } }];
   await render(<HostsSection open />);
-  await page.getByTestId("host-devices-line").click();
+  await page.getByRole("button", { name: "Open box" }).click();
   await page.getByRole("button", { name: "Unpair Studio" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Unpair" }).click();
   await expect.element(page.getByText("Unpaired once Pinrail connects to box.")).toBeVisible();
@@ -980,8 +976,8 @@ test("Direct connection turns on at the Tailscale address unless the person pick
   fake.direct.h_box = found;
   fake.hosts = [local, { ...box, link: linkedLink }];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Actions for box" }).click();
-  await page.getByRole("menuitem", { name: "Direct connection" }).click();
+  await page.getByRole("button", { name: "Open box" }).click();
+  await page.getByRole("button", { name: "Direct connection" }).click();
   const dialog = page.getByRole("dialog", { name: "Direct connection to box" });
   await expect.element(dialog.getByRole("radio", { name: /^100\.90\.142\.95/ })).toBeChecked();
   await expect.element(dialog.getByRole("button", { name: "Turn off" })).not.toBeInTheDocument();
@@ -998,8 +994,7 @@ test("Direct connection turns on at the Tailscale address unless the person pick
   expect(fake.direct.h_box.direct).toEqual({ addresses: ["10.8.0.2"], port: 47700 });
 
   // opened again, it shows what is set, and turns off
-  await page.getByRole("button", { name: "Actions for box" }).click();
-  await page.getByRole("menuitem", { name: "Direct connection" }).click();
+  await page.getByRole("button", { name: "Direct connection" }).click();
   await expect.element(dialog.getByRole("textbox", { name: "IP address" })).toHaveValue("10.8.0.2");
   await expect.element(dialog.getByRole("textbox", { name: "Port" })).toHaveValue("47700");
   await dialog.getByRole("button", { name: "Turn off" }).click();
@@ -1010,9 +1005,9 @@ test("Direct connection turns on at the Tailscale address unless the person pick
 test("a server that is not connected has no Direct connection", async () => {
   fake.hosts = [local, { ...box, link: { enabled: true, state: "unreachable" } }];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Actions for box" }).click();
-  await expect.element(page.getByRole("menuitem", { name: "Rename" })).toBeVisible();
-  await expect.element(page.getByRole("menuitem", { name: "Direct connection" })).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Open box" }).click();
+  await expect.element(page.getByText("Not connected", { exact: true })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Direct connection" })).not.toBeInTheDocument();
 });
 
 const LINK = "pinrail://pair?address=100.90.142.95&port=47620&host=aG9zdA&secret=c2VjcmV0";
@@ -1148,10 +1143,10 @@ test("a server paired with a code shows the command that upgrades it, and cannot
   await expect.element(row.getByText(command, { exact: true })).toBeVisible();
   await expect.element(row.getByRole("button", { name: `Copy ${command}` })).toBeVisible();
 
-  await page.getByRole("button", { name: "Actions for pi" }).click();
+  await page.getByRole("button", { name: "Open pi" }).click();
   // uninstalling needs SSH
-  await expect.element(page.getByRole("menuitem", { name: "Uninstall Pinrail" })).not.toBeInTheDocument();
-  await page.getByRole("menuitem", { name: "Direct connection" }).click();
+  await expect.element(page.getByRole("button", { name: "Uninstall Pinrail" })).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Direct connection" }).click();
   const dialog = page.getByRole("dialog", { name: "Direct connection to pi" });
   await expect.element(dialog.getByRole("button", { name: "Save" })).toBeVisible();
   await expect.element(dialog.getByRole("button", { name: "Turn off" })).not.toBeInTheDocument();
@@ -1188,8 +1183,8 @@ test("the direct connection of a server paired with a code keeps the addresses t
   fake.direct.h_pi = { ...found, direct: { addresses: ["100.90.142.95", "10.8.0.2"], port: 47620 } };
   fake.hosts = [local, pi];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Actions for pi" }).click();
-  await page.getByRole("menuitem", { name: "Direct connection" }).click();
+  await page.getByRole("button", { name: "Open pi" }).click();
+  await page.getByRole("button", { name: "Direct connection" }).click();
   const dialog = page.getByRole("dialog", { name: "Direct connection to pi" });
   await expect.element(dialog.getByText("checks that this computer can reach it", { exact: false })).toBeVisible();
   await expect.element(dialog.getByText("uses SSH", { exact: false })).not.toBeInTheDocument();
@@ -1228,8 +1223,8 @@ test("a public address typed in the Direct connection dialog is warned about", a
   fake.direct.h_box = found;
   fake.hosts = [local, { ...box, link: linkedLink }];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Actions for box" }).click();
-  await page.getByRole("menuitem", { name: "Direct connection" }).click();
+  await page.getByRole("button", { name: "Open box" }).click();
+  await page.getByRole("button", { name: "Direct connection" }).click();
   const dialog = page.getByRole("dialog", { name: "Direct connection to box" });
   await dialog.getByRole("radio", { name: /^Another address/ }).click();
   await dialog.getByLabelText("IP address").fill("203.0.113.7");
@@ -1338,8 +1333,8 @@ test("a port that is not a number is refused in the Direct connection dialog", a
   fake.direct.h_box = found;
   fake.hosts = [local, { ...box, link: linkedLink }];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Actions for box" }).click();
-  await page.getByRole("menuitem", { name: "Direct connection" }).click();
+  await page.getByRole("button", { name: "Open box" }).click();
+  await page.getByRole("button", { name: "Direct connection" }).click();
   const dialog = page.getByRole("dialog", { name: "Direct connection to box" });
   await dialog.getByLabelText("Port").fill("4762o");
   await dialog.getByRole("button", { name: "Turn on" }).click();
@@ -1359,13 +1354,56 @@ test("a host that is added closes the dialog even when its first check fails", a
   await expect.element(page.getByText("stage", { exact: true })).toBeVisible();
 });
 
-test("the devices paired with a server are read again when their list opens", async () => {
+test("the devices paired with a server are read again each time its page opens", async () => {
   fake.devices.h_box = [device("a1", "MacBook", true), device("b2", "Studio")];
   fake.hosts = [local, { ...box, link: linkedLink }];
   await render(<HostsSection open />);
-  const line = page.getByTestId("host-devices-line");
-  await expect.element(line).toHaveTextContent("2 paired devices· MacBook· Studio");
+  await page.getByRole("button", { name: "Open box" }).click();
+  const list = page.getByRole("list", { name: "Devices paired with box" });
+  await expect.element(list.getByText("Studio")).toBeVisible();
   fake.devices.h_box = [...fake.devices.h_box, device("c3", "Laptop")];
-  await line.click();
-  await expect.element(line).toHaveTextContent("3 paired devices· MacBook· Studio· Laptop");
+  await page.getByRole("button", { name: "Back to Hosts" }).click();
+  await page.getByRole("button", { name: "Open box" }).click();
+  await expect.element(list.getByText("Laptop")).toBeVisible();
+});
+
+test("a server's page shows its system, its version and its agents, and Back returns to the list", async () => {
+  fake.agents.h_box = [
+    agent("claude-code", "Claude Code", "connected"),
+    agent("gemini", "Gemini CLI", "absent", false),
+  ];
+  fake.hosts = [
+    local,
+    { ...box, link: { ...linkedLink, connection: { enabled: true, state: "ready", route: "ssh" } } },
+  ];
+  await render(<HostsSection open />);
+  // clicking the row anywhere but its controls opens it too
+  await page.getByTestId("host-h_box").getByText("root@204.168.232.241").click();
+  const view = page.getByTestId("host-page-h_box");
+  await expect.element(view.getByRole("heading", { name: "box" })).toBeVisible();
+  await expect.element(view.getByText("Linux x86_64")).toBeVisible();
+  await expect.element(view.getByText("0.7.0", { exact: true })).toBeVisible();
+  await expect.element(view.getByText("Over SSH", { exact: true })).toBeVisible();
+  // only the agents found on the server
+  const agents = view.getByRole("list", { name: "Agents on box" });
+  await expect.element(agents.getByText("Reports to Pinrail")).toBeVisible();
+  await expect.element(agents.getByText("Gemini CLI")).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Back to Hosts" }).click();
+  await expect.element(view).not.toBeInTheDocument();
+  await expect.element(page.getByTestId("host-h_box")).toBeVisible();
+});
+
+test("a server's page shows every problem, the PATH hint included", async () => {
+  fake.hosts = [
+    local,
+    {
+      ...box,
+      link: { ...notInstalled, install: "current", probe: { ...probe, host_version: "0.7.0", user: "root" } },
+    },
+  ];
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Open box" }).click();
+  const view = page.getByTestId("host-page-h_box");
+  await expect.element(view.getByText('export PATH="$HOME/.local/bin:$PATH"')).toBeVisible();
+  await expect.element(view.getByText("Agents on box stop when you log out of it.", { exact: false })).toBeVisible();
 });

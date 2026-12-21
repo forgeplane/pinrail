@@ -3,64 +3,50 @@ import { errorMessage } from "../../../api/client";
 import { runtime, type Host, type HostDevice } from "../../../api/runtime";
 import { stamp } from "../../../lib/format";
 import { Dialog } from "../../Dialog";
+import { SettingsGroup } from "../layout";
 
-/** The devices paired with a server, folded into a line that names them,
- *  each with Unpair. Nothing shows while this computer is the only one. */
+/** The devices paired with a server, for its page, each with Unpair but
+ *  this computer. Nothing shows until the server lists them. */
 export function HostDevices({ host, linked }: { host: Host; linked: boolean }) {
   const [devices, setDevices] = useState<HostDevice[]>([]);
   const [removing, setRemoving] = useState<HostDevice | null>(null);
 
-  // read again once the server connects, which then lists its devices,
-  // and each time the list is opened
+  // read again once the server connects, which then lists its devices
   const read = useCallback(() => {
     runtime.hostDevices(host.id).then(setDevices, () => {});
   }, [host.id]);
   useEffect(read, [read, linked]);
 
-  if (devices.every((d) => d.this)) return null;
+  if (devices.length === 0) return null;
   return (
-    <div className="host-agents-fold">
-      <details
-        onToggle={(e) => {
-          if (e.currentTarget.open) read();
-        }}
-      >
-        <summary data-testid="host-devices-line">
-          <span className="host-agents-count">
-            {devices.length} paired {devices.length === 1 ? "device" : "devices"}
-          </span>
-          {devices.map((d) => (
-            <span key={d.key}>· {d.name}</span>
-          ))}
-        </summary>
-        <ul className="host-agents" aria-label={`Devices paired with ${host.name}`}>
-          {devices.map((device) => (
-            <li key={device.key} className="host-agent">
-              <div className="host-agent-text">
-                <span className="host-agent-name">{device.name}</span>
-                <span className="host-agent-note">
-                  {device.removing
-                    ? `Unpaired once Pinrail connects to ${host.name}.`
-                    : `${device.this ? "This computer. " : ""}Paired on ${stamp(device.paired_at)}.`}
-                </span>
-              </div>
-              <span />
-              <div className="host-row-actions">
-                {device.this || device.removing ? null : (
-                  <button
-                    type="button"
-                    className="host-text-button"
-                    aria-label={`Unpair ${device.name}`}
-                    onClick={() => setRemoving(device)}
-                  >
-                    Unpair
-                  </button>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      </details>
+    <SettingsGroup caption="Paired devices">
+      <ul className="host-page-list" aria-label={`Devices paired with ${host.name}`}>
+        {devices.map((device) => (
+          <li key={device.key} className="host-page-item">
+            <div className="host-agent-text">
+              <span className="host-agent-name">{device.name}</span>
+              <span className="host-agent-note">
+                {device.removing
+                  ? `Unpaired once Pinrail connects to ${host.name}.`
+                  : `${device.this ? "This computer. " : ""}Paired on ${stamp(device.paired_at)}.`}
+              </span>
+            </div>
+            <span />
+            <div className="host-row-actions">
+              {device.this || device.removing ? null : (
+                <button
+                  type="button"
+                  className="host-text-button"
+                  aria-label={`Unpair ${device.name}`}
+                  onClick={() => setRemoving(device)}
+                >
+                  Unpair
+                </button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
       {removing ? (
         <RemoveDeviceDialog
           host={host}
@@ -72,7 +58,7 @@ export function HostDevices({ host, linked }: { host: Host; linked: boolean }) {
           onClose={() => setRemoving(null)}
         />
       ) : null}
-    </div>
+    </SettingsGroup>
   );
 }
 

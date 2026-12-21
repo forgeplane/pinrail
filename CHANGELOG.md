@@ -45,8 +45,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   the ones that should no longer connect to it. The list shows once a
   second computer is paired.
 - Connect to a server directly, without SSH, over Tailscale, the local
-  network or a VPN. Turn it on with **Direct connection** in the server's
-  menu in Settings › Hosts. Pinrail uses SSH when the address cannot be
+  network or a VPN. Turn it on with **Direct connection** on the server's
+  page in Settings › Hosts. Pinrail uses SSH when the address cannot be
   reached, switches back to the direct connection once it works again,
   and shows which way each server is connected.
 - Add a server without SSH by pairing it with a code. Install Pinrail on
@@ -68,12 +68,13 @@ The `pinrail` command ships inside the app and carries the app's version.
   agents on. You can add a server from your SSH config or by its SSH
   destination, and rename or remove it. Each server shows how many agents
   it has, its state, and its most pressing problem with the button that
-  fixes it. A server that
-  needs a password or a two-factor code shows **Log in**, which opens a
+  fixes it. Clicking a server opens its page, with its agents, its
+  connection, its paired devices, and **Uninstall Pinrail** and **Remove**.
+  A server that needs a password or a two-factor code shows **Log in**, which opens a
   terminal in its row where you log in once. **Install** puts Pinrail on a Linux
   server, or on a Mac with the same kind of processor, and shows its
-  progress. **Upgrade** updates it to the app's version. **Reinstall Pinrail**
-  in its menu installs the same version again, and **Uninstall Pinrail**
+  progress. **Upgrade** updates it to the app's version. **Reinstall**
+  on its page installs the same version again, and **Uninstall Pinrail**
   stops what runs on the server and deletes Pinrail there. Once Pinrail is
   installed, the app connects to the server, and the page shows whether it
   is connected, or when it tries to reconnect. A connected server lists

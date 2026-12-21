@@ -6663,7 +6663,7 @@ button.thread-line:hover strong {
    under them */
 .host-row {
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr) auto 190px 28px;
+  grid-template-columns: 30px minmax(0, 1fr) auto 190px 60px;
   column-gap: 14px;
   row-gap: 8px;
   align-items: center;
@@ -6834,69 +6834,108 @@ button.thread-line:hover strong {
 }
 /* the agents on a connected server: a line that counts them, which
    unfolds into a row for each */
-.host-agents-fold {
-  position: relative;
-  grid-column: 2 / -1;
-  border-top: 1px solid var(--border);
-}
-.host-agents-fold > details > summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-  min-height: 36px;
-  color: var(--dim);
-  font-size: var(--text-sm);
-  cursor: pointer;
-}
-.host-agents-fold > details > summary::-webkit-details-marker {
-  display: none;
-}
-/* the fold's arrow: right while folded, down while open */
-.host-agents-fold > details > summary::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  margin: 0 4px 2px 1px;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: rotate(-45deg);
-}
-.host-agents-fold > details[open] > summary::before {
-  margin-bottom: 4px;
-  transform: rotate(45deg);
-}
-.host-agents-count {
-  color: var(--text);
-}
-.host-agents-fold .is-need {
-  color: var(--sev-major);
-}
-.host-agents-line {
-  grid-column: 2 / -1;
-  margin: 0;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
-  color: var(--dim);
-  font-size: var(--text-sm);
-}
 .host-agents-error {
   margin: 4px 0 0;
   color: var(--danger);
   font-size: var(--text-sm);
 }
-.host-agents {
+/* a server's row opens its page */
+.host-row.is-openable {
+  cursor: pointer;
+}
+.host-row.is-openable:hover {
+  background: var(--bg-hover);
+}
+.host-row-open {
+  color: var(--faint);
+}
+/* a server's page, in place of the list */
+.host-page-back {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  margin: 0 0 12px -4px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--dim);
+  font-size: var(--text-sm);
+}
+.host-page-back:hover {
+  color: var(--text);
+}
+.host-page-head {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto auto;
+  column-gap: 14px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.host-page-head .settings-row-icon {
+  width: 34px;
+  height: 34px;
+}
+.host-page-name {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+.host-page-problems {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.host-page-problems .host-problem {
+  grid-column: auto;
+}
+.host-page > .host-install-progress {
+  margin-bottom: 18px;
+}
+.host-page-list {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.host-agent {
+.host-page-item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 170px 160px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   column-gap: 14px;
   align-items: center;
-  padding: 8px 0;
+  padding: 11px 14px;
+}
+.host-page-item + .host-page-item {
   border-top: 1px solid var(--border);
+}
+.host-page-empty {
+  margin: 0;
+  padding: 12px 14px;
+  color: var(--dim);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+.host-fact {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) auto;
+  column-gap: 14px;
+  align-items: center;
+  padding: 11px 14px;
+  font-size: var(--text-sm);
+}
+.host-fact + .host-fact {
+  border-top: 1px solid var(--border);
+}
+.host-fact-name {
+  color: var(--dim);
+}
+.host-danger-button {
+  color: var(--danger);
+}
+.host-fact-value small {
+  display: block;
+  margin-top: 2px;
+  color: var(--faint);
+  font-size: var(--text-xs);
 }
 .host-agent-text {
   display: grid;
