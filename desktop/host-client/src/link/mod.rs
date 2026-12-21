@@ -91,8 +91,10 @@ pub enum HostState {
         reason: String,
         newer: Option<bool>,
     },
-    /// Another computer's link took the host over. The link waits until
-    /// told to reconnect.
+    /// Another computer's link uses the host: it took the host over, or
+    /// was connected when this link said hello. The link tries again every
+    /// [`HostLink::retry_in_use_every`], and gets the host once the other
+    /// link has gone, or at once with [`HostLink::take_over`].
     TakenOver,
     /// The host no longer lists this computer as paired, as when another
     /// computer removed it. The link waits until told to reconnect.
@@ -235,6 +237,10 @@ struct Inner {
     /// How often an incompatible host is tried again, as once it was
     /// upgraded.
     retry_incompatible: Mutex<std::time::Duration>,
+    /// How often a host that another computer's link uses is tried again.
+    retry_in_use: Mutex<std::time::Duration>,
+    /// The next hello takes the host from another computer's link.
+    take_over: std::sync::atomic::AtomicBool,
     /// How many connections were made, the current one last.
     generation: AtomicU64,
 }
@@ -242,6 +248,10 @@ struct Inner {
 /// How often a host that speaks another generation of the protocol is
 /// tried again, unless set otherwise.
 const RETRY_INCOMPATIBLE: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// How often a host that another computer's link uses is tried again,
+/// unless set otherwise.
+const RETRY_IN_USE: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// The link to one host. Cheap to clone.
 #[derive(Clone)]
@@ -286,6 +296,8 @@ impl HostLink {
                 stop: Notify::new(),
                 reconnect: Notify::new(),
                 retry_incompatible: Mutex::new(RETRY_INCOMPATIBLE),
+                retry_in_use: Mutex::new(RETRY_IN_USE),
+                take_over: std::sync::atomic::AtomicBool::new(false),
                 generation: AtomicU64::new(0),
             }),
         };
@@ -364,6 +376,23 @@ impl HostLink {
     /// not be used, as after another version of it was installed.
     pub fn reconnect(&self) {
         self.inner.reconnect.notify_one();
+    }
+
+    /// Connects again and takes the host from the other computer's link
+    /// that uses it, which then waits as [`HostState::TakenOver`] says.
+    pub fn take_over(&self) {
+        self.inner.take_over.store(true, Ordering::SeqCst);
+        self.inner.reconnect.notify_one();
+    }
+
+    /// Sets how often a host that another computer's link uses is tried
+    /// again: every 20 seconds unless set.
+    pub fn retry_in_use_every(&self, every: std::time::Duration) {
+        *self
+            .inner
+            .retry_in_use
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = every;
     }
 
     /// Sets how often a host that speaks another generation of the

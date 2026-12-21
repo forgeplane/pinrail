@@ -16,7 +16,14 @@ pub const METHODS: &[Method] = &[
     Method {
         name: "hello",
         required: &["secret"],
-        optional: &["client", "generation", "features", "observe"],
+        optional: &[
+            "client",
+            "generation",
+            "features",
+            "observe",
+            "link",
+            "take_over",
+        ],
     },
     Method {
         name: "host.info",
@@ -256,6 +263,7 @@ pub const ERRORS: &[&str] = &[
     "refused",
     "absent",
     "expired",
+    "in_use",
 ];
 
 /// The schema as JSON, in the form of the released files.

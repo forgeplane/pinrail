@@ -20,7 +20,7 @@ pub use pinrail_host_client::{
     keep_own_output_from_children, launch, link, log, name, net, network, now, pairing, paths,
     private, random_hex, registration, write_private,
 };
-pub use pinrail_protocol::{GENERATION, TAKEN_OVER, UNPAIRED, compress, frame, protocol};
+pub use pinrail_protocol::{GENERATION, IN_USE, TAKEN_OVER, UNPAIRED, compress, frame, protocol};
 
 pub mod agents;
 mod budget;

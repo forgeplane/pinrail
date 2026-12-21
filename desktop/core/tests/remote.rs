@@ -1781,7 +1781,7 @@ async fn a_pairing_that_added_its_server_cannot_be_cancelled() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_server_another_computer_took_over_is_taken_back_on_request() {
+async fn a_second_computer_takes_a_server_in_use_only_on_request() {
     let first = linked().await;
     let local = first._dir.path().join("second");
     let registration = common::host(&local);
@@ -1807,22 +1807,49 @@ async fn a_server_another_computer_took_over_is_taken_back_on_request() {
         None,
     )
     .await;
-    linked_within(&second, &other).await;
-
-    let shown = format!("/api/v1/hosts/{}", first.host);
-    let state = || async { call(&first.app, "GET", &shown, None).await.1 };
+    // the server is in use, and the second computer leaves it to the first
+    let in_use = |app: &App, host: &str| {
+        app.state.runtime().server_status(host).unwrap()["state"] == "taken_over"
+    };
     let deadline = Instant::now() + Duration::from_secs(20);
-    while state().await["link"]["connection"]["state"] != "taken_over" {
-        assert!(Instant::now() < deadline, "{}", state().await);
+    while !in_use(&second, &other) {
+        assert!(
+            Instant::now() < deadline,
+            "the second computer took the server"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(
+        first
+            .app
+            .state
+            .runtime()
+            .server_status(&first.host)
+            .unwrap()["state"],
+        "ready"
+    );
+
+    // until it takes the server over, and the first waits
+    let take_over = format!("/api/v1/hosts/{other}/take-over");
+    let (status, taken) = call(&second, "POST", &take_over, None).await;
+    assert_eq!(status, 200, "{taken}");
+    linked_within(&second, &other).await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !in_use(&first.app, &first.host) {
+        assert!(
+            Instant::now() < deadline,
+            "the first computer kept the server"
+        );
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
 
+    // and the first takes it back
     let take_over = format!("/api/v1/hosts/{}/take-over", first.host);
     let (status, taken) = call(&first.app, "POST", &take_over, None).await;
     assert_eq!(status, 200, "{taken}");
     linked_within(&first.app, &first.host).await;
     let deadline = Instant::now() + Duration::from_secs(20);
-    while second.state.runtime().server_status(&other).unwrap()["state"] != "taken_over" {
+    while !in_use(&second, &other) {
         assert!(
             Instant::now() < deadline,
             "the second computer kept the server"

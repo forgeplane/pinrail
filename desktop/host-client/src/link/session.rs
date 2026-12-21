@@ -209,12 +209,14 @@ impl HostLink {
         } else {
             &[]
         };
+        let take_over = self.inner.take_over.load(Ordering::SeqCst);
         let hello = json!({"jsonrpc": "2.0", "id": 0, "method": "hello", "params": {
             "secret": secret,
             "client": self.inner.client,
             "link": self.inner.id,
             "generation": crate::GENERATION,
             "features": features,
+            "take_over": take_over,
         }});
         frame::write(&mut writer, &Frame::json(&hello))
             .await
@@ -226,6 +228,11 @@ impl HostLink {
             .ok_or_else(|| Retry("the host refused the hello".to_string()))?;
         let hello: Value =
             serde_json::from_slice(&answer.payload).map_err(|e| Retry(e.to_string()))?;
+        if hello["error"]["data"]["code"] == crate::IN_USE {
+            return Err(Failure::TakenOver(
+                "another computer uses the host".to_string(),
+            ));
+        }
         let generation = hello["result"]["generation"].as_u64();
         if generation != Some(u64::from(crate::GENERATION)) {
             let reason = match generation {
@@ -238,6 +245,8 @@ impl HostLink {
             let newer = generation.map(|theirs| theirs > u64::from(crate::GENERATION));
             return Err(Fatal { reason, newer });
         }
+        // taken over: the next hello leaves another link the host again
+        self.inner.take_over.store(false, Ordering::SeqCst);
         let instance = hello["result"]["instance"]
             .as_str()
             .unwrap_or_default()

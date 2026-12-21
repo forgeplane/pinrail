@@ -34,7 +34,7 @@ pub mod uploads;
 #[doc(hidden)]
 pub mod win;
 
-pub use pinrail_protocol::{GENERATION, TAKEN_OVER, UNPAIRED, compress, frame, protocol};
+pub use pinrail_protocol::{GENERATION, IN_USE, TAKEN_OVER, UNPAIRED, compress, frame, protocol};
 
 /// "pinrail-host/<version>"
 pub fn name() -> String {

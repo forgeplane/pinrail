@@ -988,31 +988,35 @@ async fn a_refused_subscription_ends_the_connection() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_link_taken_over_by_another_computer_waits_until_told_to_take_it_back() {
+async fn a_second_computer_waits_for_the_host_until_told_to_take_it_over() {
     let folders = folders();
     let _stop = StopHost(folders.data.clone());
     let first = HostLink::start(launcher(&folders), "pinrail-core/test");
+    first.retry_in_use_every(Duration::from_millis(300));
     state_until(&first, |s| matches!(s, HostState::Ready { .. })).await;
+    let mut kept = first.watch();
+    kept.borrow_and_update();
+
+    // the second computer finds the host in use, and leaves it to the first
     let second = HostLink::start(launcher(&folders), "pinrail-core/test");
+    second.retry_in_use_every(Duration::from_millis(300));
+    state_until(&second, |s| *s == HostState::TakenOver).await;
+    // over several of its tries
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(second.state(), HostState::TakenOver);
+    assert!(!kept.has_changed().unwrap(), "{:?}", first.state());
+    assert!(first.call("host.info", json!({})).await.is_ok());
+
+    // taking it over
+    second.take_over();
     state_until(&second, |s| matches!(s, HostState::Ready { .. })).await;
     state_until(&first, |s| *s == HostState::TakenOver).await;
-
-    // over several of the delays between reconnects, neither replaces the
-    // other again
-    let mut states = second.watch();
-    states.borrow_and_update();
-    tokio::time::sleep(std::time::Duration::from_secs(4)).await;
-    assert!(!states.has_changed().unwrap(), "{:?}", second.state());
-    assert_eq!(first.state(), HostState::TakenOver);
     assert!(second.call("host.info", json!({})).await.is_ok());
 
-    // taking it back
-    first.reconnect();
-    state_until(&first, |s| matches!(s, HostState::Ready { .. })).await;
-    state_until(&second, |s| *s == HostState::TakenOver).await;
-    assert!(first.call("host.info", json!({})).await.is_ok());
-    first.stop();
+    // once the second computer has gone, the first gets the host again
     second.stop();
+    state_until(&first, |s| matches!(s, HostState::Ready { .. })).await;
+    first.stop();
 }
 
 /// A host that answers `hello` with the generation after this one `newer`

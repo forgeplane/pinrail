@@ -680,10 +680,24 @@ async fn connection<R, W>(
         id: call_id,
         observes,
         link,
+        take_over,
     }) = hello_id(&first, secret)
     else {
         return;
     };
+    // another computer's link that is connected keeps the host, unless
+    // this one asks to take it over
+    if !observes && !take_over && in_use_by_another(&shared, link.as_deref()) {
+        let mut writer = writer;
+        let refused = error(
+            call_id,
+            -32000,
+            crate::IN_USE,
+            "another computer uses this host",
+        );
+        let _ = frame::write(&mut writer, &Frame::json(&refused)).await;
+        return;
+    }
     let compressed = serde_json::from_slice::<Value>(&first.payload)
         .is_ok_and(|hello| crate::compress::listed(&hello["params"]));
     let (reader, rest) = reader.into_parts();
@@ -909,6 +923,24 @@ struct Hello {
     id: Value,
     observes: bool,
     link: Option<String>,
+    /// Takes the host from another computer's link that is connected.
+    take_over: bool,
+}
+
+/// Whether a controller of another link is connected: both name their
+/// link, and the links differ. A controller that names none, such as
+/// `pinrail-host stop`, neither keeps the host nor is kept from it.
+fn in_use_by_another(shared: &Shared, link: Option<&str>) -> bool {
+    let Some(link) = link else {
+        return false;
+    };
+    shared
+        .controller
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .and_then(|(_, previous, _)| previous.as_deref())
+        .is_some_and(|previous| previous != link)
 }
 
 /// The `hello` call on channel 0 with the right secret, or with none when
@@ -933,10 +965,13 @@ fn hello_id(frame: &Frame, secret: Option<&str>) -> Option<Hello> {
         .get("link")
         .and_then(Value::as_str)
         .map(str::to_string);
-    message
-        .get("id")
-        .cloned()
-        .map(|id| Hello { id, observes, link })
+    let take_over = params.get("take_over").and_then(Value::as_bool) == Some(true);
+    message.get("id").cloned().map(|id| Hello {
+        id,
+        observes,
+        link,
+        take_over,
+    })
 }
 
 /// Compares in time that does not depend on where the inputs differ.

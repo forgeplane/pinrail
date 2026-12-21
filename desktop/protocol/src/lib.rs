@@ -16,6 +16,11 @@ pub const GENERATION: u32 = 1;
 /// another computer's link took.
 pub const TAKEN_OVER: &str = "taken over";
 
+/// The error code of a `hello` that another computer's link would take
+/// the host from, while that link is connected and the hello does not
+/// ask to take it over.
+pub const IN_USE: &str = "in_use";
+
 /// The reason in the `CLOSE` a host sends to a direct connection whose
 /// device is no longer paired.
 pub const UNPAIRED: &str = "unpaired";

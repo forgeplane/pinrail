@@ -72,7 +72,7 @@ Once a second computer is paired with a server, the server's row lists the paire
 
 When another computer removes this one, the row shows **No longer paired**. Pinrail then connects to the server over SSH only, if it can. Click **Pair again** to pair this computer again.
 
-A server works with one computer at a time. When Pinrail on another computer is using the server, the row shows **In use by another computer**, and **Take over** connects this computer instead.
+A server works with one computer at a time. When Pinrail on another computer is using the server, the row shows **In use by another computer**, and **Take over** connects this computer instead. Once the other computer stops using the server, this computer connects to it again on its own.
 
 ## Upgrading a server
 
