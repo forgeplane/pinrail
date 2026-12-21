@@ -145,7 +145,9 @@ pub(crate) fn running(data_dir: &Path, observe: bool) -> Option<(Registration, C
 /// app does on its own computer: a host of another build hands its
 /// terminals over. The host's agents start from this process's
 /// environment, the login shell's, without what the SSH session set.
-pub(crate) fn start_host(data_dir: &Path) -> Result<(), String> {
+/// With `replace_used`, a host of another build that a computer's link
+/// controls is replaced too, as `pinrail-host start` does for an install.
+pub(crate) fn start_host(data_dir: &Path, replace_used: bool) -> Result<(), String> {
     let bundled = std::env::current_exe()
         .and_then(|exe| exe.canonicalize())
         .map_err(|e| format!("this program cannot be found: {e}"))?;
@@ -163,8 +165,12 @@ pub(crate) fn start_host(data_dir: &Path) -> Result<(), String> {
             pinrail_host::launch::Launcher::methods()
         },
     };
-    launcher
-        .ensure(&|line| eprintln!("pinrail-host: {line}"))
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    let log = |line: &str| eprintln!("pinrail-host: {line}");
+    if replace_used {
+        launcher.ensure_replacing(&log)
+    } else {
+        launcher.ensure(&log)
+    }
+    .map(|_| ())
+    .map_err(|e| e.to_string())
 }

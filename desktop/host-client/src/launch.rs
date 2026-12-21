@@ -103,8 +103,28 @@ impl Launcher {
     /// A host of another build hands its terminals over to a new one. A
     /// holder of an older build may start a host from its own binary while
     /// the new one starts, and win; that host is replaced in turn, up to
-    /// [`REPLACEMENTS`] times.
+    /// [`REPLACEMENTS`] times. A host of another build that a computer's
+    /// link controls is kept when it speaks this protocol generation, as
+    /// replacing it would close that link: [`Launcher::ensure_replacing`]
+    /// replaces it too, as an install does.
     pub fn ensure(&self, log: &dyn Fn(&str)) -> Result<(Registration, Option<Method>), Error> {
+        self.ensure_with(log, false)
+    }
+
+    /// [`Launcher::ensure`], replacing a host of another build also while
+    /// a computer's link controls it.
+    pub fn ensure_replacing(
+        &self,
+        log: &dyn Fn(&str),
+    ) -> Result<(Registration, Option<Method>), Error> {
+        self.ensure_with(log, true)
+    }
+
+    fn ensure_with(
+        &self,
+        log: &dyn Fn(&str),
+        replace_used: bool,
+    ) -> Result<(Registration, Option<Method>), Error> {
         let paths = Paths::new(&self.data_dir);
         let ours = build_of(&self.bundled)?;
         let mut started = None;
@@ -118,6 +138,18 @@ impl Launcher {
                 if attempt == REPLACEMENTS {
                     log(&format!(
                         "keeping the terminal host of build {}: it came back {REPLACEMENTS} times",
+                        registration.build.as_deref().unwrap_or("unknown")
+                    ));
+                    return Ok((registration, started));
+                }
+                // replacing it would close another computer's link, which
+                // works with it as it is
+                if !replace_used
+                    && registration.protocol == crate::GENERATION
+                    && controlled(&registration)
+                {
+                    log(&format!(
+                        "keeping the terminal host of build {}: another computer uses it",
                         registration.build.as_deref().unwrap_or("unknown")
                     ));
                     return Ok((registration, started));
@@ -181,6 +213,13 @@ const REPLACEMENTS: u32 = 3;
 fn answering(paths: &Paths) -> Option<Registration> {
     let registration = Registration::read(&paths.registration())?;
     (registration.may_be_live() && Client::observe(&registration).is_ok()).then_some(registration)
+}
+
+/// Whether a computer's link controls the running host.
+fn controlled(registration: &Registration) -> bool {
+    Client::observe(registration)
+        .and_then(|mut client| client.call("host.info", json!({})))
+        .is_ok_and(|info| info["controlled"] == true)
 }
 
 /// Why a host that runs turns this process away, when it does: on

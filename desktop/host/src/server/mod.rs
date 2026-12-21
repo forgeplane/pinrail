@@ -937,6 +937,18 @@ struct Hello {
 /// Whether a controller of another link is connected: both name their
 /// link, and the links differ. A controller that names none, such as
 /// `pinrail-host stop`, neither keeps the host nor is kept from it.
+impl Shared {
+    /// Whether a computer's link controls the host, as opposed to no
+    /// controller or a maintenance connection, such as an upgrade's.
+    pub(super) fn controlled_by_a_link(&self) -> bool {
+        self.controller
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .is_some_and(|(_, link, _)| link.is_some())
+    }
+}
+
 fn in_use_by_another(shared: &Shared, link: Option<&str>) -> bool {
     let Some(link) = link else {
         return false;

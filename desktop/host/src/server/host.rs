@@ -94,6 +94,8 @@ pub(super) async fn answer(
                     "boot_id": shared.boot_id,
                     "started_at": shared.started_at,
                     "terminals": shared.live_terminals(),
+                    // a computer's link, not a maintenance connection
+                    "controlled": shared.controlled_by_a_link(),
                     "os": std::env::consts::OS,
                     "arch": std::env::consts::ARCH,
                 }),

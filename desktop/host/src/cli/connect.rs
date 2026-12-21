@@ -22,7 +22,7 @@ pub struct Args {
 /// as the person is what lets a remote core in.
 pub fn run(data_dir: &Path, args: Args) -> ExitCode {
     if args.start
-        && let Err(error) = super::start_host(data_dir)
+        && let Err(error) = super::start_host(data_dir, false)
     {
         return super::fail(&error);
     }

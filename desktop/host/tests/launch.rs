@@ -295,6 +295,29 @@ fn a_host_of_another_build_is_replaced_and_its_terminals_kept() {
         .unwrap();
 }
 
+#[test]
+fn a_host_of_another_build_that_another_computer_uses_is_kept() {
+    let root = tempfile::tempdir().unwrap();
+    let data = root.path().join("data");
+    let log = |_: &str| {};
+    let (old, _) = launcher(&data, Method::Detached).ensure(&log).unwrap();
+    let _old_host = Started(old.clone(), data.clone());
+    // another computer's link uses the host
+    let mut other = Client::connect_as(&old, "another-computer").unwrap();
+
+    // the running host says it is another build of the app
+    let path = data.join("host/host.json");
+    let mut written: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    written["build"] = json!("0.0.0-0ldb0ld0");
+    std::fs::write(&path, written.to_string()).unwrap();
+
+    let (kept, how) = launcher(&data, Method::Detached).ensure(&log).unwrap();
+    assert_eq!(how, None);
+    assert_eq!(kept.pid, old.pid);
+    assert!(other.call("host.info", json!({})).is_ok());
+}
+
 /// A copy of the host binary in `dir` that is another build: the same
 /// program with other bytes, as an older release would be.
 fn another_build(dir: &Path) -> PathBuf {

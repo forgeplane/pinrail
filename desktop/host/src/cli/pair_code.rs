@@ -41,7 +41,7 @@ pub fn run(data_dir: &Path, args: Args) -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
-    if let Err(error) = super::start_host(data_dir) {
+    if let Err(error) = super::start_host(data_dir, false) {
         return super::fail(&error);
     }
     let Some((_, mut client)) = super::running(data_dir, true) else {
