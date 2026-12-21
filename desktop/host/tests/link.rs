@@ -1035,6 +1035,45 @@ async fn a_second_computer_waits_for_the_host_until_told_to_take_it_over() {
     first.stop();
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_link_of_the_same_computer_replaces_its_old_connection() {
+    let folders = folders();
+    let _stop = StopHost(folders.data.clone());
+    // the link of a Pinrail that restarts, whose old connection the host
+    // still holds
+    let old = HostLink::start_as(launcher(&folders), "pinrail-core/test", "this-computer");
+    state_until(&old, |s| matches!(s, HostState::Ready { .. })).await;
+
+    let new = HostLink::start_as(launcher(&folders), "pinrail-core/test", "this-computer");
+    new.retry_in_use_every(Duration::from_secs(30));
+    let mut seen = new.watch();
+    let taken = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let watching = tokio::spawn({
+        let taken = taken.clone();
+        async move {
+            loop {
+                if *seen.borrow_and_update() == HostState::TakenOver {
+                    taken.store(true, std::sync::atomic::Ordering::SeqCst);
+                }
+                if seen.changed().await.is_err() {
+                    return;
+                }
+            }
+        }
+    });
+    state_until(&new, |s| matches!(s, HostState::Ready { .. })).await;
+    old.stop();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    state_until(&new, |s| matches!(s, HostState::Ready { .. })).await;
+    assert!(new.call("host.info", json!({})).await.is_ok());
+    watching.abort();
+    new.stop();
+    assert!(
+        !taken.load(std::sync::atomic::Ordering::SeqCst),
+        "the new link was shown as another computer's"
+    );
+}
+
 /// A host that answers `hello` with the generation after this one `newer`
 /// times, then with this one, and takes the subscription.
 async fn host_upgraded_after(mut listener: pinrail_host::net::AsyncListener, newer: usize) {

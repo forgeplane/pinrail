@@ -119,6 +119,19 @@ impl Runtime {
         &self.owner
     }
 
+    /// The id this core's links to `host` give in their hello. It is the
+    /// same each time, also after a restart, so that a new link replaces
+    /// the old connection of this core rather than find the host in use.
+    pub fn link_id(&self, host: &str) -> String {
+        use sha2::{Digest, Sha256};
+        let digest = Sha256::new()
+            .chain_update(self.owner.as_bytes())
+            .chain_update([0])
+            .chain_update(host.as_bytes())
+            .finalize();
+        digest[..8].iter().map(|b| format!("{b:02x}")).collect()
+    }
+
     /// The link to the host, while the runtime is on.
     pub fn host(&self) -> Option<pinrail_host_client::link::HostLink> {
         self.link.lock().unwrap_or_else(|e| e.into_inner()).clone()
@@ -496,7 +509,11 @@ fn link_servers(app: Arc<Pinrail>) {
                 let Some(direct) = direct_connector(&app, &id) else {
                     continue;
                 };
-                let link = HostLink::start(direct, &format!("pinrail-core/{}", crate::VERSION));
+                let link = HostLink::start_as(
+                    direct,
+                    &format!("pinrail-core/{}", crate::VERSION),
+                    &app.runtime().link_id(&id),
+                );
                 tokio::spawn(follow(app.clone(), id.clone(), link.clone()));
                 linked.insert(id, link);
             }
@@ -510,7 +527,11 @@ fn link_servers(app: Arc<Pinrail>) {
                     Some(direct) => Connector::Routes(vec![direct, ssh]),
                     None => ssh,
                 };
-                let link = HostLink::start(connector, &format!("pinrail-core/{}", crate::VERSION));
+                let link = HostLink::start_as(
+                    connector,
+                    &format!("pinrail-core/{}", crate::VERSION),
+                    &app.runtime().link_id(&id),
+                );
                 tokio::spawn(follow(app.clone(), id.clone(), link.clone()));
                 linked.insert(id, link);
             }
@@ -596,7 +617,11 @@ fn start(app: &Pinrail) -> pinrail_host_client::link::HostLink {
             methods: Launcher::methods(),
         })),
     };
-    HostLink::start(connector, &format!("pinrail-core/{}", crate::VERSION))
+    HostLink::start_as(
+        connector,
+        &format!("pinrail-core/{}", crate::VERSION),
+        &app.runtime().link_id(LOCAL),
+    )
 }
 
 /// How long a `blocked` / `auth` program status is held before it is

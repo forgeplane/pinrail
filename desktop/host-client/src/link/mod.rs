@@ -270,22 +270,31 @@ impl HostLink {
     /// compressed when the host can.
     pub fn start(connector: Connector, client: &str) -> Self {
         let compress = connector.remote();
-        Self::start_with(connector, client, compress)
+        Self::start_with(connector, client, compress, link_id())
+    }
+
+    /// [`HostLink::start`], with the id `id` in its hello. A link that this
+    /// computer starts again for the same host, as after a restart, gives
+    /// the same id, so that the host replaces its old connection rather
+    /// than count it as another computer's.
+    pub fn start_as(connector: Connector, client: &str, id: &str) -> Self {
+        let compress = connector.remote();
+        Self::start_with(connector, client, compress, id.to_string())
     }
 
     /// [`HostLink::start`], compressed when the host can, whatever the
     /// connector, as for a benchmark of a remote link.
     pub fn start_compressed(connector: Connector, client: &str) -> Self {
-        Self::start_with(connector, client, true)
+        Self::start_with(connector, client, true, link_id())
     }
 
-    fn start_with(connector: Connector, client: &str, compress: bool) -> Self {
+    fn start_with(connector: Connector, client: &str, compress: bool, id: String) -> Self {
         let (state, _) = watch::channel(HostState::Connecting);
         let (events, _) = broadcast::channel(1024);
         let link = Self {
             inner: Arc::new(Inner {
                 client: client.to_string(),
-                id: link_id(),
+                id,
                 compress,
                 connector,
                 route: Mutex::new(None),
