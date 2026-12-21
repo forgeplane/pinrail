@@ -43,6 +43,12 @@ windows-sys = { version = "0.61", features = [
   "Win32_System_Threading",
 ] }
 
+# without it, sha2 ignores the SHA-256 instructions of Apple silicon, and
+# hashing the host's executable takes five times as long. Zig, which
+# cross-compiles the host for Linux, cannot build the feature.
+[target.'cfg(all(target_arch = "aarch64", target_os = "macos"))'.dependencies]
+sha2 = { version = "0.10", features = ["asm"] }
+
 [dev-dependencies]
 tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "test-util"] }

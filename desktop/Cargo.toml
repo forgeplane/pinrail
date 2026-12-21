@@ -30,3 +30,8 @@ debug = false
 # the host's executable when it starts: unoptimised, it dominates tests
 [profile.dev.package.sha2]
 opt-level = 3
+
+# most tests open databases, and SQLite takes a fifth of their time
+# unoptimised
+[profile.dev.package.libsqlite3-sys]
+opt-level = 1
