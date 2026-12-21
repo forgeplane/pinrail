@@ -1,5 +1,5 @@
-# A tag v<version> (v0.1.0) releases the desktop app: the full CI passes first,
-# then a draft GitHub Release gets a universal macOS build (.dmg, and the
+# A tag v<version> (v0.1.0) releases the desktop app: while the full CI runs, a
+# draft GitHub Release gets a universal macOS build (.dmg, and the
 # .app.tar.gz the action adds), Linux builds for x86-64 and ARM64
 # (.AppImage, .deb, .rpm) and Windows installers for x64 and ARM64 (.exe), each
 # with the pinrail CLI inside (/usr/bin/pinrail in the Linux packages, beside the
@@ -12,7 +12,8 @@
 # .sig from the updater key, which the app checks. The update bundles are
 # signed with the updater key, and latest.json lists them for the app's
 # updater, which reads it from the latest published release.
-# The draft is published by hand after a smoke test. The tag has to name
+# SHA256SUMS comes last, once every build and the CI passed: a draft without it
+# must not be published. The draft is published by hand after a smoke test. The tag has to name
 # the version in desktop/Cargo.toml and tauri.conf.json.
 #
 # The macOS build is signed with the Developer ID certificate and notarized
@@ -40,7 +41,8 @@ concurrency:
 jobs:
   # A release pushes the tag with main, so the push to main already runs
   # the full CI on the same commit. This waits for that run and takes its
-  # result, rather than running every job a second time.
+  # result, rather than running every job a second time. The builds do not
+  # wait for it, but checksums, the last job, does.
   ci:
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -82,8 +84,7 @@ jobs:
     uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
 
   draft:
-    needs: [ci, test]
-    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.ci.result == 'success' && (needs.test.result == 'success' || needs.test.result == 'skipped')
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -138,9 +139,9 @@ jobs:
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
   build:
-    needs: [ci, test, draft]
+    needs: [draft]
     # a tag builds into its draft; a manual run builds with nothing to release
-    if: always() && needs.ci.result == 'success' && (needs.test.result == 'success' || needs.test.result == 'skipped') && (needs.draft.result == 'success' || needs.draft.result == 'skipped')
+    if: always() && (needs.draft.result == 'success' || needs.draft.result == 'skipped')
     strategy:
       fail-fast: false
       matrix:
@@ -656,10 +657,10 @@ jobs:
           (cd extension/dist && zip -qr "../../pinrail-extension-$VERSION.zip" .)
           gh release upload "$GITHUB_REF_NAME" "pinrail-extension-$VERSION.zip" --repo "$GITHUB_REPOSITORY" --clobber
   checksums:
-    # always(), as for the build: a test job skipped because main's CI ran
-    # would otherwise skip this job too
-    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.draft.result == 'success' && needs.build.result == 'success' && needs.extension.result == 'success'
-    needs: [draft, build, extension]
+    # the CI passed, on main or here. always(), as a test job skipped
+    # because main's CI ran would otherwise skip this job too
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.ci.result == 'success' && (needs.test.result == 'success' || needs.test.result == 'skipped') && needs.draft.result == 'success' && needs.build.result == 'success' && needs.extension.result == 'success'
+    needs: [ci, test, draft, build, extension]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
