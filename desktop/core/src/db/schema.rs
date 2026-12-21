@@ -13,6 +13,9 @@
 //! The files are the list: `build.rs` embeds every one, and nothing here
 //! names them.
 //!
+//! A migration that rebuilds a table, to change a constraint, starts with
+//! `PRAGMA foreign_keys = OFF;`. See [`KEYS_OFF`].
+//!
 //! Never edit a migration once it is merged: add another.
 
 use chrono::Utc;
@@ -26,6 +29,12 @@ pub(super) const MIGRATIONS: &[Migration] = include!(concat!(env!("OUT_DIR"), "/
 
 /// The newest migration this build knows.
 pub const LATEST_MIGRATION: i64 = MIGRATIONS[MIGRATIONS.len() - 1].0;
+
+/// How a migration that rebuilds a table starts, as SQLite's procedure for
+/// changing a table asks: the rows that refer to the table would otherwise
+/// be deleted with it. The rows are checked before the migration commits,
+/// and foreign keys are on again afterwards.
+const KEYS_OFF: &str = "PRAGMA foreign_keys = OFF;";
 
 /// Brings the file up to this build's schema.
 pub(super) fn migrate(conn: &Connection) -> rusqlite::Result<()> {
@@ -59,13 +68,36 @@ pub(super) fn run(conn: &Connection, migrations: &[Migration]) -> rusqlite::Resu
         .collect();
     pending.sort_by_key(|m| m.0);
     for &&(version, name, sql) in &pending {
-        let tx = conn.unchecked_transaction()?;
-        tx.execute_batch(sql)?;
-        tx.execute(
-            "INSERT INTO schema_migrations (version, inserted_at) VALUES (?1, ?2)",
-            params![version, crate::reviews::iso(Utc::now())],
-        )?;
-        tx.commit()?;
+        // a migration that rebuilds a table turns foreign keys off, which
+        // takes effect only outside a transaction
+        let keys_off = sql.trim_start().starts_with(KEYS_OFF);
+        if keys_off {
+            conn.execute_batch(KEYS_OFF)?;
+        }
+        let applied = (|| {
+            let tx = conn.unchecked_transaction()?;
+            tx.execute_batch(sql)?;
+            if keys_off {
+                let broken: i64 =
+                    tx.query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |r| {
+                        r.get(0)
+                    })?;
+                if broken > 0 {
+                    return Err(refused(format!(
+                        "migration {version} leaves {broken} rows that refer to nothing"
+                    )));
+                }
+            }
+            tx.execute(
+                "INSERT INTO schema_migrations (version, inserted_at) VALUES (?1, ?2)",
+                params![version, crate::reviews::iso(Utc::now())],
+            )?;
+            tx.commit()
+        })();
+        if keys_off {
+            conn.execute_batch("PRAGMA foreign_keys = ON;")?;
+        }
+        applied?;
         if !fresh {
             tracing::info!("database migrated: {version}_{name}");
         }
@@ -168,6 +200,69 @@ mod tests {
             .optional()
             .unwrap();
         assert!(half.is_none());
+    }
+
+    /// A parent table and a child that refers to it, with a row each.
+    fn parent_and_child() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+        run(
+            &conn,
+            &[(
+                20260101000000,
+                "a",
+                "CREATE TABLE parent (id TEXT PRIMARY KEY, kind TEXT CHECK (kind IN ('a')));
+                 CREATE TABLE child (parent TEXT REFERENCES parent (id) ON DELETE CASCADE);
+                 INSERT INTO parent VALUES ('p', 'a');
+                 INSERT INTO child VALUES ('p');",
+            )],
+        )
+        .unwrap();
+        conn
+    }
+
+    const REBUILD: &str = "PRAGMA foreign_keys = OFF;
+CREATE TABLE parent_new (id TEXT PRIMARY KEY, kind TEXT CHECK (kind IN ('a', 'b')));
+INSERT INTO parent_new SELECT * FROM parent;
+DROP TABLE parent;
+ALTER TABLE parent_new RENAME TO parent;";
+
+    #[test]
+    fn a_migration_that_rebuilds_a_table_keeps_the_rows_that_refer_to_it() {
+        let conn = parent_and_child();
+        run(
+            &conn,
+            &[(20260101000000, "a", ""), (20260102000000, "b", REBUILD)],
+        )
+        .unwrap();
+        let children: i64 = conn
+            .query_row("SELECT COUNT(*) FROM child", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(children, 1);
+        conn.execute("INSERT INTO parent VALUES ('q', 'b')", [])
+            .unwrap();
+        // foreign keys are on again
+        assert!(
+            conn.execute("INSERT INTO child VALUES ('nobody')", [])
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn a_migration_that_leaves_a_row_referring_to_nothing_is_refused() {
+        let conn = parent_and_child();
+        let orphaning: &'static str = format!("{REBUILD}\nDELETE FROM parent;").leak();
+        let migrations = [(20260101000000, "a", ""), (20260102000000, "b", orphaning)];
+        assert!(run(&conn, &migrations).is_err());
+        assert_eq!(versions(&conn), [20260101000000]);
+        let parents: i64 = conn
+            .query_row("SELECT COUNT(*) FROM parent", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(parents, 1);
+        assert!(
+            conn.execute("INSERT INTO child VALUES ('nobody')", [])
+                .is_err()
+        );
     }
 
     #[test]
