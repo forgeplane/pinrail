@@ -177,6 +177,11 @@ exec sh -c "$last"
         self.drop_link();
     }
 
+    /// Makes SSH refuse to connect, while the host keeps running.
+    fn refuse_ssh(&self) {
+        std::fs::write(self.state.join("offline"), "").unwrap();
+    }
+
     /// Drops the link's connection, as a network that goes away does.
     fn drop_link(&self) {
         let pid = std::fs::read_to_string(self.state.join("link.pid")).unwrap();
@@ -2176,4 +2181,22 @@ async fn a_server_whose_first_probe_failed_is_probed_again_and_linked() {
     }
     // probed again without a restart, and then linked
     linked_within(&app, &host).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_with_a_direct_route_connects_directly_before_ssh_is_checked() {
+    let linked = linked().await;
+    let (app, host) = (&linked.app, &linked.host);
+    paired(app, host).await;
+    let on = json!({"addresses": ["127.0.0.1"], "port": free_port()});
+    let direct = format!("/api/v1/hosts/{host}/direct");
+    assert_eq!(call(app, "PUT", &direct, Some(on)).await.0, 200);
+    routed(app, host, "direct").await;
+
+    // as after a restart away from home: SSH is refused, and the server's
+    // login was not checked yet
+    linked.server.refuse_ssh();
+    app.state.logins().forget(host, "p@box").await;
+    app.state.runtime().unlink(host);
+    routed(app, host, "direct").await;
 }

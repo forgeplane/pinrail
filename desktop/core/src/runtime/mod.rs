@@ -495,9 +495,14 @@ fn link_servers(app: Arc<Pinrail>) {
                 .map(|h| h.id)
                 .collect();
             let mut linked = app.runtime().servers();
+            // a server reached with SSH that has a direct route is linked
+            // before its login is checked, as after a restart where SSH is
+            // blocked; SSH joins the race once it works
+            let direct_first =
+                |id: &str| !app.logins().installing_on(id) && direct_connector(&app, id).is_some();
             linked.retain(|id, link| {
-                let keep =
-                    paired.contains(id) || (servers.contains_key(id) && app.logins().known(id));
+                let keep = paired.contains(id)
+                    || (servers.contains_key(id) && (app.logins().known(id) || direct_first(id)));
                 if !keep {
                     link.stop();
                 }
@@ -515,7 +520,7 @@ fn link_servers(app: Arc<Pinrail>) {
                 linked.insert(id, link);
             }
             for (id, target) in servers {
-                if linked.contains_key(&id) || !app.logins().linkable(&id) {
+                if linked.contains_key(&id) || !(app.logins().linkable(&id) || direct_first(&id)) {
                     continue;
                 }
                 let (program, args) = app.logins().link_command(&target);
