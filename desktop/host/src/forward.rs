@@ -35,6 +35,11 @@ const OUTBOX_BYTES: usize = 1024 * 1024;
 /// How long a request may wait for the core's answer: longer than the
 /// CLI's longest poll.
 const ANSWER_WITHIN: Duration = Duration::from_secs(10 * 60);
+/// How long a client may take to send its request, or to read the answer.
+const REQUEST_WITHIN: Duration = Duration::from_secs(30);
+/// How long the forwarder waits after a failed `accept`, as when no file
+/// descriptor is left, before it accepts again.
+const ACCEPT_ERROR_WAIT: Duration = Duration::from_millis(100);
 
 pub struct Forwarder {
     url: String,
@@ -73,21 +78,30 @@ impl Outbox {
         outbox
     }
 
-    fn push(&mut self, entry: Value) {
+    /// Keeps `entry`, or refuses one that could not fit in the outbox
+    /// alone.
+    fn push(&mut self, entry: Value) -> Result<(), ()> {
         let line = entry.to_string();
+        if line.len() + 1 > OUTBOX_BYTES {
+            return Err(());
+        }
         self.bytes += line.len() + 1;
         self.entries.push_back(entry);
         if self.trim() {
-            return;
+            return Ok(());
         }
-        let appended = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
+        // it holds run tokens: readable by this user alone
+        let mut open = std::fs::OpenOptions::new();
+        open.create(true).append(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
+        let appended = open
             .open(&self.file)
             .and_then(|mut f| writeln!(f, "{line}"));
         if appended.is_err() {
             self.save();
         }
+        Ok(())
     }
 
     /// Drops the oldest past the bounds, and writes the file again if any
@@ -122,10 +136,7 @@ impl Outbox {
             text.push_str(&entry.to_string());
             text.push('\n');
         }
-        let fresh = self.file.with_extension("part");
-        if std::fs::write(&fresh, text).is_ok() {
-            let _ = std::fs::rename(&fresh, &self.file);
-        }
+        let _ = crate::write_private(&self.file, text.as_bytes());
     }
 }
 
@@ -166,8 +177,15 @@ impl Forwarder {
         advertise(data_dir, &forwarder.url, port);
         let serving = forwarder.clone();
         tokio::spawn(async move {
-            while let Ok((stream, _)) = listener.accept().await {
-                tokio::spawn(serving.clone().serve(stream));
+            // a connection that sends nothing is dropped after a while, and
+            // a failed accept does not end the forwarder
+            loop {
+                match listener.accept().await {
+                    Ok((stream, _)) => {
+                        tokio::spawn(serving.clone().serve(stream));
+                    }
+                    Err(_) => tokio::time::sleep(ACCEPT_ERROR_WAIT).await,
+                }
             }
         });
         Ok(forwarder)
@@ -214,11 +232,13 @@ impl Forwarder {
     }
 
     async fn serve(self: Arc<Self>, mut stream: TcpStream) {
-        let answer = match read_request(&mut stream).await {
-            Ok(request) => self.answer(request).await,
-            Err((status, message)) => failed(status, "invalid", &message),
+        let read = tokio::time::timeout(REQUEST_WITHIN, read_request(&mut stream)).await;
+        let answer = match read {
+            Ok(Ok(request)) => self.answer(request).await,
+            Ok(Err((status, message))) => failed(status, "invalid", &message),
+            Err(_) => return,
         };
-        let _ = write_response(&mut stream, &answer).await;
+        let _ = tokio::time::timeout(REQUEST_WITHIN, write_response(&mut stream, &answer)).await;
     }
 
     async fn answer(&self, request: Value) -> Value {
@@ -245,7 +265,13 @@ impl Forwarder {
     fn queue(&self, request: Value) -> Value {
         let n = self.next.fetch_add(1, Ordering::Relaxed);
         let entry = json!({"key": format!("{}-{n}", self.instance), "request": request});
-        self.outbox().push(entry.clone());
+        if self.outbox().push(entry.clone()).is_err() {
+            return failed(
+                413,
+                "too_large",
+                "The request is too large to keep until Pinrail takes it",
+            );
+        }
         self.events.notify("api", entry);
         let body = json!({"queued": true}).to_string();
         json!({
@@ -489,10 +515,7 @@ fn advertise(data_dir: &Path, url: &str, port: u16) {
         "started_at": crate::now(),
         "forwarder": true,
     });
-    let fresh = file.with_extension("part");
-    if std::fs::write(&fresh, format!("{info}\n")).is_ok() {
-        let _ = std::fs::rename(&fresh, &file);
-    }
+    let _ = crate::write_private(&file, format!("{info}\n").as_bytes());
 }
 
 #[cfg(test)]
@@ -514,7 +537,9 @@ mod tests {
         let file = dir.path().join("outbox.jsonl");
         let mut outbox = Outbox::load(file.clone());
         for n in 0..3 {
-            outbox.push(json!({"key": format!("i-{n}"), "request": {}}));
+            outbox
+                .push(json!({"key": format!("i-{n}"), "request": {}}))
+                .unwrap();
         }
         outbox.done("i-1");
         let again = Outbox::load(file.clone());
@@ -527,7 +552,8 @@ mod tests {
 
         let mut full = Outbox::load(dir.path().join("full.jsonl"));
         for n in 0..OUTBOX_REQUESTS + 5 {
-            full.push(json!({"key": format!("i-{n}"), "request": {}}));
+            full.push(json!({"key": format!("i-{n}"), "request": {}}))
+                .unwrap();
         }
         assert_eq!(full.entries.len(), OUTBOX_REQUESTS);
         assert_eq!(full.entries[0]["key"], "i-5");
@@ -535,5 +561,46 @@ mod tests {
             Outbox::load(dir.path().join("full.jsonl")).entries.len(),
             OUTBOX_REQUESTS
         );
+    }
+
+    #[test]
+    fn an_entry_too_large_for_the_outbox_is_refused_and_the_others_stay() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("outbox.jsonl");
+        let mut outbox = Outbox::load(file.clone());
+        outbox.push(json!({"key": "i-0", "request": {}})).unwrap();
+        let large = "a".repeat(OUTBOX_BYTES);
+        assert!(
+            outbox
+                .push(json!({"key": "i-1", "request": {"body": large}}))
+                .is_err()
+        );
+        let again = Outbox::load(file.clone());
+        let keys: Vec<&str> = again
+            .entries
+            .iter()
+            .map(|e| e["key"].as_str().unwrap())
+            .collect();
+        assert_eq!(keys, ["i-0"]);
+        // it holds run tokens
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn server_json_is_readable_by_this_user_alone() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        advertise(dir.path(), "http://127.0.0.1:1", 1);
+        let mode = std::fs::metadata(dir.path().join("server.json"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
     }
 }
