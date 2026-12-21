@@ -1095,6 +1095,18 @@ async fn answer(payload: &[u8], shared: &Arc<Shared>, caller: Caller) -> (Option
         return (None, false);
     };
     let method = message.get("method").and_then(Value::as_str).unwrap_or("");
+    // only what the protocol's schema lists, so that the schema is whole
+    if !crate::protocol::METHODS.iter().any(|m| m.name == method) {
+        return (
+            Some(error(
+                id,
+                -32601,
+                "unsupported",
+                &format!("no method {method:?}"),
+            )),
+            false,
+        );
+    }
     // pairing by code is for the person at this machine
     if caller.direct && method.starts_with("host.pair_") {
         return (

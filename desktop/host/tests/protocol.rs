@@ -61,7 +61,12 @@ fn every_method_of_the_schema_is_served() {
     let mut methods: Vec<&str> = protocol::METHODS.iter().map(|m| m.name).collect();
     methods.sort_by_key(|m| *m == "host.stop");
     for method in methods {
-        match client.call(method, json!({})) {
+        // a pairing code listens on loopback alone here
+        let params = match method {
+            "host.pair_code" => json!({"address": "127.0.0.1"}),
+            _ => json!({}),
+        };
+        match client.call(method, params) {
             Ok(_) => {}
             Err(CallError::Rpc(error)) => {
                 let code = error["data"]["code"].as_str().unwrap();

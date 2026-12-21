@@ -148,6 +148,61 @@ pub const METHODS: &[Method] = &[
         optional: &[],
     },
     Method {
+        name: "host.pair_code",
+        required: &[],
+        optional: &["address", "port"],
+    },
+    Method {
+        name: "host.pair_wait",
+        required: &["pairing"],
+        optional: &[],
+    },
+    Method {
+        name: "host.pair_answer",
+        required: &["pairing", "device", "paired"],
+        optional: &[],
+    },
+    Method {
+        name: "machine.folders",
+        required: &["path"],
+        optional: &[],
+    },
+    Method {
+        name: "machine.folder_states",
+        required: &["folders"],
+        optional: &[],
+    },
+    Method {
+        name: "machine.history",
+        required: &[],
+        optional: &["limit"],
+    },
+    Method {
+        name: "machine.transcript_turn",
+        required: &["agent", "path"],
+        optional: &[],
+    },
+    Method {
+        name: "machine.turn_reply",
+        required: &["agent", "path"],
+        optional: &["agent_turn"],
+    },
+    Method {
+        name: "machine.files_root",
+        required: &[],
+        optional: &[],
+    },
+    Method {
+        name: "machine.upload",
+        required: &["agent", "session", "name", "offset", "data"],
+        optional: &["upload"],
+    },
+    Method {
+        name: "machine.upload_done",
+        required: &["agent", "session", "name", "size"],
+        optional: &["upload"],
+    },
+    Method {
         name: "api.start",
         required: &[],
         optional: &[],
@@ -198,6 +253,9 @@ pub const ERRORS: &[&str] = &[
     "signal_failed",
     "unsupported",
     "invalid",
+    "refused",
+    "absent",
+    "expired",
 ];
 
 /// The schema as JSON, in the form of the released files.
