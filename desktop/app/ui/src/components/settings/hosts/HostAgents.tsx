@@ -6,9 +6,9 @@ import type { Tone } from "./format";
 
 /** What each state of an agent on a server is called. */
 const AGENT_STATE: Record<HostAgent["state"], string> = {
-  connected: "Connected",
-  outdated: "Outdated",
-  absent: "Not connected",
+  connected: "Reports to Pinrail",
+  outdated: "Update available",
+  absent: "Does not report",
   theirs: "Has its own skill",
 };
 
@@ -26,12 +26,19 @@ const AGENT_TONE: Record<HostAgent["state"], Tone | "off"> = {
   theirs: "neutral",
 };
 
+/** What each state of an agent is called in the folded line. */
+const AGENT_SHORT: Record<HostAgent["state"], string> = {
+  connected: "reports",
+  outdated: "update available",
+  absent: "does not report",
+  theirs: "has its own skill",
+};
+
 /** The agents found on a connected server, folded into a line that counts
  *  them and names what needs the person, with the button for the first of
- *  those. Unfolded, each agent has its state and Connect, Update or
- *  Disconnect, as Settings › Agents shows those of this computer.
- *  Connecting writes the app's skill and the hooks that report the agent's
- *  status on the server. */
+ *  those. Unfolded, each agent has its state and Set up reporting, Update
+ *  or Stop reporting. Setting up reporting writes the app's skill and the
+ *  hooks that report the agent's status on the server. */
 export function HostAgents({ host }: { host: Host }) {
   const [agents, setAgents] = useState<HostAgent[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -71,11 +78,11 @@ export function HostAgents({ host }: { host: Host }) {
         <summary data-testid="host-agents-line">
           <span className="host-agents-count">{count}</span>
           {found.every((a) => a.state === "connected") && found.length > 1 ? (
-            <span>· all connected</span>
+            <span>· all report</span>
           ) : (
             found.map((a) => (
               <span key={a.id} className={needs.includes(a) ? "is-need" : undefined}>
-                · {a.name} {AGENT_STATE[a.state].toLowerCase()}
+                · {a.name} {AGENT_SHORT[a.state]}
               </span>
             ))
           )}
@@ -93,22 +100,22 @@ export function HostAgents({ host }: { host: Host }) {
                   <button
                     type="button"
                     className="chrome-button button-primary"
-                    aria-label={`${agent.state === "absent" ? "Connect" : "Update"} ${agent.name}`}
+                    aria-label={`${agent.state === "absent" ? "Set up reporting for" : "Update"} ${agent.name}`}
                     disabled={busy !== null}
                     onClick={() => void change(agent, true)}
                   >
-                    {agent.state === "absent" ? "Connect" : "Update"}
+                    {agent.state === "absent" ? "Set up reporting" : "Update"}
                   </button>
                 ) : null}
                 {agent.state === "connected" || agent.state === "outdated" ? (
                   <button
                     type="button"
                     className="host-text-button"
-                    aria-label={`Disconnect ${agent.name}`}
+                    aria-label={`Stop reporting for ${agent.name}`}
                     disabled={busy !== null}
                     onClick={() => void change(agent, false)}
                   >
-                    Disconnect
+                    Stop reporting
                   </button>
                 ) : null}
               </div>
@@ -123,7 +130,7 @@ export function HostAgents({ host }: { host: Host }) {
           disabled={busy !== null}
           onClick={() => void change(first, true)}
         >
-          {first.state === "absent" ? "Connect" : "Update"} {first.name}
+          {first.state === "absent" ? "Set up" : "Update"} {first.name}
         </button>
       ) : null}
       {problem ? <p className="host-agents-error">{problem}</p> : null}

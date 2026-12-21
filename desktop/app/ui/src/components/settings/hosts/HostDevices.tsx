@@ -5,7 +5,7 @@ import { stamp } from "../../../lib/format";
 import { Dialog } from "../../Dialog";
 
 /** The devices paired with a server, folded into a line that names them,
- *  each with Remove. Nothing shows while this computer is the only one. */
+ *  each with Unpair. Nothing shows while this computer is the only one. */
 export function HostDevices({ host, linked }: { host: Host; linked: boolean }) {
   const [devices, setDevices] = useState<HostDevice[]>([]);
   const [removing, setRemoving] = useState<HostDevice | null>(null);
@@ -40,7 +40,7 @@ export function HostDevices({ host, linked }: { host: Host; linked: boolean }) {
                 <span className="host-agent-name">{device.name}</span>
                 <span className="host-agent-note">
                   {device.removing
-                    ? `Removed once Pinrail connects to ${host.name}.`
+                    ? `Unpaired once Pinrail connects to ${host.name}.`
                     : `${device.this ? "This computer. " : ""}Paired on ${stamp(device.paired_at)}.`}
                 </span>
               </div>
@@ -50,10 +50,10 @@ export function HostDevices({ host, linked }: { host: Host; linked: boolean }) {
                   <button
                     type="button"
                     className="host-text-button"
-                    aria-label={`Remove ${device.name}`}
+                    aria-label={`Unpair ${device.name}`}
                     onClick={() => setRemoving(device)}
                   >
-                    Remove
+                    Unpair
                   </button>
                 )}
               </div>
@@ -102,7 +102,7 @@ function RemoveDeviceDialog({
     <Dialog labelledBy="remove-device-title" className="host-dialog" initialFocus={cancel} onClose={onClose}>
       <div className="dialog-head">
         <h2 id="remove-device-title">
-          Remove {device.name} from {host.name}?
+          Unpair {device.name} from {host.name}?
         </h2>
       </div>
       <p className="dim">
@@ -115,7 +115,7 @@ function RemoveDeviceDialog({
           Cancel
         </button>
         <button type="button" className="chrome-button button-danger" onClick={() => void remove()}>
-          Remove
+          Unpair
         </button>
       </div>
     </Dialog>

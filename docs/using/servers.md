@@ -68,7 +68,7 @@ To change the address or the port, open **Direct connection** again and click **
 
 ## Paired devices
 
-Once a second computer is paired with a server, the server's row lists the paired devices, with the date each was paired. Click **Remove** beside a device to stop it from connecting directly. A device with an SSH key for the server can still log in with SSH and pair again from there. To prevent that, remove its SSH key from the server too.
+Once a second computer is paired with a server, the server's row lists the paired devices, with the date each was paired. Click **Unpair** beside a device to stop it from connecting directly. A device with an SSH key for the server can still log in with SSH and pair again from there. To prevent that, remove its SSH key from the server too.
 
 When another computer removes this one, the row shows **No longer paired**. Pinrail then connects to the server over SSH only, if it can. Click **Pair again** to pair this computer again. If this computer was removed while it was not connected, a server paired with a code cannot say so: the row says that the server keeps refusing this computer, and offers **Pair again** as well.
 

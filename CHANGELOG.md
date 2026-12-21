@@ -41,7 +41,7 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Show the server of each agent that runs on one in `pinrail runs` and in
   Settings › Running agents. `pinrail runs --json` gives its name as
   `host_name`.
-- List the computers paired with a server in Settings › Hosts, and remove
+- List the computers paired with a server in Settings › Hosts, and unpair
   the ones that should no longer connect to it. The list shows once a
   second computer is paired.
 - Connect to a server directly, without SSH, over Tailscale, the local
@@ -76,13 +76,13 @@ The `pinrail` command ships inside the app and carries the app's version.
   stops what runs on the server and deletes Pinrail there. Once Pinrail is
   installed, the app connects to the server, and the page shows whether it
   is connected, or when it tries to reconnect. A connected server lists
-  its agents, and **Connect** connects each one so that it reports its
-  status to Pinrail. Agents that Pinrail starts
+  its agents, and **Set up reporting** sets up each one so that it reports
+  its status to Pinrail. Agents that Pinrail starts
   on a server can run the `pinrail` command there. Their statuses and hook
   reports reach the app in order once a dropped connection is back. A
   session on a server shows the server's name in the sidebar, its header
   and its details, and its header says when the server is not connected.
-  **Agents** lists the agents on a connected server and connects them, so
+  **Agents** lists the agents on a connected server and sets them up, so
   that they report their status and have the Pinrail skill, also when you
   start them yourself over SSH. Their skills follow the app's. Pinrail
   turns on lingering on a Linux server, so that its agents keep running

@@ -1,7 +1,7 @@
 // Settings › Hosts against a fake runtime: the hosts are listed with their
 // states and their problems, a host is added from the SSH config or a typed
 // destination, or paired with a code, renamed and removed, and a server's
-// agents are connected.
+// agents report to Pinrail.
 import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import type {
@@ -278,9 +278,9 @@ test("lists this computer first, then each server with its destination and state
   fake.hosts = [local, box];
   await render(<HostsSection open />);
   await expect.element(page.getByText("This computer")).toBeVisible();
-  await expect.element(page.getByText("Connected", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("Ready", { exact: true })).toBeVisible();
   await expect.element(page.getByText("root@204.168.232.241")).toBeVisible();
-  await expect.element(page.getByText("Logged in")).toBeVisible();
+  await expect.element(page.getByText("Checking…")).toBeVisible();
   // this computer cannot be renamed or removed
   expect(page.getByRole("button", { name: /^Actions for/ }).elements()).toHaveLength(1);
 });
@@ -444,7 +444,7 @@ test("an unreachable server offers Try again, which checks it at once, and no lo
   await expect.element(again).toHaveTextContent("Trying…");
   await expect.element(again).toBeDisabled();
   finish();
-  await expect.element(page.getByText("Logged in")).toBeVisible();
+  await expect.element(page.getByText("Checking…")).toBeVisible();
   await expect.element(again).not.toBeInTheDocument();
 });
 
@@ -489,7 +489,7 @@ test("adding a server that needs a password opens its login, which closes once i
   // the person answered in the terminal, and the check after it logged in
   fake.hosts = fake.hosts.map((h) => (h.kind === "ssh" ? { ...h, link: { enabled: true, state: "logged_in" } } : h));
   await expect.element(login).not.toBeInTheDocument();
-  await expect.element(page.getByText("Logged in")).toBeVisible();
+  await expect.element(page.getByText("Checking…")).toBeVisible();
   // a login that finished is not stopped
   expect(fake.stoppedLogins).toEqual([]);
 });
@@ -550,8 +550,8 @@ test("a linked server shows its connection, and why and when it reconnects", asy
     },
   ];
   await render(<HostsSection open />);
-  // this computer and box
-  expect(page.getByText("Connected", { exact: true }).elements()).toHaveLength(2);
+  // box; this computer is Ready
+  expect(page.getByText("Connected", { exact: true }).elements()).toHaveLength(1);
   await expect.element(page.getByText("Reconnecting", { exact: true })).toBeVisible();
   await expect.element(page.getByText("Tries again in under a minute")).toBeVisible();
   await expect
@@ -601,6 +601,25 @@ const linkedLink: Host["link"] = {
 };
 
 const notInstalled: Host["link"] = { enabled: true, state: "logged_in", install: "needed", probe };
+
+test("a server Pinrail logged in to says what it needs before agents can start there", async () => {
+  fake.hosts = [
+    local,
+    { ...box, link: notInstalled },
+    { ...box, id: "h_old", name: "old", link: { ...notInstalled, install: "upgrade" } },
+    { ...box, id: "h_pi", name: "pi", link: { ...notInstalled, probe: { ...probe, supported: false } } },
+  ];
+  await render(<HostsSection open />);
+  /** The tone of the state a server's row shows, once it shows it. */
+  const tone = async (id: string, label: string) => {
+    const text = page.getByTestId(`host-${id}`).getByText(label, { exact: true });
+    await expect.element(text).toBeVisible();
+    return text.element().closest(".host-state")?.className;
+  };
+  expect(await tone("h_box", "Pinrail not installed")).toContain("is-warn");
+  expect(await tone("h_old", "Upgrade needed")).toContain("is-warn");
+  expect(await tone("h_pi", "Not supported")).toContain("is-danger");
+});
 
 test("Install asks first, then installs Pinrail on the server", async () => {
   fake.hosts = [local, { ...box, link: notInstalled }];
@@ -813,16 +832,16 @@ test("a connected server folds its agents into a line, with the button for the f
   const row = page.getByTestId("host-h_box");
   // only the agents found on the server, counted and named in one line
   const line = row.getByTestId("host-agents-line");
-  await expect.element(line).toHaveTextContent("2 agents· Claude Code not connected· Codex outdated");
+  await expect.element(line).toHaveTextContent("2 agents· Claude Code does not report· Codex update available");
   // folded, the list of agents is hidden
   await expect.element(page.getByRole("list", { name: "Agents on box" })).not.toBeInTheDocument();
 
   // the line's button fixes the first, then the next
-  await row.getByRole("button", { name: "Connect Claude Code" }).click();
-  await expect.element(line).toHaveTextContent("2 agents· Claude Code connected· Codex outdated");
+  await row.getByRole("button", { name: "Set up Claude Code" }).click();
+  await expect.element(line).toHaveTextContent("2 agents· Claude Code reports· Codex update available");
   await row.getByRole("button", { name: "Update Codex" }).click();
-  await expect.element(line).toHaveTextContent("2 agents· all connected");
-  await expect.element(row.getByRole("button", { name: /^(Connect|Update) / })).not.toBeInTheDocument();
+  await expect.element(line).toHaveTextContent("2 agents· all report");
+  await expect.element(row.getByRole("button", { name: /^(Set up|Update) / })).not.toBeInTheDocument();
 });
 
 test("unfolded, each agent on a server has its state and its buttons", async () => {
@@ -832,16 +851,17 @@ test("unfolded, each agent on a server has its state and its buttons", async () 
   await page.getByText("2 agents", { exact: true }).click();
   const list = page.getByRole("list", { name: "Agents on box" });
   await expect.element(list).toBeVisible();
-  await expect.element(page.getByTestId("host-agent-codex").getByText("Outdated")).toBeVisible();
+  await expect.element(page.getByTestId("host-agent-codex").getByText("Update available")).toBeVisible();
   // the line's own button gives way to the agents' buttons
-  expect(page.getByRole("button", { name: "Connect Claude Code" }).elements()).toHaveLength(1);
+  expect(page.getByRole("button", { name: "Set up reporting for Claude Code" }).elements()).toHaveLength(1);
+  await expect.element(page.getByRole("button", { name: "Set up Claude Code" })).not.toBeInTheDocument();
 
-  await list.getByRole("button", { name: "Connect Claude Code" }).click();
-  await expect.element(page.getByTestId("host-agent-claude-code").getByText("Connected")).toBeVisible();
+  await list.getByRole("button", { name: "Set up reporting for Claude Code" }).click();
+  await expect.element(page.getByTestId("host-agent-claude-code").getByText("Reports to Pinrail")).toBeVisible();
   await list.getByRole("button", { name: "Update Codex" }).click();
-  await expect.element(page.getByTestId("host-agent-codex").getByText("Connected")).toBeVisible();
-  await list.getByRole("button", { name: "Disconnect Claude Code" }).click();
-  await expect.element(page.getByTestId("host-agent-claude-code").getByText("Not connected")).toBeVisible();
+  await expect.element(page.getByTestId("host-agent-codex").getByText("Reports to Pinrail")).toBeVisible();
+  await list.getByRole("button", { name: "Stop reporting for Claude Code" }).click();
+  await expect.element(page.getByTestId("host-agent-claude-code").getByText("Does not report")).toBeVisible();
 });
 
 test("a server that is not connected lists the agents the probe found, with nothing to connect", async () => {
@@ -896,13 +916,13 @@ test("another device paired with a server is removed after asking", async () => 
   await line.click();
   const list = page.getByRole("list", { name: "Devices paired with box" });
   await expect.element(list.getByText("This computer.", { exact: false })).toBeVisible();
-  await expect.element(list.getByRole("button", { name: "Remove MacBook" })).not.toBeInTheDocument();
+  await expect.element(list.getByRole("button", { name: "Unpair MacBook" })).not.toBeInTheDocument();
 
-  await list.getByRole("button", { name: "Remove Studio" }).click();
-  const dialog = page.getByRole("dialog", { name: "Remove Studio from box?" });
+  await list.getByRole("button", { name: "Unpair Studio" }).click();
+  const dialog = page.getByRole("dialog", { name: "Unpair Studio from box?" });
   await expect.element(dialog).toBeVisible();
   expect(fake.devices.h_box).toHaveLength(2);
-  await dialog.getByRole("button", { name: "Remove" }).click();
+  await dialog.getByRole("button", { name: "Unpair" }).click();
   await expect.element(line).not.toBeInTheDocument();
   expect(fake.devices.h_box.map((d) => d.name)).toEqual(["MacBook"]);
 });
@@ -913,10 +933,10 @@ test("a device removed while its server is not connected says when it goes", asy
   fake.hosts = [local, { ...box, link: { enabled: true, state: "unreachable" } }];
   await render(<HostsSection open />);
   await page.getByTestId("host-devices-line").click();
-  await page.getByRole("button", { name: "Remove Studio" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
-  await expect.element(page.getByText("Removed once Pinrail connects to box.")).toBeVisible();
-  await expect.element(page.getByRole("button", { name: "Remove Studio" })).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Unpair Studio" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Unpair" }).click();
+  await expect.element(page.getByText("Unpaired once Pinrail connects to box.")).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Unpair Studio" })).not.toBeInTheDocument();
 });
 
 const found: HostDirect = {
@@ -1151,7 +1171,7 @@ test("this computer, used as a server by another computer, says so and offers Ta
     .element(row.getByText("Pinrail on another computer is using this computer as a server.", { exact: false }))
     .toBeVisible();
   await row.getByRole("button", { name: "Take over This computer" }).click();
-  await expect.element(row.getByText("Connected")).toBeVisible();
+  await expect.element(row.getByText("Ready")).toBeVisible();
   expect(fake.takenOver).toEqual(["local"]);
 });
 

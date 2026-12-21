@@ -23,7 +23,7 @@ export type Tone = "ok" | "warn" | "danger" | "neutral";
 export function stateOf(host: Host): { label: string; tone: Tone; detail?: string } {
   if (host.kind === "local") {
     if (host.link.state === "taken_over") return { label: "In use by another computer", tone: "warn" };
-    return host.link.state === "ready" ? { label: "Connected", tone: "ok" } : { label: "Starting", tone: "neutral" };
+    return host.link.state === "ready" ? { label: "Ready", tone: "ok" } : { label: "Starting", tone: "neutral" };
   }
   if (host.link.state === "logged_in" && host.link.install === "installing") {
     return { label: "Installing Pinrail", tone: "neutral" };
@@ -51,7 +51,7 @@ export function stateOf(host: Host): { label: string; tone: Tone; detail?: strin
     case "paired":
       return { label: "Connecting…", tone: "neutral" };
     case "logged_in":
-      return { label: "Logged in", tone: "ok" };
+      return loggedIn(host);
     case "login_needed":
       return { label: "Log in needed", tone: "warn", detail: retryIn(host.link.next_try_in) };
     case "unreachable":
@@ -59,6 +59,17 @@ export function stateOf(host: Host): { label: string; tone: Tone; detail?: strin
     default:
       return { label: "Checking…", tone: "neutral" };
   }
+}
+
+/** A server Pinrail logged in to over SSH, by what it needs before agents
+ *  can start there. Green is kept for a server where they can. */
+function loggedIn(host: Host): { label: string; tone: Tone } {
+  const link = host.link;
+  if (link.probe && !link.probe.supported) return { label: "Not supported", tone: "danger" };
+  if (link.install === "needed") return { label: "Pinrail not installed", tone: "warn" };
+  if (link.install === "upgrade") return { label: "Upgrade needed", tone: "warn" };
+  if (link.install === "current") return { label: "Connecting…", tone: "neutral" };
+  return { label: "Checking…", tone: "neutral" };
 }
 
 /** How a connected server is reached, as its state's second line says. */
