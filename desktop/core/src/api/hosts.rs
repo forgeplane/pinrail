@@ -233,12 +233,9 @@ async fn remove(
     _person: Person,
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
-    let target = state
-        .runtime()
-        .hosts()
-        .host(&id)
-        .map_err(Error::Database)?
-        .and_then(|h| h.target);
+    let row = state.runtime().hosts().host(&id).map_err(Error::Database)?;
+    let kind = row.as_ref().map(|h| h.kind);
+    let target = row.and_then(|h| h.target);
     let paired = state
         .runtime()
         .hosts()
@@ -266,16 +263,22 @@ async fn remove(
         state.logins().forget(&id, &target).await;
     }
     let device = crate::hosts::device::device_key(&state.config().data_dir);
+    // the installer of a server paired with a code puts pinrail-host on
+    // the PATH, as it says, wherever the program is
+    let program = match kind {
+        Some(HostKind::Direct) => "pinrail-host",
+        _ => HOST_PROGRAM,
+    };
     match device {
         Some(device) if paired && !unpaired => Ok(Json(json!({
-            "unpair_command": format!("{HOST_PROGRAM} unpair --device {device}"),
+            "unpair_command": format!("{program} unpair --device {device}"),
         }))
         .into_response()),
         _ => Ok(StatusCode::NO_CONTENT.into_response()),
     }
 }
 
-/// Where Pinrail installs `pinrail-host` on a server.
+/// Where Pinrail installs `pinrail-host` on a server it reaches with SSH.
 const HOST_PROGRAM: &str = "~/.local/share/pinrail/bin/pinrail-host";
 
 /// A server, reached with SSH or paired with a code.

@@ -2021,6 +2021,44 @@ async fn a_server_removed_while_offline_gives_the_command_that_unpairs_this_comp
     assert_eq!(pairing::devices(&paths).unwrap(), []);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_paired_with_a_code_removed_while_offline_gives_the_installers_command() {
+    use pinrail_host::pairing;
+    let dir = tempfile::tempdir().unwrap();
+    let (app, server, _pairing, host) = a_server_paired_by_code(dir.path(), Vec::new()).await;
+    let data = server.state.join("home/.local/share/pinrail");
+    let paths = pinrail_host::paths::Paths::new(&data);
+    assert_eq!(pairing::devices(&paths).unwrap().len(), 1);
+    // the server's host stops, and the link with it
+    let registration =
+        pinrail_host::registration::Registration::read(&paths.registration()).unwrap();
+    kill(registration.pid);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while app.state.runtime().server_status(&host).unwrap()["state"] == "ready" {
+        assert!(Instant::now() < deadline, "the link stayed up");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    let (status, removed) = call(&app, "DELETE", &format!("/api/v1/hosts/{host}"), None).await;
+    assert_eq!(status, 200, "{removed}");
+    let command = removed["unpair_command"].as_str().unwrap().to_string();
+    // the installer puts pinrail-host on the PATH, wherever the host is,
+    // as inside Pinrail.app on a Mac, and not where SSH installs it
+    let _ = std::fs::remove_dir_all(data.join("bin"));
+    let bin = dir.path().join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::os::unix::fs::symlink(host_program(), bin.join("pinrail-host")).unwrap();
+    let ran = std::process::Command::new("sh")
+        .args(["-c", &command])
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+        .env("HOME", server.state.join("home"))
+        .env("PINRAIL_DATA_DIR", &data)
+        .output()
+        .unwrap();
+    assert!(ran.status.success(), "{command}: {ran:?}");
+    assert_eq!(pairing::devices(&paths).unwrap(), []);
+}
+
 /// Removes this computer from the devices the host on `server` pairs, as
 /// another computer does in Settings.
 async fn unpair_elsewhere(server: &Server, app: &App) {
