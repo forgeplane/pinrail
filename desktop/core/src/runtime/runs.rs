@@ -263,7 +263,12 @@ impl super::Runtime {
             return Err(RunError::invalid("folder", "name the folder to start in"));
         }
         let remote = start.host != LOCAL;
-        if remote && self.db.host(&start.host)?.is_none_or(|h| h.kind != "ssh") {
+        if remote
+            && self
+                .db
+                .host(&start.host)?
+                .is_none_or(|h| h.kind != "ssh" && h.kind != "direct")
+        {
             return Err(RunError::invalid("host", format!("no host {}", start.host)));
         }
         let link = self.ready_link(&start.host).ok_or(RunError::HostOffline)?;

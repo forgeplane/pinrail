@@ -266,6 +266,63 @@ ALTER TABLE parent_new RENAME TO parent;";
     }
 
     #[test]
+    fn a_server_keeps_its_runs_and_devices_when_hosts_take_the_direct_kind() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+        let before: Vec<Migration> = MIGRATIONS
+            .iter()
+            .copied()
+            .filter(|m| m.0 < 20261221120000)
+            .collect();
+        run(&conn, &before).unwrap();
+        conn.execute_batch(
+            "INSERT INTO hosts (id, name, kind, target, public_key, created_at, direct)
+               VALUES ('h_1', 'box', 'ssh', 'me@box', 'ab', '2026-12-01', '{\"port\":47620}');
+             INSERT INTO runs (id, host_id, agent, kind, folder, state, created_by, started_at)
+               VALUES ('run_1', 'h_1', 'claude', 'start', '/srv', 'ended', 'app', '2026-12-01');
+             INSERT INTO host_devices (host_id, key, name, paired_at)
+               VALUES ('h_1', 'cd', 'MacBook', '2026-12-01');",
+        )
+        .unwrap();
+        run(&conn, MIGRATIONS).unwrap();
+        let kept: (String, String, String, String) = conn
+            .query_row(
+                "SELECT kind, target, public_key, direct FROM hosts WHERE id = 'h_1'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            kept,
+            (
+                "ssh".into(),
+                "me@box".into(),
+                "ab".into(),
+                "{\"port\":47620}".into()
+            )
+        );
+        let count = |table: &str| -> i64 {
+            conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+                .unwrap()
+        };
+        assert_eq!((count("runs"), count("host_devices")), (1, 1));
+        conn.execute(
+            "INSERT INTO hosts (id, name, kind, created_at) VALUES ('h_2', 'pi', 'direct', 'now')",
+            [],
+        )
+        .unwrap();
+        // the runs still refer to the hosts table
+        assert!(
+            conn.execute(
+                "INSERT INTO runs (id, host_id, agent, kind, folder, state, created_by, started_at)
+                   VALUES ('run_2', 'nobody', 'claude', 'start', '/', 'ended', 'app', 'now')",
+                [],
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
     fn a_migration_this_build_does_not_know_is_refused() {
         let conn = Connection::open_in_memory().unwrap();
         let known = [(20260101000000, "a", "CREATE TABLE a (x);")];

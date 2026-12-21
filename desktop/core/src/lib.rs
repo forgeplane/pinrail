@@ -39,6 +39,7 @@ pub mod reviews;
 pub mod runtime;
 pub use pinrail_format::schema;
 pub use pinrail_format::skill;
+pub mod code_pair;
 pub mod server_info;
 pub mod session_files;
 pub mod settings;

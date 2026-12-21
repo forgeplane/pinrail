@@ -27,7 +27,7 @@ pub fn device_key(data_dir: &Path) -> Option<String> {
 }
 
 /// What this computer is called, for the server's list of devices.
-fn device_name() -> String {
+pub(crate) fn device_name() -> String {
     let name = if cfg!(target_os = "macos") {
         std::process::Command::new("/usr/sbin/scutil")
             .args(["--get", "ComputerName"])

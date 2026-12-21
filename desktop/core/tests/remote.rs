@@ -1388,3 +1388,213 @@ async fn a_run_started_before_the_forwarder_is_recorded_still_reaches_it() {
     .unwrap();
     assert_eq!(info["url"], url.as_str());
 }
+
+/// `pinrail-host pair-code` run on the server as a person runs it there,
+/// and the lines it prints.
+struct PairCode {
+    child: std::process::Child,
+    input: std::process::ChildStdin,
+    lines: std::sync::mpsc::Receiver<String>,
+}
+
+impl Drop for PairCode {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+impl PairCode {
+    fn start(server: &Server, port: u16) -> PairCode {
+        use std::io::BufRead;
+        use std::process::Stdio;
+        let home = server.state.join("home");
+        let mut child =
+            std::process::Command::new(home.join(".local/share/pinrail/bin/pinrail-host"))
+                .args([
+                    "pair-code",
+                    "--address",
+                    "127.0.0.1",
+                    "--port",
+                    &port.to_string(),
+                ])
+                .env("HOME", &home)
+                .env("SHELL", "/bin/sh")
+                .env("TMPDIR", server.state.join("run"))
+                .env("XDG_RUNTIME_DIR", server.state.join("run"))
+                .env("PINRAIL_DATA_DIR", home.join(".local/share/pinrail"))
+                .env("PINRAIL_HOST_START", "detached")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap();
+        let input = child.stdin.take().unwrap();
+        let output = std::io::BufReader::new(child.stdout.take().unwrap());
+        let (send, lines) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for line in output.lines().map_while(Result::ok) {
+                let _ = send.send(line);
+            }
+        });
+        PairCode {
+            child,
+            input,
+            lines,
+        }
+    }
+
+    fn line_with(&self, wanted: &str) -> String {
+        loop {
+            let line = self
+                .lines
+                .recv_timeout(Duration::from_secs(30))
+                .unwrap_or_else(|_| panic!("no line with {wanted:?}"));
+            if line.contains(wanted) {
+                return line;
+            }
+        }
+    }
+
+    fn answer(&mut self, yes: bool) {
+        use std::io::Write;
+        self.input
+            .write_all(if yes { b"y\n" } else { b"n\n" })
+            .unwrap();
+    }
+}
+
+/// The state of the pairing `id` once it has left `waiting`.
+async fn paired_by_code(app: &App, id: &str) -> Value {
+    let (status, state) = call(
+        app,
+        "GET",
+        &format!("/api/v1/hosts/pairings/{id}?wait=true"),
+        None,
+    )
+    .await;
+    assert_eq!(status, 200, "{state}");
+    assert_ne!(state["state"], "waiting", "{state}");
+    state
+}
+
+fn free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_paired_with_a_code_is_added_and_connects_directly() {
+    let dir = tempfile::tempdir().unwrap();
+    let registration = common::host(&dir.path().join("local"));
+    let server = Server::new(dir.path());
+    let app = common::app_with(move |config| {
+        config.host_socket = Some((registration.socket.clone(), registration.secret.clone()));
+    });
+    runtime::watch(app.state.clone());
+
+    let mut pairing = PairCode::start(&server, free_port());
+    let link = pairing.line_with("pinrail://pair?").trim().to_string();
+    let (status, started) = call(
+        &app,
+        "POST",
+        "/api/v1/hosts/pairings",
+        Some(json!({"link": link, "name": "pi"})),
+    )
+    .await;
+    assert_eq!(status, 201, "{started}");
+    let code = started["code"].as_str().unwrap().to_string();
+    // the server shows the same code, and the person there confirms it
+    let asks = pairing.line_with("asks to pair");
+    assert!(asks.contains(&code), "{asks} does not show {code}");
+    pairing.answer(true);
+    let done = paired_by_code(&app, started["id"].as_str().unwrap()).await;
+    assert_eq!(done["state"], "paired", "{done}");
+    assert_eq!(done["host"]["kind"], "direct", "{done}");
+    assert_eq!(done["host"]["name"], "pi", "{done}");
+    let host = done["host"]["id"].as_str().unwrap().to_string();
+
+    let status = routed(&app, &host, "direct").await;
+    assert_eq!(status["address"], "127.0.0.1", "{status}");
+    let (status, folders) = call(&app, "GET", &format!("/api/v1/hosts/{host}/folders"), None).await;
+    assert_eq!(status, 200, "{folders}");
+    let (_, listed) = call(&app, "GET", &format!("/api/v1/hosts/{host}"), None).await;
+    assert_eq!(listed["link"]["state"], "paired", "{listed}");
+    assert_eq!(listed["link"]["connection"]["state"], "ready", "{listed}");
+    assert_eq!(listed["link"].get("install"), None, "{listed}");
+
+    // the same link does not add it again, nor does SSH reach it, nor can
+    // its direct connection be turned off
+    let (status, again) = call(
+        &app,
+        "POST",
+        "/api/v1/hosts/pairings",
+        Some(json!({"link": link, "name": "pi again"})),
+    )
+    .await;
+    assert_eq!(status, 422, "{again}");
+    assert_eq!(again["violations"][0]["path"], "link", "{again}");
+    let check = format!("/api/v1/hosts/{host}/check");
+    assert_eq!(call(&app, "POST", &check, None).await.0, 422);
+    let direct = format!("/api/v1/hosts/{host}/direct");
+    assert_eq!(call(&app, "DELETE", &direct, None).await.0, 422);
+
+    // removing it unpairs this computer on the server
+    let (status, _) = call(&app, "DELETE", &format!("/api/v1/hosts/{host}"), None).await;
+    assert_eq!(status, 204);
+    let data = server.state.join("home/.local/share/pinrail");
+    let devices = pinrail_host::pairing::devices(&pinrail_host::paths::Paths::new(&data)).unwrap();
+    assert_eq!(devices, []);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_whose_code_the_person_refuses_is_not_added() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::new(dir.path());
+    let app = common::app();
+
+    let (status, bad) = call(
+        &app,
+        "POST",
+        "/api/v1/hosts/pairings",
+        Some(json!({"link": "https://pinrail.dev"})),
+    )
+    .await;
+    assert_eq!(status, 422, "{bad}");
+    assert_eq!(bad["violations"][0]["path"], "link", "{bad}");
+
+    let mut pairing = PairCode::start(&server, free_port());
+    let link = pairing.line_with("pinrail://pair?").trim().to_string();
+    let (status, started) = call(
+        &app,
+        "POST",
+        "/api/v1/hosts/pairings",
+        Some(json!({"link": link})),
+    )
+    .await;
+    assert_eq!(status, 201, "{started}");
+    pairing.line_with("asks to pair");
+    pairing.answer(false);
+    let id = started["id"].as_str().unwrap();
+    let done = paired_by_code(&app, id).await;
+    assert_eq!(done["state"], "refused", "{done}");
+    let (_, hosts) = call(&app, "GET", "/api/v1/hosts", None).await;
+    assert_eq!(hosts["hosts"].as_array().unwrap().len(), 1, "{hosts}");
+    // a pairing that ended is forgotten once read
+    let (status, _) = call(&app, "GET", &format!("/api/v1/hosts/pairings/{id}"), None).await;
+    assert_eq!(status, 404);
+
+    // the link worked once
+    let (status, used) = call(
+        &app,
+        "POST",
+        "/api/v1/hosts/pairings",
+        Some(json!({"link": link})),
+    )
+    .await;
+    assert_eq!(status, 502, "{used}");
+    let message = used["message"].as_str().unwrap_or_default();
+    assert!(message.contains("refused the link"), "{used}");
+}

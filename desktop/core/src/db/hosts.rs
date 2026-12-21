@@ -12,7 +12,7 @@ use crate::reviews::iso;
 pub struct HostRow {
     pub id: String,
     pub name: String,
-    /// `local`, `ssh` or `relay`
+    /// `local`, `ssh`, or `direct` for a server paired with a code
     pub kind: String,
     /// the SSH destination, for an `ssh` host
     pub target: Option<String>,
@@ -39,6 +39,8 @@ pub enum HostError {
     NameTaken(String),
     /// another host has this destination, as the message says
     TargetTaken(String),
+    /// another host is this server, by its key, as the message says
+    KeyTaken(String),
     /// the name is empty or too long, as the message says
     BadName(String),
     /// this computer cannot be renamed or removed
@@ -150,6 +152,53 @@ impl Db {
         Ok(host)
     }
 
+    /// Adds a server paired with a code, named `name`, whose host has the
+    /// public key `key`, in hex, and takes direct connections as `direct`,
+    /// in JSON, says. A server is added once, by its key.
+    pub fn add_direct_host(
+        &self,
+        name: &str,
+        key: &str,
+        direct: &str,
+    ) -> Result<HostRow, HostError> {
+        let name = clean_name(name)?;
+        let conn = self.conn();
+        let tx = conn.unchecked_transaction()?;
+        if let Some(other) = key_taken(&tx, key)? {
+            return Err(HostError::KeyTaken(format!(
+                "This server is already added, as {other}."
+            )));
+        }
+        name_free(&tx, &name, None)?;
+        let id = crate::id::next_host();
+        tx.execute(
+            "INSERT INTO hosts (id, name, kind, public_key, direct, created_at)
+             VALUES (?1, ?2, 'direct', ?3, ?4, ?5)",
+            params![id, name, key, direct, iso(Utc::now())],
+        )?;
+        let host = tx.query_row(
+            &format!("SELECT {COLUMNS} FROM hosts WHERE id = ?1"),
+            params![id],
+            row,
+        )?;
+        tx.commit()?;
+        Ok(host)
+    }
+
+    /// Refuses a server paired with a code before it is paired: a name that
+    /// another host has, or a server already added.
+    pub fn may_add_direct_host(&self, name: &str, key: &str) -> Result<String, HostError> {
+        let name = clean_name(name)?;
+        let conn = self.read();
+        if let Some(other) = key_taken(&conn, key)? {
+            return Err(HostError::KeyTaken(format!(
+                "This server is already added, as {other}."
+            )));
+        }
+        name_free(&conn, &name, None)?;
+        Ok(name)
+    }
+
     /// Renames the host `id`; this computer keeps its name.
     pub fn rename_host(&self, id: &str, name: &str) -> Result<HostRow, HostError> {
         let name = clean_name(name)?;
@@ -228,11 +277,15 @@ impl Db {
         Ok(())
     }
 
-    /// Forgets every pairing, as when this computer has a new key, which
-    /// no host knows.
+    /// Forgets every pairing made over SSH, as when this computer has a
+    /// new key, which no host knows, so that the next connection pairs
+    /// again. A server paired with a code keeps its key, which only a new
+    /// code would pair again.
     pub fn forget_host_keys(&self) -> rusqlite::Result<()> {
-        self.conn()
-            .execute("UPDATE hosts SET public_key = NULL", [])?;
+        self.conn().execute(
+            "UPDATE hosts SET public_key = NULL WHERE kind != 'direct'",
+            [],
+        )?;
         Ok(())
     }
 
@@ -326,6 +379,16 @@ impl Db {
     }
 }
 
+/// The name of the host not removed whose key is `key`, if any.
+fn key_taken(conn: &rusqlite::Connection, key: &str) -> rusqlite::Result<Option<String>> {
+    conn.query_row(
+        "SELECT name FROM hosts WHERE removed_at IS NULL AND public_key = ?1",
+        params![key],
+        |r| r.get(0),
+    )
+    .optional()
+}
+
 /// Refuses `name` when a host not removed, other than `except`, has it.
 fn name_free(
     conn: &rusqlite::Connection,
@@ -393,6 +456,30 @@ mod tests {
         // a removed host frees its name and its destination
         db.remove_host(&box_.id).unwrap();
         db.add_ssh_host("box", "root@box").unwrap();
+    }
+
+    #[test]
+    fn a_server_paired_with_a_code_is_added_once_by_its_key() {
+        let db = db();
+        let direct = r#"{"addresses":["100.90.142.95"],"port":47620}"#;
+        assert_eq!(db.may_add_direct_host(" pi ", "ab").unwrap(), "pi");
+        let pi = db.add_direct_host("pi", "ab", direct).unwrap();
+        assert_eq!((pi.kind.as_str(), pi.target), ("direct", None));
+        assert_eq!(db.host_key(&pi.id).unwrap().as_deref(), Some("ab"));
+        assert_eq!(db.host_direct(&pi.id).unwrap().as_deref(), Some(direct));
+        for refused in [
+            db.may_add_direct_host("other", "ab").unwrap_err(),
+            db.add_direct_host("other", "ab", direct).unwrap_err(),
+        ] {
+            assert!(matches!(refused, HostError::KeyTaken(m) if m.contains("as pi")));
+        }
+        assert!(matches!(
+            db.may_add_direct_host("PI", "cd").unwrap_err(),
+            HostError::NameTaken(_)
+        ));
+        // once removed, it can be added again
+        db.remove_host(&pi.id).unwrap();
+        assert!(db.add_direct_host("pi", "ab", direct).is_ok());
     }
 
     #[test]

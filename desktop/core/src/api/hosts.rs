@@ -1,6 +1,6 @@
 //! The hosts agents run on, for Settings › Hosts: listing them, adding a
-//! server reached with SSH, renaming and removing one, and the hosts of
-//! the person's SSH config to pick from.
+//! server reached with SSH or paired with a code, renaming and removing
+//! one, and the hosts of the person's SSH config to pick from.
 
 use std::sync::Arc;
 
@@ -24,6 +24,11 @@ pub fn routes() -> Router<ApiState> {
     Router::new()
         .route("/api/v1/hosts", get(list).post(add))
         .route("/api/v1/hosts/ssh-config", get(ssh_hosts))
+        .route("/api/v1/hosts/pairings", post(start_pairing))
+        .route(
+            "/api/v1/hosts/pairings/{pairing}",
+            get(pairing).delete(cancel_pairing),
+        )
         .route("/api/v1/hosts/skill", put(set_skill))
         .route(
             "/api/v1/hosts/{host}",
@@ -60,6 +65,8 @@ pub fn routes() -> Router<ApiState> {
 fn host_json(state: &Pinrail, host: &HostRow) -> Value {
     let link = if host.id == LOCAL {
         state.runtime().status()
+    } else if host.kind == "direct" {
+        direct_status(state, &host.id)
     } else {
         let mut link = state.logins().status(&host.id);
         if let Some(connection) = state.runtime().server_status(&host.id) {
@@ -78,12 +85,36 @@ fn host_json(state: &Pinrail, host: &HostRow) -> Value {
     })
 }
 
+/// The state of a server paired with a code: `paired`, with its
+/// `connection` once the core links to it, and `install` as `upgrade`, with
+/// the command to run there, while its Pinrail is older than this app's.
+fn direct_status(state: &Pinrail, id: &str) -> Value {
+    let mut status = json!({"enabled": true, "state": "paired"});
+    if let Some(connection) = state.runtime().server_status(id) {
+        let incompatible = connection["state"] == "incompatible";
+        status["connection"] = connection;
+        let older = state
+            .runtime()
+            .server_version(id)
+            .is_some_and(|there| crate::ssh_install::older(&there, crate::VERSION));
+        if older || incompatible {
+            status["install"] = json!("upgrade");
+            status["upgrade_command"] = json!(UPGRADE_COMMAND);
+        }
+    }
+    status
+}
+
+/// What upgrades Pinrail on a server paired with a code, run there.
+pub const UPGRADE_COMMAND: &str = "curl -fsSL https://pinrail.dev/install.sh | sh -s -- --server";
+
 fn host_error(error: HostError) -> ApiError {
     match error {
         HostError::NotFound => Error::NotFound("host".into()),
         HostError::NameTaken(message) => Error::invalid("name", message),
         HostError::BadName(message) => Error::invalid("name", message),
         HostError::TargetTaken(message) => Error::invalid("target", message),
+        HostError::KeyTaken(message) => Error::invalid("link", message),
         HostError::Local => Error::invalid("host", "This computer cannot be renamed or removed."),
         HostError::Running(n) => Error::Conflict(if n == 1 {
             "An agent still runs on this host. Stop it before removing the host.".into()
@@ -203,7 +234,22 @@ async fn remove(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// A server, and its target: this computer has none.
+/// A server, reached with SSH or paired with a code.
+fn remote(state: &Pinrail, id: &str) -> Result<HostRow, ApiError> {
+    let host = state
+        .runtime()
+        .hosts()
+        .host(id)
+        .map_err(Error::Database)?
+        .ok_or_else(|| Error::NotFound(format!("host {id}")))?;
+    if host.kind == "local" {
+        return Err(Error::invalid("host", "This is this computer.").into());
+    }
+    Ok(host)
+}
+
+/// A server reached with SSH, and its target: this computer has none, nor
+/// does a server paired with a code.
 fn server(state: &Pinrail, id: &str) -> Result<(HostRow, String), ApiError> {
     let host = state
         .runtime()
@@ -213,6 +259,11 @@ fn server(state: &Pinrail, id: &str) -> Result<(HostRow, String), ApiError> {
         .ok_or_else(|| Error::NotFound(format!("host {id}")))?;
     match host.target.clone() {
         Some(target) if host.kind == "ssh" => Ok((host, target)),
+        _ if host.kind == "direct" => Err(Error::invalid(
+            "host",
+            "This server is paired with a code, and Pinrail does not reach it with SSH.",
+        )
+        .into()),
         _ => Err(Error::invalid("host", "This computer needs no login.").into()),
     }
 }
@@ -449,7 +500,7 @@ pub(super) fn server_link(
     state: &Pinrail,
     id: &str,
 ) -> Result<pinrail_host::link::HostLink, ApiError> {
-    server(state, id)?;
+    remote(state, id)?;
     state
         .runtime()
         .link(id)
@@ -486,7 +537,7 @@ async fn devices(
     _person: Person,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    server(&state, &id)?;
+    remote(&state, &id)?;
     if let Some(link) = state.runtime().link(&id) {
         crate::runtime::sync_devices(&state, &id, &link).await;
     }
@@ -500,7 +551,7 @@ async fn remove_device(
     _person: Person,
     Path((id, device)): Path<(String, String)>,
 ) -> Result<Json<Value>, ApiError> {
-    server(&state, &id)?;
+    remote(&state, &id)?;
     if crate::ssh_pair::device_key(&state.config().data_dir).as_ref() == Some(&device) {
         return Err(Error::invalid(
             "device",
@@ -560,7 +611,7 @@ async fn direct_json(
     id: &str,
     link: &pinrail_host::link::HostLink,
 ) -> Result<Json<Value>, ApiError> {
-    let (host, _) = server(state, id)?;
+    let host = remote(state, id)?;
     let found = link
         .call("machine.addresses", json!({}))
         .await
@@ -614,7 +665,15 @@ async fn apply_direct(
     settings: Option<&pinrail_host::direct::Settings>,
 ) -> Result<Json<Value>, ApiError> {
     let asked = settings.map_or_else(|| json!({"addresses": []}), |s| s.to_json());
-    let (host, _) = server(state, id)?;
+    let host = remote(state, id)?;
+    if host.kind == "direct" && settings.is_none() {
+        return Err(Error::invalid(
+            "addresses",
+            "A server paired with a code connects only directly, so its direct connection \
+             stays on.",
+        )
+        .into());
+    }
     link.call("host.direct", asked)
         .await
         .map_err(|e| direct_failure(&host.name, e))?;
@@ -708,6 +767,124 @@ async fn disconnect_agent(
     let link = server_link(&state, &id)?;
     let params = json!({ "agent": agent, "sha": skill_sha(&state) });
     call_machine(&link, "machine.disconnect", params).await
+}
+
+/// Pairs this computer with a server by code, from `{link, name?}`: `link`
+/// is what `pinrail-host pair-code` printed there, and `name` the host's
+/// name here, the server's address by default. Answers 201 with the
+/// pairing's `id` and the `code` to compare with the one the server shows.
+/// The server is added once the person there confirms the code; follow
+/// the pairing with `GET /api/v1/hosts/pairings/{id}`.
+async fn start_pairing(
+    State(state): State<Arc<Pinrail>>,
+    _person: Person,
+    Json(body): Json<Value>,
+) -> Result<Response, ApiError> {
+    let link: pinrail_host::pairing::Link = body["link"]
+        .as_str()
+        .unwrap_or_default()
+        .parse()
+        .map_err(|message: String| Error::invalid("link", message))?;
+    let key = pinrail_host::pairing::key_text(&link.host);
+    let name = body["name"]
+        .as_str()
+        .map_or_else(|| link.address.ip().to_string(), str::to_string);
+    let name = state
+        .runtime()
+        .hosts()
+        .may_add_direct_host(&name, &key)
+        .map_err(host_error)?;
+    let (device, new) = crate::ssh_pair::device_keys(&state.config().data_dir)
+        .map_err(|e| Error::Unavailable(format!("this computer's key could not be read: {e}")))?;
+    if new {
+        state
+            .runtime()
+            .hosts()
+            .forget_host_keys()
+            .map_err(Error::Database)?;
+    }
+    let asking = crate::code_pair::ask(&link, &device, &crate::ssh_pair::device_name())
+        .await
+        .map_err(Error::Unavailable)?;
+    let code = asking.code.clone();
+    let id = crate::id::next_host_pairing();
+    let (done, state_rx) = tokio::sync::watch::channel(json!({"state": "waiting", "code": code}));
+    let settings = pinrail_host::direct::Settings {
+        addresses: vec![link.address.ip()],
+        port: link.address.port(),
+    };
+    let app = state.clone();
+    let task = tokio::spawn(async move {
+        let finished = match asking.answer().await {
+            Ok(true) => match app.runtime().hosts().add_direct_host(
+                &name,
+                &key,
+                &settings.to_json().to_string(),
+            ) {
+                Ok(host) => json!({"state": "paired", "host": host_json(&app, &host)}),
+                Err(error) => {
+                    let message = match error {
+                        HostError::NameTaken(m) | HostError::KeyTaken(m) => m,
+                        other => format!("{other:?}"),
+                    };
+                    json!({"state": "failed", "message": message})
+                }
+            },
+            Ok(false) => json!({"state": "refused"}),
+            Err(message) => json!({"state": "failed", "message": message}),
+        };
+        let _ = done.send(finished);
+    });
+    state
+        .runtime()
+        .add_pairing(&id, state_rx, task.abort_handle());
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({"id": id, "code": code, "address": link.address})),
+    )
+        .into_response())
+}
+
+/// A pairing by code: `waiting` for the person at the server, `paired`
+/// with the `host` added, `refused` when they did not confirm the code, or
+/// `failed` with a `message`. With `wait=true`, waits up to 25 seconds for
+/// it to leave `waiting`. A pairing that ended is forgotten once read.
+async fn pairing(
+    State(state): State<Arc<Pinrail>>,
+    _person: Person,
+    Path(id): Path<String>,
+    Query(query): Query<std::collections::HashMap<String, String>>,
+) -> Result<Json<Value>, ApiError> {
+    let mut watching = state
+        .runtime()
+        .pairing(&id)
+        .ok_or_else(|| Error::NotFound(format!("pairing {id}")))?;
+    if query.get("wait").map(String::as_str) == Some("true") {
+        let _ = tokio::time::timeout(
+            std::time::Duration::from_secs(25),
+            watching.wait_for(|s| s["state"] != "waiting"),
+        )
+        .await;
+    }
+    let now = watching.borrow().clone();
+    if now["state"] != "waiting" {
+        state.runtime().forget_pairing(&id);
+    }
+    Ok(Json(now))
+}
+
+/// Stops a pairing by code that waits, as when the person closes the
+/// dialog: the server is not added, whatever the person there answers.
+async fn cancel_pairing(
+    State(state): State<Arc<Pinrail>>,
+    _person: Person,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    if state.runtime().forget_pairing(&id) {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(Error::NotFound(format!("pairing {id}")).into())
+    }
 }
 
 #[cfg(test)]

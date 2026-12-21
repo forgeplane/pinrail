@@ -34,6 +34,12 @@ pub struct Runtime {
     /// The address of each server's forwarder, which its runs' `pinrail`
     /// command reaches, by host id.
     forwarders: Mutex<std::collections::HashMap<String, String>>,
+    /// The version of each server's host, as it said when it last
+    /// connected, by host id.
+    versions: Mutex<std::collections::HashMap<String, String>>,
+    /// The pairings by code under way, by id: their state, and the task
+    /// that waits for the server's answer.
+    pairings: Mutex<std::collections::HashMap<String, Pairing>>,
     db: Arc<Db>,
     bus: Bus,
     /// Variables added to every run's environment, from the config.
@@ -83,6 +89,8 @@ impl Runtime {
             link: Mutex::new(None),
             servers: Mutex::default(),
             forwarders: Mutex::default(),
+            versions: Mutex::default(),
+            pairings: Mutex::default(),
             db,
             bus,
             run_env,
@@ -297,6 +305,50 @@ impl Runtime {
     pub fn server_status(&self, host: &str) -> Option<Value> {
         self.servers().get(host).map(link_status)
     }
+
+    /// The version of the server `host`'s host, as it said when it last
+    /// connected.
+    pub fn server_version(&self, host: &str) -> Option<String> {
+        lock(&self.versions).get(host).cloned()
+    }
+
+    fn set_server_version(&self, host: &str, version: String) {
+        lock(&self.versions).insert(host.to_string(), version);
+    }
+
+    /// Records a pairing by code under way.
+    pub(crate) fn add_pairing(
+        &self,
+        id: &str,
+        state: tokio::sync::watch::Receiver<Value>,
+        task: tokio::task::AbortHandle,
+    ) {
+        lock(&self.pairings).insert(id.to_string(), Pairing { state, task });
+    }
+
+    /// The state of the pairing by code `id`.
+    pub(crate) fn pairing(&self, id: &str) -> Option<tokio::sync::watch::Receiver<Value>> {
+        lock(&self.pairings).get(id).map(|p| p.state.clone())
+    }
+
+    /// Forgets the pairing by code `id`, and stops waiting for the server's
+    /// answer if it has not come; whether there was one.
+    pub(crate) fn forget_pairing(&self, id: &str) -> bool {
+        lock(&self.pairings)
+            .remove(id)
+            .map(|p| p.task.abort())
+            .is_some()
+    }
+}
+
+/// A pairing by code under way.
+struct Pairing {
+    state: tokio::sync::watch::Receiver<Value>,
+    task: tokio::task::AbortHandle,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// A link's state: `connecting`, `ready`, `reconnecting`, `incompatible`
@@ -396,8 +448,9 @@ fn connect(app: &Arc<Pinrail>) {
 const LINK_SERVERS_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// Links to each server that is logged in and has Pinrail's host, over
-/// `ssh`, and drops the link of a server that was removed or logged out.
-/// A link, once made, reconnects by itself while the server is down.
+/// `ssh`, and to each server paired with a code, directly, and drops the
+/// link of a server that was removed or logged out. A link, once made,
+/// reconnects by itself while the server is down.
 fn link_servers(app: Arc<Pinrail>) {
     use pinrail_host::link::{Connector, HostLink};
     tokio::spawn(async move {
@@ -408,18 +461,35 @@ fn link_servers(app: Arc<Pinrail>) {
                 continue;
             };
             let servers: std::collections::HashMap<String, String> = hosts
-                .into_iter()
+                .iter()
                 .filter(|h| h.kind == "ssh")
-                .filter_map(|h| Some((h.id, h.target?)))
+                .filter_map(|h| Some((h.id.clone(), h.target.clone()?)))
+                .collect();
+            let paired: Vec<String> = hosts
+                .into_iter()
+                .filter(|h| h.kind == "direct")
+                .map(|h| h.id)
                 .collect();
             let mut linked = app.runtime().servers();
             linked.retain(|id, link| {
-                let keep = servers.contains_key(id) && app.logins().known(id);
+                let keep =
+                    paired.contains(id) || (servers.contains_key(id) && app.logins().known(id));
                 if !keep {
                     link.stop();
                 }
                 keep
             });
+            for id in paired {
+                if linked.contains_key(&id) {
+                    continue;
+                }
+                let Some(direct) = direct_connector(&app, &id) else {
+                    continue;
+                };
+                let link = HostLink::start(direct, &format!("pinrail-core/{}", crate::VERSION));
+                tokio::spawn(follow(app.clone(), id.clone(), link.clone()));
+                linked.insert(id, link);
+            }
             for (id, target) in servers {
                 if linked.contains_key(&id) || !app.logins().linkable(&id) {
                     continue;
@@ -622,6 +692,17 @@ fn pair_later(app: Arc<Pinrail>, host: String) {
     });
 }
 
+/// Records the version of the server `host`'s host, which Settings
+/// compares with the app's.
+async fn record_version(app: &Pinrail, host: &str, link: &pinrail_host::link::HostLink) {
+    if let Ok(info) = tokio::time::timeout(DEVICES_WITHIN, link.call("host.info", json!({}))).await
+        && let Ok(info) = info
+        && let Some(version) = info["version"].as_str()
+    {
+        app.runtime().set_server_version(host, version.to_string());
+    }
+}
+
 /// How long a server may take to list its devices or to remove one.
 const DEVICES_WITHIN: std::time::Duration = std::time::Duration::from_secs(5);
 
@@ -688,6 +769,7 @@ async fn follow(app: Arc<Pinrail>, host: String, link: pinrail_host::link::HostL
     // a link that connected before this listened
     if matches!(link.state(), HostState::Ready { .. }) {
         if !local {
+            record_version(&app, &host, &link).await;
             sync_devices(&app, &host, &link).await;
         }
         if let Some(forwarded) = &forwarded
@@ -718,6 +800,7 @@ async fn follow(app: Arc<Pinrail>, host: String, link: pinrail_host::link::HostL
                     pending_auth.clear();
                     // before anything else: a device the person removed
                     if !local {
+                        record_version(&app, &host, &link).await;
                         sync_devices(&app, &host, &link).await;
                     }
                     if let Some(forwarded) = &forwarded
