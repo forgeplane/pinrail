@@ -41,7 +41,8 @@ pub fn parse_key(text: &str) -> Option<[u8; 32]> {
 
 /// The key pair kept at `path`, readable by its owner only, and whether it
 /// was made now because there was none. A file that holds no key is an
-/// error, and is left as it is.
+/// error, and is left as it is. Of callers that find no key at once, one
+/// makes it and the others read it.
 pub fn keys(path: &Path) -> io::Result<(Keys, bool)> {
     match fs::read_to_string(path) {
         Ok(text) => parse_key(text.trim())
@@ -49,8 +50,11 @@ pub fn keys(path: &Path) -> io::Result<(Keys, bool)> {
             .ok_or_else(|| invalid(path, "holds no key")),
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             let keys = Keys::generate()?;
-            crate::write_private(path, key_text(keys.private()).as_bytes())?;
-            Ok((keys, true))
+            if crate::create_private(path, key_text(keys.private()).as_bytes())? {
+                Ok((keys, true))
+            } else {
+                self::keys(path)
+            }
         }
         Err(error) => Err(error),
     }
@@ -226,6 +230,46 @@ fn invalid(path: &Path, what: &str) -> io::Error {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn keys_made_at_once_are_one_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("device-key");
+        let made: Vec<(String, bool)> = std::thread::scope(|scope| {
+            let tries: Vec<_> = (0..16)
+                .map(|_| {
+                    scope.spawn(|| {
+                        let (keys, new) = super::keys(&path).unwrap();
+                        (super::key_text(keys.public()), new)
+                    })
+                })
+                .collect();
+            tries.into_iter().map(|t| t.join().unwrap()).collect()
+        });
+        assert!(made.iter().all(|(key, _)| *key == made[0].0), "{made:?}");
+        assert_eq!(made.iter().filter(|(_, new)| *new).count(), 1, "{made:?}");
+    }
+
+    #[test]
+    fn private_files_written_at_once_are_each_written_whole() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::thread::scope(|scope| {
+            let writes: Vec<_> = (0..16)
+                .map(|i| {
+                    let path = &path;
+                    scope
+                        .spawn(move || crate::write_private(path, format!("{i:0>1000}").as_bytes()))
+                })
+                .collect();
+            for write in writes {
+                write.join().unwrap().unwrap();
+            }
+        });
+        assert_eq!(std::fs::read_to_string(&path).unwrap().len(), 1000);
+        let left: Vec<_> = std::fs::read_dir(dir.path()).unwrap().collect();
+        assert_eq!(left.len(), 1, "{left:?}");
+    }
+
     use super::*;
 
     fn paths() -> (tempfile::TempDir, Paths) {

@@ -16,6 +16,23 @@ pub fn device_keys(data_dir: &Path) -> io::Result<(Keys, bool)> {
     pairing::keys(&data_dir.join("device-key"))
 }
 
+/// Held while the key pair is read or made, and the servers paired with
+/// an earlier one forgotten.
+static MAKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// This computer's key pair for pairing with a server, made the first time
+/// it is needed. Making it forgets the keys of the servers, which were
+/// paired with none or with another, before anyone pairs with it.
+pub(crate) fn pairing_keys(db: &crate::db::Db, data_dir: &Path) -> Result<Keys, String> {
+    let _making = MAKING.lock().unwrap_or_else(|e| e.into_inner());
+    let (keys, new) =
+        device_keys(data_dir).map_err(|e| format!("this computer's key could not be read: {e}"))?;
+    if new {
+        db.forget_host_keys().map_err(|e| e.to_string())?;
+    }
+    Ok(keys)
+}
+
 /// This computer's public key, in hex, if it has one yet.
 pub fn device_key(data_dir: &Path) -> Option<String> {
     // read only: a key made here would not undo the old one's pairings

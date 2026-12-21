@@ -95,16 +95,42 @@ pub fn random_hex(bytes: usize) -> String {
 /// temporary file renamed into place, so that a reader never sees half of
 /// it.
 pub(crate) fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    let temporary = written_aside(path, bytes)?;
+    std::fs::rename(&temporary, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&temporary);
+    })
+}
+
+/// Writes `bytes` to `path` as [`write_private`] does, unless `path`
+/// exists: then leaves it as it is, and gives `false`.
+pub(crate) fn create_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<bool> {
+    let temporary = written_aside(path, bytes)?;
+    // a link fails on a file that exists, where a rename replaces it
+    let linked = std::fs::hard_link(&temporary, path);
+    let _ = std::fs::remove_file(&temporary);
+    match linked {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+/// A new temporary file beside `path` that holds `bytes`, readable by its
+/// owner only.
+fn written_aside(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<std::path::PathBuf> {
     use std::io::Write;
     let mut name = path.file_name().unwrap_or_default().to_os_string();
-    name.push(format!(".{}.tmp", std::process::id()));
+    name.push(format!(".{}.{}.tmp", std::process::id(), random_hex(8)));
     let temporary = path.with_file_name(name);
     let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
+    options.write(true).create_new(true);
     let mut file = private(&mut options).open(&temporary)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    std::fs::rename(&temporary, path)
+    let written = file.write_all(bytes).and_then(|()| file.sync_all());
+    if let Err(error) = written {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(error);
+    }
+    Ok(temporary)
 }
 
 pub use sys::boot_id;

@@ -600,11 +600,7 @@ impl Logins {
         target: &str,
     ) -> Result<(), String> {
         let _pairing = self.pairing.lock().await;
-        let (keys, new) = crate::ssh_pair::device_keys(data_dir)
-            .map_err(|e| format!("this computer's key could not be read: {e}"))?;
-        if new {
-            db.forget_host_keys().map_err(|e| e.to_string())?;
-        }
+        let keys = crate::ssh_pair::pairing_keys(db, data_dir)?;
         let paired = db.host_key(host).map_err(|e| e.to_string())?.is_some();
         // the connection after the install or the uninstall pairs
         if paired || self.installing().contains_key(host) {

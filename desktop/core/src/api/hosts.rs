@@ -899,15 +899,8 @@ async fn start_pairing(
         .hosts()
         .may_add_direct_host(&name, &key)
         .map_err(host_error)?;
-    let (device, new) = crate::ssh_pair::device_keys(&state.config().data_dir)
-        .map_err(|e| Error::Unavailable(format!("this computer's key could not be read: {e}")))?;
-    if new {
-        state
-            .runtime()
-            .hosts()
-            .forget_host_keys()
-            .map_err(Error::Database)?;
-    }
+    let device = crate::ssh_pair::pairing_keys(state.runtime().hosts(), &state.config().data_dir)
+        .map_err(Error::Unavailable)?;
     let asking = crate::code_pair::ask(&link, &device, &crate::ssh_pair::device_name())
         .await
         .map_err(Error::Unavailable)?;
