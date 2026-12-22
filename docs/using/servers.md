@@ -25,7 +25,7 @@ On a Linux server, Pinrail also turns on lingering for your user, so that the ag
 
 Under each host's name, the list shows how many sessions run on it and how many of them need you. A server that needs something from you shows what is wrong instead. The dot beside the name is green when the host is ready or connected, yellow when it needs something from you, red when Pinrail cannot reach it, and grey while Pinrail connects to it or sets it up. When you open the hosts, the first server with a problem is selected. Click a host to show its page:
 
-- **Running now** lists the sessions on the host with their states. The sessions that need you come first, and **Show more** lists the rest when there are many. Click a session to open it.
+- **Running now** lists the sessions on the host with their states. The sessions that need you come first, and **Show more** lists the rest when there are many. Click a session to open it. **Stop** ends its agent, and changes to **Force stop** when the agent has not exited after 10 seconds. **Stop all…** stops every session on the host, after it asks you. You can resume a stopped session from its page.
 - **Agents** lists the agents on the host, and whether each is connected to Pinrail.
 - **Connection** shows how a server is connected, the devices paired with it, and its Pinrail version.
 - The **…** menu of a server has **Rename**, **Change icon**, **Open a terminal**, **Reinstall Pinrail**, **Uninstall Pinrail** and **Remove from Pinrail**.

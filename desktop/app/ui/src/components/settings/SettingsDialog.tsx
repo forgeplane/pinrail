@@ -22,7 +22,6 @@ import {
   Settings2,
   Server,
   ShieldCheck,
-  Activity,
   SquareTerminal,
   X,
 } from "lucide-react";
@@ -48,7 +47,6 @@ import { UpdatesRows } from "./UpdatesRow";
 import { PluginsSection } from "./PluginsSection";
 import { PrivacySection } from "./PrivacySection";
 import { TerminalSection } from "./TerminalSection";
-import { RunningAgentsSection } from "./RunningAgentsSection";
 import { ProjectsSection } from "./ProjectsSection";
 import { HostsSection } from "./hosts/HostsSection";
 import { useCopy } from "../../lib/useCopy";
@@ -81,7 +79,6 @@ const SECTION_GROUPS = [
     title: "Agents & tools",
     sections: [
       { key: "agents", label: "Agents", icon: <Bot size={15} /> },
-      { key: "running", label: "Running agents", icon: <Activity size={15} /> },
       { key: "hosts", label: "Hosts", icon: <Server size={15} /> },
       { key: "plugins", label: "Plugins", icon: <Blocks size={15} /> },
     ],
@@ -530,11 +527,6 @@ export function SettingsDialog({
             </SettingsPage>
           ) : null}
           {section === "terminal" ? <TerminalSection /> : null}
-          {section === "running" ? (
-            <SettingsPage title="Running agents">
-              <RunningAgentsSection open={open} onClose={onClose} />
-            </SettingsPage>
-          ) : null}
           {section === "hosts" ? <HostsSection open={open} onLeave={onClose} /> : null}
           {section === "appearance" ? (
             <SettingsPage title="Appearance">

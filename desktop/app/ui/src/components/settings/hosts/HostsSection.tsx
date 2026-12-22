@@ -27,7 +27,7 @@ import { type HostActions } from "./problems";
 const REFRESH_MS = 3_000;
 
 export function HostsSection({ open, onLeave }: { open: boolean; /** closes Settings */ onLeave: () => void }) {
-  const { running } = useRunning(open);
+  const { running, reload: reloadRunning } = useRunning(open);
   const runningOn = (host: Host) => running?.filter((r) => r.run.host === host.id) ?? null;
   const [read, setHosts] = useState<Host[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -161,6 +161,7 @@ export function HostsSection({ open, onLeave }: { open: boolean; /** closes Sett
               <LocalHostPage
                 host={selected}
                 running={runningOn(selected)}
+                onStopped={reloadRunning}
                 actions={actionsOf(selected)}
                 onLeave={onLeave}
                 addFirst={servers.length ? null : <HostsFirstUse onAdd={setAdding} onAdded={onAdded} />}
@@ -170,6 +171,7 @@ export function HostsSection({ open, onLeave }: { open: boolean; /** closes Sett
                 key={selected.id}
                 host={selected}
                 running={runningOn(selected)}
+                onStopped={reloadRunning}
                 loggingIn={loggingIn.includes(selected.id)}
                 install={installs[selected.id]}
                 onLeave={onLeave}

@@ -6746,22 +6746,6 @@ button.host-state-chip:hover {
   padding: 3px 8px;
   font-size: var(--text-xs);
 }
-/* Settings › Running agents: Open and Stop at the end of each row */
-.running-agents-actions {
-  display: flex;
-  gap: 6px;
-}
-.running-agent-host {
-  display: inline-flex;
-  gap: 4px;
-  align-items: center;
-}
-.running-agents-empty {
-  padding: 28px 14px;
-  color: var(--dim);
-  font-size: var(--text-sm);
-  text-align: center;
-}
 /* Settings › Hosts: a row per host, with its name, its state and its
    menu in a line, and what the probe found, its problems and its agents
    under them */
@@ -7158,7 +7142,7 @@ button.host-state-chip:hover {
   align-items: center;
   width: 100%;
   min-height: 46px;
-  padding: 6px 0;
+  padding: 6px 10px;
   border: 0;
   border-bottom: 1px solid var(--border);
   background: none;
@@ -7181,8 +7165,23 @@ button.host-state-chip:hover {
   flex: none;
   color: var(--faint);
 }
-.host-run:hover:not(:disabled) {
+/* a session that runs on the host, and Stop beside what opens it */
+.host-run-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--border);
+}
+/* the highlight covers the whole row, Stop included */
+.host-run-row:has(> .host-run:not(:disabled)):hover {
   background: var(--bg-hover);
+}
+.host-run-row > .host-run {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 0;
+  border-bottom: 0;
 }
 .host-run-more {
   margin-top: 10px;

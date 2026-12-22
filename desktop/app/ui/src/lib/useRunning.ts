@@ -1,5 +1,5 @@
 // The agents that run in the terminal hosts, each with its session, for
-// Settings › Running agents and Settings › Hosts.
+// Settings › Hosts.
 
 import { useCallback, useEffect, useState } from "react";
 import { agentOf } from "@pinrail/agent-icons";

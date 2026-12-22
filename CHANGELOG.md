@@ -44,9 +44,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Add `pinrail browser a11y`, which checks the accessibility of a shared tab
   or of one element with axe-core. It reports problems such as low contrast,
   missing labels, wrong roles and focus order, with how to fix each one.
-- Show the server of each agent that runs on one in `pinrail runs` and in
-  Settings › Running agents. `pinrail runs --json` gives its name as
-  `host_name`.
+- Show the server of each agent that runs on one in `pinrail runs`.
+  `pinrail runs --json` gives its name as `host_name`.
 - List the computers paired with a server in Settings › Hosts, and unpair
   the ones that should no longer connect to it. The list shows once a
   second computer is paired.
@@ -125,6 +124,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Changed
 
+- Move the running agents to Settings › Hosts and remove the Running agents
+  page. The page of each host lists its sessions, with Stop for each and
+  Stop all.
 - Show Settings as a page that fills the window. Press Esc or Back to the
   app to return.
 - Rename **Remove** to **Disconnect** on a connected agent in Settings ›

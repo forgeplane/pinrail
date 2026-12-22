@@ -77,6 +77,9 @@ const fake = vi.hoisted(() => ({
   /** why an uninstall fails, if it does */
   refuseUninstall: null as string | null,
   runs: [] as Run[],
+  /** the runs asked to stop, with whether it was forced */
+  stopped: [] as [string, boolean][],
+  failStop: false,
   shells: [] as Shell[],
   /** the agents on each server, by host id */
   agents: {} as Record<string, HostAgent[]>,
@@ -221,6 +224,10 @@ vi.mock("../../../api/runtime", async (real) => {
         return fake.hosts.find((h) => h.id === id)!;
       },
       runs: async () => ({ runs: fake.runs }),
+      stop: async (id: string, force = false) => {
+        fake.stopped.push([id, force]);
+        if (fake.failStop) throw new Error("The host did not answer.");
+      },
       shells: async () => fake.shells,
       hostAgents: async (id: string) => fake.agents[id] ?? [],
       connectHostAgent: async (id: string, agent: string) => {
@@ -274,6 +281,8 @@ afterEach(() => {
   fake.uninstalls = [];
   fake.refuseUninstall = null;
   fake.runs = [];
+  fake.stopped = [];
+  fake.failStop = false;
   fake.shells = [];
   fake.agents = {};
   fake.devices = {};
@@ -889,7 +898,7 @@ test("the list says what runs on each host, and the page opens a session", async
   const list = page.getByRole("list", { name: "Running on box" });
   await expect.element(list.getByText("Needs you")).toBeVisible();
   expect(list.getByRole("listitem").elements()).toHaveLength(2);
-  await list.getByRole("button", { name: /Fix the checkout test/ }).click();
+  await list.getByRole("button", { name: /Fix the checkout test.*Working/ }).click();
   expect(onLeave).toHaveBeenCalledOnce();
 });
 
@@ -916,6 +925,61 @@ test("a host with many sessions shows the first few, those that need the person 
   await expect.element(page.getByText("Idle 6")).not.toBeInTheDocument();
 });
 
+/** Three sessions: two on the server box and one on this computer. */
+async function threeRunning() {
+  const all = [
+    running("h_box", "s1", "Add rate limiting", "needs_you"),
+    running("h_box", "s2", "Fix the checkout test", "working"),
+    running("local", "s3", "On this computer", "idle"),
+  ];
+  fake.runs = all.map((r) => r.run);
+  core.answer("sessions", { sessions: all.map((r) => r.session) });
+  fake.hosts = [local, { ...box, link: linkedLink }];
+  await render(<HostsSection open onLeave={onLeave} />);
+  await openHost("box");
+}
+
+test("Stop stops that session alone, and offers Force stop when it has not exited", async () => {
+  await threeRunning();
+  const list = page.getByRole("list", { name: "Running on box" });
+  const stop = list.getByRole("button", { name: "Stop Fix the checkout test", exact: true });
+  await stop.click();
+  expect(fake.stopped).toEqual([["run_s2", false]]);
+  await expect.element(stop).toHaveTextContent("Stopping…");
+  await expect.element(stop).toBeDisabled();
+  expect(onLeave).not.toHaveBeenCalled();
+
+  const later = Date.now() + 11_000;
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => later);
+  try {
+    await list.getByRole("button", { name: "Force stop Fix the checkout test" }).click();
+  } finally {
+    clock.mockRestore();
+  }
+  expect(fake.stopped[1]).toEqual(["run_s2", true]);
+});
+
+test("a session that could not be stopped can be stopped again", async () => {
+  fake.failStop = true;
+  await threeRunning();
+  const stop = page.getByRole("button", { name: "Stop Add rate limiting", exact: true });
+  await stop.click();
+  await expect.element(page.getByText("The host did not answer.")).toBeVisible();
+  await expect.element(stop).toBeEnabled();
+});
+
+test("Stop all asks first, then stops every session on that host", async () => {
+  await threeRunning();
+  await page.getByRole("button", { name: "Stop all…" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect.element(dialog.getByRole("heading", { name: "Stop all 2 sessions on box?" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(fake.stopped).toEqual([]);
+  await page.getByRole("button", { name: "Stop all…" }).click();
+  await dialog.getByRole("button", { name: "Stop all sessions" }).click();
+  await expect.poll(() => fake.stopped.map(([id]) => id)).toEqual(["run_s1", "run_s2"]);
+});
+
 test("what runs on a server still shows while it cannot be reached", async () => {
   const one = running("h_box", "s1", "Add rate limiting", "working");
   fake.runs = [one.run];
@@ -927,6 +991,8 @@ test("what runs on a server still shows while it cannot be reached", async () =>
   ];
   await render(<HostsSection open onLeave={onLeave} />);
   await expect.element(page.getByRole("list", { name: "Running on box" }).getByText("Add rate limiting")).toBeVisible();
+  // nothing there can be stopped until it is connected
+  await expect.element(page.getByRole("button", { name: "Stop Add rate limiting" })).not.toBeInTheDocument();
   // with nothing there, the page has the problem alone
   await openHost("lab");
   await expect.element(page.getByText("lab cannot be reached")).toBeVisible();

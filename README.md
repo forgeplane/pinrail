@@ -85,7 +85,7 @@ terminal. The **Summary** view shows the session's thread: the stages,
 notes, questions and reviews the agent reported, without the rest of its
 output. The **Split view** shows both. Pin key sessions to the top of the
 sidebar, mention another session or review with `@` in a message, and inspect
-or stop every running agent from *Settings › Running agents*. The Sessions
+or stop the running agents of each host from *Settings › Hosts*. The Sessions
 page lists every session, with those that wait for you first.
 
 ![The Sessions page: sessions of Claude Code, Codex, Pi and Antigravity in several repositories, with the ones that wait on a question first](.github/assets/sessions.png)

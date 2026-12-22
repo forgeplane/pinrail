@@ -91,12 +91,15 @@ function HostHead({
 export function LocalHostPage({
   host,
   running,
+  onStopped,
   actions,
   onLeave,
   addFirst,
 }: {
   host: Host;
   running: Running[] | null;
+  /** reads again what runs, after Stop */
+  onStopped: () => Promise<void>;
   actions: HostActions;
   onLeave: () => void;
   /** the ways to add a server, before the first one */
@@ -114,7 +117,9 @@ export function LocalHostPage({
       {localProblems(host, actions.onTakeOver).map((problem, i) => (
         <HostProblem key={i} problem={problem} />
       ))}
-      {running ? <HostRunning name="this computer" running={running} onLeave={onLeave} /> : null}
+      {running ? (
+        <HostRunning name="this computer" running={running} stoppable onStopped={onStopped} onLeave={onLeave} />
+      ) : null}
       {addFirst}
       <LocalAgentList />
     </div>
@@ -127,6 +132,7 @@ export function LocalHostPage({
 export function HostPage({
   host,
   running,
+  onStopped,
   loggingIn,
   install,
   actions,
@@ -134,6 +140,8 @@ export function HostPage({
 }: {
   host: Host;
   running: Running[] | null;
+  /** reads again what runs, after Stop */
+  onStopped: () => Promise<void>;
   loggingIn: boolean;
   /** the last install started here, if one was */
   install: Install | undefined;
@@ -219,7 +227,7 @@ export function HostPage({
       )}
       {/* what ran there keeps running while the connection is down */}
       {running && (linked || running.length > 0) ? (
-        <HostRunning name={host.name} running={running} onLeave={onLeave} />
+        <HostRunning name={host.name} running={running} stoppable={linked} onStopped={onStopped} onLeave={onLeave} />
       ) : null}
       {linked ? (
         <HostAgentList host={host} state={agents} warnings={warnings.filter((p) => p.step === "agents")} />
