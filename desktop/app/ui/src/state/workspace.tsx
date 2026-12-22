@@ -8,7 +8,16 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, typ
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import type { Review, Workspace } from "../api/types";
-import { isMainPage, pageLink, rememberFor, rememberPage } from "../lib/pageMemory";
+import {
+  isMainPage,
+  pageLeft,
+  pageLink,
+  rememberedWorkspace,
+  rememberFor,
+  rememberLeft,
+  rememberPage,
+  type Address,
+} from "../lib/pageMemory";
 import { useLoad } from "../lib/useLoad";
 import { useLatest } from "../lib/useLatest";
 import {
@@ -43,8 +52,12 @@ type WorkspaceState = {
   waiting: Map<string, number>;
   /** how many pending reviews wait in workspaces other than the selected one */
   elsewhere: number;
-  /** selects a workspace, or All workspaces with null */
+  /** selects a workspace and opens the page last left in it, or selects
+   *  All workspaces with null, which keeps the page */
   select: (id: string | null) => void;
+  /** selects the workspace of what is open, which stays open; the one
+   *  selected until now comes back on the page that was open `before` */
+  follow: (id: string, before: Address | null) => void;
 };
 
 const WorkspaceContext = createContext<WorkspaceState | null>(null);
@@ -54,7 +67,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const pending = usePending();
   const counts = useCounts();
   const projects = useProjects();
-  const [params, setParams] = useSearchParams();
   const listing = projects.projectsListing;
   const workspaces = useMemo(() => listing?.workspaces ?? [], [listing]);
   const selected = workspaces.find((w) => w.id === settings.workspaces.selected) ?? null;
@@ -98,13 +110,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [selected, pending.pending, shows],
   );
 
-  // each workspace keeps its own filters on the main pages: a switch on one
-  // brings back those the new workspace left there. Elsewhere, a filter on a
-  // repository or a project of another workspace is dropped.
-  const paramsNow = useLatest(params);
+  const params = useLatest(useSearchParams()[0]);
   const location = useLocation();
-  const pathNow = useLatest(location.pathname);
-  const searchNow = useLatest(location.search);
+  const now = useLatest<Address>({ pathname: location.pathname, search: location.search });
   // the selection, saved once the router shows the new address
   const afterNavigation = useRef<(() => void) | null>(null);
   useEffect(() => {
@@ -113,36 +121,75 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     save?.();
   }, [location.key]);
   const navigate = useNavigate();
-  const select = useCallback(
-    (id: string | null) => {
-      // the address changes first, so that the pages, which mount again for
-      // the new workspace, start from its filters and not the old ones
-      const save = () => void update({ workspaces: { selected: id ?? "all" } });
-      // what the page shows now is the old workspace's to come back to
-      rememberPage(pathNow.current, searchNow.current);
-      rememberFor(id ?? "all");
-      if (isMainPage(pathNow.current)) {
-        const link = pageLink(pathNow.current) as { pathname: string; search: string };
-        const next = new URLSearchParams(link.search);
+  const save = useCallback((id: string) => void update({ workspaces: { selected: id } }), [update]);
+
+  /** The page a workspace that has none to come back to opens on: the main
+   *  page the person is on, or the one that lists what is open, with the
+   *  workspace's own filters. A page that belongs to no workspace, such as
+   *  New session, stays, without a filter on what is in another one. */
+  const firstPage = useCallback(
+    (id: string): Address => {
+      const { pathname, search } = now.current;
+      const next = new URLSearchParams(params.current);
+      if (isMainPage(pathname) || subjectOf(pathname, search)) {
+        const main = isMainPage(pathname) ? pathname : pathname.startsWith("/sessions/") ? "/sessions" : "/";
+        const own = new URLSearchParams(pageLink(main).search);
         // the inbox stays on its tab
-        const tab = paramsNow.current.get("tab");
-        if (tab) next.set("tab", tab);
-        const search = next.size ? `?${next}` : "";
-        if (search === searchNow.current) return save();
-        afterNavigation.current = save;
-        navigate({ pathname: link.pathname, search }, { replace: true });
-        return;
+        const tab = main === pathname ? next.get("tab") : null;
+        if (tab) own.set("tab", tab);
+        return { pathname: main, search: own.size ? `?${own}` : "" };
       }
-      if (!id) return save();
-      const next = new URLSearchParams(paramsNow.current);
       const repo = next.get("repo");
       const project = next.get("project");
       if (repo && repo !== "-" && workspaceOf(repo) !== id) next.delete("repo");
       if (project && listing?.projects.find((p) => p.id === project)?.workspace_id !== id) next.delete("project");
-      if (next.toString() !== paramsNow.current.toString()) setParams(next, { replace: true });
-      save();
+      return { pathname, search: next.size ? `?${next}` : "" };
     },
-    [update, paramsNow, pathNow, searchNow, navigate, workspaceOf, listing, setParams],
+    [now, params, workspaceOf, listing],
+  );
+
+  const select = useCallback(
+    (id: string | null) => {
+      const to = id ?? "all";
+      if (to === rememberedWorkspace()) return;
+      const { pathname, search } = now.current;
+      // a switch whose page has not shown yet: this one takes its place,
+      // and what still shows is not that workspace's
+      const moving = afterNavigation.current !== null;
+      if (!moving) {
+        rememberPage(pathname, search);
+        rememberLeft({ pathname, search });
+      }
+      rememberFor(to);
+      if (!id && !moving) {
+        rememberPage(pathname, search);
+        return save(to);
+      }
+      const next = id ? (pageLeft() ?? firstPage(id)) : { pathname, search };
+      if (!moving && next.pathname === pathname && next.search === search) return save(to);
+      // the address changes first, so that the pages, which mount again for
+      // the new workspace, start from its filters and not the old ones
+      const subject = subjectOf(next.pathname, next.search);
+      if (subject !== subjectOf(pathname, search)) cameBackTo = subject;
+      afterNavigation.current = () => save(to);
+      navigate(next, { replace: true });
+    },
+    [now, navigate, save, firstPage],
+  );
+
+  const follow = useCallback(
+    (id: string, before: Address | null) => {
+      const { pathname, search } = now.current;
+      rememberLeft(before);
+      // the link to the page comes back without what was opened in it
+      const query = new URLSearchParams(search);
+      query.delete("open");
+      rememberPage(pathname, before?.pathname === pathname ? before.search : `?${query}`);
+      rememberFor(id);
+      rememberPage(pathname, search);
+      save(id);
+    },
+    [now, save],
   );
 
   const value = useMemo<WorkspaceState>(
@@ -155,8 +202,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       waiting,
       elsewhere,
       select,
+      follow,
     }),
-    [workspaces, selected, workspaceOf, shows, waiting, elsewhere, select],
+    [workspaces, selected, workspaceOf, shows, waiting, elsewhere, select, follow],
   );
 
   return (
@@ -276,26 +324,40 @@ async function repoOf(subject: string): Promise<string | null> {
   return (await api.session(agent, session.join("/"))).session.repo;
 }
 
+// what a switch of the person's opens again: the workspace they picked
+// stays, also when it has moved to another one since
+let cameBackTo: string | null = null;
+
 /** Switches to the workspace of a review, a session or a work item opened
  *  from a notification, a link, the CLI or the palette, when it is in
  *  another one, and says so with `tell`. With All workspaces, nothing
  *  changes. */
 export function useWorkspaceFollowsLinks(pathname: string, search: string, tell: (text: string) => void) {
-  const { selected, workspaces, workspaceOf, select } = useWorkspace();
-  const now = useLatest({ selected, workspaces, workspaceOf, select, tell });
+  const { selected, workspaces, workspaceOf, follow } = useWorkspace();
+  const now = useLatest({ selected, workspaces, workspaceOf, follow, tell });
   // only when something else is opened: a switch made while a page stays
   // open is the person's, and is kept, whatever the page does to its address
   const subject = subjectOf(pathname, search);
+  // the page shown before the subject was opened
+  const last = useRef<{ subject: string | null; at: Address } | null>(null);
+  const before = useRef<Address | null>(null);
   useEffect(() => {
+    if (last.current && last.current.subject !== subject) before.current = last.current.at;
+    last.current = { subject, at: { pathname, search } };
+  }, [subject, pathname, search]);
+  useEffect(() => {
+    const chosen = cameBackTo;
+    cameBackTo = null;
+    if (subject && subject === chosen) return;
     if (!subject || !now.current.selected) return;
     let current = true;
     repoOf(subject).then(
       (repo) => {
-        const { selected, workspaces, workspaceOf, select, tell } = now.current;
+        const { selected, workspaces, workspaceOf, follow, tell } = now.current;
         if (!current || !selected || !repo) return;
         const target = workspaces.find((w) => w.id === workspaceOf(repo));
         if (!target || target.id === selected.id) return;
-        select(target.id);
+        follow(target.id, before.current);
         tell(`Switched to ${target.name}`);
       },
       () => {},

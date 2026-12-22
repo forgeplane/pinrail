@@ -18,6 +18,8 @@ The switcher at the top of the sidebar shows the selected workspace. Click it to
 
 A dot on the switcher shows that reviews or questions wait in another workspace. Pinrail remembers the selected workspace when you quit.
 
+Each workspace opens on the page that you last had open in it, such as a session or the Work items page with its filters. Pinrail forgets these pages when you quit. The first time that you select a workspace, you stay on the same list. If a session is open, Pinrail shows the Sessions page, and if a review is open, it shows the inbox. **All workspaces** keeps the page that is open.
+
 When you open a review, a session or a work item of another workspace, for example from a system notification, a `pinrail://` link or the command palette, Pinrail switches to that workspace and says so. With **All workspaces** selected, nothing switches.
 
 ## Managing workspaces

@@ -69,8 +69,9 @@ The `pinrail` command ships inside the app and carries the app's version.
   repositories. The switcher at the top of the sidebar, ⌃1 to ⌃9 and the
   command palette select one, and the inbox, the sidebar, the Sessions
   page, the history and the Work items page then show its work alone.
-  You manage workspaces in Settings › Projects, where a workspace can stay
-  quiet while another is selected.
+  Each workspace opens on the page you last had open in it. You manage
+  workspaces in Settings › Projects, where a workspace can stay quiet
+  while another is selected.
 - Add a Hosts page to Settings that lists the machines Pinrail starts
   agents on. You can add a server from your SSH config or by its SSH
   destination, which Pinrail checks before adding it, and rename or
