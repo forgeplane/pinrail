@@ -476,6 +476,14 @@ impl Logins {
         }
     }
 
+    /// Whether the server `host` was last probed as a Windows one.
+    pub fn is_windows(&self, host: &str) -> bool {
+        matches!(
+            self.entries().get(host),
+            Some(Entry { probe: Some(Ok(probe)), .. }) if probe.system == "Windows"
+        )
+    }
+
     /// Whether Pinrail is being installed on, or removed from, `host`.
     pub fn installing_on(&self, host: &str) -> bool {
         self.installing().contains_key(host)
@@ -489,8 +497,8 @@ impl Logins {
 
     /// Installs this version of `pinrail-host` and `pinrail` on the server
     /// at `target`, which has to be logged in to and probed, then probes it
-    /// again: on Linux from the archives in `sources` or the release, on a
-    /// Mac this Mac's own.
+    /// again: on Linux and Windows from the archives in `sources` or the
+    /// release, on a Mac this Mac's own.
     pub async fn install(
         &self,
         host: &str,
@@ -511,9 +519,14 @@ impl Logins {
                 ));
             }
         };
-        let linux_target = crate::hosts::install::linux_target(&probe.arch);
+        let windows = probe.system == "Windows";
+        let archive_target = match probe.system.as_str() {
+            "Linux" => crate::hosts::install::linux_target(&probe.arch),
+            "Windows" => crate::hosts::install::windows_target(&probe.arch),
+            _ => None,
+        };
         let mac = probe.system == "Darwin";
-        if !(probe.system == "Linux" && linux_target.is_some() || mac) {
+        if !(archive_target.is_some() || mac) {
             return Err(Error::Conflict(format!(
                 "Pinrail cannot be installed on {} {}.",
                 probe.system, probe.arch
@@ -531,13 +544,13 @@ impl Logins {
             })
         };
         let installed = async {
-            let archive = match linux_target.filter(|_| !mac) {
-                Some(linux) => {
+            let archive = match archive_target {
+                Some(archive_target) => {
                     crate::hosts::install::archive(
                         sources.archives.as_deref(),
                         &sources.cache,
                         crate::VERSION,
-                        linux,
+                        archive_target,
                         &report,
                     )
                     .await?
@@ -563,6 +576,7 @@ impl Logins {
                 &archive,
                 crate::VERSION,
                 &report,
+                windows,
             )
             .await
         }
@@ -625,7 +639,9 @@ impl Logins {
     ) -> Result<(), crate::error::Error> {
         use crate::error::Error;
         self.begin(host, crate::hosts::install::Stage::Uninstalling)?;
-        let app = crate::hosts::uninstall::has_app(&self.ssh, self.shared_args(), target).await;
+        let windows = self.is_windows(host);
+        let app =
+            crate::hosts::uninstall::has_app(&self.ssh, self.shared_args(), target, windows).await;
         if app == Ok(true) {
             self.done_installing(host);
             return Err(Error::Conflict(
@@ -638,7 +654,7 @@ impl Logins {
             app?;
             stop.await?;
             let _pairing = self.pairing.lock().await;
-            crate::hosts::uninstall::remove(&self.ssh, self.shared_args(), target).await
+            crate::hosts::uninstall::remove(&self.ssh, self.shared_args(), target, windows).await
         }
         .await;
         self.probe_again(host, target).await;

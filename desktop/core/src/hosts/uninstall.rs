@@ -12,7 +12,7 @@ use std::sync::Arc;
 use pinrail_host_client::link::HostLink;
 use serde_json::json;
 
-use super::ssh::{DATA, run};
+use super::ssh::{DATA, run, run_powershell};
 use crate::Pinrail;
 use crate::error::Error;
 
@@ -108,17 +108,107 @@ echo removed=1
     )
 }
 
-/// Whether the Pinrail app keeps its data on the server at `target`.
-pub async fn has_app(ssh: &Path, shared: Vec<String>, target: &str) -> Result<bool, String> {
-    let out = run(ssh, shared, target, &app_script(), "app=").await?;
+/// The host's data folder on a Windows server, as `pinrail-host` finds
+/// it, in `$d`.
+const WINDOWS_DATA: &str = "$d = if ($env:PINRAIL_DATA_DIR) { $env:PINRAIL_DATA_DIR } \
+     else { Join-Path $env:LOCALAPPDATA 'dev.pinrail.desktop' }";
+
+/// [`app_script`], for a Windows server.
+fn windows_app_script() -> String {
+    format!(
+        "{WINDOWS_DATA}\n\
+         if (Test-Path -LiteralPath (Join-Path $d 'pinrail.db')) {{ 'app=yes' }} else {{ 'app=no' }}\n"
+    )
+}
+
+/// [`remove_script`], for a Windows server: stops the host, then deletes
+/// its files, the programs, and the copy of `pinrail.exe` in `~\.local\bin`
+/// when it is the installed one. The folder stays on the user's `PATH`, as
+/// `~/.local/bin` does on Linux. The host's processes can take a moment to
+/// let go of their files once it stopped, so a folder still in use is
+/// deleted again for up to 15 seconds.
+fn windows_remove_script() -> String {
+    format!(
+        r#"$ErrorActionPreference = 'Stop'
+{WINDOWS_DATA}
+$b = Join-Path $env:LOCALAPPDATA '{bin}'
+$h = Join-Path $b 'pinrail-host.exe'
+if (Test-Path -LiteralPath $h) {{
+  & $h stop --data-dir $d | ForEach-Object {{ [Console]::Error.WriteLine($_) }}
+  if ($LASTEXITCODE) {{ exit 1 }}
+}}
+$c = Join-Path $env:USERPROFILE '.local\bin\pinrail.exe'
+$cli = Join-Path $b 'pinrail.exe'
+if ((Test-Path -LiteralPath $c) -and (Test-Path -LiteralPath $cli) -and
+    (Get-FileHash -LiteralPath $c).Hash -eq (Get-FileHash -LiteralPath $cli).Hash) {{
+  Remove-Item -LiteralPath $c
+}}
+$s = Join-Path $d 'server.json'
+if ((Test-Path -LiteralPath $s) -and (Select-String -LiteralPath $s -SimpleMatch '"forwarder":true' -Quiet)) {{
+  Remove-Item -LiteralPath $s
+}}
+foreach ($p in (Join-Path $d 'host'), (Join-Path $d 'sessions'), $b) {{
+  for ($i = 0; Test-Path -LiteralPath $p; $i++) {{
+    try {{ Remove-Item -LiteralPath $p -Recurse -Force }}
+    catch {{ if ($i -ge 15) {{ throw }}; Start-Sleep -Seconds 1 }}
+  }}
+}}
+if ((Test-Path -LiteralPath $d) -and -not (Get-ChildItem -LiteralPath $d -Force)) {{
+  Remove-Item -LiteralPath $d
+}}
+'removed=1'
+"#,
+        bin = crate::hosts::ssh::WINDOWS_BIN_DIR
+    )
+}
+
+/// Whether the Pinrail app keeps its data on the server at `target`, a
+/// Windows one when `windows`.
+pub async fn has_app(
+    ssh: &Path,
+    shared: Vec<String>,
+    target: &str,
+    windows: bool,
+) -> Result<bool, String> {
+    let out = if windows {
+        run_powershell(ssh, shared, target, &windows_app_script(), "app=").await?
+    } else {
+        run(ssh, shared, target, &app_script(), "app=").await?
+    };
     Ok(out == "yes")
 }
 
-/// Stops the host on the server at `target` and deletes Pinrail there.
-pub async fn remove(ssh: &Path, shared: Vec<String>, target: &str) -> Result<(), String> {
-    run(ssh, shared, target, &remove_script(), "removed=")
-        .await
-        .map(|_| ())
+/// Stops the host on the server at `target`, a Windows one when `windows`,
+/// and deletes Pinrail there.
+pub async fn remove(
+    ssh: &Path,
+    shared: Vec<String>,
+    target: &str,
+    windows: bool,
+) -> Result<(), String> {
+    let removed = if windows {
+        run_powershell(ssh, shared, target, &windows_remove_script(), "removed=").await
+    } else {
+        run(ssh, shared, target, &remove_script(), "removed=").await
+    };
+    removed.map(|_| ())
+}
+
+#[cfg(test)]
+mod windows_tests {
+    use super::*;
+
+    #[test]
+    fn the_windows_scripts_have_no_control_characters_but_newlines() {
+        for script in [windows_app_script(), windows_remove_script()] {
+            let found: Vec<_> = script
+                .lines()
+                .filter(|line| line.chars().any(char::is_control))
+                .collect();
+            assert!(found.is_empty(), "{found:?}");
+        }
+        assert!(windows_remove_script().contains(r"'.local\bin\pinrail.exe'"));
+    }
 }
 
 #[cfg(all(test, unix))]

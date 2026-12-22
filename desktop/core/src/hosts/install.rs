@@ -45,9 +45,24 @@ pub fn linux_target(arch: &str) -> Option<&'static str> {
     }
 }
 
-/// The name of the release's archive for `target`.
+/// The Rust target of the release's archive for a Windows server whose
+/// CPU the Windows probe names.
+pub fn windows_target(arch: &str) -> Option<&'static str> {
+    match arch {
+        "x86_64" | "amd64" => Some("x86_64-pc-windows-msvc"),
+        "aarch64" | "arm64" => Some("aarch64-pc-windows-msvc"),
+        _ => None,
+    }
+}
+
+/// The name of the release's archive for `target`: a zip for Windows.
 pub fn archive_name(version: &str, target: &str) -> String {
-    format!("pinrail-host-{version}-{target}.tar.gz")
+    let extension = if target.ends_with("-windows-msvc") {
+        "zip"
+    } else {
+        "tar.gz"
+    };
+    format!("pinrail-host-{version}-{target}.{extension}")
 }
 
 /// Checks `data` against a signature as `tauri signer sign` writes it: the
@@ -243,6 +258,79 @@ echo installed={version}
     )
 }
 
+/// The PowerShell script that installs the Windows archive of `size`
+/// bytes copied to `copied`, relative to the home folder, whose programs
+/// report `version`, in `%LOCALAPPDATA%\dev.pinrail.desktop\bin`. It prints
+/// what [`script`] prints. `pinrail.exe` is copied to `~\.local\bin`, where
+/// the Pinrail app puts it on Windows, unless another `pinrail.exe` is
+/// there, and that folder is added to the user's `PATH` when it is on
+/// neither `PATH`, so that the agents' hooks find `pinrail`. A program that
+/// runs cannot be replaced on Windows, but it can be renamed, so the old
+/// programs are moved into the temporary folder first, which the next
+/// install deletes when this one cannot.
+pub fn windows_script(copied: &str, size: usize, version: &str) -> String {
+    let bin = crate::hosts::ssh::WINDOWS_BIN_DIR;
+    format!(
+        r#"$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$zip = Join-Path $env:USERPROFILE '{copied}'
+$d = Join-Path $env:LOCALAPPDATA '{bin}'
+New-Item -ItemType Directory -Force -Path $d | Out-Null
+Get-ChildItem -LiteralPath $d -Filter '.install.*' -Directory -Force | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+$t = Join-Path $d ('.install.' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $t | Out-Null
+Move-Item -LiteralPath $zip -Destination $t
+$zip = Join-Path $t (Split-Path -Leaf $zip)
+function Fail($code, $text) {{
+  [Console]::Error.WriteLine($text)
+  Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue
+  exit $code
+}}
+if ((Get-Item -LiteralPath $zip).Length -ne {size}) {{ Fail 3 'The copy arrived incomplete.' }}
+$x = Join-Path $t 'x'
+Expand-Archive -LiteralPath $zip -DestinationPath $x
+if ((& "$x\pinrail-host.exe" --version) -ne 'pinrail-host/{version}') {{ Fail 4 'The pinrail-host copied does not run there.' }}
+if ((& "$x\pinrail.exe" --version) -ne 'pinrail {version}') {{ Fail 4 'The pinrail copied does not run there.' }}
+$old = Join-Path $t 'old'
+New-Item -ItemType Directory -Path $old | Out-Null
+foreach ($name in 'pinrail-host.exe', 'pinrail.exe', 'conpty') {{
+  $p = Join-Path $d $name
+  if (Test-Path -LiteralPath $p) {{ Move-Item -LiteralPath $p -Destination $old }}
+  Move-Item -LiteralPath (Join-Path $x $name) -Destination $d
+}}
+function Same($a, $b) {{
+  (Test-Path -LiteralPath $b) -and (Get-FileHash -LiteralPath $a).Hash -eq (Get-FileHash -LiteralPath $b).Hash
+}}
+$l = Join-Path $env:USERPROFILE '.local\bin'
+$c = Join-Path $l 'pinrail.exe'
+$new = Join-Path $d 'pinrail.exe'
+if (-not (Test-Path -LiteralPath $c)) {{
+  New-Item -ItemType Directory -Force -Path $l | Out-Null
+  Copy-Item -LiteralPath $new -Destination $c
+  'link=made'
+}} elseif (Same $c $new) {{
+  'link=kept'
+}} elseif (Same $c (Join-Path $old 'pinrail.exe')) {{
+  Move-Item -LiteralPath $c -Destination (Join-Path $old 'linked.exe')
+  Copy-Item -LiteralPath $new -Destination $c
+  'link=kept'
+}} else {{
+  'link=other'
+}}
+$k = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+$p = [string]$k.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+$all = [Environment]::ExpandEnvironmentVariables($p) + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine')
+if (($all -split ';' | ForEach-Object {{ $_.TrimEnd('\') }}) -notcontains $l) {{
+  $k.SetValue('Path', (@($p.TrimEnd(';'), $l) -ne '') -join ';', 'ExpandString')
+  [Environment]::SetEnvironmentVariable('PinrailRefresh', '1', 'User')
+  [Environment]::SetEnvironmentVariable('PinrailRefresh', $null, 'User')
+}}
+Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue
+"installed={version}"
+"#
+    )
+}
+
 /// Reads what the script printed, or `None` if it did not finish.
 pub fn parse(output: &str, version: &str) -> Option<Link> {
     let mut link = None;
@@ -261,7 +349,8 @@ pub fn parse(output: &str, version: &str) -> Option<Link> {
 
 /// Installs `archive`, whose programs report `version`, on the server at
 /// `target`, through its shared connection, with the options `shared`
-/// gives, using `ssh`.
+/// gives, using `ssh`: with [`windows_script`] on a Windows server, else
+/// with [`script`].
 pub async fn install(
     ssh: &Path,
     shared: Vec<String>,
@@ -269,8 +358,12 @@ pub async fn install(
     archive: &[u8],
     version: &str,
     report: &Report,
+    windows: bool,
 ) -> Result<Link, String> {
     use tokio::io::AsyncWriteExt;
+    if windows {
+        return install_windows(ssh, shared, target, archive, version, report).await;
+    }
     let mut args = vec!["-o".into(), "BatchMode=yes".into(), "-T".into()];
     args.extend(shared);
     args.extend([
@@ -320,6 +413,63 @@ pub async fn install(
             .rfind(|l| !l.is_empty())
             .map(str::to_string)
             .unwrap_or_else(|| "The install did not finish.".to_string())
+    })
+}
+
+/// Installs `archive` on a Windows server, as [`install`] does. The archive
+/// is copied with `scp` first: PowerShell reads a redirected standard
+/// input itself, so a script that reads the archive from it gets only part
+/// of it.
+async fn install_windows(
+    ssh: &Path,
+    shared: Vec<String>,
+    target: &str,
+    archive: &[u8],
+    version: &str,
+    report: &Report,
+) -> Result<Link, String> {
+    let late = "The install did not finish in time.";
+    let total = archive.len() as u64;
+    let local = tempfile::Builder::new()
+        .prefix("pinrail-host-")
+        .suffix(".zip")
+        .tempfile()
+        .map_err(|e| format!("The archive could not be saved: {e}"))?;
+    std::fs::write(local.path(), archive)
+        .map_err(|e| format!("The archive could not be saved: {e}"))?;
+    let name = local
+        .path()
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let copied = format!("AppData/Local/{name}");
+    report(Stage::Copying(0, total));
+    let copy = crate::hosts::ssh::copy_to(
+        ssh,
+        shared.clone(),
+        target,
+        local.path(),
+        &copied,
+        INSTALL_FOR,
+        late,
+    );
+    copy.await?;
+    report(Stage::Copying(total, total));
+    report(Stage::Checking);
+    let copied = copied.replace('/', "\\");
+    let out = crate::hosts::ssh::powershell(
+        ssh,
+        shared,
+        target,
+        &windows_script(&copied, archive.len(), version),
+        INSTALL_FOR,
+        late,
+    )
+    .await?;
+    parse(&out.stdout, version).ok_or_else(|| {
+        out.last_error()
+            .unwrap_or("The install did not finish.")
+            .to_string()
     })
 }
 
@@ -471,6 +621,29 @@ mod tests {
             archive_name("0.7.0", "x86_64-unknown-linux-musl"),
             "pinrail-host-0.7.0-x86_64-unknown-linux-musl.tar.gz"
         );
+    }
+
+    #[test]
+    fn a_windows_server_cpu_names_its_zip() {
+        assert_eq!(windows_target("x86_64"), Some("x86_64-pc-windows-msvc"));
+        assert_eq!(windows_target("arm64"), Some("aarch64-pc-windows-msvc"));
+        assert_eq!(windows_target("x86"), None);
+        assert_eq!(
+            archive_name("0.7.0", "aarch64-pc-windows-msvc"),
+            "pinrail-host-0.7.0-aarch64-pc-windows-msvc.zip"
+        );
+    }
+
+    #[test]
+    fn the_windows_script_has_no_control_characters_but_newlines() {
+        let script = windows_script(r"AppData\Local\a.zip", 10, "0.8.1");
+        let found: Vec<_> = script
+            .lines()
+            .filter(|line| line.chars().any(char::is_control))
+            .collect();
+        assert!(found.is_empty(), "{found:?}");
+        assert!(script.contains(r"'.local\bin'"));
+        assert!(script.contains(r#""$x\pinrail-host.exe""#));
     }
 
     #[test]
