@@ -379,9 +379,25 @@ impl Direct {
     }
 }
 
+/// The name this machine has.
+#[cfg(unix)]
+async fn machine_name() -> Option<String> {
+    let run = tokio::process::Command::new("uname").arg("-n").output();
+    let out = tokio::time::timeout(Duration::from_secs(2), run).await;
+    let name = String::from_utf8(out.ok()?.ok()?.stdout).ok()?;
+    Some(name.trim().to_string()).filter(|name| !name.is_empty())
+}
+
+/// The name this machine has.
+#[cfg(windows)]
+async fn machine_name() -> Option<String> {
+    std::env::var("COMPUTERNAME").ok()
+}
+
 /// Pairs the device on `channel`, which proved the code, if the person at
 /// the host says yes: it sends its name as `{"name": …}`, and is answered
-/// `{"paired": true}` or `{"paired": false}`.
+/// `{"paired": true, "name": …}`, with the machine's name, or
+/// `{"paired": false}`.
 async fn pair(
     channel: pinrail_channel::Channel<
         tokio::net::tcp::OwnedReadHalf,
@@ -419,6 +435,10 @@ async fn pair(
         paired = asked => paired,
         () = left => return,
     };
-    let _ = crate::frame::write(&mut writer, &Frame::json(&json!({ "paired": paired }))).await;
+    let mut answer = json!({ "paired": paired });
+    if paired && let Some(name) = machine_name().await {
+        answer["name"] = json!(name);
+    }
+    let _ = crate::frame::write(&mut writer, &Frame::json(&answer)).await;
     let _ = writer.shutdown().await;
 }

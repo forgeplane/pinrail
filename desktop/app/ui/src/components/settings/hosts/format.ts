@@ -203,13 +203,6 @@ export const stopsAtLogout = (host: Host) => host.link.probe?.linger === false &
 /** A system's usual name: macOS for Darwin. */
 export const systemName = (system: string) => (system === "Darwin" ? "macOS" : system);
 
-/** The address a pairing link names, for the host's name until the person
- *  types one. */
-export function linkAddress(link: string): string {
-  const query = link.trim().split("?")[1] ?? "";
-  return new URLSearchParams(query).get("address") ?? "";
-}
-
 /** An install started from Settings: what it does, whether it still runs,
  *  and why it failed, if it did. */
 export type Install = { kind: "needed" | "upgrade" | "current"; busy: boolean; problem: string | null };

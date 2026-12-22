@@ -136,7 +136,13 @@ async fn a_device_pairs_with_the_link_once_the_person_confirms_its_code() {
     assert!(asks.starts_with("MacBook asks"), "{asks}");
     assert!(asks.contains(&code), "{asks} does not show {code}");
     pairing.input.write_all(b"y\n").unwrap();
-    assert_eq!(answer(&mut reader).await, json!({"paired": true}));
+    let answer = answer(&mut reader).await;
+    assert_eq!(answer["paired"], true, "{answer}");
+    // with this machine's name, which the device shows the host by
+    assert!(
+        answer["name"].as_str().is_some_and(|n| !n.is_empty()),
+        "{answer}"
+    );
     pairing.line_with("Paired MacBook.");
     assert_eq!(pairing.exit_code(), Some(0));
     let deadline = std::time::Instant::now() + common::within(10);

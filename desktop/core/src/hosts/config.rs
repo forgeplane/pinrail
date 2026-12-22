@@ -287,6 +287,17 @@ pub fn default_name(host: &str) -> String {
     host.split('.').next().unwrap_or(host).to_string()
 }
 
+/// The name a server gets from its machine's `hostname`: its first label,
+/// or none when it does not tell the server apart, as with `localhost`.
+pub fn machine_name(hostname: &str) -> Option<String> {
+    let hostname = hostname.trim();
+    let name = default_name(hostname);
+    let told_apart = !name.is_empty()
+        && !name.eq_ignore_ascii_case("localhost")
+        && hostname.parse::<std::net::IpAddr>().is_err();
+    told_apart.then_some(name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

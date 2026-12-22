@@ -321,6 +321,37 @@ impl Db {
         Ok(name)
     }
 
+    /// Names the server `id` after its machine's `hostname`, when its name
+    /// is still the IP address it was added by. A name the person chose
+    /// stays, and so does the address when another host has the hostname.
+    pub fn name_host_after_machine(&self, id: &str, hostname: &str) -> Result<(), rusqlite::Error> {
+        let Some(name) = crate::hosts::config::machine_name(hostname) else {
+            return Ok(());
+        };
+        let name: String = name.chars().take(MAX_NAME).collect();
+        let Ok(name) = clean_name(&name) else {
+            return Ok(());
+        };
+        let conn = self.conn();
+        let tx = conn.unchecked_transaction()?;
+        let now: Option<String> = tx
+            .query_row(
+                "SELECT name FROM hosts WHERE id = ?1 AND kind != 'local' AND removed_at IS NULL",
+                params![id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let by_address = now.is_some_and(|n| n.parse::<std::net::IpAddr>().is_ok());
+        if !by_address || name_free(&tx, &name, Some(id)).is_err() {
+            return Ok(());
+        }
+        tx.execute(
+            "UPDATE hosts SET name = ?2 WHERE id = ?1",
+            params![id, name],
+        )?;
+        tx.commit()
+    }
+
     /// Renames the host `id`; this computer keeps its name.
     pub fn rename_host(&self, id: &str, name: &str) -> Result<HostRow, HostError> {
         let name = clean_name(name)?;
@@ -628,6 +659,31 @@ mod tests {
         // once removed, it can be added again
         db.remove_host(&pi.id).unwrap();
         assert!(db.add_direct_host("pi", "ab", direct).is_ok());
+    }
+
+    #[test]
+    fn a_server_added_by_its_address_is_named_after_its_machine() {
+        let db = db();
+        let name = |id: &str| db.host(id).unwrap().unwrap().name;
+        let by_address = db.add_ssh_host("10.0.0.7", "root@10.0.0.7").unwrap().id;
+        db.name_host_after_machine(&by_address, "localhost.localdomain")
+            .unwrap();
+        assert_eq!(name(&by_address), "10.0.0.7");
+        db.name_host_after_machine(&by_address, "web-1.example.com")
+            .unwrap();
+        assert_eq!(name(&by_address), "web-1");
+        // named once: the machine's later names change nothing
+        db.name_host_after_machine(&by_address, "web-2").unwrap();
+        assert_eq!(name(&by_address), "web-1");
+
+        let chosen = db.add_ssh_host("box", "root@10.0.0.8").unwrap().id;
+        db.name_host_after_machine(&chosen, "web-3").unwrap();
+        assert_eq!(name(&chosen), "box");
+
+        // a name another host has is not taken
+        let twin = db.add_ssh_host("fd7a::1", "root@fd7a::1").unwrap().id;
+        db.name_host_after_machine(&twin, "WEB-1").unwrap();
+        assert_eq!(name(&twin), "fd7a::1");
     }
 
     #[test]

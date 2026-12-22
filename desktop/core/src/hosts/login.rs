@@ -463,6 +463,14 @@ impl Logins {
         state
     }
 
+    /// The name the machine of `host` has, as it was last probed.
+    fn probed_hostname(&self, host: &str) -> Option<String> {
+        match &self.entries().get(host)?.probe {
+            Some(Ok(probe)) => Some(probe.hostname.clone()),
+            _ => None,
+        }
+    }
+
     /// The public key of the host on `host`, as it was last probed.
     pub fn probed_key(&self, host: &str) -> Option<String> {
         match &self.entries().get(host)?.probe {
@@ -812,7 +820,7 @@ pub fn check_later(app: &Arc<Pinrail>, host: &str) {
     };
     let (app, host) = (app.clone(), host.to_string());
     tokio::spawn(async move {
-        app.logins().check(&host, &target).await;
+        check(&app, &host, &target).await;
     });
 }
 
@@ -833,11 +841,26 @@ pub fn watch(app: Arc<Pinrail>) {
             for (id, target) in app.logins().due(&servers) {
                 let app = app.clone();
                 tokio::spawn(async move {
-                    app.logins().check(&id, &target).await;
+                    check(&app, &id, &target).await;
                 });
             }
         }
     });
+}
+
+/// Checks the server `host` at `target`, and names it after its machine
+/// when it was added by its IP address.
+pub(crate) async fn check(app: &crate::Pinrail, host: &str, target: &str) -> LoginState {
+    let state = app.logins().check(host, target).await;
+    if let Some(hostname) = app.logins().probed_hostname(host)
+        && let Err(error) = app
+            .runtime()
+            .hosts()
+            .name_host_after_machine(host, &hostname)
+    {
+        tracing::warn!("a server could not be named after its machine: {error}");
+    }
+    state
 }
 
 #[cfg(test)]

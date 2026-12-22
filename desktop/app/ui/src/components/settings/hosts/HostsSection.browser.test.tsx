@@ -17,7 +17,7 @@ import type {
 import { core } from "../../../testing/core";
 import { cleanup, render } from "../../../testing/render";
 import { openHostPage } from "../../../lib/hosts";
-import { defaultName, linkAddress, typedNetwork } from "./format";
+import { defaultName, typedNetwork } from "./format";
 import { HostsSection } from "./HostsSection";
 
 vi.mock("../../terminal/TerminalPane", () => ({
@@ -373,7 +373,7 @@ test("the SSH config hosts follow what is typed, and a pairing link opens Pair w
   await expect.element(dialog.getByRole("option", { name: /^box/ })).not.toBeInTheDocument();
   await dialog.getByLabelText("Destination").fill(LINK);
   await expect.element(dialog.getByLabelText("Pairing link")).toHaveValue(LINK);
-  await expect.element(dialog.getByLabelText("Name")).toHaveValue("100.90.142.95");
+  await expect.element(dialog.getByLabelText("Name")).toHaveValue("");
 });
 
 test("a server that cannot be reached is not added until Add it anyway", async () => {
@@ -1164,11 +1164,6 @@ const pi: Host = {
   },
 };
 
-test("a pairing link's address names the server until the person types a name", () => {
-  expect(linkAddress(LINK)).toBe("100.90.142.95");
-  expect(linkAddress("not a link")).toBe("");
-});
-
 test("Pair with a code shows the code, and adds the server once the server confirms it", async () => {
   fake.hosts = [local];
   let release = () => {};
@@ -1181,7 +1176,7 @@ test("Pair with a code shows the code, and adds the server once the server confi
   await expect.element(dialog.getByText("pinrail-host pair-code", { exact: true })).toBeVisible();
   await expect.element(dialog.getByRole("button", { name: "Pair" })).toBeDisabled();
   await dialog.getByLabelText("Pairing link").fill(LINK);
-  await expect.element(dialog.getByLabelText("Name")).toHaveValue("100.90.142.95");
+  await expect.element(dialog.getByLabelText("Name")).toHaveValue("");
   await dialog.getByLabelText("Name").fill("pi");
   await dialog.getByRole("button", { name: "Pair" }).click();
   await expect.element(dialog.getByLabelText("Pairing code")).toHaveTextContent("123 456");

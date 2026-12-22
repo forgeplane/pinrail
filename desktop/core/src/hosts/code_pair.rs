@@ -34,6 +34,14 @@ pub struct Asking {
     _writer: Writer<OwnedWriteHalf>,
 }
 
+/// What the server answers a pairing.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Answer {
+    pub paired: bool,
+    /// The machine's name, which an older host does not send.
+    pub hostname: Option<String>,
+}
+
 impl std::fmt::Debug for Asking {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Asking")
@@ -75,8 +83,8 @@ pub async fn ask(link: &Link, device: &Keys, name: &str) -> Result<Asking, Strin
 
 impl Asking {
     /// Waits for the server's answer: whether the person there confirmed
-    /// the code.
-    pub async fn answer(mut self) -> Result<bool, String> {
+    /// the code, and what the machine is called.
+    pub async fn answer(mut self) -> Result<Answer, String> {
         let frame = match tokio::time::timeout(ANSWER_WITHIN, self.reader.next()).await {
             Ok(Ok(Some(frame))) => frame,
             Ok(_) => return Err("The server closed the connection before it answered.".into()),
@@ -84,7 +92,12 @@ impl Asking {
         };
         serde_json::from_slice::<Value>(&frame.payload)
             .ok()
-            .and_then(|answer| answer["paired"].as_bool())
+            .and_then(|answer| {
+                Some(Answer {
+                    paired: answer["paired"].as_bool()?,
+                    hostname: answer["name"].as_str().map(str::to_string),
+                })
+            })
             .ok_or_else(|| "The server's answer could not be read.".into())
     }
 }
@@ -236,15 +249,24 @@ pub(crate) async fn start(
                     added
                 }
             };
+            // a server added by its address is named after its machine
+            let named = |host: crate::db::HostRow, hostname: Option<String>| {
+                let hostname = hostname?;
+                hosts.name_host_after_machine(&host.id, &hostname).ok()?;
+                hosts.host(&host.id).ok()?
+            };
             let finished = match answer {
-                Ok(true) => match add() {
-                    Ok(host) => PairingState::Paired(host),
+                Ok(Answer {
+                    paired: true,
+                    hostname,
+                }) => match add() {
+                    Ok(host) => PairingState::Paired(named(host.clone(), hostname).unwrap_or(host)),
                     Err(HostError::NameTaken(m) | HostError::KeyTaken(m)) => {
                         PairingState::Failed(m)
                     }
                     Err(other) => PairingState::Failed(format!("{other:?}")),
                 },
-                Ok(false) => PairingState::Refused,
+                Ok(_) => PairingState::Refused,
                 Err(message) => PairingState::Failed(message),
             };
             let _ = done.send(finished);

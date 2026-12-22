@@ -351,9 +351,16 @@ async fn check(
 ) -> Result<Json<Value>, ApiError> {
     let (host, target) = server(&state, &id)?;
     let checking = state.clone();
-    tokio::spawn(async move { checking.logins().check(&id, &target).await })
+    tokio::spawn(async move { crate::hosts::login::check(&checking, &id, &target).await })
         .await
         .map_err(|e| Error::Internal(e.to_string()))?;
+    // the check may have named it after its machine
+    let host = state
+        .runtime()
+        .hosts()
+        .host(&host.id)
+        .map_err(Error::Database)?
+        .unwrap_or(host);
     Ok(Json(host_json(&state, &host)))
 }
 

@@ -410,6 +410,27 @@ async fn a_finished_login_leaves_no_terminal_behind() {
 }
 
 #[tokio::test]
+async fn a_server_added_by_its_address_takes_its_machine_s_name() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let ssh = stand_in_ssh(dir.path());
+    let uname = dir.path().join("state/home/tools/uname");
+    std::fs::write(
+        &uname,
+        "#!/bin/sh\n[ \"$1\" = -n ] && echo web-1.example.com && exit\nexec /usr/bin/uname \"$@\"\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&uname, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let app = common::app_with(move |config| config.ssh_program = ssh);
+    let id = add(&app, "key@10.0.0.7").await;
+    let (_, listed) = call(&app, "GET", &format!("/api/v1/hosts/{id}"), None).await;
+    assert_eq!(listed["name"], "10.0.0.7");
+    let (_, host) = call(&app, "POST", &format!("/api/v1/hosts/{id}/check"), None).await;
+    assert_eq!(host["name"], "web-1", "{host}");
+    assert_eq!(host["target"], "key@10.0.0.7");
+}
+
+#[tokio::test]
 async fn a_server_logged_in_to_is_probed_through_its_login_shell() {
     let dir = tempfile::tempdir().unwrap();
     let ssh = stand_in_ssh(dir.path());

@@ -1858,7 +1858,11 @@ async fn a_pairing_that_added_its_server_cannot_be_cancelled() {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
     loop {
         let (_, hosts) = call(&app, "GET", "/api/v1/hosts", None).await;
-        if hosts["hosts"].as_array().unwrap().len() == 2 {
+        // the server, added by its address, takes its machine's name
+        if hosts["hosts"][1]["name"]
+            .as_str()
+            .is_some_and(|n| n != "127.0.0.1")
+        {
             break;
         }
         assert!(std::time::Instant::now() < deadline, "{hosts}");

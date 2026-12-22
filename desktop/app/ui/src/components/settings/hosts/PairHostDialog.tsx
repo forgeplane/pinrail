@@ -4,7 +4,6 @@ import { runtime, type Host } from "../../../api/runtime";
 import { Dialog } from "../../Dialog";
 import { AddHostHead, type AddMode } from "./AddHostHead";
 import { ServerCommand } from "./ServerCommand";
-import { linkAddress } from "./format";
 
 /** What installs Pinrail on a server to pair with a code, run there. */
 const SERVER_INSTALL = "curl -fsSL https://pinrail.dev/install.sh | sh -s -- --server";
@@ -33,8 +32,7 @@ export function PairHostDialog({
   onMode: (mode: AddMode) => void;
 }) {
   const [link, setLink] = useState(pasted);
-  const [name, setName] = useState(() => linkAddress(pasted));
-  const [named, setNamed] = useState(false);
+  const [name, setName] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // the pairing that waits for the person at the server
@@ -91,7 +89,6 @@ export function PairHostDialog({
   };
   const changeLink = (value: string) => {
     setLink(value);
-    if (!named) setName(linkAddress(value));
     setProblem(null);
   };
   const submit = async (event: FormEvent) => {
@@ -157,10 +154,10 @@ export function PairHostDialog({
                     <span className="host-field-label">Name</span>
                     <input
                       className="settings-input"
+                      placeholder="The machine's name"
                       value={name}
                       onChange={(e) => {
                         setName(e.target.value);
-                        setNamed(e.target.value !== "");
                         setProblem(null);
                       }}
                     />

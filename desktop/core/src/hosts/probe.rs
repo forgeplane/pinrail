@@ -32,6 +32,8 @@ pub struct Probe {
     pub supported: bool,
     pub user: String,
     pub home: String,
+    /// `uname -n`, the name the machine has, such as `ubuntu-8gb-hel1-1`
+    pub hostname: String,
     /// The version `pinrail-host` installed by Pinrail reports, such as
     /// `0.7.0`.
     pub host_version: Option<String>,
@@ -83,6 +85,7 @@ echo "system=$(uname -s)"
 echo "arch=$(uname -m)"
 echo "user=$(id -un)"
 echo "home=$HOME"
+echo "hostname=$(uname -n)"
 bin="$HOME/{BIN_DIR}"
 # the folders the host adds when it starts a program, as its
 # probe::fallback does, so that an agent found here is one it can start
@@ -133,6 +136,7 @@ pub fn parse(output: &str) -> Result<Probe, String> {
             "arch" => probe.arch = value.to_string(),
             "user" => probe.user = value.to_string(),
             "home" => probe.home = value.to_string(),
+            "hostname" => probe.hostname = value.to_string(),
             "host_version" => {
                 probe.host_version =
                     some().map(|v| v.strip_prefix("pinrail-host/").unwrap_or(&v).to_string())
@@ -199,7 +203,7 @@ mod tests {
     #[test]
     fn the_output_reads_into_what_the_server_has() {
         let probe = parse(&format!(
-            "system=Linux\narch=x86_64\nuser=dev\nhome=/home/dev\n\
+            "system=Linux\narch=x86_64\nuser=dev\nhome=/home/dev\nhostname=box\n\
              host_version=pinrail-host/0.7.0\nhost_key={}\npinrail_path=/home/dev/.local/bin/pinrail\n\
              pinrail_version=pinrail 0.7.0\nlinger=no\ntailscale=100.101.2.3\n\
              tailscale=fd7a::1\nagent=claude-code /usr/bin/claude\nagent=unknown /x\nend=1\n",
@@ -214,6 +218,7 @@ mod tests {
                 supported: true,
                 user: "dev".into(),
                 home: "/home/dev".into(),
+                hostname: "box".into(),
                 host_version: Some("0.7.0".into()),
                 host_key: Some("ab".repeat(32)),
                 pinrail_path: Some("/home/dev/.local/bin/pinrail".into()),
@@ -260,6 +265,7 @@ mod tests {
         let probe = parse(&String::from_utf8_lossy(&out.stdout)).unwrap();
         assert!(!probe.system.is_empty());
         assert!(!probe.user.is_empty());
+        assert!(!probe.hostname.is_empty());
     }
 
     #[test]

@@ -73,7 +73,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Add a Hosts page to Settings that lists the machines Pinrail starts
   agents on. You can add a server from your SSH config or by its SSH
   destination, which Pinrail checks before adding it, and rename or
-  remove it. The hosts are listed with what runs on each, or what is
+  remove it. A server added by its IP address is named after its
+  machine. The hosts are listed with what runs on each, or what is
   wrong, beside the page of the selected host. The page lists the
   sessions that run there, its agents, its connection and its paired
   devices. While a server is set up or cannot be used, the page shows
