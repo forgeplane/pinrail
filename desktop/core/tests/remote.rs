@@ -2632,8 +2632,12 @@ async fn an_agent_with_its_own_pinrail_skill_on_a_server_just_added_is_left_alon
     .await;
     let runtime = linked.app.state.runtime();
     runtime.set_skill(skill("one"));
+    // marked again, as the link may have set the agents up already
+    runtime.set_up_later(&linked.host);
     let set_up = runtime.set_up_agents(&linked.host).await.unwrap();
-    assert!(set_up.is_empty(), "{set_up:?}");
+    // another agent installed on the computer that runs the test may be
+    // set up
+    assert!(!set_up.contains(&"claude-code".to_string()), "{set_up:?}");
     let kept = linked
         .server
         .state

@@ -68,9 +68,18 @@ pub fn status(home: &Path, sha: &str) -> Result<Value, String> {
     })
 }
 
+/// Held while an agent's skill and hooks are written or removed: a server
+/// just added sets its agents up, and the person may connect one meanwhile.
+static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn writing() -> std::sync::MutexGuard<'static, ()> {
+    WRITING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// Connects the agent `id`, or brings its connection up to date, then
 /// reports as [`status`].
 pub fn connect(home: &Path, id: &str, skill: &Skill) -> Result<Value, String> {
+    let _writing = writing();
     with_machine(home, |machine| machine.connect(id, &skill.files()))?;
     status(home, &skill.sha)
 }
@@ -78,6 +87,7 @@ pub fn connect(home: &Path, id: &str, skill: &Skill) -> Result<Value, String> {
 /// Removes what connecting the agent `id` wrote, then reports as
 /// [`status`] against `sha`.
 pub fn disconnect(home: &Path, id: &str, sha: &str) -> Result<Value, String> {
+    let _writing = writing();
     with_machine(home, |machine| machine.disconnect(id))?;
     status(home, sha)
 }
@@ -85,6 +95,7 @@ pub fn disconnect(home: &Path, id: &str, sha: &str) -> Result<Value, String> {
 /// Brings the skill of every connected agent up to date, and returns the
 /// names of the agents it updated.
 pub fn update(home: &Path, skill: &Skill) -> Result<Value, String> {
+    let _writing = writing();
     with_machine(home, |machine| {
         let mut updated = machine.update_outdated(&skill.files());
         for name in machine.refresh_plugins(&skill.files(), &skill.base) {
@@ -230,5 +241,23 @@ mod tests {
         let gone = disconnect(home.path(), "claude-code", "def").unwrap();
         assert_eq!(state_of(&gone, "claude-code"), "absent");
         assert!(!written.join("SKILL.md").exists());
+    }
+
+    #[test]
+    fn an_agent_connected_twice_at_once_is_connected() {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(home.path().join(".claude")).unwrap();
+        for round in 0..20 {
+            let sha = format!("sha{round}");
+            std::thread::scope(|scope| {
+                let connecting: Vec<_> = (0..4)
+                    .map(|_| scope.spawn(|| connect(home.path(), "claude-code", &skill(&sha))))
+                    .collect();
+                for connected in connecting {
+                    let connected = connected.join().unwrap().unwrap();
+                    assert_eq!(state_of(&connected, "claude-code"), "connected");
+                }
+            });
+        }
     }
 }
