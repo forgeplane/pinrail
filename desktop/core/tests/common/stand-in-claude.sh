@@ -8,6 +8,8 @@ printf '%s' "$PINRAIL_RUN_TOKEN" > token.part && mv token.part token
 printf '%s' "$PINRAIL_DATA_DIR" > data_dir.part && mv data_dir.part data_dir
 printf '%s' "$SSH_AUTH_SOCK" > ssh_agent.part && mv ssh_agent.part ssh_agent
 printf '%s' "$PINRAIL_URL" > url.part && mv url.part url
+printf '%s' "$PINRAIL_CLI" > cli.part && mv cli.part cli
+command -v pinrail > on_path.part; mv on_path.part on_path
 if [ -f exit ]; then exit "$(cat exit)"; fi
 # with a file named listen, it writes each line it is sent to heard
 if [ -f listen ]; then printf '\033[?2004h'; while IFS= read -r line; do printf '%s\n' "$line" >> heard; done; exit 0; fi

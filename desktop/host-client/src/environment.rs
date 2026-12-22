@@ -80,6 +80,19 @@ pub fn build(request: &Request) -> BTreeMap<String, String> {
             set_var(&mut env, name, value);
         }
     }
+    // a run of another computer's app reaches it through this host, at the
+    // address in PINRAIL_URL, and needs a pinrail as recent as the host:
+    // the one on the PATH can be this computer's own, older app's
+    if request.env.contains_key("PINRAIL_URL")
+        && let Some(bin) = installed_bin(&env)
+    {
+        let path = var(&env, "PATH").unwrap_or_default();
+        let folders = std::iter::once(bin.clone())
+            .chain(std::env::split_paths(path).filter(|folder| *folder != bin));
+        if let Ok(path) = std::env::join_paths(folders) {
+            set_var(&mut env, "PATH", &path.to_string_lossy());
+        }
+    }
     if let Some(cli) = find_program("pinrail", var(&env, "PATH")) {
         set_var(&mut env, "PINRAIL_CLI", &cli.to_string_lossy());
     }
@@ -87,6 +100,19 @@ pub fn build(request: &Request) -> BTreeMap<String, String> {
         set_var(&mut env, name, value);
     }
     env
+}
+
+/// The folder where Pinrail on another computer installs `pinrail` with
+/// the host, when there is one in it.
+fn installed_bin(env: &BTreeMap<String, String>) -> Option<PathBuf> {
+    let (root, folder) = if cfg!(windows) {
+        ("LOCALAPPDATA", r"dev.pinrail.desktop\bin")
+    } else {
+        ("HOME", ".local/share/pinrail/bin")
+    };
+    let bin = Path::new(var(env, root)?).join(folder);
+    find_program("pinrail", bin.to_str())?;
+    Some(bin)
 }
 
 /// Sets a variable. Windows takes names without regard to case, so there
@@ -409,5 +435,56 @@ mod tests {
         let env = build_with(&[("PATH", &path)], &[], &[]);
         assert_eq!(env["PINRAIL_CLI"], cli.to_str().unwrap());
         assert!(!build_with(&[("PATH", "/nonexistent")], &[], &[]).contains_key("PINRAIL_CLI"));
+    }
+
+    /// Writes a `pinrail` into the folder of each of `bins`.
+    fn install(bins: &[&Path]) {
+        let name = if cfg!(windows) {
+            "pinrail.exe"
+        } else {
+            "pinrail"
+        };
+        for bin in bins {
+            std::fs::create_dir_all(bin).unwrap();
+            let cli = bin.join(name);
+            std::fs::write(&cli, "").unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn a_run_from_another_computer_uses_the_pinrail_installed_with_the_host() {
+        let dir = tempfile::tempdir().unwrap();
+        let own = dir.path().join("own");
+        let (root, installed) = if cfg!(windows) {
+            ("LOCALAPPDATA", r"dev.pinrail.desktop\bin")
+        } else {
+            ("HOME", ".local/share/pinrail/bin")
+        };
+        let installed = dir.path().join(installed);
+        let (root, own_path) = ((root, dir.path().to_str().unwrap()), own.to_str().unwrap());
+        let base = [root, ("PATH", own_path)];
+        let remote = [("PINRAIL_URL", "http://127.0.0.1:4000")];
+
+        // the only pinrail there is the one on the PATH
+        install(&[&own]);
+        let env = build_with(&base, &remote, &[]);
+        assert_eq!(var(&env, "PATH"), Some(own_path));
+        assert!(Path::new(&env["PINRAIL_CLI"]).starts_with(&own));
+
+        install(&[&installed]);
+        let env = build_with(&base, &remote, &[]);
+        let folders: Vec<PathBuf> = std::env::split_paths(var(&env, "PATH").unwrap()).collect();
+        assert_eq!(folders, [installed.clone(), own.clone()]);
+        assert!(Path::new(&env["PINRAIL_CLI"]).starts_with(&installed));
+
+        // a run of this computer's own app keeps the PATH
+        let env = build_with(&base, &[], &[]);
+        assert_eq!(var(&env, "PATH"), Some(own_path));
+        assert!(Path::new(&env["PINRAIL_CLI"]).starts_with(&own));
     }
 }

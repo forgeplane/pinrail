@@ -1059,6 +1059,37 @@ async fn the_pinrail_command_on_a_server_reaches_the_core_and_waits_while_the_li
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_agent_on_a_server_uses_the_pinrail_installed_with_its_host() {
+    use std::os::unix::fs::PermissionsExt;
+    let linked = linked_to(|server| {
+        let home = server.state.join("home");
+        // the server's own app put its command first on the PATH
+        for folder in [".local/bin", ".local/share/pinrail/bin"] {
+            let pinrail = home.join(folder).join("pinrail");
+            std::fs::create_dir_all(pinrail.parent().unwrap()).unwrap();
+            std::fs::write(&pinrail, "#!/bin/sh\n").unwrap();
+            std::fs::set_permissions(&pinrail, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let profile = std::fs::read_to_string(home.join(".profile")).unwrap();
+        let first = format!("PATH=\"{}:", home.join(".local/bin").display());
+        std::fs::write(
+            home.join(".profile"),
+            profile.replacen("PATH=\"", &first, 1),
+        )
+        .unwrap();
+    })
+    .await;
+    let home = linked.server.state.join("home");
+    let folder = home.join("project");
+    std::fs::create_dir_all(&folder).unwrap();
+    linked.start(&folder).await;
+    let installed = home.join(".local/share/pinrail/bin/pinrail");
+    let installed = installed.to_string_lossy();
+    assert_eq!(written(&folder, "cli").await, installed);
+    assert_eq!(written(&folder, "on_path").await.trim(), installed);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn pinrail_on_the_server_answers_another_computers_agent_at_once() {
     let linked = linked().await;
     let folder = linked.server.state.join("home/project");
