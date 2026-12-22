@@ -75,6 +75,12 @@ export function HostRoute({ host, linked, onChanged }: { host: Host; linked: boo
   const network =
     picked === "other" ? typedNetwork(typed.trim()) : found.addresses.find((a) => a.address === picked)?.network;
   const changed = picked !== now.picked || (picked === "other" && typed.trim() !== now.typed) || port !== now.port;
+  // a saved direct address that does not answer leaves the server on SSH
+  const fallback =
+    ssh && !changed && now.picked !== "ssh" && host.link.connection?.route === "ssh"
+      ? (found.direct?.addresses[0] ?? null)
+      : null;
+  const fallbackNetwork = found.addresses.find((a) => a.address === fallback)?.network;
   // the page shows the first address; the others stay as they are
   const others = (found.direct?.addresses.slice(1) ?? []).filter((a) => a !== address);
 
@@ -167,6 +173,12 @@ export function HostRoute({ host, linked, onChanged }: { host: Host; linked: boo
             </button>
           </small>
         )}
+        {fallback ? (
+          <p className="notice notice-warning">
+            {fallback} does not answer, so Pinrail connects over SSH.
+            {fallbackNetwork === "tailscale" ? " Check that Tailscale is running on this computer." : ""}
+          </p>
+        ) : null}
         {network === "other" ? (
           <p className="notice">
             This address may be reachable from the internet. Choose it only if a firewall limits who can reach the port.

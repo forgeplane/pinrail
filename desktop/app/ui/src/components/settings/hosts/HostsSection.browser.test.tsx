@@ -1008,6 +1008,19 @@ test("a server reached directly names its network in the list", async () => {
   await expect.element(page.getByTestId("host-h_lab").getByText("Direct over Tailscale")).toBeVisible();
 });
 
+test("a server with a direct address that does not answer says it is reached over SSH", async () => {
+  fake.direct.h_box = { ...found, direct: { addresses: ["100.90.142.95"], port: 47620 } };
+  fake.hosts = [
+    local,
+    { ...box, link: { ...linkedLink, connection: { enabled: true, state: "ready", route: "ssh" } } },
+  ];
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Open box" }).click();
+  await expect
+    .element(page.getByText("100.90.142.95 does not answer, so Pinrail connects over SSH.", { exact: false }))
+    .toBeVisible();
+});
+
 test("a server's route is chosen on its page, and takes effect with Save", async () => {
   fake.direct.h_box = found;
   fake.hosts = [local, { ...box, link: linkedLink }];
