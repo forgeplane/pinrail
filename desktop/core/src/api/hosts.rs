@@ -409,12 +409,17 @@ async fn install_on(
         .map_err(Error::Database)?;
     // the new host replaces the running one and takes over its terminals;
     // the link starts again from what is stored, without the old key
-    state.logins().start_host(&target).await.map_err(|why| {
-        Error::Unavailable(format!(
-            "Pinrail was installed on {}, but its new version did not start: {why}.",
-            host.name
-        ))
-    })?;
+    let windows = state.logins().is_windows(&id);
+    state
+        .logins()
+        .start_host(&target, windows)
+        .await
+        .map_err(|why| {
+            Error::Unavailable(format!(
+                "Pinrail was installed on {}, but its new version did not start: {why}.",
+                host.name
+            ))
+        })?;
     state.runtime().unlink(&id);
     let mut answer = host_json(&state, &host);
     answer["linked"] = json!(link != crate::hosts::install::Link::Other);

@@ -29,10 +29,19 @@ const REMOTE: &str = r#"exec sh -c 'exec "${SHELL:-/bin/sh}" -l -c "exec sh -s"'
 /// command too long for cmd.exe, so a short script, passed encoded, reads
 /// it.
 pub(crate) fn powershell_remote() -> String {
+    encoded_powershell(
+        "[Console]::InputEncoding = [Text.UTF8Encoding]::new($false); \
+         Invoke-Expression ([Console]::In.ReadToEnd())",
+    )
+}
+
+/// The remote command that runs the short PowerShell `script` on a Windows
+/// server, passed encoded, so that no shell changes it. A program the
+/// script runs reads and writes the session's standard input and output
+/// as they are.
+pub(crate) fn encoded_powershell(script: &str) -> String {
     use base64::Engine;
-    let reader = "[Console]::InputEncoding = [Text.UTF8Encoding]::new($false); \
-                  Invoke-Expression ([Console]::In.ReadToEnd())";
-    let utf16: Vec<u8> = reader.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let utf16: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
     format!(
         "powershell -NoProfile -NonInteractive -EncodedCommand {}",
         base64::engine::general_purpose::STANDARD.encode(utf16)

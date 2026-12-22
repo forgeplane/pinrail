@@ -79,6 +79,19 @@ const LINK_REMOTE: &str = r#"exec sh -c 'exec "${SHELL:-/bin/sh}" -l -c "exec ~/
 /// build, from the person's login shell as [`LINK_REMOTE`] does.
 const START_REMOTE: &str = r#"exec sh -c 'exec "${SHELL:-/bin/sh}" -l -c "exec ~/.local/share/pinrail/bin/pinrail-host start"'"#;
 
+/// The remote command that runs the installed `pinrail-host` with `args`
+/// on a Windows server, whatever shell its SSH server runs. The host reads
+/// the user's environment from the registry itself, for the terminals and
+/// agents it starts, since an SSH session has only the machine's.
+fn windows_remote(args: &str) -> String {
+    crate::hosts::ssh::encoded_powershell(&format!(
+        "$ProgressPreference = 'SilentlyContinue'\n\
+         & (Join-Path $env:LOCALAPPDATA '{}\\pinrail-host.exe') {args}\n\
+         exit $LASTEXITCODE",
+        crate::hosts::ssh::WINDOWS_BIN_DIR
+    ))
+}
+
 /// How long starting the installed host on a server may take.
 const START_WITHIN: std::time::Duration = std::time::Duration::from_secs(60);
 
@@ -244,36 +257,46 @@ impl Logins {
     /// The program and arguments that reach the host on `target` through
     /// its shared connection, starting it when none runs: the login shell
     /// runs `pinrail-host connect --start`, so that the host and the
-    /// agents it starts see the `PATH` the person's login sets.
-    pub fn link_command(&self, target: &str) -> (PathBuf, Vec<String>) {
+    /// agents it starts see the `PATH` the person's login sets. A Windows
+    /// server runs it through PowerShell: one the login's probe found to
+    /// run Windows, or, before a probe, one `recorded` as `windows`.
+    pub fn link_command(
+        &self,
+        host: &str,
+        target: &str,
+        recorded: Option<&str>,
+    ) -> (PathBuf, Vec<String>) {
+        let remote = if self.is_windows(host) || recorded == Some("windows") {
+            windows_remote("connect --start")
+        } else {
+            LINK_REMOTE.to_string()
+        };
         let mut args = vec![
             "-o".to_string(),
             "BatchMode=yes".to_string(),
             "-T".to_string(),
         ];
         args.extend(shared(&self.dir));
-        args.extend([
-            "--".to_string(),
-            target.to_string(),
-            LINK_REMOTE.to_string(),
-        ]);
+        args.extend(["--".to_string(), target.to_string(), remote]);
         (self.ssh.clone(), args)
     }
 
     /// Starts the installed host on the server at `target`, which replaces
-    /// a running host of another build and takes over its terminals.
-    pub async fn start_host(&self, target: &str) -> Result<(), String> {
+    /// a running host of another build and takes over its terminals. A
+    /// Windows server, when `windows`, runs it through PowerShell.
+    pub async fn start_host(&self, target: &str, windows: bool) -> Result<(), String> {
+        let remote = if windows {
+            windows_remote("start")
+        } else {
+            START_REMOTE.to_string()
+        };
         let mut args = vec![
             "-o".to_string(),
             "BatchMode=yes".to_string(),
             "-T".to_string(),
         ];
         args.extend(shared(&self.dir));
-        args.extend([
-            "--".to_string(),
-            target.to_string(),
-            START_REMOTE.to_string(),
-        ]);
+        args.extend(["--".to_string(), target.to_string(), remote]);
         let run = tokio::process::Command::new(&self.ssh)
             .args(&args)
             .stdin(std::process::Stdio::null())
@@ -1033,5 +1056,59 @@ mod tests {
             .map(|n| login_retry_after(n).as_secs() / 60)
             .collect();
         assert_eq!(minutes, [2, 5, 10, 10, 10]);
+    }
+
+    /// The command passes the script encoded, as PowerShell takes it, so
+    /// that cmd.exe, PowerShell and Git Bash all run it unchanged.
+    #[test]
+    fn a_windows_server_runs_the_installed_host_through_powershell() {
+        use base64::Engine;
+        let remote = windows_remote("connect --start");
+        let encoded = remote
+            .strip_prefix("powershell -NoProfile -NonInteractive -EncodedCommand ")
+            .unwrap();
+        assert!(!encoded.contains([' ', '"', '\'']));
+        let utf16 = base64::engine::general_purpose::STANDARD
+            .decode(encoded)
+            .unwrap();
+        let units: Vec<u16> = utf16
+            .chunks(2)
+            .map(|b| u16::from_le_bytes([b[0], b[1]]))
+            .collect();
+        let script = String::from_utf16(&units).unwrap();
+        assert!(
+            script.contains(r"'dev.pinrail.desktop\bin\pinrail-host.exe') connect --start"),
+            "{script}"
+        );
+        assert!(script.ends_with("exit $LASTEXITCODE"));
+    }
+
+    /// `link_servers` can read the hosts after the probe is stored and
+    /// before the system it found is recorded.
+    #[test]
+    fn a_server_probed_as_windows_is_linked_through_powershell() {
+        let dir = tempfile::tempdir().unwrap();
+        let logins = Logins::new(PathBuf::from("ssh"), dir.path());
+        logins.entries().insert(
+            "win".into(),
+            Entry {
+                state: LoginState::LoggedIn,
+                probe: Some(Ok(crate::hosts::probe::Probe {
+                    system: "Windows".into(),
+                    ..Default::default()
+                })),
+                failures: 0,
+                next_check: Instant::now(),
+                checking: false,
+            },
+        );
+        let remote = |host, recorded| logins.link_command(host, "dev@box", recorded).1.pop();
+        let windows = Some(windows_remote("connect --start"));
+        assert_eq!(remote("win", None), windows);
+        assert_eq!(remote("other", Some("windows")), windows);
+        assert_eq!(
+            remote("other", Some("linux")),
+            Some(LINK_REMOTE.to_string())
+        );
     }
 }

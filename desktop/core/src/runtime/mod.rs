@@ -541,10 +541,10 @@ fn link_servers(app: Arc<Pinrail>) {
             let Ok(hosts) = app.runtime().hosts().hosts() else {
                 continue;
             };
-            let servers: std::collections::HashMap<String, String> = hosts
+            let servers: std::collections::HashMap<String, (String, Option<String>)> = hosts
                 .iter()
                 .filter(|h| h.kind == HostKind::Ssh && duplicate_of(&app, &hosts, &h.id).is_none())
-                .filter_map(|h| Some((h.id.clone(), h.target.clone()?)))
+                .filter_map(|h| Some((h.id.clone(), (h.target.clone()?, h.system.clone()))))
                 .collect();
             let paired: Vec<String> = hosts
                 .into_iter()
@@ -582,11 +582,11 @@ fn link_servers(app: Arc<Pinrail>) {
                 tokio::spawn(follow(app.clone(), id.clone(), link.clone()));
                 linked.insert(id, link);
             }
-            for (id, target) in servers {
+            for (id, (target, system)) in servers {
                 if linked.contains_key(&id) || !(app.logins().linkable(&id) || direct_first(&id)) {
                     continue;
                 }
-                let (program, args) = app.logins().link_command(&target);
+                let (program, args) = app.logins().link_command(&id, &target, system.as_deref());
                 let ssh = Connector::Command { program, args };
                 let connector = match direct_connector(&app, &id) {
                     Some(direct) => Connector::Routes(vec![direct, ssh]),
