@@ -32,6 +32,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Added
 
+- Show the terminals open on each host in Settings › Hosts, and close one
+  or all of them. Click a terminal to show it in the terminal panel.
 - Set up the agents found on a server when you add it, and list each
   agent's servers in Settings › Agents. **Update all** also updates the
   agents on servers.

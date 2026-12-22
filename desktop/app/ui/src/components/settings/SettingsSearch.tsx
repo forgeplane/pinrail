@@ -115,7 +115,7 @@ export function SettingsResults({
     if (hasAgentSettings(a))
       add("agents", "Arguments", "start resume flags", { agent: a.id, detail: a.name, target: `args:${a.id}` });
   }
-  add("hosts", "Hosts", "add a host ssh servers remote machines running agents sessions stop all", {
+  add("hosts", "Hosts", "add a host ssh servers remote machines running agents sessions stop all terminals close", {
     target: "page:Hosts",
   });
   add("plugins", "Install", "catalog source");

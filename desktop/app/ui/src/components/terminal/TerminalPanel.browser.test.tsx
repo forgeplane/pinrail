@@ -10,6 +10,7 @@ import { usePageFolder } from "../../lib/pageFolder";
 import { openTerminal } from "../../lib/shells";
 import { core } from "../../testing/core";
 import { cleanup, render } from "../../testing/render";
+import { showTerminal } from "../../lib/shells";
 import { TerminalPanel, useTerminalPanelHeight } from "./TerminalPanel";
 import { useShells } from "./useShells";
 
@@ -241,4 +242,40 @@ test("a folder asked for by name that is gone opens nothing", async () => {
   await new Promise((r) => setTimeout(r, 100));
   expect(app.openShell).toHaveBeenCalledOnce();
   await expect.element(panel).not.toBeInTheDocument();
+});
+
+test("a terminal shown from elsewhere opens the panel, also from another workspace", async () => {
+  const served = {
+    appearance: { theme: "system", text_size: "default", tables: "bordered", table_width: "fit" },
+    sidebar: { open: true },
+    notifications: {},
+    shortcut: {},
+    workspaces: { selected: "w1" },
+  };
+  core.answer("settings", served);
+  core.answer("patchSettings", (body: unknown) => ({ ...served, ...(body as object) }));
+  core.answer("projects", {
+    projects: [],
+    loose: [
+      { repo: "acme/api", workspace_id: "w1" },
+      { repo: "acme/site", workspace_id: "w2" },
+    ],
+    workspaces: [
+      { id: "w1", name: "Personal", default: true },
+      { id: "w2", name: "Studio" },
+    ],
+  });
+  const site = shell("b", { repo: "acme/site" });
+  app.shells = [shell("a", { repo: "acme/api" }), site, shell("c", { repo: "acme/api" })];
+  // the panel was left open, so it shows once the terminals are read
+  localStorage.setItem("pinrail:terminals-open", "true");
+  await render(<Window />);
+  await expect.poll(() => tabs.elements().length).toBe(2);
+  await button("toggle").click();
+  await expect.element(panel).not.toBeInTheDocument();
+
+  showTerminal(site);
+  await expect.element(page.getByText("showing local:b")).toBeVisible();
+  await expect.poll(() => tabs.elements().length).toBe(3);
+  expect(core.calls("patchSettings").at(-1)?.[0]).toEqual({ workspaces: { selected: "all" } });
 });

@@ -8,11 +8,11 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react
 import type { Shell } from "../../api/runtime";
 import { useHosts } from "../../lib/hosts";
 import { MOD, SHIFT, combo, isMac } from "../../lib/keys";
-import { currentFolder, shellFolder, shellLabel, shellProgram } from "../../lib/shells";
+import { currentFolder, shellLabel } from "../../lib/shells";
 import { useResizableWidth } from "../../lib/useResizableWidth";
-import { Dialog } from "../Dialog";
 import { HostIcon } from "../HostIcon";
 import { Tooltip } from "../Tooltip";
+import { CloseTerminalDialog } from "./CloseTerminalDialog";
 import { NewTerminalMenu, loadPlaces, type Places } from "./NewTerminalMenu";
 import { TerminalPane } from "./TerminalPane";
 import type { Shells } from "./useShells";
@@ -154,7 +154,7 @@ export function TerminalPanel({
         )}
       </div>
       {closing ? (
-        <CloseDialog shell={closing} onClose={terminals.cancelClose} onConfirm={terminals.confirmClose} />
+        <CloseTerminalDialog shell={closing} onClose={terminals.cancelClose} onConfirm={terminals.confirmClose} />
       ) : null}
     </section>
   );
@@ -207,27 +207,5 @@ function Tab({ shell, active, terminals }: { shell: Shell; active: boolean; term
         </button>
       </Tooltip>
     </div>
-  );
-}
-
-function CloseDialog({ shell, onClose, onConfirm }: { shell: Shell; onClose: () => void; onConfirm: () => void }) {
-  const confirm = useRef<HTMLButtonElement>(null);
-  return (
-    <Dialog labelledBy="close-terminal-title" className="discard-dialog" initialFocus={confirm} onClose={onClose}>
-      <div className="dialog-head">
-        <h2 id="close-terminal-title">Close this terminal?</h2>
-      </div>
-      <p className="dim close-terminal-what">
-        <code>{shellProgram(shell)}</code> is running in {shellFolder(shell)}. Closing the terminal stops it.
-      </p>
-      <div className="dialog-actions">
-        <button type="button" className="chrome-button" onClick={onClose}>
-          Cancel
-        </button>
-        <button ref={confirm} type="button" className="chrome-button button-danger" onClick={onConfirm}>
-          Close terminal
-        </button>
-      </div>
-    </Dialog>
   );
 }

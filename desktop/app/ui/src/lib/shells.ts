@@ -52,6 +52,10 @@ export type TerminalPlace = { folder?: string; host?: string | null; repo?: stri
 export const openTerminal = (place: TerminalPlace) =>
   window.dispatchEvent(new CustomEvent<TerminalPlace>("pinrail:open-terminal", { detail: place }));
 
+/** Shows an open terminal in the window's panel, which listens for this. */
+export const showTerminal = (shell: Shell) =>
+  window.dispatchEvent(new CustomEvent<Shell>("pinrail:show-terminal", { detail: shell }));
+
 /** A folder a new terminal can start in, and what it is the folder `of`. */
 export type FolderToOpen = PageFolder & { of: string };
 

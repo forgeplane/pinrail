@@ -81,6 +81,8 @@ const fake = vi.hoisted(() => ({
   stopped: [] as [string, boolean][],
   failStop: false,
   shells: [] as Shell[],
+  closed: [] as string[],
+  failClose: false,
   /** the agents on each server, by host id */
   agents: {} as Record<string, HostAgent[]>,
   /** the devices paired with each server, by host id */
@@ -229,6 +231,11 @@ vi.mock("../../../api/runtime", async (real) => {
         if (fake.failStop) throw new Error("The host did not answer.");
       },
       shells: async () => fake.shells,
+      closeShell: async (terminal: string) => {
+        if (fake.failClose) throw new ApiError(502, { error: "host", message: "The host did not answer." });
+        fake.closed.push(terminal);
+        fake.shells = fake.shells.filter((s) => s.terminal !== terminal);
+      },
       hostAgents: async (id: string) => fake.agents[id] ?? [],
       connectHostAgent: async (id: string, agent: string) => {
         fake.agents[id] = fake.agents[id].map((a) => (a.id === agent ? { ...a, state: "connected" as const } : a));
@@ -284,6 +291,8 @@ afterEach(() => {
   fake.stopped = [];
   fake.failStop = false;
   fake.shells = [];
+  fake.closed = [];
+  fake.failClose = false;
   fake.agents = {};
   fake.devices = {};
   fake.devicesWait = false;
@@ -997,6 +1006,86 @@ test("what runs on a server still shows while it cannot be reached", async () =>
   await openHost("lab");
   await expect.element(page.getByText("lab cannot be reached")).toBeVisible();
   await expect.element(page.getByText("Running now")).not.toBeInTheDocument();
+});
+
+const shell = (host: string, id: string, folder: string, command?: string[]): Shell => ({
+  terminal: `${host}:${id}`,
+  host,
+  folder,
+  repo: null,
+  started_at: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+  program: command ? { pid: 2, name: command[0], args: command } : { pid: 1, name: "zsh", args: ["-zsh"] },
+  busy: !!command,
+});
+
+/** Three terminals: two on the server box, one of them with a program,
+ *  and one on this computer. */
+async function threeTerminals() {
+  fake.shells = [
+    shell("h_box", "a", "/home/me/api"),
+    shell("h_box", "b", "/home/me/web", ["npm", "run", "dev"]),
+    shell("local", "c", "/Users/me/notes"),
+  ];
+  fake.hosts = [local, { ...box, link: linkedLink }, { ...box, id: "h_lab", name: "lab", link: linkedLink }];
+  await render(<HostsSection open onLeave={onLeave} />);
+  await openHost("box");
+}
+const terminals = page.getByRole("list", { name: "Terminals on box" });
+const closeTerminal = (name: string) => page.getByRole("button", { name: `Close the terminal ${name}`, exact: true });
+
+test("the page of a host lists its terminals, and a click shows one in the panel", async () => {
+  await threeTerminals();
+  await expect.element(terminals.getByText("npm run dev")).toBeVisible();
+  await expect.element(terminals.getByText("~/api, for 2h")).toBeVisible();
+  expect(terminals.getByRole("listitem").elements()).toHaveLength(2);
+  const asked: string[] = [];
+  const listen = (event: Event) => asked.push((event as CustomEvent<Shell>).detail.terminal);
+  window.addEventListener("pinrail:show-terminal", listen);
+  try {
+    await terminals.getByRole("button", { name: /^npm run dev/ }).click();
+    await expect.poll(() => asked).toEqual(["h_box:b"]);
+    expect(onLeave).toHaveBeenCalledOnce();
+  } finally {
+    window.removeEventListener("pinrail:show-terminal", listen);
+  }
+  await openHost("lab");
+  await expect.element(page.getByText("Nothing is running on lab.")).toBeVisible();
+  await expect.element(page.getByText("Terminals", { exact: true })).not.toBeInTheDocument();
+});
+
+test("Close ends a terminal, and asks first while a program runs in it", async () => {
+  await threeTerminals();
+  await closeTerminal("api").click();
+  await expect.element(closeTerminal("api")).not.toBeInTheDocument();
+  expect(fake.closed).toEqual(["h_box:a"]);
+
+  await closeTerminal("npm run dev").click();
+  const dialog = page.getByRole("dialog");
+  await expect.element(dialog.getByText("npm run dev")).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(fake.closed).toHaveLength(1);
+  await closeTerminal("npm run dev").click();
+  await dialog.getByRole("button", { name: "Close terminal" }).click();
+  await expect.element(terminals).not.toBeInTheDocument();
+  expect(fake.closed).toEqual(["h_box:a", "h_box:b"]);
+});
+
+test("Close all asks first, then closes the terminals of that host alone", async () => {
+  await threeTerminals();
+  await page.getByRole("button", { name: "Close all…" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect.element(dialog.getByRole("heading", { name: "Close all 2 terminals on box?" })).toBeVisible();
+  expect(fake.closed).toEqual([]);
+  await dialog.getByRole("button", { name: "Close all terminals" }).click();
+  await expect.poll(() => fake.closed).toEqual(["h_box:a", "h_box:b"]);
+});
+
+test("a terminal that could not be closed can be closed again", async () => {
+  fake.failClose = true;
+  await threeTerminals();
+  await closeTerminal("api").click();
+  await expect.element(page.getByText("The host did not answer.")).toBeVisible();
+  await expect.element(closeTerminal("api")).toBeEnabled();
 });
 
 test("Open a terminal leaves Settings and opens one on the server", async () => {

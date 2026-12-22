@@ -147,6 +147,7 @@ The machines on which Pinrail starts agents and terminals: this computer, and th
 | **Route** | On a connected server's page: whether Pinrail connects over SSH only, or directly to an address and port of the server. Click *Change* to choose. |
 | **Paired devices** | On a server's page: the computers that may connect to it directly. With more than one, *Manage* lists them, and *Unpair* stops one from connecting. |
 | **Stop**, **Stop all…** | On a host's page, under *Running now*: stops one session, or every session on the host. |
+| **Close**, **Close all…** | On a host's page, under *Terminals*: closes one terminal, or every terminal on the host. |
 | **Rename**, **Remove from Pinrail** | In the **…** menu of a server's page. *Remove from Pinrail* forgets the server and leaves Pinrail installed there. **Uninstall Pinrail** deletes Pinrail from a server reached with SSH. |
 
 ## Browser

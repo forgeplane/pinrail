@@ -10,9 +10,7 @@ import { runningName, runningState, type Running } from "../../../lib/useRunning
 import { baseName } from "../../NewSession";
 import { SettingsGroup } from "../layout";
 import { StopAllDialog } from "./StopAllDialog";
-
-/** How many sessions show before Show more. */
-const SHOWN = 5;
+import { useShowMore } from "./useShowMore";
 
 /** How long an agent has to exit after Stop before Force stop is offered. */
 const FORCE_AFTER_MS = 10_000;
@@ -58,12 +56,9 @@ export function HostRunning({
     }
     await onStopped();
   };
-  const [all, setAll] = useState(false);
   // the newest first within a state, as they come
   const sorted = [...running].sort((a, b) => ORDER.indexOf(runningState(a)) - ORDER.indexOf(runningState(b)));
-  // a button for one more session would take the place of its row
-  const long = sorted.length > SHOWN + 1;
-  const shown = long && !all ? sorted.slice(0, SHOWN) : sorted;
+  const { shown, more } = useShowMore(sorted);
   return (
     <SettingsGroup
       caption="Running now"
@@ -124,11 +119,7 @@ export function HostRunning({
           })}
         </ul>
       )}
-      {long ? (
-        <button type="button" className="host-link host-run-more" aria-expanded={all} onClick={() => setAll(!all)}>
-          {all ? "Show fewer" : `Show ${sorted.length - SHOWN} more`}
-        </button>
-      ) : null}
+      {more}
       {asking ? (
         <StopAllDialog
           name={name}

@@ -1,6 +1,6 @@
 import { Ellipsis, PackageX, Pencil, Plus, RefreshCw, SquareTerminal, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import type { Host } from "../../../api/runtime";
+import type { Host, Shell } from "../../../api/runtime";
 import { openTerminal } from "../../../lib/shells";
 import type { Running } from "../../../lib/useRunning";
 import type { NewSessionInitial } from "../../NewSession";
@@ -12,6 +12,7 @@ import { HostRoute } from "./HostRoute";
 import { HostRunning } from "./HostRunning";
 import { HostSteps, stepAt } from "./HostSteps";
 import { HostIcon, hostIconEntry } from "../../HostIcon";
+import { HostTerminals } from "./HostTerminals";
 import { StateMark } from "./StateMark";
 import { stateOf, systemName, type Install, type Tone } from "./format";
 import { useHostsEvery } from "./polling";
@@ -92,6 +93,8 @@ export function LocalHostPage({
   host,
   running,
   onStopped,
+  shells,
+  onReloadShells,
   actions,
   onLeave,
   addFirst,
@@ -100,6 +103,9 @@ export function LocalHostPage({
   running: Running[] | null;
   /** reads again what runs, after Stop */
   onStopped: () => Promise<void>;
+  /** the terminals open there, and what reads them again */
+  shells: Shell[];
+  onReloadShells: () => Promise<Shell[]>;
   actions: HostActions;
   onLeave: () => void;
   /** the ways to add a server, before the first one */
@@ -120,6 +126,7 @@ export function LocalHostPage({
       {running ? (
         <HostRunning name="this computer" running={running} stoppable onStopped={onStopped} onLeave={onLeave} />
       ) : null}
+      <HostTerminals name="this computer" shells={shells} onReload={onReloadShells} onLeave={onLeave} />
       {addFirst}
       <LocalAgentList />
     </div>
@@ -133,6 +140,8 @@ export function HostPage({
   host,
   running,
   onStopped,
+  shells,
+  onReloadShells,
   loggingIn,
   install,
   actions,
@@ -142,6 +151,9 @@ export function HostPage({
   running: Running[] | null;
   /** reads again what runs, after Stop */
   onStopped: () => Promise<void>;
+  /** the terminals open there, and what reads them again */
+  shells: Shell[];
+  onReloadShells: () => Promise<Shell[]>;
   loggingIn: boolean;
   /** the last install started here, if one was */
   install: Install | undefined;
@@ -229,6 +241,7 @@ export function HostPage({
       {running && (linked || running.length > 0) ? (
         <HostRunning name={host.name} running={running} stoppable={linked} onStopped={onStopped} onLeave={onLeave} />
       ) : null}
+      {linked ? <HostTerminals name={host.name} shells={shells} onReload={onReloadShells} onLeave={onLeave} /> : null}
       {linked ? (
         <HostAgentList host={host} state={agents} warnings={warnings.filter((p) => p.step === "agents")} />
       ) : null}

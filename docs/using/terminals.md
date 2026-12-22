@@ -35,7 +35,7 @@ To open a terminal somewhere else, click the arrow beside **+**.
 
 ## Closing a terminal
 
-Press <kbd>⌘W</kbd> while the keyboard is in the panel, or click the **×** on the tab. If a program runs in the terminal, Pinrail names it and asks first. A terminal also closes when its shell exits, for example after `exit`. While the keyboard is outside the panel, <kbd>⌘W</kbd> closes the window.
+Press <kbd>⌘W</kbd> while the keyboard is in the panel, or click the **×** on the tab. You can also close the terminals of a host on its page in [Settings › Hosts](/docs/using/servers/#the-page-of-a-host). If a program runs in the terminal, Pinrail names it and asks first. A terminal also closes when its shell exits, for example after `exit`. While the keyboard is outside the panel, <kbd>⌘W</kbd> closes the window.
 
 Hiding the panel does not close its terminals, and the programs in them keep running.
 

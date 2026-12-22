@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import { errorMessage } from "../../../api/client";
 import { runtime, type Host } from "../../../api/runtime";
 import { takeRequestedHost } from "../../../lib/hosts";
+import { useOpenShells } from "../../../lib/useOpenShells";
 import { useRunning } from "../../../lib/useRunning";
 import { SettingsPage } from "../layout";
 import { AddHostDialog } from "./AddHostDialog";
@@ -28,6 +29,7 @@ const REFRESH_MS = 3_000;
 
 export function HostsSection({ open, onLeave }: { open: boolean; /** closes Settings */ onLeave: () => void }) {
   const { running, reload: reloadRunning } = useRunning(open);
+  const { shells, reload: reloadShells } = useOpenShells(open);
   const runningOn = (host: Host) => running?.filter((r) => r.run.host === host.id) ?? null;
   const [read, setHosts] = useState<Host[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -162,6 +164,8 @@ export function HostsSection({ open, onLeave }: { open: boolean; /** closes Sett
                 host={selected}
                 running={runningOn(selected)}
                 onStopped={reloadRunning}
+                shells={shells?.filter((s) => s.host === selected.id) ?? []}
+                onReloadShells={reloadShells}
                 actions={actionsOf(selected)}
                 onLeave={onLeave}
                 addFirst={servers.length ? null : <HostsFirstUse onAdd={setAdding} onAdded={onAdded} />}
@@ -172,6 +176,8 @@ export function HostsSection({ open, onLeave }: { open: boolean; /** closes Sett
                 host={selected}
                 running={runningOn(selected)}
                 onStopped={reloadRunning}
+                shells={shells?.filter((s) => s.host === selected.id) ?? []}
+                onReloadShells={reloadShells}
                 loggingIn={loggingIn.includes(selected.id)}
                 install={installs[selected.id]}
                 onLeave={onLeave}

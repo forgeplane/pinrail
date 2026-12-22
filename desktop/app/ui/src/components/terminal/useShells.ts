@@ -33,7 +33,7 @@ async function gridOf({ width, height }: { width: number; height: number }) {
 
 export function useShells(area: () => { width: number; height: number }) {
   const toast = useToast();
-  const { shows } = useWorkspace();
+  const { shows, select: selectWorkspace } = useWorkspace();
   const [listed, setListed] = useState<Shell[]>([]);
   const [open, setOpen] = useState(() => readStored(OPEN) === "true");
   const [chosen, setChosen] = useState(() => readStored(ACTIVE));
@@ -177,6 +177,20 @@ export function useShells(area: () => { width: number; height: number }) {
     const listener = (event: Event) => onOpen(event);
     window.addEventListener("pinrail:open-terminal", listener);
     return () => window.removeEventListener("pinrail:open-terminal", listener);
+  }, []);
+
+  const onShow = useEffectEvent((event: Event) => {
+    const shell = (event as CustomEvent<Shell>).detail;
+    // the panel has the terminals of the selected workspace alone
+    if (!shows(shell.repo)) selectWorkspace(null);
+    takeFocus();
+    activate(shell.terminal);
+    show(true);
+  });
+  useEffect(() => {
+    const listener = (event: Event) => onShow(event);
+    window.addEventListener("pinrail:show-terminal", listener);
+    return () => window.removeEventListener("pinrail:show-terminal", listener);
   }, []);
 
   const end = (shell: Shell) =>
