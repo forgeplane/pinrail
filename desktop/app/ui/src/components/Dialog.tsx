@@ -101,7 +101,10 @@ export function Dialog({
         aria-labelledby={labelledBy}
         aria-label={label}
         tabIndex={-1}
-        onMouseDown={(e) => e.stopPropagation()}
+        // a press inside does not reach the backdrop, which would close it;
+        // a dialog that the backdrop does not close lets the press go on to
+        // the document, where the window is dragged by its bar
+        onMouseDown={closeOnBackdrop ? (e) => e.stopPropagation() : undefined}
         onKeyDown={keepTab}
       >
         {children}
