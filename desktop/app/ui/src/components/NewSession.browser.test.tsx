@@ -44,6 +44,7 @@ vi.mock("../api/runtime", async (real) => {
         return app.boxAgents;
       },
       hostFolders: async (_host: string, path: string) => {
+        if (path === "~") return { path: "C:\\Users\\p", parent: "C:\\Users", folders: ["code", "notes"] };
         if (path === "~/") return { path: "/home/p", parent: "/home", folders: ["code", "notes"] };
         if (path === "~\\") return { path: "C:\\Users\\p", parent: "C:\\Users", folders: ["code", "notes"] };
         if (path === "\\") return { path: "", parent: null, folders: ["C:\\", "D:\\"] };
@@ -378,6 +379,29 @@ test("a folder on a Windows server is typed with backslashes, from a drive or th
   await userEvent.click(startButton());
   await vi.waitFor(() => expect(app.started).toHaveLength(1));
   expect(app.started[0]).toMatchObject({ host: "h_box", folder: "C:\\Users\\p\\code" });
+});
+
+test("a session starts on a server paired with a code, with the agents and the home folder it reports", async () => {
+  app.agents = [agent("codex", "Codex", true, true), agent("claude-code", "Claude Code", true, true)];
+  app.boxAgents = [
+    { id: "codex", name: "Codex", found: false, skill: "", state: "absent" },
+    { id: "claude-code", name: "Claude Code", found: true, skill: "", state: "connected" },
+  ];
+  withBox([]);
+  // it has no SSH, and so no probe
+  const link = { enabled: true, state: "paired", connection: { enabled: true, state: "ready" } } as Host["link"];
+  app.hosts = app.hosts.map((h) =>
+    h.id === "h_box" ? { ...h, kind: "direct", target: null, system: "windows", link } : h,
+  );
+  await render(<NewSession />);
+  await userEvent.click(page.getByRole("button", { name: "Host: This computer" }));
+  await userEvent.click(page.getByRole("menuitem", { name: "box" }));
+  await userEvent.click(page.getByRole("button", { name: "Folder: C:\\Users\\p" }));
+  await userEvent.type(page.getByRole("combobox", { name: "Folder" }), "~\\co");
+  await userEvent.click(page.getByRole("option", { name: "C:\\Users\\p\\code" }));
+  await userEvent.click(startButton());
+  await vi.waitFor(() => expect(app.started).toHaveLength(1));
+  expect(app.started[0]).toMatchObject({ host: "h_box", folder: "C:\\Users\\p\\code", agent: "claude-code" });
 });
 
 test("an agent that reports only through its hooks is connected on the server it starts on", async () => {

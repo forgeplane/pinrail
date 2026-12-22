@@ -70,15 +70,17 @@ let knownHosts: Host[] = [];
 /** The id of this computer among the hosts. */
 const LOCAL = "local";
 
-/** The agents as a server has them: installed when its probe found them,
- *  and reporting when they are connected there. */
+/** The agents as a server has them: installed when it or its probe over
+ *  SSH found them, and reporting when they are connected there. A server
+ *  paired with a code has no probe. */
 function onServer(agents: StartableAgent[], server: Host, there: HostAgent[] | null): StartableAgent[] {
   const found = server.link.probe?.agents ?? [];
   return agents.map((agent) => {
-    const state = there?.find((a) => a.id === agent.id)?.state;
+    const its = there?.find((a) => a.id === agent.id);
+    const state = its?.state;
     return {
       ...agent,
-      installed: found.some((a) => a.id === agent.id),
+      installed: !!its?.found || found.some((a) => a.id === agent.id),
       version: null,
       preferred: false,
       // an agent Pinrail installs nothing for keeps its null
@@ -147,9 +149,11 @@ export function NewSession() {
   );
   const remote = host !== LOCAL;
   const serverReady = server?.link.connection?.state === "ready";
-  // what the chosen server has: its recent folders and its agents' connections
+  // what the chosen server has: its recent folders, its agents' connections
+  // and its home folder
   const [serverFolders, setServerFolders] = useState<RecentFolder[] | null>(null);
   const [serverAgents, setServerAgents] = useState<HostAgent[] | null>(null);
+  const [serverHome, setServerHome] = useState("");
   const agents = useMemo(
     () => (server ? onServer(localAgents, server, serverAgents) : localAgents),
     [localAgents, server, serverAgents],
@@ -238,18 +242,24 @@ export function NewSession() {
   }, [showsNow, remoteNow]);
 
   // a server's folders and agents, read from it when it is chosen
-  const home = server?.link.probe?.home;
+  const probedHome = server?.link.probe?.home;
   useEffect(() => {
     if (!remote || !serverReady) return;
     let current = true;
-    runtime.recentFolders(host).then(
-      (found) => {
-        if (!current) return;
-        setServerFolders(found);
-        setFolder((typed) => typed || found.find((f) => f.exists && showsNow.current(f.repo))?.folder || home || "");
-      },
-      () => current && setServerFolders([]),
-    );
+    const homeFolder = probedHome
+      ? Promise.resolve(probedHome)
+      : runtime.hostFolders(host, "~").then(
+          (found) => found.path,
+          () => "",
+        );
+    const recentFolders = runtime.recentFolders(host).catch((): RecentFolder[] => []);
+    void recentFolders.then((found) => current && setServerFolders(found));
+    // the folder of the latest session there, or else the home folder
+    void Promise.all([recentFolders, homeFolder]).then(([found, home]) => {
+      if (!current) return;
+      setServerHome(home);
+      setFolder((typed) => typed || found.find((f) => f.exists && showsNow.current(f.repo))?.folder || home);
+    });
     runtime.hostAgents(host).then(
       (found) => current && setServerAgents(found),
       () => current && setServerAgents([]),
@@ -257,7 +267,7 @@ export function NewSession() {
     return () => {
       current = false;
     };
-  }, [host, remote, serverReady, home, showsNow]);
+  }, [host, remote, serverReady, probedHome, showsNow]);
 
   // installed agents first, then up to two that are not
   const shown = [...agents.filter((a) => a.installed), ...agents.filter((a) => !a.installed).slice(0, 2)];
@@ -362,6 +372,7 @@ export function NewSession() {
     setHost(id);
     setServerFolders(null);
     setServerAgents(null);
+    setServerHome("");
     // a folder of one host is no folder of another
     const first = id === LOCAL ? allFolders.find((f) => f.exists && shows(f.repo))?.folder : undefined;
     setFolder(first ?? "");
@@ -455,7 +466,7 @@ export function NewSession() {
             folder={folder}
             folders={folders}
             browse={remote ? (path) => runtime.hostFolders(host, path) : undefined}
-            home={home}
+            home={probedHome ?? serverHome}
             windows={!!server && onWindows(server)}
             open={folderOpen}
             onOpen={setFolderOpen}
