@@ -13,6 +13,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Fixed
 
+- Reconnect to a server as soon as the network changes, such as when
+  you turn on Tailscale. It could take up to a minute.
 - Draw scrollbars as thin bars in the theme's colours, in the app and in
   plugin views. The system's grey track no longer shows when the pointer
   is over a scrollbar.

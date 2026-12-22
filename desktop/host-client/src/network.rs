@@ -1,19 +1,20 @@
-//! Which network this computer is on, named by its default gateway and the
-//! interface that reaches it, and
-//! when that changes, for the link to remember the route that works on
+//! Which network this computer is on, named by its default gateway, the
+//! interface that reaches it and this computer's addresses, and when that
+//! changes, for the link to remember the route that works on
 //! each network and to look for a better one when the network changes.
 
+use std::net::IpAddr;
 use std::sync::OnceLock;
 use std::time::Duration;
 
 use tokio::sync::watch;
 
-/// How often the default gateway is read.
+/// How often the network is read.
 const CHECK_EVERY: Duration = Duration::from_secs(5);
 
 static CURRENT: OnceLock<watch::Sender<Option<String>>> = OnceLock::new();
 
-/// The network as it changes: its default gateway, or `None` when there
+/// The network as it changes, as [`named`] names it, or `None` when there
 /// is none or it cannot be read. Starts following it at the first call,
 /// which must be made in a runtime, and reads it only while something
 /// watches it.
@@ -30,7 +31,7 @@ pub fn watch() -> watch::Receiver<Option<String>> {
                 if follow.receiver_count() == 0 {
                     continue;
                 }
-                let Ok(now) = tokio::task::spawn_blocking(gateway).await else {
+                let Ok(now) = tokio::task::spawn_blocking(current).await else {
                     continue;
                 };
                 follow.send_if_modified(|was| {
@@ -49,12 +50,42 @@ pub fn watch() -> watch::Receiver<Option<String>> {
     sender.subscribe()
 }
 
-/// The gateway read now, from async code: off the runtime's threads where
+/// The network read now, from async code: off the runtime's threads where
 /// the runtime has several.
 fn read_now() -> Option<String> {
     match tokio::runtime::Handle::try_current().map(|h| h.runtime_flavor()) {
-        Ok(tokio::runtime::RuntimeFlavor::MultiThread) => tokio::task::block_in_place(gateway),
-        _ => gateway(),
+        Ok(tokio::runtime::RuntimeFlavor::MultiThread) => tokio::task::block_in_place(current),
+        _ => current(),
+    }
+}
+
+/// The network this computer is on now.
+fn current() -> Option<String> {
+    named(gateway(), &crate::interfaces::addresses())
+}
+
+/// The name of the network with this default gateway, where this computer
+/// has `addresses`. A VPN such as Tailscale leaves the gateway as it is,
+/// and shows in the addresses alone. IPv6 addresses other than Tailscale's
+/// are left out, as the system replaces them every few hours on the same
+/// network.
+fn named(gateway: Option<String>, addresses: &[IpAddr]) -> Option<String> {
+    let mut parts: Vec<String> = addresses
+        .iter()
+        .filter(|ip| ip.is_ipv4() || crate::interfaces::network(ip) == "tailscale")
+        .map(IpAddr::to_string)
+        .collect();
+    parts.sort();
+    parts.dedup();
+    parts.splice(0..0, gateway);
+    (!parts.is_empty()).then(|| parts.join(" "))
+}
+
+/// Says that the network is now `name`, for a test.
+#[cfg(test)]
+pub(crate) fn change_to(name: &str) {
+    if let Some(sender) = CURRENT.get() {
+        sender.send_replace(Some(name.to_string()));
     }
 }
 
@@ -120,6 +151,30 @@ fn linux_gateway(table: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn turning_a_vpn_on_or_off_changes_the_network() {
+        let gateway = || Some("192.168.1.1%en0".to_string());
+        let on = |addresses: &[&str]| {
+            let addresses: Vec<IpAddr> = addresses.iter().map(|a| a.parse().unwrap()).collect();
+            named(gateway(), &addresses)
+        };
+        let lan = on(&["192.168.1.20"]);
+        let with_tailscale = on(&["100.78.11.44", "fd7a:115c:a1e0::1", "192.168.1.20"]);
+        assert_ne!(lan, with_tailscale);
+        // the order the interfaces are listed in does not count, nor does
+        // an IPv6 address that the system replaces now and then
+        assert_eq!(
+            on(&[
+                "192.168.1.20",
+                "2a02:587::1",
+                "100.78.11.44",
+                "fd7a:115c:a1e0::1"
+            ]),
+            with_tailscale
+        );
+        assert_eq!(named(None, &[]), None);
+    }
 
     #[test]
     fn the_gateway_is_read_from_route_and_from_the_routing_table() {

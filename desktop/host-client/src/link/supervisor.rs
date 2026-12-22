@@ -61,6 +61,9 @@ impl HostLink {
         // the attempts in a row whose handshake the host closed
         let mut refused = 0u32;
         let mut resume: Option<(String, u64)> = None;
+        // the network, followed from the first wait until the host is
+        // reached, so that a change during a try is not missed
+        let mut network: Option<tokio::sync::watch::Receiver<Option<String>>> = None;
         let mut phase = Phase::Connect;
         'supervise: loop {
             phase = match phase {
@@ -97,6 +100,7 @@ impl HostLink {
                     }
                 }
                 Phase::Serve(established) => {
+                    network = None;
                     let mut next = None;
                     let outcome = {
                         let serving = self.serve(*established, &mut resume, &mut next);
@@ -178,6 +182,9 @@ impl HostLink {
                     }
                 }
                 Phase::Wait(reason) => {
+                    if network.is_none() && self.inner.connector.remote() {
+                        network = Some(crate::network::watch());
+                    }
                     let delay = backoff(attempt);
                     attempt += 1;
                     self.inner.state.send_replace(HostState::Reconnecting {
@@ -189,6 +196,8 @@ impl HostLink {
                     tokio::select! {
                         () = self.inner.stop.notified() => break,
                         () = self.inner.reconnect.notified() => attempt = 0,
+                        // the host may answer on the new network
+                        () = changed(&mut network) => attempt = 0,
                         () = tokio::time::sleep(delay) => {}
                     }
                     Phase::Connect
@@ -259,6 +268,16 @@ impl HostLink {
     }
 }
 
+/// Waits until the network changes, or for ever when it is not followed.
+async fn changed(network: &mut Option<tokio::sync::watch::Receiver<Option<String>>>) {
+    if let Some(network) = network
+        && network.changed().await.is_ok()
+    {
+        return;
+    }
+    std::future::pending().await
+}
+
 /// The delay before attempt `attempt`, with up to 20 % jitter either way.
 fn backoff(attempt: u32) -> Duration {
     let base = BACKOFF[(attempt as usize).min(BACKOFF.len() - 1)] as f64;
@@ -281,5 +300,38 @@ mod tests {
                 "{attempt}: {delay}"
             );
         }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_link_that_waits_connects_at_once_when_the_network_changes() {
+        let (keys, _) =
+            crate::pairing::keys(&tempfile::tempdir().unwrap().path().join("device-key")).unwrap();
+        // nothing listens on the port, so each try fails at once
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|listener| listener.local_addr())
+            .unwrap();
+        let link = HostLink::start(
+            Connector::Direct {
+                addresses: vec![port],
+                host: *keys.public(),
+                device: keys,
+            },
+            "test",
+        );
+        let mut state = link.watch();
+        // the third wait lasts more than 3 seconds
+        state
+            .wait_for(|s| matches!(s, HostState::Reconnecting { attempt: 3, .. }))
+            .await
+            .unwrap();
+        crate::network::change_to("192.168.1.1%en0 100.78.11.44");
+        let tried = tokio::time::timeout(
+            Duration::from_secs(2),
+            // the delays start again
+            state.wait_for(|s| matches!(s, HostState::Reconnecting { attempt: 1, .. })),
+        )
+        .await;
+        assert!(tried.is_ok(), "the link still waits: {:?}", link.state());
+        link.stop();
     }
 }
