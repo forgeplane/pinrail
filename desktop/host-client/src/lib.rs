@@ -114,6 +114,13 @@ pub fn keep_own_output_from_children() {
     sys::keep_own_output_from_children();
 }
 
+/// On Windows, stops the handles this process inherited from being
+/// inherited by the processes it starts. Call it first thing in `main`.
+pub fn stop_passing_on_inherited_handles() {
+    #[cfg(windows)]
+    sys::stop_passing_on_inherited_handles();
+}
+
 /// `options` with the file readable by its owner only, as the host keeps
 /// its registration, records and log.
 #[doc(hidden)]

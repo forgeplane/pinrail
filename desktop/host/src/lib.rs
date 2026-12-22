@@ -18,7 +18,7 @@ pub(crate) use pinrail_host_client::win;
 pub use pinrail_host_client::{
     boot_id, client, create_private, environment, fdpass, interfaces,
     keep_own_output_from_children, launch, link, log, name, net, network, now, pairing, paths,
-    private, random_hex, registration, write_private,
+    private, random_hex, registration, stop_passing_on_inherited_handles, write_private,
 };
 pub use pinrail_protocol::{GENERATION, IN_USE, TAKEN_OVER, UNPAIRED, compress, frame, protocol};
 

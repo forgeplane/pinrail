@@ -91,6 +91,7 @@ enum Command {
 }
 
 pub fn main() -> ExitCode {
+    pinrail_host::stop_passing_on_inherited_handles();
     pinrail_host::keep_own_output_from_children();
     let cli = Cli::parse();
     if cli.version {

@@ -110,6 +110,32 @@ pub fn keep_own_output_from_children() {
     }
 }
 
+/// Stops every handle this process inherited from being inherited in
+/// turn by the processes it starts, its standard streams included. A
+/// program run by PowerShell over SSH inherits PowerShell's own handles to
+/// the session's pipes, and a host that kept them would keep SSH waiting
+/// for as long as it runs. Windows does not list a process's handles, so
+/// every value a handle can take in a process that has not opened many is
+/// tried, which takes a few milliseconds. It is to be called before any
+/// other thread starts a process, since Rust passes a child its standard
+/// streams as inheritable handles.
+pub fn stop_passing_on_inherited_handles() {
+    use windows_sys::Win32::Foundation::{
+        GetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation,
+    };
+    for value in (4..0x0010_0000usize).step_by(4) {
+        let handle = value as HANDLE;
+        let mut flags = 0;
+        // SAFETY: reads, then changes, only whether the handle is inherited;
+        // a value that is no handle fails.
+        unsafe {
+            if GetHandleInformation(handle, &mut flags) != 0 && flags & HANDLE_FLAG_INHERIT != 0 {
+                SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0);
+            }
+        }
+    }
+}
+
 /// Starts `command` detached from this process: without a console, in a
 /// process group of its own, and outside this process's job when the job
 /// lets it out, so that it outlives an app that ends its job when it quits.
@@ -249,6 +275,40 @@ mod tests {
         let _ = child.kill();
         let _ = child.wait();
         inside != 0
+    }
+
+    /// A program started over SSH by PowerShell inherits PowerShell's own
+    /// handles to the session's pipes, beside its standard streams. A host
+    /// it starts must not get them, or SSH waits for the host to end.
+    #[test]
+    fn a_detached_program_gets_none_of_the_handles_this_one_inherited() {
+        use std::io::Read;
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
+        let (mut reader, writer) = std::io::pipe().unwrap();
+        // as a handle inherited from PowerShell is
+        // SAFETY: changes only whether the handle is inherited.
+        unsafe {
+            SetHandleInformation(
+                writer.as_raw_handle() as _,
+                HANDLE_FLAG_INHERIT,
+                HANDLE_FLAG_INHERIT,
+            )
+        };
+        stop_passing_on_inherited_handles();
+        let mut command = std::process::Command::new("ping");
+        command.args(["-n", "30", "127.0.0.1"]);
+        let mut child = super::spawn_detached(command).unwrap();
+        drop(writer);
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut rest = Vec::new();
+            let _ = tx.send(reader.read_to_end(&mut rest).map(|_| ()));
+        });
+        let closed = rx.recv_timeout(std::time::Duration::from_secs(10));
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(closed.is_ok(), "the detached program kept the pipe open");
     }
 
     #[test]
