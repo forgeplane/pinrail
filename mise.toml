@@ -118,6 +118,11 @@ description = "The archive Pinrail installs on a Linux server, built in Docker a
 dir = "{{config_root}}"
 run = "sh scripts/host-archive-docker.sh {{arg(name='arch', default='aarch64')}}"
 
+[tasks."host:archive:windows"]
+description = "The archive Pinrail installs on a Windows server, built on Windows as the release builds it, in desktop/target/host-archives: mise run host:archive:windows <aarch64|x86_64>. The archive's programs are run once, so the CPU has to run them."
+dir = "{{config_root}}"
+run = "node scripts/sh.mjs scripts/host-archive.sh {{arg(name='arch')}}-pc-windows-msvc desktop/target/host-archives"
+
 [tasks."bench:host"]
 description = "Terminal host: check the performance budgets; --baseline <file> also compares with a baseline"
 dir = "{{config_root}}/desktop"
