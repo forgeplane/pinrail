@@ -108,7 +108,7 @@ export function SettingsResults({
   add("browser", "Let agents open tabs", "testing");
   add("browser", "Connected browsers", "extension disconnect approve permissions remove pairing access");
   add("agents", "Connect your agents", "skill hooks disconnect");
-  if (native) add("agents", "Update agents automatically", "skill hooks");
+  if (native) add("agents", "Set up agents automatically", "update skill hooks servers");
   for (const a of agents ?? []) {
     if (!a.found) continue;
     add("agents", a.name, "connect disconnect skill hooks", { target: `agent:${a.id}` });
