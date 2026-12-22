@@ -179,7 +179,13 @@ fn the_host_answers_while_a_program_leaves_what_is_typed_unread() {
     wait_for(&mut client, &id, "TTL=");
     // 1 MB, in pieces a frame carries
     for _ in 0..16 {
-        submit(&mut client, &id, &"x".repeat(64 << 10));
+        client
+            .call(
+                "terminal.submit",
+                json!({"terminal": id, "text": "x".repeat(64 << 10), "bracketed": false,
+                       "anyway": true, "startup_quiet_ms": 0, "settle_ms": 0}),
+            )
+            .unwrap();
     }
     let registration = host.registration.clone();
     let asked = std::thread::spawn(move || {
@@ -272,18 +278,10 @@ fn child_of(pid: u32) -> u32 {
 
 /// The ping whose parent is `pid`.
 fn running_child_of(pid: u32) -> Option<u32> {
-    let output = std::process::Command::new("powershell")
-        .args([
-            "-NoProfile",
-            "-Command",
-            &format!("(Get-CimInstance Win32_Process -Filter 'ParentProcessId={pid}').ProcessId"),
-        ])
-        .output()
-        .ok()?;
-    String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .filter_map(|l| l.trim().parse::<u32>().ok())
-        .find(|child| pinrail_runtime::process::process(*child).is_some_and(|p| p.name == "ping"))
+    common::processes()
+        .into_iter()
+        .find(|process| process.parent == pid && process.name == "ping")
+        .map(|process| process.pid)
 }
 
 #[test]

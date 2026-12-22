@@ -208,11 +208,20 @@ fn an_exit_while_no_host_is_connected_is_reported_to_the_next() {
     let (first, _) = connect(&holder, SECRET);
     let (_, fds) = request(
         &first,
-        spawn_request(&folders, "t_1", "sleep 0.3; exit 3"),
+        spawn_request(
+            &folders,
+            "t_1",
+            "while [ ! -e go ]; do sleep 0.05; done; sleep 0.3; exit 3",
+        ),
         &[],
     );
+    #[cfg(windows)]
+    common::answer_console(&terminal(&mut fds.into_iter()));
+    #[cfg(unix)]
     drop(fds);
     drop(first);
+    // the program exits only once its host has gone
+    std::fs::write(folders.runtime.join("go"), "").unwrap();
     // until the holder has seen the exit, however long the program takes
     // to start: only then is the exit one that waits for the next host.
     // The hosts that ask meanwhile are gone again before the next one.

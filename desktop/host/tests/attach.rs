@@ -393,13 +393,14 @@ fn a_viewer_that_returns_no_credit_is_resynchronized_when_it_does() {
     let host = serve(&folders, &[]);
     let mut connection = Connection::open(&host);
     // more than the 4 MiB a viewer may be behind; half as much on Windows,
-    // where a pseudo console passes some 6,000 lines a second
+    // where a pseudo console passes some 6,000 lines a second when each is
+    // a write of its own: `cat` writes many at once
     let lines = if cfg!(windows) { 160_000 } else { 300_000 };
     let terminal = spawn(
         &mut connection,
         &folders,
         &format!(
-            "echo ready; read x; awk 'BEGIN {{ for (i = 0; i < {lines}; i++) print \"line \" i \" of a lot of output\" }}'; echo done; sleep 30"
+            "echo ready; read x; awk 'BEGIN {{ for (i = 0; i < {lines}; i++) print \"line \" i \" of a lot of output\" }}' | cat; echo done; sleep 30"
         ),
     );
     wait_for_text(&mut connection, &terminal, "ready");

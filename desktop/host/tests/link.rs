@@ -366,18 +366,13 @@ fn end_connection(pid: &std::path::Path, _data: &std::path::Path) {
 /// a process of its own, which `connect` runs under.
 #[cfg(windows)]
 fn end_connection(_pid: &std::path::Path, data: &std::path::Path) {
-    // the folder goes in through the environment, so that no character of
-    // it is read as PowerShell or as a wildcard
-    let script = "$folder = [WildcardPattern]::Escape($env:PINRAIL_TEST_DATA); \
-         Get-CimInstance Win32_Process -Filter \"Name='pinrail-host.exe'\" | \
-         Where-Object { $_.CommandLine -like \"* connect *$folder*\" } | \
-         ForEach-Object { Stop-Process -Id $_.ProcessId -Force }";
-    let status = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-Command", script])
-        .env("PINRAIL_TEST_DATA", data)
-        .status()
-        .unwrap();
-    assert!(status.success());
+    let data = data.to_string_lossy().to_lowercase();
+    let ended = common::end_processes(|process, args| {
+        process.name == "pinrail-host"
+            && args.iter().any(|arg| arg == "connect")
+            && args.join(" ").to_lowercase().contains(&data)
+    });
+    assert!(ended > 0, "no `connect` of {data} runs");
 }
 
 #[tokio::test(flavor = "multi_thread")]

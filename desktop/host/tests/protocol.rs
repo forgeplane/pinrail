@@ -125,11 +125,13 @@ fn a_subscriber_that_falls_behind_is_told_it_missed_events() {
     call(&mut stream, 1, "events.subscribe", json!({}));
     assert_eq!(message(&mut stream).unwrap()["id"], 1);
     // far more than 8 MiB of title events, which the connection does not
-    // read while they are written
-    let titles = "BEGIN { for (i = 0; i < 150000; i++) printf \"\\033]0;title %d\\007\", i }";
+    // read while they are written: long titles, as each event takes the host
+    // and the test about as long whatever its size
+    let titles = "BEGIN { for (i = 0; i < 200; i++) long = long \"x\"; \
+                  for (i = 0; i < 40000; i++) printf \"\\033]0;title %d %s\\007\", i, long }";
     // Git's awk on Windows, which its shell finds and quotes the program for
     let argv = if cfg!(windows) {
-        common::shell(&format!("awk '{titles}'"))
+        common::shell(&format!("awk '{titles}' | cat"))
     } else {
         vec!["awk".to_string(), titles.to_string()]
     };

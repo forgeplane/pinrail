@@ -94,8 +94,10 @@ fn read_all(master: &pty::Master, _waiter: &std::thread::JoinHandle<Exit>) -> St
         waker.wake();
     });
     let mut out = Vec::new();
+    let mut console = common::AnswersConsole::default();
     pty::read_loop(master.clone(), wake, |bytes| {
         out.extend(bytes);
+        console.answer(master, &out);
         true
     });
     String::from_utf8_lossy(&out).into_owned()
@@ -224,6 +226,8 @@ fn an_exited_program_s_code_is_read_as_long_as_it_is_held() {
     let dir = tempfile::tempdir().unwrap();
     let argv = ["sh", "-c", "exit 6"].map(String::from);
     let holding = pty::Holding::spawn(&argv, dir.path(), &env(&[]), 80, 24).unwrap();
+    let mut handles = holding.for_host().unwrap().into_iter();
+    common::answer_console(&pty::master_from(holding.pid, &mut handles, (80, 24)).unwrap());
     assert_eq!(holding.exit_waiter().unwrap()().unwrap(), Exit::Code(6));
     assert_eq!(holding.exit_waiter().unwrap()().unwrap(), Exit::Code(6));
     holding.forget(true);
@@ -260,8 +264,12 @@ fn signals_reach_the_program_s_process_group_and_resizing_sends_sigwinch() {
     // nothing
     #[cfg(windows)]
     {
-        let spawned = sh("echo ready; sleep 30", dir.path(), &env(&[])).unwrap();
-        common::read_until(&spawned.spawned.master, "ready");
+        // one program, which has its console once it has written to it: a
+        // shell that says so and then starts `sleep` can be told before
+        // `sleep` has the console, which then goes on
+        let argv = common::sleep(30);
+        let spawned = common::spawn_local(&argv, dir.path(), &env(&[]), (132, 40)).unwrap();
+        common::read_until(&spawned.spawned.master, "127.0.0.1");
         pty::signal(&spawned.spawned.master, spawned.spawned.pid, pty::SIGTERM).unwrap();
         assert!(matches!(output_and_exit(spawned).1, Exit::Code(code) if code != 0));
     }

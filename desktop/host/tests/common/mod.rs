@@ -291,12 +291,41 @@ pub fn read_until(master: &pinrail_host::pty::Master, wanted: &str) {
         waker.wake();
     });
     let mut seen = Vec::new();
+    let mut console = AnswersConsole::default();
     pinrail_host::pty::read_loop(master.clone(), wake, |bytes| {
         seen.extend(bytes);
+        console.answer(master, &seen);
         !String::from_utf8_lossy(&seen).contains(wanted)
     });
     let seen = String::from_utf8_lossy(&seen);
     assert!(seen.contains(wanted), "{seen:?}");
+}
+
+/// Answers what a pseudo console asks its terminal as it starts, its device
+/// attributes, as the host's screen does. It waits up to 3 seconds for the
+/// answer before it passes the program's output on.
+#[cfg(windows)]
+#[derive(Default)]
+pub struct AnswersConsole {
+    answered: bool,
+}
+
+#[cfg(windows)]
+impl AnswersConsole {
+    /// Answers once `seen`, all the output so far, has the question.
+    pub fn answer(&mut self, master: &pinrail_host::pty::Master, seen: &[u8]) {
+        if !self.answered && seen.windows(3).any(|w| w == b"\x1b[c") {
+            self.answered = true;
+            type_into(master, b"\x1b[?62;22c");
+        }
+    }
+}
+
+/// Answers a new pseudo console's question about its terminal, for a test
+/// that does not read the program's output.
+#[cfg(windows)]
+pub fn answer_console(master: &pinrail_host::pty::Master) {
+    read_until(master, "\x1b[c");
 }
 
 /// Types `bytes` into a terminal.
@@ -398,21 +427,84 @@ fn kill_of_folder(dir: &std::path::Path, only_holders: bool) {
     let Some(data) = dir.is_dir().then(|| dir.parent()?.parent()).flatten() else {
         return;
     };
-    // the folder goes in through the environment, matched as it is, so
-    // that no character of it is read as PowerShell or as a wildcard; the
-    // holders are waited for, so that they let go of the folder first
-    let script = "$folder = [WildcardPattern]::Escape($env:PINRAIL_TEST_DATA); \
-         $held = Get-CimInstance Win32_Process -Filter \"Name='pinrail-host.exe'\" | \
-         Where-Object { $_.CommandLine -like \"*$folder*\" -and ($env:PINRAIL_TEST_ONLY -ne '1' -or $_.CommandLine -match ' hold ') }; \
-         $held | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; \
-         $held | ForEach-Object { Wait-Process -Id $_.ProcessId -Timeout 10 -ErrorAction SilentlyContinue }";
-    let _ = Command::new("powershell")
-        .args(["-NoProfile", "-Command", script])
-        .env("PINRAIL_TEST_DATA", data)
-        .env("PINRAIL_TEST_ONLY", if only_holders { "1" } else { "0" })
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
+    let data = data.to_string_lossy().to_lowercase();
+    // waited for, so that they let go of the folder first
+    end_processes(|process, args| {
+        process.name == "pinrail-host"
+            && args.join(" ").to_lowercase().contains(&data)
+            && (!only_holders || args.iter().any(|arg| arg == "hold"))
+    });
+}
+
+/// The processes that run now, but for the system's own, which cannot be
+/// read.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub fn processes() -> Vec<pinrail_runtime::process::Process> {
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+        TH32CS_SNAPPROCESS,
+    };
+    let mut pids = Vec::new();
+    // SAFETY: the snapshot is closed once, below; `entry` is plain data with
+    // its size set, which each call fills.
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        assert_ne!(snapshot, INVALID_HANDLE_VALUE, "no list of the processes");
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+        let mut more = Process32FirstW(snapshot, &mut entry) != 0;
+        while more {
+            pids.push(entry.th32ProcessID);
+            more = Process32NextW(snapshot, &mut entry) != 0;
+        }
+        CloseHandle(snapshot);
+    }
+    pids.into_iter()
+        .filter_map(pinrail_runtime::process::process)
+        .collect()
+}
+
+/// Kills the processes that `chosen` picks by what they are and their
+/// arguments, waits up to 10 seconds for each to be gone, and returns how
+/// many there were. PowerShell can do the same, but takes a second or more
+/// to start while other tests run, and most tests end with this.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub fn end_processes(
+    chosen: impl Fn(&pinrail_runtime::process::Process, &[String]) -> bool,
+) -> usize {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, TerminateProcess, WaitForSingleObject,
+    };
+    let ended: Vec<OwnedHandle> = processes()
+        .into_iter()
+        .filter(|process| {
+            pinrail_runtime::process::arguments(process.pid)
+                .is_some_and(|args| chosen(process, &args))
+        })
+        .filter_map(|process| {
+            // SAFETY: the handle is owned by the value made here, and is
+            // open while the process is ended.
+            unsafe {
+                let handle = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, 0, process.pid);
+                if handle.is_null() {
+                    return None;
+                }
+                let handle = OwnedHandle::from_raw_handle(handle);
+                TerminateProcess(handle.as_raw_handle(), 1);
+                Some(handle)
+            }
+        })
+        .collect();
+    for process in &ended {
+        // SAFETY: waits on an open handle. The process is gone, with what it
+        // had open, once the wait ends.
+        unsafe { WaitForSingleObject(process.as_raw_handle(), 10_000) };
+    }
+    ended.len()
 }
 
 /// Kills the holders whose locks are in `dir`, by the pids they wrote.
