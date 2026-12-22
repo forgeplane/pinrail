@@ -1,4 +1,4 @@
-import { ChevronLeft, Server } from "lucide-react";
+import { Laptop, Server } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Host } from "../../../api/runtime";
 import { SettingsGroup } from "../layout";
@@ -9,7 +9,7 @@ import { HostState } from "./HostState";
 import { HostSteps } from "./HostSteps";
 import { stateOf, systemName } from "./format";
 import { useHostsEvery } from "./polling";
-import { problems, useTryAgain, type HostActions } from "./problems";
+import { HostProblem, localProblems, problems, useTryAgain, type HostActions } from "./problems";
 
 /** A line of a section on a server's page: a name, a value with a line
  *  under it, and a button. */
@@ -26,20 +26,48 @@ function Fact({ name, value, note, action }: { name: string; value: ReactNode; n
   );
 }
 
+/** This computer's page in Settings › Hosts: its state, and the problem
+ *  of another computer using it as a server, with Take over. */
+export function LocalHostPage({ host, actions }: { host: Host; actions: HostActions }) {
+  const state = stateOf(host);
+  return (
+    <div className="host-page" data-testid="host-page-local">
+      <div className="host-page-head">
+        <span className="settings-row-icon">
+          <Laptop size={17} />
+        </span>
+        <div className="host-row-text">
+          <h3 className="host-page-name">{host.name}</h3>
+          <div className="settings-desc">Agents you start run here unless you choose a server.</div>
+        </div>
+        <HostState {...state} />
+      </div>
+      {localProblems(host, actions.onTakeOver).map((problem, i) => (
+        <HostProblem key={i} problem={problem} />
+      ))}
+      <SettingsGroup caption="Agents">
+        <Fact
+          name="Agents"
+          value="The agents on this computer are set up in Settings › Agents."
+          action={
+            <button
+              type="button"
+              className="chrome-button"
+              onClick={() => window.dispatchEvent(new CustomEvent("pinrail:settings", { detail: "agents" }))}
+            >
+              Open Agents
+            </button>
+          }
+        />
+      </SettingsGroup>
+    </div>
+  );
+}
+
 /** A server's page in Settings › Hosts: its state, the steps that make it
- *  ready with every problem and the button that fixes it, its agents, how it is connected, the devices
- *  paired with it, and Uninstall and Remove. */
-export function HostPage({
-  host,
-  loggingIn,
-  actions,
-  onBack,
-}: {
-  host: Host;
-  loggingIn: boolean;
-  actions: HostActions;
-  onBack: () => void;
-}) {
+ *  ready with every problem and the button that fixes it, its agents, how
+ *  it is connected, the devices paired with it, and Uninstall and Remove. */
+export function HostPage({ host, loggingIn, actions }: { host: Host; loggingIn: boolean; actions: HostActions }) {
   const { trying, tried, tryAgain } = useTryAgain(host, actions.onTryAgain);
   const state = trying ? { label: "Checking…", tone: "neutral" as const } : stateOf(host);
   const { link } = host;
@@ -63,9 +91,6 @@ export function HostPage({
     linked && host.kind === "ssh" && link.install !== "installing" && link.install !== "uninstalling";
   return (
     <div className="host-page" data-testid={`host-page-${host.id}`}>
-      <button type="button" className="host-page-back" aria-label="Back to Hosts" onClick={onBack}>
-        <ChevronLeft size={15} /> Hosts
-      </button>
       <div className="host-page-head">
         <span className="settings-row-icon">
           <Server size={17} />

@@ -25,6 +25,10 @@ vi.mock("../../terminal/TerminalPane", () => ({
 }));
 vi.mock("../../../api/client", async (real) => (await import("../../../testing/core")).fakeClient(await real()));
 
+/** Selects a host in the list, which shows its page beside it. */
+const openHost = (name: string) =>
+  page.getByRole("navigation", { name: "Hosts" }).getByRole("button", { name, exact: true }).click();
+
 const local: Host = {
   id: "local",
   name: "This computer",
@@ -284,12 +288,12 @@ const box: Host = {
 test("lists this computer first, then each server with its destination and state", async () => {
   fake.hosts = [local, box];
   await render(<HostsSection open />);
-  await expect.element(page.getByText("This computer")).toBeVisible();
-  await expect.element(page.getByText("Ready", { exact: true })).toBeVisible();
-  await expect.element(page.getByText("root@204.168.232.241")).toBeVisible();
-  await expect.element(page.getByText("Checking…")).toBeVisible();
-  // this computer has no page, so it cannot be renamed or removed
-  expect(page.getByRole("button", { name: /^Open / }).elements()).toHaveLength(1);
+  const list = page.getByRole("navigation", { name: "Hosts" });
+  await expect.element(list.getByRole("button").first()).toHaveAccessibleName("This computer");
+  await expect.element(page.getByTestId("host-local").getByRole("img", { name: "Ready" })).toBeInTheDocument();
+  await expect.element(page.getByTestId("host-h_box").getByText("root@204.168.232.241")).toBeVisible();
+  // the first server shows its page beside the list
+  await expect.element(page.getByTestId("host-page-h_box").getByText("Checking…").first()).toBeVisible();
 });
 
 test("with no server, the list shows the two ways to add one", async () => {
@@ -379,7 +383,7 @@ test("a server that cannot be reached is not added until Add it anyway", async (
 test("renames a host, and shows why a name is refused", async () => {
   fake.hosts = [local, box, { ...box, id: "h_lab", name: "lab", target: "lab" }];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Open box" }).click();
+  await openHost("box");
   await page.getByRole("button", { name: "Rename" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabelText("Name").fill("lab");
@@ -394,7 +398,7 @@ test("Remove asks first, and says why a host with agents running stays", async (
   fake.hosts = [local, box];
   fake.refuseRemove = "An agent still runs on this host. Stop it before removing the host.";
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Open box" }).click();
+  await openHost("box");
   await page.getByRole("button", { name: "Remove box" }).click();
   const dialog = page.getByRole("dialog");
   await expect.element(dialog.getByRole("heading", { name: "Remove box?" })).toBeVisible();
@@ -443,13 +447,16 @@ test("a server that needs a login says why in short, when it is tried again, and
     },
   ];
   await render(<HostsSection open />);
-  const boxRow = page.getByTestId("host-h_box");
+  // the first server with a problem shows its page
+  const boxRow = page.getByTestId("host-page-h_box");
   await expect.element(boxRow.getByText("Log in needed")).toBeVisible();
   await expect.element(boxRow.getByText("Trying again")).not.toBeInTheDocument();
   await expect
     .element(boxRow.getByText("Pinrail needs you to log in to this server: permission denied (publickey,password)."))
     .toBeVisible();
-  const piRow = page.getByTestId("host-h_pi");
+  await expect.element(page.getByTestId("host-h_pi").getByText("Unreachable")).toBeVisible();
+  await openHost("pi");
+  const piRow = page.getByTestId("host-page-h_pi");
   await expect.element(piRow.getByText("Pinrail cannot reach this server: connection refused.")).toBeVisible();
   // that it tries again, without a time that changes every second
   await expect.element(piRow.getByText("Trying again", { exact: true })).toBeVisible();
@@ -457,8 +464,9 @@ test("a server that needs a login says why in short, when it is tried again, and
   await expect.element(piRow.getByText("ssh: connect to host pi port 22: Connection refused")).not.toBeVisible();
   await piRow.getByText("Show the SSH error").click();
   await expect.element(piRow.getByText("ssh: connect to host pi port 22: Connection refused")).toBeVisible();
+  await openHost("box");
   await page.getByRole("button", { name: "Log in to box" }).click();
-  // in the server's row, in place of the problem
+  // on the server's page, in place of the problem
   const login = boxRow.getByRole("group", { name: "Log in to box" });
   await expect.element(login).toBeVisible();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
@@ -561,8 +569,12 @@ test("a probed server counts the agents found on it", async () => {
   ];
   await render(<HostsSection open />);
   // the count of the agents found, before Pinrail connects
-  await expect.element(page.getByTestId("host-h_box").getByTestId("host-agent-count")).toHaveTextContent("2 agents");
-  await expect.element(page.getByTestId("host-h_lab").getByTestId("host-agent-count")).toHaveTextContent("No agents");
+  await expect
+    .element(page.getByTestId("host-h_box").getByTestId("host-item-line").getByText("2 agents", { exact: true }))
+    .toBeVisible();
+  await expect
+    .element(page.getByTestId("host-h_lab").getByTestId("host-item-line").getByText("No agents", { exact: true }))
+    .toBeVisible();
 });
 
 test("a linked server shows its connection, and why it reconnects", async () => {
@@ -583,9 +595,9 @@ test("a linked server shows its connection, and why it reconnects", async () => 
     },
   ];
   await render(<HostsSection open />);
-  // box; this computer is Ready
-  expect(page.getByText("Connected", { exact: true }).elements()).toHaveLength(1);
-  await expect.element(page.getByText("Reconnecting", { exact: true })).toBeVisible();
+  await expect.element(page.getByTestId("host-h_box").getByRole("img", { name: "Connected" })).toBeInTheDocument();
+  // the server that reconnects shows its page
+  await expect.element(page.getByTestId("host-h_lab").getByText("Reconnecting", { exact: true })).toBeVisible();
   await expect
     .element(page.getByText("The connection to the server dropped: the host closed the connection."))
     .toBeVisible();
@@ -613,6 +625,7 @@ test("a server Pinrail cannot run on says so, and so does a failed probe", async
   await expect
     .element(page.getByText("FreeBSD amd64 is not supported. Pinrail runs on Linux and macOS, on x86-64 and arm64."))
     .toBeVisible();
+  await openHost("lab");
   await expect.element(page.getByText("The server's shell did not finish the probe.")).toBeVisible();
 });
 
@@ -642,11 +655,11 @@ test("a server Pinrail logged in to says what it needs before agents can start t
     { ...box, id: "h_pi", name: "pi", link: { ...notInstalled, probe: { ...probe, supported: false } } },
   ];
   await render(<HostsSection open />);
-  /** The tone of the state a server's row shows, once it shows it. */
+  /** The tone of the state a server's line in the list shows, once it shows it. */
   const tone = async (id: string, label: string) => {
     const text = page.getByTestId(`host-${id}`).getByText(label, { exact: true });
     await expect.element(text).toBeVisible();
-    return text.element().closest(".host-state")?.className;
+    return text.element().className;
   };
   expect(await tone("h_box", "Pinrail not installed")).toContain("is-warn");
   expect(await tone("h_old", "Upgrade needed")).toContain("is-warn");
@@ -668,7 +681,7 @@ test("Install asks first, then installs Pinrail on the server", async () => {
   await page.getByRole("dialog").getByRole("button", { name: "Install", exact: true }).click();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
   expect(fake.installs).toEqual(["h_box"]);
-  await expect.element(page.getByTestId("host-h_box").getByText("Connecting…")).toBeVisible();
+  await expect.element(page.getByTestId("host-page-h_box").getByText("Connecting…")).toBeVisible();
 });
 
 test("an install shows its progress as the server's state gives it", async () => {
@@ -736,7 +749,7 @@ test("a server with this version offers Reinstall on its page", async () => {
   const current = { ...notInstalled, install: "current" as const, probe: { ...probe, host_version: "0.7.0" } };
   fake.hosts = [local, { ...box, link: current }, { ...box, id: "h_new", name: "new", link: notInstalled }];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Open box" }).click();
+  await openHost("box");
   await page.getByRole("button", { name: "Reinstall" }).click();
   const dialog = page.getByRole("dialog");
   await expect.element(dialog.getByRole("heading", { name: "Reinstall Pinrail on box?" })).toBeVisible();
@@ -745,8 +758,7 @@ test("a server with this version offers Reinstall on its page", async () => {
   expect(fake.installs).toEqual(["h_box"]);
 
   // one without Pinrail has the button alone
-  await page.getByRole("button", { name: "Back to Hosts" }).click();
-  await page.getByRole("button", { name: "Open new" }).click();
+  await openHost("new");
   await expect.element(page.getByRole("button", { name: "Install Pinrail on new" })).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Reinstall" })).not.toBeInTheDocument();
 });
@@ -778,7 +790,7 @@ test("Uninstall names what stops, says why it failed, and leaves the server to i
     ],
   });
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Open box" }).click();
+  await openHost("box");
   const dialog = page.getByRole("dialog");
   await page.getByRole("button", { name: "Remove box" }).click();
   await expect.element(dialog.getByText("Pinrail stays installed on the server.", { exact: false })).toBeVisible();
@@ -817,15 +829,15 @@ test("adding a server a key logs in to goes on to the install", async () => {
     .toBeVisible();
 });
 
-test("a server whose login shell does not find pinrail has no problem in its row", async () => {
+test("a server whose login shell does not find pinrail shows it on its page alone", async () => {
   fake.hosts = [
     local,
     { ...box, link: { ...notInstalled, install: "current", probe: { ...probe, host_version: "0.7.0" } } },
   ];
   await render(<HostsSection open />);
-  await expect.element(page.getByTestId("host-h_box").getByText("Connecting…")).toBeVisible();
-  // it matters only to agents started outside Pinrail, so the server's page shows it
-  await expect.element(page.getByText('export PATH="$HOME/.local/bin:$PATH"')).not.toBeInTheDocument();
+  await expect.element(page.getByTestId("host-page-h_box").getByText("Connecting…")).toBeVisible();
+  // it matters only to agents started outside Pinrail, so the list does not show it
+  await expect.element(page.getByTestId("host-h_box").getByText("PATH", { exact: false })).not.toBeInTheDocument();
 });
 
 test("while Pinrail installs, the dialog shows how far it got", async () => {
@@ -852,7 +864,7 @@ test("while Pinrail installs, the dialog shows how far it got", async () => {
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 });
 
-test("a connected server counts its agents and offers to fix the first that needs the person", async () => {
+test("a connected server counts the agents found on it", async () => {
   fake.agents.h_box = [
     agent("claude-code", "Claude Code", "absent"),
     agent("codex", "Codex", "outdated"),
@@ -860,40 +872,17 @@ test("a connected server counts its agents and offers to fix the first that need
   ];
   fake.hosts = [local, { ...box, link: linkedLink }];
   await render(<HostsSection open />);
-  const row = page.getByTestId("host-h_box");
   // only the agents found on the server
-  await expect.element(row.getByTestId("host-agent-count")).toHaveTextContent("2 agents");
-  // an update comes before an agent that does not report
-  await expect.element(row.getByText("Codex needs an update.", { exact: false })).toBeVisible();
-  await expect.element(row.getByText("Claude Code does not report its status to Pinrail.")).not.toBeInTheDocument();
-  await row.getByRole("button", { name: "Update Codex on box" }).click();
-  await expect.element(row.getByText("Claude Code does not report its status to Pinrail.")).toBeVisible();
-  await row.getByRole("button", { name: "Set up Claude Code on box" }).click();
-  await expect.element(row.getByText("Claude Code does not report its status to Pinrail.")).not.toBeInTheDocument();
-  await expect.element(row.getByRole("button", { name: /^(Set up|Update) .* on box$/ })).not.toBeInTheDocument();
-});
-
-test("a row shows its most pressing problem, and the others on request", async () => {
-  fake.agents.h_box = [agent("codex", "Codex", "outdated")];
-  fake.hosts = [
-    local,
-    { ...box, link: { ...linkedLink, probe: { ...linkedLink.probe!, linger: false, user: "root" } } },
-  ];
-  await render(<HostsSection open />);
-  const row = page.getByTestId("host-h_box");
-  // losing work comes before an agent's update
-  await expect.element(row.getByText("Agents on box stop when you log out of it.", { exact: false })).toBeVisible();
-  await expect.element(row.getByText("Codex needs an update.", { exact: false })).not.toBeInTheDocument();
-  await row.getByRole("button", { name: "+1 more" }).click();
-  await expect.element(row.getByText("Codex needs an update.", { exact: false })).toBeVisible();
-  await expect.element(row.getByRole("button", { name: "+1 more" })).not.toBeInTheDocument();
+  await expect
+    .element(page.getByTestId("host-h_box").getByTestId("host-item-line").getByText("2 agents", { exact: true }))
+    .toBeVisible();
 });
 
 test("unfolded, each agent on a server has its state and its buttons", async () => {
   fake.agents.h_box = [agent("claude-code", "Claude Code", "absent"), agent("codex", "Codex", "outdated")];
   fake.hosts = [local, { ...box, link: linkedLink }];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Open box" }).click();
+  await openHost("box");
   const list = page.getByRole("list", { name: "Agents on box" });
   await expect.element(list).toBeVisible();
   await expect.element(page.getByTestId("host-agent-codex").getByText("Update available")).toBeVisible();
@@ -909,22 +898,18 @@ test("unfolded, each agent on a server has its state and its buttons", async () 
 test("a server that is not connected counts the agents the probe found, with nothing to set up", async () => {
   fake.hosts = [local, { ...box, link: { enabled: true, state: "logged_in", probe } }];
   await render(<HostsSection open />);
-  await expect.element(page.getByTestId("host-h_box").getByTestId("host-agent-count")).toHaveTextContent("2 agents");
+  await expect
+    .element(page.getByTestId("host-h_box").getByTestId("host-item-line").getByText("2 agents", { exact: true }))
+    .toBeVisible();
   await expect.element(page.getByRole("list", { name: "Agents on box" })).not.toBeInTheDocument();
   await expect.element(page.getByRole("button", { name: /^(Set up|Update) / })).not.toBeInTheDocument();
 });
 
 test("a server that keeps lingering off shows the command that keeps its agents running", async () => {
-  const installed = { ...probe, host_version: "0.7.0" };
   fake.hosts = [
     local,
-    { ...box, link: { enabled: true, state: "logged_in", probe: { ...installed, linger: false } } },
-    {
-      ...box,
-      id: "h_lab",
-      name: "lab",
-      link: { enabled: true, state: "logged_in", probe: { ...installed, linger: true } },
-    },
+    { ...box, link: { ...linkedLink, probe: { ...linkedLink.probe!, linger: false } } },
+    { ...box, id: "h_lab", name: "lab", link: linkedLink },
   ];
   await render(<HostsSection open />);
   await expect.element(page.getByText(`sudo loginctl enable-linger ${probe.user}`)).toBeVisible();
@@ -944,7 +929,7 @@ test("a server paired with this computer alone lists it, with nothing to unpair"
   fake.devices.h_box = [device("a1", "MacBook", true)];
   fake.hosts = [local, { ...box, link: linkedLink }];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Open box" }).click();
+  await openHost("box");
   const list = page.getByRole("list", { name: "Devices paired with box" });
   await expect.element(list.getByText("This computer.", { exact: false })).toBeVisible();
   await expect.element(list.getByRole("button", { name: /^Unpair/ })).not.toBeInTheDocument();
@@ -954,7 +939,7 @@ test("another device paired with a server is removed after asking", async () => 
   fake.devices.h_box = [device("a1", "MacBook", true), device("b2", "Studio")];
   fake.hosts = [local, { ...box, link: linkedLink }];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Open box" }).click();
+  await openHost("box");
   const list = page.getByRole("list", { name: "Devices paired with box" });
   await expect.element(list.getByText("This computer.", { exact: false })).toBeVisible();
   await expect.element(list.getByRole("button", { name: "Unpair MacBook" })).not.toBeInTheDocument();
@@ -973,7 +958,7 @@ test("a device removed while its server is not connected says when it goes", asy
   fake.devicesWait = true;
   fake.hosts = [local, { ...box, link: { enabled: true, state: "unreachable" } }];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Open box" }).click();
+  await openHost("box");
   await page.getByRole("button", { name: "Unpair Studio" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Unpair" }).click();
   await expect.element(page.getByText("Unpaired once Pinrail connects to box.")).toBeVisible();
@@ -1005,7 +990,9 @@ test("a server reached directly names its network in the list", async () => {
   ];
   await render(<HostsSection open />);
   expect(page.getByTestId("host-h_box").getByText("Over SSH").elements()).toHaveLength(0);
-  await expect.element(page.getByTestId("host-h_lab").getByText("Direct over Tailscale")).toBeVisible();
+  await expect
+    .element(page.getByTestId("host-h_lab").getByText("Direct over Tailscale", { exact: true }))
+    .toBeVisible();
 });
 
 test("a server with a direct address that does not answer says it is reached over SSH", async () => {
@@ -1015,7 +1002,7 @@ test("a server with a direct address that does not answer says it is reached ove
     { ...box, link: { ...linkedLink, connection: { enabled: true, state: "ready", route: "ssh" } } },
   ];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Open box" }).click();
+  await openHost("box");
   await expect
     .element(page.getByText("100.90.142.95 does not answer, so Pinrail connects over SSH.", { exact: false }))
     .toBeVisible();
@@ -1025,7 +1012,7 @@ test("a server's route is chosen on its page, and takes effect with Save", async
   fake.direct.h_box = found;
   fake.hosts = [local, { ...box, link: linkedLink }];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Open box" }).click();
+  await openHost("box");
   const route = page.getByRole("radiogroup", { name: "Route" });
   // over SSH until a direct address is chosen, Tailscale first
   await expect.element(route.getByRole("radio", { name: "Over SSH" })).toBeChecked();
@@ -1057,7 +1044,7 @@ test("Cancel puts the route back as it is set", async () => {
   fake.direct.h_box = found;
   fake.hosts = [local, { ...box, link: linkedLink }];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Open box" }).click();
+  await openHost("box");
   const route = page.getByRole("radiogroup", { name: "Route" });
   await route.getByRole("radio", { name: /^100\.90\.142\.95/ }).click();
   await page.getByRole("button", { name: "Cancel" }).click();
@@ -1068,7 +1055,7 @@ test("Cancel puts the route back as it is set", async () => {
 test("a server that is not connected has no route to choose", async () => {
   fake.hosts = [local, { ...box, link: { enabled: true, state: "unreachable" } }];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Open box" }).click();
+  await openHost("box");
   await expect.element(page.getByText("Not connected", { exact: true })).toBeVisible();
   await expect.element(page.getByRole("radiogroup", { name: "Route" })).not.toBeInTheDocument();
 });
@@ -1201,12 +1188,12 @@ test("a server paired with a code shows the command that upgrades it, and has no
   fake.direct.h_pi = { ...found, direct: { addresses: ["100.90.142.95"], port: 47620 } };
   fake.hosts = [local, { ...pi, link: { ...pi.link, install: "upgrade", upgrade_command: command } }];
   await render(<HostsSection open />);
-  const row = page.getByTestId("host-h_pi");
+  const row = page.getByTestId("host-page-h_pi");
   await expect.element(row.getByText("Run this on pi to upgrade it", { exact: false })).toBeVisible();
   await expect.element(row.getByText(command, { exact: true })).toBeVisible();
   await expect.element(row.getByRole("button", { name: `Copy ${command}` })).toBeVisible();
 
-  await page.getByRole("button", { name: "Open pi" }).click();
+  await openHost("pi");
   // uninstalling needs SSH
   await expect.element(page.getByRole("button", { name: "Uninstall Pinrail" })).not.toBeInTheDocument();
   // with no SSH, it always has an address
@@ -1219,7 +1206,7 @@ test("a server another computer took over says so, and Take over connects to it 
   const taken = { ...pi, link: { ...pi.link, connection: { enabled: true, state: "taken_over" as const } } };
   fake.hosts = [local, taken];
   await render(<HostsSection open />);
-  const row = page.getByTestId("host-h_pi");
+  const row = page.getByTestId("host-page-h_pi");
   await expect.element(row.getByText("In use", { exact: true })).toBeVisible();
   await expect
     .element(row.getByText("Pinrail on another computer is using this server.", { exact: false }))
@@ -1232,13 +1219,10 @@ test("a server another computer took over says so, and Take over connects to it 
 test("this computer, used as a server by another computer, says so and offers Take over", async () => {
   fake.hosts = [{ ...local, link: { enabled: true, state: "taken_over" } }];
   await render(<HostsSection open />);
-  const row = page.getByTestId("host-local");
-  await expect.element(row.getByText("In use", { exact: true })).toBeVisible();
-  await expect
-    .element(row.getByText("Pinrail on another computer is using this computer as a server.", { exact: false }))
-    .toBeVisible();
-  await row.getByRole("button", { name: "Take over This computer" }).click();
-  await expect.element(row.getByText("Ready")).toBeVisible();
+  const text = page.getByText("Pinrail on another computer is using this computer as a server.", { exact: false });
+  await expect.element(text).toBeVisible();
+  await page.getByRole("button", { name: "Take over This computer" }).click();
+  await expect.element(text).not.toBeInTheDocument();
   expect(fake.takenOver).toEqual(["local"]);
 });
 
@@ -1246,7 +1230,7 @@ test("the route of a server paired with a code keeps the addresses the page does
   fake.direct.h_pi = { ...found, direct: { addresses: ["100.90.142.95", "10.8.0.2"], port: 47620 } };
   fake.hosts = [local, pi];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Open pi" }).click();
+  await openHost("pi");
   await expect.element(page.getByText("checks that this computer can reach it", { exact: false })).toBeVisible();
   await expect.element(page.getByText("uses SSH", { exact: false })).not.toBeInTheDocument();
   await page.getByRole("button", { name: "Change port" }).click();
@@ -1261,7 +1245,7 @@ test("a server removed while it cannot be reached shows the command that unpairs
   fake.unpairCommand = command;
   fake.hosts = [local, pi];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Open pi" }).click();
+  await openHost("pi");
   await page.getByRole("button", { name: "Remove pi" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
   const dialog = page.getByRole("dialog", { name: "pi is removed" });
@@ -1285,7 +1269,7 @@ test("a public address typed as the route is warned about", async () => {
   fake.direct.h_box = found;
   fake.hosts = [local, { ...box, link: linkedLink }];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Open box" }).click();
+  await openHost("box");
   await page.getByRole("radio", { name: /^Another address/ }).click();
   await page.getByLabelText("IP address").fill("203.0.113.7");
   await expect.element(page.getByText("may be reachable from the internet", { exact: false })).toBeVisible();
@@ -1296,7 +1280,7 @@ test("a public address typed as the route is warned about", async () => {
 test("a server reached with SSH that another computer unpaired this one from offers Pair again", async () => {
   fake.hosts = [local, { ...box, link: linkedLink, unpaired: true }];
   await render(<HostsSection open />);
-  const row = page.getByTestId("host-h_box");
+  const row = page.getByTestId("host-page-h_box");
   await expect.element(row.getByText("Pinrail connects to it over SSH only.", { exact: false })).toBeVisible();
   await row.getByRole("button", { name: "Pair again with box" }).click();
   await expect
@@ -1312,7 +1296,7 @@ test("a server paired with a code that unpaired this computer opens Pair with a 
   };
   fake.hosts = [local, unpaired];
   await render(<HostsSection open />);
-  const row = page.getByTestId("host-h_pi");
+  const row = page.getByTestId("host-page-h_pi");
   await expect.element(row.getByText("No longer paired")).toBeVisible();
   await expect.element(row.getByText("pinrail-host pair-code")).toBeVisible();
   await row.getByRole("button", { name: "Pair again with pi" }).click();
@@ -1338,7 +1322,7 @@ test("a server paired with a code that keeps refusing this computer offers Pair 
   };
   fake.hosts = [local, refused];
   await render(<HostsSection open />);
-  const row = page.getByTestId("host-h_pi");
+  const row = page.getByTestId("host-page-h_pi");
   await expect.element(row.getByText("The server keeps refusing this computer", { exact: false })).toBeVisible();
   await expect.element(row.getByText("The connection to the server dropped", { exact: false })).not.toBeInTheDocument();
   await row.getByRole("button", { name: "Pair again with pi" }).click();
@@ -1354,7 +1338,7 @@ test("a server added again under another name says which host it is", async () =
     { ...box, id: "h_alias", name: "alias", link: { ...box.link, duplicate_of: "box" } },
   ];
   await render(<HostsSection open />);
-  const row = page.getByTestId("host-h_alias");
+  const row = page.getByTestId("host-page-h_alias");
   await expect.element(row.getByText("Already added")).toBeVisible();
   await expect.element(row.getByText("This server is already added as box.", { exact: false })).toBeVisible();
 });
@@ -1377,10 +1361,11 @@ test("a server that speaks another version says which side to upgrade, and Try a
   };
   fake.hosts = [local, older, newer];
   await render(<HostsSection open />);
-  const old = page.getByTestId("host-h_pi");
+  const old = page.getByTestId("host-page-h_pi");
   await expect.element(old.getByText("This server has an older Pinrail", { exact: false })).toBeVisible();
   await old.getByRole("button", { name: "Connect to pi again" }).click();
-  const recent = page.getByTestId("host-h_new");
+  await openHost("new");
+  const recent = page.getByTestId("host-page-h_new");
   await expect.element(recent.getByText("Update this app to connect to it.", { exact: false })).toBeVisible();
   await expect.element(recent.getByText("install.sh", { exact: false })).not.toBeInTheDocument();
   await recent.getByRole("button", { name: "Connect to new again" }).click();
@@ -1391,7 +1376,7 @@ test("a route's port that is not a number is refused", async () => {
   fake.direct.h_box = found;
   fake.hosts = [local, { ...box, link: linkedLink }];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Open box" }).click();
+  await openHost("box");
   await page.getByRole("radio", { name: /^100\.90\.142\.95/ }).click();
   await page.getByRole("button", { name: "Change port" }).click();
   await page.getByLabelText("Port").fill("4762o");
@@ -1416,16 +1401,16 @@ test("the devices paired with a server are read again each time its page opens",
   fake.devices.h_box = [device("a1", "MacBook", true), device("b2", "Studio")];
   fake.hosts = [local, { ...box, link: linkedLink }];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Open box" }).click();
+  await openHost("box");
   const list = page.getByRole("list", { name: "Devices paired with box" });
   await expect.element(list.getByText("Studio")).toBeVisible();
   fake.devices.h_box = [...fake.devices.h_box, device("c3", "Laptop")];
-  await page.getByRole("button", { name: "Back to Hosts" }).click();
-  await page.getByRole("button", { name: "Open box" }).click();
+  await openHost("This computer");
+  await openHost("box");
   await expect.element(list.getByText("Laptop")).toBeVisible();
 });
 
-test("a server's page shows its system, its version and its agents, and Back returns to the list", async () => {
+test("a server's page shows its system, its version and its agents", async () => {
   fake.agents.h_box = [
     agent("claude-code", "Claude Code", "connected"),
     agent("gemini", "Gemini CLI", "absent", false),
@@ -1435,8 +1420,7 @@ test("a server's page shows its system, its version and its agents, and Back ret
     { ...box, link: { ...linkedLink, connection: { enabled: true, state: "ready", route: "ssh" } } },
   ];
   await render(<HostsSection open />);
-  // clicking the row anywhere but its controls opens it too
-  await page.getByTestId("host-h_box").getByText("root@204.168.232.241").click();
+  await openHost("box");
   const view = page.getByTestId("host-page-h_box");
   await expect.element(view.getByRole("heading", { name: "box" })).toBeVisible();
   await expect.element(view.getByText("Linux x86_64")).toBeVisible();
@@ -1446,9 +1430,6 @@ test("a server's page shows its system, its version and its agents, and Back ret
   const agents = view.getByRole("list", { name: "Agents on box" });
   await expect.element(agents.getByText("Reports to Pinrail")).toBeVisible();
   await expect.element(agents.getByText("Gemini CLI")).not.toBeInTheDocument();
-  await page.getByRole("button", { name: "Back to Hosts" }).click();
-  await expect.element(view).not.toBeInTheDocument();
-  await expect.element(page.getByTestId("host-h_box")).toBeVisible();
 });
 
 test("a server's page puts each warning on its step", async () => {
@@ -1460,7 +1441,7 @@ test("a server's page puts each warning on its step", async () => {
     },
   ];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Open box" }).click();
+  await openHost("box");
   const step = (name: string) => page.getByTestId(`host-step-${name}`);
   await expect.element(step("reach")).toHaveClass(/is-done/);
   await expect.element(step("login").getByText("As root")).toBeVisible();
@@ -1485,14 +1466,13 @@ test("a server's page opens the first step that failed, and the steps after it w
   ];
   await render(<HostsSection open />);
   const step = (name: string) => page.getByTestId(`host-step-${name}`);
-  await page.getByRole("button", { name: "Open box" }).click();
+  await openHost("box");
   await expect.element(step("login")).toHaveClass(/is-done/);
   await expect.element(step("pinrail")).toHaveClass(/is-failed/);
   await expect.element(step("pinrail").getByRole("button", { name: "Install Pinrail on box" })).toBeVisible();
   await expect.element(step("agents").getByText("Waits for the step before")).toBeVisible();
 
-  await page.getByRole("button", { name: "Back to Hosts" }).click();
-  await page.getByRole("button", { name: "Open pi" }).click();
+  await openHost("pi");
   await expect.element(step("reach")).toHaveClass(/is-failed/);
   await expect.element(step("reach").getByRole("button", { name: "Try pi again" })).toBeVisible();
   await expect.element(step("login").getByText("Waits for the step before")).toBeVisible();
@@ -1502,7 +1482,7 @@ test("a server's page folds its steps into one line once every step is done", as
   fake.agents.h_box = [agent("claude-code", "Claude Code", "connected")];
   fake.hosts = [local, { ...box, link: linkedLink }];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Open box" }).click();
+  await openHost("box");
   const folded = page.getByRole("button", { name: "Show the setup steps" });
   await expect.element(folded).toHaveTextContent("ReachedLogged inPinrail 0.7.0Agents");
   await folded.click();
@@ -1517,7 +1497,7 @@ test("a server ready for agents offers to start one there", async () => {
   window.addEventListener("pinrail:start-agent", listen);
   try {
     await render(<HostsSection open />);
-    await page.getByRole("button", { name: "Open box" }).click();
+    await openHost("box");
     await page.getByRole("button", { name: "Start an agent on box" }).click();
     expect(asked).toEqual([{ host: "h_box" }]);
   } finally {

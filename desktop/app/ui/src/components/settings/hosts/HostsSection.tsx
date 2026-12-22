@@ -1,8 +1,8 @@
 // Settings › Hosts: this computer and the servers the person added, with
-// SSH or by pairing with a code. Each row has the host's state and its most
-// pressing problem with the button that fixes it. A server's row opens its
-// page, with its agents, its connection, its paired devices, Uninstall and
-// Remove.
+// SSH or by pairing with a code, in a list beside the selected host's page.
+// The list shows each host's state; the page has its problems with the
+// buttons that fix them, its agents, its connection, its paired devices,
+// Uninstall and Remove.
 
 import { takeRequestedHost } from "../../../lib/hosts";
 import { Plus } from "lucide-react";
@@ -13,14 +13,14 @@ import { SettingsGroup } from "../layout";
 import { AddHostDialog } from "./AddHostDialog";
 import type { AddMode } from "./AddHostHead";
 import { HostsFirstUse } from "./HostsFirstUse";
-import { HostPage } from "./HostPage";
+import { HostPage, LocalHostPage } from "./HostPage";
 import { HostRow } from "./HostRow";
 import { InstallDialog, UninstallDialog } from "./InstallDialogs";
 import { HostsPolling } from "./polling";
 import { RemoveHostDialog } from "./RemoveHostDialog";
 import { RenameHostDialog } from "./RenameHostDialog";
-import { needsLogin } from "./format";
-import type { HostActions } from "./problems";
+import { needsLogin, stateOf } from "./format";
+import { HostProblem, localProblems, type HostActions } from "./problems";
 
 /** How often the hosts are read again while the section is open. */
 const REFRESH_MS = 3_000;
@@ -38,8 +38,8 @@ export function HostsSection({ open }: { open: boolean }) {
   const [loggingIn, setLoggingIn] = useState<string[]>([]);
   const [installing, setInstalling] = useState<Host | null>(null);
   const [uninstalling, setUninstalling] = useState<Host | null>(null);
-  // the server whose page is open, in place of the list
-  // the server whose page is open, as one asked for from a session's header
+  // the host whose page shows beside the list, as one asked for from a
+  // session's header; by default the first server with a problem
   const [opened, setOpened] = useState<string | null>(takeRequestedHost);
   // a server just added goes on to the install once it is logged in to
   const [added, setAdded] = useState<string | null>(null);
@@ -82,7 +82,13 @@ export function HostsSection({ open }: { open: boolean }) {
   };
 
   const servers = (hosts ?? []).filter((h) => h.kind !== "local");
-  const page = servers.find((h) => h.id === opened);
+  const local = (hosts ?? []).find((h) => h.kind === "local");
+  const troubled = servers.find((h) => ["warn", "danger"].includes(stateOf(h).tone));
+  const selected =
+    (hosts ?? []).find((h) => h.id === opened) ??
+    troubled ??
+    servers[0] ??
+    (hosts ?? []).find((h) => h.kind === "local");
 
   const actionsOf = (host: Host): HostActions => ({
     onLogIn: () => logIn(host),
@@ -115,36 +121,53 @@ export function HostsSection({ open }: { open: boolean }) {
 
   return (
     <HostsPolling value={hurry}>
-      {page ? null : (
-        <div className="hosts-head">
-          <p className="settings-intro">The computers Pinrail starts agents on.</p>
-          <button type="button" className="chrome-button" onClick={() => setAdding("ssh")}>
-            <Plus size={13} /> Add a server
-          </button>
+      {error ? <p className="notice notice-danger">{error}</p> : null}
+      {!hosts ? null : servers.length === 0 ? (
+        <>
+          <div className="hosts-head">
+            <p className="settings-intro">The computers Pinrail starts agents on.</p>
+            <button type="button" className="chrome-button" onClick={() => setAdding("ssh")}>
+              <Plus size={13} /> Add a server
+            </button>
+          </div>
+          {local
+            ? localProblems(local, actionsOf(local).onTakeOver).map((problem, i) => (
+                <HostProblem key={i} problem={problem} />
+              ))
+            : null}
+          <SettingsGroup>
+            <HostsFirstUse onAdd={setAdding} onAdded={onAdded} />
+          </SettingsGroup>
+        </>
+      ) : (
+        <div className="hosts-split">
+          <nav className="hosts-list" aria-label="Hosts">
+            {hosts.map((host) => (
+              <HostRow
+                key={host.id}
+                host={host}
+                selected={host.id === selected?.id}
+                onSelect={() => setOpened(host.id)}
+              />
+            ))}
+            <button type="button" className="hosts-add" onClick={() => setAdding("ssh")}>
+              <Plus size={13} /> Add a server
+            </button>
+          </nav>
+          <div className="hosts-detail">
+            {!selected ? null : selected.kind === "local" ? (
+              <LocalHostPage host={selected} actions={actionsOf(selected)} />
+            ) : (
+              <HostPage
+                key={selected.id}
+                host={selected}
+                loggingIn={loggingIn.includes(selected.id)}
+                actions={actionsOf(selected)}
+              />
+            )}
+          </div>
         </div>
       )}
-      {error ? <p className="notice notice-danger">{error}</p> : null}
-      {page ? (
-        <HostPage
-          host={page}
-          loggingIn={loggingIn.includes(page.id)}
-          actions={actionsOf(page)}
-          onBack={() => setOpened(null)}
-        />
-      ) : hosts ? (
-        <SettingsGroup>
-          {hosts.map((host) => (
-            <HostRow
-              key={host.id}
-              host={host}
-              loggingIn={loggingIn.includes(host.id)}
-              actions={actionsOf(host)}
-              onOpen={host.kind === "local" ? undefined : () => setOpened(host.id)}
-            />
-          ))}
-          {servers.length === 0 ? <HostsFirstUse onAdd={setAdding} onAdded={onAdded} /> : null}
-        </SettingsGroup>
-      ) : null}
       {adding ? <AddHostDialog mode={adding} onAdded={onAdded} onClose={() => setAdding(null)} /> : null}
       {pairingAgain ? (
         <AddHostDialog

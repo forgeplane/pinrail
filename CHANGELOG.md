@@ -73,12 +73,13 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Add a Hosts page to Settings that lists the machines Pinrail starts
   agents on. You can add a server from your SSH config or by its SSH
   destination, which Pinrail checks before adding it, and rename or
-  remove it. Each server shows how many agents it has, its state, and
-  its most pressing problem with the button that fixes it. Clicking a server opens its page, with the steps that make
+  remove it. The hosts are listed with their state and how many agents
+  each has, beside the page of the selected host, with the steps that make
   it ready and the fix for the first one that failed, its agents, its
   connection, its paired devices, and **Uninstall Pinrail** and
   **Remove**. A server that needs a password or a two-factor code shows
-  **Log in**, which opens a terminal in its row where you log in once. **Install** puts Pinrail on a Linux
+  **Log in**, which opens a terminal on its page where you log in once.
+  **Install** puts Pinrail on a Linux
   server, or on a Mac with the same kind of processor, and shows its
   progress. **Upgrade** updates it to the app's version. **Reinstall**
   on its page installs the same version again, and **Uninstall Pinrail**

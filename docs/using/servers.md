@@ -3,25 +3,25 @@ title: Servers
 description: "Add a server to run agents and terminals on, over SSH or paired with a code, connect to it directly, and remove it."
 ---
 
-Pinrail can start agents and [terminals](/docs/using/terminals/) on other machines, such as a build server or a computer at home. *Settings › Hosts* lists this computer and every server that you add. A session on a server shows the server's name in the sidebar and in its header, and **New session** has a **Host** choice for it.
+Pinrail can start agents and [terminals](/docs/using/terminals/) on other machines, such as a build server or a computer at home. *Settings › Hosts* lists this computer and every server that you add, and shows the page of the one you select beside the list. A session on a server shows the server's name in the sidebar and in its header, and **New session** has a **Host** choice for it.
 
 Pinrail runs a [terminal host](/docs/concepts/terminal-host/) on each server, as it does on this computer. The app connects to that host, and the agents keep running on the server when the connection drops or the app quits.
 
 ## Adding a server
 
-Click **Add a server** in *Settings › Hosts*. The dialog offers two ways for Pinrail to reach the host. Before you add the first server, the list shows the two ways as cards, and lists the hosts in your `~/.ssh/config`, each with **Add**.
+Click **Add a server** at the bottom of the list in *Settings › Hosts*. The dialog offers two ways for Pinrail to reach the host. Before you add the first server, the list shows the two ways as cards, and lists the hosts in your `~/.ssh/config`, each with **Add**.
 
 ### With SSH
 
 Choose **With SSH** when you can log in to the server with `ssh`. Type its destination, such as `me@build.example.com`, or pick it from the hosts in your SSH config, which are listed under the field as you type, and click **Add**. Pinrail first checks that it can reach the server. If it cannot, the dialog shows what `ssh` said, so that you can correct the destination and click **Check again**, or click **Add it anyway**. Once the server is added, its page opens with the steps that remain. If you paste a pairing link in the field, the dialog switches to **Pair with a code**.
 
-Pinrail uses your SSH config, your keys and your SSH agent, as `ssh` does in your terminal. If the server needs a password or a two-factor code, a terminal opens on its page, where you log in once. Later, its row shows **Log in** when it needs a login again. Pinrail then keeps that connection open and uses it for the server.
+Pinrail uses your SSH config, your keys and your SSH agent, as `ssh` does in your terminal. If the server needs a password or a two-factor code, a terminal opens on its page, where you log in once. Later, its page shows **Log in** when it needs a login again. Pinrail then keeps that connection open and uses it for the server.
 
-Once Pinrail can log in, the row shows how many agents it found on the server. When the server is ready, its page offers **Start an agent on** the server. If Pinrail is not installed there, the row shows **Pinrail not installed**: click **Install Pinrail**. Pinrail can install itself on a Linux server, and on a Mac with the same kind of processor as this computer. Once it is installed, the app connects to the server, and the row shows **Connected**.
+Once Pinrail can log in, the list shows how many agents it found on the server. When the server is ready, its page offers **Start an agent on** the server. If Pinrail is not installed there, the list shows **Pinrail not installed**: click **Install Pinrail** on its page. Pinrail can install itself on a Linux server, and on a Mac with the same kind of processor as this computer. Once it is installed, the app connects to the server, and its page shows **Connected**.
 
 On a Linux server, Pinrail also turns on lingering for your user, so that the agents keep running after you log out. If the server does not allow it, the row shows the command to run there.
 
-When a server needs something from you, its row shows the most pressing problem with the button that fixes it: first what stops agents from starting there, then what could stop them later, then an agent whose reporting needs an update or is not set up. Click **+1 more** to see the others. Click a server's row to open its page. At the top, the page shows the steps that make the server ready: Pinrail reaches it, logs in to it or is paired with it, runs on it, and finds its agents. The first step that failed shows what went wrong and the button that fixes it, and a warning, such as agents that stop when you log out, shows on its step. The page also shows the agents on the server, how it is connected, its system and Pinrail version with **Reinstall**, and the devices paired with it.
+Each host in the list has a dot in the colour of its state, and a server that needs something from you shows what is wrong under its name. When you open the hosts, the first server with a problem is selected. Click a host to show its page. At the top, the page shows the steps that make the server ready: Pinrail reaches it, logs in to it or is paired with it, runs on it, and finds its agents. The first step that failed shows what went wrong and the button that fixes it, and a warning, such as agents that stop when you log out, shows on its step. The page also shows the agents on the server, how it is connected, its system and Pinrail version with **Reinstall**, and the devices paired with it.
 
 ### Pair with a code
 
@@ -67,7 +67,7 @@ This computer proves who it is with the key in the file `device-key` in Pinrail'
 
 Over a direct connection, Pinrail reaches the server's host without SSH, for example over Tailscale, the local network or a VPN. The connection is encrypted, and the host accepts only the devices paired with it.
 
-To turn it on for a server that you added with SSH, open the server's page by clicking its row while the server is connected. Under **Route**, choose an address that the server has, or **Another address**, such as one on a VPN, and click **Save**. The port is 47620 unless you change it with **Change port**, and must be from 1024 to 65535. Pinrail pairs this computer with each server that it connects to over SSH, so the server already accepts this computer.
+To turn it on for a server that you added with SSH, select the server in the list while it is connected. Under **Route**, choose an address that the server has, or **Another address**, such as one on a VPN, and click **Save**. The port is 47620 unless you change it with **Change port**, and must be from 1024 to 65535. Pinrail pairs this computer with each server that it connects to over SSH, so the server already accepts this computer.
 
 - The row shows how the server is connected: **Direct over Tailscale**, **Direct**, or **Over SSH**.
 - When the address cannot be reached, Pinrail connects over SSH, and it switches back to the direct connection once that works again.
@@ -95,7 +95,7 @@ When a server has a newer Pinrail than the app, the row says so. Update the app,
 
 ## Removing a server
 
-Click **Remove** on the server's page, or choose **Remove** in the menu of its row. Pinrail forgets the server and tells its host to forget this computer. Sessions that ran on the server stay in Pinrail, and you can add the server again later. If Pinrail cannot reach the server, the dialog shows the command to run there to remove this computer from its paired devices.
+Click **Remove** on the server's page. Pinrail forgets the server and tells its host to forget this computer. Sessions that ran on the server stay in Pinrail, and you can add the server again later. If Pinrail cannot reach the server, the dialog shows the command to run there to remove this computer from its paired devices.
 
 Removing a server leaves Pinrail installed there. To delete Pinrail from a server added with SSH, click **Uninstall Pinrail** on its page first, while the server is connected. This stops the agents and terminals that run there, stops the host and deletes Pinrail's programs and files on the server.
 

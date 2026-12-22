@@ -6764,7 +6764,101 @@ button.host-state-chip:hover {
   min-height: 60px;
   padding: 10px 10px 10px 14px;
 }
-/* the header of the list: what it is, and Add a server */
+/* Settings › Hosts: the list of hosts, and the selected host's page
+   beside it */
+.hosts-split {
+  display: grid;
+  grid-template-columns: clamp(200px, 22%, 260px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.hosts-list {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+}
+.host-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  align-items: center;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+.host-item:hover {
+  background: var(--bg-hover);
+}
+.host-item.is-selected {
+  background: var(--accent-bg);
+}
+.host-item-name {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.host-item-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+.host-item-dot.is-ok {
+  background: var(--ok);
+}
+.host-item-dot.is-warn {
+  background: var(--sev-major);
+}
+.host-item-dot.is-danger {
+  background: var(--danger);
+}
+.host-item-line {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--dim);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.host-item-line > span + span::before {
+  content: " · ";
+}
+.host-item-line > .is-warn {
+  color: var(--sev-major);
+}
+.host-item-line > .is-danger {
+  color: var(--danger);
+}
+.hosts-add {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 4px;
+  padding: 7px 10px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  background: none;
+  color: var(--accent);
+  font-size: var(--text-sm);
+}
+.hosts-add:hover {
+  background: var(--bg-hover);
+}
+.hosts-detail {
+  min-width: 0;
+}
+/* the header of the first use: what the list is */
 .hosts-head {
   display: flex;
   gap: 16px;

@@ -93,6 +93,7 @@ export function HostSteps({
   // the agents that need the person, whose fixes are in the Agents section
   const needs = agentsInNeed(agents.found ?? []);
   let blocked = false;
+  let failed = false;
   const steps = order.map((step) => {
     // a step after one that failed or is not done yet waits for it
     const waits = blocked;
@@ -100,10 +101,14 @@ export function HostSteps({
     const own = problems.filter((p) => p.step === step && !(loggingIn && step === "login"));
     const failing = own.filter((p) => !p.warning);
     let mark: Mark;
-    if (blocked) mark = "pending";
+    // a step's own failure shows after one not done yet, as a server
+    // that refuses this computer is not reached, but not after a failure
+    if (failed) mark = "pending";
     else if (failing.length || (step === "login" && loggingIn)) mark = "failed";
+    else if (blocked) mark = "pending";
     else if (done[step]) mark = own.length || (step === "agents" && needs.length) ? "warn" : "done";
     else mark = "pending";
+    if (mark === "failed") failed = true;
     if (mark === "failed" || mark === "pending") blocked = true;
     return { step, mark, waits, own: mark === "pending" ? [] : own };
   });
