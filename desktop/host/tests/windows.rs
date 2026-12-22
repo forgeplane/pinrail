@@ -358,3 +358,92 @@ fn a_new_host_adopts_the_programs_of_a_host_that_was_killed() {
         .unwrap();
     ended(&mut client, &id);
 }
+
+/// Starts the shell `argv`, types `command`, which moves it to the folder
+/// `it's [here]`, and waits until the host reports that folder and the
+/// shell, not another program, in front.
+fn follows_its_folder(argv: &[&str], command: &str) {
+    let folders = folders();
+    let host = serve(&folders, &[]);
+    let mut client = connect(&host);
+    let start = folders.runtime.canonicalize().unwrap();
+    let to = start.join("it's [here]");
+    std::fs::create_dir(&to).unwrap();
+    let (id, pid) = spawn(&mut client, argv, &start);
+    submit(&mut client, &id, command);
+    let deadline = Instant::now() + common::within(10);
+    loop {
+        let entry = listed(&mut client)
+            .into_iter()
+            .find(|t| t["terminal"] == id.as_str())
+            .unwrap();
+        let front = &entry["foreground"];
+        let cwd = std::path::Path::new(front["cwd"].as_str().unwrap_or_default());
+        if front["pid"] == pid && cwd.canonicalize().is_ok_and(|cwd| cwd == to) {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{front}\n{}",
+            text(&mut client, &id, 50)
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    client
+        .call("terminal.stop", json!({"terminal": id}))
+        .unwrap();
+}
+
+/// Starts PowerShell as a new terminal does, and moves it.
+fn powershell_follows_its_folder(shell: &str) {
+    let argv = pinrail_host::probe::powershell_argv(shell.to_string());
+    let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+    follows_its_folder(&argv, r#"Set-Location -LiteralPath "it's [here]""#);
+}
+
+#[test]
+fn the_folder_of_windows_powershell_is_reported_when_it_moves() {
+    powershell_follows_its_folder("powershell.exe");
+}
+
+#[test]
+fn the_folder_of_powershell_7_is_reported_when_it_moves() {
+    let path = std::env::var("PATH").unwrap_or_default();
+    let Some(pwsh) = std::env::split_paths(&path)
+        .map(|dir| dir.join("pwsh.exe"))
+        .find(|pwsh| pwsh.symlink_metadata().is_ok())
+    else {
+        eprintln!("skipped: PowerShell 7 is not installed");
+        return;
+    };
+    powershell_follows_its_folder(pwsh.to_str().unwrap());
+}
+
+#[test]
+fn the_folder_of_cmd_is_reported_when_it_moves() {
+    follows_its_folder(&["cmd", "/d", "/q"], r#"cd "it's [here]""#);
+}
+
+/// The prompt is the one a profile sets, which runs before the command that
+/// PowerShell is started with. It still sees whether the last command failed.
+#[test]
+fn powershell_keeps_the_prompt_of_the_person_s_profile() {
+    let folders = folders();
+    let host = serve(&folders, &[]);
+    let mut client = connect(&host);
+    let mut argv = pinrail_host::probe::powershell_argv("powershell.exe".to_string());
+    let profile = "function prompt { 'mine ' + $? + ' ' + $LASTEXITCODE + '> ' }; ";
+    argv.last_mut().unwrap().insert_str(0, profile);
+    let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+    let (id, _) = spawn(&mut client, &argv, &folders.runtime);
+    wait_for(&mut client, &id, "mine True");
+    submit(&mut client, &id, "cmd /c exit 3");
+    wait_for(&mut client, &id, "mine False 3>");
+    // a location that is no folder leaves no error behind
+    submit(&mut client, &id, r"$Error.Clear(); Set-Location HKLM:\");
+    submit(&mut client, &id, "'errors: ' + $Error.Count");
+    wait_for(&mut client, &id, "errors: 0");
+    client
+        .call("terminal.stop", json!({"terminal": id}))
+        .unwrap();
+}

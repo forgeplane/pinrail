@@ -757,8 +757,12 @@ pub fn foreground_group(master: &Master) -> Option<u32> {
 }
 
 /// Whether a shell's arguments give it a command to run: `cmd /c`,
-/// `powershell -Command` or `-File`, `sh -c`.
+/// `powershell -Command` or `-File`, `sh -c`. With `-NoExit`, PowerShell
+/// runs it first and then is a shell a person types into.
 fn runs_a_command(args: &[String]) -> bool {
+    if args.iter().any(|arg| arg.eq_ignore_ascii_case("-noexit")) {
+        return false;
+    }
     args.iter().skip(1).any(|arg| {
         let arg = arg.to_ascii_lowercase();
         matches!(
@@ -1158,6 +1162,9 @@ mod tests {
         assert!(runs_a_command(&args(&["sh", "-c", "x"])));
         assert!(!runs_a_command(&args(&["cmd", "/d", "/q"])));
         assert!(!runs_a_command(&args(&["pwsh", "-NoLogo"])));
+        assert!(!runs_a_command(&args(&[
+            "pwsh", "-NoExit", "-Command", "x"
+        ])));
     }
 
     #[test]

@@ -95,13 +95,46 @@ pub fn shell_argv(login: bool) -> Vec<String> {
 /// The command that starts PowerShell for the person to type in:
 /// PowerShell 7 when it is on `path`, the person's `PATH`, or else Windows
 /// PowerShell, which every Windows has. Windows has no login shells.
+/// `-NoExit` runs [`FOLLOW_FOLDER`] after the person's profile and leaves
+/// the shell open.
 #[cfg(windows)]
 pub fn shell_argv(_login: bool, path: Option<&str>) -> Vec<String> {
     let shell = crate::environment::find_program("pwsh.exe", path)
         .map(|found| found.display().to_string())
         .unwrap_or_else(|| "powershell.exe".to_string());
-    vec![shell]
+    powershell_argv(shell)
 }
+
+/// The command that starts the PowerShell `shell` for a person to type in.
+#[cfg(windows)]
+pub fn powershell_argv(shell: String) -> Vec<String> {
+    vec![
+        shell,
+        "-NoExit".into(),
+        "-Command".into(),
+        FOLLOW_FOLDER.into(),
+    ]
+}
+
+/// Has PowerShell move its process to its current folder at each prompt.
+/// `Set-Location` leaves the process where it started, and the host reads a
+/// terminal's folder from the process. In a location that is no folder, such
+/// as `HKLM:\`, the process stays in the last folder.
+///
+/// The person's own prompt runs first, so that it sees `$?` as their command
+/// left it. A folder that the process cannot move to leaves no error in
+/// `$Error`. A PowerShell that an administrator restricted to a constrained
+/// language does not allow the move, and keeps its prompt as it is.
+#[cfg(windows)]
+const FOLLOW_FOLDER: &str = "\
+if ($ExecutionContext.SessionState.LanguageMode -eq 'FullLanguage') { & { \
+$theirs = $function:prompt; \
+$function:global:prompt = { \
+& $theirs; \
+try { [Environment]::CurrentDirectory = \
+$ExecutionContext.SessionState.Path.CurrentFileSystemLocation.ProviderPath } \
+catch { $Error.RemoveAt(0) } \
+}.GetNewClosure() } }";
 
 /// Runs the person's login shell once and reads its environment.
 pub fn probe(shell: Option<&str>, timeout: Duration) -> Outcome {
@@ -440,9 +473,9 @@ mod windows_tests {
         let pwsh = dir.path().join("pwsh.exe");
         std::fs::write(&pwsh, "").unwrap();
         let path = format!(r"C:\nowhere;{}", dir.path().display());
-        assert_eq!(shell_argv(true, Some(&path)), [pwsh.display().to_string()]);
-        assert_eq!(shell_argv(true, Some(r"C:\nowhere")), ["powershell.exe"]);
-        assert_eq!(shell_argv(false, None), ["powershell.exe"]);
+        assert_eq!(shell_argv(true, Some(&path))[0], pwsh.display().to_string());
+        assert_eq!(shell_argv(true, Some(r"C:\nowhere"))[0], "powershell.exe");
+        assert_eq!(shell_argv(false, None)[0], "powershell.exe");
     }
 
     #[test]
