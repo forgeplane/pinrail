@@ -1393,17 +1393,60 @@ test("a server's page shows its system, its version and its agents, and Back ret
   await expect.element(page.getByTestId("host-h_box")).toBeVisible();
 });
 
-test("a server's page shows every problem, the PATH hint included", async () => {
+test("a server's page puts each warning on its step", async () => {
   fake.hosts = [
     local,
     {
       ...box,
-      link: { ...notInstalled, install: "current", probe: { ...probe, host_version: "0.7.0", user: "root" } },
+      link: { ...linkedLink, probe: { ...probe, host_version: "0.7.0", user: "root", linger: false } },
     },
   ];
   await render(<HostsSection open />);
   await page.getByRole("button", { name: "Open box" }).click();
-  const view = page.getByTestId("host-page-h_box");
-  await expect.element(view.getByText('export PATH="$HOME/.local/bin:$PATH"')).toBeVisible();
-  await expect.element(view.getByText("Agents on box stop when you log out of it.", { exact: false })).toBeVisible();
+  const step = (name: string) => page.getByTestId(`host-step-${name}`);
+  await expect.element(step("reach")).toHaveClass(/is-done/);
+  await expect.element(step("login").getByText("As root")).toBeVisible();
+  await expect.element(step("pinrail")).toHaveClass(/is-warn/);
+  await expect
+    .element(step("pinrail").getByText("Agents on box stop when you log out of it.", { exact: false }))
+    .toBeVisible();
+  await expect.element(step("agents")).toHaveClass(/is-warn/);
+  await expect.element(step("agents").getByText('export PATH="$HOME/.local/bin:$PATH"')).toBeVisible();
+});
+
+test("a server's page opens the first step that failed, and the steps after it wait", async () => {
+  fake.hosts = [
+    local,
+    { ...box, link: notInstalled },
+    {
+      ...box,
+      id: "h_pi",
+      name: "pi",
+      link: { enabled: true, state: "unreachable", message: "ssh: connect to host pi port 22: Connection refused" },
+    },
+  ];
+  await render(<HostsSection open />);
+  const step = (name: string) => page.getByTestId(`host-step-${name}`);
+  await page.getByRole("button", { name: "Open box" }).click();
+  await expect.element(step("login")).toHaveClass(/is-done/);
+  await expect.element(step("pinrail")).toHaveClass(/is-failed/);
+  await expect.element(step("pinrail").getByRole("button", { name: "Install Pinrail on box" })).toBeVisible();
+  await expect.element(step("agents").getByText("Waits for the step before")).toBeVisible();
+
+  await page.getByRole("button", { name: "Back to Hosts" }).click();
+  await page.getByRole("button", { name: "Open pi" }).click();
+  await expect.element(step("reach")).toHaveClass(/is-failed/);
+  await expect.element(step("reach").getByRole("button", { name: "Try pi again" })).toBeVisible();
+  await expect.element(step("login").getByText("Waits for the step before")).toBeVisible();
+});
+
+test("a server's page folds its steps into one line once every step is done", async () => {
+  fake.agents.h_box = [agent("claude-code", "Claude Code", "connected")];
+  fake.hosts = [local, { ...box, link: linkedLink }];
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Open box" }).click();
+  const folded = page.getByRole("button", { name: "Show the setup steps" });
+  await expect.element(folded).toHaveTextContent("ReachedLogged inPinrail 0.7.0Agents");
+  await folded.click();
+  await expect.element(page.getByTestId("host-step-agents").getByText("1 agent, 1 reports to Pinrail")).toBeVisible();
 });

@@ -27,8 +27,16 @@ export type HostActions = {
 const TRYING_SHOWS_MS = 800;
 
 /** A problem of a server and the button that fixes it, if one does. */
+/** The steps that make a server ready, in order: Pinrail reaches it, logs
+ *  in to it or is paired with it, runs on it, and finds its agents. */
+export type Step = "reach" | "login" | "pinrail" | "agents";
+
 export type Problem = {
   tone: "warn" | "danger";
+  /** the step it belongs to, on the server's page */
+  step: Step;
+  /** a problem that does not stop agents from starting, such as a hint */
+  warning?: boolean;
   text: ReactNode;
   /** what ssh said in full, behind Show the SSH error */
   ssh?: string;
@@ -51,6 +59,7 @@ export function problems(
   if (needsLogin(host)) {
     list.push({
       tone: "warn",
+      step: "login",
       text: `Pinrail needs you to log in to this server${why}`,
       ssh: link.message,
       action: { label: "Log in", name: `Log in to ${host.name}`, onClick: actions.onLogIn, primary: true },
@@ -58,6 +67,7 @@ export function problems(
   } else if (link.state === "unreachable") {
     list.push({
       tone: "danger",
+      step: "reach",
       text: `Pinrail ${actions.tried ? "still cannot" : "cannot"} reach this server${why}`,
       ssh: link.message,
       action: {
@@ -79,6 +89,7 @@ export function problems(
   if (refused) {
     list.push({
       tone: "warn",
+      step: "login",
       text: (
         <>
           The server keeps refusing this computer, as it does when another computer removed it from the devices paired
@@ -88,10 +99,11 @@ export function problems(
       ),
       action: pairAgain,
     });
-  } else if (dropped) list.push({ tone: "warn", text: dropped });
+  } else if (dropped) list.push({ tone: "warn", step: "reach", text: dropped });
   if (link.connection?.state === "taken_over") {
     list.push({
       tone: "warn",
+      step: "pinrail",
       text: "Pinrail on another computer is using this server. A server works with one computer at a time.",
       action: { label: "Take over", name: `Take over ${host.name}`, onClick: actions.onTakeOver },
     });
@@ -99,12 +111,14 @@ export function problems(
   if (link.duplicate_of) {
     list.push({
       tone: "warn",
+      step: "reach",
       text: `This server is already added as ${link.duplicate_of}. Pinrail connects to it there, and you can remove this one.`,
     });
   }
   if (host.kind === "direct" && link.connection?.state === "unpaired") {
     list.push({
       tone: "warn",
+      step: "login",
       text: (
         <>
           Another computer removed this computer from the devices paired with this server. To connect again, run this on{" "}
@@ -117,6 +131,8 @@ export function problems(
   } else if (host.kind === "ssh" && host.unpaired) {
     list.push({
       tone: "warn",
+      step: "reach",
+      warning: true,
       text: "Another computer removed this computer from the devices paired with this server. Pinrail connects to it over SSH only.",
       action: pairAgain,
     });
@@ -126,12 +142,14 @@ export function problems(
   if (incompatible && link.connection?.newer === true) {
     list.push({
       tone: "warn",
+      step: "pinrail",
       text: "This server has a newer Pinrail than this app. Update this app to connect to it.",
       action: tryAgain,
     });
   } else if (host.kind === "direct" && link.install === "upgrade" && link.upgrade_command) {
     list.push({
       tone: "warn",
+      step: "pinrail",
       text: (
         <>
           This server has an older Pinrail than this app. Run this on {host.name} to upgrade it:
@@ -143,16 +161,18 @@ export function problems(
   }
   if (link.state !== "logged_in") return [...list, ...agentProblems(host, agents)];
   const probe = link.probe;
-  if (link.probe_error) list.push({ tone: "danger", text: link.probe_error });
+  if (link.probe_error) list.push({ tone: "danger", step: "pinrail", text: link.probe_error });
   else if (probe && !probe.supported) {
     list.push({
       tone: "danger",
+      step: "pinrail",
       text: `${probe.system} ${probe.arch} is not supported. Pinrail runs on Linux and macOS, on x86-64 and arm64.`,
     });
   }
   if (link.install === "needed") {
     list.push({
       tone: "warn",
+      step: "pinrail",
       text: "Pinrail is not installed on this server. Install it to start agents there.",
       action: {
         label: "Install Pinrail",
@@ -164,6 +184,7 @@ export function problems(
   } else if (link.install === "upgrade") {
     list.push({
       tone: "warn",
+      step: "pinrail",
       text: `This server has Pinrail ${probe?.host_version ?? "of an older version"}, and this app needs a newer one.`,
       action: {
         label: "Upgrade Pinrail",
@@ -176,6 +197,8 @@ export function problems(
   if (page && pathHint(host)) {
     list.push({
       tone: "warn",
+      step: "agents",
+      warning: true,
       text: (
         <>
           Your login shell does not find <span className="mono">pinrail</span>. Add{" "}
@@ -188,6 +211,8 @@ export function problems(
   if (stopsAtLogout(host)) {
     list.push({
       tone: "warn",
+      step: "pinrail",
+      warning: true,
       text: (
         <>
           Agents on {host.name} stop when you log out of it. Run{" "}
@@ -205,6 +230,8 @@ function agentProblems(host: Host, { found, busy, change }: HostAgentsState): Pr
     agent.state === "outdated"
       ? {
           tone: "warn",
+          step: "agents",
+          warning: true,
           text: `${agent.name} needs an update. Its Pinrail skill and hooks are from an older version.`,
           action: {
             label: "Update",
@@ -215,6 +242,8 @@ function agentProblems(host: Host, { found, busy, change }: HostAgentsState): Pr
         }
       : {
           tone: "warn",
+          step: "agents",
+          warning: true,
           text: `${agent.name} does not report its status to Pinrail.`,
           action: {
             label: "Set up reporting",
@@ -251,6 +280,7 @@ export function localProblems(host: Host, onTakeOver: () => void): Problem[] {
     ? [
         {
           tone: "warn",
+          step: "pinrail",
           text: "Pinrail on another computer is using this computer as a server. A host works with one computer at a time.",
           action: { label: "Take over", name: `Take over ${host.name}`, onClick: onTakeOver },
         },

@@ -21,7 +21,7 @@ Once Pinrail can log in, the row shows how many agents it found on the server. I
 
 On a Linux server, Pinrail also turns on lingering for your user, so that the agents keep running after you log out. If the server does not allow it, the row shows the command to run there.
 
-When a server needs something from you, its row shows the most pressing problem with the button that fixes it: first what stops agents from starting there, then what could stop them later, then an agent whose reporting needs an update or is not set up. Click **+1 more** to see the others. Click a server's row to open its page, which shows every problem, the agents on the server, how it is connected, its system and Pinrail version with **Reinstall**, and the devices paired with it.
+When a server needs something from you, its row shows the most pressing problem with the button that fixes it: first what stops agents from starting there, then what could stop them later, then an agent whose reporting needs an update or is not set up. Click **+1 more** to see the others. Click a server's row to open its page. At the top, the page shows the steps that make the server ready: Pinrail reaches it, logs in to it or is paired with it, runs on it, and finds its agents. The first step that failed shows what went wrong and the button that fixes it, and a warning, such as agents that stop when you log out, shows on its step. The page also shows the agents on the server, how it is connected, its system and Pinrail version with **Reinstall**, and the devices paired with it.
 
 ### Pair with a code
 

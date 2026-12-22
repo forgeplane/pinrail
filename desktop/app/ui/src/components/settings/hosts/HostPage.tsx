@@ -4,11 +4,11 @@ import type { Host } from "../../../api/runtime";
 import { SettingsGroup } from "../layout";
 import { HostAgentList, useHostAgents } from "./HostAgents";
 import { HostDevices } from "./HostDevices";
-import { HostLogin } from "./HostLogin";
 import { HostState } from "./HostState";
-import { installProgress, stateOf, systemName } from "./format";
+import { HostSteps } from "./HostSteps";
+import { stateOf, systemName } from "./format";
 import { useHostsEvery } from "./polling";
-import { HostProblem, problems, useTryAgain, type HostActions } from "./problems";
+import { problems, useTryAgain, type HostActions } from "./problems";
 
 /** A line of a section on a server's page: a name, a value with a line
  *  under it, and a button. */
@@ -25,8 +25,8 @@ function Fact({ name, value, note, action }: { name: string; value: ReactNode; n
   );
 }
 
-/** A server's page in Settings › Hosts: its state and every problem with
- *  the button that fixes it, its agents, how it is connected, the devices
+/** A server's page in Settings › Hosts: its state, the steps that make it
+ *  ready with every problem and the button that fixes it, its agents, how it is connected, the devices
  *  paired with it, and Uninstall and Remove. */
 export function HostPage({
   host,
@@ -47,17 +47,15 @@ export function HostPage({
   const agents = useHostAgents(host, linked && link.install !== "uninstalling");
   const installing = link.state === "logged_in" && link.install === "installing";
   useHostsEvery(installing ? 500 : null);
-  const progress = installing ? installProgress(host) : null;
-  const list =
-    loggingIn || installing
-      ? []
-      : problems(
-          host,
-          { ...actions, onTryAgain: tryAgain, trying, tried },
-          // the agents' own section offers their fixes
-          { ...agents, found: null },
-          true,
-        );
+  const list = installing
+    ? []
+    : problems(
+        host,
+        { ...actions, onTryAgain: tryAgain, trying, tried },
+        // the agents' own section offers their fixes
+        { ...agents, found: null },
+        true,
+      );
   const system = probe?.system ? `${systemName(probe.system)} ${probe.arch}` : null;
   const version = probe?.host_version ?? null;
   const uninstallable =
@@ -82,24 +80,14 @@ export function HostPage({
           Rename
         </button>
       </div>
-      {progress ? (
-        <div className="host-install-progress" role="status">
-          <span>{progress.text}</span>
-          <progress
-            aria-label={progress.text}
-            max={1}
-            {...(progress.share === null ? {} : { value: progress.share })}
-          />
-        </div>
-      ) : null}
-      {loggingIn ? <HostLogin host={host} onDone={actions.onLoginDone} /> : null}
-      {list.length ? (
-        <div className="host-page-problems">
-          {list.map((problem, i) => (
-            <HostProblem key={i} problem={problem} />
-          ))}
-        </div>
-      ) : null}
+      <HostSteps
+        host={host}
+        problems={list}
+        agents={agents}
+        route={linked ? stateOf(host).detail : undefined}
+        loggingIn={loggingIn}
+        onLoginDone={actions.onLoginDone}
+      />
       <HostAgentList host={host} state={agents} linked={linked} />
       <SettingsGroup caption="Connection">
         <Fact

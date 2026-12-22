@@ -6881,16 +6881,95 @@ button.thread-line:hover strong {
   font-size: var(--text-lg);
   font-weight: 600;
 }
-.host-page-problems {
+/* the steps that make a server ready, at the top of its page */
+.host-steps {
+  margin: 0 0 18px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+  list-style: none;
+}
+.host-step {
+  display: grid;
+  grid-template-columns: 16px 90px minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: start;
+  padding: 9px 14px;
+  font-size: var(--text-sm);
+  line-height: 20px;
+}
+.host-step + .host-step {
+  border-top: 1px solid var(--border);
+}
+.host-step-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  color: var(--faint);
+}
+.host-step.is-done .host-step-mark {
+  color: var(--ok);
+}
+.host-step.is-warn .host-step-mark {
+  color: var(--sev-major);
+}
+.host-step.is-failed .host-step-mark {
+  color: var(--danger);
+}
+.host-step-name {
+  color: var(--dim);
+}
+.host-step.is-failed .host-step-name {
+  color: var(--text);
+  font-weight: 500;
+}
+.host-step-body {
   display: grid;
   gap: 8px;
-  margin-bottom: 18px;
+  min-width: 0;
 }
-.host-page-problems .host-problem {
+.host-step-text {
+  color: var(--dim);
+}
+.host-step.is-pending .host-step-text {
+  color: var(--faint);
+}
+.host-step .host-problem {
   grid-column: auto;
 }
-.host-page > .host-install-progress {
-  margin-bottom: 18px;
+.host-step-body:empty {
+  display: none;
+}
+.host-steps-folded {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  width: 100%;
+  margin: 0 0 18px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+  color: var(--dim);
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.host-steps-folded:hover {
+  background: var(--bg-hover);
+}
+.host-step-summary {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+}
+.host-step-summary svg {
+  color: var(--ok);
+}
+.host-steps-chevron {
+  margin-left: auto;
 }
 .host-page-list {
   margin: 0;
