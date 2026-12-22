@@ -134,7 +134,9 @@ mod tests {
             &json!({"agent": "claude-code", "session": "s1", "name": "shot.png", "size": 10}),
         )
         .unwrap();
-        let path = data.path().join("sessions/claude-code/s1/files/shot.png");
+        let path = ["sessions", "claude-code", "s1", "files", "shot.png"]
+            .iter()
+            .fold(data.path().to_path_buf(), |path, part| path.join(part));
         assert_eq!(done["path"], json!(path));
         assert_eq!(fs::read(&path).unwrap(), b"helloworld");
     }

@@ -317,6 +317,18 @@ async fn each_reconnect_after_a_ready_connection_starts_the_backoff_again() {
     assert_eq!(attempts, [1, 1, 1]);
 }
 
+/// A link whose connection is a POSIX shell running `script`, with `args`
+/// as `$0`, `$1` and on: Git for Windows' `sh` on Windows.
+fn a_shell(script: &str, args: Vec<String>) -> Connector {
+    let mut argv = common::shell(script);
+    let program = PathBuf::from(argv.remove(0));
+    argv.extend(args);
+    Connector::Command {
+        program,
+        args: argv,
+    }
+}
+
 /// A link whose connection is `pinrail-host connect --start`, run by a
 /// shell that first prints a greeting, as a login shell may, and writes
 /// its process id to `pid`, which the command keeps.
@@ -325,18 +337,47 @@ fn over_a_command(folders: &Folders, pid: &std::path::Path) -> Connector {
 echo $$ > "$1"
 export TMPDIR="$2" XDG_RUNTIME_DIR="$2" HOME="$3" SHELL=/bin/sh PINRAIL_HOST_START=detached
 exec "$0" connect --start --data-dir "$4""#;
-    Connector::Command {
-        program: PathBuf::from("/bin/sh"),
-        args: vec![
-            "-c".into(),
-            script.into(),
+    a_shell(
+        script,
+        vec![
             env!("CARGO_BIN_EXE_pinrail-host").into(),
             pid.to_string_lossy().into_owned(),
             folders.runtime.to_string_lossy().into_owned(),
             folders.home.to_string_lossy().into_owned(),
             folders.data.to_string_lossy().into_owned(),
         ],
-    }
+    )
+}
+
+/// Ends the `connect` process of a link made by [`over_a_command`], by the
+/// process id its shell wrote to `pid`.
+#[cfg(unix)]
+fn end_connection(pid: &std::path::Path, _data: &std::path::Path) {
+    let connection: u32 = std::fs::read_to_string(pid)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    common::kill(connection);
+}
+
+/// Ends the `connect` process of a link made by [`over_a_command`], found
+/// by its data folder. The process id that Git's `sh` writes can be that of
+/// a process of its own, which `connect` runs under.
+#[cfg(windows)]
+fn end_connection(_pid: &std::path::Path, data: &std::path::Path) {
+    // the folder goes in through the environment, so that no character of
+    // it is read as PowerShell or as a wildcard
+    let script = "$folder = [WildcardPattern]::Escape($env:PINRAIL_TEST_DATA); \
+         Get-CimInstance Win32_Process -Filter \"Name='pinrail-host.exe'\" | \
+         Where-Object { $_.CommandLine -like \"* connect *$folder*\" } | \
+         ForEach-Object { Stop-Process -Id $_.ProcessId -Force }";
+    let status = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-Command", script])
+        .env("PINRAIL_TEST_DATA", data)
+        .status()
+        .unwrap();
+    assert!(status.success());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -355,12 +396,7 @@ async fn a_link_over_a_command_starts_the_host_and_reconnects_to_it() {
 
     // the connection drops, as when the network goes: the link connects
     // again to the same host, which kept running
-    let connection: i32 = std::fs::read_to_string(&pid)
-        .unwrap()
-        .trim()
-        .parse()
-        .unwrap();
-    common::kill(connection as u32);
+    end_connection(&pid, &folders.data);
     let (second, _) = connected(&mut events).await;
     assert_eq!(second, first);
     assert!(link.call("host.info", json!({})).await.is_ok());
@@ -370,13 +406,10 @@ async fn a_link_over_a_command_starts_the_host_and_reconnects_to_it() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_command_that_fails_says_why_on_its_error_output() {
     let link = HostLink::start(
-        Connector::Command {
-            program: PathBuf::from("/bin/sh"),
-            args: vec![
-                "-c".into(),
-                "echo 'p@box: Permission denied (publickey).' >&2; exit 255".into(),
-            ],
-        },
+        a_shell(
+            "echo 'p@box: Permission denied (publickey).' >&2; exit 255",
+            Vec::new(),
+        ),
         "pinrail-core/test",
     );
     let mut state = link.watch();
@@ -402,18 +435,16 @@ async fn a_link_over_a_command_compresses_what_the_host_sends() {
     let carried = folders.runtime.join("carried");
     let script = r#"export TMPDIR="$1" XDG_RUNTIME_DIR="$1" HOME="$2" SHELL=/bin/sh PINRAIL_HOST_START=detached
 "$0" connect --start --data-dir "$3" | tee "$4""#;
-    let connector = Connector::Command {
-        program: PathBuf::from("/bin/sh"),
-        args: vec![
-            "-c".into(),
-            script.into(),
+    let connector = a_shell(
+        script,
+        vec![
             env!("CARGO_BIN_EXE_pinrail-host").into(),
             folders.runtime.to_string_lossy().into_owned(),
             folders.home.to_string_lossy().into_owned(),
             folders.data.to_string_lossy().into_owned(),
             carried.to_string_lossy().into_owned(),
         ],
-    };
+    );
     let link = HostLink::start(connector, "pinrail-core/test");
     connected(&mut link.events()).await;
     // lines of a redraw, much alike, as an agent prints them
@@ -959,14 +990,7 @@ sleep 0.5
 exec 0<&-
 cat "$0/subscribed"
 while sleep 0.5; do cat "$0/ping"; done"#;
-    Connector::Command {
-        program: PathBuf::from("/bin/sh"),
-        args: vec![
-            "-c".into(),
-            script.into(),
-            dir.to_string_lossy().into_owned(),
-        ],
-    }
+    a_shell(script, vec![dir.to_string_lossy().into_owned()])
 }
 
 #[tokio::test(flavor = "multi_thread")]
