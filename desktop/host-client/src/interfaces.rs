@@ -85,14 +85,89 @@ fn interface_addresses() -> Vec<IpAddr> {
     found
 }
 
-#[cfg(not(unix))]
+/// The unicast addresses of the interfaces that are up, as
+/// `GetAdaptersAddresses` lists them.
+#[cfg(windows)]
+#[allow(unsafe_code)]
 fn interface_addresses() -> Vec<IpAddr> {
-    Vec::new()
+    use windows_sys::Win32::NetworkManagement::IpHelper::{
+        GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST,
+        GetAdaptersAddresses, IP_ADAPTER_ADDRESSES_LH,
+    };
+    use windows_sys::Win32::NetworkManagement::Ndis::IfOperStatusUp;
+    use windows_sys::Win32::Networking::WinSock::{
+        AF_INET, AF_INET6, AF_UNSPEC, SOCKADDR_IN, SOCKADDR_IN6,
+    };
+    const ERROR_BUFFER_OVERFLOW: u32 = 111;
+    let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+    // 15 KB is enough on most machines; Windows says when it is not, and
+    // how much it needs, which can grow before the next call
+    let mut size: u32 = 15 * 1024;
+    let mut buffer: Vec<u64> = Vec::new();
+    for _ in 0..3 {
+        buffer = vec![0u64; (size as usize).div_ceil(8)];
+        // SAFETY: the buffer holds `size` bytes, aligned for the list.
+        let result = unsafe {
+            GetAdaptersAddresses(
+                u32::from(AF_UNSPEC),
+                flags,
+                std::ptr::null(),
+                buffer.as_mut_ptr().cast(),
+                &mut size,
+            )
+        };
+        match result {
+            0 => break,
+            ERROR_BUFFER_OVERFLOW => continue,
+            _ => return Vec::new(),
+        }
+    }
+    let mut found = Vec::new();
+    let mut adapter = buffer.as_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>();
+    // SAFETY: Windows wrote a list of adapters into the buffer, each with
+    // a list of addresses, which live as long as the buffer
+    unsafe {
+        while !adapter.is_null() {
+            if (*adapter).OperStatus == IfOperStatusUp {
+                let mut unicast = (*adapter).FirstUnicastAddress;
+                while !unicast.is_null() {
+                    let address = (*unicast).Address.lpSockaddr;
+                    if !address.is_null() {
+                        match (*address).sa_family {
+                            AF_INET => {
+                                let v4 = &*address.cast::<SOCKADDR_IN>();
+                                let octets = v4.sin_addr.S_un.S_addr.to_ne_bytes();
+                                found.push(IpAddr::from(octets));
+                            }
+                            AF_INET6 => {
+                                let v6 = &*address.cast::<SOCKADDR_IN6>();
+                                found.push(IpAddr::from(v6.sin6_addr.u.Byte));
+                            }
+                            _ => {}
+                        }
+                    }
+                    unicast = (*unicast).Next;
+                }
+            }
+            adapter = (*adapter).Next;
+        }
+    }
+    found
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The address a device reaches a Windows server at, for the direct
+    /// link and the pairing code. The machine the tests run on has one.
+    #[cfg(windows)]
+    #[test]
+    fn a_windows_machine_lists_the_addresses_of_its_interfaces() {
+        let found = addresses();
+        assert!(!found.is_empty());
+        assert!(found.iter().all(|ip| !ip.is_loopback()), "{found:?}");
+    }
 
     #[test]
     fn addresses_are_sorted_by_their_network() {
