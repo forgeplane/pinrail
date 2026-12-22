@@ -212,7 +212,7 @@ vi.mock("../../../api/runtime", async (real) => {
         );
         return fake.devices[id];
       },
-      hostDirect: async (id: string) => fake.direct[id],
+      hostDirect: async (id: string) => fake.direct[id] ?? { addresses: [], direct: null },
       setHostDirect: async (id: string, addresses: string[], port?: number) => {
         fake.direct[id] = { ...fake.direct[id], direct: { addresses, port: port ?? 47620 } };
         return fake.direct[id];
@@ -972,42 +972,56 @@ test("a connected server says whether it is reached directly or over SSH", async
   await expect.element(page.getByTestId("host-h_lab").getByText("Direct over Tailscale")).toBeVisible();
 });
 
-test("Direct connection turns on at the Tailscale address unless the person picks another", async () => {
+test("a server's route is chosen on its page, and takes effect with Save", async () => {
   fake.direct.h_box = found;
   fake.hosts = [local, { ...box, link: linkedLink }];
   await render(<HostsSection open />);
   await page.getByRole("button", { name: "Open box" }).click();
-  await page.getByRole("button", { name: "Direct connection" }).click();
-  const dialog = page.getByRole("dialog", { name: "Direct connection to box" });
-  await expect.element(dialog.getByRole("radio", { name: /^100\.90\.142\.95/ })).toBeChecked();
-  await expect.element(dialog.getByRole("button", { name: "Turn off" })).not.toBeInTheDocument();
+  const route = page.getByRole("radiogroup", { name: "Route" });
+  // over SSH until a direct address is chosen, Tailscale first
+  await expect.element(route.getByRole("radio", { name: "Over SSH" })).toBeChecked();
+  expect(route.getByRole("radio").elements()[1].closest("label")?.textContent).toContain("100.90.142.95");
+  await expect.element(page.getByRole("button", { name: "Save" })).not.toBeInTheDocument();
 
   // a public address warns, and another is typed
-  await dialog.getByRole("radio", { name: /^204\.168\.232\.241/ }).click();
-  await expect.element(dialog.getByText("may be reachable from the internet", { exact: false })).toBeVisible();
-  await dialog.getByRole("radio", { name: /^Another address/ }).click();
-  await expect.element(dialog.getByRole("button", { name: "Turn on" })).toBeDisabled();
-  await dialog.getByRole("textbox", { name: "IP address" }).fill("10.8.0.2");
-  await dialog.getByRole("textbox", { name: "Port" }).fill("47700");
-  await dialog.getByRole("button", { name: "Turn on" }).click();
-  await expect.element(dialog).not.toBeInTheDocument();
+  await route.getByRole("radio", { name: /^204\.168\.232\.241/ }).click();
+  await expect.element(page.getByText("may be reachable from the internet", { exact: false })).toBeVisible();
+  await route.getByRole("radio", { name: /^Another address/ }).click();
+  await expect.element(page.getByRole("button", { name: "Save" })).toBeDisabled();
+  await page.getByRole("textbox", { name: "IP address" }).fill("10.8.0.2");
+  await page.getByRole("button", { name: "Change port" }).click();
+  await page.getByRole("textbox", { name: "Port" }).fill("47700");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect.element(page.getByRole("button", { name: "Save" })).not.toBeInTheDocument();
   expect(fake.direct.h_box.direct).toEqual({ addresses: ["10.8.0.2"], port: 47700 });
+  await expect.element(page.getByRole("textbox", { name: "IP address" })).toHaveValue("10.8.0.2");
+  await expect.element(page.getByRole("textbox", { name: "Port" })).toHaveValue("47700");
 
-  // opened again, it shows what is set, and turns off
-  await page.getByRole("button", { name: "Direct connection" }).click();
-  await expect.element(dialog.getByRole("textbox", { name: "IP address" })).toHaveValue("10.8.0.2");
-  await expect.element(dialog.getByRole("textbox", { name: "Port" })).toHaveValue("47700");
-  await dialog.getByRole("button", { name: "Turn off" }).click();
-  await expect.element(dialog).not.toBeInTheDocument();
+  // Over SSH turns the direct connection off
+  await route.getByRole("radio", { name: "Over SSH" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect.element(page.getByRole("button", { name: "Save" })).not.toBeInTheDocument();
   expect(fake.direct.h_box.direct).toBeNull();
 });
 
-test("a server that is not connected has no Direct connection", async () => {
+test("Cancel puts the route back as it is set", async () => {
+  fake.direct.h_box = found;
+  fake.hosts = [local, { ...box, link: linkedLink }];
+  await render(<HostsSection open />);
+  await page.getByRole("button", { name: "Open box" }).click();
+  const route = page.getByRole("radiogroup", { name: "Route" });
+  await route.getByRole("radio", { name: /^100\.90\.142\.95/ }).click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect.element(route.getByRole("radio", { name: "Over SSH" })).toBeChecked();
+  expect(fake.direct.h_box.direct).toBeNull();
+});
+
+test("a server that is not connected has no route to choose", async () => {
   fake.hosts = [local, { ...box, link: { enabled: true, state: "unreachable" } }];
   await render(<HostsSection open />);
   await page.getByRole("button", { name: "Open box" }).click();
   await expect.element(page.getByText("Not connected", { exact: true })).toBeVisible();
-  await expect.element(page.getByRole("button", { name: "Direct connection" })).not.toBeInTheDocument();
+  await expect.element(page.getByRole("radiogroup", { name: "Route" })).not.toBeInTheDocument();
 });
 
 const LINK = "pinrail://pair?address=100.90.142.95&port=47620&host=aG9zdA&secret=c2VjcmV0";
@@ -1133,7 +1147,7 @@ test("leaving Settings while a pairing waits stops it", async () => {
   expect(fake.cancelledPairings).toEqual(["hp_1"]);
 });
 
-test("a server paired with a code shows the command that upgrades it, and cannot turn off its direct connection", async () => {
+test("a server paired with a code shows the command that upgrades it, and has no SSH route", async () => {
   const command = "curl -fsSL https://pinrail.dev/install.sh | sh -s -- --server";
   fake.direct.h_pi = { ...found, direct: { addresses: ["100.90.142.95"], port: 47620 } };
   fake.hosts = [local, { ...pi, link: { ...pi.link, install: "upgrade", upgrade_command: command } }];
@@ -1146,10 +1160,10 @@ test("a server paired with a code shows the command that upgrades it, and cannot
   await page.getByRole("button", { name: "Open pi" }).click();
   // uninstalling needs SSH
   await expect.element(page.getByRole("button", { name: "Uninstall Pinrail" })).not.toBeInTheDocument();
-  await page.getByRole("button", { name: "Direct connection" }).click();
-  const dialog = page.getByRole("dialog", { name: "Direct connection to pi" });
-  await expect.element(dialog.getByRole("button", { name: "Save" })).toBeVisible();
-  await expect.element(dialog.getByRole("button", { name: "Turn off" })).not.toBeInTheDocument();
+  // with no SSH, it always has an address
+  const route = page.getByRole("radiogroup", { name: "Route" });
+  await expect.element(route.getByRole("radio", { name: /^100\.90\.142\.95/ })).toBeChecked();
+  await expect.element(route.getByRole("radio", { name: "Over SSH" })).not.toBeInTheDocument();
 });
 
 test("a server another computer took over says so, and Take over connects to it again", async () => {
@@ -1179,18 +1193,17 @@ test("this computer, used as a server by another computer, says so and offers Ta
   expect(fake.takenOver).toEqual(["local"]);
 });
 
-test("the direct connection of a server paired with a code keeps the addresses the dialog does not show", async () => {
+test("the route of a server paired with a code keeps the addresses the page does not show", async () => {
   fake.direct.h_pi = { ...found, direct: { addresses: ["100.90.142.95", "10.8.0.2"], port: 47620 } };
   fake.hosts = [local, pi];
   await render(<HostsSection open />);
   await page.getByRole("button", { name: "Open pi" }).click();
-  await page.getByRole("button", { name: "Direct connection" }).click();
-  const dialog = page.getByRole("dialog", { name: "Direct connection to pi" });
-  await expect.element(dialog.getByText("checks that this computer can reach it", { exact: false })).toBeVisible();
-  await expect.element(dialog.getByText("uses SSH", { exact: false })).not.toBeInTheDocument();
-  await dialog.getByLabelText("Port").fill("47700");
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await expect.element(page.getByText("checks that this computer can reach it", { exact: false })).toBeVisible();
+  await expect.element(page.getByText("uses SSH", { exact: false })).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Change port" }).click();
+  await page.getByLabelText("Port").fill("47700");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect.element(page.getByRole("button", { name: "Save" })).not.toBeInTheDocument();
   expect(fake.direct.h_pi.direct).toEqual({ addresses: ["100.90.142.95", "10.8.0.2"], port: 47700 });
 });
 
@@ -1219,20 +1232,16 @@ test("an address typed by hand is told apart by its network", () => {
   expect(typedNetwork("not an address")).toBeUndefined();
 });
 
-test("a public address typed in the Direct connection dialog is warned about", async () => {
+test("a public address typed as the route is warned about", async () => {
   fake.direct.h_box = found;
   fake.hosts = [local, { ...box, link: linkedLink }];
   await render(<HostsSection open />);
   await page.getByRole("button", { name: "Open box" }).click();
-  await page.getByRole("button", { name: "Direct connection" }).click();
-  const dialog = page.getByRole("dialog", { name: "Direct connection to box" });
-  await dialog.getByRole("radio", { name: /^Another address/ }).click();
-  await dialog.getByLabelText("IP address").fill("203.0.113.7");
-  await expect.element(dialog.getByText("may be reachable from the internet", { exact: false })).toBeVisible();
-  await dialog.getByLabelText("IP address").fill("10.8.0.2");
-  await expect
-    .element(dialog.getByText("may be reachable from the internet", { exact: false }))
-    .not.toBeInTheDocument();
+  await page.getByRole("radio", { name: /^Another address/ }).click();
+  await page.getByLabelText("IP address").fill("203.0.113.7");
+  await expect.element(page.getByText("may be reachable from the internet", { exact: false })).toBeVisible();
+  await page.getByLabelText("IP address").fill("10.8.0.2");
+  await expect.element(page.getByText("may be reachable from the internet", { exact: false })).not.toBeInTheDocument();
 });
 
 test("a server reached with SSH that another computer unpaired this one from offers Pair again", async () => {
@@ -1329,16 +1338,16 @@ test("a server that speaks another version says which side to upgrade, and Try a
   expect(fake.reconnected).toEqual(["h_pi", "h_new"]);
 });
 
-test("a port that is not a number is refused in the Direct connection dialog", async () => {
+test("a route's port that is not a number is refused", async () => {
   fake.direct.h_box = found;
   fake.hosts = [local, { ...box, link: linkedLink }];
   await render(<HostsSection open />);
   await page.getByRole("button", { name: "Open box" }).click();
-  await page.getByRole("button", { name: "Direct connection" }).click();
-  const dialog = page.getByRole("dialog", { name: "Direct connection to box" });
-  await dialog.getByLabelText("Port").fill("4762o");
-  await dialog.getByRole("button", { name: "Turn on" }).click();
-  await expect.element(dialog.getByText("The port must be a number from 1024 to 65535.")).toBeVisible();
+  await page.getByRole("radio", { name: /^100\.90\.142\.95/ }).click();
+  await page.getByRole("button", { name: "Change port" }).click();
+  await page.getByLabelText("Port").fill("4762o");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect.element(page.getByText("The port must be a number from 1024 to 65535.")).toBeVisible();
   expect(fake.direct.h_box.direct).toBeNull();
 });
 
@@ -1383,7 +1392,7 @@ test("a server's page shows its system, its version and its agents, and Back ret
   await expect.element(view.getByRole("heading", { name: "box" })).toBeVisible();
   await expect.element(view.getByText("Linux x86_64")).toBeVisible();
   await expect.element(view.getByText("0.7.0", { exact: true })).toBeVisible();
-  await expect.element(view.getByText("Over SSH", { exact: true })).toBeVisible();
+  await expect.element(view.getByText("Over SSH", { exact: true }).first()).toBeVisible();
   // only the agents found on the server
   const agents = view.getByRole("list", { name: "Agents on box" });
   await expect.element(agents.getByText("Reports to Pinrail")).toBeVisible();

@@ -10,7 +10,6 @@ import { errorMessage } from "../../../api/client";
 import { runtime, type Host } from "../../../api/runtime";
 import { SettingsGroup } from "../layout";
 import { AddHostDialog } from "./AddHostDialog";
-import { DirectConnectionDialog } from "./DirectConnectionDialog";
 import { HostPage } from "./HostPage";
 import { HostRow } from "./HostRow";
 import { InstallDialog, UninstallDialog } from "./InstallDialogs";
@@ -30,7 +29,6 @@ export function HostsSection({ open }: { open: boolean }) {
   // the Pair with a code dialog, for a server that no longer pairs this computer
   const [pairingAgain, setPairingAgain] = useState(false);
   const [renaming, setRenaming] = useState<Host | null>(null);
-  const [directing, setDirecting] = useState<Host | null>(null);
   const [removing, setRemoving] = useState<Host | null>(null);
   // the servers whose login is open in their rows
   const [loggingIn, setLoggingIn] = useState<string[]>([]);
@@ -94,7 +92,7 @@ export function HostsSection({ open }: { open: boolean }) {
         ? setPairingAgain(true)
         : void runtime.pairHostAgain(host.id).then(load, (e: unknown) => setError(errorMessage(e))),
     onRename: () => setRenaming(host),
-    onDirect: () => setDirecting(host),
+    onChanged: () => void load(),
     onRemove: () => setRemoving(host),
   });
 
@@ -157,15 +155,6 @@ export function HostsSection({ open }: { open: boolean }) {
             void load();
           }}
           onClose={() => setPairingAgain(false)}
-        />
-      ) : null}
-      {directing ? (
-        <DirectConnectionDialog
-          host={directing}
-          onClose={() => {
-            setDirecting(null);
-            void load();
-          }}
         />
       ) : null}
       {renaming ? (

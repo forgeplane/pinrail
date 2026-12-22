@@ -4,6 +4,7 @@ import type { Host } from "../../../api/runtime";
 import { SettingsGroup } from "../layout";
 import { HostAgentList, useHostAgents } from "./HostAgents";
 import { HostDevices } from "./HostDevices";
+import { HostRoute } from "./HostRoute";
 import { HostState } from "./HostState";
 import { HostSteps } from "./HostSteps";
 import { stateOf, systemName } from "./format";
@@ -90,18 +91,7 @@ export function HostPage({
       />
       <HostAgentList host={host} state={agents} linked={linked} />
       <SettingsGroup caption="Connection">
-        <Fact
-          name="Route"
-          value={linked ? (stateOf(host).detail ?? "Connected") : "Not connected"}
-          note={linked ? "Pinrail can connect directly over Tailscale, the local network or a VPN." : undefined}
-          action={
-            linked ? (
-              <button type="button" className="chrome-button" onClick={actions.onDirect}>
-                Direct connection
-              </button>
-            ) : undefined
-          }
-        />
+        <HostRoute host={host} linked={linked} onChanged={actions.onChanged} />
         {system ? <Fact name="System" value={system} /> : null}
         {probe ? (
           <Fact

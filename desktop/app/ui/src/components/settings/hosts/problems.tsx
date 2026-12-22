@@ -19,7 +19,8 @@ export type HostActions = {
   /** connects again to a server that speaks another version of the protocol */
   onReconnect: () => void;
   onRename: () => void;
-  onDirect: () => void;
+  /** reads the hosts again, after a change on the server's page */
+  onChanged: () => void;
   onRemove: () => void;
 };
 

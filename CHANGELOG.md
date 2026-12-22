@@ -45,7 +45,7 @@ The `pinrail` command ships inside the app and carries the app's version.
   the ones that should no longer connect to it. The list shows once a
   second computer is paired.
 - Connect to a server directly, without SSH, over Tailscale, the local
-  network or a VPN. Turn it on with **Direct connection** on the server's
+  network or a VPN. Choose the address under **Route** on the server's
   page in Settings › Hosts. Pinrail uses SSH when the address cannot be
   reached, switches back to the direct connection once it works again,
   and shows which way each server is connected.

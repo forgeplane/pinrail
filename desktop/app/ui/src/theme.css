@@ -7007,6 +7007,24 @@ button.thread-line:hover strong {
 .host-fact-name {
   color: var(--dim);
 }
+/* the route's choice, on a server's page */
+.host-fact.host-route {
+  align-items: start;
+}
+.host-route .host-fact-name {
+  padding-top: 8px;
+}
+.host-route .host-fact-value {
+  display: grid;
+  gap: 10px;
+}
+.host-route .host-fact-value > small {
+  margin: 0;
+}
+.host-route-actions {
+  display: flex;
+  gap: 8px;
+}
 .host-danger-button {
   color: var(--danger);
 }

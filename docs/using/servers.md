@@ -59,14 +59,14 @@ This computer proves who it is with the key in the file `device-key` in Pinrail'
 
 Over a direct connection, Pinrail reaches the server's host without SSH, for example over Tailscale, the local network or a VPN. The connection is encrypted, and the host accepts only the devices paired with it.
 
-To turn it on for a server that you added with SSH, open the server's page by clicking its row, and click **Direct connection** while the server is connected. Choose an address that the server has, or **Another address**, such as one on a VPN, then the port, and click **Turn on**. The port must be from 1024 to 65535, and is 47620 by default. Pinrail pairs this computer with each server that it connects to over SSH, so the server already accepts this computer.
+To turn it on for a server that you added with SSH, open the server's page by clicking its row while the server is connected. Under **Route**, choose an address that the server has, or **Another address**, such as one on a VPN, and click **Save**. The port is 47620 unless you change it with **Change port**, and must be from 1024 to 65535. Pinrail pairs this computer with each server that it connects to over SSH, so the server already accepts this computer.
 
 - The row shows how the server is connected: **Direct over Tailscale**, **Direct**, or **Over SSH**.
 - When the address cannot be reached, Pinrail connects over SSH, and it switches back to the direct connection once that works again.
 - While the direct connection is on, the host listens on that address and port all the time, also while the app is closed, and it does not exit when it is idle.
 - An address that is not on Tailscale or the local network may be reachable from the internet. The dialog says so. Choose such an address only if a firewall limits who can reach the port.
 
-To change the address or the port, open **Direct connection** again and click **Save**. To stop listening, click **Turn off**. For a server paired with a code, which has no SSH route, Pinrail checks that this computer can reach the new address before the host stops listening on the old one.
+To change the address or the port, choose another one and click **Save**. To stop listening, choose **Over SSH** and click **Save**. For a server paired with a code, which has no SSH route, Pinrail checks that this computer can reach the new address before the host stops listening on the old one.
 
 ## Paired devices
 
