@@ -538,6 +538,8 @@ fn link_servers(app: Arc<Pinrail>) {
                 () = app.runtime().hosts().hosts_changed().notified() => {}
                 () = app.logins().changed().notified() => {}
             }
+            // read before the lock is taken, as it runs a program on a Mac
+            let name = crate::hosts::device::device_name();
             let Ok(hosts) = app.runtime().hosts().hosts() else {
                 continue;
             };
@@ -565,7 +567,6 @@ fn link_servers(app: Arc<Pinrail>) {
                 }
                 keep
             });
-            let name = crate::hosts::device::device_name();
             for id in paired {
                 if linked.contains_key(&id) {
                     continue;

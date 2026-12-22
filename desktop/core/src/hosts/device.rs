@@ -43,11 +43,11 @@ pub fn device_key(data_dir: &Path) -> Option<String> {
 /// What this computer is called, for the server's list of devices.
 pub(crate) fn device_name() -> String {
     let name = if cfg!(target_os = "macos") {
-        std::process::Command::new("/usr/sbin/scutil")
-            .args(["--get", "ComputerName"])
-            .output()
-            .ok()
-            .and_then(|out| String::from_utf8(out.stdout).ok())
+        pinrail_host_client::output::output_once_exited(
+            std::process::Command::new("/usr/sbin/scutil").args(["--get", "ComputerName"]),
+        )
+        .ok()
+        .and_then(|out| String::from_utf8(out.stdout).ok())
     } else if cfg!(windows) {
         std::env::var("COMPUTERNAME").ok()
     } else {

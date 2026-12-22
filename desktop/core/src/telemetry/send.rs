@@ -81,11 +81,11 @@ fn os_version() -> &'static str {
             .map(|build| format!("10.0.{build}"));
         #[cfg(not(windows))]
         let found = if cfg!(target_os = "macos") {
-            std::process::Command::new("sw_vers")
-                .arg("-productVersion")
-                .output()
-                .ok()
-                .and_then(|out| String::from_utf8(out.stdout).ok())
+            pinrail_host_client::output::output_once_exited(
+                std::process::Command::new("sw_vers").arg("-productVersion"),
+            )
+            .ok()
+            .and_then(|out| String::from_utf8(out.stdout).ok())
         } else {
             std::fs::read_to_string("/etc/os-release")
                 .ok()

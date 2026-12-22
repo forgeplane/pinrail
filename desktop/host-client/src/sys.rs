@@ -46,6 +46,26 @@ fn sysctl_string(name: &std::ffi::CStr) -> Option<String> {
     Some(String::from_utf8_lossy(value).into_owned()).filter(|id| !id.is_empty())
 }
 
+/// Has reads of `fd` return what is there instead of waiting for more.
+pub fn set_nonblocking(fd: std::os::fd::BorrowedFd) -> std::io::Result<()> {
+    use std::os::fd::AsRawFd;
+    let fd = fd.as_raw_fd();
+    // SAFETY: the descriptor is open while it is borrowed, and only its
+    // flags are read and set.
+    let result = unsafe {
+        let flags = libc::fcntl(fd, libc::F_GETFL);
+        if flags < 0 {
+            flags
+        } else {
+            libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK)
+        }
+    };
+    if result < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
 /// Whether a process with this id exists.
 pub fn alive(pid: u32) -> bool {
     let Ok(pid) = libc::pid_t::try_from(pid) else {

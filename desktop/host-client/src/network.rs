@@ -102,11 +102,10 @@ pub fn gateway() -> Option<String> {
     }
     #[cfg(target_os = "macos")]
     {
-        let output = std::process::Command::new("/sbin/route")
-            .args(["-n", "get", "default"])
-            .stderr(std::process::Stdio::null())
-            .output()
-            .ok()?;
+        let output = crate::output::output_once_exited(
+            std::process::Command::new("/sbin/route").args(["-n", "get", "default"]),
+        )
+        .ok()?;
         macos_gateway(&String::from_utf8_lossy(&output.stdout))
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]

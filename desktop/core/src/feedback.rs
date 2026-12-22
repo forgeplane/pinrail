@@ -166,10 +166,10 @@ pub fn os_version() -> Option<String> {
     #[cfg(not(windows))]
     {
         if cfg!(target_os = "macos") {
-            let out = std::process::Command::new("/usr/bin/sw_vers")
-                .arg("-productVersion")
-                .output()
-                .ok()?;
+            let out = pinrail_host_client::output::output_once_exited(
+                std::process::Command::new("/usr/bin/sw_vers").arg("-productVersion"),
+            )
+            .ok()?;
             let version = String::from_utf8(out.stdout).ok()?.trim().to_string();
             return (!version.is_empty()).then(|| format!("macOS {version}"));
         }

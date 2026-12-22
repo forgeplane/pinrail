@@ -643,10 +643,7 @@ fn launchd_in(
 
 #[cfg(unix)]
 fn launchctl(args: &[&str]) -> io::Result<()> {
-    let output = Command::new("/bin/launchctl")
-        .args(args)
-        .stdin(Stdio::null())
-        .output()?;
+    let output = crate::output::output_once_exited(Command::new("/bin/launchctl").args(args))?;
     if output.status.success() {
         Ok(())
     } else {
