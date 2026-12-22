@@ -1,6 +1,6 @@
 // The agents on the connected servers, for Settings › Agents: each agent
-// card lists the servers it is on, and a server's menu sets up, updates or
-// stops its reporting there.
+// card lists the servers it is on, and a server's menu connects, updates
+// or disconnects it there.
 
 import { ArrowUp, Check, Plug, Unplug } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -70,14 +70,14 @@ export function useServerAgents(open: boolean) {
 export type ServerAgentsState = ReturnType<typeof useServerAgents>;
 
 const MARK: Record<HostAgent["state"], { label: string; icon: typeof Check | null }> = {
-  connected: { label: "reports to Pinrail", icon: Check },
+  connected: { label: "connected", icon: Check },
   outdated: { label: "update available", icon: ArrowUp },
-  absent: { label: "does not report", icon: null },
+  absent: { label: "not connected", icon: null },
   theirs: { label: "has its own skill", icon: null },
 };
 
 /** The servers an agent is on, a button each with a mark for its state:
- *  a check when it reports to Pinrail, an arrow when an update is
+ *  a check when it is connected, an arrow when an update is
  *  available. A server's button opens what can be done there. */
 export function AgentServers({ agent, state }: { agent: string; state: ServerAgentsState }) {
   const [menu, setMenu] = useState<{ anchor: HTMLElement; server: ServerAgents; on: HostAgent } | null>(null);
@@ -115,7 +115,7 @@ export function AgentServers({ agent, state }: { agent: string; state: ServerAge
           label={`${menu.on.name} on ${menu.server.host.name}`}
           entries={[
             ...(menu.on.state === "absent"
-              ? [{ label: "Set up reporting", icon: Plug, onPick: () => state.change(menu.server.host, agent, true) }]
+              ? [{ label: "Connect", icon: Plug, onPick: () => state.change(menu.server.host, agent, true) }]
               : []),
             ...(menu.on.state === "outdated"
               ? [{ label: "Update", icon: ArrowUp, onPick: () => state.change(menu.server.host, agent, true) }]
@@ -123,7 +123,7 @@ export function AgentServers({ agent, state }: { agent: string; state: ServerAge
             ...(menu.on.state === "connected" || menu.on.state === "outdated"
               ? [
                   {
-                    label: "Stop reporting",
+                    label: "Disconnect",
                     icon: Unplug,
                     onPick: () => state.change(menu.server.host, agent, false),
                     danger: true,

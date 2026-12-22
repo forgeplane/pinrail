@@ -209,7 +209,7 @@ function AgentCard({
       disabled={busy}
     >
       {primary ? <Plug size={13} /> : null}
-      {busy ? (command === "connect_agent" ? "Connecting…" : "Removing…") : label}
+      {busy ? (command === "connect_agent" ? "Connecting…" : "Disconnecting…") : label}
     </button>
   );
   const parts = (
@@ -245,7 +245,7 @@ function AgentCard({
             More {open ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
           </button>
         ) : null}
-        {button("Remove", "disconnect_agent")}
+        {button("Disconnect", "disconnect_agent")}
         {agent.state === "outdated" ? button("Update", "connect_agent", true) : null}
       </>
     );
@@ -433,11 +433,11 @@ export function AgentsSection({ open, focus }: { open: boolean; focus?: SettingM
         {inTauri() ? (
           <div className="settings-card agent-auto-update">
             <SettingsRow
-              label="Set up agents automatically"
-              description="Pinrail sets up each agent it finds on a server you add. When Pinrail updates, it updates the skill and hooks of each connected agent, here and on servers."
+              label="Connect agents automatically"
+              description="Pinrail connects each agent it finds on a server you add. When Pinrail updates, it updates the skill and hooks of each connected agent, here and on servers."
             >
               <Toggle
-                label="Set up agents automatically"
+                label="Connect agents automatically"
                 checked={settings.agents.auto_update}
                 onChange={setAutoUpdate}
               />

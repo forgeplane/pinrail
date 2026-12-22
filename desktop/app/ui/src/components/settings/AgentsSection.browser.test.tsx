@@ -185,8 +185,8 @@ test("an agent Pinrail does not start has no settings, and one not connected has
   ]);
   await expect.element(page.getByTestId("agent-kiro")).toBeVisible();
   expect(page.getByRole("button", { name: /settings$/ }).elements()).toHaveLength(0);
-  // Remove is a button, as Connect is
-  await expect.element(page.getByTestId("agent-kiro").getByRole("button", { name: "Remove" })).toBeVisible();
+  // Disconnect is a button, as Connect is
+  await expect.element(page.getByTestId("agent-kiro").getByRole("button", { name: "Disconnect" })).toBeVisible();
   await expect.element(page.getByTestId("agent-codex").getByRole("button", { name: "Connect" })).toBeVisible();
 });
 
@@ -225,15 +225,15 @@ test("an agent lists the servers it is on, and a server's menu updates it there"
   server("h_lab", "lab", [["claude-code", "Claude Code", "connected"]]);
   await open([agent({})]);
   const on = page.getByTestId("agent-servers-claude-code");
-  await expect.element(on.getByRole("button", { name: "lab, reports to Pinrail" })).toBeVisible();
+  await expect.element(on.getByRole("button", { name: "lab, connected" })).toBeVisible();
   await on.getByRole("button", { name: "box, update available" }).click();
   await page.getByRole("menuitem", { name: "Update" }).click();
-  await expect.element(on.getByRole("button", { name: "box, reports to Pinrail" })).toBeVisible();
+  await expect.element(on.getByRole("button", { name: "box, connected" })).toBeVisible();
   expect(servers.agents.h_box[0].state).toBe("connected");
 
-  await on.getByRole("button", { name: "lab, reports to Pinrail" }).click();
-  await page.getByRole("menuitem", { name: "Stop reporting" }).click();
-  await expect.element(on.getByRole("button", { name: "lab, does not report" })).toBeVisible();
+  await on.getByRole("button", { name: "lab, connected" }).click();
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+  await expect.element(on.getByRole("button", { name: "lab, not connected" })).toBeVisible();
 });
 
 test("Update all updates the agents here and on every server", async () => {
@@ -243,7 +243,7 @@ test("Update all updates the agents here and on every server", async () => {
     agent({ id: "codex", name: "Codex", found: false, state: "absent" }),
   ]);
   await userEvent.click(page.getByRole("button", { name: "Update all 2" }));
-  await expect.element(page.getByRole("button", { name: "box, reports to Pinrail" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "box, connected" })).toBeVisible();
   expect(native.calls).toContain("connect_agent");
   expect(servers.agents.h_box[0].state).toBe("connected");
 });
@@ -253,8 +253,8 @@ test("an agent found only on servers is listed apart from those not found", asyn
   await open([agent({}), agent({ id: "codex", name: "Codex", found: false, state: "absent" })]);
   const group = page.getByTestId("agent-group-Only on servers");
   await expect.element(group.getByText("Codex", { exact: true })).toBeVisible();
-  await group.getByRole("button", { name: "box, does not report" }).click();
-  await page.getByRole("menuitem", { name: "Set up reporting" }).click();
-  await expect.element(group.getByRole("button", { name: "box, reports to Pinrail" })).toBeVisible();
+  await group.getByRole("button", { name: "box, not connected" }).click();
+  await page.getByRole("menuitem", { name: "Connect" }).click();
+  await expect.element(group.getByRole("button", { name: "box, connected" })).toBeVisible();
   await expect.element(page.getByTestId("agent-group-Not found")).not.toBeInTheDocument();
 });

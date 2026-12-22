@@ -51,7 +51,7 @@ The host listens for the connection on the address you name with `--address`. Wi
 
 ## Agents on a server
 
-When you add a server, Pinrail sets up each agent that it finds there, so that the agent reports its status to Pinrail. An agent that already has a `pinrail` skill of your own is left alone. When Pinrail updates, it also updates the skill and hooks of the connected agents on each server. Turn off **Set up agents automatically** in *Settings › Agents* to set up and update agents yourself.
+When you add a server, Pinrail sets up each agent that it finds there, so that the agent reports its status to Pinrail. An agent that already has a `pinrail` skill of your own is left alone. When Pinrail updates, it also updates the skill and hooks of the connected agents on each server. Turn off **Connect agents automatically** in *Settings › Agents* to connect and update agents yourself.
 
 A server's page lists its agents, with **Set up reporting**, **Update** or **Stop reporting** for each. In *Settings › Agents*, each agent lists the servers that it is on. A check mark shows that it reports to Pinrail there, and an arrow shows that an update is available. Click a server to change the agent there. **Update all** updates the agents on this computer and on every connected server.
 
