@@ -50,14 +50,34 @@ pub(super) async fn answer(
     }
 }
 
+/// The command that starts the person's shell, as a login shell when
+/// `login` is set.
+#[cfg(unix)]
+fn shell_argv(login: bool, _shared: &Shared) -> Vec<String> {
+    crate::probe::shell_argv(login)
+}
+
+/// The command that starts the person's shell, found on the `PATH` of
+/// their environment, which Windows reads from the registry without
+/// running a shell. A host started over SSH has only the machine's.
+#[cfg(windows)]
+fn shell_argv(login: bool, shared: &Shared) -> Vec<String> {
+    let vars = shared.probe.get(false).vars;
+    let path = vars
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case("PATH"))
+        .map(|(_, value)| value.as_str());
+    crate::probe::shell_argv(login, path)
+}
+
 /// `terminal.spawn`: starts a program in a new terminal.
 pub(super) fn spawn(params: &Value, shared: &Shared) -> Result<Value, Failure> {
     let invalid = |what: &str| Failure("invalid", format!("{what} is missing or invalid"));
     let argv: Vec<String> = match params.get("shell") {
         // the person's shell, which only their own computer knows
         Some(kind) => match kind.as_str() {
-            Some("login") => crate::probe::shell_argv(true),
-            Some("interactive") => crate::probe::shell_argv(false),
+            Some("login") => shell_argv(true, shared),
+            Some("interactive") => shell_argv(false, shared),
             _ => return Err(invalid("shell")),
         },
         None => params

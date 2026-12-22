@@ -255,6 +255,45 @@ fn a_spawn_can_start_the_person_s_shell() {
     assert_eq!(code(refused.unwrap_err()), "invalid");
 }
 
+/// The core opens a shell with the host's environment, since the shell
+/// sets its own: the host does not run the person's login shell for it.
+#[cfg(unix)]
+#[test]
+fn a_shell_with_the_host_s_environment_runs_the_login_shell_once() {
+    use std::os::unix::fs::PermissionsExt;
+    let folders = folders();
+    let shell = folders.runtime.join("counted-shell");
+    let runs = folders.runtime.join("runs");
+    std::fs::write(
+        &shell,
+        format!(
+            "#!/bin/sh\necho run >> '{}'\necho started\nexec /bin/sh\n",
+            runs.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let binary = std::path::Path::new(env!("CARGO_BIN_EXE_pinrail-host"));
+    let mut command = common::command_of(binary, &folders, &["serve"]);
+    command.env("SHELL", &shell);
+    let host = common::started(command, &folders);
+    let mut client = connect(&host);
+    let cwd = folders.runtime.to_str().unwrap();
+    let spawned = client
+        .call(
+            "terminal.spawn",
+            json!({"shell": "login", "cwd": cwd, "cols": 80, "rows": 24, "env_base": "host"}),
+        )
+        .unwrap();
+    let id = spawned["terminal"].as_str().unwrap();
+    let deadline = Instant::now() + common::within(10);
+    while !text(&mut client, id, 0).contains("started") {
+        assert!(Instant::now() < deadline, "the shell did not start");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(std::fs::read_to_string(&runs).unwrap(), "run\n");
+}
+
 #[cfg(unix)]
 #[test]
 fn the_list_names_the_program_in_the_foreground() {

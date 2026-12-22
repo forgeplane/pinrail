@@ -92,11 +92,15 @@ pub fn shell_argv(login: bool) -> Vec<String> {
     argv
 }
 
-/// The command that starts PowerShell for the person to type in. Windows
-/// has no login shells.
+/// The command that starts PowerShell for the person to type in:
+/// PowerShell 7 when it is on `path`, the person's `PATH`, or else Windows
+/// PowerShell, which every Windows has. Windows has no login shells.
 #[cfg(windows)]
-pub fn shell_argv(_login: bool) -> Vec<String> {
-    vec!["powershell.exe".to_string()]
+pub fn shell_argv(_login: bool, path: Option<&str>) -> Vec<String> {
+    let shell = crate::environment::find_program("pwsh.exe", path)
+        .map(|found| found.display().to_string())
+        .unwrap_or_else(|| "powershell.exe".to_string());
+    vec![shell]
 }
 
 /// Runs the person's login shell once and reads its environment.
@@ -429,6 +433,17 @@ fn parse(bytes: &[u8]) -> Vars {
 #[cfg(all(test, windows))]
 mod windows_tests {
     use super::*;
+
+    #[test]
+    fn a_new_terminal_opens_powershell_7_when_it_is_on_the_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let pwsh = dir.path().join("pwsh.exe");
+        std::fs::write(&pwsh, "").unwrap();
+        let path = format!(r"C:\nowhere;{}", dir.path().display());
+        assert_eq!(shell_argv(true, Some(&path)), [pwsh.display().to_string()]);
+        assert_eq!(shell_argv(true, Some(r"C:\nowhere")), ["powershell.exe"]);
+        assert_eq!(shell_argv(false, None), ["powershell.exe"]);
+    }
 
     #[test]
     fn the_user_s_settings_come_over_the_host_s_own() {
