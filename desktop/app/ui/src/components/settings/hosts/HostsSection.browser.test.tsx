@@ -641,7 +641,9 @@ test("a server Pinrail cannot run on says so, and so does a failed probe", async
   ];
   await render(<HostsSection open onLeave={onLeave} />);
   await expect
-    .element(page.getByText("FreeBSD amd64 is not supported. Pinrail runs on Linux and macOS, on x86-64 and arm64."))
+    .element(
+      page.getByText("FreeBSD amd64 is not supported. Pinrail runs on Linux, macOS and Windows, on x86-64 and arm64."),
+    )
     .toBeVisible();
   await openHost("lab");
   await expect.element(page.getByText("The server's shell did not finish the probe.")).toBeVisible();

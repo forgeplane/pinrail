@@ -187,7 +187,7 @@ export function problems(
     list.push({
       tone: "danger",
       step: "pinrail",
-      text: `${probe.system} ${probe.arch} is not supported. Pinrail runs on Linux and macOS, on x86-64 and arm64.`,
+      text: `${probe.system} ${probe.arch} is not supported. Pinrail runs on Linux, macOS and Windows, on x86-64 and arm64.`,
     });
   }
   if (link.install === "needed") {

@@ -8,6 +8,11 @@ use std::time::Duration;
 /// Where Pinrail installs its programs on a server, under the home folder.
 pub const BIN_DIR: &str = ".local/share/pinrail/bin";
 
+/// Where Pinrail installs its programs on a Windows server, under
+/// `%LOCALAPPDATA%`: in the host's data folder there, as [`BIN_DIR`] is
+/// on Linux.
+pub const WINDOWS_BIN_DIR: &str = r"dev.pinrail.desktop\bin";
+
 /// The host's data folder, as `pinrail-host` finds it.
 pub(crate) const DATA: &str =
     r#"d="${PINRAIL_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/pinrail}""#;
@@ -16,6 +21,23 @@ pub(crate) const DATA: &str =
 /// script it reads from standard input. `sh -c` first, since the person's
 /// shell may not be a POSIX one.
 const REMOTE: &str = r#"exec sh -c 'exec "${SHELL:-/bin/sh}" -l -c "exec sh -s"'"#;
+
+/// The remote command that runs a PowerShell script read from standard
+/// input, on a Windows server. Windows PowerShell is on every Windows
+/// machine, and the command works whether the SSH server's shell is
+/// cmd.exe, PowerShell or Git Bash. The script itself would make the
+/// command too long for cmd.exe, so a short script, passed encoded, reads
+/// it.
+pub(crate) fn powershell_remote() -> String {
+    use base64::Engine;
+    let reader = "[Console]::InputEncoding = [Text.UTF8Encoding]::new($false); \
+                  Invoke-Expression ([Console]::In.ReadToEnd())";
+    let utf16: Vec<u8> = reader.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    format!(
+        "powershell -NoProfile -NonInteractive -EncodedCommand {}",
+        base64::engine::general_purpose::STANDARD.encode(utf16)
+    )
+}
 
 /// What a script printed on the server.
 pub(crate) struct Output {
@@ -42,10 +64,46 @@ pub(crate) async fn script(
     within: Duration,
     late: &str,
 ) -> Result<Output, String> {
+    run_on(ssh, shared, target, REMOTE, script, within, late).await
+}
+
+/// Runs the PowerShell `script` on the Windows server at `target`, as
+/// [`script`] runs a POSIX one.
+pub(crate) async fn powershell(
+    ssh: &Path,
+    shared: Vec<String>,
+    target: &str,
+    script: &str,
+    within: Duration,
+    late: &str,
+) -> Result<Output, String> {
+    run_on(
+        ssh,
+        shared,
+        target,
+        &powershell_remote(),
+        script,
+        within,
+        late,
+    )
+    .await
+}
+
+/// Runs `remote` on the server at `target`, with `script` on its standard
+/// input.
+async fn run_on(
+    ssh: &Path,
+    shared: Vec<String>,
+    target: &str,
+    remote: &str,
+    script: &str,
+    within: Duration,
+    late: &str,
+) -> Result<Output, String> {
     use tokio::io::AsyncWriteExt;
     let mut args = vec!["-o".to_string(), "BatchMode=yes".into(), "-T".into()];
     args.extend(shared);
-    args.extend(["--".into(), target.into(), REMOTE.into()]);
+    args.extend(["--".into(), target.into(), remote.into()]);
     let mut child = tokio::process::Command::new(ssh)
         .args(&args)
         .stdin(std::process::Stdio::piped())

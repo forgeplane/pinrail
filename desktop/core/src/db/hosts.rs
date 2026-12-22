@@ -347,13 +347,13 @@ impl Db {
         self.host(id)?.ok_or(HostError::NotFound)
     }
 
-    /// Records the system the server `id` runs, as `uname -s` or Rust
-    /// names it.
+    /// Records the system the server `id` runs, as `uname -s`, the
+    /// Windows probe or Rust names it.
     pub fn set_host_system(&self, id: &str, system: &str) -> rusqlite::Result<()> {
         let system = match system {
             "Linux" | "linux" => "linux",
             "Darwin" | "macos" => "macos",
-            "windows" => "windows",
+            "Windows" | "windows" => "windows",
             _ => return Ok(()),
         };
         self.conn().execute(
@@ -747,6 +747,17 @@ mod tests {
         ));
         // this computer can have one too
         assert!(db.set_host_icon("local", Some("home")).is_ok());
+    }
+
+    #[test]
+    fn a_windows_server_is_recorded_as_windows() {
+        let db = db();
+        let id = db.add_ssh_host("win", "dev@win").unwrap().id;
+        db.set_host_system(&id, "Windows").unwrap();
+        assert_eq!(
+            db.host(&id).unwrap().unwrap().system.as_deref(),
+            Some("windows")
+        );
     }
 
     #[test]

@@ -10,13 +10,19 @@
 //! On a server with Pinrail's host and lingering off, the script also runs
 //! `loginctl enable-linger`, which many systems allow for one's own user,
 //! so that the agents keep running after the person logs out.
+//!
+//! A Windows server is probed again with a PowerShell script, which prints
+//! the same lines. That happens when the POSIX script does not run, as
+//! with cmd.exe or PowerShell as the SSH server's shell, and when it runs
+//! under Git Bash, MSYS or Cygwin, whose `uname` does not name the CPU of
+//! the machine, and whose paths are not Windows ones.
 
 use std::path::Path;
 use std::time::Duration;
 
 use serde::Serialize;
 
-use super::ssh::BIN_DIR;
+use super::ssh::{BIN_DIR, WINDOWS_BIN_DIR};
 
 /// How long a probe may take in all.
 const PROBE_FOR: Duration = Duration::from_secs(30);
@@ -24,15 +30,16 @@ const PROBE_FOR: Duration = Duration::from_secs(30);
 /// What a server has.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Probe {
-    /// `uname -s`, such as `Linux`
+    /// `uname -s`, such as `Linux`, or `Windows`
     pub system: String,
-    /// `uname -m`, such as `x86_64`
+    /// `uname -m`, such as `x86_64`, or on Windows `x86_64` or `arm64`
     pub arch: String,
     /// Whether Pinrail runs on this system and CPU.
     pub supported: bool,
     pub user: String,
     pub home: String,
-    /// `uname -n`, the name the machine has, such as `ubuntu-8gb-hel1-1`
+    /// `uname -n`, the name the machine has, such as `ubuntu-8gb-hel1-1`,
+    /// or the computer's name on Windows
     pub hostname: String,
     /// The version `pinrail-host` installed by Pinrail reports, such as
     /// `0.7.0`.
@@ -60,9 +67,19 @@ pub struct FoundAgent {
     pub path: String,
 }
 
-/// Whether Pinrail runs on the system `uname -s` and CPU `uname -m` name.
+/// Whether Pinrail runs on the system `uname -s` and CPU `uname -m` name,
+/// or the Windows probe's.
 pub fn supported(system: &str, arch: &str) -> bool {
-    matches!(system, "Linux" | "Darwin") && matches!(arch, "x86_64" | "amd64" | "aarch64" | "arm64")
+    matches!(system, "Linux" | "Darwin" | "Windows")
+        && matches!(arch, "x86_64" | "amd64" | "aarch64" | "arm64")
+}
+
+/// Whether `uname -s` names Windows as Git for Windows, MSYS2 or Cygwin
+/// report it, such as `MINGW64_NT-10.0-26100-ARM64`.
+pub fn posix_layer_on_windows(system: &str) -> bool {
+    ["MINGW", "MSYS", "CYGWIN"]
+        .iter()
+        .any(|prefix| system.starts_with(prefix))
 }
 
 /// The script the server's shell runs: one block, which `sh` reads whole
@@ -117,6 +134,59 @@ if command -v tailscale >/dev/null; then
 fi
 {agents}echo "end=1"
 }} </dev/null 2>/dev/null
+"#
+    )
+}
+
+/// The PowerShell script that probes a Windows server, printing what
+/// [`script`] prints. `pinrail-host` there finds programs on the `PATH`
+/// of the system's and the user's settings, so the script looks for the
+/// agents there and nowhere else.
+pub fn windows_script() -> String {
+    let mut agents = String::new();
+    for agent in pinrail_runtime::registry::all() {
+        if let Some(binary) = agent.binaries.first() {
+            agents.push_str(&format!(
+                "$p = Find '{binary}'; if ($p) {{ \"agent={} $p\" }}\n",
+                agent.id
+            ));
+        }
+    }
+    format!(
+        r#"$ProgressPreference = 'SilentlyContinue'
+$ErrorActionPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+function Find($name) {{
+  Get-Command $name -CommandType Application | Select-Object -First 1 -ExpandProperty Source
+}}
+# the PATH the host gives its programs, from the system's and the user's
+# settings: an SSH session can have the system's part alone
+$env:Path = @('Machine', 'User' | ForEach-Object {{ [Environment]::GetEnvironmentVariable('Path', $_) }}) -join ';'
+"system=Windows"
+# the machine's CPU, as the system's settings name it: a program under
+# emulation, as an x64 Git Bash on ARM64 is, sees its own in its variables
+$arch = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').PROCESSOR_ARCHITECTURE
+"arch=$(switch ($arch) {{ 'AMD64' {{ 'x86_64' }} 'ARM64' {{ 'arm64' }} default {{ "$arch".ToLower() }} }})"
+"user=$env:USERNAME"
+"home=$env:USERPROFILE"
+"hostname=$env:COMPUTERNAME"
+$h = Join-Path $env:LOCALAPPDATA '{WINDOWS_BIN_DIR}\pinrail-host.exe'
+if (Test-Path -LiteralPath $h) {{
+  "host_version=$(& $h --version | Select-Object -First 1)"
+  "host_key=$(& $h key 2>$null | Select-Object -First 1)"
+}}
+$p = Find 'pinrail'
+if ($p) {{
+  "pinrail_path=$p"
+  "pinrail_version=$(& $p --version | Select-Object -First 1)"
+}}
+$t = Find 'tailscale'
+if (-not $t) {{
+  $t = Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'
+  if (-not (Test-Path -LiteralPath $t)) {{ $t = $null }}
+}}
+if ($t) {{ foreach ($a in (& $t ip)) {{ "tailscale=$a" }} }}
+{agents}"end=1"
 "#
     )
 }
@@ -181,19 +251,29 @@ pub fn parse(output: &str) -> Result<Probe, String> {
 /// Probes the server at `target` through its shared connection, with the
 /// options `shared` gives, using `ssh`.
 pub async fn probe(ssh: &Path, shared: Vec<String>, target: &str) -> Result<Probe, String> {
-    let out = super::ssh::script(
-        ssh,
-        shared,
-        target,
-        &script(),
-        PROBE_FOR,
-        "The server did not answer the probe in time.",
-    )
-    .await?;
-    parse(&out.stdout).map_err(|error| match out.last_error() {
+    let late = "The server did not answer the probe in time.";
+    let out = super::ssh::script(ssh, shared.clone(), target, &script(), PROBE_FOR, late).await?;
+    let posix = parse(&out.stdout).map_err(|error| said(error, &out));
+    if matches!(&posix, Ok(probe) if !posix_layer_on_windows(&probe.system)) {
+        return posix;
+    }
+    // a Windows server, or one whose shell does not run the POSIX script
+    let out =
+        super::ssh::powershell(ssh, shared, target, &windows_script(), PROBE_FOR, late).await?;
+    match parse(&out.stdout) {
+        Ok(probe) => Ok(probe),
+        // not Windows after all: what the POSIX script met says more
+        Err(_) if posix.is_err() => posix,
+        Err(error) => Err(said(error, &out)),
+    }
+}
+
+/// `error`, with the last line `ssh` or the server's shell wrote.
+fn said(error: String, out: &super::ssh::Output) -> String {
+    match out.last_error() {
         Some(line) => format!("{error} ssh said: {line}"),
         None => error,
-    })
+    }
 }
 
 #[cfg(test)]
@@ -241,12 +321,83 @@ mod tests {
     }
 
     #[test]
-    fn only_linux_and_macos_on_x86_64_and_arm64_are_supported() {
+    fn only_linux_macos_and_windows_on_x86_64_and_arm64_are_supported() {
         assert!(supported("Linux", "x86_64"));
         assert!(supported("Linux", "aarch64"));
         assert!(supported("Darwin", "arm64"));
+        assert!(supported("Windows", "x86_64"));
+        assert!(supported("Windows", "arm64"));
         assert!(!supported("FreeBSD", "amd64"));
         assert!(!supported("Linux", "armv7l"));
+        assert!(!supported("Windows", "x86"));
+        // what Git Bash's uname says is not the Windows probe's system
+        assert!(!supported("MINGW64_NT-10.0-26100-ARM64", "x86_64"));
+    }
+
+    #[test]
+    fn the_posix_layers_of_windows_are_recognised_by_their_system() {
+        assert!(posix_layer_on_windows("MINGW64_NT-10.0-26100-ARM64"));
+        assert!(posix_layer_on_windows("MSYS_NT-10.0-19045"));
+        assert!(posix_layer_on_windows("CYGWIN_NT-10.0-19045"));
+        assert!(!posix_layer_on_windows("Linux"));
+        assert!(!posix_layer_on_windows("Darwin"));
+        assert!(!posix_layer_on_windows("Windows"));
+    }
+
+    #[test]
+    fn the_windows_output_reads_into_what_the_server_has() {
+        let probe = parse(
+            "system=Windows\r\narch=arm64\r\nuser=dev\r\nhome=C:\\Users\\dev\r\n\
+             hostname=PINRAIL-WIN\r\nagent=claude-code C:\\Users\\dev\\.local\\bin\\claude.exe\r\n\
+             tailscale=100.67.219.85\r\nend=1\r\n",
+        )
+        .unwrap();
+        assert_eq!(probe.system, "Windows");
+        assert_eq!(probe.arch, "arm64");
+        assert!(probe.supported);
+        assert_eq!(probe.home, r"C:\Users\dev");
+        assert_eq!(probe.hostname, "PINRAIL-WIN");
+        assert_eq!(probe.linger, None);
+        assert_eq!(probe.tailscale, ["100.67.219.85"]);
+        assert_eq!(probe.agents[0].path, r"C:\Users\dev\.local\bin\claude.exe");
+    }
+
+    #[test]
+    fn the_windows_script_has_no_control_characters_but_newlines() {
+        let script = windows_script();
+        let found: Vec<_> = script
+            .lines()
+            .filter(|line| line.chars().any(char::is_control))
+            .collect();
+        assert!(found.is_empty(), "{found:?}");
+        assert!(script.contains(r"'Tailscale\tailscale.exe'"));
+    }
+
+    /// The remote command as OpenSSH runs it with cmd.exe, its default
+    /// shell, with the script on its standard input.
+    #[cfg(windows)]
+    #[test]
+    fn the_windows_script_runs_through_the_remote_command() {
+        let out = std::process::Command::new("cmd")
+            .args(["/C", &crate::hosts::ssh::powershell_remote()])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .and_then(|mut child| {
+                use std::io::Write;
+                child
+                    .stdin
+                    .take()
+                    .unwrap()
+                    .write_all(windows_script().as_bytes())?;
+                child.wait_with_output()
+            })
+            .unwrap();
+        let probe = parse(&String::from_utf8_lossy(&out.stdout)).unwrap();
+        assert_eq!(probe.system, "Windows");
+        assert!(probe.supported, "{probe:?}");
+        assert_eq!(probe.home, std::env::var("USERPROFILE").unwrap());
+        assert_eq!(probe.user, std::env::var("USERNAME").unwrap());
     }
 
     #[test]
@@ -268,6 +419,7 @@ mod tests {
         assert!(!probe.hostname.is_empty());
     }
 
+    #[cfg(unix)]
     #[test]
     fn an_agent_in_the_home_bin_folder_is_found_when_the_path_leaves_it_out() {
         use std::os::unix::fs::PermissionsExt;
@@ -313,6 +465,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn an_agent_on_the_interactive_shell_s_path_is_found() {
         use std::os::unix::fs::PermissionsExt;
