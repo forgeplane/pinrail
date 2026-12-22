@@ -22,7 +22,7 @@ import { RemoveHostDialog } from "./RemoveHostDialog";
 import { RenameHostDialog } from "./RenameHostDialog";
 import { TakeOverDialog } from "./TakeOverDialog";
 import { UninstallDialog } from "./UninstallDialog";
-import { needsLogin, stateOf, type Install } from "./format";
+import { needsLogin, stateOf, type Install, onWindows } from "./format";
 import { type HostActions } from "./problems";
 
 /** How often the hosts are read again while the section is open. */
@@ -37,7 +37,7 @@ export function HostsSection({ open, onLeave }: { open: boolean; /** closes Sett
   // how the server being added is reached
   const [adding, setAdding] = useState<AddMode | null>(null);
   // the Pair with a code dialog, for a server that no longer pairs this computer
-  const [pairingAgain, setPairingAgain] = useState(false);
+  const [pairingAgain, setPairingAgain] = useState<Host | null>(null);
   const [renaming, setRenaming] = useState<Host | null>(null);
   const [takingOver, setTakingOver] = useState<Host | null>(null);
   const [removing, setRemoving] = useState<Host | null>(null);
@@ -121,7 +121,7 @@ export function HostsSection({ open, onLeave }: { open: boolean; /** closes Sett
     onReconnect: () => void runtime.reconnectHost(host.id).then(load, (e: unknown) => setError(errorMessage(e))),
     onPairAgain: () =>
       host.kind === "direct"
-        ? setPairingAgain(true)
+        ? setPairingAgain(host)
         : void runtime.pairHostAgain(host.id).then(load, (e: unknown) => setError(errorMessage(e))),
     onRename: () => setRenaming(host),
     onIcon: (icon) => void runtime.setHostIcon(host.id, icon).then(load, (e: unknown) => setError(errorMessage(e))),
@@ -203,11 +203,12 @@ export function HostsSection({ open, onLeave }: { open: boolean; /** closes Sett
       {pairingAgain ? (
         <AddHostDialog
           mode="code"
+          windows={onWindows(pairingAgain)}
           onAdded={() => {
-            setPairingAgain(false);
+            setPairingAgain(null);
             void load();
           }}
-          onClose={() => setPairingAgain(false)}
+          onClose={() => setPairingAgain(null)}
         />
       ) : null}
       {renaming ? (

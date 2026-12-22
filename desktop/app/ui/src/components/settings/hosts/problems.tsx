@@ -10,6 +10,7 @@ import {
   sentence,
   sshReason,
   onWindows,
+  pairCodeCommand,
   pathHint,
   stopsAtLogout,
 } from "./format";
@@ -116,7 +117,7 @@ export function problems(
         <>
           The server keeps refusing this computer, as it does when another computer removed it from the devices paired
           with the server. To pair again, run this on {host.name}, choose Pair again and paste the link it prints:
-          <ServerCommand command="pinrail-host pair-code" />
+          <ServerCommand command={pairCodeCommand(onWindows(host))} />
         </>
       ),
       action: pairAgain,
@@ -145,7 +146,7 @@ export function problems(
         <>
           Another computer removed this computer from the devices paired with this server. To connect again, run this on{" "}
           {host.name}, choose Pair again and paste the link it prints:
-          <ServerCommand command="pinrail-host pair-code" />
+          <ServerCommand command={pairCodeCommand(onWindows(host))} />
         </>
       ),
       action: pairAgain,
@@ -177,7 +178,8 @@ export function problems(
       title: `Pinrail on ${host.name} needs an upgrade`,
       text: (
         <>
-          This server has an older Pinrail than this app. Run this on {host.name} to upgrade it:
+          This server has an older Pinrail than this app. Run this{" "}
+          {onWindows(host) ? "in PowerShell as an administrator " : ""}on {host.name} to upgrade it:
           <ServerCommand command={link.upgrade_command} />
         </>
       ),

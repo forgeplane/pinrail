@@ -3,10 +3,16 @@ import { errorMessage } from "../../../api/client";
 import { runtime, type Host } from "../../../api/runtime";
 import { Dialog } from "../../Dialog";
 import { AddHostHead, type AddMode } from "./AddHostHead";
+import { Segmented, type SegmentedOption } from "../controls";
+import { pairCodeCommand, serverInstallCommand } from "./format";
 import { ServerCommand } from "./ServerCommand";
 
-/** What installs Pinrail on a server to pair with a code, run there. */
-const SERVER_INSTALL = "curl -fsSL https://pinrail.dev/install.sh | sh -s -- --server";
+type System = "unix" | "windows";
+
+const SYSTEMS: SegmentedOption<System>[] = [
+  { value: "unix", label: "Linux or macOS" },
+  { value: "windows", label: "Windows" },
+];
 
 /** Stops the pairing by code that `unfinished` holds, if any. */
 function stopPairing(unfinished: { current: string | null }) {
@@ -21,18 +27,23 @@ function stopPairing(unfinished: { current: string | null }) {
  *  there. */
 export function PairHostDialog({
   link: pasted = "",
+  windows: startsOnWindows = false,
   onPaired,
   onClose,
   onMode,
 }: {
   /** a link pasted in the SSH field */
   link?: string;
+  /** shows the commands for Windows first, as for a Windows server to pair again */
+  windows?: boolean;
   onPaired: (host: Host) => void;
   onClose: () => void;
   onMode: (mode: AddMode) => void;
 }) {
   const [link, setLink] = useState(pasted);
   const [name, setName] = useState("");
+  const [system, setSystem] = useState<System>(startsOnWindows ? "windows" : "unix");
+  const windows = system === "windows";
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // the pairing that waits for the person at the server
@@ -128,12 +139,16 @@ export function PairHostDialog({
           <>
             <ol className="pairing-steps">
               <li>
-                <b>Install Pinrail on the server</b>
-                <ServerCommand command={SERVER_INSTALL} />
+                <div className="pairing-step-head">
+                  <b>Install Pinrail on the server</b>
+                  <Segmented label="The server's system" value={system} options={SYSTEMS} onChange={setSystem} />
+                </div>
+                <ServerCommand command={serverInstallCommand(windows)} />
+                {windows ? <span className="host-field-help">Run it in PowerShell as an administrator.</span> : null}
               </li>
               <li>
                 <b>Print a pairing link there</b>
-                <ServerCommand command="pinrail-host pair-code" />
+                <ServerCommand command={pairCodeCommand(windows)} />
               </li>
               <li>
                 <label className="host-field">

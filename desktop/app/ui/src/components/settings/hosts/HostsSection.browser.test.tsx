@@ -1458,6 +1458,33 @@ test("leaving Settings while a pairing waits stops it", async () => {
   expect(fake.cancelledPairings).toEqual(["hp_1"]);
 });
 
+const WINDOWS_INSTALL = "& ([scriptblock]::Create((irm https://pinrail.dev/install.ps1))) -Server";
+const WINDOWS_PAIR_CODE = '& "$env:LOCALAPPDATA\\dev.pinrail.desktop\\bin\\pinrail-host.exe" pair-code';
+
+test("Pair with a code shows the PowerShell commands for a Windows server", async () => {
+  fake.hosts = [local];
+  await render(<HostsSection open onLeave={onLeave} />);
+  await page.getByRole("button", { name: "Add a server" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: "Pair with a code" }).click();
+  await expect.element(dialog.getByText("install.sh", { exact: false })).toBeVisible();
+  await dialog.getByRole("radio", { name: "Windows" }).click();
+  await expect.element(dialog.getByText(WINDOWS_INSTALL, { exact: true })).toBeVisible();
+  await expect.element(dialog.getByText(WINDOWS_PAIR_CODE, { exact: true })).toBeVisible();
+  await expect.element(dialog.getByText("install.sh", { exact: false })).not.toBeInTheDocument();
+  await expect.element(dialog.getByText("pinrail-host pair-code", { exact: true })).not.toBeInTheDocument();
+});
+
+test("a Windows server that unpaired this computer shows the PowerShell command, and Pair again shows Windows", async () => {
+  const link = { ...pi.link, connection: { enabled: true, state: "unpaired" as const } };
+  fake.hosts = [local, { ...pi, system: "windows", unpaired: true, link }];
+  await render(<HostsSection open onLeave={onLeave} />);
+  const row = page.getByTestId("host-page-h_pi");
+  await expect.element(row.getByText(WINDOWS_PAIR_CODE, { exact: true })).toBeVisible();
+  await row.getByRole("button", { name: "Pair again with pi" }).click();
+  await expect.element(page.getByRole("dialog").getByRole("radio", { name: "Windows" })).toBeChecked();
+});
+
 test("a server paired with a code shows the command that upgrades it, and has no SSH route", async () => {
   const command = "curl -fsSL https://pinrail.dev/install.sh | sh -s -- --server";
   fake.direct.h_pi = { ...found, direct: { addresses: ["100.90.142.95"], port: 47620 } };

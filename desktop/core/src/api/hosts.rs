@@ -121,14 +121,22 @@ fn direct_status(state: &Pinrail, host: &HostRow) -> Value {
             .is_some_and(|there| crate::hosts::install::older(&there, crate::VERSION));
         if older || incompatible {
             status["install"] = json!("upgrade");
-            status["upgrade_command"] = json!(UPGRADE_COMMAND);
+            status["upgrade_command"] = json!(upgrade_command(host.system.as_deref()));
         }
     }
     status
 }
 
-/// What upgrades Pinrail on a server paired with a code, run there.
-pub const UPGRADE_COMMAND: &str = "curl -fsSL https://pinrail.dev/install.sh | sh -s -- --server";
+/// What upgrades Pinrail on a server paired with a code, run there: in
+/// PowerShell on Windows, as `system` names it, else in the shell.
+fn upgrade_command(system: Option<&str>) -> &'static str {
+    match system {
+        Some("windows") => {
+            "& ([scriptblock]::Create((irm https://pinrail.dev/install.ps1))) -Server"
+        }
+        _ => "curl -fsSL https://pinrail.dev/install.sh | sh -s -- --server",
+    }
+}
 
 fn host_error(error: HostError) -> ApiError {
     match error {
@@ -918,5 +926,18 @@ async fn cancel_pairing(
         Some(true) => Ok(StatusCode::NO_CONTENT),
         Some(false) => Err(Error::Conflict("The pairing has ended already.".into()).into()),
         None => Err(Error::NotFound(format!("pairing {id}")).into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_windows_server_is_upgraded_with_the_powershell_script() {
+        assert!(upgrade_command(Some("windows")).contains("install.ps1"));
+        assert!(upgrade_command(Some("linux")).contains("install.sh"));
+        // a server that connected before its system was recorded
+        assert!(upgrade_command(None).contains("install.sh"));
     }
 }

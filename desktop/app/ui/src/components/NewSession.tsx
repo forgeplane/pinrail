@@ -19,7 +19,7 @@ import {
 } from "../api/runtime";
 import { readStored, writeStored } from "../lib/storage";
 import { openHostPage } from "../lib/hosts";
-import { stateLine } from "./settings/hosts/format";
+import { onWindows, stateLine } from "./settings/hosts/format";
 import { useSettings } from "../state/settings";
 import { useWorkspace } from "../state/workspace";
 import { useLatest } from "../lib/useLatest";
@@ -456,7 +456,7 @@ export function NewSession() {
             folders={folders}
             browse={remote ? (path) => runtime.hostFolders(host, path) : undefined}
             home={home}
-            windows={server?.link.probe?.system === "Windows"}
+            windows={!!server && onWindows(server)}
             open={folderOpen}
             onOpen={setFolderOpen}
             onChoose={(picked) => {

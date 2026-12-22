@@ -8,17 +8,21 @@ import { PairHostDialog } from "./PairHostDialog";
 
 export function AddHostDialog({
   mode: first = "ssh",
+  windows,
   onAdded,
   onClose,
 }: {
   mode?: AddMode;
+  /** the server to pair again runs Windows */
+  windows?: boolean;
   onAdded: (host: Host) => void;
   onClose: () => void;
 }) {
   const [mode, setMode] = useState<AddMode>(first);
   // a pairing link pasted where a destination goes
   const [link, setLink] = useState("");
-  if (mode === "code") return <PairHostDialog link={link} onPaired={onAdded} onClose={onClose} onMode={setMode} />;
+  if (mode === "code")
+    return <PairHostDialog link={link} windows={windows} onPaired={onAdded} onClose={onClose} onMode={setMode} />;
   return (
     <SshHostDialog
       onAdded={onAdded}

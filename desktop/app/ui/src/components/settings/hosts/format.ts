@@ -235,8 +235,21 @@ export function pathHint(host: Host): boolean {
   return !ours.includes(probe.pinrail_path);
 }
 
-/** Whether the server runs Windows. */
-export const onWindows = (host: Host) => host.link.probe?.system === "Windows";
+/** Whether the server runs Windows, as its probe over SSH says or, on one
+ *  paired with a code, its Pinrail. */
+export const onWindows = (host: Host) => host.system === "windows" || host.link.probe?.system === "Windows";
+
+/** What installs Pinrail on a server to pair with a code, run there: in
+ *  PowerShell on Windows. */
+export const serverInstallCommand = (windows: boolean) =>
+  windows
+    ? "& ([scriptblock]::Create((irm https://pinrail.dev/install.ps1))) -Server"
+    : "curl -fsSL https://pinrail.dev/install.sh | sh -s -- --server";
+
+/** What prints a pairing link on a server, run there. The Windows install
+ *  does not put pinrail-host on the PATH. */
+export const pairCodeCommand = (windows: boolean) =>
+  windows ? '& "$env:LOCALAPPDATA\\dev.pinrail.desktop\\bin\\pinrail-host.exe" pair-code' : "pinrail-host pair-code";
 
 /** Whether the server stops its agents when the person logs out of it:
  *  lingering is off, and Pinrail could not turn it on. */

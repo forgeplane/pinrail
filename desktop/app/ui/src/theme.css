@@ -7587,10 +7587,9 @@ button.session-host.is-warn:hover {
 .server-command code {
   flex: 1;
   min-width: 0;
-  overflow-x: auto;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font-size: var(--text-sm);
-  scrollbar-width: none;
 }
 /* the two ways to add a server, one chosen */
 .add-host-ways {
@@ -7708,6 +7707,18 @@ button.session-host.is-warn:hover {
 .pairing-steps b {
   font-weight: 500;
   line-height: 20px;
+}
+/* the step's name, with the choice of system at its end */
+.pairing-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+.pairing-step-head .segmented button {
+  padding: 2px 8px;
+  font-size: var(--text-sm);
 }
 .pairing-steps .server-command {
   margin-top: 0;
