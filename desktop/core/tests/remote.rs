@@ -1164,6 +1164,70 @@ async fn a_report_of_another_computers_run_stays_on_the_server_for_it() {
     assert_eq!(paths, ["/api/v1/sessions/claude-code/s-theirs/reports"]);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_sent_while_the_link_is_down_is_typed_once_it_is_back() {
+    use pinrail_core::db::{Report, ReportEvent, Source};
+    let linked = linked().await;
+    let folder = linked.server.state.join("home/project");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("listen"), "").unwrap();
+    let run = linked.start(&folder).await;
+    written(&folder, "token").await;
+    let session = run["session"]["id"].as_str().unwrap();
+    let now = chrono::Utc::now();
+    let started = Report {
+        event: ReportEvent::Started { source: None },
+        at: now,
+        process: None,
+        origin: Default::default(),
+        transcript_path: None,
+        agent_turn: None,
+        cut: false,
+        source: Source::Hook,
+    };
+    linked
+        .app
+        .state
+        .reviews()
+        .report("claude-code", session, &started, true, now)
+        .unwrap();
+
+    linked.server.refuse_ssh();
+    linked.server.drop_link();
+    let link = linked.app.state.runtime().link(&linked.host).unwrap();
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        link.watch()
+            .wait_for(|s| !matches!(s, pinrail_host::link::HostState::Ready { .. })),
+    )
+    .await
+    .expect("the link did not drop")
+    .unwrap();
+    let (status, sent) = call(
+        &linked.app,
+        "POST",
+        &format!("/api/v1/sessions/claude-code/{session}/messages"),
+        Some(json!({"text": "Fix the path."})),
+    )
+    .await;
+    assert_eq!(status, 201, "{sent}");
+    // the one try at typing it fails while the link is down
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    std::fs::remove_file(linked.server.state.join("offline")).unwrap();
+    link.reconnect();
+    linked_within(&linked.app, &linked.host).await;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let heard = || std::fs::read_to_string(folder.join("heard")).unwrap_or_default();
+    while !heard().contains("Fix the path.") {
+        assert!(Instant::now() < deadline, "not typed: {:?}", heard());
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    // and only once
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(heard().matches("Fix the path.").count(), 1);
+}
+
 /// The skill as the app sends it, with `sha` in its front matter.
 fn skill(sha: &str) -> Value {
     use base64::Engine;

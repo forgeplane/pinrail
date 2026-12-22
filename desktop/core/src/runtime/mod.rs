@@ -1266,6 +1266,21 @@ async fn reconcile_listed(
         app.runtime().note_shells(host, &terminals);
         app.runtime().shells_changed();
         reconcile(app, host, boot, link, &terminals, listing).await;
+        deliver_waiting(app, host);
+    }
+}
+
+/// Delivers the messages that waited for the agents still running on
+/// `host`, as those sent while the link to it was down.
+fn deliver_waiting(app: &Arc<Pinrail>, host: &str) {
+    let live = crate::db::RunFilters {
+        live: Some(true),
+        host: Some(host.to_string()),
+        ..Default::default()
+    };
+    match app.runtime().runs(&live) {
+        Ok(runs) => runs.iter().for_each(|run| deliver_later(app, run)),
+        Err(error) => tracing::warn!("reading the runs on host {host} failed: {error}"),
     }
 }
 
