@@ -4,7 +4,7 @@
 // An agent that names its session only once it starts, such as Codex, is
 // waited for until it does.
 
-import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, FolderOpen, Laptop, Lightbulb, Server } from "lucide-react";
+import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, FolderOpen, Lightbulb } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { api, ApiError, inTauri } from "../api/client";
@@ -32,6 +32,7 @@ import { useItemPicker } from "./ItemPicker";
 import { PillField, type TextBox } from "./PillField";
 import { useMentionPicker } from "./MentionPicker";
 import { withReviewHint } from "../lib/reviewPicker";
+import { HostIcon } from "./HostIcon";
 import { PopoverMenu, type MenuEntry } from "./PopoverMenu";
 import { startRun } from "./session/startRun";
 import { sessionPath } from "./Thread";
@@ -139,6 +140,7 @@ export function NewSession() {
   const [hosts, setHosts] = useState(knownHosts);
   const [host, setHost] = useState(() => initial.host ?? readDraft().host ?? LOCAL);
   const servers = hosts.filter((h) => h.kind !== "local");
+  const thisComputer = hosts.find((h) => h.kind === "local") ?? { kind: "local" as const };
   const server = useMemo(
     () => (host === LOCAL ? null : (hosts.find((h) => h.id === host && h.kind !== "local") ?? null)),
     [host, hosts],
@@ -367,10 +369,15 @@ export function NewSession() {
     message.current?.focus();
   };
   const hostEntries: MenuEntry[] = [
-    { label: "This computer", mark: <Laptop size={14} />, checked: !remote, onPick: () => chooseHost(LOCAL) },
+    {
+      label: "This computer",
+      mark: <HostIcon host={thisComputer} size={14} />,
+      checked: !remote,
+      onPick: () => chooseHost(LOCAL),
+    },
     ...servers.map((h) => ({
       label: h.name,
-      mark: <Server size={14} />,
+      mark: <HostIcon host={h} size={14} />,
       checked: h.id === host,
       disabled: h.link.connection?.state === "ready" ? undefined : (stateLine(h) ?? undefined),
       onPick: () => chooseHost(h.id),
@@ -421,7 +428,7 @@ export function NewSession() {
                 setHostMenu((open) => (open ? null : button));
               }}
             >
-              {server ? <Server size={14} aria-hidden="true" /> : <Laptop size={14} aria-hidden="true" />}
+              <HostIcon host={server ?? thisComputer} size={14} />
               <span>{server?.name ?? "This computer"}</span>
               <ChevronDown size={13} aria-hidden="true" />
             </button>

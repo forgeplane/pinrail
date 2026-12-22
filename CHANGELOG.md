@@ -74,41 +74,42 @@ The `pinrail` command ships inside the app and carries the app's version.
   agents on. You can add a server from your SSH config or by its SSH
   destination, which Pinrail checks before adding it, and rename or
   remove it. A server added by its IP address is named after its
-  machine. The hosts are listed with what runs on each, or what is
-  wrong, beside the page of the selected host. The page lists the
-  sessions that run there, its agents, its connection and its paired
-  devices. While a server is set up or cannot be used, the page shows
-  the steps that make it ready, with the button for the current one. A
-  server that needs a password or a two-factor code shows **Log in**,
-  which opens a terminal on its page where you log in once. **Install**
-  puts Pinrail on a Linux server, or on a Mac with the same kind of
-  processor, and shows its progress. **Upgrade** updates it to the app's
-  version. **Reinstall** on its page installs the same version again,
-  and **Uninstall Pinrail** stops what runs on the server and deletes
-  Pinrail there. Once Pinrail is installed, the app connects to the
-  server, and the page shows whether it is connected, or when it tries
-  to reconnect. A connected server lists its agents, and **Connect**
-  connects each one so that it reports its status to Pinrail. Agents
-  that Pinrail starts on a server can run the `pinrail` command there.
-  Their statuses and hook reports reach the app in order once a dropped
-  connection is back. A session on a server shows the server's name in
-  the sidebar, its header and its details, and its header says when the
-  server is not connected. **Agents** lists the agents on a connected
-  server and sets them up, so that they report their status and have the
-  Pinrail skill, also when you start them yourself over SSH. Their
-  skills follow the app's. Pinrail turns on lingering on a Linux server,
-  so that its agents keep running after you log out, or shows the
-  command to run when the server refuses. **New session** has a **Host**
-  choice: pick a server, and the folder picker offers its recent
-  folders, and the ones its agents worked in before, and completes a
-  typed path, such as `~/code`, from the folders on the server. Files
-  you attach to a message for a session on a server are uploaded to the
-  server, and the message names their path there. The connection to a
-  server is compressed, and typing stays responsive while a file
-  uploads. Agents installed in `~/.local/bin` on a server, as Claude
-  Code's installer puts it, are found there. Agents on a server can
-  still run `pinrail` commands after Pinrail's host there is upgraded or
-  restarted.
+  machine. Each host has an icon for its system, and **Change icon** in
+  its menu gives it another, such as a cloud or a GPU. The hosts are
+  listed with what runs on each, or what is wrong, beside the page of
+  the selected host. The page lists the sessions that run there, its
+  agents, its connection and its paired devices. While a server is set
+  up or cannot be used, the page shows the steps that make it ready,
+  with the button for the current one. A server that needs a password or
+  a two-factor code shows **Log in**, which opens a terminal on its page
+  where you log in once. **Install** puts Pinrail on a Linux server, or
+  on a Mac with the same kind of processor, and shows its progress.
+  **Upgrade** updates it to the app's version. **Reinstall** on its page
+  installs the same version again, and **Uninstall Pinrail** stops what
+  runs on the server and deletes Pinrail there. Once Pinrail is
+  installed, the app connects to the server, and the page shows whether
+  it is connected, or when it tries to reconnect. A connected server
+  lists its agents, and **Connect** connects each one so that it reports
+  its status to Pinrail. Agents that Pinrail starts on a server can run
+  the `pinrail` command there. Their statuses and hook reports reach the
+  app in order once a dropped connection is back. A session on a server
+  shows the server's name in the sidebar, its header and its details,
+  and its header says when the server is not connected. **Agents** lists
+  the agents on a connected server and sets them up, so that they report
+  their status and have the Pinrail skill, also when you start them
+  yourself over SSH. Their skills follow the app's. Pinrail turns on
+  lingering on a Linux server, so that its agents keep running after you
+  log out, or shows the command to run when the server refuses. **New
+  session** has a **Host** choice: pick a server, and the folder picker
+  offers its recent folders, and the ones its agents worked in before,
+  and completes a typed path, such as `~/code`, from the folders on the
+  server. Files you attach to a message for a session on a server are
+  uploaded to the server, and the message names their path there. The
+  connection to a server is compressed, and typing stays responsive
+  while a file uploads. Agents installed in `~/.local/bin` on a server,
+  as Claude Code's installer puts it, are found there. Agents on a
+  server can still run `pinrail` commands after Pinrail's host there is
+  upgraded or restarted.
 - Show how much is left of your agents' subscription limits. The new
   button beside Settings in the sidebar lists the limits of Claude Code,
   Codex, Antigravity CLI and Grok CLI, with the time until each one

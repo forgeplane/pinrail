@@ -1,11 +1,12 @@
 // The server a session runs on, in its header: its name with where it
 // works, and the state of the connection to it while it is not connected.
 
-import { Server, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Host } from "../../api/runtime";
 import { connectionLine, openHostPage, useHosts } from "../../lib/hosts";
+import { HostIcon } from "../HostIcon";
 import { useWindowKey } from "../../lib/useWindowKey";
 import { viewportRect } from "../../lib/viewport";
 import { problems, type Step } from "../settings/hosts/problems";
@@ -17,7 +18,7 @@ export function SessionHostName({ host }: { host: string }) {
   if (!hosts) return null;
   return (
     <span className="thread-meta-host" title={name ? `Runs on the server ${name}` : undefined}>
-      <Server size={11} aria-hidden /> {name ?? "a removed server"}
+      <HostIcon host={hosts.get(host)} size={11} /> {name ?? "a removed server"}
     </span>
   );
 }
@@ -109,6 +110,7 @@ function HostStatePopover({
     onPairAgain: none,
     onReconnect: none,
     onRename: none,
+    onIcon: none,
     onChanged: none,
     onRemove: none,
     trying: false,

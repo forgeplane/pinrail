@@ -1,6 +1,6 @@
-import { Laptop, Server } from "lucide-react";
 import type { Host } from "../../../api/runtime";
 import { runningState, type Running } from "../../../lib/useRunning";
+import { HostIcon } from "../../HostIcon";
 import { StateMark } from "./StateMark";
 import { stateOf } from "./format";
 
@@ -42,7 +42,6 @@ export function HostRow({
   onSelect: () => void;
 }) {
   const { label, tone } = stateOf(host);
-  const Icon = host.kind === "local" ? Laptop : Server;
   const parts: Part[] =
     tone === "ok"
       ? running
@@ -58,7 +57,7 @@ export function HostRow({
       data-testid={`host-${host.id}`}
       onClick={onSelect}
     >
-      <Icon size={16} aria-hidden />
+      <HostIcon host={host} />
       <span className="host-item-name">{host.name}</span>
       <StateMark tone={tone} title={label} />
       <span className="host-item-line" data-testid="host-item-line">

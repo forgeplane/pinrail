@@ -463,12 +463,9 @@ impl Logins {
         state
     }
 
-    /// The name the machine of `host` has, as it was last probed.
-    fn probed_hostname(&self, host: &str) -> Option<String> {
-        match &self.entries().get(host)?.probe {
-            Some(Ok(probe)) => Some(probe.hostname.clone()),
-            _ => None,
-        }
+    /// What the server `host` has, as it was last probed.
+    fn probed(&self, host: &str) -> Option<crate::hosts::probe::Probe> {
+        self.entries().get(host)?.probe.clone()?.ok()
     }
 
     /// The public key of the host on `host`, as it was last probed.
@@ -848,17 +845,18 @@ pub fn watch(app: Arc<Pinrail>) {
     });
 }
 
-/// Checks the server `host` at `target`, and names it after its machine
-/// when it was added by its IP address.
+/// Checks the server `host` at `target`, records the system it runs, and
+/// names it after its machine when it was added by its IP address.
 pub(crate) async fn check(app: &crate::Pinrail, host: &str, target: &str) -> LoginState {
     let state = app.logins().check(host, target).await;
-    if let Some(hostname) = app.logins().probed_hostname(host)
-        && let Err(error) = app
-            .runtime()
-            .hosts()
-            .name_host_after_machine(host, &hostname)
-    {
-        tracing::warn!("a server could not be named after its machine: {error}");
+    if let Some(probe) = app.logins().probed(host) {
+        let hosts = app.runtime().hosts();
+        let recorded = hosts
+            .set_host_system(host, &probe.system)
+            .and_then(|()| hosts.name_host_after_machine(host, &probe.hostname));
+        if let Err(error) = recorded {
+            tracing::warn!("what a server is could not be recorded: {error}");
+        }
     }
     state
 }

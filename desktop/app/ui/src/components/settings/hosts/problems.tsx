@@ -19,6 +19,8 @@ export type HostActions = {
   /** connects again to a server that speaks another version of the protocol */
   onReconnect: () => void;
   onRename: () => void;
+  /** gives the host an icon, or with null the one of its system */
+  onIcon: (icon: string | null) => void;
   /** reads the hosts again, after a change on the server's page */
   onChanged: () => void;
   onRemove: () => void;

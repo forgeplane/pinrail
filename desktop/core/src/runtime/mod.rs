@@ -1240,7 +1240,14 @@ async fn reconcile_listed(
         pinrail_host_client::boot_id()
     } else {
         match link.call("host.info", json!({})).await {
-            Ok(info) => info["boot_id"].as_str().map(str::to_string),
+            Ok(info) => {
+                if let Some(system) = info["os"].as_str()
+                    && let Err(error) = app.runtime().hosts().set_host_system(host, system)
+                {
+                    tracing::warn!("the system of a server could not be recorded: {error}");
+                }
+                info["boot_id"].as_str().map(str::to_string)
+            }
             Err(_) => return,
         }
     };

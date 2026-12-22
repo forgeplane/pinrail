@@ -63,6 +63,10 @@ pub struct HostRow {
     /// whether the server no longer lists this computer as paired, as when
     /// another computer removed it
     pub unpaired: bool,
+    /// the name of the icon the person chose
+    pub icon: Option<String>,
+    /// the system a server runs: `linux`, `macos` or `windows`
+    pub system: Option<String>,
 }
 
 /// A device paired with a server, as Settings lists it.
@@ -88,6 +92,8 @@ pub enum HostError {
     KeyTaken(String),
     /// the name is empty or too long, as the message says
     BadName(String),
+    /// not the name of an icon, as the message says
+    BadIcon(String),
     /// this computer cannot be renamed or removed
     Local,
     /// agents still run on the host
@@ -104,7 +110,7 @@ impl From<rusqlite::Error> for HostError {
 /// The longest name a host may have.
 pub const MAX_NAME: usize = 40;
 
-const COLUMNS: &str = "id, name, kind, target, created_at, last_seen_at, unpaired_at";
+const COLUMNS: &str = "id, name, kind, target, created_at, last_seen_at, unpaired_at, icon, system";
 
 fn row(r: &rusqlite::Row) -> rusqlite::Result<HostRow> {
     Ok(HostRow {
@@ -115,6 +121,8 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<HostRow> {
         created_at: r.get(4)?,
         last_seen_at: r.get(5)?,
         unpaired: r.get::<_, Option<String>>(6)?.is_some(),
+        icon: r.get(7)?,
+        system: r.get(8)?,
     })
 }
 
@@ -319,6 +327,40 @@ impl Db {
         }
         name_free(&conn, &name, None)?;
         Ok(name)
+    }
+
+    /// Gives the host `id` the icon `icon`, or the one of its system.
+    pub fn set_host_icon(&self, id: &str, icon: Option<&str>) -> Result<HostRow, HostError> {
+        // the app knows the icons, and draws the system's for another name
+        let named = |i: &str| {
+            (1..=32).contains(&i.len()) && i.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+        };
+        if icon.is_some_and(|i| !named(i)) {
+            return Err(HostError::BadIcon(
+                "This is not the name of an icon.".into(),
+            ));
+        }
+        self.conn().execute(
+            "UPDATE hosts SET icon = ?2 WHERE id = ?1 AND removed_at IS NULL",
+            params![id, icon],
+        )?;
+        self.host(id)?.ok_or(HostError::NotFound)
+    }
+
+    /// Records the system the server `id` runs, as `uname -s` or Rust
+    /// names it.
+    pub fn set_host_system(&self, id: &str, system: &str) -> rusqlite::Result<()> {
+        let system = match system {
+            "Linux" | "linux" => "linux",
+            "Darwin" | "macos" => "macos",
+            "windows" => "windows",
+            _ => return Ok(()),
+        };
+        self.conn().execute(
+            "UPDATE hosts SET system = ?2 WHERE id = ?1 AND system IS NOT ?2",
+            params![id, system],
+        )?;
+        Ok(())
     }
 
     /// Names the server `id` after its machine's `hostname`, when its name
@@ -684,6 +726,27 @@ mod tests {
         let twin = db.add_ssh_host("fd7a::1", "root@fd7a::1").unwrap().id;
         db.name_host_after_machine(&twin, "WEB-1").unwrap();
         assert_eq!(name(&twin), "fd7a::1");
+    }
+
+    #[test]
+    fn a_host_has_the_icon_the_person_chose_and_the_system_it_runs() {
+        let db = db();
+        let id = db.add_ssh_host("box", "root@box").unwrap().id;
+        for system in ["Linux", "FreeBSD"] {
+            db.set_host_system(&id, system).unwrap();
+        }
+        let host = db.set_host_icon(&id, Some("gpu")).unwrap();
+        assert_eq!(
+            (host.icon.as_deref(), host.system.as_deref()),
+            (Some("gpu"), Some("linux"))
+        );
+        assert_eq!(db.set_host_icon(&id, None).unwrap().icon, None);
+        assert!(matches!(
+            db.set_host_icon(&id, Some("../gpu")),
+            Err(HostError::BadIcon(_))
+        ));
+        // this computer can have one too
+        assert!(db.set_host_icon("local", Some("home")).is_ok());
     }
 
     #[test]

@@ -120,6 +120,7 @@ export function HostsSection({ open, onLeave }: { open: boolean; /** closes Sett
         ? setPairingAgain(true)
         : void runtime.pairHostAgain(host.id).then(load, (e: unknown) => setError(errorMessage(e))),
     onRename: () => setRenaming(host),
+    onIcon: (icon) => void runtime.setHostIcon(host.id, icon).then(load, (e: unknown) => setError(errorMessage(e))),
     onChanged: () => void load(),
     onRemove: () => setRemoving(host),
   });

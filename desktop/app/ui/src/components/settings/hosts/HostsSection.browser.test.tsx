@@ -3,7 +3,7 @@
 // destination, or paired with a code, renamed and removed, and a server's
 // agents are connected.
 import { afterEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import type {
   Host,
   HostAgent,
@@ -162,6 +162,10 @@ vi.mock("../../../api/runtime", async (real) => {
         const taken = id === local.id ? local : pi;
         fake.hosts = fake.hosts.map((h) => (h.id === id ? taken : h));
         return taken;
+      },
+      setHostIcon: async (id: string, icon: string | null) => {
+        fake.hosts = fake.hosts.map((h) => (h.id === id ? { ...h, icon } : h));
+        return fake.hosts.find((h) => h.id === id)!;
       },
       renameHost: async (id: string, name: string) => {
         if (fake.hosts.some((h) => h.id !== id && h.name === name)) {
@@ -1598,4 +1602,35 @@ test("the list marks each host with a dot for its state", async () => {
   await expect.element(mark("h_bare")).toHaveClass("is-warn");
   await expect.element(mark("h_gone")).toHaveClass("is-danger");
   await expect.element(mark("h_busy")).toHaveClass("is-neutral");
+});
+
+test("a host shows its system's icon until Change icon gives it another", async () => {
+  fake.hosts = [local, { ...box, system: "linux" }];
+  await render(<HostsSection open onLeave={onLeave} />);
+  const icon = (id: string) =>
+    page.getByTestId(`host-${id}`).element().querySelector(".host-icon")?.getAttribute("data-icon");
+  await expect.element(page.getByTestId("host-h_box")).toBeVisible();
+  expect([icon("local"), icon("h_box")]).toEqual(["laptop", "linux"]);
+
+  await page.getByRole("button", { name: "More actions for box" }).click();
+  await page.getByRole("menuitem", { name: "Change icon" }).click();
+  const icons = page.getByRole("menu", { name: "Change icon" });
+  await expect.element(icons.getByRole("menuitem", { name: "Windows" })).toBeVisible();
+  await icons.getByRole("menuitem", { name: "GPU" }).click();
+  await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+  await expect.poll(() => icon("h_box")).toBe("gpu");
+
+  // with the keyboard: Rename, Change icon, and → into the submenu
+  await page.getByRole("button", { name: "More actions for box" }).click();
+  await userEvent.keyboard("{ArrowDown}{ArrowRight}");
+  await expect.element(icons.getByRole("menuitem", { name: "Automatic" })).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => icon("h_box")).toBe("linux");
+
+  // this computer has the menu too
+  await openHost("This computer");
+  await page.getByRole("button", { name: "More actions for This computer" }).click();
+  await page.getByRole("menuitem", { name: "Change icon" }).hover();
+  await icons.getByRole("menuitem", { name: "Home" }).click();
+  await expect.poll(() => icon("local")).toBe("home");
 });

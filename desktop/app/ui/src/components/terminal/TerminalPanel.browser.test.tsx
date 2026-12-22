@@ -119,14 +119,18 @@ test("opens on the running terminals, with the folder or the program in each tab
 });
 
 test("a terminal on a server has the server's icon in its tab", async () => {
+  app.hosts = [
+    { id: "local", name: "Mac", kind: "local", link: {} },
+    { id: "build", name: "build", kind: "ssh", icon: "gpu", system: "linux", link: {} },
+  ];
   app.shells = [shell("a"), shell("b", { host: "build", terminal: "build:b" })];
   await render(<Window />);
   await vi.waitFor(async () => {
     await button("toggle").click();
     await expect.element(tabs.nth(1), { timeout: 200 }).toBeVisible();
   });
-  const icons = tabs.elements().map((tab) => !!tab.querySelector(".lucide-server"));
-  expect(icons).toEqual([false, true]);
+  const icons = () => tabs.elements().map((tab) => tab.querySelector(".host-icon")?.getAttribute("data-icon"));
+  await expect.poll(icons).toEqual([undefined, "gpu"]);
 });
 
 test("with no terminal, opens one in the page's folder", async () => {

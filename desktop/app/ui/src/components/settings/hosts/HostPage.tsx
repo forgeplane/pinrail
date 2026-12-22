@@ -11,6 +11,7 @@ import { HostDevices } from "./HostDevices";
 import { HostRoute } from "./HostRoute";
 import { HostRunning } from "./HostRunning";
 import { HostSteps, stepAt } from "./HostSteps";
+import { HostIcon, hostIconEntry } from "../../HostIcon";
 import { StateMark } from "./StateMark";
 import { stateOf, systemName, type Install, type Tone } from "./format";
 import { useHostsEvery } from "./polling";
@@ -35,7 +36,10 @@ function HostHead({
   return (
     <div className="host-page-head">
       <div className="host-page-title">
-        <h3 className="host-page-name">{host.name}</h3>
+        <h3 className="host-page-name">
+          <HostIcon host={host} size={18} />
+          {host.name}
+        </h3>
         <div className="host-page-facts">
           <span className={`host-page-state is-${state.tone}`}>
             <StateMark tone={state.tone} />
@@ -101,7 +105,12 @@ export function LocalHostPage({
   const state = stateOf(host);
   return (
     <div className="host-page" data-testid="host-page-local">
-      <HostHead host={host} state={state} startable={state.tone === "ok"} />
+      <HostHead
+        host={host}
+        state={state}
+        startable={state.tone === "ok"}
+        menu={[hostIconEntry(host, actions.onIcon)]}
+      />
       {localProblems(host, actions.onTakeOver).map((problem, i) => (
         <HostProblem key={i} problem={problem} />
       ))}
@@ -156,6 +165,7 @@ export function HostPage({
   const busy = link.install === "installing" || link.install === "uninstalling";
   const menu: MenuEntry[] = [
     { label: "Rename", icon: Pencil, onPick: actions.onRename },
+    hostIconEntry(host, actions.onIcon),
     ...(linked
       ? [
           {

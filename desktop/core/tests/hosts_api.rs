@@ -46,6 +46,17 @@ async fn the_person_adds_renames_and_removes_a_server() {
     let (_, shown) = call(&app, "GET", &format!("/api/v1/hosts/{id}"), None).await;
     assert_eq!(shown["name"], "build");
 
+    let path = format!("/api/v1/hosts/{id}");
+    let (_, changed) = call(&app, "PATCH", &path, Some(json!({"icon": "cloud"}))).await;
+    assert_eq!(
+        (&changed["icon"], &changed["name"]),
+        (&json!("cloud"), &json!("build"))
+    );
+    let (_, changed) = call(&app, "PATCH", &path, Some(json!({"icon": null}))).await;
+    assert_eq!(changed["icon"], json!(null), "{changed}");
+    let (status, _) = call(&app, "PATCH", &path, Some(json!({"icon": "Not an icon"}))).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
     let (status, _) = call(&app, "DELETE", &format!("/api/v1/hosts/{id}"), None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (_, listed) = call(&app, "GET", "/api/v1/hosts", None).await;
@@ -428,6 +439,7 @@ async fn a_server_added_by_its_address_takes_its_machine_s_name() {
     let (_, host) = call(&app, "POST", &format!("/api/v1/hosts/{id}/check"), None).await;
     assert_eq!(host["name"], "web-1", "{host}");
     assert_eq!(host["target"], "key@10.0.0.7");
+    assert_eq!(host["system"], std::env::consts::OS);
 }
 
 #[tokio::test]

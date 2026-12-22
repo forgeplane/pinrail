@@ -7,7 +7,7 @@ Pinrail has a panel for your own terminals, next to the agents that you run in i
 
 ![The terminal panel under a session's thread. It has two tabs, tail -f log/development.log and acme-api. The open one shows the output of git status and git diff.](screenshot:terminal-panel "The terminal panel under a session, with two terminals open.")
 
-Press <kbd>⌘J</kbd> to show or hide the panel, or click the panel button at the right of the top bar. If no terminal is open, Pinrail opens one. The panel stays at the bottom of the window on every page, and each terminal has a tab. The tab shows the program that runs in the terminal, or the folder that the terminal is in while no program runs. A terminal on a server has a server icon. Point at a tab to see the full path of the folder, and the server for a terminal on a server. When a workspace is selected, the panel shows the terminals of its repositories, and those that belong to no repository.
+Press <kbd>⌘J</kbd> to show or hide the panel, or click the panel button at the right of the top bar. If no terminal is open, Pinrail opens one. The panel stays at the bottom of the window on every page, and each terminal has a tab. The tab shows the program that runs in the terminal, or the folder that the terminal is in while no program runs. A terminal on a server has the [icon of the server](/docs/using/servers/). Point at a tab to see the full path of the folder, and the server for a terminal on a server. When a workspace is selected, the panel shows the terminals of its repositories, and those that belong to no repository.
 
 ## Opening a terminal
 

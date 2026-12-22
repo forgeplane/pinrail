@@ -2,7 +2,7 @@
 // list of actions, with headings and separators. It is drawn at the end of the body, so a scrolling list
 // cannot clip it. A click outside, Escape or a pick closes it.
 
-import { Check, type LucideIcon } from "lucide-react";
+import { Check, ChevronRight, type LucideIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useWindowKey } from "../lib/useWindowKey";
 import { createPortal } from "react-dom";
@@ -33,8 +33,30 @@ export type MenuEntry =
       /** the pick leaves the menu open: one of several choices to check */
       stays?: boolean;
     }
+  | {
+      /** opens the entries beside it, on hover, on a click or with → */
+      kind: "submenu";
+      label: string;
+      mark?: ReactNode;
+      entries: MenuEntry[];
+    }
   | { kind: "heading"; label: string }
   | { kind: "separator" };
+
+/** How long the pointer may cross other rows on its way to an open submenu
+ *  before it closes. */
+const SUBMENU_STAYS_MS = 250;
+
+/** Moves a submenu up, beside its row, as far as it runs past the window's
+ *  bottom. */
+function fitInWindow(node: HTMLElement | null) {
+  if (!node) return;
+  node.style.top = "";
+  const over = node.getBoundingClientRect().bottom - (window.innerHeight - 8);
+  if (over > 0) node.style.top = `${parseFloat(getComputedStyle(node).top) - over}px`;
+}
+
+const ITEMS = ":scope > button:not(:disabled), :scope > .menu-sub > button";
 
 export function PopoverMenu({
   anchor,
@@ -69,6 +91,19 @@ export function PopoverMenu({
     else setPos({ top: 4, left, maxHeight: roomAbove });
   }, [anchor, align]);
 
+  // the open submenu, by its row, and the timer that closes it
+  const [submenu, setSubmenu] = useState<number | null>(null);
+  const closing = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(closing.current), []);
+  const openSubmenu = (row: number) => {
+    window.clearTimeout(closing.current);
+    setSubmenu(row);
+  };
+  const leaveSubmenu = () => {
+    window.clearTimeout(closing.current);
+    closing.current = window.setTimeout(() => setSubmenu(null), SUBMENU_STAYS_MS);
+  };
+
   // the button says its menu is open, which keeps it and its row shown, and
   // says what it said before once the menu closes
   useEffect(() => {
@@ -77,8 +112,13 @@ export function PopoverMenu({
     return () => anchor.setAttribute("aria-expanded", before ?? "false");
   }, [anchor]);
 
+  // once the menu is placed, since a hidden one takes no focus, and only
+  // then: a page drawn again leaves the focus where it is
+  const placed = pos !== null;
   useEffect(() => {
-    menu.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    if (placed) menu.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+  }, [placed]);
+  useEffect(() => {
     const onDown = (event: MouseEvent) => {
       const target = event.target as Node;
       if (!menu.current?.contains(target) && !anchor.contains(target)) onClose();
@@ -98,20 +138,104 @@ export function PopoverMenu({
         anchor.focus();
         return;
       }
+      const focused = document.activeElement as HTMLButtonElement;
+      // the menu or the submenu that has the focus
+      const list = focused.closest<HTMLElement>("[role=menu]") ?? menu.current;
+      if (event.key === "ArrowRight" && focused.getAttribute("aria-haspopup") === "menu") {
+        event.preventDefault();
+        focused.click();
+        // drawn by the next frame
+        requestAnimationFrame(() => focused.parentElement?.querySelector<HTMLElement>(".menu-submenu button")?.focus());
+        return;
+      }
+      if (event.key === "ArrowLeft" && list?.classList.contains("menu-submenu")) {
+        event.preventDefault();
+        list.parentElement?.querySelector<HTMLElement>(":scope > button")?.focus();
+        setSubmenu(null);
+        return;
+      }
       if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
       event.preventDefault();
-      const items = [...(menu.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])];
-      const at = items.indexOf(document.activeElement as HTMLButtonElement);
+      const items = [...(list?.querySelectorAll<HTMLButtonElement>(ITEMS) ?? [])];
+      const at = items.indexOf(focused);
       const next = event.key === "ArrowDown" ? (at + 1) % items.length : (at - 1 + items.length) % items.length;
       items[next]?.focus();
     },
     { capture: true },
   );
 
+  const draw = (list: MenuEntry[]) =>
+    list.map((entry, i) => {
+      if (entry.kind === "separator") return <hr key={i} className="menu-separator" />;
+      if (entry.kind === "heading")
+        return (
+          <div key={i} className="menu-heading">
+            {entry.label}
+          </div>
+        );
+      if (entry.kind === "submenu")
+        return (
+          <div key={i} className="menu-sub" onMouseEnter={() => openSubmenu(i)} onMouseLeave={leaveSubmenu}>
+            <button
+              type="button"
+              role="menuitem"
+              aria-haspopup="menu"
+              aria-expanded={submenu === i}
+              className={`menu-item ${submenu === i ? "is-open" : ""}`}
+              onClick={() => openSubmenu(i)}
+            >
+              {entry.mark ? (
+                <span className="menu-icon menu-sub-mark" aria-hidden="true">
+                  {entry.mark}
+                </span>
+              ) : null}
+              <span className="menu-label truncate">{entry.label}</span>
+              <ChevronRight size={13} className="menu-chevron" aria-hidden />
+            </button>
+            {submenu === i ? (
+              <div ref={fitInWindow} className="menu-popup menu-submenu" role="menu" aria-label={entry.label}>
+                {draw(entry.entries)}
+              </div>
+            ) : null}
+          </div>
+        );
+      const Icon = entry.icon;
+      return (
+        <button
+          key={i}
+          type="button"
+          role="menuitem"
+          className={`menu-item ${entry.danger ? "is-danger" : ""}`}
+          disabled={!!entry.disabled}
+          title={entry.disabled ?? entry.tooltip}
+          aria-label={entry.action ? `${entry.action} ${entry.label}` : undefined}
+          onClick={() => {
+            if (!entry.asks && !entry.stays) onClose();
+            entry.onPick();
+          }}
+        >
+          {Icon ? <Icon size={14} className="menu-icon" aria-hidden /> : null}
+          {entry.mark ? (
+            <span className="menu-mark" aria-hidden="true">
+              {entry.mark}
+            </span>
+          ) : null}
+          <span className="menu-label truncate">{entry.label}</span>
+          {entry.hint ? <span className="menu-hint">{entry.hint}</span> : null}
+          {entry.action ? <span className="menu-action">{entry.action}</span> : null}
+          {/* a choice that can be checked keeps the check's room, so that
+                its hint lines up with the others' */}
+          {entry.checked !== undefined ? (
+            <span className="menu-check">{entry.checked ? <Check size={13} /> : null}</span>
+          ) : null}
+        </button>
+      );
+    });
+
   return createPortal(
     <div
       ref={menu}
-      className="menu-popup"
+      className={`menu-popup ${align === "right" ? "opens-left" : ""}`}
       role="menu"
       aria-label={label}
       style={
@@ -120,46 +244,7 @@ export function PopoverMenu({
           : { visibility: "hidden" }
       }
     >
-      {entries.map((entry, i) => {
-        if (entry.kind === "separator") return <hr key={i} className="menu-separator" />;
-        if (entry.kind === "heading")
-          return (
-            <div key={i} className="menu-heading">
-              {entry.label}
-            </div>
-          );
-        const Icon = entry.icon;
-        return (
-          <button
-            key={i}
-            type="button"
-            role="menuitem"
-            className={`menu-item ${entry.danger ? "is-danger" : ""}`}
-            disabled={!!entry.disabled}
-            title={entry.disabled ?? entry.tooltip}
-            aria-label={entry.action ? `${entry.action} ${entry.label}` : undefined}
-            onClick={() => {
-              if (!entry.asks && !entry.stays) onClose();
-              entry.onPick();
-            }}
-          >
-            {Icon ? <Icon size={14} className="menu-icon" aria-hidden /> : null}
-            {entry.mark ? (
-              <span className="menu-mark" aria-hidden="true">
-                {entry.mark}
-              </span>
-            ) : null}
-            <span className="menu-label truncate">{entry.label}</span>
-            {entry.hint ? <span className="menu-hint">{entry.hint}</span> : null}
-            {entry.action ? <span className="menu-action">{entry.action}</span> : null}
-            {/* a choice that can be checked keeps the check's room, so that
-                its hint lines up with the others' */}
-            {entry.checked !== undefined ? (
-              <span className="menu-check">{entry.checked ? <Check size={13} /> : null}</span>
-            ) : null}
-          </button>
-        );
-      })}
+      {draw(entries)}
     </div>,
     document.body,
   );

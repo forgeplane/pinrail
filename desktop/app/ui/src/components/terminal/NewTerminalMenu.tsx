@@ -2,7 +2,8 @@
 // in, from the one the button takes, the recent ones, the home folder, a
 // server's, or one chosen in the system's dialog.
 
-import { Folder, FolderOpen, House, Server } from "lucide-react";
+import { Folder, FolderOpen, House } from "lucide-react";
+import { HostIcon } from "../HostIcon";
 import { inTauri } from "../../api/client";
 import { runtime, type Host, type RecentFolder, type Shell } from "../../api/runtime";
 import { connectionLine } from "../../lib/hosts";
@@ -70,7 +71,7 @@ export function NewTerminalMenu({
   for (const host of servers)
     entries.push({
       label: host.name,
-      icon: Server,
+      mark: <HostIcon host={host} size={14} />,
       hint: connectionLine(host) ? "not connected" : "~",
       disabled: connectionLine(host) ?? undefined,
       onPick: () => onOpen({ host: host.id }),

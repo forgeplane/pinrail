@@ -66,6 +66,11 @@ export type Host = {
   /** whether the server no longer lists this computer as paired, as when
    *  another computer removed it */
   unpaired?: boolean;
+  /** the name of the icon the person chose, or null for the system's */
+  icon?: string | null;
+  /** the system a server runs, once it is known: `linux`, `macos` or
+   *  `windows` */
+  system?: string | null;
   /** the link's state: `ready` for this computer once its host runs; for
    *  a server, `checking`, `logged_in`, `login_needed` or `unreachable`,
    *  with what ssh said and the seconds until the next try; `paired` for a
@@ -364,6 +369,8 @@ export const runtime = {
   /** Stops a pairing by code that waits. */
   cancelHostPairing: (id: string) => request<void>("DELETE", `/api/v1/hosts/pairings/${seg(id)}`),
   renameHost: (id: string, name: string) => request<Host>("PATCH", `/api/v1/hosts/${seg(id)}`, { name }),
+  /** Gives a host an icon, or with null the one of its system. */
+  setHostIcon: (id: string, icon: string | null) => request<Host>("PATCH", `/api/v1/hosts/${seg(id)}`, { icon }),
   /** Removes a host. A server that could not be told to forget this
    *  computer gives the `unpair_command` to run there. */
   removeHost: (id: string) => request<{ unpair_command: string } | undefined>("DELETE", `/api/v1/hosts/${seg(id)}`),

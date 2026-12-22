@@ -3,7 +3,7 @@
 // top sets its height, and maximized, it covers the page. Closing a tab in
 // which a program runs asks first.
 
-import { ChevronDown, ChevronUp, Plus, Server, SquareTerminal, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Plus, SquareTerminal, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import type { Shell } from "../../api/runtime";
 import { useHosts } from "../../lib/hosts";
@@ -11,6 +11,7 @@ import { MOD, SHIFT, combo, isMac } from "../../lib/keys";
 import { currentFolder, shellFolder, shellLabel, shellProgram } from "../../lib/shells";
 import { useResizableWidth } from "../../lib/useResizableWidth";
 import { Dialog } from "../Dialog";
+import { HostIcon } from "../HostIcon";
 import { Tooltip } from "../Tooltip";
 import { NewTerminalMenu, loadPlaces, type Places } from "./NewTerminalMenu";
 import { TerminalPane } from "./TerminalPane";
@@ -168,7 +169,6 @@ function Tab({ shell, active, terminals }: { shell: Shell; active: boolean; term
   const server = remote ? (host?.name ?? shell.host) : null;
   const label = shellLabel(shell);
   const where = [server, currentFolder(shell)].filter(Boolean).join(": ");
-  const Icon = remote ? Server : SquareTerminal;
   const tab = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (active) tab.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -191,7 +191,7 @@ function Tab({ shell, active, terminals }: { shell: Shell; active: boolean; term
           onMouseDown={keepKeyboard}
           onClick={() => terminals.select(shell.terminal)}
         >
-          <Icon size={14} aria-hidden="true" />
+          {remote ? <HostIcon host={host} size={14} /> : <SquareTerminal size={14} aria-hidden="true" />}
           <span className="terminal-tab-label truncate">{label}</span>
         </button>
       </Tooltip>

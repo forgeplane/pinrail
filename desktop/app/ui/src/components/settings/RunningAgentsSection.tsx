@@ -4,7 +4,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { AgentIcon } from "@pinrail/agent-icons";
-import { Server } from "lucide-react";
 import { runtime, type HostStatus } from "../../api/runtime";
 import type { Session } from "../../api/types";
 import { age, stamp } from "../../lib/format";
@@ -12,7 +11,9 @@ import { STATE_LABEL } from "../../lib/sidebarSessions";
 import { sessionPath } from "../../lib/url";
 import { useNow } from "../../lib/useNow";
 import { runningName, runningState, useRunning, type Running } from "../../lib/useRunning";
+import { useHosts } from "../../lib/hosts";
 import { Dialog } from "../Dialog";
+import { HostIcon } from "../HostIcon";
 import { baseName } from "../NewSession";
 import { SettingsGroup, SettingsRow } from "./layout";
 
@@ -22,6 +23,7 @@ const FORCE_AFTER_MS = 10_000;
 export function RunningAgentsSection({ open, onClose }: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate();
   const { running, error, reload } = useRunning(open);
+  const hosts = useHosts(open && !!running?.some((r) => r.run.host !== "local"));
   const [host, setHost] = useState<HostStatus | null>(null);
   const [asking, setAsking] = useState(false);
   // when Stop was pressed for each run that has not ended yet
@@ -103,7 +105,7 @@ export function RunningAgentsSection({ open, onClose }: { open: boolean; onClose
                             className="running-agent-host"
                             title={`Runs on the server ${r.run.host_name ?? r.run.host}`}
                           >
-                            <Server size={11} aria-hidden />
+                            <HostIcon host={hosts?.get(r.run.host)} size={11} />
                             {r.run.host_name ?? r.run.host}
                           </span>
                         </>

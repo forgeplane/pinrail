@@ -34,7 +34,7 @@ pub fn routes() -> Router<ApiState> {
         .route("/api/v1/hosts/skill", put(set_skill))
         .route(
             "/api/v1/hosts/{host}",
-            get(show).patch(rename).delete(remove),
+            get(show).patch(change).delete(remove),
         )
         .route("/api/v1/hosts/{host}/check", post(check))
         .route("/api/v1/hosts/{host}/take-over", post(take_over))
@@ -95,6 +95,8 @@ fn host_json(state: &Pinrail, host: &HostRow) -> Value {
         "created_at": host.created_at,
         "last_seen_at": host.last_seen_at,
         "unpaired": unpaired,
+        "icon": host.icon,
+        "system": host.system,
         "link": link,
     })
 }
@@ -133,6 +135,7 @@ fn host_error(error: HostError) -> ApiError {
         HostError::NotFound => Error::NotFound("host".into()),
         HostError::NameTaken(message) => Error::invalid("name", message),
         HostError::BadName(message) => Error::invalid("name", message),
+        HostError::BadIcon(message) => Error::invalid("icon", message),
         HostError::TargetTaken(message) => Error::invalid("target", message),
         HostError::KeyTaken(message) => Error::invalid("link", message),
         HostError::Local => Error::invalid("host", "This computer cannot be renamed or removed."),
@@ -234,19 +237,20 @@ async fn show(
     Ok(Json(value))
 }
 
-/// Renames a server from `{name}`.
-async fn rename(
+/// Renames a server from `{name}`, or changes a host's icon from `{icon}`,
+/// where null is the icon of its system.
+async fn change(
     State(state): State<Arc<Pinrail>>,
     _person: Person,
     Path(id): Path<String>,
     Json(body): Json<Value>,
 ) -> Result<Json<Value>, ApiError> {
-    let name = body["name"].as_str().unwrap_or_default();
-    let host = state
-        .runtime()
-        .hosts()
-        .rename_host(&id, name)
-        .map_err(host_error)?;
+    let hosts = state.runtime().hosts();
+    let host = match body.get("icon") {
+        Some(icon) => hosts.set_host_icon(&id, icon.as_str()),
+        None => hosts.rename_host(&id, body["name"].as_str().unwrap_or_default()),
+    }
+    .map_err(host_error)?;
     Ok(Json(host_json(&state, &host)))
 }
 

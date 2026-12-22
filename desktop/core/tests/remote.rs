@@ -1727,6 +1727,16 @@ async fn a_server_paired_with_a_code_is_added_and_connects_directly() {
     let (_, listed) = call(&app, "GET", &format!("/api/v1/hosts/{host}"), None).await;
     assert_eq!(listed["link"]["state"], "paired", "{listed}");
     assert_eq!(listed["link"]["connection"]["state"], "ready", "{listed}");
+    // recorded once the link has asked the host about itself
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    loop {
+        let (_, shown) = call(&app, "GET", &format!("/api/v1/hosts/{host}"), None).await;
+        if shown["system"] == std::env::consts::OS {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "{shown}");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
     assert_eq!(listed["link"].get("install"), None, "{listed}");
 
     // the same link works once, SSH does not reach the server, and its

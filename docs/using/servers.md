@@ -28,7 +28,9 @@ Under each host's name, the list shows how many sessions run on it and how many 
 - **Running now** lists the sessions on the host with their states. The sessions that need you come first, and **Show more** lists the rest when there are many. Click a session to open it.
 - **Agents** lists the agents on the host, and whether each is connected to Pinrail.
 - **Connection** shows how a server is connected, the devices paired with it, and its Pinrail version.
-- The **…** menu of a server has **Rename**, **Open a terminal**, **Reinstall Pinrail**, **Uninstall Pinrail** and **Remove from Pinrail**.
+- The **…** menu of a server has **Rename**, **Change icon**, **Open a terminal**, **Reinstall Pinrail**, **Uninstall Pinrail** and **Remove from Pinrail**.
+
+Each server has an icon for the system that it runs, and this computer has a laptop. To tell your hosts apart, choose another one under **Change icon** in the **…** menu of a host, such as **Cloud**, **GPU** or **Database**. The icon also shows beside the server's name in the sidebar, in the header of a session, in **New session** and in the tab of a terminal on the server. **Automatic** goes back to the icon of the system.
 
 While a server is being set up, or when Pinrail cannot use it, its page shows the steps that make it ready: Pinrail reaches it, logs in to it or is paired with it, runs on it, and finds its agents. Under them, the page shows what the current step needs and the button for it.
 

@@ -1305,6 +1305,16 @@ a.ref-pill:hover {
   width: calc(100% + 10px);
   margin: 0 -5px 4px;
 }
+.menu-sub-mark {
+  display: inline-flex;
+}
+.menu-label + .menu-chevron {
+  margin-left: auto;
+}
+.menu-mark .host-icon,
+.menu-mark > svg {
+  color: var(--dim);
+}
 .menu-chevron {
   flex: none;
   color: var(--faint);
@@ -6802,7 +6812,7 @@ button.host-state-chip:hover {
   color: var(--text);
   text-align: left;
 }
-.host-item > svg {
+.host-item > .host-icon {
   color: var(--faint);
 }
 .host-item:hover {
@@ -6811,7 +6821,7 @@ button.host-state-chip:hover {
 .host-item.is-selected {
   background: var(--accent-bg);
 }
-.host-item.is-selected > svg {
+.host-item.is-selected > .host-icon {
   color: var(--accent);
 }
 .host-item-name {
@@ -6819,6 +6829,18 @@ button.host-state-chip:hover {
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.host-icon {
+  display: inline-flex;
+  flex: none;
+}
+.host-page-name {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.host-page-name .host-icon {
+  color: var(--dim);
 }
 /* the dot of a host's state, in the list and on its page */
 .host-state-mark {
