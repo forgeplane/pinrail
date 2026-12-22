@@ -124,6 +124,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Changed
 
+- Show Settings as a page that fills the window. Press Esc or Back to the
+  app to return.
 - Show connected browsers in order of recent activity in Settings. Expand
   a browser to see its permissions or remove it.
 - Group the Settings sidebar into Preferences, Workspace, Agents & tools

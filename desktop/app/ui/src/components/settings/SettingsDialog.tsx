@@ -3,6 +3,7 @@
 
 import { ErrorBoundary } from "../ErrorBoundary";
 import {
+  ArrowLeft,
   Bell,
   Blocks,
   Bot,
@@ -55,6 +56,7 @@ import { SettingsResults, useSettingHighlight, type SettingMatch } from "./Setti
 import { useSlashSearch } from "../../lib/useSlashSearch";
 import { SearchInput } from "../SearchInput";
 import { Dialog } from "../Dialog";
+import { overlayTitleBar } from "../../lib/native";
 
 const SECTION_GROUPS = [
   {
@@ -269,7 +271,10 @@ export function SettingsDialog({
     <Dialog
       label="Settings"
       plain
-      className="settings"
+      // a page that fills the window, over the app, with a bar to go back
+      className={`settings ${overlayTitleBar ? "has-overlay-bar" : ""}`}
+      backdropClass="settings-backdrop"
+      closeOnBackdrop={false}
       initialFocus={current}
       onClose={onClose}
       // Esc while recording a shortcut is the recorder's, with a menu open
@@ -292,6 +297,15 @@ export function SettingsDialog({
         );
       }}
     >
+      <header className="app-topbar settings-topbar" data-tauri-drag-region>
+        <Tooltip label="Back to the app" keys={["Esc"]}>
+          <button type="button" className="bar-button topbar-leave" onClick={onClose}>
+            <ArrowLeft size={16} aria-hidden="true" />
+            Back to the app
+          </button>
+        </Tooltip>
+        <span className="topbar-title">Settings</span>
+      </header>
       <nav className="settings-rail" aria-label="Settings sections">
         <div className="settings-search">
           <label
@@ -368,12 +382,6 @@ export function SettingsDialog({
         )}
       </nav>
       <div ref={body} className="settings-body" data-section={section} data-testid="settings-body">
-        <Tooltip label="Close" keys={["Esc"]}>
-          <button type="button" className="bar-button settings-close" onClick={onClose} aria-label="Close settings">
-            <X size={16} />
-          </button>
-        </Tooltip>
-
         {/* a section that fails to render says so, and the others stay usable */}
         <ErrorBoundary resetKey={section}>
           {section === "general" ? (

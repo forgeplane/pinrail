@@ -6257,14 +6257,26 @@ button.host-state-chip:hover {
 /* settings: a rail, a page of groups, rows that end in a control */
 .settings {
   display: grid;
-  grid-template-columns: clamp(180px, 21vw, 205px) minmax(0, 1fr);
-  width: min(920px, calc(100vw - 32px));
-  height: min(640px, calc(100vh - 48px));
+  grid-template-columns: clamp(180px, 21vw, 220px) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
   background: var(--bg-panel);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-xl);
-  box-shadow: 0 24px 60px rgb(0 0 0 / 0.45);
   overflow: hidden;
+}
+/* settings fill the window, so nothing shows behind them */
+.app-dialog-backdrop.settings-backdrop {
+  place-items: stretch;
+  background: var(--bg-panel);
+}
+/* the bar over settings: Back to the app and the title, and the space
+   the window's buttons take on macOS */
+.settings-topbar {
+  grid-column: 1 / -1;
+}
+.settings.has-overlay-bar .settings-topbar {
+  padding-top: calc(2 * var(--window-buttons-middle) - 38px);
+  padding-left: calc(var(--window-buttons-end) + 4px);
 }
 .settings input,
 .settings textarea,
@@ -6423,11 +6435,6 @@ button.host-state-chip:hover {
 }
 .settings-body[data-section="general"] .settings-row {
   padding-block: 10px;
-}
-.settings-close {
-  position: absolute;
-  top: 12px;
-  right: 12px;
 }
 .settings-page h2 {
   margin: 0 0 16px;
