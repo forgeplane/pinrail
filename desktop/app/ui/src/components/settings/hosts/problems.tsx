@@ -2,7 +2,17 @@ import { TriangleAlert } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { Host } from "../../../api/runtime";
 import { ServerCommand } from "./ServerCommand";
-import { holderLine, holderOf, reconnecting, needsLogin, sentence, sshReason, pathHint, stopsAtLogout } from "./format";
+import {
+  holderLine,
+  holderOf,
+  reconnecting,
+  needsLogin,
+  sentence,
+  sshReason,
+  onWindows,
+  pathHint,
+  stopsAtLogout,
+} from "./format";
 
 /** What a host's row and its page can do to it; the section carries it out. */
 export type HostActions = {
@@ -200,8 +210,17 @@ export function problems(
         <>
           {probe?.agents.length ? `Pinrail found ${AND.format(probe.agents.map((a) => a.label))} there. ` : null}
           Install Pinrail to start agents there from this computer. It goes in{" "}
-          <span className="mono">~/.local/share/pinrail/bin</span>, with a link in{" "}
-          <span className="mono">~/.local/bin</span>, and needs no root access.
+          {onWindows(host) ? (
+            <>
+              <span className="mono">%LOCALAPPDATA%\dev.pinrail.desktop\bin</span>, with a copy of the command line in{" "}
+              <span className="mono">%USERPROFILE%\.local\bin</span>, and needs no administrator rights.
+            </>
+          ) : (
+            <>
+              <span className="mono">~/.local/share/pinrail/bin</span>, with a link in{" "}
+              <span className="mono">~/.local/bin</span>, and needs no root access.
+            </>
+          )}
         </>
       ),
       action: {
@@ -230,7 +249,13 @@ export function problems(
       tone: "warn",
       step: "agents",
       warning: true,
-      text: (
+      text: onWindows(host) ? (
+        <>
+          The PATH on {host.name} does not lead to Pinrail's <span className="mono">pinrail</span>. Add{" "}
+          <span className="mono">%USERPROFILE%\.local\bin</span> to the start of your user PATH in the Windows settings,
+          so that agents you start yourself can report to Pinrail.
+        </>
+      ) : (
         <>
           Your login shell does not find <span className="mono">pinrail</span>. Add{" "}
           <span className="mono">export PATH="$HOME/.local/bin:$PATH"</span> to your shell profile, so that agents you

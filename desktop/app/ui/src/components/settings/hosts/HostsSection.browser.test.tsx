@@ -867,6 +867,35 @@ test("a server whose login shell does not find pinrail shows it on its page alon
   await expect.element(page.getByTestId("host-h_box").getByText("PATH", { exact: false })).not.toBeInTheDocument();
 });
 
+const windowsProbe = { ...probe, system: "Windows", arch: "arm64", user: "dev", home: "C:\\Users\\dev", linger: null };
+
+test("a Windows server that finds its pinrail shows no warning about the PATH", async () => {
+  const found = { ...windowsProbe, host_version: "0.8.1", pinrail_path: "C:\\Users\\Dev\\.local\\bin\\pinrail.exe" };
+  fake.agents.h_box = [agent("claude-code", "Claude Code", "connected")];
+  fake.hosts = [local, { ...box, link: { ...linkedLink, probe: found } }];
+  await render(<HostsSection open onLeave={onLeave} />);
+  await openHost("box");
+  await expect.element(page.getByRole("list", { name: "Agents on box" })).toBeVisible();
+  await expect.element(page.getByText("so that agents you start yourself", { exact: false })).not.toBeInTheDocument();
+});
+
+test("a Windows server that does not find pinrail names the folder to add to its PATH", async () => {
+  const missing = { ...windowsProbe, host_version: "0.8.1" };
+  fake.agents.h_box = [agent("claude-code", "Claude Code", "connected")];
+  fake.hosts = [local, { ...box, link: { ...linkedLink, probe: missing } }];
+  await render(<HostsSection open onLeave={onLeave} />);
+  await openHost("box");
+  await expect.element(page.getByText("%USERPROFILE%\\.local\\bin")).toBeVisible();
+  await expect.element(page.getByText("export PATH", { exact: false })).not.toBeInTheDocument();
+});
+
+test("a Windows server without Pinrail names the Windows folders it installs into", async () => {
+  fake.hosts = [local, { ...box, link: { ...notInstalled, probe: windowsProbe } }];
+  await render(<HostsSection open onLeave={onLeave} />);
+  await expect.element(page.getByText("%LOCALAPPDATA%\\dev.pinrail.desktop\\bin")).toBeVisible();
+  await expect.element(page.getByText("~/.local/share/pinrail/bin")).not.toBeInTheDocument();
+});
+
 /** An agent that runs on `host`, and its session, which needs the person,
  *  works or is idle. */
 const running = (host: string, id: string, title: string, attention: "needs_you" | "working" | "idle") => ({

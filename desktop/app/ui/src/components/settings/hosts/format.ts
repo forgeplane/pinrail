@@ -216,15 +216,27 @@ export function sshReason(message: string): string {
   return /^[A-Z][a-z]/.test(reason) ? reason.charAt(0).toLowerCase() + reason.slice(1) : reason;
 }
 
-/** When Pinrail is installed but the login shell finds another pinrail, or
- *  none, the line to add to the shell profile; agents started outside
+/** Whether Pinrail is installed but the login shell, or the PATH of a
+ *  Windows server, finds another pinrail or none; agents started outside
  *  Pinrail need it for their hooks. */
 export function pathHint(host: Host): boolean {
   const probe = host.link.probe;
   if (!probe?.host_version) return false;
+  if (!probe.pinrail_path) return true;
+  if (onWindows(host)) {
+    // Windows ignores the case of a path
+    const path = probe.pinrail_path.toLowerCase();
+    return (
+      path !== `${probe.home}\\.local\\bin\\pinrail.exe`.toLowerCase() &&
+      !path.endsWith("\\dev.pinrail.desktop\\bin\\pinrail.exe")
+    );
+  }
   const ours = [`${probe.home}/.local/bin/pinrail`, `${probe.home}/.local/share/pinrail/bin/pinrail`];
-  return !probe.pinrail_path || !ours.includes(probe.pinrail_path);
+  return !ours.includes(probe.pinrail_path);
 }
+
+/** Whether the server runs Windows. */
+export const onWindows = (host: Host) => host.link.probe?.system === "Windows";
 
 /** Whether the server stops its agents when the person logs out of it:
  *  lingering is off, and Pinrail could not turn it on. */
