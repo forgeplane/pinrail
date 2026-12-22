@@ -7,11 +7,23 @@ import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 
 // a stand-in for `pinrail`, which keeps each report it is sent in a file
-// named for its event, in a folder of its own
+// named for its event, in a folder of its own. It is node itself, as Windows
+// starts no script without a shell: node runs the file that NODE_OPTIONS
+// names first, which ends it before it looks for a program called `hook`
 const bin = mkdtempSync(join(tmpdir(), "pinrail-opencode-"));
 const reports = join(bin, "reports");
-writeFileSync(join(bin, "pinrail"), `#!/bin/sh\nmkdir -p "${reports}"\ncat > "${reports}/$3.$$"\n`, { mode: 0o755 });
-process.env.PINRAIL_CLI = join(bin, "pinrail");
+const standIn = join(bin, "pinrail.cjs");
+writeFileSync(
+  standIn,
+  `const fs = require("node:fs");
+const reports = ${JSON.stringify(reports)};
+fs.mkdirSync(reports, { recursive: true });
+fs.writeFileSync(\`\${reports}/\${process.argv[3]}.\${process.pid}\`, fs.readFileSync(0));
+process.exit(0);
+`,
+);
+process.env.PINRAIL_CLI = process.execPath;
+process.env.NODE_OPTIONS = `--require "${standIn.replaceAll("\\", "/")}"`;
 process.env.PINRAIL_DATA_DIR = "/data/pinrail";
 const { default: plugin } = await import("./opencode-plugin.js");
 

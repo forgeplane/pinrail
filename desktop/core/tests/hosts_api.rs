@@ -4,6 +4,7 @@
 
 use crate::common;
 
+#[cfg(unix)]
 use std::time::Duration;
 
 use axum::http::StatusCode;
@@ -176,6 +177,11 @@ async fn only_the_person_reads_and_changes_the_hosts() {
 /// needs a password until a login with `-M` has run, and any other is
 /// unreachable. A target with `lag` answers each call a second late. It
 /// records each call's arguments in `calls`.
+///
+/// On Unix only, as are the tests that use it: Windows' `ssh` refuses the
+/// options of the shared connection, so the app cannot reach a server over
+/// SSH there yet.
+#[cfg(unix)]
 fn stand_in_ssh(dir: &std::path::Path) -> std::path::PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let script = dir.join("ssh");
@@ -227,6 +233,7 @@ esac
     script
 }
 
+#[cfg(unix)]
 async fn add(app: &common::App, target: &str) -> String {
     let (status, added) = call(
         app,
@@ -239,6 +246,7 @@ async fn add(app: &common::App, target: &str) -> String {
     added["id"].as_str().unwrap().to_string()
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn a_check_logs_in_with_a_key_and_says_when_a_login_is_needed() {
     let dir = tempfile::tempdir().unwrap();
@@ -281,6 +289,7 @@ async fn a_check_logs_in_with_a_key_and_says_when_a_login_is_needed() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
+#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_login_in_a_terminal_logs_the_server_in_once_it_exits() {
     use std::time::Instant;
@@ -327,6 +336,7 @@ async fn a_login_in_a_terminal_logs_the_server_in_once_it_exits() {
     assert!(login.ends_with("-- p@pw-box true"), "{login}");
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn removing_a_server_closes_its_shared_connection() {
     let dir = tempfile::tempdir().unwrap();
@@ -341,6 +351,7 @@ async fn removing_a_server_closes_its_shared_connection() {
 }
 
 /// A core linked to a host, whose `ssh` is the stand-in in `dir`.
+#[cfg(unix)]
 async fn linked_with_ssh(dir: &std::path::Path) -> common::App {
     use std::time::{Duration, Instant};
     let ssh = stand_in_ssh(dir);
@@ -359,6 +370,7 @@ async fn linked_with_ssh(dir: &std::path::Path) -> common::App {
 }
 
 /// Whether the host still lists the terminal `id`, as `local:<id>`.
+#[cfg(unix)]
 async fn listed(app: &common::App, terminal: &str) -> bool {
     let (_, host) = call(app, "GET", "/api/v1/hosts/local", None).await;
     host["terminals"]["terminals"]
@@ -369,6 +381,7 @@ async fn listed(app: &common::App, terminal: &str) -> bool {
         .any(|t| format!("local:{}", t["terminal"].as_str().unwrap_or("")) == terminal)
 }
 
+#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn opening_a_login_twice_gives_the_same_terminal() {
     let dir = tempfile::tempdir().unwrap();
@@ -381,6 +394,7 @@ async fn opening_a_login_twice_gives_the_same_terminal() {
     assert_eq!(first["terminal"], second["terminal"], "{first} {second}");
 }
 
+#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn closing_an_unfinished_login_stops_its_terminal() {
     use std::time::{Duration, Instant};
@@ -405,6 +419,7 @@ async fn closing_an_unfinished_login_stops_its_terminal() {
     assert_ne!(again["terminal"], terminal.as_str());
 }
 
+#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_finished_login_leaves_no_terminal_behind() {
     use std::time::{Duration, Instant};
@@ -420,6 +435,7 @@ async fn a_finished_login_leaves_no_terminal_behind() {
     }
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn a_server_added_by_its_address_takes_its_machine_s_name() {
     use std::os::unix::fs::PermissionsExt;
@@ -442,6 +458,7 @@ async fn a_server_added_by_its_address_takes_its_machine_s_name() {
     assert_eq!(host["system"], std::env::consts::OS);
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn a_server_logged_in_to_is_probed_through_its_login_shell() {
     let dir = tempfile::tempdir().unwrap();
@@ -472,6 +489,7 @@ async fn a_server_logged_in_to_is_probed_through_its_login_shell() {
 }
 
 /// Makes the stand-in server's login shell say it runs Linux on x86-64.
+#[cfg(unix)]
 fn as_linux(dir: &std::path::Path) {
     use std::os::unix::fs::PermissionsExt;
     let uname = dir.join("state/home/tools/uname");
@@ -485,6 +503,7 @@ fn as_linux(dir: &std::path::Path) {
 
 /// A folder of server archives, as `mise run host:archive` writes them,
 /// with an x86-64 archive whose programs report `version`.
+#[cfg(unix)]
 fn archives(dir: &std::path::Path, version: &str) -> std::path::PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let staging = dir.join("staging");
@@ -515,6 +534,7 @@ fn archives(dir: &std::path::Path, version: &str) -> std::path::PathBuf {
     out
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn installing_puts_both_programs_on_the_server_and_links_pinrail() {
     let dir = tempfile::tempdir().unwrap();
@@ -552,6 +572,7 @@ async fn installing_puts_both_programs_on_the_server_and_links_pinrail() {
     assert_eq!(host["link"]["probe"]["host_version"], pinrail_core::VERSION);
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn another_pinrail_on_the_server_is_left_alone() {
     let dir = tempfile::tempdir().unwrap();
@@ -576,6 +597,7 @@ async fn another_pinrail_on_the_server_is_left_alone() {
     );
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn programs_that_do_not_report_this_version_are_not_installed() {
     let dir = tempfile::tempdir().unwrap();
@@ -596,6 +618,7 @@ async fn programs_that_do_not_report_this_version_are_not_installed() {
     assert_eq!(std::fs::read_dir(&bin).unwrap().count(), 0);
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn a_server_not_logged_in_to_is_not_installed_on() {
     let dir = tempfile::tempdir().unwrap();
@@ -607,6 +630,7 @@ async fn a_server_not_logged_in_to_is_not_installed_on() {
     assert_eq!(status, StatusCode::CONFLICT);
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn a_mac_server_gets_this_macs_host_bundle_and_pinrail() {
     use std::os::unix::fs::PermissionsExt;
@@ -666,6 +690,7 @@ async fn a_mac_server_gets_this_macs_host_bundle_and_pinrail() {
 
 /// Sends a request and drops it after `after`, as a window that closes
 /// does.
+#[cfg(unix)]
 async fn cancelled(app: &common::App, method: &str, path: &str, after: Duration) {
     let dropped = tokio::time::timeout(after, call(app, method, path, None)).await;
     assert!(
@@ -674,6 +699,7 @@ async fn cancelled(app: &common::App, method: &str, path: &str, after: Duration)
     );
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn a_check_whose_request_is_dropped_still_ends() {
     let dir = tempfile::tempdir().unwrap();
@@ -694,6 +720,7 @@ async fn a_check_whose_request_is_dropped_still_ends() {
     }
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn an_install_whose_request_is_dropped_still_ends() {
     let dir = tempfile::tempdir().unwrap();
@@ -722,6 +749,7 @@ async fn an_install_whose_request_is_dropped_still_ends() {
     assert_eq!(status, StatusCode::OK, "{host}");
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn a_destination_is_checked_before_it_is_added() {
     let dir = tempfile::tempdir().unwrap();

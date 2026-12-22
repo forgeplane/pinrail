@@ -15,8 +15,10 @@ use pinrail_core::{Config, Pinrail};
 use serde_json::Value;
 use tower::ServiceExt;
 
+#[cfg(unix)]
 #[path = "../../../host/tests/common/ports.rs"]
 mod ports;
+#[cfg(unix)]
 pub use ports::free_port;
 
 /// A core on a data directory of its own, and its router.

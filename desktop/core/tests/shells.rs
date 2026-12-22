@@ -11,6 +11,12 @@ use serde_json::{Value, json};
 
 use common::{App, call, call_as};
 
+/// A program that runs for 10 minutes, unless it is stopped.
+#[cfg(unix)]
+const WAITS: &[&str] = &["sleep", "600"];
+#[cfg(windows)]
+const WAITS: &[&str] = &["ping", "-n", "600", "127.0.0.1"];
+
 /// A core linked to a host, whose shells have a home folder of the test's.
 async fn linked(dir: &tempfile::TempDir) -> App {
     let registration = common::host(dir.path());
@@ -70,7 +76,7 @@ async fn a_shell_is_opened_listed_and_closed() {
     let other = host
         .call(
             "terminal.spawn",
-            json!({"argv": ["sleep", "600"], "cwd": folder, "cols": 80, "rows": 24}),
+            json!({"argv": WAITS, "cwd": folder, "cols": 80, "rows": 24}),
         )
         .await
         .unwrap();
@@ -139,7 +145,7 @@ async fn closing_every_shell_leaves_the_other_terminals() {
     let other = host
         .call(
             "terminal.spawn",
-            json!({"argv": ["sleep", "600"], "cwd": folder, "cols": 80, "rows": 24}),
+            json!({"argv": WAITS, "cwd": folder, "cols": 80, "rows": 24}),
         )
         .await
         .unwrap();
