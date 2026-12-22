@@ -306,13 +306,15 @@ mod tests {
     async fn a_link_that_waits_connects_at_once_when_the_network_changes() {
         let (keys, _) =
             crate::pairing::keys(&tempfile::tempdir().unwrap().path().join("device-key")).unwrap();
-        // nothing listens on the port, so each try fails at once
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .and_then(|listener| listener.local_addr())
-            .unwrap();
+        // each connection is closed as it comes, so each try fails at once.
+        // A port nobody listens on would not do: Windows takes 2 seconds to
+        // refuse a connection
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move { while listener.accept().await.is_ok() {} });
         let link = HostLink::start(
             Connector::Direct {
-                addresses: vec![port],
+                addresses: vec![address],
                 host: *keys.public(),
                 device: keys,
             },
