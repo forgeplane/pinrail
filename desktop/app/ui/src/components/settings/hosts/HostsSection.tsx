@@ -20,6 +20,7 @@ import { HostRow } from "./HostRow";
 import { HostsPolling } from "./polling";
 import { RemoveHostDialog } from "./RemoveHostDialog";
 import { RenameHostDialog } from "./RenameHostDialog";
+import { TakeOverDialog } from "./TakeOverDialog";
 import { UninstallDialog } from "./UninstallDialog";
 import { needsLogin, stateOf, type Install } from "./format";
 import { type HostActions } from "./problems";
@@ -38,6 +39,7 @@ export function HostsSection({ open, onLeave }: { open: boolean; /** closes Sett
   // the Pair with a code dialog, for a server that no longer pairs this computer
   const [pairingAgain, setPairingAgain] = useState(false);
   const [renaming, setRenaming] = useState<Host | null>(null);
+  const [takingOver, setTakingOver] = useState<Host | null>(null);
   const [removing, setRemoving] = useState<Host | null>(null);
   // the servers whose login is open in their rows
   const [loggingIn, setLoggingIn] = useState<string[]>([]);
@@ -115,7 +117,7 @@ export function HostsSection({ open, onLeave }: { open: boolean; /** closes Sett
     onInstall: () => void install(host),
     onUninstall: () => setUninstalling(host),
     onTryAgain: () => runtime.checkHost(host.id).then(load, (e: unknown) => setError(errorMessage(e))),
-    onTakeOver: () => void runtime.takeOverHost(host.id).then(load, (e: unknown) => setError(errorMessage(e))),
+    onTakeOver: () => setTakingOver(host),
     onReconnect: () => void runtime.reconnectHost(host.id).then(load, (e: unknown) => setError(errorMessage(e))),
     onPairAgain: () =>
       host.kind === "direct"
@@ -188,6 +190,16 @@ export function HostsSection({ open, onLeave }: { open: boolean; /** closes Sett
         </div>
       )}
       {adding ? <AddHostDialog mode={adding} onAdded={onAdded} onClose={() => setAdding(null)} /> : null}
+      {takingOver ? (
+        <TakeOverDialog
+          host={takingOver}
+          onClose={() => setTakingOver(null)}
+          onConfirm={() => {
+            setTakingOver(null);
+            void runtime.takeOverHost(takingOver.id).then(load, (e: unknown) => setError(errorMessage(e)));
+          }}
+        />
+      ) : null}
       {pairingAgain ? (
         <AddHostDialog
           mode="code"

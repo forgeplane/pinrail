@@ -163,9 +163,7 @@ struct Shared {
     instance: String,
     boot_id: String,
     started_at: String,
-    /// The connection that is the controller, the link it said hello
-    /// for, and how to tell it that it was replaced, and whether by
-    /// another link.
+    /// The connection that is the controller.
     controller: Mutex<Option<Controller>>,
     /// Since when the host has had no controller.
     idle_since: Mutex<Option<Instant>>,
@@ -570,10 +568,20 @@ fn restore(
 /// How long a closing connection's queued frames get to go out.
 const FLUSH_WITHIN: Duration = Duration::from_secs(5);
 
-/// The connection that is the controller: its id, the id of the link
-/// that said hello on it, and how to tell it that it was replaced, and
-/// whether by another link.
-type Controller = (u64, Option<String>, oneshot::Sender<bool>);
+/// The connection that is the controller.
+struct Controller {
+    /// The connection's id.
+    id: u64,
+    /// The id of the link that said hello on it.
+    link: Option<String>,
+    /// What the computer of the link is called, if it said.
+    name: Option<String>,
+    /// Since when that link has controlled the host.
+    since: String,
+    /// Tells the connection that it was replaced, and by whom when
+    /// another link took the host, as [`Shared::holder`] gives it.
+    replaced: oneshot::Sender<Option<Value>>,
+}
 
 /// How long a replaced controller's connection gets to answer the calls it
 /// was sent before it closes.
@@ -682,6 +690,7 @@ async fn connection<R, W>(
         id: call_id,
         observes,
         link,
+        name,
         take_over,
     }) = hello_id(&first, secret)
     else {
@@ -691,12 +700,13 @@ async fn connection<R, W>(
     // this one asks to take it over
     if !observes && !take_over && in_use_by_another(&shared, link.as_deref()) {
         let mut writer = writer;
-        let refused = error(
+        let mut refused = error(
             call_id,
             -32000,
             crate::IN_USE,
             "another computer uses this host",
         );
+        refused["error"]["data"]["by"] = shared.holder();
         let _ = frame::write(&mut writer, &Frame::json(&refused)).await;
         return;
     }
@@ -726,22 +736,31 @@ async fn connection<R, W>(
     let (out, mut writer) = Outbox::new(writer);
     // an observer, such as `pinrail-host status`, leaves the controller
     // connected
-    let (replace, mut replaced) = oneshot::channel::<bool>();
+    let (replace, mut replaced) = oneshot::channel::<Option<Value>>();
     // an observer keeps the sender, so that it is never told it was replaced
     let mut _replace = Some(replace);
     if !observes {
-        let mine = (id, link.clone(), _replace.take().expect("not taken yet"));
-        if let Some((_, previous_link, previous)) = shared
-            .controller
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .replace(mine)
-        {
+        let previous = {
+            let mut controller = shared.controller.lock().unwrap_or_else(|e| e.into_inner());
+            // a link that only moved to another connection keeps its time
+            let since = controller
+                .as_ref()
+                .filter(|c| c.link.is_some() && c.link == link)
+                .map_or_else(crate::now, |c| c.since.clone());
+            controller.replace(Controller {
+                id,
+                link: link.clone(),
+                name,
+                since,
+                replaced: _replace.take().expect("not taken yet"),
+            })
+        };
+        if let Some(previous) = previous {
             // the same link on a better route, or another computer's link;
             // a controller that names no link, as an upgrade's or a stop's,
             // is neither, and the link it replaces connects again
-            let other = previous_link.is_some() && link.is_some() && previous_link != link;
-            let _ = previous.send(other);
+            let other = previous.link.is_some() && link.is_some() && previous.link != link;
+            let _ = previous.replaced.send(other.then(|| shared.holder()));
         }
         *shared.idle_since.lock().unwrap_or_else(|e| e.into_inner()) = None;
         shared.context.controlled.store(true, Ordering::Relaxed);
@@ -764,8 +783,8 @@ async fn connection<R, W>(
     // when a replaced controller's connection closes, once it has answered
     // the calls it was sent
     let mut replaced_until: Option<tokio::time::Instant> = None;
-    // whether another computer's link replaced it
-    let mut taken_over = false;
+    // the computer whose link replaced it, when another's did
+    let mut taken_over: Option<Value> = None;
     // this connection's terminal channels, and the terminal of each
     let channels: Arc<Mutex<BTreeMap<u32, String>>> = Arc::default();
     let next_channel = Arc::new(std::sync::atomic::AtomicU32::new(1));
@@ -790,10 +809,10 @@ async fn connection<R, W>(
             other = &mut replaced, if replaced_until.is_none() => {
                 shared.context.events.unsubscribe(id);
                 replaced_until = Some(tokio::time::Instant::now() + REPLACED_ANSWER_WITHIN);
-                taken_over = other.unwrap_or(false);
+                taken_over = other.unwrap_or(None);
                 // the requests forwarded to this computer, which will not
                 // answer them now
-                if taken_over && let Some(forwarder) = shared.forwarder.get() {
+                if taken_over.is_some() && let Some(forwarder) = shared.forwarder.get() {
                     forwarder.core_gone();
                 }
             }
@@ -801,11 +820,14 @@ async fn connection<R, W>(
                 let until = replaced_until.expect("replaced");
                 let _ = tokio::time::timeout_at(until, in_flight.none()).await;
             }, if replaced_until.is_some() => {
-                let reason = if taken_over { crate::TAKEN_OVER } else { "replaced" };
+                let close = match &taken_over {
+                    Some(by) => json!({ "reason": crate::TAKEN_OVER, "by": by }),
+                    None => json!({ "reason": "replaced" }),
+                };
                 out.frame(Frame {
                     channel: CONTROL_CHANNEL,
                     kind: kind::CLOSE,
-                    payload: json!({ "reason": reason }).to_string().into_bytes(),
+                    payload: close.to_string().into_bytes(),
                 });
                 break;
             }
@@ -886,7 +908,7 @@ async fn connection<R, W>(
     // the requests the core that went away was to answer; a link that
     // moved to a better route answers them on its new connection, which
     // may not have subscribed yet
-    let moved = replaced_until.is_some() && !taken_over;
+    let moved = replaced_until.is_some() && taken_over.is_none();
     if !moved
         && !shared.context.events.subscribed()
         && let Some(forwarder) = shared.forwarder.get()
@@ -913,7 +935,7 @@ async fn connection<R, W>(
     }
     {
         let mut controller = shared.controller.lock().unwrap_or_else(|e| e.into_inner());
-        if controller.as_ref().is_some_and(|(c, _, _)| *c == id) {
+        if controller.as_ref().is_some_and(|c| c.id == id) {
             *controller = None;
             *shared.idle_since.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
             shared.context.controlled.store(false, Ordering::Relaxed);
@@ -930,6 +952,8 @@ struct Hello {
     id: Value,
     observes: bool,
     link: Option<String>,
+    /// What the computer that sent it is called.
+    name: Option<String>,
     /// Takes the host from another computer's link that is connected.
     take_over: bool,
 }
@@ -945,7 +969,7 @@ impl Shared {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .as_ref()
-            .and_then(|(_, link, _)| link.clone())
+            .and_then(|c| c.link.clone())
     }
 
     /// Whether a computer's link controls the host, as opposed to no
@@ -955,7 +979,27 @@ impl Shared {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .as_ref()
-            .is_some_and(|(_, link, _)| link.is_some())
+            .is_some_and(|c| c.link.is_some())
+    }
+
+    /// The computer that uses the host, for another one that finds it in
+    /// use or loses it: its `name`, or null when it did not say, `since`
+    /// when, and how many `agents` run on the host.
+    fn holder(&self) -> Value {
+        let agents = self
+            .terminals
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .values()
+            .map(Terminal::info)
+            .filter(|t| t.ended_at.is_none() && t.labels.get("run").is_some())
+            .count();
+        let controller = self.controller.lock().unwrap_or_else(|e| e.into_inner());
+        json!({
+            "name": controller.as_ref().and_then(|c| c.name.as_deref()),
+            "since": controller.as_ref().map(|c| c.since.as_str()),
+            "agents": agents,
+        })
     }
 }
 
@@ -968,7 +1012,7 @@ fn in_use_by_another(shared: &Shared, link: Option<&str>) -> bool {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .as_ref()
-        .and_then(|(_, previous, _)| previous.as_deref())
+        .and_then(|c| c.link.as_deref())
         .is_some_and(|previous| previous != link)
 }
 
@@ -1000,11 +1044,16 @@ fn hello_id(frame: &Frame, secret: Option<&str>) -> Option<Hello> {
         .get("link")
         .and_then(Value::as_str)
         .map(str::to_string);
+    let name = params
+        .get("name")
+        .and_then(Value::as_str)
+        .map(|name| name.chars().filter(|c| !c.is_control()).take(100).collect());
     let take_over = params.get("take_over").and_then(Value::as_bool) == Some(true);
     message.get("id").cloned().map(|id| Hello {
         id,
         observes,
         link,
+        name,
         take_over,
     })
 }

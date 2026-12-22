@@ -419,7 +419,8 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 /// A link's state: `connecting`, `ready`, `reconnecting`, `incompatible`,
-/// `taken_over` when another computer took the server over, `unpaired` when
+/// `taken_over` while another computer uses the server, with who it is `by`
+/// and whether this one `lost` the server to it, `unpaired` when
 /// the server no longer lists this computer, or `offline`.
 fn link_status(link: &pinrail_host_client::link::HostLink) -> Value {
     use pinrail_host_client::link::{HostState, Route};
@@ -449,7 +450,12 @@ fn link_status(link: &pinrail_host_client::link::HostLink) -> Value {
         HostState::Incompatible { reason, newer } => {
             json!({"enabled": true, "state": "incompatible", "reason": reason, "newer": newer})
         }
-        HostState::TakenOver => json!({"enabled": true, "state": "taken_over"}),
+        HostState::TakenOver { by, lost } => json!({
+            "enabled": true,
+            "state": "taken_over",
+            "by": {"name": by.name, "since": by.since, "agents": by.agents},
+            "lost": lost,
+        }),
         HostState::Unpaired => json!({"enabled": true, "state": "unpaired"}),
         HostState::Offline => json!({"enabled": true, "state": "offline"}),
     }
@@ -559,6 +565,7 @@ fn link_servers(app: Arc<Pinrail>) {
                 }
                 keep
             });
+            let name = crate::hosts::device::device_name();
             for id in paired {
                 if linked.contains_key(&id) {
                     continue;
@@ -570,6 +577,7 @@ fn link_servers(app: Arc<Pinrail>) {
                     direct,
                     &format!("pinrail-core/{}", crate::VERSION),
                     &app.runtime().link_id(&id),
+                    &name,
                 );
                 tokio::spawn(follow(app.clone(), id.clone(), link.clone()));
                 linked.insert(id, link);
@@ -588,6 +596,7 @@ fn link_servers(app: Arc<Pinrail>) {
                     connector,
                     &format!("pinrail-core/{}", crate::VERSION),
                     &app.runtime().link_id(&id),
+                    &name,
                 );
                 tokio::spawn(follow(app.clone(), id.clone(), link.clone()));
                 linked.insert(id, link);
@@ -678,6 +687,7 @@ fn start(app: &Pinrail) -> pinrail_host_client::link::HostLink {
         connector,
         &format!("pinrail-core/{}", crate::VERSION),
         &app.runtime().link_id(LOCAL),
+        &crate::hosts::device::device_name(),
     )
 }
 

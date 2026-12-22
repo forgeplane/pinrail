@@ -1,4 +1,5 @@
-import type { Host, HostNetwork } from "../../../api/runtime";
+import type { Host, HostHolder, HostNetwork } from "../../../api/runtime";
+import { timeOrStamp } from "../../../lib/format";
 
 /** The name a host gets from a destination unless the person gives one:
  *  an IP address whole, otherwise the host's first label. */
@@ -37,11 +38,38 @@ export type StateLabel =
   | "Unreachable"
   | "Checking…";
 
+/** Who uses a host that another computer uses, and whether it took the host
+ *  from this one; null for any other host. */
+export function holderOf(host: Host): { by: HostHolder; lost: boolean } | null {
+  // this computer's own link is in the host itself
+  const link = host.kind === "local" ? host.link : host.link.connection;
+  if (link?.state !== "taken_over") return null;
+  return { by: link.by ?? { name: null, since: null, agents: null }, lost: !!link.lost };
+}
+
+const inUse = (host: Host): { label: StateLabel; tone: Tone; detail?: string } => {
+  const name = holderOf(host)?.by.name;
+  return { label: "In use", tone: "warn", detail: name ? `by ${name}` : undefined };
+};
+
+/** A host's name in the middle of a sentence. */
+export const hostInText = (host: Host) => (host.kind === "local" ? "this computer" : host.name);
+
+/** Who uses the host and since when, as a sentence. */
+export function holderLine(host: Host): string {
+  const { by, lost } = holderOf(host) ?? { by: { name: null, since: null }, lost: false };
+  const name = by.name ?? "Another computer";
+  if (lost) return `${name} took over ${hostInText(host)}${by.since ? ` at ${timeOrStamp(by.since)}` : ""}.`;
+  return by.since
+    ? `${name} has been using ${hostInText(host)} since ${timeOrStamp(by.since)}.`
+    : `${name} is using ${hostInText(host)}.`;
+}
+
 /** A host's state, with how a connected server is reached after it, as in
  *  "Connected over SSH". */
 export function stateOf(host: Host): { label: StateLabel; tone: Tone; detail?: string } {
   if (host.kind === "local") {
-    if (host.link.state === "taken_over") return { label: "In use", tone: "warn" };
+    if (host.link.state === "taken_over") return inUse(host);
     return host.link.state === "ready" ? { label: "Ready", tone: "ok" } : { label: "Starting", tone: "neutral" };
   }
   if (host.link.state === "logged_in" && host.link.install === "installing") {
@@ -62,7 +90,7 @@ export function stateOf(host: Host): { label: StateLabel; tone: Tone; detail?: s
     case "incompatible":
       return { label: "Upgrade needed", tone: "warn" };
     case "taken_over":
-      return { label: "In use", tone: "warn" };
+      return inUse(host);
     case "unpaired":
       return { label: "No longer paired", tone: "warn" };
   }
@@ -109,6 +137,8 @@ export const stateSentence = (host: Host) => STATE_LINES[stateOf(host).label](ho
 export function stateLine(host: Host): string | null {
   const line = STATE_LINES[stateOf(host).label](host.name);
   const connection = host.link.connection;
+  const holder = holderOf(host)?.by.name;
+  if (holder) return `${host.name} is in use by ${holder}`;
   if (line && connection?.state === "reconnecting" && connection.next_in !== undefined) {
     return `${line}, next try in ${Math.max(1, Math.round(connection.next_in))} s`;
   }

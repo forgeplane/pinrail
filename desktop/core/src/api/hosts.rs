@@ -592,7 +592,10 @@ async fn take_over(
         .runtime()
         .link(&id)
         .ok_or_else(|| Error::Unavailable("The host is not connected.".into()))?;
-    if link.state() == pinrail_host_client::link::HostState::TakenOver {
+    if matches!(
+        link.state(),
+        pinrail_host_client::link::HostState::TakenOver { .. }
+    ) {
         link.take_over();
     }
     Ok(Json(host_json(&state, &host)))

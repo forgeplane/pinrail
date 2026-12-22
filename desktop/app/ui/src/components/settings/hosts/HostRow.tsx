@@ -41,7 +41,9 @@ export function HostRow({
   selected: boolean;
   onSelect: () => void;
 }) {
-  const { label, tone } = stateOf(host);
+  const { label: state, tone, detail } = stateOf(host);
+  // who uses it, where the route of a connected one is not shown
+  const label = tone !== "ok" && detail ? `${state} ${detail}` : state;
   const parts: Part[] =
     tone === "ok"
       ? running

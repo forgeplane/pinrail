@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use super::connect::{Established, Unreached, establish};
-use super::{Connector, HostEvent, HostLink, HostState};
+use super::{Connector, Holder, HostEvent, HostLink, HostState};
 
 /// The delays between attempts to reconnect, each with up to 20 % jitter;
 /// the last repeats.
@@ -24,8 +24,13 @@ pub(super) enum Failure {
     /// when `newer`: trying again helps only once one side is upgraded.
     Fatal { reason: String, newer: Option<bool> },
     /// Another computer's link took the host over, or uses it: try again
-    /// now and then, or when told to take it over.
-    TakenOver(String),
+    /// now and then, or when told to take it over. `lost` when it took the
+    /// host from this link's connection.
+    TakenOver {
+        reason: String,
+        by: Holder,
+        lost: bool,
+    },
     /// The host no longer lists this computer as paired: wait until told
     /// to reconnect.
     Unpaired(String),
@@ -64,7 +69,7 @@ impl HostLink {
                     // tried again stays so until it answers otherwise
                     let held = match *self.inner.state.borrow() {
                         HostState::Incompatible { .. } => true,
-                        HostState::TakenOver => !self.inner.take_over.load(Ordering::SeqCst),
+                        HostState::TakenOver { .. } => !self.inner.take_over.load(Ordering::SeqCst),
                         _ => false,
                     };
                     if !held {
@@ -108,7 +113,7 @@ impl HostLink {
                             | Err(
                                 Retry(reason)
                                 | Fatal { reason, .. }
-                                | TakenOver(reason)
+                                | TakenOver { reason, .. }
                                 | Unpaired(reason),
                             ),
                             Some(better),
@@ -136,10 +141,16 @@ impl HostLink {
                                 .unwrap_or_else(|e| e.into_inner());
                             Phase::Held(Some(every))
                         }
-                        (Err(TakenOver(reason)), None) => {
+                        (Err(TakenOver { reason, by, lost }), None) => {
                             self.moved();
                             self.disconnected(&reason);
-                            self.inner.state.send_replace(HostState::TakenOver);
+                            // a host that was lost stays so while it is tried
+                            // again and found in use
+                            self.inner.state.send_modify(|state| {
+                                let lost = lost
+                                    || matches!(state, HostState::TakenOver { lost: true, .. });
+                                *state = HostState::TakenOver { by, lost };
+                            });
                             let every = *self
                                 .inner
                                 .retry_in_use

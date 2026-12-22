@@ -80,6 +80,10 @@ export type Host = {
     state: string;
     message?: string;
     next_try_in?: number;
+    /** on this computer, while another one uses it: which, and whether it
+     *  took the host from this one, as in `connection` for a server */
+    by?: HostHolder;
+    lost?: boolean;
     /** what the server had when it was last probed, or why the probe failed */
     probe?: HostProbe;
     probe_error?: string;
@@ -117,12 +121,21 @@ export type HostConnection = {
   refused?: boolean;
   /** while `incompatible`, whether the host is the newer side, if it said */
   newer?: boolean | null;
+  /** while `taken_over`, the computer that uses the host, as far as the host
+   *  says: one of an earlier version leaves out what it does not know */
+  by?: HostHolder;
+  /** while `taken_over`, whether that computer took the host from this one */
+  lost?: boolean;
   /** while `ready`, how the link reaches the server: directly or over SSH */
   route?: "direct" | "ssh";
   /** on the direct route, the address it connected to, and its network */
   address?: string;
   network?: HostNetwork;
 };
+
+/** A computer that uses a host: its name, since when, and how many agents
+ *  run on the host. */
+export type HostHolder = { name: string | null; since: string | null; agents: number | null };
 
 /** The network of an address: Tailscale, a local network, or another. */
 export type HostNetwork = "tailscale" | "lan" | "other";

@@ -138,7 +138,7 @@ async fn after_a_dropped_connection_the_link_gets_the_events_it_missed() {
     let seen = taken.clone();
     tokio::spawn(async move {
         while states.changed().await.is_ok() {
-            if *states.borrow_and_update() == HostState::TakenOver {
+            if matches!(*states.borrow_and_update(), HostState::TakenOver { .. }) {
                 seen.store(true, std::sync::atomic::Ordering::SeqCst);
             }
         }
@@ -1007,27 +1007,55 @@ async fn a_refused_subscription_ends_the_connection() {
 async fn a_second_computer_waits_for_the_host_until_told_to_take_it_over() {
     let folders = folders();
     let _stop = StopHost(folders.data.clone());
-    let first = HostLink::start(launcher(&folders), "pinrail-core/test");
+    let as_computer =
+        |name: &str| HostLink::start_as(launcher(&folders), "pinrail-core/test", name, name);
+    let first = as_computer("MacBook");
     first.retry_in_use_every(Duration::from_millis(300));
     state_until(&first, |s| matches!(s, HostState::Ready { .. })).await;
+    // an agent of the first computer, and a terminal of the person's
+    for labels in [json!({"run": "run_1"}), json!({"shell": {}})] {
+        first
+            .call(
+                "terminal.spawn",
+                json!({"argv": common::sleep(60), "cwd": "/", "cols": 80, "rows": 24,
+                       "labels": labels}),
+            )
+            .await
+            .unwrap();
+    }
     let mut kept = first.watch();
     kept.borrow_and_update();
 
     // the second computer finds the host in use, and leaves it to the first
-    let second = HostLink::start(launcher(&folders), "pinrail-core/test");
+    let second = as_computer("Studio");
     second.retry_in_use_every(Duration::from_millis(300));
-    state_until(&second, |s| *s == HostState::TakenOver).await;
+    let found = state_until(&second, |s| matches!(s, HostState::TakenOver { .. })).await;
+    let HostState::TakenOver { by, lost } = &found else {
+        unreachable!()
+    };
+    assert_eq!(
+        (by.name.as_deref(), by.agents, *lost),
+        (Some("MacBook"), Some(1), false)
+    );
+    assert!(by.since.is_some());
     // over several of its tries
     tokio::time::sleep(Duration::from_secs(2)).await;
-    assert_eq!(second.state(), HostState::TakenOver);
+    assert_eq!(second.state(), found);
     assert!(!kept.has_changed().unwrap(), "{:?}", first.state());
     assert!(first.call("host.info", json!({})).await.is_ok());
 
     // taking it over
     second.take_over();
     state_until(&second, |s| matches!(s, HostState::Ready { .. })).await;
-    state_until(&first, |s| *s == HostState::TakenOver).await;
+    let taken = state_until(&first, |s| matches!(s, HostState::TakenOver { .. })).await;
+    let HostState::TakenOver { by, lost } = &taken else {
+        unreachable!()
+    };
+    assert_eq!((by.name.as_deref(), *lost), (Some("Studio"), true));
     assert!(second.call("host.info", json!({})).await.is_ok());
+    // it stays lost over the tries that find the host in use
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(first.state(), taken);
 
     // once the second computer has gone, the first gets the host again
     second.stop();
@@ -1041,10 +1069,20 @@ async fn a_new_link_of_the_same_computer_replaces_its_old_connection() {
     let _stop = StopHost(folders.data.clone());
     // the link of a Pinrail that restarts, whose old connection the host
     // still holds
-    let old = HostLink::start_as(launcher(&folders), "pinrail-core/test", "this-computer");
+    let old = HostLink::start_as(
+        launcher(&folders),
+        "pinrail-core/test",
+        "this-computer",
+        "Laptop",
+    );
     state_until(&old, |s| matches!(s, HostState::Ready { .. })).await;
 
-    let new = HostLink::start_as(launcher(&folders), "pinrail-core/test", "this-computer");
+    let new = HostLink::start_as(
+        launcher(&folders),
+        "pinrail-core/test",
+        "this-computer",
+        "Laptop",
+    );
     new.retry_in_use_every(Duration::from_secs(30));
     let mut seen = new.watch();
     let taken = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -1052,7 +1090,7 @@ async fn a_new_link_of_the_same_computer_replaces_its_old_connection() {
         let taken = taken.clone();
         async move {
             loop {
-                if *seen.borrow_and_update() == HostState::TakenOver {
+                if matches!(*seen.borrow_and_update(), HostState::TakenOver { .. }) {
                     taken.store(true, std::sync::atomic::Ordering::SeqCst);
                 }
                 if seen.changed().await.is_err() {

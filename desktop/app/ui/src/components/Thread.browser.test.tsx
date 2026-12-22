@@ -106,12 +106,12 @@ describe("a session on a server", () => {
   });
 
   test("its header says why the server is not connected, and opens the server's page", async () => {
-    hostList.hosts = [box({ state: "taken_over" })];
+    hostList.hosts = [box({ state: "taken_over", by: { name: "MacBook", since: null, agents: 1 } })];
     await open([], { id: "s-1", title: "Fix the login", host: "h_box" });
     const chip = page.getByTestId("host-state");
-    await expect.element(chip).toHaveTextContent("box is in use by another computer");
+    await expect.element(chip).toHaveTextContent("box is in use by MacBook");
     await chip.click();
-    const popover = page.getByRole("dialog", { name: "box is in use by another computer" });
+    const popover = page.getByRole("dialog", { name: "box is in use by MacBook" });
     await expect.element(popover.getByText("Pinrail", { exact: true })).toBeVisible();
     const asked: unknown[] = [];
     const listen = (event: Event) => asked.push((event as CustomEvent).detail);

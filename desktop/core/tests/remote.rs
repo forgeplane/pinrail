@@ -1991,6 +1991,13 @@ async fn a_second_computer_takes_a_server_in_use_only_on_request() {
         "ready"
     );
 
+    let found = second.state.runtime().server_status(&other).unwrap();
+    assert_eq!(found["lost"], false, "{found}");
+    assert_eq!(found["by"]["agents"], 0, "{found}");
+    for key in ["name", "since"] {
+        assert!(found["by"][key].is_string(), "{found}");
+    }
+
     // until it takes the server over, and the first waits
     let take_over = format!("/api/v1/hosts/{other}/take-over");
     let (status, taken) = call(&second, "POST", &take_over, None).await;
@@ -2004,6 +2011,9 @@ async fn a_second_computer_takes_a_server_in_use_only_on_request() {
         );
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+
+    let lost = first.app.state.runtime().server_status(&first.host);
+    assert_eq!(lost.unwrap()["lost"], true);
 
     // and the first takes it back
     let take_over = format!("/api/v1/hosts/{}/take-over", first.host);

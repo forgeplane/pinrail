@@ -70,6 +70,29 @@ pub enum Route {
     Direct(std::net::SocketAddr),
 }
 
+/// The computer that uses a host, as the host tells another one. A host
+/// or a computer of an earlier version leaves out what it does not know.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Holder {
+    /// What the computer is called.
+    pub name: Option<String>,
+    /// Since when it has used the host.
+    pub since: Option<String>,
+    /// How many agents run on the host.
+    pub agents: Option<u64>,
+}
+
+impl Holder {
+    fn from_json(value: &Value) -> Self {
+        let text = |key: &str| value[key].as_str().map(str::to_string);
+        Self {
+            name: text("name"),
+            since: text("since"),
+            agents: value["agents"].as_u64(),
+        }
+    }
+}
+
 /// What the link knows of its host.
 #[derive(Debug, Clone, PartialEq)]
 pub enum HostState {
@@ -99,7 +122,13 @@ pub enum HostState {
     /// was connected when this link said hello. The link tries again every
     /// [`HostLink::retry_in_use_every`], and gets the host once the other
     /// link has gone, or at once with [`HostLink::take_over`].
-    TakenOver,
+    TakenOver {
+        /// The computer that uses it.
+        by: Holder,
+        /// Whether it took the host from this link, rather than was
+        /// connected before.
+        lost: bool,
+    },
     /// The host no longer lists this computer as paired, as when another
     /// computer removed it. The link waits until told to reconnect.
     Unpaired,
@@ -217,6 +246,8 @@ struct Inner {
     /// This link's id, which the host tells apart from another
     /// computer's link that takes its place.
     id: String,
+    /// What this computer is called, if the link was given a name.
+    name: Option<String>,
     /// Whether to ask the host to compress the link.
     compress: bool,
     connector: Connector,
@@ -270,31 +301,45 @@ impl HostLink {
     /// compressed when the host can.
     pub fn start(connector: Connector, client: &str) -> Self {
         let compress = connector.remote();
-        Self::start_with(connector, client, compress, link_id())
+        Self::start_with(connector, client, compress, link_id(), None)
     }
 
     /// [`HostLink::start`], with the id `id` in its hello. A link that this
     /// computer starts again for the same host, as after a restart, gives
     /// the same id, so that the host replaces its old connection rather
-    /// than count it as another computer's.
-    pub fn start_as(connector: Connector, client: &str, id: &str) -> Self {
+    /// than count it as another computer's. `name` is what this computer is
+    /// called, which the host tells another computer that finds it in use.
+    pub fn start_as(connector: Connector, client: &str, id: &str, name: &str) -> Self {
         let compress = connector.remote();
-        Self::start_with(connector, client, compress, id.to_string())
+        Self::start_with(
+            connector,
+            client,
+            compress,
+            id.to_string(),
+            Some(name.to_string()),
+        )
     }
 
     /// [`HostLink::start`], compressed when the host can, whatever the
     /// connector, as for a benchmark of a remote link.
     pub fn start_compressed(connector: Connector, client: &str) -> Self {
-        Self::start_with(connector, client, true, link_id())
+        Self::start_with(connector, client, true, link_id(), None)
     }
 
-    fn start_with(connector: Connector, client: &str, compress: bool, id: String) -> Self {
+    fn start_with(
+        connector: Connector,
+        client: &str,
+        compress: bool,
+        id: String,
+        name: Option<String>,
+    ) -> Self {
         let (state, _) = watch::channel(HostState::Connecting);
         let (events, _) = broadcast::channel(1024);
         let link = Self {
             inner: Arc::new(Inner {
                 client: client.to_string(),
                 id,
+                name,
                 compress,
                 connector,
                 route: Mutex::new(None),

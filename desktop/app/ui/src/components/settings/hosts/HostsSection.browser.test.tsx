@@ -1448,26 +1448,63 @@ test("a server paired with a code shows the command that upgrades it, and has no
   await expect.element(route.getByRole("radio", { name: "SSH only" })).not.toBeInTheDocument();
 });
 
-test("a server another computer took over says so, and Take over connects to it again", async () => {
-  const taken = { ...pi, link: { ...pi.link, connection: { enabled: true, state: "taken_over" as const } } };
-  fake.hosts = [local, taken];
-  await render(<HostsSection open onLeave={onLeave} />);
-  const row = page.getByTestId("host-page-h_pi");
-  await expect.element(row.getByText("In use", { exact: true })).toBeVisible();
-  await expect
-    .element(row.getByText("Pinrail on another computer is using this server.", { exact: false }))
-    .toBeVisible();
-  await row.getByRole("button", { name: "Take over pi" }).click();
-  await expect.element(row.getByText("Connected directly over Tailscale")).toBeVisible();
-  await expect.element(row.getByRole("button", { name: "Take over pi" })).not.toBeInTheDocument();
+const usedBy = (change: object) => ({
+  enabled: true,
+  state: "taken_over" as const,
+  by: { name: "MacBook", since: new Date().toISOString(), agents: 2 },
+  lost: false,
+  ...change,
 });
 
-test("this computer, used as a server by another computer, says so and offers Take over", async () => {
-  fake.hosts = [{ ...local, link: { enabled: true, state: "taken_over" } }];
+test("a server in use names the computer that uses it, and Take over asks first", async () => {
+  fake.hosts = [local, { ...pi, link: { ...pi.link, connection: usedBy({}) } }];
   await render(<HostsSection open onLeave={onLeave} />);
-  const text = page.getByText("Pinrail on another computer is using this computer as a server.", { exact: false });
+  const detail = page.getByTestId("host-page-h_pi");
+  await expect.element(detail.getByText("In use by MacBook", { exact: true })).toBeVisible();
+  await expect.element(page.getByTestId("host-h_pi").getByText("In use by MacBook")).toBeVisible();
+  await expect.element(detail.getByText(/^MacBook has been using pi since \d\d[:.]\d\d/)).toBeVisible();
+
+  await detail.getByRole("button", { name: "Take over pi" }).click();
+  const dialog = page.getByRole("dialog", { name: "Take over pi?" });
+  await expect.element(dialog.getByText(/2 agents run on pi and keep running\.$/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(fake.takenOver).toEqual([]);
+  await detail.getByRole("button", { name: "Take over pi" }).click();
+  await dialog.getByRole("button", { name: "Take over" }).click();
+  await expect.element(detail.getByText("Connected directly over Tailscale")).toBeVisible();
+  expect(fake.takenOver).toEqual(["h_pi"]);
+});
+
+test("a server that another computer took says which one, and offers Take back", async () => {
+  fake.hosts = [local, { ...pi, link: { ...pi.link, connection: usedBy({ lost: true }) } }];
+  await render(<HostsSection open onLeave={onLeave} />);
+  const detail = page.getByTestId("host-page-h_pi");
+  await expect.element(detail.getByText(/^MacBook took over pi at \d\d[:.]\d\d/)).toBeVisible();
+  await detail.getByRole("button", { name: "Take back pi" }).click();
+  await page.getByRole("dialog", { name: "Take back pi?" }).getByRole("button", { name: "Take back" }).click();
+  await expect.poll(() => fake.takenOver).toEqual(["h_pi"]);
+});
+
+test("a server of an earlier version, which names no computer, still says it is in use", async () => {
+  fake.hosts = [local, { ...pi, link: { ...pi.link, connection: { enabled: true, state: "taken_over" } } }];
+  await render(<HostsSection open onLeave={onLeave} />);
+  const detail = page.getByTestId("host-page-h_pi");
+  await expect.element(detail.getByText("In use", { exact: true })).toBeVisible();
+  await expect.element(detail.getByText(/^Another computer is using pi\./)).toBeVisible();
+  await detail.getByRole("button", { name: "Take over pi" }).click();
+  await expect.element(page.getByRole("dialog").getByText(/The agents on pi keep running\.$/)).toBeVisible();
+});
+
+test("this computer, used as a server by another one, says so and offers Take over", async () => {
+  fake.hosts = [{ ...local, link: usedBy({}) }];
+  await render(<HostsSection open onLeave={onLeave} />);
+  const text = page.getByText(/^MacBook has been using this computer since/);
   await expect.element(text).toBeVisible();
   await page.getByRole("button", { name: "Take over This computer" }).click();
+  await page
+    .getByRole("dialog", { name: "Take over this computer?" })
+    .getByRole("button", { name: "Take over" })
+    .click();
   await expect.element(text).not.toBeInTheDocument();
   expect(fake.takenOver).toEqual(["local"]);
 });

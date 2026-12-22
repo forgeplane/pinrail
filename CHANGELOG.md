@@ -32,6 +32,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Added
 
+- Show in Settings › Hosts which computer is using a server, and since
+  when. Take over now asks first and says how many agents run there. The
+  computer that lost the server can take it back.
 - Show the terminals open on each host in Settings › Hosts, and close one
   or all of them. Click a terminal to show it in the terminal panel.
 - Set up the agents found on a server when you add it, and list each

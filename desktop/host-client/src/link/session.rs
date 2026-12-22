@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 
 use super::connect::Established;
 use super::supervisor::Failure::{self, Fatal, Retry};
-use super::{HostError, HostEvent, HostLink, HostState, OnReply, Pending};
+use super::{Holder, HostError, HostEvent, HostLink, HostState, OnReply, Pending};
 use crate::frame::{self, CONTROL_CHANNEL, Frame, kind};
 
 /// Silence after which the connection counts as lost: the host pings every
@@ -131,9 +131,9 @@ struct Events {
 }
 
 /// Why the host closed a connection in a way that ends the link's tries.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Held {
-    TakenOver,
+    TakenOver(Holder),
     Unpaired,
 }
 
@@ -218,6 +218,7 @@ impl HostLink {
             "link": self.inner.id,
             "generation": crate::GENERATION,
             "features": features,
+            "name": self.inner.name,
             "take_over": take_over,
         }});
         frame::write(&mut writer, &Frame::json(&hello))
@@ -231,9 +232,11 @@ impl HostLink {
         let hello: Value =
             serde_json::from_slice(&answer.payload).map_err(|e| Retry(e.to_string()))?;
         if hello["error"]["data"]["code"] == crate::IN_USE {
-            return Err(Failure::TakenOver(
-                "another computer uses the host".to_string(),
-            ));
+            return Err(Failure::TakenOver {
+                reason: "another computer uses the host".to_string(),
+                by: Holder::from_json(&hello["error"]["data"]["by"]),
+                lost: false,
+            });
         }
         let generation = hello["result"]["generation"].as_u64();
         if generation != Some(u64::from(crate::GENERATION)) {
@@ -332,7 +335,8 @@ impl HostLink {
                 if frame.kind == kind::CLOSE {
                     let close = serde_json::from_slice::<Value>(&frame.payload).unwrap_or_default();
                     if close["reason"] == crate::TAKEN_OVER {
-                        *holding.lock().unwrap_or_else(|e| e.into_inner()) = Some(Held::TakenOver);
+                        *holding.lock().unwrap_or_else(|e| e.into_inner()) =
+                            Some(Held::TakenOver(Holder::from_json(&close["by"])));
                         return "another computer took over the host".to_string();
                     }
                     if close["reason"] == crate::UNPAIRED {
@@ -408,8 +412,14 @@ impl HostLink {
         connection.close();
         let seen = events.lock().unwrap_or_else(|e| e.into_inner()).seen;
         *resume = Some((instance, seen));
-        match *held.lock().unwrap_or_else(|e| e.into_inner()) {
-            Some(Held::TakenOver) => return Err(Failure::TakenOver(reason)),
+        match held.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            Some(Held::TakenOver(by)) => {
+                return Err(Failure::TakenOver {
+                    reason,
+                    by,
+                    lost: true,
+                });
+            }
             Some(Held::Unpaired) => return Err(Failure::Unpaired(reason)),
             None => {}
         }

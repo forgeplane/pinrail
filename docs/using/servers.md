@@ -94,7 +94,7 @@ The **Paired devices** row of a server's page names the devices paired with the 
 
 When another computer removes this one, the list shows **No longer paired**. Pinrail then connects to the server over SSH only, if it can. Click **Pair again** to pair this computer again. If this computer was removed while it was not connected, a server paired with a code cannot say so: its page says that the server keeps refusing this computer, and offers **Pair again** as well.
 
-A server works with one computer at a time. When Pinrail on another computer is using the server, the list shows **In use**, and **Take over** on its page connects this computer instead. Once the other computer stops using the server, this computer connects to it again on its own.
+A server works with one computer at a time. When Pinrail on another computer is using the server, the list shows **In use by** and the name of that computer, and the server's page shows since when. **Take over** on that page connects this computer instead. It asks first, and says how many agents run on the server. The agents keep running. The page on the other computer then says which computer took over the server, and offers **Take back**. If either computer or the server has an earlier version of Pinrail, some of these details can be missing. Once the other computer stops using the server, this computer connects to it again on its own.
 
 ## Upgrading a server
 

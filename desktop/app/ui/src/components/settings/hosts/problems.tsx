@@ -2,7 +2,7 @@ import { TriangleAlert } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { Host } from "../../../api/runtime";
 import { ServerCommand } from "./ServerCommand";
-import { reconnecting, needsLogin, sentence, sshReason, pathHint, stopsAtLogout } from "./format";
+import { holderLine, holderOf, reconnecting, needsLogin, sentence, sshReason, pathHint, stopsAtLogout } from "./format";
 
 /** What a host's row and its page can do to it; the section carries it out. */
 export type HostActions = {
@@ -116,8 +116,8 @@ export function problems(
     list.push({
       tone: "warn",
       step: "pinrail",
-      text: "Pinrail on another computer is using this server. A server works with one computer at a time.",
-      action: { label: "Take over", name: `Take over ${host.name}`, onClick: actions.onTakeOver },
+      text: `${holderLine(host)} A server works with one computer at a time.`,
+      action: takeOver(host, actions.onTakeOver),
     });
   }
   if (link.duplicate_of) {
@@ -274,6 +274,12 @@ export function useTryAgain(host: Host, onTryAgain: () => Promise<void>) {
   return { trying: trying && unreachable, tried, tryAgain };
 }
 
+/** Take over, or Take back for a host that another computer took. */
+const takeOver = (host: Host, onClick: () => void) =>
+  holderOf(host)?.lost
+    ? { label: "Take back", name: `Take back ${host.name}`, onClick }
+    : { label: "Take over", name: `Take over ${host.name}`, onClick };
+
 /** The problems of this computer: only that another computer uses it. */
 export function localProblems(host: Host, onTakeOver: () => void): Problem[] {
   return host.link.state === "taken_over"
@@ -281,8 +287,8 @@ export function localProblems(host: Host, onTakeOver: () => void): Problem[] {
         {
           tone: "warn",
           step: "pinrail",
-          text: "Pinrail on another computer is using this computer as a server. A host works with one computer at a time.",
-          action: { label: "Take over", name: `Take over ${host.name}`, onClick: onTakeOver },
+          text: `${holderLine(host)} A host works with one computer at a time.`,
+          action: takeOver(host, onTakeOver),
         },
       ]
     : [];
