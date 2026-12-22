@@ -16,6 +16,11 @@ const app = vi.hoisted(() => ({
   checks: [] as boolean[],
 }));
 vi.mock("../api/client", async (real) => (await import("../testing/core")).fakeClient(await real()));
+// a start does not wait for the terminal's renderer to load and measure
+vi.mock("./terminal/TerminalPane", async (real) => ({
+  ...(await real<typeof import("./terminal/TerminalPane")>()),
+  terminalPool: () => ({ gridFor: async () => ({ cols: 120, rows: 40 }) }),
+}));
 vi.mock("../api/runtime", async (real) => {
   const actual = await real<typeof import("../api/runtime")>();
   const agent = (id: string, name: string, preferred: boolean): StartableAgent => ({
