@@ -110,7 +110,7 @@ echo removed=1
 
 /// The host's data folder on a Windows server, as `pinrail-host` finds
 /// it, in `$d`.
-const WINDOWS_DATA: &str = "$d = if ($env:PINRAIL_DATA_DIR) { $env:PINRAIL_DATA_DIR } \
+pub(crate) const WINDOWS_DATA: &str = "$d = if ($env:PINRAIL_DATA_DIR) { $env:PINRAIL_DATA_DIR } \
      else { Join-Path $env:LOCALAPPDATA 'dev.pinrail.desktop' }";
 
 /// [`app_script`], for a Windows server.

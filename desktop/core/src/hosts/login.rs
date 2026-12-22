@@ -733,8 +733,17 @@ impl Logins {
         target: &str,
     ) -> Result<(), String> {
         let keys = crate::hosts::device::pairing_keys(db, data_dir)?;
-        let key =
-            crate::hosts::pair::pair(&self.ssh, self.shared_args(), target, keys.public()).await?;
+        let recorded = db.host(host).map_err(|e| e.to_string())?;
+        let windows =
+            self.is_windows(host) || recorded.and_then(|h| h.system).as_deref() == Some("windows");
+        let key = crate::hosts::pair::pair(
+            &self.ssh,
+            self.shared_args(),
+            target,
+            keys.public(),
+            windows,
+        )
+        .await?;
         // the same server, added under another name
         if let Some(other) = db.host_with_key(&key).map_err(|e| e.to_string())?
             && other.id != host
@@ -1081,6 +1090,34 @@ mod tests {
             "{script}"
         );
         assert!(script.ends_with("exit $LASTEXITCODE"));
+    }
+
+    /// The stand-in `ssh` answers as a Windows server does, where only
+    /// PowerShell finds the installed host.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_windows_server_is_paired_through_powershell() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let ssh = dir.path().join("ssh");
+        let key = "ab".repeat(32);
+        std::fs::write(
+            &ssh,
+            format!(
+                "#!/bin/sh\ncat >/dev/null\ncase \"$*\" in\n\
+                 *powershell*) echo 'paired={{\"key\":\"{key}\"}}' ;;\n\
+                 *) echo 'pinrail-host: No such file or directory' >&2; exit 127 ;;\nesac\n"
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let db = crate::db::Db::in_memory().unwrap();
+        let host = db.add_ssh_host("win", "dev@win").unwrap().id;
+        db.set_host_system(&host, "Windows").unwrap();
+        let logins = Logins::new(ssh, dir.path());
+        let paired = logins.pair(&db, dir.path(), &host, "dev@win").await;
+        assert_eq!(paired, Ok(()));
+        assert_eq!(db.host_key(&host).unwrap(), Some(key));
     }
 
     /// `link_servers` can read the hosts after the probe is stored and
