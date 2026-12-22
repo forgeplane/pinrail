@@ -62,7 +62,7 @@ impl HostLink {
         let mut refused = 0u32;
         let mut resume: Option<(String, u64)> = None;
         let mut phase = Phase::Connect;
-        loop {
+        'supervise: loop {
             phase = match phase {
                 Phase::Connect => {
                     // an incompatible host, or one another computer uses,
@@ -98,13 +98,24 @@ impl HostLink {
                 }
                 Phase::Serve(established) => {
                     let mut next = None;
-                    let outcome = tokio::select! {
-                        () = self.inner.stop.notified() => break,
-                        () = self.inner.reconnect.notified() => {
-                            attempt = 0;
-                            Err(Retry("the link starts again".to_string()))
+                    let outcome = {
+                        let serving = self.serve(*established, &mut resume, &mut next);
+                        tokio::pin!(serving);
+                        loop {
+                            tokio::select! {
+                                () = self.inner.stop.notified() => break 'supervise,
+                                // an attempt whose hello takes the host over
+                                // is the new connection asked for, as
+                                // `take_over` asks for one
+                                () = self.inner.reconnect.notified() => {
+                                    if !self.inner.asking.load(Ordering::SeqCst) {
+                                        attempt = 0;
+                                        break Err(Retry("the link starts again".to_string()));
+                                    }
+                                }
+                                outcome = &mut serving => break outcome,
+                            }
                         }
-                        outcome = self.serve(*established, &mut resume, &mut next) => outcome,
                     };
                     match (outcome, next) {
                         // a better route: no delay, and no gap

@@ -276,6 +276,10 @@ struct Inner {
     retry_in_use: Mutex<std::time::Duration>,
     /// The next hello takes the host from another computer's link.
     take_over: std::sync::atomic::AtomicBool,
+    /// A hello that takes the host over waits for its answer. That attempt
+    /// is the new connection a reconnect asks for, as `take_over` asks for
+    /// one, and closing it could drop the hello unread.
+    asking: std::sync::atomic::AtomicBool,
     /// How many connections were made, the current one last.
     generation: AtomicU64,
 }
@@ -356,6 +360,7 @@ impl HostLink {
                 retry_incompatible: Mutex::new(RETRY_INCOMPATIBLE),
                 retry_in_use: Mutex::new(RETRY_IN_USE),
                 take_over: std::sync::atomic::AtomicBool::new(false),
+                asking: std::sync::atomic::AtomicBool::new(false),
                 generation: AtomicU64::new(0),
             }),
         };

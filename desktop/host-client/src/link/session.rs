@@ -186,6 +186,27 @@ async fn write_frames<W: tokio::io::AsyncWrite + Unpin>(
     }
 }
 
+/// Marks, while it lives, that a hello which takes the host over waits for
+/// its answer.
+struct Asking<'a>(Option<&'a std::sync::atomic::AtomicBool>);
+
+impl<'a> Asking<'a> {
+    fn new(flag: &'a std::sync::atomic::AtomicBool, take_over: bool) -> Self {
+        Self(take_over.then(|| {
+            flag.store(true, Ordering::SeqCst);
+            flag
+        }))
+    }
+}
+
+impl Drop for Asking<'_> {
+    fn drop(&mut self) {
+        if let Some(flag) = self.0 {
+            flag.store(false, Ordering::SeqCst);
+        }
+    }
+}
+
 impl HostLink {
     /// Says hello on a connection, then serves it until it ends, or until
     /// a better route connects, which it leaves in `next`.
@@ -212,6 +233,7 @@ impl HostLink {
         // asked for in this hello only, whether or not it goes through: a
         // later attempt leaves a computer that started using the host since
         let take_over = self.inner.take_over.swap(false, Ordering::SeqCst);
+        let asking = Asking::new(&self.inner.asking, take_over);
         let hello = json!({"jsonrpc": "2.0", "id": 0, "method": "hello", "params": {
             "secret": secret,
             "client": self.inner.client,
@@ -229,6 +251,7 @@ impl HostLink {
             .map_err(|_| Retry("the host did not answer hello".to_string()))?
             .map_err(|e| Retry(e.to_string()))?
             .ok_or_else(|| Retry("the host refused the hello".to_string()))?;
+        drop(asking);
         let hello: Value =
             serde_json::from_slice(&answer.payload).map_err(|e| Retry(e.to_string()))?;
         if hello["error"]["data"]["code"] == crate::IN_USE {

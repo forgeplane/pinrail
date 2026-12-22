@@ -1220,6 +1220,96 @@ async fn a_take_over_is_asked_for_in_one_attempt_only() {
     assert!(!seen[seen.len() - 1], "{seen:?}");
 }
 
+/// A host that answers each `hello` and takes the subscription, and
+/// reports whether each hello asked to take the host over. It answers a
+/// hello that asks only once `release` is notified.
+async fn host_holding_a_take_over(
+    mut listener: pinrail_host::net::AsyncListener,
+    asked: tokio::sync::mpsc::UnboundedSender<bool>,
+    release: Arc<tokio::sync::Notify>,
+) {
+    use pinrail_host::frame::{self, Frame};
+    while let Ok(stream) = listener.accept().await {
+        let (asked, release) = (asked.clone(), release.clone());
+        tokio::spawn(async move {
+            let (mut reader, mut writer) = pinrail_host::net::split(stream);
+            let Ok(Some(hello)) = frame::read(&mut reader).await else {
+                return;
+            };
+            let hello: Value = serde_json::from_slice(&hello.payload).unwrap();
+            let take_over = hello["params"]["take_over"] == true;
+            let _ = asked.send(take_over);
+            if take_over {
+                release.notified().await;
+            }
+            let answer = json!({"jsonrpc": "2.0", "id": 0,
+                                "result": {"generation": pinrail_host::GENERATION, "instance": "i1"}});
+            if frame::write(&mut writer, &Frame::json(&answer))
+                .await
+                .is_err()
+            {
+                return;
+            }
+            let Ok(Some(subscribe)) = frame::read(&mut reader).await else {
+                return;
+            };
+            let subscribe: Value = serde_json::from_slice(&subscribe.payload).unwrap();
+            let answer =
+                json!({"jsonrpc": "2.0", "id": subscribe["id"], "result": {"terminals": []}});
+            let _ = frame::write(&mut writer, &Frame::json(&answer)).await;
+            // ready until the link stops
+            while let Ok(Some(_)) = frame::read(&mut reader).await {}
+        });
+    }
+}
+
+/// A reconnect asked for while the hello that asks to take the host over
+/// waits for its answer, as `take_over` itself asks for one, leaves that
+/// attempt alone. A named pipe drops a hello that the client closes the
+/// connection on before the host reads it.
+#[tokio::test]
+async fn a_reconnect_leaves_the_attempt_that_asks_to_take_over() {
+    #[cfg(unix)]
+    let dir = tempfile::Builder::new()
+        .prefix("pl")
+        .tempdir_in("/tmp")
+        .unwrap();
+    #[cfg(unix)]
+    let socket = dir.path().join("host.sock");
+    #[cfg(windows)]
+    let socket = PathBuf::from(format!(
+        r"\\.\pipe\pinrail-link-test-{}",
+        pinrail_host::random_hex(4)
+    ));
+    let listener = pinrail_host::net::AsyncListener::bind(&socket).unwrap();
+    let (asked, mut hellos) = tokio::sync::mpsc::unbounded_channel();
+    let release = Arc::new(tokio::sync::Notify::new());
+    tokio::spawn(host_holding_a_take_over(listener, asked, release.clone()));
+    let link = HostLink::start(
+        Connector::Socket {
+            socket,
+            secret: "secret".to_string(),
+        },
+        "test",
+    );
+    link.take_over();
+    let mut seen = Vec::new();
+    while !seen.contains(&true) {
+        let next = tokio::time::timeout(Duration::from_secs(20), hellos.recv()).await;
+        seen.push(next.expect("no hello").unwrap());
+    }
+    link.reconnect();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    release.notify_one();
+    state_until(&link, |s| matches!(s, HostState::Ready { .. })).await;
+    while let Ok(asked) = hellos.try_recv() {
+        seen.push(asked);
+    }
+    link.stop();
+    // ready on the connection that asked, with no hello after it
+    assert_eq!(seen.last(), Some(&true), "{seen:?}");
+}
+
 #[tokio::test]
 async fn a_newer_host_is_tried_again_until_it_speaks_this_generation() {
     #[cfg(unix)]
