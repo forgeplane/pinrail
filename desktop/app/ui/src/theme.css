@@ -7134,6 +7134,12 @@ button.host-state-chip:hover {
 .host-route .host-fact-value > small {
   margin: 0;
 }
+/* a route list has a handful of choices: all of them show, unlike the
+   SSH config hosts of the add dialog, which scroll */
+.host-route .ssh-config-list {
+  max-height: none;
+  overflow: visible;
+}
 .host-route-actions {
   display: flex;
   gap: 8px;
