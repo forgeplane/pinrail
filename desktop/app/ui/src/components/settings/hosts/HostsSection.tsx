@@ -1,32 +1,35 @@
 // Settings › Hosts: this computer and the servers the person added, with
 // SSH or by pairing with a code, in a list beside the selected host's page.
-// The list shows each host's state; the page has its problems with the
-// buttons that fix them, its agents, its connection, its paired devices,
-// Uninstall and Remove.
+// The list shows what runs on each host, or what is wrong; the page has
+// what runs there, its agents and its connection, or the step that keeps
+// it from being ready.
 
-import { takeRequestedHost } from "../../../lib/hosts";
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage } from "../../../api/client";
 import { runtime, type Host } from "../../../api/runtime";
-import { SettingsGroup } from "../layout";
+import { takeRequestedHost } from "../../../lib/hosts";
+import { useRunning } from "../../../lib/useRunning";
+import { SettingsPage } from "../layout";
 import { AddHostDialog } from "./AddHostDialog";
 import type { AddMode } from "./AddHostHead";
 import { HostsFirstUse } from "./HostsFirstUse";
 import { HostPage, LocalHostPage } from "./HostPage";
 import { HostRow } from "./HostRow";
-import { InstallDialog, UninstallDialog } from "./InstallDialogs";
 import { HostsPolling } from "./polling";
 import { RemoveHostDialog } from "./RemoveHostDialog";
 import { RenameHostDialog } from "./RenameHostDialog";
-import { needsLogin, stateOf } from "./format";
-import { HostProblem, localProblems, type HostActions } from "./problems";
+import { UninstallDialog } from "./UninstallDialog";
+import { needsLogin, stateOf, type Install } from "./format";
+import { type HostActions } from "./problems";
 
 /** How often the hosts are read again while the section is open. */
 const REFRESH_MS = 3_000;
 
-export function HostsSection({ open }: { open: boolean }) {
-  const [hosts, setHosts] = useState<Host[] | null>(null);
+export function HostsSection({ open, onLeave }: { open: boolean; /** closes Settings */ onLeave: () => void }) {
+  const { running } = useRunning(open);
+  const runningOn = (host: Host) => running?.filter((r) => r.run.host === host.id) ?? null;
+  const [read, setHosts] = useState<Host[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // how the server being added is reached
   const [adding, setAdding] = useState<AddMode | null>(null);
@@ -36,13 +39,19 @@ export function HostsSection({ open }: { open: boolean }) {
   const [removing, setRemoving] = useState<Host | null>(null);
   // the servers whose login is open in their rows
   const [loggingIn, setLoggingIn] = useState<string[]>([]);
-  const [installing, setInstalling] = useState<Host | null>(null);
+  // the installs started here, by host, until each ends well
+  const [installs, setInstalls] = useState<Record<string, Install>>({});
+  // an install shows from the click, before the core says that it runs
+  const hosts =
+    read?.map((h) =>
+      installs[h.id]?.busy && h.link.install !== "installing"
+        ? { ...h, link: { ...h.link, install: "installing" as const } }
+        : h,
+    ) ?? null;
   const [uninstalling, setUninstalling] = useState<Host | null>(null);
   // the host whose page shows beside the list, as one asked for from a
   // session's header; by default the first server with a problem
   const [opened, setOpened] = useState<string | null>(takeRequestedHost);
-  // a server just added goes on to the install once it is logged in to
-  const [added, setAdded] = useState<string | null>(null);
 
   const load = useCallback(
     () =>
@@ -75,14 +84,12 @@ export function HostsSection({ open }: { open: boolean }) {
   }, [open, load, every]);
 
   const logIn = (host: Host) => setLoggingIn((open) => [...open.filter((id) => id !== host.id), host.id]);
-  const loginDone = (id: string, loggedIn?: Host) => {
+  const loginDone = (id: string) => {
     setLoggingIn((open) => open.filter((other) => other !== id));
     void load();
-    if (loggedIn && id === added && loggedIn.link.install === "needed") setInstalling(loggedIn);
   };
 
   const servers = (hosts ?? []).filter((h) => h.kind !== "local");
-  const local = (hosts ?? []).find((h) => h.kind === "local");
   const troubled = servers.find((h) => ["warn", "danger"].includes(stateOf(h).tone));
   const selected =
     (hosts ?? []).find((h) => h.id === opened) ??
@@ -90,10 +97,20 @@ export function HostsSection({ open }: { open: boolean }) {
     servers[0] ??
     (hosts ?? []).find((h) => h.kind === "local");
 
+  // the host's page shows the progress, and why it failed
+  const install = async (host: Host) => {
+    const kind = host.link.install === "upgrade" || host.link.install === "current" ? host.link.install : "needed";
+    const set = (now: Install) => setInstalls((all) => ({ ...all, [host.id]: now }));
+    set({ kind, busy: true, problem: null });
+    const problem = await runtime.installHost(host.id).then(() => null, errorMessage);
+    await load();
+    set({ kind, busy: false, problem });
+  };
+
   const actionsOf = (host: Host): HostActions => ({
     onLogIn: () => logIn(host),
-    onLoginDone: (loggedIn) => loginDone(host.id, loggedIn),
-    onInstall: () => setInstalling(host),
+    onLoginDone: () => loginDone(host.id),
+    onInstall: () => void install(host),
     onUninstall: () => setUninstalling(host),
     onTryAgain: () => runtime.checkHost(host.id).then(load, (e: unknown) => setError(errorMessage(e))),
     onTakeOver: () => void runtime.takeOverHost(host.id).then(load, (e: unknown) => setError(errorMessage(e))),
@@ -110,42 +127,26 @@ export function HostsSection({ open }: { open: boolean }) {
   const onAdded = (host: Host) => {
     setAdding(null);
     void load();
-    // a server that a key does not log in to opens its login at once, and
-    // the install follows, as it does for one a key logs in to
-    setAdded(host.id);
-    // its page shows the steps that remain
+    // its page shows the steps that remain, and one that a key does not log
+    // in to opens its login at once
     setOpened(host.id);
     if (needsLogin(host)) logIn(host);
-    else if (host.link.install === "needed") setInstalling(host);
   };
 
   return (
     <HostsPolling value={hurry}>
       {error ? <p className="notice notice-danger">{error}</p> : null}
-      {!hosts ? null : servers.length === 0 ? (
-        <>
-          <div className="hosts-head">
-            <p className="settings-intro">The computers Pinrail starts agents on.</p>
-            <button type="button" className="chrome-button" onClick={() => setAdding("ssh")}>
-              <Plus size={13} /> Add a server
-            </button>
-          </div>
-          {local
-            ? localProblems(local, actionsOf(local).onTakeOver).map((problem, i) => (
-                <HostProblem key={i} problem={problem} />
-              ))
-            : null}
-          <SettingsGroup>
-            <HostsFirstUse onAdd={setAdding} onAdded={onAdded} />
-          </SettingsGroup>
-        </>
+      {!hosts ? (
+        <SettingsPage title="Hosts">{null}</SettingsPage>
       ) : (
         <div className="hosts-split">
           <nav className="hosts-list" aria-label="Hosts">
+            <h2 data-setting="page:Hosts">Hosts</h2>
             {hosts.map((host) => (
               <HostRow
                 key={host.id}
                 host={host}
+                running={runningOn(host)}
                 selected={host.id === selected?.id}
                 onSelect={() => setOpened(host.id)}
               />
@@ -156,12 +157,21 @@ export function HostsSection({ open }: { open: boolean }) {
           </nav>
           <div className="hosts-detail">
             {!selected ? null : selected.kind === "local" ? (
-              <LocalHostPage host={selected} actions={actionsOf(selected)} />
+              <LocalHostPage
+                host={selected}
+                running={runningOn(selected)}
+                actions={actionsOf(selected)}
+                onLeave={onLeave}
+                addFirst={servers.length ? null : <HostsFirstUse onAdd={setAdding} onAdded={onAdded} />}
+              />
             ) : (
               <HostPage
                 key={selected.id}
                 host={selected}
+                running={runningOn(selected)}
                 loggingIn={loggingIn.includes(selected.id)}
+                install={installs[selected.id]}
+                onLeave={onLeave}
                 actions={actionsOf(selected)}
               />
             )}
@@ -187,15 +197,6 @@ export function HostsSection({ open }: { open: boolean }) {
             void load();
           }}
           onClose={() => setRenaming(null)}
-        />
-      ) : null}
-      {installing ? (
-        <InstallDialog
-          host={hosts?.find((h) => h.id === installing.id) ?? installing}
-          onDone={() => {
-            setInstalling(null);
-            void load();
-          }}
         />
       ) : null}
       {uninstalling ? (

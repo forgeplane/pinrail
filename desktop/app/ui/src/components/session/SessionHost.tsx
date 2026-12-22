@@ -99,25 +99,21 @@ function HostStatePopover({
   );
 
   // what the server's page would show first, without its buttons
-  const found = problems(
-    host,
-    {
-      onLogIn: none,
-      onLoginDone: none,
-      onInstall: none,
-      onUninstall: none,
-      onTryAgain: none,
-      onTakeOver: none,
-      onPairAgain: none,
-      onReconnect: none,
-      onRename: none,
-      onChanged: none,
-      onRemove: none,
-      trying: false,
-      tried: false,
-    },
-    { found: null, problem: null, busy: null, change: async () => {} },
-  ).find((p) => !p.warning);
+  const found = problems(host, {
+    onLogIn: none,
+    onLoginDone: none,
+    onInstall: none,
+    onUninstall: none,
+    onTryAgain: none,
+    onTakeOver: none,
+    onPairAgain: none,
+    onReconnect: none,
+    onRename: none,
+    onChanged: none,
+    onRemove: none,
+    trying: false,
+    tried: false,
+  }).find((p) => !p.warning);
   const rect = viewportRect(anchor);
   const name = host.kind === "direct" && found?.step === "login" ? "Paired" : found ? STEP_NAMES[found.step] : null;
   return createPortal(

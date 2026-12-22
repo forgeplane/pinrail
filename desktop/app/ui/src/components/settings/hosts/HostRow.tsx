@@ -1,30 +1,54 @@
+import { Laptop, Server } from "lucide-react";
 import type { Host } from "../../../api/runtime";
-import { useHostAgents } from "./HostAgents";
-import { installProgress, stateOf } from "./format";
+import { runningState, type Running } from "../../../lib/useRunning";
+import { StateMark } from "./StateMark";
+import { stateOf } from "./format";
 
-/** A host in the list of Settings › Hosts: its name, a dot in the colour
- *  of its state, and a line under it with its destination, its direct
- *  route and how many agents it has, or what is wrong. Clicking it shows its page beside the
+type Part = { text: string; tone?: "warn" | "danger" };
+
+/** What runs on a host, counted by state, those that need the person
+ *  first. Only they have a colour. Idle sessions are counted when there is
+ *  nothing else to say, as the line is short. */
+function runningParts(running: Running[]): Part[] {
+  if (!running.length) return [{ text: "Nothing running" }];
+  const count = (...states: string[]) => running.filter((r) => states.includes(runningState(r))).length;
+  const needs = count("needs_you");
+  const others: [number, string][] = [
+    [count("working"), "working"],
+    [count("finished"), "finished"],
+    [count("unknown"), "running"],
+  ];
+  const idle = count("idle", "stopped");
+  if (idle === running.length) return [{ text: `${idle} idle` }];
+  return [
+    ...(needs ? [{ text: `${needs} ${needs === 1 ? "needs" : "need"} you`, tone: "warn" as const }] : []),
+    ...others.filter(([n]) => n).map(([n, word]) => ({ text: `${n} ${word}` })),
+  ];
+}
+
+/** A host in the list of Settings › Hosts: its name with a dot for
+ *  its state, and under it what runs there, or what is wrong. Clicking it shows its page beside the
  *  list. */
-export function HostRow({ host, selected, onSelect }: { host: Host; selected: boolean; onSelect: () => void }) {
-  const local = host.kind === "local";
-  const state = stateOf(host);
-  const linked = host.link.connection?.state === "ready";
-  const probe = host.link.probe;
-  const agents = useHostAgents(host, !local && linked && host.link.install !== "uninstalling");
-  const installing = host.link.state === "logged_in" && host.link.install === "installing";
-  const count = agents.found?.length ?? (linked ? null : probe?.supported ? probe.agents.length : null);
-  const where = local ? "Agents run here" : host.kind === "direct" ? "Paired with a code" : host.target;
-  const good = state.tone === "ok" || state.tone === "neutral";
-  const parts: { text: string; tone?: string }[] = installing
-    ? [{ text: installProgress(host)?.text ?? "Installing Pinrail…" }]
-    : [
-        good ? { text: where ?? "" } : { text: state.label, tone: state.tone },
-        ...(good && host.link.connection?.route === "direct" && state.detail ? [{ text: state.detail }] : []),
-        ...(count === null
-          ? []
-          : [{ text: count === 0 ? "No agents" : `${count} ${count === 1 ? "agent" : "agents"}` }]),
-      ];
+export function HostRow({
+  host,
+  running,
+  selected,
+  onSelect,
+}: {
+  host: Host;
+  /** what runs on it, or null until it is read */
+  running: Running[] | null;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const { label, tone } = stateOf(host);
+  const Icon = host.kind === "local" ? Laptop : Server;
+  const parts: Part[] =
+    tone === "ok"
+      ? running
+        ? runningParts(running)
+        : [{ text: label }]
+      : [{ text: label, tone: tone === "neutral" ? undefined : tone }];
   return (
     <button
       type="button"
@@ -34,11 +58,12 @@ export function HostRow({ host, selected, onSelect }: { host: Host; selected: bo
       data-testid={`host-${host.id}`}
       onClick={onSelect}
     >
+      <Icon size={16} aria-hidden />
       <span className="host-item-name">{host.name}</span>
-      <span className={`host-item-dot is-${state.tone}`} role="img" aria-label={state.label} />
+      <StateMark tone={tone} title={label} />
       <span className="host-item-line" data-testid="host-item-line">
-        {parts.map((part, i) => (
-          <span key={i} className={part.tone ? `is-${part.tone}` : undefined}>
+        {parts.map((part) => (
+          <span key={part.text} className={part.tone ? `is-${part.tone}` : undefined}>
             {part.text}
           </span>
         ))}

@@ -7,6 +7,7 @@ import { core } from "../../testing/core";
 import { cleanup, render } from "../../testing/render";
 import { SettingsDialog } from "./SettingsDialog";
 import { AgentsSection, type AgentStatus } from "./AgentsSection";
+import { LocalAgentList } from "./hosts/HostAgents";
 import type { Host, HostAgent } from "../../api/runtime";
 
 const native = vi.hoisted(() => ({
@@ -257,4 +258,20 @@ test("an agent found only on servers is listed apart from those not found", asyn
   await page.getByRole("menuitem", { name: "Connect" }).click();
   await expect.element(group.getByRole("button", { name: "box, connected" })).toBeVisible();
   await expect.element(page.getByTestId("agent-group-Not found")).not.toBeInTheDocument();
+});
+
+test("this computer's page in Hosts groups its agents by whether they are connected", async () => {
+  native.agents = [
+    agent({}),
+    agent({ id: "opencode", name: "OpenCode", state: "absent" }),
+    agent({ id: "codex", name: "Codex" }),
+    agent({ id: "gemini", name: "Gemini CLI", found: false }),
+  ];
+  await render(<LocalAgentList />);
+  const group = (label: string) => page.getByRole("list", { name: label });
+  await expect.element(group("Connected").getByText("Claude Code", { exact: true })).toBeVisible();
+  await expect.element(group("Connected").getByText("Codex", { exact: true })).toBeVisible();
+  await expect.element(group("Not connected").getByText("OpenCode", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("Gemini CLI")).not.toBeInTheDocument();
+  await expect.element(page.getByRole("list", { name: "Update available" })).not.toBeInTheDocument();
 });

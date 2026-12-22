@@ -1,73 +1,137 @@
-import { Laptop, Server } from "lucide-react";
-import type { ReactNode } from "react";
+import { Ellipsis, PackageX, Pencil, Plus, RefreshCw, SquareTerminal, Trash2 } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import type { Host } from "../../../api/runtime";
+import { openTerminal } from "../../../lib/shells";
+import type { Running } from "../../../lib/useRunning";
+import type { NewSessionInitial } from "../../NewSession";
+import { PopoverMenu, type MenuEntry } from "../../PopoverMenu";
 import { SettingsGroup } from "../layout";
-import { HostAgentList, useHostAgents } from "./HostAgents";
+import { HostAgentList, LocalAgentList, useHostAgents } from "./HostAgents";
 import { HostDevices } from "./HostDevices";
 import { HostRoute } from "./HostRoute";
-import { HostState } from "./HostState";
-import { HostSteps } from "./HostSteps";
-import { stateOf, systemName } from "./format";
+import { HostRunning } from "./HostRunning";
+import { HostSteps, stepAt } from "./HostSteps";
+import { StateMark } from "./StateMark";
+import { stateOf, systemName, type Install, type Tone } from "./format";
 import { useHostsEvery } from "./polling";
 import { HostProblem, localProblems, problems, useTryAgain, type HostActions } from "./problems";
 
-/** A line of a section on a server's page: a name, a value with a line
- *  under it, and a button. */
-function Fact({ name, value, note, action }: { name: string; value: ReactNode; note?: string; action?: ReactNode }) {
+/** The top of a host's page: its name, its state and facts about it in a
+ *  line, New session, and the menu of what is rarely done. */
+function HostHead({
+  host,
+  state,
+  facts,
+  startable,
+  menu,
+}: {
+  host: Host;
+  state: { label: string; tone: Tone; detail?: string };
+  facts?: ReactNode;
+  startable: boolean;
+  menu?: MenuEntry[];
+}) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   return (
-    <div className="host-fact">
-      <span className="host-fact-name">{name}</span>
-      <span className="host-fact-value">
-        {value}
-        {note ? <small>{note}</small> : null}
-      </span>
-      {action ?? <span />}
+    <div className="host-page-head">
+      <div className="host-page-title">
+        <h3 className="host-page-name">{host.name}</h3>
+        <div className="host-page-facts">
+          <span className={`host-page-state is-${state.tone}`}>
+            <StateMark tone={state.tone} />
+            {state.detail ? `${state.label} ${state.detail}` : state.label}
+          </span>
+          {facts}
+        </div>
+      </div>
+      {startable ? (
+        <button
+          type="button"
+          className="chrome-button button-primary"
+          onClick={() =>
+            window.dispatchEvent(
+              new CustomEvent<NewSessionInitial>("pinrail:start-agent", { detail: { host: host.id } }),
+            )
+          }
+        >
+          <Plus size={13} aria-hidden /> New session
+        </button>
+      ) : null}
+      {menu ? (
+        <button
+          type="button"
+          className="chrome-button host-more-actions"
+          aria-label={`More actions for ${host.name}`}
+          aria-haspopup="menu"
+          aria-expanded={false}
+          onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
+        >
+          <Ellipsis size={15} aria-hidden />
+        </button>
+      ) : null}
+      {menu && anchor ? (
+        <PopoverMenu
+          anchor={anchor}
+          label={`Actions for ${host.name}`}
+          entries={menu}
+          align="right"
+          onClose={() => setAnchor(null)}
+        />
+      ) : null}
     </div>
   );
 }
 
-/** This computer's page in Settings › Hosts: its state, and the problem
- *  of another computer using it as a server, with Take over. */
-export function LocalHostPage({ host, actions }: { host: Host; actions: HostActions }) {
+/** This computer's page in Settings › Hosts: what runs here, its agents,
+ *  and the problem of another computer using it as a server. */
+export function LocalHostPage({
+  host,
+  running,
+  actions,
+  onLeave,
+  addFirst,
+}: {
+  host: Host;
+  running: Running[] | null;
+  actions: HostActions;
+  onLeave: () => void;
+  /** the ways to add a server, before the first one */
+  addFirst: ReactNode;
+}) {
   const state = stateOf(host);
   return (
     <div className="host-page" data-testid="host-page-local">
-      <div className="host-page-head">
-        <span className="settings-row-icon">
-          <Laptop size={17} />
-        </span>
-        <div className="host-row-text">
-          <h3 className="host-page-name">{host.name}</h3>
-          <div className="settings-desc">Agents you start run here unless you choose a server.</div>
-        </div>
-        <HostState {...state} />
-      </div>
+      <HostHead host={host} state={state} startable={state.tone === "ok"} />
       {localProblems(host, actions.onTakeOver).map((problem, i) => (
         <HostProblem key={i} problem={problem} />
       ))}
-      <SettingsGroup caption="Agents">
-        <Fact
-          name="Agents"
-          value="The agents on this computer are set up in Settings › Agents."
-          action={
-            <button
-              type="button"
-              className="chrome-button"
-              onClick={() => window.dispatchEvent(new CustomEvent("pinrail:settings", { detail: "agents" }))}
-            >
-              Open Agents
-            </button>
-          }
-        />
-      </SettingsGroup>
+      {running ? <HostRunning name="this computer" running={running} onLeave={onLeave} /> : null}
+      {addFirst}
+      <LocalAgentList />
     </div>
   );
 }
 
-/** A server's page in Settings › Hosts: its state, the steps that make it
- *  ready with every problem and the button that fixes it, its agents, how
- *  it is connected, the devices paired with it, and Uninstall and Remove. */
-export function HostPage({ host, loggingIn, actions }: { host: Host; loggingIn: boolean; actions: HostActions }) {
+/** A server's page in Settings › Hosts: what runs there, its agents and
+ *  its connection. While it is set up or cannot be used, the steps that
+ *  make it ready show first, with what the current one needs. */
+export function HostPage({
+  host,
+  running,
+  loggingIn,
+  install,
+  actions,
+  onLeave,
+}: {
+  host: Host;
+  running: Running[] | null;
+  loggingIn: boolean;
+  /** the last install started here, if one was */
+  install: Install | undefined;
+  actions: HostActions;
+  /** closes Settings, for what opens elsewhere in the app */
+  onLeave: () => void;
+}) {
   const { trying, tried, tryAgain } = useTryAgain(host, actions.onTryAgain);
   const state = trying ? { label: "Checking…", tone: "neutral" as const } : stateOf(host);
   const { link } = host;
@@ -76,87 +140,105 @@ export function HostPage({ host, loggingIn, actions }: { host: Host; loggingIn: 
   const agents = useHostAgents(host, linked && link.install !== "uninstalling");
   const installing = link.state === "logged_in" && link.install === "installing";
   useHostsEvery(installing ? 500 : null);
-  const list = installing
-    ? []
-    : problems(
-        host,
-        { ...actions, onTryAgain: tryAgain, trying, tried },
-        // the agents' own section offers their fixes
-        { ...agents, found: null },
-        true,
-      );
-  const system = probe?.system ? `${systemName(probe.system)} ${probe.arch}` : null;
-  const version = probe?.host_version ?? null;
-  const uninstallable =
-    linked && host.kind === "ssh" && link.install !== "installing" && link.install !== "uninstalling";
+  const list = problems(host, { ...actions, onTryAgain: tryAgain, trying, tried }, true);
+  const at = stepAt(host, list, loggingIn);
+  const warnings = list.filter((p) => p.warning);
+  // the server still works with the version it had
+  if (install?.problem && link.install === "current") {
+    warnings.unshift({
+      tone: "danger",
+      step: "pinrail",
+      warning: true,
+      text: `Pinrail could not be reinstalled: ${install.problem}`,
+      action: { label: "Try again", name: `Reinstall Pinrail on ${host.name}`, onClick: actions.onInstall },
+    });
+  }
+  const busy = link.install === "installing" || link.install === "uninstalling";
+  const menu: MenuEntry[] = [
+    { label: "Rename", icon: Pencil, onPick: actions.onRename },
+    ...(linked
+      ? [
+          {
+            label: "Open a terminal",
+            icon: SquareTerminal,
+            onPick: () => {
+              onLeave();
+              openTerminal({ host: host.id });
+            },
+          },
+        ]
+      : []),
+    ...(link.state === "logged_in" && link.install === "current"
+      ? [{ label: "Reinstall Pinrail", icon: RefreshCw, onPick: actions.onInstall }]
+      : []),
+    { kind: "separator" },
+    ...(linked && host.kind === "ssh" && !busy
+      ? [{ label: "Uninstall Pinrail…", icon: PackageX, danger: true, onPick: actions.onUninstall }]
+      : []),
+    { label: "Remove from Pinrail…", icon: Trash2, danger: true, onPick: actions.onRemove },
+  ];
   return (
     <div className="host-page" data-testid={`host-page-${host.id}`}>
-      <div className="host-page-head">
-        <span className="settings-row-icon">
-          <Server size={17} />
-        </span>
-        <div className="host-row-text">
-          <h3 className="host-page-name">{host.name}</h3>
-          <div className="settings-desc">
-            {host.kind === "direct" ? "Paired with a code" : <span className="mono">{host.target}</span>}
-          </div>
-        </div>
-        <HostState {...state} />
-        <button type="button" className="chrome-button" onClick={actions.onRename}>
-          Rename
-        </button>
-      </div>
-      <HostSteps
+      <HostHead
         host={host}
-        problems={list}
-        agents={agents}
-        route={linked ? stateOf(host).detail : undefined}
-        loggingIn={loggingIn}
-        onLoginDone={actions.onLoginDone}
+        state={state}
+        startable={linked && !busy && agents.found?.length !== 0}
+        menu={menu}
+        facts={
+          <>
+            {host.kind === "direct" ? <span>Paired with a code</span> : <span className="mono">{host.target}</span>}
+            {probe?.system ? (
+              <span>
+                {systemName(probe.system)} {probe.arch}
+              </span>
+            ) : null}
+          </>
+        }
       />
-      <HostAgentList host={host} state={agents} linked={linked} />
-      <SettingsGroup caption="Connection">
-        <HostRoute host={host} linked={linked} onChanged={actions.onChanged} />
-        {system ? <Fact name="System" value={system} /> : null}
-        {probe ? (
-          <Fact
-            name="Pinrail"
-            value={version ?? "Not installed"}
-            action={
-              link.state === "logged_in" && link.install === "current" ? (
-                <button type="button" className="chrome-button" onClick={actions.onInstall}>
-                  Reinstall
-                </button>
-              ) : undefined
-            }
-          />
-        ) : null}
-      </SettingsGroup>
-      <HostDevices host={host} linked={linked} />
-      <SettingsGroup caption="Remove">
-        {uninstallable ? (
-          <Fact
-            name="Uninstall"
-            value={`Delete Pinrail from ${host.name}.`}
-            note="Its agents and terminals stop."
-            action={
-              <button type="button" className="chrome-button host-danger-button" onClick={actions.onUninstall}>
-                Uninstall Pinrail
-              </button>
-            }
-          />
-        ) : null}
-        <Fact
-          name="Remove"
-          value={`Remove ${host.name} from Pinrail.`}
-          note="Its sessions stay in Pinrail, and you can add it again later."
-          action={
-            <button type="button" className="chrome-button host-danger-button" onClick={actions.onRemove}>
-              Remove {host.name}
-            </button>
-          }
+      {at ? (
+        <HostSteps
+          host={host}
+          at={at}
+          problems={list}
+          loggingIn={loggingIn}
+          install={install}
+          onLoginDone={actions.onLoginDone}
         />
-      </SettingsGroup>
+      ) : (
+        warnings.filter((p) => p.step !== "agents").map((problem, i) => <HostProblem key={i} problem={problem} />)
+      )}
+      {/* what ran there keeps running while the connection is down */}
+      {running && (linked || running.length > 0) ? (
+        <HostRunning name={host.name} running={running} onLeave={onLeave} />
+      ) : null}
+      {linked ? (
+        <HostAgentList host={host} state={agents} warnings={warnings.filter((p) => p.step === "agents")} />
+      ) : null}
+      <HostConnection host={host} linked={linked} onChanged={actions.onChanged} />
     </div>
+  );
+}
+
+/** How a server is connected: its route, the devices paired with it and
+ *  the version of Pinrail there. While it is not connected, only the
+ *  devices that can be unpaired show. */
+function HostConnection({ host, linked, onChanged }: { host: Host; linked: boolean; onChanged: () => void }) {
+  const devices = <HostDevices host={host} linked={linked} />;
+  if (!linked) return devices;
+  const version = host.link.probe?.host_version;
+  return (
+    <SettingsGroup caption="Connection">
+      <HostRoute host={host} onChanged={onChanged} />
+      {devices}
+      {version ? (
+        <div className="host-fact">
+          <span className="host-fact-name">Pinrail</span>
+          <span className="host-fact-value">
+            {version}
+            {host.link.install === "current" ? ", up to date" : null}
+          </span>
+        </div>
+      ) : null}
+    </SettingsGroup>
   );
 }

@@ -535,11 +535,7 @@ export function SettingsDialog({
               <RunningAgentsSection open={open} onClose={onClose} />
             </SettingsPage>
           ) : null}
-          {section === "hosts" ? (
-            <SettingsPage title="Hosts">
-              <HostsSection open={open} />
-            </SettingsPage>
-          ) : null}
+          {section === "hosts" ? <HostsSection open={open} onLeave={onClose} /> : null}
           {section === "appearance" ? (
             <SettingsPage title="Appearance">
               <SettingsGroup>

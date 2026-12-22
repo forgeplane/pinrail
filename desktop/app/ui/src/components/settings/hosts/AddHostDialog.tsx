@@ -1,4 +1,4 @@
-import { Check, Circle, KeyRound, X } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { errorMessage } from "../../../api/client";
 import { runtime, type Host, type SshConfigHost } from "../../../api/runtime";
@@ -33,11 +33,7 @@ export function AddHostDialog({
 }
 
 /** Where checking a destination before it is added stands. */
-type Trial =
-  | { state: "checking" }
-  | { state: "unreachable"; message: string }
-  | { state: "login_needed"; message?: string }
-  | { state: "logged_in" };
+type Trial = { state: "checking" } | { state: "unreachable"; message: string } | { state: "reached" };
 
 /** Add a server reached with SSH: one field takes a destination, a host
  *  of the SSH config, or a pairing link, which opens Pair with a code.
@@ -99,9 +95,7 @@ function SshHostDialog({
         setBusy(false);
         return;
       }
-      setTrial(
-        found.state === "logged_in" ? { state: "logged_in" } : { state: "login_needed", message: found.message },
-      );
+      setTrial({ state: "reached" });
       await add();
     } catch (e) {
       setTrial(null);
@@ -111,19 +105,24 @@ function SshHostDialog({
   };
 
   const lower = target.toLowerCase();
-  const matching = (config ?? []).filter(
-    (h) => !lower || h.alias.toLowerCase().includes(lower) || h.hostname?.toLowerCase().includes(lower),
-  );
+  // the ones that can still be added first
+  const matching = (config ?? [])
+    .filter((h) => !lower || h.alias.toLowerCase().includes(lower) || h.hostname?.toLowerCase().includes(lower))
+    .sort((a, b) => Number(a.added) - Number(b.added));
 
   return (
     <Dialog labelledBy="add-host-title" className="host-dialog add-host-dialog" onClose={onClose}>
       <form onSubmit={(e) => void submit(e)}>
         <AddHostHead mode="ssh" onMode={onMode} disabled={busy} />
-        <label className="host-field">
-          <span className="host-field-label">Destination</span>
+        <div className="host-field">
+          <label className="host-field-label" htmlFor="add-host-target">
+            Destination
+          </label>
           <input
+            id="add-host-target"
+            aria-describedby="add-host-help"
             className="settings-input mono"
-            placeholder="user@host, a host from ~/.ssh/config, or a pairing link"
+            placeholder="me@build.example.com"
             value={typed}
             spellCheck={false}
             autoCapitalize="off"
@@ -132,7 +131,10 @@ function SshHostDialog({
             disabled={busy}
             onChange={(e) => type(e.target.value)}
           />
-        </label>
+          <span className="host-field-help" id="add-host-help">
+            Pinrail uses your SSH config and keys, and checks that it reaches the server before adding it.
+          </span>
+        </div>
         {matching.length > 0 && !trial ? (
           <div className="host-field">
             <span className="host-field-label" id="ssh-config-label">
@@ -161,7 +163,7 @@ function SshHostDialog({
             </div>
           </div>
         ) : null}
-        {trial ? <TrialSteps trial={trial} /> : null}
+        {trial ? <TrialResult target={target} trial={trial} /> : null}
         {problem ? <p className="notice notice-danger">{problem}</p> : null}
         <div className="dialog-actions">
           <button type="button" className="chrome-button" onClick={onClose}>
@@ -181,7 +183,7 @@ function SshHostDialog({
             </button>
           ) : null}
           <button type="submit" className="chrome-button button-primary" disabled={!target || busy}>
-            {busy ? "Checking…" : trial?.state === "unreachable" ? "Check again" : "Add"}
+            {busy ? "Checking…" : trial?.state === "unreachable" ? "Check again" : "Add server"}
           </button>
         </div>
       </form>
@@ -189,56 +191,19 @@ function SshHostDialog({
   );
 }
 
-/** The first two setup steps, as a check before adding finds them. */
-function TrialSteps({ trial }: { trial: Trial }) {
-  const reached = trial.state === "checking" ? "pending" : trial.state === "unreachable" ? "failed" : "done";
-  const login =
-    trial.state === "logged_in"
-      ? "done"
-      : trial.state === "login_needed"
-        ? "warn"
-        : trial.state === "unreachable"
-          ? "pending"
-          : "pending";
-  const row = (mark: string, name: string, text: string) => (
-    <div className={`host-step is-${mark}`}>
-      <span className="host-step-mark" aria-hidden="true">
-        {mark === "done" ? (
-          <Check size={13} />
-        ) : mark === "failed" ? (
-          <X size={13} />
-        ) : mark === "warn" ? (
-          <KeyRound size={13} />
-        ) : (
-          <Circle size={9} />
-        )}
-      </span>
-      <span className="host-step-name">{name}</span>
-      <span className="host-step-text">{text}</span>
-    </div>
-  );
+/** What the check before adding found. */
+function TrialResult({ target, trial }: { target: string; trial: Trial }) {
+  if (trial.state === "unreachable")
+    return (
+      <div className="notice notice-danger add-host-failed" role="alert">
+        <b>Pinrail cannot reach {target}</b>
+        {trial.message ? <pre className="mono">{trial.message}</pre> : null}
+      </div>
+    );
   return (
-    <div className="host-steps host-trial" aria-live="polite">
-      {row(
-        reached,
-        "Reached",
-        trial.state === "checking"
-          ? "Checking…"
-          : trial.state === "unreachable"
-            ? trial.message
-            : "It answers over SSH",
-      )}
-      {row(
-        login,
-        "Logged in",
-        trial.state === "logged_in"
-          ? "With your SSH key"
-          : trial.state === "login_needed"
-            ? "It asks for a password or a code. You log in once it is added."
-            : trial.state === "unreachable"
-              ? "Waits for the step before"
-              : "Checking…",
-      )}
-    </div>
+    <p className="add-host-checking" role="status">
+      <LoaderCircle size={14} className="message-file-spinner" aria-hidden="true" />
+      {trial.state === "checking" ? `Connecting to ${target}…` : `Reached ${target}. Adding it…`}
+    </p>
   );
 }

@@ -16,7 +16,7 @@ function stopPairing(unfinished: { current: string | null }) {
   if (id) void runtime.cancelHostPairing(id).catch(() => {});
 }
 
-/** Add a host by pairing with a code: the person runs `pinrail-host
+/** Add a server by pairing with a code: the person runs `pinrail-host
  *  pair-code` on the server and pastes the link it prints. Both sides then
  *  show the same code, and the server is added once the person confirms it
  *  there. */
@@ -33,7 +33,7 @@ export function PairHostDialog({
   onMode: (mode: AddMode) => void;
 }) {
   const [link, setLink] = useState(pasted);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(() => linkAddress(pasted));
   const [named, setNamed] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -129,37 +129,45 @@ export function PairHostDialog({
           </>
         ) : (
           <>
-            <p className="dim">
-              Pair with a server that this computer reaches directly, such as over Tailscale, without SSH. On the
-              server, install Pinrail:
-            </p>
-            <ServerCommand command={SERVER_INSTALL} />
-            <p className="dim">Then run this there, and paste the link it prints:</p>
-            <ServerCommand command="pinrail-host pair-code" />
-            <label className="host-field">
-              <span className="host-field-label">Pairing link</span>
-              <input
-                className="settings-input mono"
-                placeholder="pinrail://pair?…"
-                value={link}
-                spellCheck={false}
-                autoCapitalize="off"
-                autoCorrect="off"
-                onChange={(e) => changeLink(e.target.value)}
-              />
-            </label>
-            <label className="host-field">
-              <span className="host-field-label">Name</span>
-              <input
-                className="settings-input"
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  setNamed(e.target.value !== "");
-                  setProblem(null);
-                }}
-              />
-            </label>
+            <ol className="pairing-steps">
+              <li>
+                <b>Install Pinrail on the server</b>
+                <ServerCommand command={SERVER_INSTALL} />
+              </li>
+              <li>
+                <b>Print a pairing link there</b>
+                <ServerCommand command="pinrail-host pair-code" />
+              </li>
+              <li>
+                <label className="host-field">
+                  <b>Paste the pairing link</b>
+                  <input
+                    className="settings-input mono"
+                    aria-label="Pairing link"
+                    placeholder="pinrail://pair?…"
+                    value={link}
+                    spellCheck={false}
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    onChange={(e) => changeLink(e.target.value)}
+                  />
+                </label>
+                {link.trim() ? (
+                  <label className="host-field">
+                    <span className="host-field-label">Name</span>
+                    <input
+                      className="settings-input"
+                      value={name}
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        setNamed(e.target.value !== "");
+                        setProblem(null);
+                      }}
+                    />
+                  </label>
+                ) : null}
+              </li>
+            </ol>
             {problem ? <p className="notice notice-danger">{problem}</p> : null}
             <div className="dialog-actions">
               <button type="button" className="chrome-button" onClick={close}>

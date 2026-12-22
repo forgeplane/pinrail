@@ -1,67 +1,23 @@
 // Settings › Running agents: every agent that runs in the terminal host,
 // with its session, and Open, Stop and Stop all.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { AgentIcon, agentOf } from "@pinrail/agent-icons";
+import { AgentIcon } from "@pinrail/agent-icons";
 import { Server } from "lucide-react";
-import { api } from "../../api/client";
-import { runtime, type HostStatus, type Run } from "../../api/runtime";
+import { runtime, type HostStatus } from "../../api/runtime";
 import type { Session } from "../../api/types";
 import { age, stamp } from "../../lib/format";
-import { sessionLabel } from "../../lib/sessions";
-import { STATE_LABEL, stateOf, type State } from "../../lib/sidebarSessions";
+import { STATE_LABEL } from "../../lib/sidebarSessions";
 import { sessionPath } from "../../lib/url";
 import { useNow } from "../../lib/useNow";
+import { runningName, runningState, useRunning, type Running } from "../../lib/useRunning";
 import { Dialog } from "../Dialog";
 import { baseName } from "../NewSession";
 import { SettingsGroup, SettingsRow } from "./layout";
 
-/** How often the list is read again while the section is open. */
-const REFRESH_MS = 3_000;
 /** How long an agent has to exit after Stop before Force stop is offered. */
 const FORCE_AFTER_MS = 10_000;
-
-/** A running agent: its run, and its session once Pinrail knows it. */
-type Running = { run: Run; session: Session | null };
-
-const keyOf = (s: { agent: string; id: string }) => `${s.agent}/${s.id}`;
-const nameOf = ({ run, session }: Running) =>
-  session ? sessionLabel(session) : `${agentOf(run.agent)?.label ?? run.agent} session`;
-
-/** The running agents, newest first, each with its session. */
-async function readRunning(): Promise<Running[]> {
-  const [{ runs }, { sessions }] = await Promise.all([
-    runtime.runs({ state: "live" }),
-    api.sessions({ running: "true", limit: "500" }),
-  ]);
-  const byKey = new Map(sessions.map((s) => [keyOf(s), s]));
-  return runs.map((run) => ({ run, session: run.session ? (byKey.get(keyOf(run.session)) ?? null) : null }));
-}
-
-/** The running agents, read again every few seconds. */
-function useRunning(open: boolean) {
-  const [running, setRunning] = useState<Running[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const load = useCallback(
-    () =>
-      readRunning().then(
-        (list) => {
-          setRunning(list);
-          setError(null);
-        },
-        (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
-      ),
-    [],
-  );
-  useEffect(() => {
-    if (!open) return;
-    void load();
-    const timer = setInterval(() => void load(), REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [open, load]);
-  return { running, error, reload: load };
-}
 
 export function RunningAgentsSection({ open, onClose }: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate();
@@ -127,11 +83,11 @@ export function RunningAgentsSection({ open, onClose }: { open: boolean; onClose
             list.map((r) => {
               const since = stopping.get(r.run.id);
               const late = since !== undefined && now - since >= FORCE_AFTER_MS;
-              const state: State = r.session ? stateOf(r.session) : "unknown";
+              const state = runningState(r);
               return (
                 <SettingsRow
                   key={r.run.id}
-                  label={nameOf(r)}
+                  label={runningName(r)}
                   icon={
                     <span className={`agent-mark is-${state}`} role="img" aria-label={STATE_LABEL[state]}>
                       <AgentIcon requestedBy={r.run.agent} size={18} />
@@ -174,7 +130,7 @@ export function RunningAgentsSection({ open, onClose }: { open: boolean; onClose
                       <button
                         type="button"
                         className="chrome-button"
-                        aria-label={`Stop ${nameOf(r)}`}
+                        aria-label={`Stop ${runningName(r)}`}
                         disabled={since !== undefined}
                         onClick={() => void stop([r.run.id])}
                       >
@@ -237,8 +193,8 @@ function StopAllDialog({
         {running.slice(0, NAMED).map((r) => (
           <li key={r.run.id}>
             <AgentIcon requestedBy={r.run.agent} size={14} />
-            <span className="truncate" title={nameOf(r)}>
-              {nameOf(r)}
+            <span className="truncate" title={runningName(r)}>
+              {runningName(r)}
             </span>
             <span className="dim" title={r.run.folder}>
               {baseName(r.run.folder)}

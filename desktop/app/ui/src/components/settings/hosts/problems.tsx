@@ -1,13 +1,13 @@
+import { TriangleAlert } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { Host } from "../../../api/runtime";
-import { agentsInNeed, type HostAgentsState } from "./HostAgents";
 import { ServerCommand } from "./ServerCommand";
 import { reconnecting, needsLogin, sentence, sshReason, pathHint, stopsAtLogout } from "./format";
 
 /** What a host's row and its page can do to it; the section carries it out. */
 export type HostActions = {
   onLogIn: () => void;
-  onLoginDone: (loggedIn?: Host) => void;
+  onLoginDone: () => void;
   onInstall: () => void;
   onUninstall: () => void;
   /** checks the server now, until it says what it found */
@@ -24,14 +24,16 @@ export type HostActions = {
   onRemove: () => void;
 };
 
+const AND = new Intl.ListFormat("en", { type: "conjunction" });
+
 /** How long Try again shows that it checks, at least. */
 const TRYING_SHOWS_MS = 800;
 
-/** A problem of a server and the button that fixes it, if one does. */
 /** The steps that make a server ready, in order: Pinrail reaches it, logs
  *  in to it or is paired with it, runs on it, and finds its agents. */
 export type Step = "reach" | "login" | "pinrail" | "agents";
 
+/** A problem of a server and the button that fixes it, if one does. */
 export type Problem = {
   tone: "warn" | "danger";
   /** the step it belongs to, on the server's page */
@@ -39,19 +41,22 @@ export type Problem = {
   /** a problem that does not stop agents from starting, such as a hint */
   warning?: boolean;
   text: ReactNode;
-  /** what ssh said in full, behind Show the SSH error */
+  /** the problem's heading on the server's page, where the server's state
+   *  does not say it */
+  title?: string;
+  /** what the page says in place of `text`, as what ssh said shows there */
+  help?: ReactNode;
+  /** what ssh said in full */
   ssh?: string;
   action?: { label: string; name: string; onClick: () => void; busy?: boolean; primary?: boolean };
 };
 
 /** The problems of a server, most pressing first: what stops agents from
- *  starting there, then what can lose work, then an agent that needs the
- *  person. The row shows the first, and the others on request. */
+ *  starting there, then what can lose work. */
 export function problems(
   host: Host,
   actions: Omit<HostActions, "onTryAgain"> & { onTryAgain: () => void; trying: boolean; tried: boolean },
-  agents: HostAgentsState,
-  /** the page shows every problem, the row leaves out the PATH hint */
+  /** the page shows every problem, a session's header leaves out the PATH hint */
   page = false,
 ): Problem[] {
   const list: Problem[] = [];
@@ -62,6 +67,7 @@ export function problems(
       tone: "warn",
       step: "login",
       text: `Pinrail needs you to log in to this server${why}`,
+      help: "This server asks for a password or a code. You log in once, in a terminal that opens here.",
       ssh: link.message,
       action: { label: "Log in", name: `Log in to ${host.name}`, onClick: actions.onLogIn, primary: true },
     });
@@ -70,6 +76,8 @@ export function problems(
       tone: "danger",
       step: "reach",
       text: `Pinrail ${actions.tried ? "still cannot" : "cannot"} reach this server${why}`,
+      title: `${host.name} ${actions.tried ? "still cannot" : "cannot"} be reached`,
+      help: "Check that the server is on, and that this computer can reach its network.",
       ssh: link.message,
       action: {
         label: actions.trying ? "Trying…" : "Try again",
@@ -91,6 +99,7 @@ export function problems(
     list.push({
       tone: "warn",
       step: "login",
+      title: `${host.name} refuses this computer`,
       text: (
         <>
           The server keeps refusing this computer, as it does when another computer removed it from the devices paired
@@ -144,13 +153,16 @@ export function problems(
     list.push({
       tone: "warn",
       step: "pinrail",
+      title: `${host.name} has a newer Pinrail than this app`,
       text: "This server has a newer Pinrail than this app. Update this app to connect to it.",
+      help: "Update this app to connect to it.",
       action: tryAgain,
     });
   } else if (host.kind === "direct" && link.install === "upgrade" && link.upgrade_command) {
     list.push({
       tone: "warn",
       step: "pinrail",
+      title: `Pinrail on ${host.name} needs an upgrade`,
       text: (
         <>
           This server has an older Pinrail than this app. Run this on {host.name} to upgrade it:
@@ -160,10 +172,16 @@ export function problems(
       action: incompatible ? tryAgain : undefined,
     });
   }
-  if (link.state !== "logged_in") return [...list, ...agentProblems(host, agents)];
+  if (link.state !== "logged_in") return list;
   const probe = link.probe;
-  if (link.probe_error) list.push({ tone: "danger", step: "pinrail", text: link.probe_error });
-  else if (probe && !probe.supported) {
+  if (link.probe_error) {
+    list.push({
+      tone: "danger",
+      step: "pinrail",
+      title: `Pinrail could not check ${host.name}`,
+      text: link.probe_error,
+    });
+  } else if (probe && !probe.supported) {
     list.push({
       tone: "danger",
       step: "pinrail",
@@ -174,7 +192,16 @@ export function problems(
     list.push({
       tone: "warn",
       step: "pinrail",
+      title: `Install Pinrail on ${host.name}`,
       text: "Pinrail is not installed on this server. Install it to start agents there.",
+      help: (
+        <>
+          {probe?.agents.length ? `Pinrail found ${AND.format(probe.agents.map((a) => a.label))} there. ` : null}
+          Install Pinrail to start agents there from this computer. It goes in{" "}
+          <span className="mono">~/.local/share/pinrail/bin</span>, with a link in{" "}
+          <span className="mono">~/.local/bin</span>, and needs no root access.
+        </>
+      ),
       action: {
         label: "Install Pinrail",
         name: `Install Pinrail on ${host.name}`,
@@ -186,7 +213,8 @@ export function problems(
     list.push({
       tone: "warn",
       step: "pinrail",
-      text: `This server has Pinrail ${probe?.host_version ?? "of an older version"}, and this app needs a newer one.`,
+      title: `Pinrail on ${host.name} needs an upgrade`,
+      text: `This server has Pinrail ${probe?.host_version ?? "of an older version"}, and this app needs a newer one. Agents on the server keep running while it is upgraded.`,
       action: {
         label: "Upgrade Pinrail",
         name: `Upgrade Pinrail on ${host.name}`,
@@ -222,38 +250,7 @@ export function problems(
       ),
     });
   }
-  return [...list, ...agentProblems(host, agents)];
-}
-
-/** The agents on a server that need the person, an update first. */
-function agentProblems(host: Host, { found, busy, change }: HostAgentsState): Problem[] {
-  return agentsInNeed(found ?? []).map((agent) =>
-    agent.state === "outdated"
-      ? {
-          tone: "warn",
-          step: "agents",
-          warning: true,
-          text: `${agent.name} needs an update. Its Pinrail skill and hooks are from an older version.`,
-          action: {
-            label: "Update",
-            name: `Update ${agent.name} on ${host.name}`,
-            onClick: () => void change(agent, true),
-            busy: busy !== null,
-          },
-        }
-      : {
-          tone: "warn",
-          step: "agents",
-          warning: true,
-          text: `${agent.name} does not report its status to Pinrail.`,
-          action: {
-            label: "Set up reporting",
-            name: `Set up ${agent.name} on ${host.name}`,
-            onClick: () => void change(agent, true),
-            busy: busy !== null,
-          },
-        },
-  );
+  return list;
 }
 
 /** Try again, shown for a moment at least, and whether the person tried
@@ -289,37 +286,31 @@ export function localProblems(host: Host, onTakeOver: () => void): Problem[] {
     : [];
 }
 
-/** A problem's line: what is wrong in a sentence, what ssh said behind
- *  Show the SSH error, how many other problems there are, and the button
- *  that fixes it. */
-export function HostProblem({ problem, more }: { problem: Problem; more?: { count: number; onClick: () => void } }) {
+/** The button that fixes a problem. */
+export function ProblemButton({ action, primary }: { action: NonNullable<Problem["action"]>; primary?: boolean }) {
+  return (
+    <button
+      type="button"
+      className={`chrome-button ${primary || action.primary ? "button-primary" : ""}`}
+      aria-label={action.name}
+      disabled={action.busy}
+      onClick={action.onClick}
+    >
+      {action.label}
+    </button>
+  );
+}
+
+/** A problem's line: what is wrong in a sentence, and the button that
+ *  fixes it. */
+export function HostProblem({ problem }: { problem: Problem }) {
   return (
     <div className={`host-problem is-${problem.tone}`}>
+      <TriangleAlert size={15} aria-hidden />
       <div className="host-problem-text">
         <p>{problem.text}</p>
-        {problem.ssh ? (
-          <details className="host-more">
-            <summary>Show the SSH error</summary>
-            <pre>{problem.ssh}</pre>
-          </details>
-        ) : null}
       </div>
-      {more ? (
-        <button type="button" className="host-more-button" onClick={more.onClick}>
-          +{more.count} more
-        </button>
-      ) : null}
-      {problem.action ? (
-        <button
-          type="button"
-          className={`chrome-button ${problem.action.primary ? "button-primary" : ""}`}
-          aria-label={problem.action.name}
-          disabled={problem.action.busy}
-          onClick={problem.action.onClick}
-        >
-          {problem.action.label}
-        </button>
-      ) : null}
+      {problem.action ? <ProblemButton action={problem.action} /> : null}
     </div>
   );
 }

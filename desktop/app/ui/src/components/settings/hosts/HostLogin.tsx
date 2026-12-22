@@ -8,7 +8,7 @@ import { useHostsEvery } from "./polling";
  *  what the server asks. It goes once the server is logged in. Cancelling
  *  it, or leaving the section, stops the login, so that no prompt is left
  *  waiting. */
-export function HostLogin({ host, onDone }: { host: Host; onDone: (loggedIn?: Host) => void }) {
+export function HostLogin({ host, onDone }: { host: Host; onDone: () => void }) {
   const [terminal, setTerminal] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -35,13 +35,13 @@ export function HostLogin({ host, onDone }: { host: Host; onDone: (loggedIn?: Ho
   }, [terminal]);
 
   // the login ends when ssh exits; the server is then checked at once
-  const done = useEffectEvent((now: Host) => {
+  const done = useEffectEvent(() => {
     finished.current = true;
-    onDone(now);
+    onDone();
   });
   useHostsEvery(terminal ? 1_000 : null);
   useEffect(() => {
-    if (terminal && host.link.state === "logged_in" && !finished.current) done(host);
+    if (terminal && host.link.state === "logged_in" && !finished.current) done();
   }, [terminal, host]);
 
   return (

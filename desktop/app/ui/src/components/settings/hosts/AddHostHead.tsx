@@ -1,9 +1,14 @@
-import { Segmented } from "../controls";
+import { KeyRound, QrCode } from "lucide-react";
 
-/** How a host is added: with SSH, or by pairing with a code. */
+/** How a server is added: with SSH, or by pairing with a code. */
 export type AddMode = "ssh" | "code";
 
-/** The head of Add a host, with the choice of how. */
+const WAYS = [
+  { mode: "ssh", icon: KeyRound, label: "With SSH", text: "You can log in to the server with ssh." },
+  { mode: "code", icon: QrCode, label: "Pair with a code", text: "Without SSH, such as over Tailscale." },
+] as const;
+
+/** The head of Add a server, with the choice of how. */
 export function AddHostHead({
   mode,
   onMode,
@@ -14,18 +19,30 @@ export function AddHostHead({
   disabled?: boolean;
 }) {
   return (
-    <div className="dialog-head add-host-head">
-      <h2 id="add-host-title">Add a host</h2>
-      <Segmented
-        label="How Pinrail reaches the host"
-        value={mode}
-        options={[
-          { value: "ssh", label: "With SSH" },
-          { value: "code", label: "Pair with a code" },
-        ]}
-        disabled={disabled}
-        onChange={onMode}
-      />
-    </div>
+    <>
+      <div className="dialog-head">
+        <h2 id="add-host-title">Add a server</h2>
+      </div>
+      <div className="add-host-ways" role="radiogroup" aria-label="How Pinrail reaches the server">
+        {WAYS.map(({ mode: way, icon: Icon, label, text }) => (
+          <label key={way} className="add-host-way">
+            <input
+              type="radio"
+              name="add-host-way"
+              aria-label={label}
+              aria-description={text}
+              checked={mode === way}
+              disabled={disabled}
+              onChange={() => onMode(way)}
+            />
+            <Icon size={16} aria-hidden="true" />
+            <span>
+              <b>{label}</b>
+              <span>{text}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </>
   );
 }

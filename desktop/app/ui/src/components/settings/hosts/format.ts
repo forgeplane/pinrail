@@ -37,8 +37,8 @@ export type StateLabel =
   | "Unreachable"
   | "Checking…";
 
-/** A host's state, as its row's state column says it, with when Pinrail
- *  tries again where it does. */
+/** A host's state, with how a connected server is reached after it, as in
+ *  "Connected over SSH". */
 export function stateOf(host: Host): { label: StateLabel; tone: Tone; detail?: string } {
   if (host.kind === "local") {
     if (host.link.state === "taken_over") return { label: "In use", tone: "warn" };
@@ -74,7 +74,7 @@ export function stateOf(host: Host): { label: StateLabel; tone: Tone; detail?: s
     case "login_needed":
       return { label: "Log in needed", tone: "warn" };
     case "unreachable":
-      return { label: "Unreachable", tone: "danger", detail: retryIn(host.link.next_try_in) };
+      return { label: "Unreachable", tone: "danger" };
     default:
       return { label: "Checking…", tone: "neutral" };
   }
@@ -101,6 +101,9 @@ const STATE_LINES: Record<StateLabel, (name: string) => string | null> = {
   "Checking…": (name) => `Checking ${name}…`,
 };
 
+/** A server's state as a sentence about it, such as "box cannot be reached". */
+export const stateSentence = (host: Host) => STATE_LINES[stateOf(host).label](host.name) ?? host.name;
+
 /** A host's state as one sentence, for the session header, New session and
  *  the terminal menus: null where agents can start. */
 export function stateLine(host: Host): string | null {
@@ -123,11 +126,11 @@ function loggedIn(host: Host): { label: StateLabel; tone: Tone } {
   return { label: "Checking…", tone: "neutral" };
 }
 
-/** How a connected server is reached, as its state's second line says. */
+/** How a connected server is reached, after "Connected". */
 function routeOf(connection: NonNullable<Host["link"]["connection"]>): string | undefined {
-  if (connection.route === "ssh") return "Over SSH";
+  if (connection.route === "ssh") return "over SSH";
   if (connection.route !== "direct") return undefined;
-  return connection.network === "tailscale" ? "Direct over Tailscale" : "Direct";
+  return connection.network === "tailscale" ? "directly over Tailscale" : "directly";
 }
 
 /** The network of an address typed by hand, as the host tells its own
@@ -200,16 +203,21 @@ export const stopsAtLogout = (host: Host) => host.link.probe?.linger === false &
 /** A system's usual name: macOS for Darwin. */
 export const systemName = (system: string) => (system === "Darwin" ? "macOS" : system);
 
-/** That Pinrail tries the server again, when it will. The time is left out,
- *  so that the row does not change every second. */
-const retryIn = (seconds: number | undefined) => (seconds === undefined ? undefined : "Trying again");
-
 /** The address a pairing link names, for the host's name until the person
  *  types one. */
 export function linkAddress(link: string): string {
   const query = link.trim().split("?")[1] ?? "";
   return new URLSearchParams(query).get("address") ?? "";
 }
+
+/** An install started from Settings: what it does, whether it still runs,
+ *  and why it failed, if it did. */
+export type Install = { kind: "needed" | "upgrade" | "current"; busy: boolean; problem: string | null };
+
+/** What an install under way is called. One that was not started here is
+ *  only known to install. */
+export const installing = (install: Install | undefined) =>
+  install?.kind === "upgrade" ? "Upgrading" : install?.kind === "current" ? "Reinstalling" : "Installing";
 
 /** Megabytes, to one decimal. */
 const megabytes = (bytes: number) => (bytes / 1_000_000).toFixed(1);

@@ -4,11 +4,15 @@ import { runtime, type Host, type HostDevice } from "../../../api/runtime";
 import { stamp } from "../../../lib/format";
 import { Dialog } from "../../Dialog";
 import { SettingsGroup } from "../layout";
+import { intoView } from "./intoView";
 
-/** The devices paired with a server, for its page, each with Unpair but
- *  this computer. Nothing shows until the server lists them. */
+/** The devices paired with a server, as a row of its page. Manage lists
+ *  them under it, each with Unpair but this computer. Nothing shows until
+ *  the server lists them, or while it is not connected and no other device
+ *  could be unpaired. */
 export function HostDevices({ host, linked }: { host: Host; linked: boolean }) {
   const [devices, setDevices] = useState<HostDevice[]>([]);
+  const [open, setOpen] = useState(false);
   const [removing, setRemoving] = useState<HostDevice | null>(null);
 
   // read again once the server connects, which then lists its devices
@@ -17,22 +21,39 @@ export function HostDevices({ host, linked }: { host: Host; linked: boolean }) {
   }, [host.id]);
   useEffect(read, [read, linked]);
 
-  if (devices.length === 0) return null;
-  return (
-    <SettingsGroup caption="Paired devices">
-      <ul className="host-page-list" aria-label={`Devices paired with ${host.name}`}>
-        {devices.map((device) => (
-          <li key={device.key} className="host-page-item">
-            <div className="host-agent-text">
-              <span className="host-agent-name">{device.name}</span>
-              <span className="host-agent-note">
-                {device.removing
-                  ? `Unpaired once Pinrail connects to ${host.name}.`
-                  : `${device.this ? "This computer. " : ""}Paired on ${stamp(device.paired_at)}.`}
-              </span>
-            </div>
-            <span />
-            <div className="host-row-actions">
+  const others = devices.some((d) => !d.this);
+  if (devices.length === 0 || (!linked && !others)) return null;
+  const row = (
+    <>
+      <div className="host-fact">
+        <span className="host-fact-name">Paired devices</span>
+        <span className="host-fact-value truncate">
+          {devices.map((d) => (d.this ? "This computer" : d.name)).join(", ")}
+        </span>
+        {others ? (
+          <button
+            type="button"
+            className="host-link"
+            aria-label={open ? "Close the paired devices" : "Manage the paired devices"}
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? "Close" : "Manage"}
+          </button>
+        ) : null}
+      </div>
+      {open && others ? (
+        <ul ref={intoView} className="host-fact-panel" aria-label={`Devices paired with ${host.name}`}>
+          {devices.map((device) => (
+            <li key={device.key} className="host-device">
+              <div className="host-agent-text">
+                <span className="host-agent-name">{device.name}</span>
+                <span className="host-agent-note">
+                  {device.removing
+                    ? `Unpaired once Pinrail connects to ${host.name}.`
+                    : `${device.this ? "This computer. " : ""}Paired on ${stamp(device.paired_at)}.`}
+                </span>
+              </div>
               {device.this || device.removing ? null : (
                 <button
                   type="button"
@@ -43,10 +64,10 @@ export function HostDevices({ host, linked }: { host: Host; linked: boolean }) {
                   Unpair
                 </button>
               )}
-            </div>
-          </li>
-        ))}
-      </ul>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {removing ? (
         <RemoveDeviceDialog
           host={host}
@@ -58,8 +79,10 @@ export function HostDevices({ host, linked }: { host: Host; linked: boolean }) {
           onClose={() => setRemoving(null)}
         />
       ) : null}
-    </SettingsGroup>
+    </>
   );
+  // the rows of the Connection section hold it while the server is connected
+  return linked ? row : <SettingsGroup caption="Connection">{row}</SettingsGroup>;
 }
 
 function RemoveDeviceDialog({
