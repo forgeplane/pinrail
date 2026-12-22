@@ -21,15 +21,18 @@ function stopPairing(unfinished: { current: string | null }) {
  *  show the same code, and the server is added once the person confirms it
  *  there. */
 export function PairHostDialog({
+  link: pasted = "",
   onPaired,
   onClose,
   onMode,
 }: {
+  /** a link pasted in the SSH field */
+  link?: string;
   onPaired: (host: Host) => void;
   onClose: () => void;
   onMode: (mode: AddMode) => void;
 }) {
-  const [link, setLink] = useState("");
+  const [link, setLink] = useState(pasted);
   const [name, setName] = useState("");
   const [named, setNamed] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);

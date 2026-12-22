@@ -105,6 +105,8 @@ export function HostsSection({ open }: { open: boolean }) {
     // a server that a key does not log in to opens its login at once, and
     // the install follows, as it does for one a key logs in to
     setAdded(host.id);
+    // its page shows the steps that remain
+    setOpened(host.id);
     if (needsLogin(host)) logIn(host);
     else if (host.link.install === "needed") setInstalling(host);
   };

@@ -1,6 +1,7 @@
-import { Check, ChevronDown, Circle, TriangleAlert, X } from "lucide-react";
+import { Check, ChevronDown, Circle, Play, TriangleAlert, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { Host } from "../../../api/runtime";
+import type { NewSessionInitial } from "../../NewSession";
 import { agentsInNeed, type HostAgentsState } from "./HostAgents";
 import { HostLogin } from "./HostLogin";
 import { installProgress } from "./format";
@@ -107,24 +108,40 @@ export function HostSteps({
     return { step, mark, waits, own: mark === "pending" ? [] : own };
   });
   const clean = steps.every((s) => s.mark === "done");
+  // once agents can start there, the last step offers to start one
+  const ready = steps.every((s) => s.mark === "done" || s.mark === "warn") && (agents.found?.length ?? 0) > 0;
+  const start = ready ? (
+    <button
+      type="button"
+      className="chrome-button host-steps-start"
+      onClick={() =>
+        window.dispatchEvent(new CustomEvent<NewSessionInitial>("pinrail:start-agent", { detail: { host: host.id } }))
+      }
+    >
+      <Play size={12} aria-hidden="true" /> Start an agent on {host.name}
+    </button>
+  ) : null;
 
   if (clean && !open) {
     return (
-      <button
-        type="button"
-        className="host-steps-folded"
-        aria-expanded={false}
-        aria-label="Show the setup steps"
-        onClick={() => setOpen(true)}
-      >
-        {steps.map((s) => (
-          <span key={s.step} className="host-step-summary">
-            <Check size={13} aria-hidden />
-            {s.step === "pinrail" && link.probe?.host_version ? `Pinrail ${link.probe.host_version}` : names[s.step]}
-          </span>
-        ))}
-        <ChevronDown size={14} aria-hidden className="host-steps-chevron" />
-      </button>
+      <div className="host-steps-line">
+        <button
+          type="button"
+          className="host-steps-folded"
+          aria-expanded={false}
+          aria-label="Show the setup steps"
+          onClick={() => setOpen(true)}
+        >
+          {steps.map((s) => (
+            <span key={s.step} className="host-step-summary">
+              <Check size={13} aria-hidden />
+              {s.step === "pinrail" && link.probe?.host_version ? `Pinrail ${link.probe.host_version}` : names[s.step]}
+            </span>
+          ))}
+          <ChevronDown size={14} aria-hidden className="host-steps-chevron" />
+        </button>
+        {start}
+      </div>
     );
   }
   return (
@@ -151,6 +168,7 @@ export function HostSteps({
             {own.map((problem, i) => (
               <HostProblem key={i} problem={problem} />
             ))}
+            {step === "agents" ? start : null}
           </div>
         </li>
       ))}

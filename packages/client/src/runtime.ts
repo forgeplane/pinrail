@@ -347,6 +347,12 @@ export const runtime = {
   hosts: async () => (await request<{ hosts: Host[] }>("GET", "/api/v1/hosts", undefined, { asPerson: true })).hosts,
   sshConfigHosts: async () =>
     (await request<{ hosts: SshConfigHost[] }>("GET", "/api/v1/hosts/ssh-config", undefined, { asPerson: true })).hosts,
+  /** Checks an SSH destination before it is added: whether `ssh` reaches
+   *  it and logs in without prompting, with what `ssh` said when not. */
+  tryHost: (target: string) =>
+    request<{ state: "logged_in" | "login_needed" | "unreachable"; message?: string }>("POST", "/api/v1/hosts/try", {
+      target,
+    }),
   addHost: (target: string, name?: string) => request<Host>("POST", "/api/v1/hosts", { target, name }),
   /** Pairs with a server from the link `pinrail-host pair-code` printed
    *  there, and answers with the code to compare with the server's. */

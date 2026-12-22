@@ -13,11 +13,11 @@ Click **Add a server** in *Settings › Hosts*. The dialog offers two ways for P
 
 ### With SSH
 
-Choose **With SSH** when you can log in to the server with `ssh`. Pick the server from the list of hosts in your SSH config, or type its destination, such as `me@build.example.com`, and click **Add host**.
+Choose **With SSH** when you can log in to the server with `ssh`. Type its destination, such as `me@build.example.com`, or pick it from the hosts in your SSH config, which are listed under the field as you type, and click **Add**. Pinrail first checks that it can reach the server. If it cannot, the dialog shows what `ssh` said, so that you can correct the destination and click **Check again**, or click **Add it anyway**. Once the server is added, its page opens with the steps that remain. If you paste a pairing link in the field, the dialog switches to **Pair with a code**.
 
-Pinrail uses your SSH config, your keys and your SSH agent, as `ssh` does in your terminal. If the server needs a password or a two-factor code, its row shows **Log in**, which opens a terminal in the row where you log in once. Pinrail then keeps that connection open and uses it for the server.
+Pinrail uses your SSH config, your keys and your SSH agent, as `ssh` does in your terminal. If the server needs a password or a two-factor code, a terminal opens on its page, where you log in once. Later, its row shows **Log in** when it needs a login again. Pinrail then keeps that connection open and uses it for the server.
 
-Once Pinrail can log in, the row shows how many agents it found on the server. If Pinrail is not installed there, the row shows **Pinrail not installed**: click **Install Pinrail**. Pinrail can install itself on a Linux server, and on a Mac with the same kind of processor as this computer. Once it is installed, the app connects to the server, and the row shows **Connected**.
+Once Pinrail can log in, the row shows how many agents it found on the server. When the server is ready, its page offers **Start an agent on** the server. If Pinrail is not installed there, the row shows **Pinrail not installed**: click **Install Pinrail**. Pinrail can install itself on a Linux server, and on a Mac with the same kind of processor as this computer. Once it is installed, the app connects to the server, and the row shows **Connected**.
 
 On a Linux server, Pinrail also turns on lingering for your user, so that the agents keep running after you log out. If the server does not allow it, the row shows the command to run there.
 

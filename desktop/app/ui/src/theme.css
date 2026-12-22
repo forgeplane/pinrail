@@ -6992,6 +6992,28 @@ button.thread-line:hover strong {
 .host-step-body:empty {
   display: none;
 }
+.host-steps-line {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  margin: 0 0 18px;
+}
+.host-steps-line .host-steps-folded {
+  flex: 1;
+  margin: 0;
+}
+.host-steps-start {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.host-step-body .host-steps-start {
+  justify-self: start;
+} /* the first two steps, in the Add a server dialog */
+.host-steps.host-trial {
+  margin: 4px 0 0;
+}
 .host-steps-folded {
   display: flex;
   gap: 16px;
@@ -7322,6 +7344,25 @@ button.thread-line:hover strong {
 }
 .ssh-config-host:has(input:disabled) {
   cursor: default;
+}
+/* a host to pick in Add a host, which fills in the destination */
+button.ssh-config-host {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+button.ssh-config-host:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+button.ssh-config-host:disabled {
+  color: var(--dim);
+  cursor: default;
+}
+button.ssh-config-host .ssh-config-added {
+  margin-left: auto;
 }
 .ssh-config-text {
   display: flex;

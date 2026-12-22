@@ -151,8 +151,11 @@ export function Layout({ children }: { children: ReactNode }) {
   // ⌘N opens the New session page, while the agent runtime is on; a run
   // to edit and start again asks for it with an event, with what it opens with
   useEffect(() => {
-    const open = (event: Event) =>
+    const open = (event: Event) => {
+      // as from a server's page in Settings
+      setSettings(null);
       navigate(NEW_SESSION_PATH, { state: { start: (event as CustomEvent<NewSessionInitial | undefined>).detail } });
+    };
     window.addEventListener("pinrail:start-agent", open);
     return () => window.removeEventListener("pinrail:start-agent", open);
   }, [navigate]);
