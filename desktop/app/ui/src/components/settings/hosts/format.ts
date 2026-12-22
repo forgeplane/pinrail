@@ -18,9 +18,28 @@ export function defaultName(destination: string): string {
 
 export type Tone = "ok" | "warn" | "danger" | "neutral";
 
+/** What a host's state is called. */
+export type StateLabel =
+  | "Ready"
+  | "Starting"
+  | "In use"
+  | "Installing Pinrail"
+  | "Uninstalling Pinrail"
+  | "Already added"
+  | "Connected"
+  | "Connecting…"
+  | "Reconnecting"
+  | "Upgrade needed"
+  | "No longer paired"
+  | "Not supported"
+  | "Pinrail not installed"
+  | "Log in needed"
+  | "Unreachable"
+  | "Checking…";
+
 /** A host's state, as its row's state column says it, with when Pinrail
  *  tries again where it does. */
-export function stateOf(host: Host): { label: string; tone: Tone; detail?: string } {
+export function stateOf(host: Host): { label: StateLabel; tone: Tone; detail?: string } {
   if (host.kind === "local") {
     if (host.link.state === "taken_over") return { label: "In use", tone: "warn" };
     return host.link.state === "ready" ? { label: "Ready", tone: "ok" } : { label: "Starting", tone: "neutral" };
@@ -61,9 +80,41 @@ export function stateOf(host: Host): { label: string; tone: Tone; detail?: strin
   }
 }
 
+/** Each state of a server as a sentence about it, or null where agents
+ *  can start there. */
+const STATE_LINES: Record<StateLabel, (name: string) => string | null> = {
+  Ready: () => null,
+  Connected: () => null,
+  Starting: (name) => `${name} is starting`,
+  "In use": (name) => `${name} is in use by another computer`,
+  "Installing Pinrail": (name) => `Pinrail is being installed on ${name}`,
+  "Uninstalling Pinrail": (name) => `Pinrail is being uninstalled from ${name}`,
+  "Already added": (name) => `${name} is added twice`,
+  "Connecting…": (name) => `Connecting to ${name}…`,
+  Reconnecting: (name) => `Reconnecting to ${name}`,
+  "Upgrade needed": (name) => `Pinrail on ${name} needs an upgrade`,
+  "No longer paired": (name) => `${name} is no longer paired with this computer`,
+  "Not supported": (name) => `Pinrail does not support ${name}`,
+  "Pinrail not installed": (name) => `Pinrail is not installed on ${name}`,
+  "Log in needed": (name) => `Log in to ${name}`,
+  Unreachable: (name) => `${name} cannot be reached`,
+  "Checking…": (name) => `Checking ${name}…`,
+};
+
+/** A host's state as one sentence, for the session header, New session and
+ *  the terminal menus: null where agents can start. */
+export function stateLine(host: Host): string | null {
+  const line = STATE_LINES[stateOf(host).label](host.name);
+  const connection = host.link.connection;
+  if (line && connection?.state === "reconnecting" && connection.next_in !== undefined) {
+    return `${line}, next try in ${Math.max(1, Math.round(connection.next_in))} s`;
+  }
+  return line;
+}
+
 /** A server Pinrail logged in to over SSH, by what it needs before agents
  *  can start there. Green is kept for a server where they can. */
-function loggedIn(host: Host): { label: string; tone: Tone } {
+function loggedIn(host: Host): { label: StateLabel; tone: Tone } {
   const link = host.link;
   if (link.probe && !link.probe.supported) return { label: "Not supported", tone: "danger" };
   if (link.install === "needed") return { label: "Pinrail not installed", tone: "warn" };

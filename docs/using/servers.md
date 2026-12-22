@@ -55,6 +55,8 @@ When you add a server, Pinrail sets up each agent that it finds there, so that t
 
 A server's page lists its agents, with **Set up reporting**, **Update** or **Stop reporting** for each. In *Settings › Agents*, each agent lists the servers that it is on. A check mark shows that it reports to Pinrail there, and an arrow shows that an update is available. Click a server to change the agent there. **Update all** updates the agents on this computer and on every connected server.
 
+When a session's server is not connected, the session's header says why, for example that the server is in use by another computer. Click it to see the step that failed, and to open the server's page in *Settings › Hosts*.
+
 ## What a paired computer can do
 
 A computer that Pinrail connects to a server can start any program there, as your user on the server. Pairing a computer with a server therefore gives it what an SSH login to the server gives. Pair only computers that you would let log in to the server.

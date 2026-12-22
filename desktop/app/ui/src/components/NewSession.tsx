@@ -18,6 +18,8 @@ import {
   type StartableAgent,
 } from "../api/runtime";
 import { readStored, writeStored } from "../lib/storage";
+import { openHostPage } from "../lib/hosts";
+import { stateLine } from "./settings/hosts/format";
 import { useSettings } from "../state/settings";
 import { useWorkspace } from "../state/workspace";
 import { useLatest } from "../lib/useLatest";
@@ -370,7 +372,7 @@ export function NewSession() {
       label: h.name,
       mark: <Server size={14} />,
       checked: h.id === host,
-      disabled: h.link.connection?.state === "ready" ? undefined : "Not connected",
+      disabled: h.link.connection?.state === "ready" ? undefined : (stateLine(h) ?? undefined),
       onPick: () => chooseHost(h.id),
     })),
   ];
@@ -510,7 +512,12 @@ export function NewSession() {
 
         {folderGone ? <p className="notice notice-danger">This folder no longer exists.</p> : null}
         {server && !serverReady ? (
-          <p className="notice notice-danger">{server.name} is not connected. Settings › Hosts says why.</p>
+          <p className="notice notice-danger">
+            {stateLine(server) ?? `${server.name} is not connected`}.{" "}
+            <button type="button" className="host-more-button" onClick={() => openHostPage(server.id)}>
+              Open {server.name} in Settings
+            </button>
+          </p>
         ) : null}
         {needsReports ? (
           <div className="notice new-session-reports" role="status">

@@ -16,6 +16,7 @@ import type {
 } from "../../../api/runtime";
 import { core } from "../../../testing/core";
 import { cleanup, render } from "../../../testing/render";
+import { openHostPage } from "../../../lib/hosts";
 import { defaultName, linkAddress, typedNetwork } from "./format";
 import { HostsSection } from "./HostsSection";
 
@@ -1509,4 +1510,15 @@ test("a server ready for agents offers to start one there", async () => {
   } finally {
     window.removeEventListener("pinrail:start-agent", listen);
   }
+});
+
+test("Settings › Hosts opens at the server's page that a session asked for", async () => {
+  fake.hosts = [local, { ...box, link: linkedLink }];
+  openHostPage("h_box");
+  await render(<HostsSection open />);
+  await expect.element(page.getByTestId("host-page-h_box")).toBeVisible();
+  cleanup();
+  // only once
+  await render(<HostsSection open />);
+  await expect.element(page.getByTestId("host-h_box")).toBeVisible();
 });

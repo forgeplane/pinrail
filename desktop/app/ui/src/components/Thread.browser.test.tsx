@@ -8,6 +8,7 @@ import { core } from "../testing/core";
 import { session } from "../testing/items";
 import { cleanup, render } from "../testing/render";
 import { Thread } from "./Thread";
+import { takeRequestedHost } from "../lib/hosts";
 import "../theme.css";
 
 vi.mock("../api/client", async (real) => (await import("../testing/core")).fakeClient(await real()));
@@ -102,6 +103,27 @@ describe("a session on a server", () => {
     hostList.hosts = [box({ state: "reconnecting", next_in: 30, reason: "connection refused" })];
     await open([], { id: "s-1", title: "Fix the login", host: "h_box" });
     await expect.element(page.getByTestId("host-state")).toHaveTextContent("Reconnecting to box, next try in 30 s");
+  });
+
+  test("its header says why the server is not connected, and opens the server's page", async () => {
+    hostList.hosts = [box({ state: "taken_over" })];
+    await open([], { id: "s-1", title: "Fix the login", host: "h_box" });
+    const chip = page.getByTestId("host-state");
+    await expect.element(chip).toHaveTextContent("box is in use by another computer");
+    await chip.click();
+    const popover = page.getByRole("dialog", { name: "box is in use by another computer" });
+    await expect.element(popover.getByText("Pinrail", { exact: true })).toBeVisible();
+    const asked: unknown[] = [];
+    const listen = (event: Event) => asked.push((event as CustomEvent).detail);
+    window.addEventListener("pinrail:settings", listen);
+    try {
+      await popover.getByRole("button", { name: "Open box in Settings" }).click();
+      expect(asked).toEqual(["hosts"]);
+      expect(takeRequestedHost()).toBe("h_box");
+    } finally {
+      window.removeEventListener("pinrail:settings", listen);
+    }
+    await expect.element(popover).not.toBeInTheDocument();
   });
 
   test("a session on this computer names no host", async () => {

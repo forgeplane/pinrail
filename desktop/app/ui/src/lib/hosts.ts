@@ -5,6 +5,7 @@
 
 import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
 import { runtime, type Host } from "../api/runtime";
+import { stateLine } from "../components/settings/hosts/format";
 
 /** How often the list is refreshed while a screen uses it. */
 const REFRESH_MS = 3000;
@@ -62,19 +63,22 @@ export const usePathsElsewhere = () => useContext(PathHost) !== null;
  *  is not connected; null once it is. */
 export function connectionLine(host: Host | undefined): string | null {
   if (!host) return "The server of this session was removed from Settings › Hosts.";
-  const { connection, state } = host.link;
-  switch (connection?.state) {
-    case "ready":
-      return null;
-    case "connecting":
-      return `Connecting to ${host.name}…`;
-    case "reconnecting": {
-      const seconds = Math.max(1, Math.round(connection.next_in ?? 0));
-      return `Reconnecting to ${host.name}, next try in ${seconds} s`;
-    }
-    case "incompatible":
-      return `Pinrail on ${host.name} needs an upgrade in Settings › Hosts`;
-  }
-  if (state === "login_needed") return `Log in to ${host.name} in Settings › Hosts`;
-  return `Not connected to ${host.name}`;
+  return stateLine(host);
+}
+
+/** The server whose page Settings › Hosts opens with, once. */
+let requested: string | null = null;
+
+/** Opens Settings › Hosts at the page of the server `id`. */
+export function openHostPage(id: string) {
+  requested = id;
+  window.dispatchEvent(new CustomEvent("pinrail:settings", { detail: "hosts" }));
+}
+
+/** The server whose page was asked for, if one was, which Settings ›
+ *  Hosts opens with. */
+export function takeRequestedHost(): string | null {
+  const id = requested;
+  requested = null;
+  return id;
 }

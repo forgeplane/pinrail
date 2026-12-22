@@ -171,7 +171,7 @@ describe("opening a terminal", () => {
     app.hosts = [{ id: "h1", name: "build-01", kind: "ssh", link: { state: "unreachable" } }];
     await menu("/", { folder: "/srv/api", host: "h1" });
     await expect.element(entry).toBeDisabled();
-    await expect.element(entry).toHaveAttribute("title", "Not connected to build-01");
+    await expect.element(entry).toHaveAttribute("title", "build-01 cannot be reached");
     cleanup();
     await menu("/", { folder: null });
     await expect.element(page.getByRole("menuitem", { name: "Rename" })).toBeVisible();

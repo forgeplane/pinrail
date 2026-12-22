@@ -6112,6 +6112,43 @@ button.thread-line:hover strong {
   font-weight: 500;
   white-space: nowrap;
 }
+button.host-state-chip {
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+button.host-state-chip:hover {
+  background: color-mix(in srgb, var(--attention-warn) 22%, transparent);
+}
+/* why a session's server is not connected, under the header's chip */
+.host-state-popover {
+  display: grid;
+  gap: 8px;
+  width: 320px;
+  padding: 12px 14px;
+  outline: none;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+.host-state-popover p {
+  margin: 0;
+  color: var(--dim);
+}
+.host-state-popover .chrome-button {
+  justify-self: start;
+}
+.host-state-step svg {
+  vertical-align: -1px;
+  color: var(--danger);
+}
+.host-state-step {
+  margin-right: 4px;
+  color: var(--text);
+  font-weight: 500;
+}
+.notice .host-more-button {
+  color: inherit;
+}
 .thread-meta > .thread-meta-host {
   display: inline-flex;
   align-items: center;

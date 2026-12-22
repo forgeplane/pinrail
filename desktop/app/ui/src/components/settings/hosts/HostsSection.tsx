@@ -4,6 +4,7 @@
 // page, with its agents, its connection, its paired devices, Uninstall and
 // Remove.
 
+import { takeRequestedHost } from "../../../lib/hosts";
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage } from "../../../api/client";
@@ -38,7 +39,8 @@ export function HostsSection({ open }: { open: boolean }) {
   const [installing, setInstalling] = useState<Host | null>(null);
   const [uninstalling, setUninstalling] = useState<Host | null>(null);
   // the server whose page is open, in place of the list
-  const [opened, setOpened] = useState<string | null>(null);
+  // the server whose page is open, as one asked for from a session's header
+  const [opened, setOpened] = useState<string | null>(takeRequestedHost);
   // a server just added goes on to the install once it is logged in to
   const [added, setAdded] = useState<string | null>(null);
 
