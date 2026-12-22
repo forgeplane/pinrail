@@ -346,6 +346,7 @@ enum Command {
     ///     pinrail start codex --folder ~/code/app -- --model gpt-5
     ///     pinrail start claude-code --task "Fix the flaky test" --name "Flaky test" --wait
     ///     pinrail start codex --task "Add the tests" --handle tests
+    ///     pinrail start claude-code --host build --folder '~/code/app'
     ///
     /// The agent keeps running when this command ends, and when the app
     /// quits. Like runs, output, stop and host status, this command acts as you:

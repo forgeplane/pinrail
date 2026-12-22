@@ -18,9 +18,15 @@ use crate::api::{Client, segment};
 pub struct StartArgs {
     /// The agent to start, such as claude-code or codex
     agent: String,
-    /// The folder to start it in; the current folder by default
+    /// The folder to start it in; the current folder by default. With
+    /// --host, a folder on that server
     #[arg(long)]
     folder: Option<PathBuf>,
+    /// The server to start it on, by its name or id in Settings › Hosts;
+    /// this computer by default. Needs --folder: quote one that starts
+    /// with ~, for the home folder on the server
+    #[arg(long, requires = "folder")]
+    host: Option<String>,
     /// The first task, typed in as the agent's first prompt
     #[arg(long)]
     task: Option<String>,
@@ -182,14 +188,48 @@ pub fn terminal_size() -> Option<(u16, u16)> {
     None
 }
 
+/// The id of the host that the person calls `wanted`, by its id or its
+/// name in Settings › Hosts.
+fn host_id(client: &Client, wanted: &str) -> Result<String> {
+    let listed = client.get("/api/v1/hosts", &[])?;
+    let hosts = listed["hosts"].as_array().cloned().unwrap_or_default();
+    let found = hosts
+        .iter()
+        .find(|host| text(&host["id"]) == wanted)
+        .or_else(|| {
+            hosts
+                .iter()
+                .find(|host| text(&host["name"]).eq_ignore_ascii_case(wanted))
+        });
+    if let Some(host) = found {
+        return Ok(text(&host["id"]).to_string());
+    }
+    let names: Vec<&str> = hosts.iter().map(|host| text(&host["name"])).collect();
+    anyhow::bail!(
+        "no host is called {wanted}. The hosts in Settings › Hosts: {}",
+        names.join(", ")
+    )
+}
+
 pub fn start(client: &Client, args: StartArgs, output: Output) -> Result<u8> {
+    let host = match &args.host {
+        Some(wanted) => host_id(client, wanted)?,
+        None => "local".to_string(),
+    };
     let folder = match args.folder {
+        // the server reads the path: ~ is the home folder there, and a
+        // folder it does not have is refused
+        Some(folder) if host != "local" => {
+            let path = format!("/api/v1/hosts/{}/folders", segment(&host));
+            let listed = client.get(&path, &[("path", folder.to_string_lossy().into_owned())])?;
+            PathBuf::from(text(&listed["path"]))
+        }
         Some(folder) => crate::full_path(&folder)?,
         None => std::env::current_dir().context("reading the current folder")?,
     };
     let (cols, rows) = terminal_size().unwrap_or((120, 40));
     let mut body = json!({
-        "host": "local",
+        "host": host,
         "agent": args.agent,
         "folder": folder.to_string_lossy(),
         "args": args.args,

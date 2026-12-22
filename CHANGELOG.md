@@ -32,6 +32,7 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Added
 
+- Add `--host` to `pinrail start`, which starts an agent on a server.
 - Show in Settings › Hosts which computer is using a server, and since
   when. Take over now asks first and says how many agents run there. The
   computer that lost the server can take it back.

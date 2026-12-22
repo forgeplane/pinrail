@@ -46,6 +46,9 @@ pinrail start codex --folder ~/code/app --handle login-fix --name "Login fix" --
 
 - `--folder` is where the agent works. `--name` names its session in the
   app.
+- `--host` starts the agent on a server, by its name in Settings › Hosts.
+  `--folder` is then a folder on the server: quote one that starts with
+  `~`, as in `--host build --folder '~/code/app'`.
 - `--handle` gives the session a handle, which you use in place of its run
   id in `pinrail send`, `pinrail session`, `pinrail output` and
   `pinrail stop`. A handle is lowercase letters, digits, `-` and `_`, such

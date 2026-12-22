@@ -5950,6 +5950,54 @@ fn an_agent_starts_sends_and_lists_runs_from_its_own_session() {
 }
 
 #[test]
+fn start_starts_an_agent_in_a_folder_of_a_server() {
+    let server = MockServer::start(Box::new(|method, path, body| match (method, path) {
+        ("GET", "/api/v1/hosts") => (
+            200,
+            r#"{"hosts":[{"id":"local","name":"This computer"},{"id":"h_1","name":"Build"}]}"#
+                .into(),
+        ),
+        ("GET", p) if p.starts_with("/api/v1/hosts/h_1/folders?path=") => {
+            assert!(p.ends_with("code%2Fapp"), "{p}");
+            (200, r#"{"path":"/home/dev/code/app","folders":[]}"#.into())
+        }
+        ("POST", "/api/v1/runs") => {
+            let body: serde_json::Value = serde_json::from_str(body).unwrap();
+            assert_eq!(body["host"], "h_1");
+            assert_eq!(body["folder"], "/home/dev/code/app");
+            (
+                201,
+                r#"{"run":{"id":"run_1","agent":"codex","state":"running",
+                        "folder":"/home/dev/code/app"},
+                    "session":{"agent":"codex","id":"ses_2"}}"#
+                    .into(),
+            )
+        }
+        other => panic!("unexpected {other:?}"),
+    }));
+    let data = data_dir_with_token("tok");
+    let start = |host: &str| {
+        let out = pinrail()
+            .args(["start", "codex", "--host", host, "--folder", "~/code/app"])
+            .env("PINRAIL_JSON", "0")
+            .env("PINRAIL_URL", &server.url)
+            .env("PINRAIL_DATA_DIR", &data.0)
+            .output()
+            .unwrap();
+        let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+        (out.status.code(), text(&out.stdout), text(&out.stderr))
+    };
+    for host in ["build", "h_1"] {
+        let (code, stdout, stderr) = start(host);
+        assert_eq!(code, Some(0), "{stderr}");
+        assert!(stdout.contains("run_1"), "{stdout}");
+    }
+    let (code, _, stderr) = start("gpu");
+    assert_eq!(code, Some(1));
+    assert!(stderr.contains("This computer, Build"), "{stderr}");
+}
+
+#[test]
 fn resume_resumes_a_session_by_its_handle_and_waits_for_the_task() {
     let server = MockServer::start(Box::new(|method, path, body| match (method, path) {
         ("GET", "/api/v1/sessions/claude-code/c-1/handles/review") => (
