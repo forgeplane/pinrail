@@ -143,6 +143,11 @@ jobs:
             desktop/app/package-lock.json
             e2e/package-lock.json
             sdk/package-lock.json
+      # the Windows install script, in Windows PowerShell, which install.sh's
+      # tests on Linux cannot run
+      - name: Windows install script
+        if: runner.os == 'Windows'
+        run: node --test scripts/install-ps1.test.mjs
       # the version rust-toolchain.toml pins, with rustfmt and clippy
       - name: Rust toolchain
         run: rustup toolchain install

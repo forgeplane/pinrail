@@ -142,6 +142,7 @@ test("rejects unsupported platforms, architectures, and unknown flags", async ()
   const win = await runInstaller(["--dry-run"], { PINRAIL_OS: "MINGW64_NT-10.0", PINRAIL_ARCH: "x86_64" });
   assert.notEqual(win.status, 0);
   assert.match(win.stderr, /pinrail\.dev\/download/);
+  assert.match(win.stderr, /irm https:\/\/pinrail\.dev\/install\.ps1 \| iex/);
 
   const arm32 = await runInstaller(["--dry-run"], { PINRAIL_OS: "Linux", PINRAIL_ARCH: "armv7l" });
   assert.notEqual(arm32.status, 0);

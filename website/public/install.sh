@@ -256,7 +256,7 @@ detect_os() {
     Darwin) printf 'macos' ;;
     Linux) printf 'linux' ;;
     MINGW* | MSYS* | CYGWIN*)
-      fail "this script installs Pinrail on macOS and Linux. On Windows, download the installer from $DOWNLOAD_PAGE"
+      fail "this script installs Pinrail on macOS and Linux. On Windows, run 'irm https://pinrail.dev/install.ps1 | iex' in PowerShell, or download the installer from $DOWNLOAD_PAGE"
       ;;
     *)
       fail "unsupported operating system: $raw_os (see $DOWNLOAD_PAGE)"
@@ -649,7 +649,7 @@ install_service() {
   say ""
   say "  $run pair-code"
   say ""
-  say "It prints a link to paste into Pinrail, in Settings > Hosts > Add a host > Pair with a code."
+  say "It prints a link to paste into Pinrail, in Settings > Hosts > Add a server > Pair with a code."
 }
 
 install_server_linux() {
