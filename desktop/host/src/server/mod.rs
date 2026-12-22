@@ -699,6 +699,12 @@ async fn connection<R, W>(
     // another computer's link that is connected keeps the host, unless
     // this one asks to take it over
     if !observes && !take_over && in_use_by_another(&shared, link.as_deref()) {
+        // an app up to 0.8.1 takes any answer but a hello's for a host it
+        // cannot work with, and does not try again; when the connection
+        // closes without one, it tries again after longer and longer waits
+        if link.as_deref() == Some(UNNAMED_LINK) {
+            return;
+        }
         let mut writer = writer;
         let mut refused = error(
             call_id,
@@ -958,9 +964,9 @@ struct Hello {
     take_over: bool,
 }
 
-/// Whether a controller of another link is connected: both name their
-/// link, and the links differ. A controller that names none, such as
-/// `pinrail-host stop`, neither keeps the host nor is kept from it.
+/// The link id given to the apps up to 0.8.1, which send none.
+const UNNAMED_LINK: &str = "";
+
 impl Shared {
     /// The link id of the controller, while one that names its link is
     /// connected.
@@ -1003,6 +1009,9 @@ impl Shared {
     }
 }
 
+/// Whether a controller of another link is connected: both name their
+/// link, and the links differ. A controller that names none, such as
+/// `pinrail-host stop`, neither keeps the host nor is kept from it.
 fn in_use_by_another(shared: &Shared, link: Option<&str>) -> bool {
     let Some(link) = link else {
         return false;
@@ -1044,6 +1053,13 @@ fn hello_id(frame: &Frame, secret: Option<&str>) -> Option<Hello> {
         .get("link")
         .and_then(Value::as_str)
         .map(str::to_string);
+    // an app that names no link is one up to 0.8.1, and another computer's
+    // as much as one that does; the host's own commands name none either
+    let app = params
+        .get("client")
+        .and_then(Value::as_str)
+        .is_some_and(|client| client.starts_with("pinrail-core/"));
+    let link = link.or_else(|| app.then(|| UNNAMED_LINK.to_string()));
     let name = params
         .get("name")
         .and_then(Value::as_str)

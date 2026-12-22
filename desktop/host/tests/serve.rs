@@ -106,6 +106,67 @@ fn a_second_controller_replaces_the_first() {
     }
 }
 
+/// Says hello as the apps up to 0.8.1 do, which name no link, and gives the
+/// host's answer, or none when it closed the connection without one.
+fn older_app(host: &common::Host) -> (net::Stream, Option<serde_json::Value>) {
+    let mut stream = net::connect(&host.registration.socket).unwrap();
+    let hello = json!({"jsonrpc": "2.0", "id": 0, "method": "hello", "params": {
+        "secret": host.registration.secret, "client": "pinrail-core/0.8.1",
+        "generation": pinrail_host::GENERATION, "features": []}});
+    frame::write_blocking(&mut stream, &Frame::json(&hello)).unwrap();
+    let answer = frame::read_blocking(&mut stream).unwrap();
+    let answer = answer.map(|frame| serde_json::from_slice(&frame.payload).unwrap());
+    (stream, answer)
+}
+
+#[test]
+fn an_older_app_leaves_another_computers_link_connected() {
+    let folders = folders();
+    let host = serve(&folders, &[]);
+    let mut laptop = Client::connect_as(&host.registration, "laptop").unwrap();
+    // closed without an answer: an answer other than a hello's stops those
+    // apps from trying again
+    assert_eq!(older_app(&host).1, None);
+    assert!(laptop.call("host.info", json!({})).is_ok());
+
+    // it gets the host once the other computer has left
+    drop(laptop);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let answer = loop {
+        let (_stream, answer) = older_app(&host);
+        if answer.is_some() || std::time::Instant::now() > deadline {
+            break answer;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    assert!(answer.unwrap()["result"].is_object());
+}
+
+#[test]
+fn an_older_app_keeps_the_host_until_another_computer_takes_it_over() {
+    let folders = folders();
+    let host = serve(&folders, &[]);
+    let (_older, answer) = older_app(&host);
+    assert!(answer.unwrap()["result"].is_object());
+    match Client::connect_as(&host.registration, "laptop") {
+        Err(CallError::Rpc(error)) => assert_eq!(error["data"]["code"], "in_use", "{error}"),
+        Err(other) => panic!("{other}"),
+        Ok(_) => panic!("another computer's link took the host"),
+    }
+    let mut laptop = Client::take_over(&host.registration, "laptop").unwrap();
+    assert_eq!(older_app(&host).1, None);
+    assert!(laptop.call("host.info", json!({})).is_ok());
+}
+
+#[test]
+fn an_older_app_that_connects_again_replaces_its_own_connection() {
+    let folders = folders();
+    let host = serve(&folders, &[]);
+    let (_first, _) = older_app(&host);
+    let (_second, answer) = older_app(&host);
+    assert!(answer.unwrap()["result"].is_object());
+}
+
 #[test]
 fn an_app_of_another_generation_taking_over_leaves_the_controller_connected() {
     let folders = folders();
