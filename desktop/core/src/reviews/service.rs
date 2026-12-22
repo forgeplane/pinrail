@@ -630,10 +630,11 @@ impl Reviews {
     }
 
     /// Looks again at each session whose agent works or waits on the person,
-    /// for what no hook reports: an agent whose process is gone has
-    /// stopped, and a Claude Code session whose own status file says it is
-    /// idle since after its state began was interrupted, which runs no
-    /// hook. `home` is where the agents keep their files.
+    /// for what no hook reports: an agent whose process is gone, or whose
+    /// run on a server has ended, has stopped, and a Claude Code session
+    /// whose own status file says it is idle since after its state began was
+    /// interrupted, which runs no hook. `home` is where the agents keep
+    /// their files.
     pub fn check_presence(&self, home: &std::path::Path, now: DateTime<Utc>) -> Result<(), Error> {
         let env = |key: &str| std::env::var(key).ok();
         for crate::db::ActiveSession {
@@ -644,12 +645,17 @@ impl Reviews {
             pid,
             started,
             since,
+            server_run_ended,
         } in self.db.active_sessions()?
         {
-            let event = if !crate::presence::alive(pid, &started) {
+            let gone = server_run_ended.unwrap_or_else(|| !crate::presence::alive(pid, &started));
+            let event = if gone {
                 crate::db::ReportEvent::Ended {
                     reason: Some("exited".to_string()),
                 }
+            } else if server_run_ended.is_some() {
+                // the agent's own files are on the server
+                continue;
             } else {
                 // the agent's own files name the session by the agent's id
                 let hint = pinrail_runtime::adapter(&agent).and_then(|adapter| {

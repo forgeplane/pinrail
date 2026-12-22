@@ -126,6 +126,9 @@ pub struct ActiveSession {
     pub started: String,
     /// when its state began
     pub since: DateTime<Utc>,
+    /// for a session whose latest run is on a server, whether that run has
+    /// ended: its process is the server's, not this computer's to look at
+    pub server_run_ended: Option<bool>,
 }
 
 /// A session's latest turn, as the core compares it with the agent's
@@ -570,8 +573,13 @@ impl Db {
         let conn = self.read();
         let mut stmt = conn.prepare(
             "SELECT p.agent, p.session, p.state, p.pid, p.proc_started, p.state_since,
-               s.agent_session
+               s.agent_session,
+               CASE WHEN r.host_id != 'local' THEN r.state = 'ended' END
              FROM session_presence p JOIN sessions s ON s.agent = p.agent AND s.id = p.session
+             LEFT JOIN runs r ON r.id = (
+               SELECT b.run_id FROM run_sessions b JOIN runs l ON l.id = b.run_id
+               WHERE b.agent = p.agent AND b.session = p.session
+               ORDER BY l.started_at DESC, l.id DESC LIMIT 1)
              WHERE p.state IN ('working', 'needs_input')
                AND p.pid IS NOT NULL AND p.proc_started IS NOT NULL",
         )?;
@@ -584,6 +592,7 @@ impl Db {
                 started: r.get(4)?,
                 since: crate::reviews::parse_datetime(&r.get::<_, String>(5)?).unwrap_or_default(),
                 agent_session: r.get(6)?,
+                server_run_ended: r.get(7)?,
             })
         })?
         .collect()

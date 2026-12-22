@@ -1090,6 +1090,59 @@ async fn an_agent_on_a_server_uses_the_pinrail_installed_with_its_host() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_session_on_a_server_has_stopped_once_its_run_has_ended() {
+    let linked = linked().await;
+    let folder = linked.server.state.join("home/project");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("listen"), "").unwrap();
+    let run = linked.start(&folder).await;
+    let id = run["id"].as_str().unwrap();
+    let session = run["session"]["id"].as_str().unwrap();
+    let nowhere = linked.server.state.join("nowhere");
+    let checked = || {
+        let now = chrono::Utc::now();
+        let app = &linked.app.state;
+        app.reviews().check_presence(&nowhere, now).unwrap();
+        let presence = common::db(&linked.app)
+            .presence("claude-code", session)
+            .unwrap()
+            .unwrap();
+        (presence.state, presence.stop_reason)
+    };
+
+    // its process is one of the server's: this computer has none like it
+    let report = pinrail_core::db::Report {
+        event: pinrail_core::db::ReportEvent::Working,
+        at: chrono::Utc::now(),
+        process: Some((i64::from(std::process::id()), "on the server".to_string())),
+        origin: Default::default(),
+        transcript_path: None,
+        agent_turn: None,
+        cut: false,
+        source: Default::default(),
+    };
+    let now = chrono::Utc::now();
+    let reviews = linked.app.state.reviews();
+    reviews
+        .report("claude-code", session, &report, false, now)
+        .unwrap();
+    assert_eq!(checked(), ("working".to_string(), None));
+
+    // the agent is killed, and no hook says so
+    let (row, _) = linked.app.state.runtime().run(id).unwrap().unwrap();
+    kill(u32::try_from(row.process.unwrap().0).unwrap());
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while linked.run(id).await["state"] != "ended" {
+        assert!(Instant::now() < deadline, "the run did not end");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(
+        checked(),
+        ("stopped".to_string(), Some("exited".to_string()))
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn pinrail_on_the_server_answers_another_computers_agent_at_once() {
     let linked = linked().await;
     let folder = linked.server.state.join("home/project");
