@@ -55,7 +55,7 @@ pub fn run(data_dir: &Path, args: Args) -> ExitCode {
         Err(error) => return super::fail(&message(error)),
     };
     println!(
-        "In Pinrail on your computer, open Settings › Hosts, choose Add a host › Pair \
+        "In Pinrail on your computer, open Settings › Hosts, choose Add a server › Pair \
          with a code, and paste this link:\n\n  {}\n\nThe link works once, for 5 \
          minutes. Pinrail connects to this machine at {}.\n",
         made["link"].as_str().unwrap_or_default(),

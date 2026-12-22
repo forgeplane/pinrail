@@ -124,11 +124,11 @@ export function PairHostDialog({
         <AddHostHead mode="code" onMode={onMode} disabled={busy || !!pairing} />
         {pairing ? (
           <>
-            <p className="dim">Check that the server shows this code, then confirm it there.</p>
+            <p className="dim">Check that the server shows this code, then type y there and press Enter.</p>
             <p className="pairing-code mono" aria-label="Pairing code">
               {pairing.code}
             </p>
-            <p className="pairing-wait dim">Waiting for the server…</p>
+            <p className="pairing-wait dim">Waiting for you to confirm on the server…</p>
             <div className="dialog-actions">
               <button type="button" className="chrome-button" onClick={close}>
                 Cancel
