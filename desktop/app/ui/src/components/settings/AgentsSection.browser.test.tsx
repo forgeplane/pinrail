@@ -7,6 +7,7 @@ import { core } from "../../testing/core";
 import { cleanup, render } from "../../testing/render";
 import { SettingsDialog } from "./SettingsDialog";
 import { AgentsSection, type AgentStatus } from "./AgentsSection";
+import type { Host, HostAgent } from "../../api/runtime";
 
 const native = vi.hoisted(() => ({
   agents: [] as unknown[],
@@ -16,6 +17,26 @@ const native = vi.hoisted(() => ({
 vi.mock("../../api/client", async (real) => ({
   ...(await import("../../testing/core")).fakeClient(await real()),
   inTauri: () => true,
+}));
+// the servers connected now, and the agents found on each
+const servers = vi.hoisted(() => ({
+  hosts: [] as Host[],
+  agents: {} as Record<string, HostAgent[]>,
+}));
+vi.mock("../../api/runtime", async (real) => ({
+  ...(await real<typeof import("../../api/runtime")>()),
+  runtime: {
+    hosts: async () => servers.hosts,
+    hostAgents: async (id: string) => servers.agents[id] ?? [],
+    connectHostAgent: async (id: string, agent: string) => {
+      servers.agents[id] = servers.agents[id].map((a) => (a.id === agent ? { ...a, state: "connected" as const } : a));
+      return servers.agents[id];
+    },
+    disconnectHostAgent: async (id: string, agent: string) => {
+      servers.agents[id] = servers.agents[id].map((a) => (a.id === agent ? { ...a, state: "absent" as const } : a));
+      return servers.agents[id];
+    },
+  },
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
 vi.mock("@tauri-apps/api/core", () => ({
@@ -33,6 +54,8 @@ afterEach(() => {
   core.reset();
   native.calls = [];
   native.refuse.clear();
+  servers.hosts = [];
+  servers.agents = {};
 });
 
 const agent = (fields: Partial<AgentStatus>): AgentStatus => ({
@@ -175,4 +198,63 @@ test("Update all shows the error of every agent it could not update", async () =
   await userEvent.click(page.getByRole("button", { name: "Update all 3" }));
   await expect.element(page.getByText("The hooks file is not valid JSON.")).toBeVisible();
   await expect.element(page.getByText("The skill folder is read-only.")).toBeVisible();
+});
+
+/** A server connected now, with these agents found on it. */
+function server(id: string, name: string, agents: [string, string, HostAgent["state"]][]) {
+  servers.hosts.push({
+    id,
+    name,
+    kind: "ssh",
+    target: `me@${name}`,
+    created_at: "2026-12-15T00:00:00Z",
+    last_seen_at: null,
+    link: { enabled: true, state: "logged_in", connection: { enabled: true, state: "ready" } },
+  });
+  servers.agents[id] = agents.map(([agent, agentName, state]) => ({
+    id: agent,
+    name: agentName,
+    found: true,
+    skill: `~/.${agent}/skills/pinrail/SKILL.md`,
+    state,
+  }));
+}
+
+test("an agent lists the servers it is on, and a server's menu updates it there", async () => {
+  server("h_box", "box", [["claude-code", "Claude Code", "outdated"]]);
+  server("h_lab", "lab", [["claude-code", "Claude Code", "connected"]]);
+  await open([agent({})]);
+  const on = page.getByTestId("agent-servers-claude-code");
+  await expect.element(on.getByRole("button", { name: "lab, reports to Pinrail" })).toBeVisible();
+  await on.getByRole("button", { name: "box, update available" }).click();
+  await page.getByRole("menuitem", { name: "Update" }).click();
+  await expect.element(on.getByRole("button", { name: "box, reports to Pinrail" })).toBeVisible();
+  expect(servers.agents.h_box[0].state).toBe("connected");
+
+  await on.getByRole("button", { name: "lab, reports to Pinrail" }).click();
+  await page.getByRole("menuitem", { name: "Stop reporting" }).click();
+  await expect.element(on.getByRole("button", { name: "lab, does not report" })).toBeVisible();
+});
+
+test("Update all updates the agents here and on every server", async () => {
+  server("h_box", "box", [["codex", "Codex", "outdated"]]);
+  await open([
+    agent({ state: "outdated", skill_state: "outdated" }),
+    agent({ id: "codex", name: "Codex", found: false, state: "absent" }),
+  ]);
+  await userEvent.click(page.getByRole("button", { name: "Update all 2" }));
+  await expect.element(page.getByRole("button", { name: "box, reports to Pinrail" })).toBeVisible();
+  expect(native.calls).toContain("connect_agent");
+  expect(servers.agents.h_box[0].state).toBe("connected");
+});
+
+test("an agent found only on servers is listed apart from those not found", async () => {
+  server("h_box", "box", [["codex", "Codex", "absent"]]);
+  await open([agent({}), agent({ id: "codex", name: "Codex", found: false, state: "absent" })]);
+  const group = page.getByTestId("agent-group-Only on servers");
+  await expect.element(group.getByText("Codex", { exact: true })).toBeVisible();
+  await group.getByRole("button", { name: "box, does not report" }).click();
+  await page.getByRole("menuitem", { name: "Set up reporting" }).click();
+  await expect.element(group.getByRole("button", { name: "box, reports to Pinrail" })).toBeVisible();
+  await expect.element(page.getByTestId("agent-group-Not found")).not.toBeInTheDocument();
 });

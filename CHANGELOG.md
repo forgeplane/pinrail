@@ -32,6 +32,10 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Added
 
+- Set up the agents found on a server when you add it, and list each
+  agent's servers in Settings › Agents. **Update all** also updates the
+  agents on servers.
+
 - Add `pinrail resume`, which resumes a stopped session from the command
   line, as Resume in the app does. The session keeps its handle, so an
   agent can give the agents it started more work.

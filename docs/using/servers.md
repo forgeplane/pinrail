@@ -49,6 +49,12 @@ Choose **Pair with a code** when you cannot reach the server with SSH from this 
 
 The host listens for the connection on the address you name with `--address`. Without it, the host uses the address that it already listens on, else this machine's Tailscale address, else its address on the local network. It uses a public address only when you name it with `--address`, and then asks you first. The port is 47620 unless you set another with `--port`.
 
+## Agents on a server
+
+When you add a server, Pinrail sets up each agent that it finds there, so that the agent reports its status to Pinrail. An agent that already has a `pinrail` skill of your own is left alone. When Pinrail updates, it also updates the skill and hooks of the connected agents on each server. Turn off **Set up agents automatically** in *Settings › Agents* to set up and update agents yourself.
+
+A server's page lists its agents, with **Set up reporting**, **Update** or **Stop reporting** for each. In *Settings › Agents*, each agent lists the servers that it is on. A check mark shows that it reports to Pinrail there, and an arrow shows that an update is available. Click a server to change the agent there. **Update all** updates the agents on this computer and on every connected server.
+
 ## What a paired computer can do
 
 A computer that Pinrail connects to a server can start any program there, as your user on the server. Pairing a computer with a server therefore gives it what an SSH login to the server gives. Pair only computers that you would let log in to the server.

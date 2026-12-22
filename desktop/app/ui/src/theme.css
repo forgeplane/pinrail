@@ -6527,6 +6527,56 @@ button.thread-line:hover strong {
   flex-wrap: wrap;
   gap: 8px;
 }
+/* the servers an agent is on, in Settings › Agents */
+.agent-servers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.agent-servers-label {
+  color: var(--dim);
+  font-size: 12px;
+}
+.agent-server {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--dim);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.agent-server:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.agent-server:disabled {
+  cursor: default;
+}
+.agent-server.is-connected {
+  color: var(--text);
+}
+.agent-server.is-connected svg {
+  color: var(--ok);
+}
+.agent-server.is-outdated {
+  border-color: color-mix(in srgb, var(--attention-warn) 45%, var(--border));
+  color: var(--text);
+}
+.agent-server.is-outdated svg {
+  color: var(--attention-warn);
+}
+.agent-servers-problem {
+  flex-basis: 100%;
+  color: var(--danger);
+  font-size: 12px;
+}
 .agent-badge,
 .agent-flag {
   display: inline-flex;

@@ -12,6 +12,7 @@ import { Toggle } from "./controls";
 import { SettingsRow } from "./layout";
 import { useCopy } from "../../lib/useCopy";
 import { short } from "../welcome/names";
+import { AgentServers, useServerAgents, type ServerAgentsState } from "./ServerAgents";
 
 export type AgentStatus = {
   id: string;
@@ -179,6 +180,7 @@ function AgentCard({
   error,
   act,
   onArgs,
+  servers,
 }: {
   reveal?: SettingMatch;
   agent: AgentStatus;
@@ -189,6 +191,8 @@ function AgentCard({
   act: (command: "connect_agent" | "disconnect_agent", id: string) => void;
   /** looks at the agents again, after their arguments changed */
   onArgs: () => void;
+  /** the agents on the connected servers */
+  servers: ServerAgentsState;
 }) {
   const [open, setOpen] = useState(!!reveal);
   const [requested, setRequested] = useState(reveal);
@@ -260,7 +264,7 @@ function AgentCard({
     );
     side = button("Connect", "connect_agent", true);
   } else {
-    where_ = "Not found";
+    where_ = "Not found on this computer";
     note = null;
     state = "missing";
   }
@@ -293,6 +297,7 @@ function AgentCard({
         <div className="agent-where">{where_}</div>
         {note ? <div className="agent-note">{note}</div> : null}
         {reads ? <div className="agent-note">{reads}</div> : null}
+        <AgentServers agent={agent.id} state={servers} />
       </div>
       {side ? <div className="agent-side">{side}</div> : null}
       {settings && open ? (
@@ -396,19 +401,24 @@ function AnotherAgent() {
 export function AgentsSection({ open, focus }: { open: boolean; focus?: SettingMatch | null }) {
   const { agents, busy, error, errors, act, check } = useAgents(open);
   const { settings, update } = useSettings();
+  const servers = useServerAgents(open);
   const [updating, setUpdating] = useState(false);
   const [showMissing, setShowMissing] = useState(false);
   const outdated = (agents ?? []).filter((a) => a.found && a.state === "outdated");
+  const toUpdate = outdated.length + servers.outdated.length;
+  // here first, then on each server
   const updateAll = async () => {
     setUpdating(true);
     for (const agent of outdated) await act("connect_agent", agent.id);
+    for (const { host, agent } of servers.outdated) await servers.change(host, agent, true);
     setUpdating(false);
   };
   // turned on, it also updates the skills that are outdated now
   const setAutoUpdate = (on: boolean) => {
     update({ agents: { auto_update: on } });
-    if (on && outdated.length && !updating) updateAll();
+    if (on && toUpdate && !updating) updateAll();
   };
+  const onServers = (id: string) => servers.servers.some((s) => s.agents.some((a) => a.id === id));
   return (
     <>
       <div className="settings-group">
@@ -423,11 +433,11 @@ export function AgentsSection({ open, focus }: { open: boolean; focus?: SettingM
         {inTauri() ? (
           <div className="settings-card agent-auto-update">
             <SettingsRow
-              label="Update agents automatically"
-              description="When Pinrail starts, updates the skill and hooks of each connected agent that an update of Pinrail changed"
+              label="Set up agents automatically"
+              description="Pinrail sets up each agent it finds on a server you add. When Pinrail updates, it updates the skill and hooks of each connected agent, here and on servers."
             >
               <Toggle
-                label="Update connected agents automatically"
+                label="Set up agents automatically"
                 checked={settings.agents.auto_update}
                 onChange={setAutoUpdate}
               />
@@ -453,14 +463,14 @@ export function AgentsSection({ open, focus }: { open: boolean; focus?: SettingM
                   <div className="agent-group-head">
                     <h4 className="agent-group-title">{title}</h4>
                     {/* one agent to update has its own button */}
-                    {title === "Connected" && (outdated.length > 1 || updating) ? (
+                    {title === "Connected" && (toUpdate > 1 || updating) ? (
                       <button
                         type="button"
                         className="chrome-button settings-caption-action"
                         onClick={updateAll}
                         disabled={updating || busy !== null}
                       >
-                        {updating ? "Updating…" : `Update all ${outdated.length}`}
+                        {updating ? "Updating…" : `Update all ${toUpdate}`}
                       </button>
                     ) : null}
                   </div>
@@ -475,13 +485,35 @@ export function AgentsSection({ open, focus }: { open: boolean; focus?: SettingM
                         error={errors[agent.id] ?? null}
                         act={act}
                         onArgs={check}
+                        servers={servers}
                       />
                     ))}
                   </div>
                 </div>
               ) : null,
             )}
-            {agents.some((a) => !a.found) ? (
+            {agents.some((a) => !a.found && onServers(a.id)) ? (
+              <div className="agent-group" data-testid="agent-group-Only on servers">
+                <div className="agent-group-head">
+                  <h4 className="agent-group-title">Only on servers</h4>
+                </div>
+                <div className="agent-list">
+                  {byName(agents.filter((a) => !a.found && onServers(a.id))).map((agent) => (
+                    <AgentCard
+                      key={agent.id}
+                      agent={agent}
+                      usesSkillOf={[]}
+                      busy={busy === agent.id}
+                      error={errors[agent.id] ?? null}
+                      act={act}
+                      onArgs={check}
+                      servers={servers}
+                    />
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            {agents.some((a) => !a.found && !onServers(a.id)) ? (
               <div className="agent-group" data-testid="agent-group-Not found">
                 <button
                   type="button"
@@ -490,11 +522,11 @@ export function AgentsSection({ open, focus }: { open: boolean; focus?: SettingM
                   onClick={() => setShowMissing((v) => !v)}
                 >
                   <ChevronRight size={13} className={showMissing ? "is-open" : ""} />
-                  Not found on this computer ({agents.filter((a) => !a.found).length})
+                  Not found on this computer ({agents.filter((a) => !a.found && !onServers(a.id)).length})
                 </button>
                 {showMissing ? (
                   <div className="agent-list">
-                    {byName(agents.filter((a) => !a.found)).map((agent) => (
+                    {byName(agents.filter((a) => !a.found && !onServers(a.id))).map((agent) => (
                       <AgentCard
                         key={agent.id}
                         agent={agent}
@@ -503,6 +535,7 @@ export function AgentsSection({ open, focus }: { open: boolean; focus?: SettingM
                         error={errors[agent.id] ?? null}
                         act={act}
                         onArgs={check}
+                        servers={servers}
                       />
                     ))}
                   </div>
