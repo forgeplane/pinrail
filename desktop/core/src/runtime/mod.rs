@@ -65,6 +65,9 @@ pub struct Runtime {
     /// `files`, each `{path, data}` in base64, its `sha` and the `base`
     /// of the app's own files. None until the app sends it.
     skill: Mutex<Option<Value>>,
+    /// The servers added since Pinrail started whose agents are still to be
+    /// set up, once the server is linked and the app has sent its skill.
+    to_set_up: Mutex<std::collections::HashSet<String>>,
     /// The Tokio runtime the runtime's tasks run on, from [`watch`], so that
     /// a caller outside it, such as the app's main thread, can start one.
     tasks: std::sync::OnceLock<tokio::runtime::Handle>,
@@ -108,6 +111,7 @@ impl Runtime {
             usage: tokio::sync::Mutex::default(),
             resubmitted: Mutex::default(),
             skill: Mutex::default(),
+            to_set_up: Mutex::default(),
             tasks: std::sync::OnceLock::new(),
             owner: core_id(data_dir),
         }
@@ -229,6 +233,59 @@ impl Runtime {
             .map_err(|e| {
                 Error::Unavailable(format!("updating the skills on host {host} failed: {e}"))
             })
+    }
+
+    /// Marks the server `host`, just added, so that its agents are set up
+    /// the first time their skills are brought up to date.
+    pub fn set_up_later(&self, host: &str) {
+        self.to_set_up
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(host.to_string());
+    }
+
+    /// Sets up each agent found on the server `host` that has no `pinrail`
+    /// skill, if the server was marked with [`Runtime::set_up_later`] and
+    /// the app has sent its skill. An agent with a skill of the person's
+    /// own is left alone. Returns the ids of the agents set up.
+    pub async fn set_up_agents(&self, host: &str) -> Result<Vec<String>, Error> {
+        let Some(skill) = self.skill() else {
+            return Ok(Vec::new());
+        };
+        let Some(link) = self.link(host) else {
+            return Ok(Vec::new());
+        };
+        if !self
+            .to_set_up
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(host)
+        {
+            return Ok(Vec::new());
+        }
+        let failed = |e: String| {
+            Error::Unavailable(format!("setting up the agents on host {host} failed: {e}"))
+        };
+        let listed = link
+            .call("machine.agents", json!({ "sha": skill["sha"] }))
+            .await
+            .map_err(|e| failed(e.to_string()))?;
+        let mut set_up = Vec::new();
+        for agent in listed.as_array().into_iter().flatten() {
+            let Some(id) = agent["id"].as_str() else {
+                continue;
+            };
+            if agent["found"] != true || agent["state"] != "absent" {
+                continue;
+            }
+            let mut params = skill.clone();
+            params["agent"] = json!(id);
+            link.call("machine.connect", params)
+                .await
+                .map_err(|e| failed(e.to_string()))?;
+            set_up.push(id.to_string());
+        }
+        Ok(set_up)
     }
 
     /// Stops the link to the server `host`, as when it is removed.
@@ -1136,8 +1193,8 @@ pub fn share_skill(app: &Arc<Pinrail>, skill: Value) {
 }
 
 /// Brings the skills of the agents on the server `host` up to date in the
-/// background, unless the person turned off keeping the agents' connections
-/// up to date.
+/// background, and sets up the agents of a server just added, unless the
+/// person turned off setting up and updating agents automatically.
 pub fn update_skills_later(app: Arc<Pinrail>, host: String) {
     let follows = app
         .settings()
@@ -1158,6 +1215,10 @@ pub fn update_skills_later(app: Arc<Pinrail>, host: String) {
         return;
     };
     tasks.spawn(async move {
+        // a server just added has its agents set up first
+        if let Err(error) = app.runtime().set_up_agents(&host).await {
+            tracing::warn!("{error}");
+        }
         if let Err(error) = app.runtime().update_skills(&host).await {
             tracing::warn!("{error}");
         }

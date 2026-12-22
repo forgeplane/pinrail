@@ -2568,3 +2568,61 @@ async fn a_server_is_linked_as_soon_as_its_login_is_checked() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_agents_on_a_server_just_added_are_set_up_once() {
+    let linked = linked_to(|server| {
+        std::fs::create_dir_all(server.state.join("home/.claude")).unwrap();
+    })
+    .await;
+    let skill_md = linked
+        .server
+        .state
+        .join("home/.claude/skills/pinrail/SKILL.md");
+    // set up once the app sends its skill
+    let (status, _) = call(
+        &linked.app,
+        "PUT",
+        "/api/v1/hosts/skill",
+        Some(skill("one")),
+    )
+    .await;
+    assert_eq!(status, 204);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !std::fs::read_to_string(&skill_md).is_ok_and(|text| text.contains("sha: one")) {
+        assert!(Instant::now() < deadline, "the agent was not set up");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    // an agent the person stops reporting is not set up again
+    std::fs::remove_file(&skill_md).unwrap();
+    let again = linked
+        .app
+        .state
+        .runtime()
+        .set_up_agents(&linked.host)
+        .await
+        .unwrap();
+    assert!(again.is_empty(), "{again:?}");
+    assert!(!skill_md.exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_with_its_own_pinrail_skill_on_a_server_just_added_is_left_alone() {
+    let own = "---\nname: pinrail\n---\nMy own.\n";
+    let linked = linked_to(|server| {
+        let skills = server.state.join("home/.claude/skills/pinrail");
+        std::fs::create_dir_all(&skills).unwrap();
+        std::fs::write(skills.join("SKILL.md"), own).unwrap();
+    })
+    .await;
+    let runtime = linked.app.state.runtime();
+    runtime.set_skill(skill("one"));
+    let set_up = runtime.set_up_agents(&linked.host).await.unwrap();
+    assert!(set_up.is_empty(), "{set_up:?}");
+    let kept = linked
+        .server
+        .state
+        .join("home/.claude/skills/pinrail/SKILL.md");
+    assert_eq!(std::fs::read_to_string(kept).unwrap(), own);
+}

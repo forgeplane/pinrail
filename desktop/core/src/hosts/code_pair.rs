@@ -228,7 +228,13 @@ pub(crate) async fn start(
                     app.runtime().unlink(&host.id);
                     paired.map_err(HostError::Database)
                 }
-                None => hosts.add_direct_host(&name, &key, &settings),
+                None => {
+                    let added = hosts.add_direct_host(&name, &key, &settings);
+                    if let Ok(host) = &added {
+                        app.runtime().set_up_later(&host.id);
+                    }
+                    added
+                }
             };
             let finished = match answer {
                 Ok(true) => match add() {

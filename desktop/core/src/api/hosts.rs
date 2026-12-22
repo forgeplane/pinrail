@@ -178,6 +178,7 @@ async fn add(
         .hosts()
         .add_ssh_host(&name, &destination.target)
         .map_err(host_error)?;
+    state.runtime().set_up_later(&host.id);
     Ok((StatusCode::CREATED, Json(host_json(&state, &host))).into_response())
 }
 
