@@ -22,6 +22,10 @@ export type MenuEntry =
       checked?: boolean;
       /** a word or two after the label, such as what the choice means */
       hint?: string;
+      /** how many things wait in it, as a badge, and what they are */
+      badge?: { count: number; label: string };
+      /** the shortcut that does the same, at the row's end */
+      keys?: string;
       /** more about the entry, shown when the pointer rests on it */
       tooltip?: string;
       /** what the pick does, shown as a button at the row's end and named
@@ -64,6 +68,7 @@ export function PopoverMenu({
   entries,
   onClose,
   align = "left",
+  fill = false,
 }: {
   anchor: HTMLElement;
   label: string;
@@ -71,6 +76,8 @@ export function PopoverMenu({
   onClose: () => void;
   /** which edge of the button the menu lines up with */
   align?: "left" | "right";
+  /** the menu is at least as wide as the button */
+  fill?: boolean;
 }) {
   const menu = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number; maxHeight?: number } | null>(null);
@@ -223,9 +230,23 @@ export function PopoverMenu({
           <span className="menu-label truncate">{entry.label}</span>
           {entry.hint ? <span className="menu-hint">{entry.hint}</span> : null}
           {entry.action ? <span className="menu-action">{entry.action}</span> : null}
-          {/* a choice that can be checked keeps the check's room, so that
-                its hint lines up with the others' */}
-          {entry.checked !== undefined ? (
+          {/* beside a shortcut, the check follows the name, and the shortcuts
+                line up at the row's end */}
+          {entry.keys ? (
+            <>
+              {entry.checked ? <Check size={13} className="menu-checked" aria-hidden /> : null}
+              <span className="menu-end">
+                {entry.badge ? (
+                  <span className="sidebar-badge" title={entry.badge.label} aria-label={entry.badge.label}>
+                    {entry.badge.count}
+                  </span>
+                ) : null}
+                <span className="menu-keys">{entry.keys}</span>
+              </span>
+            </>
+          ) : /* a choice that can be checked keeps the check's room, so that
+                its hint lines up with the others' */
+          entry.checked !== undefined ? (
             <span className="menu-check">{entry.checked ? <Check size={13} /> : null}</span>
           ) : null}
         </button>
@@ -238,11 +259,12 @@ export function PopoverMenu({
       className={`menu-popup ${align === "right" ? "opens-left" : ""}`}
       role="menu"
       aria-label={label}
-      style={
-        pos
+      style={{
+        minWidth: fill ? anchor.offsetWidth : undefined,
+        ...(pos
           ? { top: pos.top, left: pos.left, maxHeight: pos.maxHeight, overflowY: pos.maxHeight ? "auto" : undefined }
-          : { visibility: "hidden" }
-      }
+          : { visibility: "hidden" }),
+      }}
     >
       {draw(entries)}
     </div>,

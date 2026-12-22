@@ -1287,6 +1287,10 @@ a.ref-pill:hover {
   flex: none;
   color: var(--dim);
 }
+/* an icon takes the room of an avatar beside it, so the labels line up */
+.menu-popup:has(> .menu-item > .menu-mark) > .menu-item > .menu-icon {
+  margin-inline: 1px;
+}
 /* a project's avatar or a folder in a menu, in the icon's place */
 .menu-mark {
   display: inline-flex;
@@ -1325,6 +1329,26 @@ a.ref-pill:hover {
   width: 13px;
   margin-left: auto;
   color: var(--accent);
+}
+/* the check after the name, in a menu whose rows end with shortcuts */
+.menu-checked {
+  flex: none;
+  color: var(--accent);
+}
+.menu-end {
+  display: inline-flex;
+  flex: none;
+  gap: 10px;
+  align-items: center;
+  margin-left: auto;
+  padding-left: 12px;
+}
+.menu-keys {
+  min-width: 18px;
+  color: var(--faint);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 .menu-hint + .menu-check {
   margin-left: 8px;

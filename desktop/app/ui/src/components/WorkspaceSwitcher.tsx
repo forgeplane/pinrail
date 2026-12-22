@@ -25,6 +25,9 @@ const readShown = (): Shown => {
   }
 };
 
+/** How many reviews and questions wait in a workspace, if any do. */
+const badgeOf = (count: number) => (count ? { count, label: `${count} waiting` } : undefined);
+
 /** The key that selects the workspace at `n`, as the menu shows it. */
 const keyHint = (n: number) => (isMac ? `⌃${n}` : `Alt+${n}`);
 
@@ -48,13 +51,13 @@ export function WorkspaceSwitcher({ onManage }: { onManage: () => void }) {
       label: w.name,
       mark: <ProjectAvatar project={avatarOf(w)} size={16} />,
       checked: selected?.id === w.id,
-      hint: [waiting.get(w.id) ? `${waiting.get(w.id)} waiting` : "", i < 9 ? keyHint(i + 1) : ""]
-        .filter(Boolean)
-        .join("  "),
+      badge: badgeOf(waiting.get(w.id) ?? 0),
+      // the first nine have a key, and the others the room of one
+      keys: i < 9 ? keyHint(i + 1) : " ",
       onPick: () => select(w.id),
     })),
     { kind: "separator" },
-    { label: "All workspaces", icon: Layers, checked: !selected, hint: keyHint(0), onPick: () => select(null) },
+    { label: "All workspaces", icon: Layers, checked: !selected, keys: keyHint(0), onPick: () => select(null) },
     { kind: "separator" },
     { label: "Manage workspaces…", icon: Settings2, onPick: onManage },
   ];
@@ -81,7 +84,7 @@ export function WorkspaceSwitcher({ onManage }: { onManage: () => void }) {
         <ChevronsUpDown size={13} className="workspace-switcher-chevron" aria-hidden />
       </button>
       {anchor ? (
-        <PopoverMenu anchor={anchor} label="Workspaces" entries={entries} onClose={() => setAnchor(null)} />
+        <PopoverMenu anchor={anchor} label="Workspaces" fill entries={entries} onClose={() => setAnchor(null)} />
       ) : null}
     </>
   );
