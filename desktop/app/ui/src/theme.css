@@ -6136,25 +6136,76 @@ button.thread-line:hover strong {
 .thread-title-row .archived-chip {
   margin-left: 0;
 }
-/* the connection to a session's server, while it is not connected */
-.host-state-chip {
-  padding: 1px 7px;
+/* the server a session runs on, beside its title, which turns yellow while
+   the server is not connected */
+.session-host {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 20px;
+  padding: 0 9px 0 7px;
+  border: 1px solid var(--border);
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--attention-warn) 14%, transparent);
-  color: var(--attention-warn);
+  background: var(--bg-raised);
+  color: var(--text);
+  font-family: inherit;
   font-size: var(--text-xs);
   font-weight: 500;
   white-space: nowrap;
 }
-button.host-state-chip {
-  border: 0;
-  font-family: inherit;
+button.session-host {
   cursor: pointer;
 }
-button.host-state-chip:hover {
-  background: color-mix(in srgb, var(--attention-warn) 22%, transparent);
+button.session-host:hover {
+  background: var(--bg-hover);
 }
-/* why a session's server is not connected, under the header's chip */
+.session-host.is-warn {
+  border-color: color-mix(in srgb, currentColor 22%, transparent);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  color: var(--attention-warn);
+}
+button.session-host.is-warn:hover {
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+.session-host > .host-icon {
+  flex: none;
+}
+.session-host-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* it is cut before the title is, and in a narrow header only its icon
+   stays */
+.thread-title-row > .session-host {
+  flex: 0 20 auto;
+  min-width: 28px;
+}
+/* as the header narrows, the badge's name takes the room of how many wait
+   and of the session that started this one, and at last the stage makes
+   room for where the session works */
+@container (max-width: 800px) {
+  .thread-title-row:has(> .session-host) .presence-chip-detail,
+  .thread-meta > .thread-meta-parent {
+    display: none;
+  }
+}
+@container (max-width: 560px) {
+  .thread-meta > .thread-meta-stage:has(+ .thread-meta-where) {
+    display: none;
+  }
+  .thread-title-row > .session-host {
+    flex: none;
+    justify-content: center;
+    width: 22px;
+    min-width: 0;
+    padding: 0;
+  }
+  .session-host > .session-host-text {
+    display: none;
+  }
+}
+/* why a session's server is not connected, under the header's badge */
 .host-state-popover {
   display: grid;
   gap: 8px;
@@ -6182,11 +6233,6 @@ button.host-state-chip:hover {
 }
 .notice .host-more-button {
   color: inherit;
-}
-.thread-meta > .thread-meta-host {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
 }
 .session-row.is-archived:not(.is-focused):not(.is-open) .review-row-main {
   opacity: 0.7;

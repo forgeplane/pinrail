@@ -93,22 +93,55 @@ describe("a session on a server", () => {
   test("names the server in its header and its details", async () => {
     hostList.hosts = [box({ state: "ready" })];
     await open([], { id: "s-1", title: "Fix the login", host: "h_box" });
-    await expect.element(page.getByTestId("thread").getByTitle("Runs on the server box")).toBeVisible();
+    const badge = page.getByTestId("session-host");
+    await expect.element(badge).toHaveTextContent("box");
+    // beside the title, not on the line under it
+    expect(badge.element().closest(".thread-title-row")).not.toBeNull();
     const details = page.getByRole("complementary", { name: "Session details" });
     await expect.element(details.getByText("box", { exact: true })).toBeVisible();
-    expect(document.querySelector("[data-testid=host-state]")).toBeNull();
+  });
+
+  test("the server's badge opens its page in Settings", async () => {
+    hostList.hosts = [box({ state: "ready" })];
+    await open([], { id: "s-1", title: "Fix the login", host: "h_box" });
+    const asked: unknown[] = [];
+    const listen = (event: Event) => asked.push((event as CustomEvent).detail);
+    window.addEventListener("pinrail:settings", listen);
+    try {
+      await page.getByTestId("session-host").click();
+      expect(asked).toEqual(["hosts"]);
+      expect(takeRequestedHost()).toBe("h_box");
+    } finally {
+      window.removeEventListener("pinrail:settings", listen);
+    }
+  });
+
+  test("in a narrow header the badge is the server's icon, and the title stays", async () => {
+    await page.viewport(520, 800);
+    hostList.hosts = [box({ state: "ready" })];
+    await open([], { id: "s-1", title: "Fix the login redirect of the admin pages", host: "h_box" });
+    const badge = page.getByRole("button", { name: "Runs on the server box" });
+    await expect.element(badge).toBeVisible();
+    await expect.element(badge.getByText("box")).not.toBeVisible();
+    expect(heading().element().getBoundingClientRect().width).toBeGreaterThan(60);
+  });
+
+  test("the line under the title leaves the agent to its icon", async () => {
+    await open([], { id: "s-1", title: "Fix the login" });
+    const line = document.querySelector(".thread-meta-where")!;
+    expect(line.textContent).toBe("acme/appmain");
   });
 
   test("its header says when the server is not connected", async () => {
     hostList.hosts = [box({ state: "reconnecting", next_in: 30, reason: "connection refused" })];
     await open([], { id: "s-1", title: "Fix the login", host: "h_box" });
-    await expect.element(page.getByTestId("host-state")).toHaveTextContent("Reconnecting to box, next try in 30 s");
+    await expect.element(page.getByTestId("session-host")).toHaveTextContent("Reconnecting to box, next try in 30 s");
   });
 
   test("its header says why the server is not connected, and opens the server's page", async () => {
     hostList.hosts = [box({ state: "taken_over", by: { name: "MacBook", since: null, agents: 1 } })];
     await open([], { id: "s-1", title: "Fix the login", host: "h_box" });
-    const chip = page.getByTestId("host-state");
+    const chip = page.getByTestId("session-host");
     await expect.element(chip).toHaveTextContent("box is in use by MacBook");
     await chip.click();
     const popover = page.getByRole("dialog", { name: "box is in use by MacBook" });

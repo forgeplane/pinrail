@@ -1,5 +1,5 @@
-// The server a session runs on, in its header: its name with where it
-// works, and the state of the connection to it while it is not connected.
+// The server a session runs on, in its header: its name, or the state of
+// the connection to it while it is not connected.
 
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -11,47 +11,45 @@ import { useWindowKey } from "../../lib/useWindowKey";
 import { viewportRect } from "../../lib/viewport";
 import { problems, type Step } from "../settings/hosts/problems";
 
-/** The server's name, as the header's meta line shows it. */
-export function SessionHostName({ host }: { host: string }) {
-  const hosts = useHosts();
-  const name = hosts?.get(host)?.name;
-  if (!hosts) return null;
-  return (
-    <span className="thread-meta-host" title={name ? `Runs on the server ${name}` : undefined}>
-      <HostIcon host={hosts.get(host)} size={11} /> {name ?? "a removed server"}
-    </span>
-  );
-}
-
-/** The state of the connection to the server, while it is not connected:
- *  a button that opens what stops it, and where to fix it. */
-export function SessionHostState({ host }: { host: string }) {
+/** The server a session runs on, as a badge beside the session's title. It
+ *  opens the server's page in Settings. While the server is not connected,
+ *  the badge says so, and opens what stops it, and where to fix it. */
+export function SessionHost({ host }: { host: string }) {
   const hosts = useHosts();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   if (!hosts) return null;
   const server = hosts.get(host);
   const line = connectionLine(server);
-  if (!line) return null;
   if (!server) {
     return (
-      <span className="host-state-chip" role="status" data-testid="host-state">
-        {line}
+      <span className="session-host is-warn" role="status" title={line ?? undefined} data-testid="session-host">
+        <HostIcon host={server} size={12} />
+        <span className="session-host-text">{line}</span>
       </span>
     );
   }
+  const label = line ?? `Runs on the server ${server.name}`;
   return (
     <>
       <button
         type="button"
-        className="host-state-chip"
-        data-testid="host-state"
-        aria-expanded={!!anchor}
-        aria-haspopup="dialog"
-        onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
+        className={line ? "session-host is-warn" : "session-host"}
+        data-testid="session-host"
+        title={label}
+        aria-label={label}
+        aria-expanded={line ? !!anchor : undefined}
+        aria-haspopup={line ? "dialog" : undefined}
+        onClick={(event) => {
+          if (line) setAnchor(anchor ? null : event.currentTarget);
+          else openHostPage(server.id);
+        }}
       >
-        {line}
+        <HostIcon host={server} size={12} />
+        <span className="session-host-text">{line ?? server.name}</span>
       </button>
-      {anchor ? <HostStatePopover anchor={anchor} host={server} line={line} onClose={() => setAnchor(null)} /> : null}
+      {line && anchor ? (
+        <HostStatePopover anchor={anchor} host={server} line={line} onClose={() => setAnchor(null)} />
+      ) : null}
     </>
   );
 }

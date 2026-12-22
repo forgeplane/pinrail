@@ -70,7 +70,7 @@ import { PopoverMenu } from "./PopoverMenu";
 import { useDelegated } from "./thread/useDelegated";
 import { useToggleArchive } from "./ArchiveButton";
 import { PresenceChip } from "./PresenceChip";
-import { SessionHostName, SessionHostState } from "./session/SessionHost";
+import { SessionHost } from "./session/SessionHost";
 import { PathHost } from "../lib/hosts";
 import { useMarkSeen } from "./thread/useMarkSeen";
 import { SessionItemPanel } from "./SessionItemPanel";
@@ -742,7 +742,7 @@ export function Thread({
                     )}
                   </h1>
                   {session ? <PresenceChip session={session} /> : null}
-                  {session?.host ? <SessionHostState host={session.host} /> : null}
+                  {session?.host ? <SessionHost host={session.host} /> : null}
                   {session?.archived_at ? <span className="archived-chip">Archived</span> : null}
                   {/* what can be done with the session, beside its name */}
                   {session && !focus ? (
@@ -759,12 +759,12 @@ export function Thread({
                       {stageBeside(session)}
                     </span>
                   ) : null}
-                  {session?.name || session?.title || session?.generated_name ? (
+                  {repo && (session?.name || session?.title || session?.generated_name) ? (
+                    // without the agent, which the icon beside it names
                     <span className="thread-meta-where">
-                      <Where agent={agent} repo={repo} reference={ref} />
+                      <Repo repo={repo} reference={ref} />
                     </span>
                   ) : null}
-                  {session?.host ? <SessionHostName host={session.host} /> : null}
                   {session ? (
                     <span className="thread-meta-started" title={stamp(session.first_at)}>
                       started {age(session.first_at)} ago
@@ -1078,14 +1078,23 @@ function Where({ agent, repo, reference }: { agent: string | null; repo: string 
       {repo ? (
         <>
           {" "}
-          <span className="faint thread-in">in</span> {repo}
-          {reference ? (
-            <span className="thread-ref" title={`Branch ${reference}`}>
-              <GitBranch size={13} aria-label="Branch" />
-              {reference}
-            </span>
-          ) : null}
+          <span className="faint thread-in">in</span> <Repo repo={repo} reference={reference} />
         </>
+      ) : null}
+    </>
+  );
+}
+
+/** A repository, and the branch checked out there. */
+function Repo({ repo, reference }: { repo: string; reference: string | null }) {
+  return (
+    <>
+      {repo}
+      {reference ? (
+        <span className="thread-ref" title={`Branch ${reference}`}>
+          <GitBranch size={13} aria-label="Branch" />
+          {reference}
+        </span>
       ) : null}
     </>
   );
@@ -1162,7 +1171,12 @@ function HeldItems({ items }: { items: { key: string; title: string }[] }) {
   const shown = items.length === 1 ? items : items.slice(0, 2);
   const rest = items.slice(shown.length);
   return (
-    <span className="thread-meta-items" data-testid="thread-held-item">
+    <span
+      className="thread-meta-items"
+      data-testid="thread-held-item"
+      // a title is cut before its key is
+      style={items.length === 1 ? { minWidth: `calc(${items[0].key.length}ch + 24px)` } : { flexShrink: 0 }}
+    >
       {shown.map((item) => (
         <span key={item.key} className="thread-meta-item">
           <Link
