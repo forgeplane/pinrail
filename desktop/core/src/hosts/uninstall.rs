@@ -124,10 +124,11 @@ fn windows_app_script() -> String {
 /// [`remove_script`], for a Windows server: stops the host, then deletes
 /// its files, the programs, and the copy of `pinrail.exe` in `~\.local\bin`
 /// when it is the installed one. The folder stays on the user's `PATH`, as
-/// `~/.local/bin` does on Linux. The host's firewall rules go too, when an
-/// administrator uninstalls. The host's processes can take a moment to
-/// let go of their files once it stopped, so a folder still in use is
-/// deleted again for up to 15 seconds.
+/// `~/.local/bin` does on Linux. The task that starts the host and the
+/// host's firewall rules go too, when an administrator uninstalls. The
+/// host's processes can take a moment to let go of their files once it
+/// stopped, so a folder still in use is deleted again for up to 15
+/// seconds.
 fn windows_remove_script() -> String {
     format!(
         r#"$ErrorActionPreference = 'Stop'
@@ -135,6 +136,10 @@ fn windows_remove_script() -> String {
 $b = Join-Path $env:LOCALAPPDATA '{bin}'
 $h = Join-Path $b 'pinrail-host.exe'
 if (Test-Path -LiteralPath $h) {{
+  # the task that starts the host when Windows starts, if one was installed
+  if (Get-ScheduledTask -TaskName 'Pinrail host' -ErrorAction SilentlyContinue) {{
+    & $h service remove --data-dir $d | ForEach-Object {{ [Console]::Error.WriteLine($_) }}
+  }}
   & $h stop --data-dir $d | ForEach-Object {{ [Console]::Error.WriteLine($_) }}
   if ($LASTEXITCODE) {{ exit 1 }}
 }}

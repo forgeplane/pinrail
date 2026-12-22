@@ -2,7 +2,8 @@
 //! SSH: nothing else starts its host after a restart. It is a systemd user
 //! unit on Linux, which starts when the machine starts while lingering is
 //! on, and a launchd agent on macOS, which starts when the person logs in,
-//! at the screen or over SSH.
+//! at the screen or over SSH. On Windows, it is a scheduled task that
+//! starts when Windows starts, which only an administrator can install.
 //!
 //! The service runs `pinrail-host start` once, in the person's login shell,
 //! so that the host and its agents get the environment an SSH login gives
@@ -112,6 +113,109 @@ pub fn job(shell: &Path, exe: &Path, data_dir: &Path) -> io::Result<String> {
     ))
 }
 
+/// The scheduled task's name on Windows.
+pub const TASK: &str = "Pinrail host";
+
+/// The scheduled task that starts the host from `exe`, as the account
+/// `user`, when Windows starts, whether the person is logged in or not.
+/// The task logs on with S4U, which needs no password and gives no access
+/// to network shares, which the host does not use. It runs `start` once,
+/// as the units on Linux and macOS do, without the time limit Windows
+/// gives a task otherwise, or the conditions it sets for a laptop.
+pub fn task(exe: &Path, data_dir: &Path, user: &str) -> io::Result<String> {
+    let text = |path: &Path| -> io::Result<String> {
+        let text = path
+            .to_str()
+            .filter(|t| !t.chars().any(|c| c == '"' || c.is_control()));
+        text.map(xml_escape).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{} has a character a task cannot hold", path.display()),
+            )
+        })
+    };
+    let (exe, data_dir, user) = (text(exe)?, text(data_dir)?, xml_escape(user));
+    Ok(format!(
+        r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>Starts the Pinrail host when Windows starts.</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <BootTrigger>
+      <Enabled>true</Enabled>
+    </BootTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>{user}</UserId>
+      <LogonType>S4U</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <Enabled>true</Enabled>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>{exe}</Command>
+      <Arguments>start --data-dir "{data_dir}"</Arguments>
+    </Exec>
+  </Actions>
+</Task>
+"#
+    ))
+}
+
+/// `text` with the characters XML gives a meaning written as entities.
+fn xml_escape(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
+/// Registers the scheduled task that starts the host from `exe` with the
+/// data folder `data_dir`, replacing one there, and runs it now. Only an
+/// administrator can register a task that runs while the person is not
+/// logged in.
+fn install_task(exe: &Path, data_dir: &Path) -> io::Result<()> {
+    let user = match (std::env::var("USERDOMAIN"), std::env::var("USERNAME")) {
+        (Ok(domain), Ok(name)) if !domain.is_empty() => format!(r"{domain}\{name}"),
+        (_, Ok(name)) => name,
+        _ => return Err(io::Error::other("USERNAME is not set")),
+    };
+    let xml = task(exe, data_dir, &user)?;
+    // schtasks reads the file in the encoding its declaration names
+    let file = std::env::temp_dir().join(format!("pinrail-host-task-{}.xml", std::process::id()));
+    let mut bytes = vec![0xff, 0xfe];
+    bytes.extend(xml.encode_utf16().flat_map(u16::to_le_bytes));
+    std::fs::write(&file, bytes)?;
+    let path = file.to_string_lossy().into_owned();
+    let created = run("schtasks", &["/Create", "/TN", TASK, "/XML", &path, "/F"]);
+    let _ = std::fs::remove_file(&file);
+    created.map_err(|error| {
+        io::Error::other(format!(
+            "{error}\nOnly an administrator can install the task that starts the host when \
+             Windows starts: run this again in a terminal opened as an administrator"
+        ))
+    })?;
+    run("schtasks", &["/Run", "/TN", TASK])?;
+    Ok(())
+}
+
+/// Deletes the scheduled task, if there is one.
+fn remove_task() -> io::Result<()> {
+    if run("schtasks", &["/Query", "/TN", TASK]).is_err() {
+        return Ok(());
+    }
+    run("schtasks", &["/Delete", "/TN", TASK, "/F"]).map(|_| ())
+}
+
 /// The person's login shell: `$SHELL`, else `/bin/sh`.
 fn shell() -> PathBuf {
     std::env::var_os("SHELL")
@@ -165,9 +269,7 @@ fn run(program: &str, args: &[&str]) -> io::Result<String> {
 /// `data_dir`, or updates it, and starts the host now.
 pub fn install(exe: &Path, data_dir: &Path) -> io::Result<Lingering> {
     if cfg!(windows) {
-        return Err(io::Error::other(
-            "the service is for macOS and Linux; on Windows, the app starts the host",
-        ));
+        return install_task(exe, data_dir).map(|()| Lingering::NotNeeded);
     }
     let path = file()?;
     if let Some(folder) = path.parent() {
@@ -206,6 +308,9 @@ pub fn install(exe: &Path, data_dir: &Path) -> io::Result<Lingering> {
 
 /// Removes the service. The host that runs keeps running.
 pub fn remove() -> io::Result<()> {
+    if cfg!(windows) {
+        return remove_task();
+    }
     let path = file()?;
     if cfg!(target_os = "macos") {
         let _ = run(
@@ -302,6 +407,37 @@ mod tests {
         );
         assert!(job.contains("<key>RunAtLoad</key>\n  <true/>"));
         assert!(job.contains("<key>AbandonProcessGroup</key>\n  <true/>"));
+    }
+
+    #[test]
+    fn the_task_starts_the_host_when_windows_starts_without_a_password() {
+        let task = task(
+            Path::new(r"C:\Users\Ann & Co\AppData\Local\dev.pinrail.desktop\bin\pinrail-host.exe"),
+            Path::new(r"C:\Users\Ann & Co\AppData\Local\dev.pinrail.desktop"),
+            r"PC\ann",
+        )
+        .unwrap();
+        assert!(task.contains("<BootTrigger>"), "{task}");
+        assert!(task.contains(r"<UserId>PC\ann</UserId>"));
+        // runs whether the person is logged in or not, without a password
+        assert!(task.contains("<LogonType>S4U</LogonType>"));
+        assert!(task.contains(
+            r"<Command>C:\Users\Ann &amp; Co\AppData\Local\dev.pinrail.desktop\bin\pinrail-host.exe</Command>"
+        ));
+        assert!(task.contains(
+            r#"<Arguments>start --data-dir "C:\Users\Ann &amp; Co\AppData\Local\dev.pinrail.desktop"</Arguments>"#
+        ));
+        // no time limit, and none of the laptop's conditions
+        assert!(task.contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>"));
+        assert!(task.contains("<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>"));
+        assert!(task.contains("<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>"));
+        assert!(task.starts_with("<?xml version=\"1.0\" encoding=\"UTF-16\"?>"));
+    }
+
+    #[test]
+    fn a_path_that_a_task_cannot_hold_is_refused() {
+        let quoted = Path::new(r#"C:\data "x""#);
+        assert!(task(Path::new(r"C:\pinrail-host.exe"), quoted, "ann").is_err());
     }
 
     #[test]
