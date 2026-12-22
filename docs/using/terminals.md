@@ -3,7 +3,7 @@ title: Terminals
 description: "Open your own terminals in Pinrail, in the folder of a session, in another folder or on a server."
 ---
 
-Pinrail has a panel for your own terminals, next to the agents that you run in it. Use it to run the tests of a change, start a development server or look at a folder without leaving the app. Each terminal runs your shell, such as zsh.
+Pinrail has a panel for your own terminals, next to the agents that you run in it. Use it to run the tests of a change, start a development server or look at a folder without leaving the app. Each terminal runs your shell, such as zsh, or PowerShell on Windows.
 
 ![The terminal panel under a session's thread. It has two tabs, tail -f log/development.log and acme-api. The open one shows the output of git status and git diff.](screenshot:terminal-panel "The terminal panel under a session, with two terminals open.")
 

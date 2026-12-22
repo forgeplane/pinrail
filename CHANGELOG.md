@@ -35,6 +35,13 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Added
 
+- Run agents and terminals on Windows servers, on x86-64 and ARM64. Add
+  one with SSH or by pairing it with a code, and connect to it directly
+  over Tailscale or the local network.
+- Add an install script for Windows. Run
+  `irm https://pinrail.dev/install.ps1 | iex` in PowerShell to install the
+  app and the `pinrail` command. With `-Server`, it installs what a server
+  paired with a code needs.
 - Add `--host` to `pinrail start`, which starts an agent on a server.
 - Show in Settings › Hosts which computer is using a server, and since
   when. Take over now asks first and says how many agents run there. The
@@ -64,11 +71,10 @@ The `pinrail` command ships inside the app and carries the app's version.
   page in Settings › Hosts. Pinrail uses SSH when the address cannot be
   reached, switches back to the direct connection once it works again,
   and shows which way each server is connected.
-- Add a server without SSH by pairing it with a code. Install Pinrail on
-  the server with `install.sh --server` and run `pinrail-host pair-code`
-  there. Then paste the link it prints in Settings › Hosts › Add a server ›
-  **Pair with a code**, and confirm on the server that both show the same
-  code. Pinrail starts the host at login there with a user service.
+- Add a server without SSH by pairing it with a code. In Settings › Hosts ›
+  Add a server, **Pair with a code** shows the two commands to run on the
+  server. Paste the link they print, and confirm on the server that both
+  show the same code. A service on the server starts Pinrail's host there.
 - Keep open terminals running when the connection to their host drops for
   a moment or switches to a faster route. They no longer reconnect.
 - Search across Settings with `/` or the search field in the sidebar.
@@ -92,8 +98,9 @@ The `pinrail` command ships inside the app and carries the app's version.
   up or cannot be used, the page shows the steps that make it ready,
   with the button for the current one. A server that needs a password or
   a two-factor code shows **Log in**, which opens a terminal on its page
-  where you log in once. **Install** puts Pinrail on a Linux server, or
-  on a Mac with the same kind of processor, and shows its progress.
+  where you log in once. **Install** puts Pinrail on a Linux or Windows
+  server, or on a Mac with the same kind of processor, and shows its
+  progress.
   **Upgrade** updates it to the app's version. **Reinstall** on its page
   installs the same version again, and **Uninstall Pinrail** stops what
   runs on the server and deletes Pinrail there. Once Pinrail is

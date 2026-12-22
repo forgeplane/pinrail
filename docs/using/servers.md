@@ -17,7 +17,7 @@ Choose **With SSH** when you can log in to the server with `ssh`. Type its desti
 
 Pinrail uses your SSH config, your keys and your SSH agent, as `ssh` does in your terminal. If the server needs a password or a two-factor code, a terminal opens on its page, where you log in once. Later, its page shows **Log in** when it needs a login again. Pinrail then keeps that connection open and uses it for the server.
 
-When the server is ready, click **New session** on its page to start an agent there. If Pinrail is not installed on the server, the list shows **Pinrail not installed**, and its page names the agents that Pinrail found there. Click **Install Pinrail** on the page, which then shows the progress of the installation. Pinrail can install itself on a Linux server, and on a Mac with the same kind of processor as this computer. Once it is installed, the app connects to the server, and its page shows **Connected**.
+When the server is ready, click **New session** on its page to start an agent there. If Pinrail is not installed on the server, the list shows **Pinrail not installed**, and its page names the agents that Pinrail found there. Click **Install Pinrail** on the page, which then shows the progress of the installation. Pinrail can install itself on a Linux or [Windows](#windows-servers) server, and on a Mac with the same kind of processor as this computer. Once it is installed, the app connects to the server, and its page shows **Connected**.
 
 On a Linux server, Pinrail also turns on lingering for your user, so that the agents keep running after you log out. If the server does not allow it, the page shows the command to run there.
 
@@ -39,27 +39,53 @@ While a server is being set up, or when Pinrail cannot use it, its page shows th
 
 Choose **Pair with a code** when you cannot reach the server with SSH from this computer, or do not want to. The server then accepts only a direct connection, as [The direct connection](#the-direct-connection) describes.
 
-1. On the server, install Pinrail's host:
+The dialog shows the commands to run on the server. Choose **Linux or macOS** or **Windows** there.
+
+1. On the server, install Pinrail's host. On Linux and macOS, run:
 
    ```sh
    curl -fsSL https://pinrail.dev/install.sh | sh -s -- --server
    ```
 
-   On Linux, this installs `pinrail-host` and `pinrail` in `~/.local/share/pinrail/bin`, with links in `~/.local/bin`. On macOS, it installs the Pinrail app. In both cases it installs a user service that starts the host, as [The service on a server](#the-service-on-a-server) describes.
+   On Windows, run this in PowerShell as an administrator:
 
-2. On the server, run:
+   ```powershell
+   & ([scriptblock]::Create((irm https://pinrail.dev/install.ps1))) -Server
+   ```
+
+   On Linux, this installs `pinrail-host` and `pinrail` in `~/.local/share/pinrail/bin`, with links in `~/.local/bin`. On macOS, it installs the Pinrail app. On Windows, it installs `pinrail-host.exe` and `pinrail.exe` in `%LOCALAPPDATA%\dev.pinrail.desktop\bin`, and the `pinrail` command in `%USERPROFILE%\.local\bin`. On every system it also installs a service that starts the host, as [The service on a server](#the-service-on-a-server) describes.
+
+2. On the server, run this on Linux or macOS:
 
    ```sh
    pinrail-host pair-code
+   ```
+
+   On Windows, run:
+
+   ```powershell
+   & "$env:LOCALAPPDATA\dev.pinrail.desktop\bin\pinrail-host.exe" pair-code
    ```
 
    It prints a link that starts with `pinrail://pair?`. The link works once, for 5 minutes.
 
 3. In Pinrail, paste the link into **Pairing link**, and click **Pair**. Pinrail shows a code of six digits.
 
-4. On the server, check that `pair-code` shows the same code, and confirm it there.
+4. On the server, check that `pair-code` shows the same code, then type `y` and press Enter. Pinrail adds the server once you confirm.
 
 The host listens for the connection on the address you name with `--address`. Without it, the host uses the address that it already listens on, else this machine's Tailscale address, else its address on the local network. It uses a public address only when you name it with `--address`, and then asks you first. The port is 47620 unless you set another with `--port`.
+
+## Windows servers
+
+Pinrail runs on servers with Windows 10 or 11, on x86-64 and ARM64. You add them in the same ways as other servers, with these differences:
+
+- **With SSH**, the server needs the OpenSSH Server feature of Windows. Its shell can be cmd, PowerShell or Git Bash. Installing Pinrail this way needs no administrator rights.
+- **Terminals** open PowerShell 7 when it is installed, and Windows PowerShell otherwise.
+- **Folders** are typed as on Windows, such as `C:\code` or `~\code`. Type `\` in **New session** to list the drives.
+- **The firewall** must let other devices reach the port of the direct connection. When the host runs as an administrator, it adds a rule for that port to Windows Defender Firewall, which allows only the local network and Tailscale. Otherwise, `pair-code` prints the command that an administrator can run to add the rule.
+- **The host starts with Windows** only when its startup task is installed. The install script for a server you pair with a code installs the task. On a server that you added with SSH, Pinrail starts the host when it connects.
+
+Git for Windows keeps the logins of HTTPS remotes in Windows Credential Manager, which is not available to a host that was started over SSH with a key. Commands such as `git push` then fail for HTTPS remotes in the agents and terminals on that server. Use SSH remotes there.
 
 ## Agents on a server
 
@@ -101,7 +127,7 @@ A server works with one computer at a time. When Pinrail on another computer is 
 When a server has an older Pinrail than the app:
 
 - For a server added with SSH, click **Upgrade Pinrail** on its page.
-- For a server paired with a code, its page shows the command to run on the server, which runs `install.sh --server` again.
+- For a server paired with a code, its page shows the command to run on the server, which runs the install script again.
 
 When a server has a newer Pinrail than the app, its page says so. Update the app, then click **Try again**.
 
@@ -109,13 +135,14 @@ When a server has a newer Pinrail than the app, its page says so. Update the app
 
 Click **Remove from Pinrail** in the **…** menu of the server's page. Pinrail forgets the server and tells its host to forget this computer. Sessions that ran on the server stay in Pinrail, and you can add the server again later. If Pinrail cannot reach the server, the dialog shows the command to run there to remove this computer from its paired devices.
 
-Removing a server leaves Pinrail installed there. To delete Pinrail from a server added with SSH, click **Uninstall Pinrail** in the same menu first, while the server is connected. This stops the agents and terminals that run there, stops the host and deletes Pinrail's programs and files on the server.
+Removing a server leaves Pinrail installed there. To delete Pinrail from a server added with SSH, click **Uninstall Pinrail** in the same menu first, while the server is connected. This stops the agents and terminals that run there, stops the host and deletes Pinrail's programs and files on the server. On Windows, it also removes the startup task and the firewall rules when your account is an administrator.
 
 ## The service on a server
 
-A server that you paired with a code has no SSH login to start its host. `install.sh --server` therefore installs a user service that starts the host: a `systemd` user unit on Linux, and a `launchd` agent on macOS.
+A server that you paired with a code has no SSH login to start its host. The install script therefore installs a service that starts the host: a `systemd` user unit on Linux, a `launchd` agent on macOS, and a scheduled task on Windows.
 
 - On Linux, the unit starts when the server starts, as long as lingering is on for your user. `pinrail-host service install` turns lingering on, or prints the command to run when the server does not allow it.
 - On macOS, the agent starts when you log in to the server, at its screen or over SSH.
+- On Windows, the task starts the host when Windows starts, before anyone logs in. Only an administrator can install it.
 
-To remove the service, run `pinrail-host service remove` on the server. The host that runs keeps running until you stop it with `pinrail-host stop`. When `install.sh --server` finishes, it prints the full command that removes the service, the host and the programs it installed.
+To remove the service, run `pinrail-host service remove` on the server. The host that runs keeps running until you stop it with `pinrail-host stop`. When the install script finishes, it prints the full command that removes the service, the host and the programs it installed.

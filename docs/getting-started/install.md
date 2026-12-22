@@ -27,14 +27,22 @@ The script checks each download against the release's `SHA256SUMS` file before i
 
 To choose the Linux format or a release, pass options after `sh -s --`, for example `curl -fsSL https://pinrail.dev/install.sh | sh -s -- --format appimage --version 0.8.0`. Running the script again updates Pinrail.
 
-For Windows, or to download an installer yourself, use [the download page](/download/), which has every system and format.
+On **Windows**, run this in PowerShell:
+
+```powershell
+irm https://pinrail.dev/install.ps1 | iex
+```
+
+It checks the download in the same way, runs the app's installer for your account, and installs the command at `~\.local\bin\pinrail.exe`. It needs no administrator rights.
+
+To download an installer yourself, use [the download page](/download/), which has every system and format.
 
 | System | Download |
 |---|---|
 | macOS 13 or later | Run `curl -fsSL https://pinrail.dev/install.sh \| sh`, or download [pinrail-app-universal.dmg](https://github.com/forgeplane/pinrail/releases/latest/download/pinrail-app-universal.dmg), open it and drag Pinrail to Applications. |
 | Linux, x86-64 | Run `curl -fsSL https://pinrail.dev/install.sh \| sh`, or download the [AppImage](https://github.com/forgeplane/pinrail/releases/latest/download/pinrail-app-amd64.AppImage) (`chmod +x` it, then run it), [.deb](https://github.com/forgeplane/pinrail/releases/latest/download/pinrail-app-amd64.deb) (`sudo apt install ./pinrail-app-amd64.deb`) or [.rpm](https://github.com/forgeplane/pinrail/releases/latest/download/pinrail-app-x86_64.rpm) (`sudo dnf install ./pinrail-app-x86_64.rpm`). |
 | Linux, ARM64 | Run `curl -fsSL https://pinrail.dev/install.sh \| sh`, or download the [AppImage](https://github.com/forgeplane/pinrail/releases/latest/download/pinrail-app-aarch64.AppImage), [.deb](https://github.com/forgeplane/pinrail/releases/latest/download/pinrail-app-arm64.deb) (`sudo apt install ./pinrail-app-arm64.deb`) or [.rpm](https://github.com/forgeplane/pinrail/releases/latest/download/pinrail-app-aarch64.rpm) (`sudo dnf install ./pinrail-app-aarch64.rpm`). |
-| Windows 10 or 11 | [pinrail-app-x64.exe](https://github.com/forgeplane/pinrail/releases/latest/download/pinrail-app-x64.exe), or on ARM64 [pinrail-app-arm64.exe](https://github.com/forgeplane/pinrail/releases/latest/download/pinrail-app-arm64.exe). Run it: it installs Pinrail for your account alone, with no administrator rights. The installer is not signed yet, so SmartScreen asks first: choose *More info*, then *Run anyway*. |
+| Windows 10 or 11 | Run `irm https://pinrail.dev/install.ps1 \| iex` in PowerShell, or download [pinrail-app-x64.exe](https://github.com/forgeplane/pinrail/releases/latest/download/pinrail-app-x64.exe), or on ARM64 [pinrail-app-arm64.exe](https://github.com/forgeplane/pinrail/releases/latest/download/pinrail-app-arm64.exe). The installer installs Pinrail for your account alone, with no administrator rights. It is not signed yet, so SmartScreen asks first when you open the downloaded file: choose *More info*, then *Run anyway*. |
 
 On Windows, Pinrail needs no Git Bash or other Unix tools. The `pinrail` command works the same from PowerShell, cmd and Git Bash, and the terminal host runs each agent's own program. The agents have needs of their own: Claude Code, for one, runs its commands through Git for Windows' bash, so install [Git for Windows](https://git-scm.com/downloads/win) for it. See each agent's documentation.
 
@@ -112,13 +120,19 @@ cargo install --path cli
 
 To run agents on a server that you reach with SSH, you do not need to install anything there. Add the server in *Settings › Hosts*, and Pinrail installs its host on the server.
 
-To pair a server with a code instead, without SSH, install the host on the server with the `--server` option:
+To pair a server with a code instead, without SSH, install the host on the server with the `--server` option. On Linux and macOS, run:
 
 ```sh
 curl -fsSL https://pinrail.dev/install.sh | sh -s -- --server
 ```
 
-On Linux, this installs `pinrail-host` and `pinrail` in `~/.local/share/pinrail/bin`, with links in `~/.local/bin`. On macOS, it installs the Pinrail app. It then runs `pinrail-host service install`, which installs a user service that starts the host, and starts the host now. Run `pinrail-host pair-code` on the server to print the link that pairs it with your computer. Running the same command again upgrades the host. See [Servers](/docs/using/servers/#pair-with-a-code).
+On Windows, run this in PowerShell as an administrator:
+
+```powershell
+& ([scriptblock]::Create((irm https://pinrail.dev/install.ps1))) -Server
+```
+
+On Linux, this installs `pinrail-host` and `pinrail` in `~/.local/share/pinrail/bin`, with links in `~/.local/bin`. On macOS, it installs the Pinrail app. On Windows, it installs them in `%LOCALAPPDATA%\dev.pinrail.desktop\bin`. It then runs `pinrail-host service install`, which installs a service that starts the host, and starts the host now. Run `pinrail-host pair-code` on the server, with its full path on Windows, to print the link that pairs it with your computer. Running the same command again upgrades the host. See [Servers](/docs/using/servers/#pair-with-a-code).
 
 To remove it, run `pinrail-host service remove` and `pinrail-host stop` on the server, then delete the programs. When the install finishes, it prints the full command that does this.
 
