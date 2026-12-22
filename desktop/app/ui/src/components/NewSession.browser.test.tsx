@@ -44,8 +44,10 @@ vi.mock("../api/runtime", async (real) => {
         return app.boxAgents;
       },
       hostFolders: async (_host: string, path: string) => {
-        if (path !== "~/") throw new Error(`no listing of ${path}`);
-        return { path: "/home/p", parent: "/home", folders: ["code", "notes"] };
+        if (path === "~/") return { path: "/home/p", parent: "/home", folders: ["code", "notes"] };
+        if (path === "~\\") return { path: "C:\\Users\\p", parent: "C:\\Users", folders: ["code", "notes"] };
+        if (path === "\\") return { path: "", parent: null, folders: ["C:\\", "D:\\"] };
+        throw new Error(`no listing of ${path}`);
       },
       // the session is Pinrail's at once; the agent names its own later
       start: async (body: unknown) => {
@@ -297,8 +299,8 @@ test("files pasted and dropped in the first message start with the session", asy
 });
 
 /** This computer, and the server box, connected, where only `found` were
- *  found. */
-function withBox(found: string[]) {
+ *  found, a Windows server when `windows` is set. */
+function withBox(found: string[], windows = false) {
   const link = { enabled: true, state: "ready" } as Host["link"];
   const base = { target: null, created_at: "2026-12-15T00:00:00Z", last_seen_at: null };
   app.hosts = [
@@ -315,11 +317,11 @@ function withBox(found: string[]) {
         install: "current",
         connection: { enabled: true, state: "ready" },
         probe: {
-          system: "Linux",
+          system: windows ? "Windows" : "Linux",
           arch: "x86_64",
           supported: true,
           user: "p",
-          home: "/home/p",
+          home: windows ? "C:\\Users\\p" : "/home/p",
           host_version: "0.9.0",
           pinrail_path: "/home/p/.local/bin/pinrail",
           pinrail_version: "0.9.0",
@@ -354,6 +356,28 @@ test("a session starts on a server, in a folder typed there, with an agent the s
   await userEvent.click(startButton());
   await vi.waitFor(() => expect(app.started).toHaveLength(1));
   expect(app.started[0]).toMatchObject({ host: "h_box", folder: "/home/p/code", agent: "claude-code" });
+});
+
+test("a folder on a Windows server is typed with backslashes, from a drive or the home folder", async () => {
+  app.agents = [agent("claude-code", "Claude Code", true, true)];
+  app.boxAgents = [{ id: "claude-code", name: "Claude Code", found: true, skill: "", state: "connected" }];
+  withBox(["claude-code"], true);
+  await render(<NewSession />);
+  await userEvent.click(page.getByRole("button", { name: "Host: This computer" }));
+  await userEvent.click(page.getByRole("menuitem", { name: "box" }));
+  await userEvent.click(page.getByRole("button", { name: "Folder: C:\\Users\\p" }));
+  const typed = page.getByRole("combobox", { name: "Folder" });
+  // the drives, from the root
+  await userEvent.type(typed, "\\");
+  await expect.element(page.getByRole("option", { name: "D:\\", exact: true })).toBeVisible();
+  await userEvent.clear(typed);
+  await userEvent.type(typed, "~\\co");
+  await userEvent.click(page.getByRole("option", { name: "C:\\Users\\p\\code" }));
+  await expect.element(page.getByRole("heading", { name: /in code on box/ })).toBeVisible();
+
+  await userEvent.click(startButton());
+  await vi.waitFor(() => expect(app.started).toHaveLength(1));
+  expect(app.started[0]).toMatchObject({ host: "h_box", folder: "C:\\Users\\p\\code" });
 });
 
 test("an agent that reports only through its hooks is connected on the server it starts on", async () => {

@@ -456,6 +456,7 @@ export function NewSession() {
             folders={folders}
             browse={remote ? (path) => runtime.hostFolders(host, path) : undefined}
             home={home}
+            windows={server?.link.probe?.system === "Windows"}
             open={folderOpen}
             onOpen={setFolderOpen}
             onChoose={(picked) => {
@@ -612,9 +613,35 @@ export function NewSession() {
 }
 
 /** The folder a typed path on a server is in, as the server's host lists
- *  it: `~` for the home folder itself, and otherwise up to the last `/`. */
-export function folderOfTyped(typed: string): string {
-  return typed === "~" ? "~" : typed.slice(0, typed.lastIndexOf("/") + 1);
+ *  it: `~` for the home folder itself, and otherwise up to the last `/`,
+ *  or on a Windows server the last `/` or `\`. */
+export function folderOfTyped(typed: string, windows = false): string {
+  if (typed === "~") return "~";
+  const last = windows ? Math.max(typed.lastIndexOf("/"), typed.lastIndexOf("\\")) : typed.lastIndexOf("/");
+  return typed.slice(0, last + 1);
+}
+
+/** How paths are written on a server: with `/`, or with `\` on Windows,
+ *  where `\` alone lists the drives and a drive's root, such as `C:\`,
+ *  keeps its backslash. */
+function serverPaths(windows: boolean) {
+  if (!windows) {
+    return {
+      absolute: /^(?:\/|~)/,
+      home: /^~(?:\/|$)/,
+      trimmed: (path: string) => (path.length > 1 ? path.replace(/\/+$/, "") : path),
+      join: (folder: string, name: string) => `${folder.replace(/\/+$/, "")}/${name}`,
+    };
+  }
+  return {
+    absolute: /^(?:~(?:[\\/]|$)|[A-Za-z]:[\\/]|[\\/])/,
+    home: /^~(?:[\\/]|$)/,
+    trimmed: (path: string) => {
+      const backslashed = path.replace(/\//g, "\\");
+      return /^(?:[A-Za-z]:)?\\$/.test(backslashed) ? backslashed : backslashed.replace(/\\+$/, "");
+    },
+    join: (folder: string, name: string) => (folder ? `${folder.replace(/\\+$/, "")}\\${name}` : name),
+  };
 }
 
 /** The folder's picker: its name, with the project and branch, and under it
@@ -626,6 +653,7 @@ function FolderPicker({
   folders,
   browse,
   home,
+  windows = false,
   open,
   onOpen,
   onChoose,
@@ -635,6 +663,8 @@ function FolderPicker({
   browse?: (path: string) => Promise<HostFolders>;
   /** the server's home folder, which a leading `~` stands for */
   home?: string;
+  /** whether the server runs Windows, whose paths have backslashes */
+  windows?: boolean;
   open: boolean;
   onOpen: (open: boolean) => void;
   onChoose: (folder: string) => void;
@@ -648,13 +678,15 @@ function FolderPicker({
   const listed = folders.filter((f) => !query || f.folder.toLowerCase().includes(query));
   // a typed path that is no recent folder can be chosen as it is
   // a path from the root: /…, or on Windows C:\… or \\server\…; on a server, also ~/…
-  const absolute = browse ? /^(?:\/|~)/.test(trimmed) : /^(?:\/|[A-Za-z]:[\\/]|\\\\)/.test(trimmed);
-  const withHome = browse && home && /^~(?:\/|$)/.test(trimmed) ? home + trimmed.slice(1) : trimmed;
+  const paths = serverPaths(windows);
+  const absolute = browse ? paths.absolute.test(trimmed) : /^(?:\/|[A-Za-z]:[\\/]|\\\\)/.test(trimmed);
+  const withHome = browse && home && paths.home.test(trimmed) ? home + trimmed.slice(1) : trimmed;
   // a typed folder names the same folder with or without its last slash
-  const expanded = withHome.length > 1 ? withHome.replace(/\/+$/, "") : withHome;
-  const asTyped = absolute && !folders.some((f) => f.folder === expanded);
+  const expanded = browse ? paths.trimmed(withHome) : withHome.length > 1 ? withHome.replace(/\/+$/, "") : withHome;
+  // the list of a Windows server's drives is no folder to start in
+  const asTyped = absolute && !(windows && expanded === "\\") && !folders.some((f) => f.folder === expanded);
   // the server's folders the typed path may continue with
-  const under = browse && absolute ? folderOfTyped(trimmed) : null;
+  const under = browse && absolute ? folderOfTyped(trimmed, windows) : null;
   useEffect(() => {
     if (!browse || !under || listing?.of === under) return;
     let current = true;
@@ -675,7 +707,7 @@ function FolderPicker({
       ? listing.found.folders
           .filter((name) => name.toLowerCase().startsWith(leaf) && name.toLowerCase() !== leaf)
           .slice(0, 30)
-          .map((name) => `${listing.found.path.replace(/\/+$/, "")}/${name}`)
+          .map((name) => paths.join(listing.found.path, name))
           .filter((path) => path !== expanded && !listed.some((f) => f.folder === path))
       : [];
   const choices = [
@@ -729,7 +761,9 @@ function FolderPicker({
             aria-label="Folder"
             autoComplete="off"
             spellCheck={false}
-            placeholder={browse ? "Filter, or type a path such as ~/code" : "Filter, or type a path"}
+            placeholder={
+              browse ? `Filter, or type a path such as ${windows ? "~\\code" : "~/code"}` : "Filter, or type a path"
+            }
             value={typed}
             onChange={(e) => {
               setTyped(e.target.value);
