@@ -123,10 +123,22 @@ fn with_machine<T>(
 
 /// The user's home folder, where the agents keep their settings.
 pub fn home() -> Option<PathBuf> {
-    std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
+    home_from(std::env::var_os("HOME"), std::env::var_os("USERPROFILE"))
+}
+
+/// The home folder: `home`, from `HOME`, when it is an absolute path, or
+/// else `profile`, from `USERPROFILE`. Git Bash sets `HOME` to a path of
+/// its own on Windows, such as `/c/Users/dev`, which no Windows program
+/// reads.
+fn home_from(
+    home: Option<std::ffi::OsString>,
+    profile: Option<std::ffi::OsString>,
+) -> Option<PathBuf> {
+    [home, profile]
+        .into_iter()
+        .flatten()
         .map(PathBuf::from)
-        .filter(|home| home.is_absolute())
+        .find(|home| home.is_absolute())
 }
 
 /// A command that runs `line` in the user's login shell, from the home
@@ -152,6 +164,17 @@ fn in_login_shell(home: &Path, line: &str) -> Command {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Git Bash, an SSH server's shell on some Windows servers, sets `HOME`
+    /// to a path of its own, such as `/c/Users/dev`.
+    #[cfg(windows)]
+    #[test]
+    fn the_home_folder_is_the_profile_when_home_is_a_git_bash_path() {
+        let found = home_from(Some("/c/Users/dev".into()), Some(r"C:\Users\dev".into()));
+        assert_eq!(found, Some(PathBuf::from(r"C:\Users\dev")));
+        let found = home_from(Some(r"D:\home".into()), Some(r"C:\Users\dev".into()));
+        assert_eq!(found, Some(PathBuf::from(r"D:\home")));
+    }
 
     #[test]
     fn a_skill_file_must_stay_below_the_skill_s_folder() {
