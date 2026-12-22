@@ -285,10 +285,31 @@ test("lists this computer first, then each server with its destination and state
   expect(page.getByRole("button", { name: /^Actions for/ }).elements()).toHaveLength(1);
 });
 
-test("with no server, the card says what Add a server does", async () => {
+test("with no server, the list shows the two ways to add one", async () => {
   fake.hosts = [local];
   await render(<HostsSection open />);
-  await expect.element(page.getByText("No servers yet.", { exact: false })).toBeVisible();
+  await expect.element(page.getByText("A server you reach with SSH")).toBeVisible();
+  await page.getByRole("button", { name: "Pair with a code" }).click();
+  await expect.element(page.getByRole("dialog").getByLabelText("Pairing link")).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Add with SSH" }).click();
+  await expect
+    .element(page.getByRole("dialog").getByText("Pick a host from your SSH config", { exact: false }))
+    .toBeVisible();
+});
+
+test("with no server, a host from the SSH config is added with one click", async () => {
+  fake.hosts = [local];
+  fake.config = [
+    { alias: "box", hostname: "204.168.232.241", user: "root", port: null, added: false },
+    { alias: "old", hostname: null, user: null, port: null, added: true },
+  ];
+  await render(<HostsSection open />);
+  const config = page.getByTestId("hosts-config");
+  await expect.element(config.getByText("old", { exact: true })).not.toBeInTheDocument();
+  await config.getByRole("button", { name: "Add box" }).click();
+  await expect.element(page.getByTestId("host-h_1")).toBeVisible();
+  expect(fake.added).toEqual([["box", undefined]]);
 });
 
 test("adds a host picked from the SSH config, named after its alias", async () => {
@@ -356,7 +377,7 @@ test("Remove asks first, and says why a host with agents running stays", async (
   fake.refuseRemove = null;
   await dialog.getByRole("button", { name: "Remove" }).click();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-  await expect.element(page.getByText("No servers yet.", { exact: false })).toBeVisible();
+  await expect.element(page.getByText("A server you reach with SSH")).toBeVisible();
 });
 
 test("a destination's default name is its address or first label", () => {

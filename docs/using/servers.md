@@ -9,7 +9,7 @@ Pinrail runs a [terminal host](/docs/concepts/terminal-host/) on each server, as
 
 ## Adding a server
 
-Click **Add a server** in *Settings › Hosts*. The dialog offers two ways for Pinrail to reach the host.
+Click **Add a server** in *Settings › Hosts*. The dialog offers two ways for Pinrail to reach the host. Before you add the first server, the list shows the two ways as cards, and lists the hosts in your `~/.ssh/config`, each with **Add**.
 
 ### With SSH
 

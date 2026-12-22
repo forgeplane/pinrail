@@ -6720,7 +6720,7 @@ button.thread-line:hover strong {
   padding: 12px 14px;
 }
 .host-row + .host-row,
-.host-row + .hosts-empty {
+.host-row + .hosts-first-use {
   border-top: 1px solid var(--border);
 }
 .host-row-text {
@@ -7109,11 +7109,50 @@ button.thread-line:hover strong {
   background: var(--bg-hover);
   color: var(--text);
 }
-.hosts-empty {
-  padding: 22px 18px;
+/* Settings › Hosts before the first server */
+.hosts-first-use {
+  display: grid;
+  gap: 14px;
+  padding: 14px;
+}
+.hosts-ways {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.hosts-way {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: start;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
   color: var(--dim);
+}
+.hosts-way-text {
+  display: grid;
+  gap: 4px;
   font-size: var(--text-sm);
-  line-height: 1.5;
+  line-height: 1.45;
+}
+.hosts-way-text b {
+  color: var(--text);
+  font-weight: 500;
+}
+.hosts-config {
+  display: grid;
+  gap: 2px;
+}
+.hosts-config-host {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+}
+.hosts-config-host + .hosts-config-host {
+  border-top: 1px solid var(--border);
 }
 .host-install-progress {
   display: flex;

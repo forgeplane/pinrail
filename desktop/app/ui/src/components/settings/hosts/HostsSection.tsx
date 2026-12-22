@@ -10,6 +10,8 @@ import { errorMessage } from "../../../api/client";
 import { runtime, type Host } from "../../../api/runtime";
 import { SettingsGroup } from "../layout";
 import { AddHostDialog } from "./AddHostDialog";
+import type { AddMode } from "./AddHostHead";
+import { HostsFirstUse } from "./HostsFirstUse";
 import { HostPage } from "./HostPage";
 import { HostRow } from "./HostRow";
 import { InstallDialog, UninstallDialog } from "./InstallDialogs";
@@ -25,7 +27,8 @@ const REFRESH_MS = 3_000;
 export function HostsSection({ open }: { open: boolean }) {
   const [hosts, setHosts] = useState<Host[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  // how the server being added is reached
+  const [adding, setAdding] = useState<AddMode | null>(null);
   // the Pair with a code dialog, for a server that no longer pairs this computer
   const [pairingAgain, setPairingAgain] = useState(false);
   const [renaming, setRenaming] = useState<Host | null>(null);
@@ -96,6 +99,16 @@ export function HostsSection({ open }: { open: boolean }) {
     onRemove: () => setRemoving(host),
   });
 
+  const onAdded = (host: Host) => {
+    setAdding(null);
+    void load();
+    // a server that a key does not log in to opens its login at once, and
+    // the install follows, as it does for one a key logs in to
+    setAdded(host.id);
+    if (needsLogin(host)) logIn(host);
+    else if (host.link.install === "needed") setInstalling(host);
+  };
+
   return (
     <HostsPolling value={hurry}>
       {page ? null : <p className="settings-intro">The machines Pinrail starts agents on.</p>}
@@ -111,7 +124,7 @@ export function HostsSection({ open }: { open: boolean }) {
         <SettingsGroup
           caption="Hosts"
           action={
-            <button type="button" className="chrome-button settings-caption-action" onClick={() => setAdding(true)}>
+            <button type="button" className="chrome-button settings-caption-action" onClick={() => setAdding("ssh")}>
               <Plus size={13} /> Add a server
             </button>
           }
@@ -125,28 +138,10 @@ export function HostsSection({ open }: { open: boolean }) {
               onOpen={host.kind === "local" ? undefined : () => setOpened(host.id)}
             />
           ))}
-          {servers.length === 0 ? (
-            <div className="hosts-empty">
-              No servers yet. <b>Add a server</b> lists the hosts in your SSH config, takes a destination such as{" "}
-              <span className="mono">p@box</span>, or pairs with a server by code.
-            </div>
-          ) : null}
+          {servers.length === 0 ? <HostsFirstUse onAdd={setAdding} onAdded={onAdded} /> : null}
         </SettingsGroup>
       ) : null}
-      {adding ? (
-        <AddHostDialog
-          onAdded={(host) => {
-            setAdding(false);
-            void load();
-            // a server that a key does not log in to opens its login at once,
-            // and the install follows, as it does for one a key logs in to
-            setAdded(host.id);
-            if (needsLogin(host)) logIn(host);
-            else if (host.link.install === "needed") setInstalling(host);
-          }}
-          onClose={() => setAdding(false)}
-        />
-      ) : null}
+      {adding ? <AddHostDialog mode={adding} onAdded={onAdded} onClose={() => setAdding(null)} /> : null}
       {pairingAgain ? (
         <AddHostDialog
           mode="code"
