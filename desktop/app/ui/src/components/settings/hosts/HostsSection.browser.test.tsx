@@ -288,8 +288,8 @@ test("lists this computer first, then each server with its destination and state
   await expect.element(page.getByText("Ready", { exact: true })).toBeVisible();
   await expect.element(page.getByText("root@204.168.232.241")).toBeVisible();
   await expect.element(page.getByText("Checking…")).toBeVisible();
-  // this computer cannot be renamed or removed
-  expect(page.getByRole("button", { name: /^Actions for/ }).elements()).toHaveLength(1);
+  // this computer has no page, so it cannot be renamed or removed
+  expect(page.getByRole("button", { name: /^Open / }).elements()).toHaveLength(1);
 });
 
 test("with no server, the list shows the two ways to add one", async () => {
@@ -379,23 +379,23 @@ test("a server that cannot be reached is not added until Add it anyway", async (
 test("renames a host, and shows why a name is refused", async () => {
   fake.hosts = [local, box, { ...box, id: "h_lab", name: "lab", target: "lab" }];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Actions for box" }).click();
-  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await page.getByRole("button", { name: "Open box" }).click();
+  await page.getByRole("button", { name: "Rename" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabelText("Name").fill("lab");
   await dialog.getByRole("button", { name: "Rename" }).click();
   await expect.element(dialog.getByText("Another host is called lab.")).toBeVisible();
   await dialog.getByLabelText("Name").fill("build");
   await dialog.getByRole("button", { name: "Rename" }).click();
-  await expect.element(page.getByRole("button", { name: "Actions for build" })).toBeVisible();
+  await expect.element(page.getByRole("heading", { name: "build" })).toBeVisible();
 });
 
 test("Remove asks first, and says why a host with agents running stays", async () => {
   fake.hosts = [local, box];
   fake.refuseRemove = "An agent still runs on this host. Stop it before removing the host.";
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Actions for box" }).click();
-  await page.getByRole("menuitem", { name: "Remove" }).click();
+  await page.getByRole("button", { name: "Open box" }).click();
+  await page.getByRole("button", { name: "Remove box" }).click();
   const dialog = page.getByRole("dialog");
   await expect.element(dialog.getByRole("heading", { name: "Remove box?" })).toBeVisible();
   await dialog.getByRole("button", { name: "Remove" }).click();
@@ -989,7 +989,7 @@ const found: HostDirect = {
   direct: null,
 };
 
-test("a connected server says whether it is reached directly or over SSH", async () => {
+test("a server reached directly names its network in the list", async () => {
   fake.hosts = [
     local,
     { ...box, link: { ...linkedLink, connection: { enabled: true, state: "ready", route: "ssh" } } },
@@ -1004,7 +1004,7 @@ test("a connected server says whether it is reached directly or over SSH", async
     },
   ];
   await render(<HostsSection open />);
-  await expect.element(page.getByTestId("host-h_box").getByText("Over SSH")).toBeVisible();
+  expect(page.getByTestId("host-h_box").getByText("Over SSH").elements()).toHaveLength(0);
   await expect.element(page.getByTestId("host-h_lab").getByText("Direct over Tailscale")).toBeVisible();
 });
 
@@ -1248,8 +1248,8 @@ test("a server removed while it cannot be reached shows the command that unpairs
   fake.unpairCommand = command;
   fake.hosts = [local, pi];
   await render(<HostsSection open />);
-  await page.getByRole("button", { name: "Actions for pi" }).click();
-  await page.getByRole("menuitem", { name: "Remove" }).click();
+  await page.getByRole("button", { name: "Open pi" }).click();
+  await page.getByRole("button", { name: "Remove pi" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
   const dialog = page.getByRole("dialog", { name: "pi is removed" });
   await expect.element(dialog.getByText(command, { exact: true })).toBeVisible();

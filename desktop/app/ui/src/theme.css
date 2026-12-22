@@ -6750,11 +6750,23 @@ button.host-state-chip:hover {
    under them */
 .host-row {
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr) auto 190px 60px;
+  grid-template-columns: 30px minmax(0, 1fr) auto 24px;
   column-gap: 14px;
   row-gap: 8px;
   align-items: center;
-  padding: 12px 14px;
+  min-height: 60px;
+  padding: 10px 10px 10px 14px;
+}
+/* the header of the list: what it is, and Add a server */
+.hosts-head {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.hosts-head .settings-intro {
+  margin: 0;
 }
 .host-row + .host-row,
 .host-row + .hosts-first-use {
@@ -6763,23 +6775,15 @@ button.host-state-chip:hover {
 .host-row-text {
   min-width: 0;
 }
-.host-row-text .mono {
-  display: block;
+/* the line under a server's name: its destination, its direct route and
+   how many agents it has */
+.host-row-line {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.host-row-actions {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  justify-content: flex-end;
-}
-/* how many agents a server has */
-.host-row-count {
-  color: var(--dim);
-  font-size: var(--text-sm);
-  white-space: nowrap;
+.host-row-line > span + span::before {
+  content: " · ";
 }
 /* a state: a coloured dot, its name, and a detail after it */
 .host-state {

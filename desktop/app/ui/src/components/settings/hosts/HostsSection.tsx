@@ -115,7 +115,14 @@ export function HostsSection({ open }: { open: boolean }) {
 
   return (
     <HostsPolling value={hurry}>
-      {page ? null : <p className="settings-intro">The machines Pinrail starts agents on.</p>}
+      {page ? null : (
+        <div className="hosts-head">
+          <p className="settings-intro">The computers Pinrail starts agents on.</p>
+          <button type="button" className="chrome-button" onClick={() => setAdding("ssh")}>
+            <Plus size={13} /> Add a server
+          </button>
+        </div>
+      )}
       {error ? <p className="notice notice-danger">{error}</p> : null}
       {page ? (
         <HostPage
@@ -125,14 +132,7 @@ export function HostsSection({ open }: { open: boolean }) {
           onBack={() => setOpened(null)}
         />
       ) : hosts ? (
-        <SettingsGroup
-          caption="Hosts"
-          action={
-            <button type="button" className="chrome-button settings-caption-action" onClick={() => setAdding("ssh")}>
-              <Plus size={13} /> Add a server
-            </button>
-          }
-        >
+        <SettingsGroup>
           {hosts.map((host) => (
             <HostRow
               key={host.id}

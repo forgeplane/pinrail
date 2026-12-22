@@ -146,7 +146,7 @@ The machines on which Pinrail starts agents and terminals: this computer, and th
 | **Install Pinrail**, **Upgrade Pinrail** | Installs Pinrail's host on a server reached with SSH, or updates it to the app's version. |
 | **Direct connection** | In a connected server's menu: the address and the port on which the server's host takes connections from paired devices without SSH. |
 | **Paired devices** | Under a server with more than one paired computer: the computers that may connect to it directly. *Remove* stops one from connecting. |
-| **Rename**, **Remove** | In a server's menu. *Remove* forgets the server and leaves Pinrail installed there. **Uninstall Pinrail** deletes Pinrail from a server reached with SSH. |
+| **Rename**, **Remove** | On a server's page. *Remove* forgets the server and leaves Pinrail installed there. **Uninstall Pinrail** deletes Pinrail from a server reached with SSH. |
 
 ## Browser
 

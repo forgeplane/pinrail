@@ -1,7 +1,6 @@
-import { ChevronRight, Laptop, MoreHorizontal, Pencil, Server, Trash2 } from "lucide-react";
+import { ChevronRight, Laptop, Server } from "lucide-react";
 import { useState, type MouseEvent } from "react";
 import type { Host } from "../../../api/runtime";
-import { PopoverMenu } from "../../PopoverMenu";
 import { useHostAgents } from "./HostAgents";
 import { HostLogin } from "./HostLogin";
 import { stateOf, installProgress } from "./format";
@@ -12,9 +11,10 @@ import { HostProblem, localProblems, problems, useTryAgain, type HostActions, ty
 /** Whether a click landed on a control of the row, which handles it. */
 const onControl = (event: MouseEvent) => !!(event.target as HTMLElement).closest("button, a, input, details, pre");
 
-/** A host's row: its name and destination, how many agents it has, its
- *  state and its menu, then its most pressing problem with the button that
- *  fixes it. Clicking a server's row opens its page. */
+/** A host's row: its name, a line with its destination, its direct route
+ *  and how many agents it has, its state, then its most pressing problem
+ *  with the button that fixes it. Clicking a server's row opens its page,
+ *  which has Rename and Remove. */
 export function HostRow({
   host,
   loggingIn,
@@ -28,11 +28,17 @@ export function HostRow({
   /** opens the server's page; this computer has none */
   onOpen?: () => void;
 }) {
-  const [menu, setMenu] = useState<HTMLElement | null>(null);
   const [more, setMore] = useState(false);
   const { trying, tried, tryAgain } = useTryAgain(host, actions.onTryAgain);
   const local = host.kind === "local";
-  const state = trying ? { label: "Checking…", tone: "neutral" as const } : stateOf(host);
+  const known = stateOf(host);
+  // the route is in the line under the name, and only when it is direct
+  const state = trying
+    ? { label: "Checking…", tone: "neutral" as const }
+    : known.label === "Connected"
+      ? { ...known, detail: undefined }
+      : known;
+  const route = host.link.connection?.route === "direct" && known.label === "Connected" ? known.detail : undefined;
   const probe = host.link.probe;
   const linked = host.link.connection?.state === "ready";
   const agents = useHostAgents(host, !local && linked && host.link.install !== "uninstalling");
@@ -58,43 +64,26 @@ export function HostRow({
       <span className="settings-row-icon">{local ? <Laptop size={15} /> : <Server size={15} />}</span>
       <div className="host-row-text">
         <div className="settings-label">{host.name}</div>
-        <div className="settings-desc">
-          {local ? (
-            "Agents run here."
-          ) : host.kind === "direct" ? (
-            "Paired with a code"
-          ) : (
-            <span className="mono">{host.target}</span>
-          )}
-        </div>
-      </div>
-      <span className="host-row-count" data-testid="host-agent-count">
-        {count === null ? null : count === 0 ? "No agents" : `${count} ${count === 1 ? "agent" : "agents"}`}
-      </span>
-      <HostState {...state} />
-      <div className="host-row-actions">
         {local ? null : (
-          <>
-            <button
-              type="button"
-              className="bar-button"
-              aria-label={`Actions for ${host.name}`}
-              aria-haspopup="menu"
-              onClick={(event) => setMenu(event.currentTarget)}
-            >
-              <MoreHorizontal size={15} />
-            </button>
-            <button
-              type="button"
-              className="bar-button host-row-open"
-              aria-label={`Open ${host.name}`}
-              onClick={onOpen}
-            >
-              <ChevronRight size={15} />
-            </button>
-          </>
+          <div className="settings-desc host-row-line">
+            <span>{host.kind === "direct" ? "Paired with a code" : host.target}</span>
+            {route ? <span>{route}</span> : null}
+            {count === null ? null : (
+              <span data-testid="host-agent-count">
+                {count === 0 ? "No agents" : `${count} ${count === 1 ? "agent" : "agents"}`}
+              </span>
+            )}
+          </div>
         )}
       </div>
+      <HostState {...state} />
+      {local ? (
+        <span />
+      ) : (
+        <button type="button" className="bar-button host-row-open" aria-label={`Open ${host.name}`} onClick={onOpen}>
+          <ChevronRight size={15} />
+        </button>
+      )}
       {progress ? (
         <div className="host-install-progress host-row-progress" role="status">
           <span>{progress.text}</span>
@@ -115,18 +104,6 @@ export function HostRow({
           }
         />
       ))}
-      {menu ? (
-        <PopoverMenu
-          anchor={menu}
-          label={`Actions for ${host.name}`}
-          entries={[
-            { label: "Rename", icon: Pencil, onPick: actions.onRename },
-            { label: "Remove", icon: Trash2, onPick: actions.onRemove, danger: true },
-          ]}
-          align="right"
-          onClose={() => setMenu(null)}
-        />
-      ) : null}
     </div>
   );
 }
