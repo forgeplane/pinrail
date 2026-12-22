@@ -381,6 +381,28 @@ impl Logins {
         status
     }
 
+    /// Checks once whether `ssh` reaches `target` and logs in without
+    /// prompting, as before the person adds it as a server. Nothing is
+    /// recorded.
+    pub async fn try_target(&self, target: &str) -> LoginState {
+        // a folder that another user could reach is not used
+        if let Err(why) = self.create_dir() {
+            return LoginState::Unreachable(why);
+        }
+        let run = tokio::process::Command::new(&self.ssh)
+            .args(check_args(&self.dir, target))
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .kill_on_drop(true)
+            .output();
+        match tokio::time::timeout(CHECK_FOR, run).await {
+            Ok(Ok(out)) => classify(out.status.code(), &String::from_utf8_lossy(&out.stderr)),
+            Ok(Err(error)) => LoginState::Unreachable(format!("ssh could not be run: {error}")),
+            Err(_) => LoginState::Unreachable("The server did not answer in time.".into()),
+        }
+    }
+
     /// Checks the server at `target` now, unless a check of it is under
     /// way, and records what it found.
     pub async fn check(&self, host: &str, target: &str) -> LoginState {
@@ -399,28 +421,7 @@ impl Logins {
             entry.checking = true;
         }
         self.changed.notify_one();
-        let state = match self.create_dir() {
-            Ok(()) => {
-                let run = tokio::process::Command::new(&self.ssh)
-                    .args(check_args(&self.dir, target))
-                    .stdin(std::process::Stdio::null())
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::piped())
-                    .kill_on_drop(true)
-                    .output();
-                match tokio::time::timeout(CHECK_FOR, run).await {
-                    Ok(Ok(out)) => {
-                        classify(out.status.code(), &String::from_utf8_lossy(&out.stderr))
-                    }
-                    Ok(Err(error)) => {
-                        LoginState::Unreachable(format!("ssh could not be run: {error}"))
-                    }
-                    Err(_) => LoginState::Unreachable("The server did not answer in time.".into()),
-                }
-            }
-            // a folder that another user could reach is not used
-            Err(why) => LoginState::Unreachable(why),
-        };
+        let state = self.try_target(target).await;
         // a server is probed when it is first logged in to, and after each
         // new login, since what it has may have changed meanwhile
         let probed = match state {

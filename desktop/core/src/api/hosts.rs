@@ -25,6 +25,7 @@ pub fn routes() -> Router<ApiState> {
     Router::new()
         .route("/api/v1/hosts", get(list).post(add))
         .route("/api/v1/hosts/ssh-config", get(ssh_hosts))
+        .route("/api/v1/hosts/try", post(try_target))
         .route("/api/v1/hosts/pairings", post(start_pairing))
         .route(
             "/api/v1/hosts/pairings/{pairing}",
@@ -180,6 +181,30 @@ async fn add(
         .map_err(host_error)?;
     state.runtime().set_up_later(&host.id);
     Ok((StatusCode::CREATED, Json(host_json(&state, &host))).into_response())
+}
+
+/// Checks an SSH destination, `{target}`, before it is added: answers with
+/// `state` `logged_in`, `login_needed` when the server asks for a password,
+/// a code or a host key decision, or `unreachable`, with what `ssh` said in
+/// `message`. Nothing is added.
+async fn try_target(
+    State(state): State<Arc<Pinrail>>,
+    _person: Person,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, ApiError> {
+    let typed = body["target"].as_str().unwrap_or_default();
+    let destination =
+        config::destination(typed).map_err(|message| Error::invalid("target", message))?;
+    let trying = state.clone();
+    let found = tokio::spawn(async move { trying.logins().try_target(&destination.target).await })
+        .await
+        .map_err(|e| Error::Internal(e.to_string()))?;
+    use crate::hosts::login::LoginState;
+    Ok(Json(match found {
+        LoginState::LoggedIn | LoginState::Checking => json!({ "state": "logged_in" }),
+        LoginState::LoginNeeded(message) => json!({ "state": "login_needed", "message": message }),
+        LoginState::Unreachable(message) => json!({ "state": "unreachable", "message": message }),
+    }))
 }
 
 /// One host. This computer's also carries what its host process says of

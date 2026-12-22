@@ -688,3 +688,36 @@ async fn an_install_whose_request_is_dropped_still_ends() {
     let (status, host) = call(&app, "POST", &path, None).await;
     assert_eq!(status, StatusCode::OK, "{host}");
 }
+
+#[tokio::test]
+async fn a_destination_is_checked_before_it_is_added() {
+    let dir = tempfile::tempdir().unwrap();
+    let ssh = stand_in_ssh(dir.path());
+    let app = common::app_with(move |config| config.ssh_program = ssh);
+    let tried = async |target: &str| {
+        let body = json!({ "target": target });
+        call(&app, "POST", "/api/v1/hosts/try", Some(body)).await
+    };
+
+    let (status, found) = tried("p@key-box").await;
+    assert_eq!(status, StatusCode::OK, "{found}");
+    assert_eq!(found, json!({ "state": "logged_in" }));
+    let (_, found) = tried("p@pw-box").await;
+    assert_eq!(found["state"], "login_needed", "{found}");
+    assert_eq!(
+        found["message"],
+        "p@pw-box: Permission denied (publickey,password)."
+    );
+    let (_, found) = tried("p@down-box").await;
+    assert_eq!(found["state"], "unreachable", "{found}");
+    assert_eq!(
+        found["message"],
+        "ssh: connect to host p@down-box port 22: Connection refused"
+    );
+    let (status, _) = tried("").await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // nothing is added
+    let (_, listed) = call(&app, "GET", "/api/v1/hosts", None).await;
+    assert_eq!(listed["hosts"].as_array().unwrap().len(), 1, "{listed}");
+}
