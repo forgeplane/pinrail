@@ -28,6 +28,7 @@ pub mod code_pairing;
 pub mod direct;
 pub mod events;
 pub mod filter;
+pub mod firewall;
 pub mod folders;
 pub mod forward;
 pub mod holder;

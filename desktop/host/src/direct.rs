@@ -57,6 +57,17 @@ pub struct Direct {
     devices: Mutex<Option<ReadDevices>>,
     /// The pairing by code, which a device that proves the code joins.
     pairing: Arc<crate::code_pairing::CodePairing>,
+    /// Why devices may not reach the port last listened on, when the
+    /// firewall rule for it could not be added.
+    firewall: Mutex<Option<String>>,
+}
+
+/// Whether new listeners on `addresses` need the firewall rule: one of
+/// them is on an address other machines can reach, not loopback.
+fn needs_firewall_rule(addresses: impl IntoIterator<Item = SocketAddr>) -> bool {
+    addresses
+        .into_iter()
+        .any(|address| !address.ip().is_loopback())
 }
 
 /// How long the listener waits after an error accepting a connection.
@@ -108,6 +119,7 @@ impl Direct {
             keys: std::sync::OnceLock::new(),
             devices: Mutex::default(),
             pairing,
+            firewall: Mutex::default(),
         })
     }
 
@@ -226,7 +238,24 @@ impl Direct {
                 Err(error) => unavailable.push((address, error.to_string())),
             }
         }
+        let new = bound.iter().filter(|(_, l)| l.is_some()).map(|(a, _)| *a);
+        if needs_firewall_rule(new) {
+            let port = settings.port;
+            let allowed = tokio::task::spawn_blocking(move || crate::firewall::allow(port))
+                .await
+                .unwrap_or(Ok(()));
+            *self.firewall.lock().unwrap_or_else(|e| e.into_inner()) = allowed.err();
+        }
         (bound, unavailable)
+    }
+
+    /// Why devices may not reach the port last listened on, when the
+    /// firewall rule for it could not be added.
+    pub fn firewall(&self) -> Option<String> {
+        self.firewall
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     /// Serves the new listeners of `bound`, keeps its old ones, and stops
@@ -441,4 +470,27 @@ async fn pair(
     }
     let _ = crate::frame::write(&mut writer, &Frame::json(&answer)).await;
     let _ = writer.shutdown().await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Only a device on another machine needs the rule. The host's tests
+    /// listen on loopback at random ports, and an administrator's runs
+    /// would otherwise leave a rule for each.
+    #[test]
+    fn only_a_listener_other_machines_can_reach_needs_a_firewall_rule() {
+        let at = |text: &str| text.parse::<SocketAddr>().unwrap();
+        assert!(!needs_firewall_rule([]));
+        assert!(!needs_firewall_rule([
+            at("127.0.0.1:47620"),
+            at("[::1]:47620")
+        ]));
+        assert!(needs_firewall_rule([
+            at("127.0.0.1:47620"),
+            at("192.168.1.20:47620")
+        ]));
+        assert!(needs_firewall_rule([at("[fd7a:115c:a1e0::1]:47620")]));
+    }
 }

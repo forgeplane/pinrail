@@ -61,6 +61,9 @@ pub fn run(data_dir: &Path, args: Args) -> ExitCode {
         made["link"].as_str().unwrap_or_default(),
         made["address"].as_str().unwrap_or_default(),
     );
+    if let Some(firewall) = made["firewall"].as_str() {
+        println!("{firewall}\n");
+    }
     let request = loop {
         match client.call("host.pair_wait", json!({"pairing": made["pairing"]})) {
             Ok(found) if found["device"].is_string() => break found,

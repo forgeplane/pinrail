@@ -28,7 +28,10 @@ pub(super) async fn answer(
             };
             (
                 Some(match listened {
-                    Ok(addresses) => result(id, json!({ "listening": addresses })),
+                    Ok(addresses) => result(
+                        id,
+                        json!({ "listening": addresses, "firewall": shared.direct.firewall() }),
+                    ),
                     Err(e) => error(id, -32602, "invalid", &e),
                 }),
                 false,
@@ -219,6 +222,7 @@ pub(super) async fn pair_code(
         "network": crate::interfaces::network(&ip),
         "pairing": pairing.id,
         "expires_in": crate::code_pairing::PAIRING_FOR.as_secs(),
+        "firewall": shared.direct.firewall(),
     }))
 }
 

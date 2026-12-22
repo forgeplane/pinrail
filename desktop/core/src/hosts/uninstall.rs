@@ -124,7 +124,8 @@ fn windows_app_script() -> String {
 /// [`remove_script`], for a Windows server: stops the host, then deletes
 /// its files, the programs, and the copy of `pinrail.exe` in `~\.local\bin`
 /// when it is the installed one. The folder stays on the user's `PATH`, as
-/// `~/.local/bin` does on Linux. The host's processes can take a moment to
+/// `~/.local/bin` does on Linux. The host's firewall rules go too, when an
+/// administrator uninstalls. The host's processes can take a moment to
 /// let go of their files once it stopped, so a folder still in use is
 /// deleted again for up to 15 seconds.
 fn windows_remove_script() -> String {
@@ -156,6 +157,8 @@ foreach ($p in (Join-Path $d 'host'), (Join-Path $d 'sessions'), $b) {{
 if ((Test-Path -LiteralPath $d) -and -not (Get-ChildItem -LiteralPath $d -Force)) {{
   Remove-Item -LiteralPath $d
 }}
+Get-NetFirewallRule -DisplayName 'Pinrail host (TCP *)' -ErrorAction SilentlyContinue |
+  Remove-NetFirewallRule -ErrorAction SilentlyContinue
 'removed=1'
 "#,
         bin = crate::hosts::ssh::WINDOWS_BIN_DIR
