@@ -114,15 +114,26 @@ pub fn keep_own_output_from_children() {
 /// turn by the processes it starts, its standard streams included. A
 /// program run by PowerShell over SSH inherits PowerShell's own handles to
 /// the session's pipes, and a host that kept them would keep SSH waiting
-/// for as long as it runs. Windows does not list a process's handles, so
-/// every value a handle can take in a process that has not opened many is
-/// tried, which takes a few milliseconds. It is to be called before any
-/// other thread starts a process, since Rust passes a child its standard
-/// streams as inheritable handles.
+/// for as long as it runs. It is to be called before any other thread
+/// starts a process, since Rust passes a child its standard streams as
+/// inheritable handles.
+///
+/// Windows is asked for the list of this process's handles, which takes
+/// well under a millisecond. Where it does not give the list, every value a
+/// handle can take in a process that has not opened many is tried, which
+/// can take a quarter of a second.
 pub fn stop_passing_on_inherited_handles() {
     use windows_sys::Win32::Foundation::{
         GetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation,
     };
+    if let Some(handles) = inheritable_handles() {
+        for handle in handles {
+            // SAFETY: changes only whether the handle is inherited; one
+            // closed since it was listed fails.
+            unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) };
+        }
+        return;
+    }
     for value in (4..0x0010_0000usize).step_by(4) {
         let handle = value as HANDLE;
         let mut flags = 0;
@@ -134,6 +145,77 @@ pub fn stop_passing_on_inherited_handles() {
             }
         }
     }
+}
+
+/// The handles of this process that the processes it starts inherit, or
+/// `None` when Windows does not list them.
+fn inheritable_handles() -> Option<Vec<windows_sys::Win32::Foundation::HANDLE>> {
+    use windows_sys::Wdk::System::Threading::{
+        NtQueryInformationProcess, ProcessHandleInformation,
+    };
+    use windows_sys::Win32::Foundation::{HANDLE, STATUS_INFO_LENGTH_MISMATCH};
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+
+    // PROCESS_HANDLE_SNAPSHOT_INFORMATION and its entries, since Windows 8,
+    // which windows-sys does not define
+    #[repr(C)]
+    struct Header {
+        count: usize,
+        reserved: usize,
+    }
+    #[repr(C)]
+    struct Entry {
+        handle: HANDLE,
+        handle_count: usize,
+        pointer_count: usize,
+        access: u32,
+        object_type: u32,
+        attributes: u32,
+        reserved: u32,
+    }
+    // OBJ_INHERIT, among an entry's attributes
+    const INHERIT: u32 = 2;
+
+    let mut room = 1024usize;
+    // the process can open more handles between two tries
+    for _ in 0..8 {
+        let size = size_of::<Header>() + room * size_of::<Entry>();
+        let mut buffer = vec![0u64; size.div_ceil(8)];
+        let mut needed = 0u32;
+        // SAFETY: the buffer holds `size` bytes, aligned for the header and
+        // the entries.
+        let status = unsafe {
+            NtQueryInformationProcess(
+                GetCurrentProcess(),
+                ProcessHandleInformation,
+                buffer.as_mut_ptr().cast(),
+                size as u32,
+                &mut needed,
+            )
+        };
+        if status == STATUS_INFO_LENGTH_MISMATCH {
+            room = (needed as usize / size_of::<Entry>()).max(room) * 2;
+            continue;
+        }
+        if status < 0 {
+            return None;
+        }
+        // SAFETY: the call wrote the header, then as many entries as it
+        // counts, which are read no further than the buffer goes.
+        let entries = unsafe {
+            let count = (*buffer.as_ptr().cast::<Header>()).count.min(room);
+            let first = buffer.as_ptr().cast::<u8>().add(size_of::<Header>());
+            std::slice::from_raw_parts(first.cast::<Entry>(), count)
+        };
+        return Some(
+            entries
+                .iter()
+                .filter(|entry| entry.attributes & INHERIT != 0)
+                .map(|entry| entry.handle)
+                .collect(),
+        );
+    }
+    None
 }
 
 /// Starts `command` detached from this process: without a console, in a
