@@ -4,7 +4,6 @@
 
 use crate::common;
 
-#[cfg(unix)]
 use std::time::Duration;
 
 use axum::http::StatusCode;
@@ -173,44 +172,53 @@ async fn only_the_person_reads_and_changes_the_hosts() {
     }
 }
 
-/// A stand-in `ssh` in `dir`: a target with `key` logs in, one with `pw`
-/// needs a password until a login with `-M` has run, and any other is
-/// unreachable. A target with `lag` answers each call a second late. It
-/// records each call's arguments in `calls`.
-///
-/// On Unix only, as are the tests that use it: Windows' `ssh` refuses the
-/// options of the shared connection, so the app cannot reach a server over
-/// SSH there yet.
-#[cfg(unix)]
+/// Whether `ssh` can share a connection, which it cannot on Windows.
+const SHARES: bool = cfg!(unix);
+
+/// A stand-in `ssh` in `dir`: a target with `key` logs in, one with `new`
+/// has a host key that a login in a terminal has to accept first, one with
+/// `pw` asks for a password, and any other is unreachable. A login answers
+/// the password for good where the connection is shared. On Windows it
+/// refuses the options of a shared connection, as OpenSSH for Windows does.
+/// A target with `lag` answers each call a second late. It records each
+/// call's arguments in `calls`. The server runs Linux on x86-64.
 fn stand_in_ssh(dir: &std::path::Path) -> std::path::PathBuf {
-    use std::os::unix::fs::PermissionsExt;
-    let script = dir.join("ssh");
     let state = dir.join("state");
     let tools = state.join("home/tools");
     std::fs::create_dir_all(&tools).unwrap();
-    std::fs::write(tools.join("claude"), "#!/bin/sh\n").unwrap();
-    std::fs::set_permissions(tools.join("claude"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    common::script_program(&tools, "claude", "#!/bin/sh\n");
     std::fs::write(
         state.join("home/.profile"),
-        format!("PATH=\"{}:$PATH\"\n", tools.display()),
+        format!("PATH=\"{}:$PATH\"\n", common::in_sh(&tools)),
     )
     .unwrap();
-    std::fs::write(
-        &script,
-        format!(
+    as_system(dir, "Linux", "x86_64");
+    common::script_program(
+        dir,
+        "ssh",
+        &format!(
             r#"#!/bin/sh
+# a terminal on Windows does not have Git's tools on its PATH
+PATH="/usr/bin:/bin:$PATH"
 state='{state}'
 echo "$*" >> "$state/calls"
+case "{SHARES} $*" in
+  "false "*Control*|"false -M "*|"false -O "*) echo "getsockname failed: Not a socket" >&2; exit 255 ;;
+esac
 for last; do :; done
-target=$(echo "$*" | sed 's/.* -- \([^ ]*\).*/\1/')
+# only what sh does by itself, as Windows starts each program slowly
+target=" $*"; target=${{target#* -- }}; target=${{target%% *}}
 case "$target" in *lag*) sleep 1 ;; esac
-case "$1" in
-  -M) echo "$SSH_AUTH_SOCK" > "$state/ssh_agent"
+case "$*" in
+  "-O "*) exit 0 ;;
+  *BatchMode=yes*) ;;
+  # a login in a terminal
+  *) echo "$SSH_AUTH_SOCK" > "$state/ssh_agent"
       echo "p@pw's password: "
-      # a login that waits for its answer
+      # one that waits for its answer
       case "$target" in *slow*) exec sleep 30 ;; esac
-      touch "$state/$target"; exit 0 ;;
-  -O) exit 0 ;;
+      case "{SHARES} $target" in "false "*pw*) ;; *) : > "$state/$target" ;; esac
+      exit 0 ;;
 esac
 case "$last" in
   true) ;;
@@ -220,20 +228,33 @@ case "$last" in
 esac
 case "$target" in
   *key*) exit 0 ;;
+  *new*) [ -e "$state/$target" ] && exit 0
+        echo "Host key verification failed." >&2; exit 255 ;;
   *pw*) [ -e "$state/$target" ] && exit 0
         echo "$target: Permission denied (publickey,password)." >&2; exit 255 ;;
   *) echo "ssh: connect to host $target port 22: Connection refused" >&2; exit 255 ;;
 esac
 "#,
-            state = state.display()
+            state = common::in_sh(&state)
         ),
     )
-    .unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    script
 }
 
-#[cfg(unix)]
+/// Makes the stand-in server say it runs `system` on `cpu`, and that its
+/// name is `web-1.example.com`.
+fn as_system(dir: &std::path::Path, system: &str, cpu: &str) {
+    let tools = dir.join("state/home/tools");
+    let script = format!(
+        "case \"$1\" in -m) echo {cpu} ;; -n) echo web-1.example.com ;; *) echo {system} ;; esac"
+    );
+    let _ = std::fs::remove_file(tools.join("uname"));
+    // a link to one kept script, as macOS scans each new one when it first runs
+    #[cfg(unix)]
+    common::program(&tools, "uname", &script);
+    #[cfg(windows)]
+    common::script_program(&tools, "uname", &format!("#!/bin/sh\n{script}\n"));
+}
+
 async fn add(app: &common::App, target: &str) -> String {
     let (status, added) = call(
         app,
@@ -246,7 +267,6 @@ async fn add(app: &common::App, target: &str) -> String {
     added["id"].as_str().unwrap().to_string()
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn a_check_logs_in_with_a_key_and_says_when_a_login_is_needed() {
     let dir = tempfile::tempdir().unwrap();
@@ -269,6 +289,8 @@ async fn a_check_logs_in_with_a_key_and_says_when_a_login_is_needed() {
         host["link"]["message"],
         "p@pw-box: Permission denied (publickey,password)."
     );
+    // without a shared connection, a password logs in for one command only
+    assert_eq!(host["link"]["needs_key"] == true, !SHARES, "{host}");
     // a failed login is not tried again for 2 minutes
     let wait = host["link"]["next_try_in"].as_u64().unwrap();
     assert!((110..=120).contains(&wait), "{wait}");
@@ -276,20 +298,20 @@ async fn a_check_logs_in_with_a_key_and_says_when_a_login_is_needed() {
     let (_, host) = call(&app, "POST", &format!("/api/v1/hosts/{down}/check"), None).await;
     assert_eq!(host["link"]["state"], "unreachable");
 
-    // every check goes through the shared connection, and never prompts
+    // every check goes through the shared connection, where there is one,
+    // and never prompts
     let calls = std::fs::read_to_string(dir.path().join("state/calls")).unwrap();
     let checks: Vec<&str> = calls.lines().filter(|l| l.ends_with(" true")).collect();
     assert_eq!(checks.len(), 3, "{calls}");
     for line in checks {
         assert!(line.contains("BatchMode=yes"), "{line}");
-        assert!(line.contains("ControlMaster=auto"), "{line}");
-        assert!(line.contains("ControlPersist=yes"), "{line}");
+        assert_eq!(line.contains("ControlMaster=auto"), SHARES, "{line}");
+        assert_eq!(line.contains("ControlPersist=yes"), SHARES, "{line}");
     }
     let (status, _) = call(&app, "POST", "/api/v1/hosts/local/check", None).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
-#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_login_in_a_terminal_logs_the_server_in_once_it_exits() {
     use std::time::Instant;
@@ -307,9 +329,13 @@ async fn a_login_in_a_terminal_logs_the_server_in_once_it_exits() {
         assert!(Instant::now() < deadline, "the host did not connect");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    let pw = add(&app, "p@pw-box").await;
+    // a password lasts only as long as the shared connection, and the host
+    // key that the person accepts is kept everywhere
+    let target = if SHARES { "p@pw-box" } else { "p@new-box" };
+    let pw = add(&app, target).await;
     let (_, host) = call(&app, "POST", &format!("/api/v1/hosts/{pw}/check"), None).await;
     assert_eq!(host["link"]["state"], "login_needed");
+    assert!(host["link"].get("needs_key").is_none(), "{host}");
 
     let (status, login) = call(&app, "POST", &format!("/api/v1/hosts/{pw}/login"), None).await;
     assert_eq!(status, StatusCode::CREATED, "{login}");
@@ -331,12 +357,11 @@ async fn a_login_in_a_terminal_logs_the_server_in_once_it_exits() {
     let agent = std::fs::read_to_string(dir.path().join("state/ssh_agent")).unwrap();
     assert_eq!(agent.trim(), "/session/agent");
     let calls = std::fs::read_to_string(dir.path().join("state/calls")).unwrap();
-    let login = calls.lines().find(|l| l.starts_with("-M")).unwrap();
-    assert!(!login.contains("BatchMode"), "{login}");
-    assert!(login.ends_with("-- p@pw-box true"), "{login}");
+    let login = calls.lines().find(|l| !l.contains("BatchMode")).unwrap();
+    assert_eq!(login.starts_with("-M"), SHARES, "{login}");
+    assert!(login.ends_with(&format!("-- {target} true")), "{login}");
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn removing_a_server_closes_its_shared_connection() {
     let dir = tempfile::tempdir().unwrap();
@@ -347,11 +372,14 @@ async fn removing_a_server_closes_its_shared_connection() {
     let (status, _) = call(&app, "DELETE", &format!("/api/v1/hosts/{key}"), None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     let calls = std::fs::read_to_string(dir.path().join("state/calls")).unwrap();
-    assert!(calls.lines().any(|l| l.starts_with("-O exit")), "{calls}");
+    assert_eq!(
+        calls.lines().any(|l| l.starts_with("-O exit")),
+        SHARES,
+        "{calls}"
+    );
 }
 
 /// A core linked to a host, whose `ssh` is the stand-in in `dir`.
-#[cfg(unix)]
 async fn linked_with_ssh(dir: &std::path::Path) -> common::App {
     use std::time::{Duration, Instant};
     let ssh = stand_in_ssh(dir);
@@ -370,7 +398,6 @@ async fn linked_with_ssh(dir: &std::path::Path) -> common::App {
 }
 
 /// Whether the host still lists the terminal `id`, as `local:<id>`.
-#[cfg(unix)]
 async fn listed(app: &common::App, terminal: &str) -> bool {
     let (_, host) = call(app, "GET", "/api/v1/hosts/local", None).await;
     host["terminals"]["terminals"]
@@ -381,7 +408,6 @@ async fn listed(app: &common::App, terminal: &str) -> bool {
         .any(|t| format!("local:{}", t["terminal"].as_str().unwrap_or("")) == terminal)
 }
 
-#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn opening_a_login_twice_gives_the_same_terminal() {
     let dir = tempfile::tempdir().unwrap();
@@ -394,7 +420,6 @@ async fn opening_a_login_twice_gives_the_same_terminal() {
     assert_eq!(first["terminal"], second["terminal"], "{first} {second}");
 }
 
-#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn closing_an_unfinished_login_stops_its_terminal() {
     use std::time::{Duration, Instant};
@@ -419,7 +444,6 @@ async fn closing_an_unfinished_login_stops_its_terminal() {
     assert_ne!(again["terminal"], terminal.as_str());
 }
 
-#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_finished_login_leaves_no_terminal_behind() {
     use std::time::{Duration, Instant};
@@ -435,19 +459,10 @@ async fn a_finished_login_leaves_no_terminal_behind() {
     }
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn a_server_added_by_its_address_takes_its_machine_s_name() {
-    use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
     let ssh = stand_in_ssh(dir.path());
-    let uname = dir.path().join("state/home/tools/uname");
-    std::fs::write(
-        &uname,
-        "#!/bin/sh\n[ \"$1\" = -n ] && echo web-1.example.com && exit\nexec /usr/bin/uname \"$@\"\n",
-    )
-    .unwrap();
-    std::fs::set_permissions(&uname, std::fs::Permissions::from_mode(0o755)).unwrap();
     let app = common::app_with(move |config| config.ssh_program = ssh);
     let id = add(&app, "key@10.0.0.7").await;
     let (_, listed) = call(&app, "GET", &format!("/api/v1/hosts/{id}"), None).await;
@@ -455,10 +470,9 @@ async fn a_server_added_by_its_address_takes_its_machine_s_name() {
     let (_, host) = call(&app, "POST", &format!("/api/v1/hosts/{id}/check"), None).await;
     assert_eq!(host["name"], "web-1", "{host}");
     assert_eq!(host["target"], "key@10.0.0.7");
-    assert_eq!(host["system"], std::env::consts::OS);
+    assert_eq!(host["system"], "linux");
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn a_server_logged_in_to_is_probed_through_its_login_shell() {
     let dir = tempfile::tempdir().unwrap();
@@ -472,10 +486,7 @@ async fn a_server_logged_in_to_is_probed_through_its_login_shell() {
         probe["system"].as_str().is_some_and(|s| !s.is_empty()),
         "{probe}"
     );
-    assert_eq!(
-        probe["home"],
-        dir.path().join("state/home").to_str().unwrap()
-    );
+    assert_eq!(probe["home"], common::in_sh(&dir.path().join("state/home")));
     // the profile's PATH, which only a login shell reads, finds the agent
     assert_eq!(probe["agents"][0]["id"], "claude-code", "{probe}");
     assert_eq!(probe["agents"][0]["label"], "Claude Code");
@@ -488,33 +499,16 @@ async fn a_server_logged_in_to_is_probed_through_its_login_shell() {
     assert_eq!(probes, 1, "{calls}");
 }
 
-/// Makes the stand-in server's login shell say it runs Linux on x86-64.
-#[cfg(unix)]
-fn as_linux(dir: &std::path::Path) {
-    use std::os::unix::fs::PermissionsExt;
-    let uname = dir.join("state/home/tools/uname");
-    std::fs::write(
-        &uname,
-        "#!/bin/sh\ncase \"$1\" in -m) echo x86_64 ;; *) echo Linux ;; esac\n",
-    )
-    .unwrap();
-    std::fs::set_permissions(&uname, std::fs::Permissions::from_mode(0o755)).unwrap();
-}
-
 /// A folder of server archives, as `mise run host:archive` writes them,
 /// with an x86-64 archive whose programs report `version`.
-#[cfg(unix)]
 fn archives(dir: &std::path::Path, version: &str) -> std::path::PathBuf {
-    use std::os::unix::fs::PermissionsExt;
     let staging = dir.join("staging");
     std::fs::create_dir_all(&staging).unwrap();
     for (program, says) in [
         ("pinrail-host", format!("pinrail-host/{version}")),
         ("pinrail", format!("pinrail {version}")),
     ] {
-        let path = staging.join(program);
-        std::fs::write(&path, format!("#!/bin/sh\necho '{says}'\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        common::script_program(&staging, program, &format!("#!/bin/sh\necho '{says}'\n"));
     }
     let out = dir.join("archives");
     std::fs::create_dir_all(&out).unwrap();
@@ -534,12 +528,24 @@ fn archives(dir: &std::path::Path, version: &str) -> std::path::PathBuf {
     out
 }
 
-#[cfg(unix)]
+/// Checks that the server linked `link` to `to`. Git's `ln -s` copies the
+/// file on Windows, where the stand-in server runs.
+fn is_linked(link: &std::path::Path, to: &std::path::Path) {
+    if cfg!(windows) {
+        assert_eq!(std::fs::read(link).unwrap(), std::fs::read(to).unwrap());
+    } else {
+        let to_there = link
+            .parent()
+            .unwrap()
+            .join(std::fs::read_link(link).unwrap());
+        assert_eq!(to_there, to);
+    }
+}
+
 #[tokio::test]
 async fn installing_puts_both_programs_on_the_server_and_links_pinrail() {
     let dir = tempfile::tempdir().unwrap();
     let ssh = stand_in_ssh(dir.path());
-    as_linux(dir.path());
     let folder = archives(dir.path(), pinrail_core::VERSION);
     let app = common::app_with(move |config| {
         config.ssh_program = ssh;
@@ -555,10 +561,7 @@ async fn installing_puts_both_programs_on_the_server_and_links_pinrail() {
     let bin = home.join(".local/share/pinrail/bin");
     assert!(bin.join("pinrail-host").is_file());
     assert!(bin.join("pinrail").is_file());
-    assert_eq!(
-        std::fs::read_link(home.join(".local/bin/pinrail")).unwrap(),
-        bin.join("pinrail")
-    );
+    is_linked(&home.join(".local/bin/pinrail"), &bin.join("pinrail"));
     // nothing of the copy is left behind
     let left: Vec<_> = std::fs::read_dir(&bin)
         .unwrap()
@@ -572,12 +575,10 @@ async fn installing_puts_both_programs_on_the_server_and_links_pinrail() {
     assert_eq!(host["link"]["probe"]["host_version"], pinrail_core::VERSION);
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn another_pinrail_on_the_server_is_left_alone() {
     let dir = tempfile::tempdir().unwrap();
     let ssh = stand_in_ssh(dir.path());
-    as_linux(dir.path());
     let folder = archives(dir.path(), pinrail_core::VERSION);
     let theirs = dir.path().join("state/home/.local/bin/pinrail");
     std::fs::create_dir_all(theirs.parent().unwrap()).unwrap();
@@ -597,12 +598,10 @@ async fn another_pinrail_on_the_server_is_left_alone() {
     );
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn programs_that_do_not_report_this_version_are_not_installed() {
     let dir = tempfile::tempdir().unwrap();
     let ssh = stand_in_ssh(dir.path());
-    as_linux(dir.path());
     // an archive whose programs are of another version
     let folder = archives(dir.path(), "0.0.1");
     let app = common::app_with(move |config| {
@@ -618,7 +617,6 @@ async fn programs_that_do_not_report_this_version_are_not_installed() {
     assert_eq!(std::fs::read_dir(&bin).unwrap().count(), 0);
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn a_server_not_logged_in_to_is_not_installed_on() {
     let dir = tempfile::tempdir().unwrap();
@@ -630,10 +628,8 @@ async fn a_server_not_logged_in_to_is_not_installed_on() {
     assert_eq!(status, StatusCode::CONFLICT);
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn a_mac_server_gets_this_macs_host_bundle_and_pinrail() {
-    use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
     let ssh = stand_in_ssh(dir.path());
     // the stand-in server says it is a Mac with this computer's CPU
@@ -642,13 +638,7 @@ async fn a_mac_server_gets_this_macs_host_bundle_and_pinrail() {
     } else {
         std::env::consts::ARCH
     };
-    let uname = dir.path().join("state/home/tools/uname");
-    std::fs::write(
-        &uname,
-        format!("#!/bin/sh\ncase \"$1\" in -m) echo {cpu} ;; *) echo Darwin ;; esac\n"),
-    )
-    .unwrap();
-    std::fs::set_permissions(&uname, std::fs::Permissions::from_mode(0o755)).unwrap();
+    as_system(dir.path(), "Darwin", cpu);
     // this Mac's programs: the host in its bundle, and the CLI
     let mine = dir.path().join("mine");
     let host = mine.join("Pinrail Host.app/Contents/MacOS/pinrail-host");
@@ -664,8 +654,9 @@ async fn a_mac_server_gets_this_macs_host_bundle_and_pinrail() {
         (&host, format!("pinrail-host/{version}")),
         (&cli, format!("pinrail {version}")),
     ] {
-        std::fs::write(path, format!("#!/bin/sh\necho '{says}'\n")).unwrap();
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let name = path.file_name().unwrap().to_str().unwrap();
+        let script = format!("#!/bin/sh\necho '{says}'\n");
+        common::script_program(path.parent().unwrap(), name, &script);
     }
     let app = common::app_with(move |config| {
         config.ssh_program = ssh;
@@ -680,9 +671,9 @@ async fn a_mac_server_gets_this_macs_host_bundle_and_pinrail() {
     let bin = dir.path().join("state/home/.local/share/pinrail/bin");
     // the bundle arrives whole, and pinrail-host is a link into it
     assert!(bin.join("Pinrail Host.app/Contents/Info.plist").is_file());
-    assert_eq!(
-        std::fs::read_link(bin.join("pinrail-host")).unwrap(),
-        std::path::Path::new("Pinrail Host.app/Contents/MacOS/pinrail-host")
+    is_linked(
+        &bin.join("pinrail-host"),
+        &bin.join("Pinrail Host.app/Contents/MacOS/pinrail-host"),
     );
     assert!(bin.join("pinrail").is_file());
     assert_eq!(after["link"]["probe"]["host_version"], version, "{after}");
@@ -690,7 +681,6 @@ async fn a_mac_server_gets_this_macs_host_bundle_and_pinrail() {
 
 /// Sends a request and drops it after `after`, as a window that closes
 /// does.
-#[cfg(unix)]
 async fn cancelled(app: &common::App, method: &str, path: &str, after: Duration) {
     let dropped = tokio::time::timeout(after, call(app, method, path, None)).await;
     assert!(
@@ -699,7 +689,6 @@ async fn cancelled(app: &common::App, method: &str, path: &str, after: Duration)
     );
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn a_check_whose_request_is_dropped_still_ends() {
     let dir = tempfile::tempdir().unwrap();
@@ -720,12 +709,10 @@ async fn a_check_whose_request_is_dropped_still_ends() {
     }
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn an_install_whose_request_is_dropped_still_ends() {
     let dir = tempfile::tempdir().unwrap();
     let ssh = stand_in_ssh(dir.path());
-    as_linux(dir.path());
     let folder = archives(dir.path(), pinrail_core::VERSION);
     let app = common::app_with(move |config| {
         config.ssh_program = ssh;
@@ -749,7 +736,6 @@ async fn an_install_whose_request_is_dropped_still_ends() {
     assert_eq!(status, StatusCode::OK, "{host}");
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn a_destination_is_checked_before_it_is_added() {
     let dir = tempfile::tempdir().unwrap();

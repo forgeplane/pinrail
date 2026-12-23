@@ -17,6 +17,8 @@ Choose **With SSH** when you can log in to the server with `ssh`. Type its desti
 
 Pinrail uses your SSH config, your keys and your SSH agent, as `ssh` does in your terminal. If the server needs a password or a two-factor code, a terminal opens on its page, where you log in once. Later, its page shows **Log in** when it needs a login again. Pinrail then keeps that connection open and uses it for the server.
 
+On Windows, Pinrail can log in to a server only with an SSH key or an SSH agent, because `ssh` on Windows cannot keep a connection open for later commands. If the server asks for a password or a code, its page shows **SSH key needed**. Add your public key to `~/.ssh/authorized_keys` on the server, and run `ssh-add` on your computer if the key has a passphrase. To connect without a key, [pair the server with a code](#pair-with-a-code). When you connect to a server for the first time, **Log in** opens a terminal in which you accept its host key.
+
 When the server is ready, click **New session** on its page to start an agent there. If Pinrail is not installed on the server, the list shows **Pinrail not installed**, and its page names the agents that Pinrail found there. Click **Install Pinrail** on the page, which then shows the progress of the installation. Pinrail can install itself on a Linux or [Windows](#windows-servers) server, and on a Mac with the same kind of processor as this computer. Once it is installed, the app connects to the server, and its page shows **Connected**.
 
 On a Linux server, Pinrail also turns on lingering for your user, so that the agents keep running after you log out. If the server does not allow it, the page shows the command to run there.

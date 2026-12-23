@@ -371,7 +371,7 @@ pub async fn install(
         target.into(),
         format!("sh -c '{}'", script(archive.len(), version)),
     ]);
-    let mut child = tokio::process::Command::new(ssh)
+    let mut child = crate::hosts::ssh::command(ssh)
         .args(&args)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())

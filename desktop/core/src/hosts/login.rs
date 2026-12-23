@@ -7,6 +7,10 @@
 //! decision shows **Log in**, which opens a Pinrail terminal running
 //! `ssh -M`, where the person answers. A failed login is tried again after
 //! 2 minutes, then 5, then every 10, and never prompts.
+//!
+//! On Windows, `ssh` cannot share a connection, so each command logs in by
+//! itself, with a key or an SSH agent. **Log in** then only settles a host
+//! key decision: a password would be asked again for the next command.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -18,6 +22,7 @@ use tokio::time::Instant;
 
 use crate::Pinrail;
 use crate::db::HostKind;
+use crate::hosts::ssh::command;
 
 /// The longest Unix socket path the system accepts, without the final NUL.
 const MAX_SOCKET_PATH: usize = if cfg!(target_os = "macos") { 103 } else { 107 };
@@ -95,9 +100,17 @@ fn windows_remote(args: &str) -> String {
 /// How long starting the installed host on a server may take.
 const START_WITHIN: std::time::Duration = std::time::Duration::from_secs(60);
 
+/// Whether `ssh` can share a connection. OpenSSH for Windows cannot: with
+/// the options for it, it fails with "getsockname failed: Not a socket".
+const SHARES: bool = cfg!(unix);
+
 /// The options that make `ssh` use the server's shared connection at
-/// `dir`, creating it when it is not there.
+/// `dir`, creating it when it is not there; none where `ssh` cannot share
+/// one.
 fn shared(dir: &Path) -> Vec<String> {
+    if !SHARES {
+        return Vec::new();
+    }
     vec![
         "-o".into(),
         "ControlMaster=auto".into(),
@@ -124,12 +137,16 @@ pub fn check_args(dir: &Path, target: &str) -> Vec<String> {
 }
 
 /// The arguments of a login in a terminal: the person answers what `ssh`
-/// asks, and the shared connection it opens stays after it exits.
+/// asks, and the shared connection it opens, where there is one, stays
+/// after it exits.
 pub fn login_args(dir: &Path, target: &str) -> Vec<String> {
-    let mut args = vec!["-M".into()];
-    // -M makes this ssh the shared connection; ControlMaster=auto would not
-    // change that, as the first value given wins
-    args.extend(shared(dir).into_iter().skip(2));
+    let mut args = Vec::new();
+    if SHARES {
+        // -M makes this ssh the shared connection; ControlMaster=auto would
+        // not change that, as the first value given wins
+        args.push("-M".into());
+        args.extend(shared(dir).into_iter().skip(2));
+    }
     args.extend(["--".into(), target.into(), "true".into()]);
     args
 }
@@ -189,6 +206,16 @@ pub fn classify(code: Option<i32>, stderr: &str) -> LoginState {
     } else {
         LoginState::Unreachable(said)
     }
+}
+
+/// Whether a login in a terminal would settle what `ssh` said in
+/// `message` without a shared connection: a host key decision, which `ssh`
+/// keeps. It does not keep a password or a code.
+fn settled_without_sharing(message: &str) -> bool {
+    let message = message.to_ascii_lowercase();
+    ["host key", "authenticity of host", "host identification"]
+        .iter()
+        .any(|said| message.contains(said))
 }
 
 /// A server's login, as the watcher keeps it.
@@ -297,7 +324,7 @@ impl Logins {
         ];
         args.extend(shared(&self.dir));
         args.extend(["--".to_string(), target.to_string(), remote]);
-        let run = tokio::process::Command::new(&self.ssh)
+        let run = command(&self.ssh)
             .args(&args)
             .stdin(std::process::Stdio::null())
             .kill_on_drop(true)
@@ -345,6 +372,9 @@ impl Logins {
     /// Creates the folder of the shared connections, which only this user
     /// can open, or says why it cannot be used.
     fn create_dir(&self) -> Result<(), String> {
+        if !SHARES {
+            return Ok(());
+        }
         private_folder(&self.dir).map_err(|error| {
             format!(
                 "Pinrail cannot keep its SSH connections in {}: {error}",
@@ -366,12 +396,19 @@ impl Logins {
         let mut status = match &entry.state {
             LoginState::Checking => json!({"enabled": true, "state": "checking"}),
             LoginState::LoggedIn => json!({"enabled": true, "state": "logged_in"}),
-            LoginState::LoginNeeded(message) => json!({
-                "enabled": true,
-                "state": "login_needed",
-                "message": message,
-                "next_try_in": next_try_in,
-            }),
+            LoginState::LoginNeeded(message) => {
+                let mut status = json!({
+                    "enabled": true,
+                    "state": "login_needed",
+                    "message": message,
+                    "next_try_in": next_try_in,
+                });
+                // only a key or an SSH agent can log in
+                if !SHARES && !settled_without_sharing(message) {
+                    status["needs_key"] = json!(true);
+                }
+                status
+            }
             LoginState::Unreachable(message) => json!({
                 "enabled": true,
                 "state": "unreachable",
@@ -412,7 +449,7 @@ impl Logins {
         if let Err(why) = self.create_dir() {
             return LoginState::Unreachable(why);
         }
-        let run = tokio::process::Command::new(&self.ssh)
+        let run = command(&self.ssh)
             .args(check_args(&self.dir, target))
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
@@ -806,7 +843,10 @@ impl Logins {
     pub async fn forget(&self, host: &str, target: &str) {
         self.entries().remove(host);
         self.changed.notify_one();
-        let close = tokio::process::Command::new(&self.ssh)
+        if !SHARES {
+            return;
+        }
+        let close = command(&self.ssh)
             .args(exit_args(&self.dir, target))
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
@@ -1024,12 +1064,24 @@ mod tests {
     fn a_check_never_prompts_and_ends_its_options_before_the_target() {
         let args = check_args(Path::new("/d/ssh"), "p@box");
         assert!(args.windows(2).any(|w| w == ["-o", "BatchMode=yes"]));
-        assert!(args.contains(&"ControlPath=\"/d/ssh/%C\"".to_string()));
+        let control = "ControlPath=\"/d/ssh/%C\"".to_string();
+        assert_eq!(args.contains(&control), SHARES);
         assert_eq!(&args[args.len() - 3..], ["--", "p@box", "true"]);
         let login = login_args(Path::new("/d/ssh"), "p@box");
-        assert_eq!(login[0], "-M");
+        assert_eq!(login[0] == "-M", SHARES);
         assert!(!login.contains(&"BatchMode=yes".to_string()));
-        assert!(login.contains(&"ControlPersist=yes".to_string()));
+        assert_eq!(login.contains(&"ControlPersist=yes".to_string()), SHARES);
+    }
+
+    #[test]
+    fn without_a_shared_connection_a_login_settles_only_a_host_key() {
+        assert!(settled_without_sharing("Host key verification failed."));
+        assert!(!settled_without_sharing(
+            "p@box: Permission denied (publickey,password)."
+        ));
+        assert!(!settled_without_sharing(
+            "p@box: Permission denied (keyboard-interactive)."
+        ));
     }
 
     #[test]

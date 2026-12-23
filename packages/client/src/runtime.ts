@@ -80,6 +80,9 @@ export type Host = {
     state: string;
     message?: string;
     next_try_in?: number;
+    /** with `login_needed`, whether only an SSH key or an SSH agent can log
+     *  in, as on Windows, where `ssh` cannot keep a password's login */
+    needs_key?: boolean;
     /** on this computer, while another one uses it: which, and whether it
      *  took the host from this one, as in `connection` for a server */
     by?: HostHolder;

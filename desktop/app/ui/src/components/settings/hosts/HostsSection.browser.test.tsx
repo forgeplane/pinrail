@@ -520,6 +520,34 @@ test("a server that needs a login says why in short, when it is tried again, and
   await expect.poll(() => fake.stoppedLogins).toEqual(["h_box", "h_box"]);
 });
 
+test("a server that needs an SSH key says what to do, and offers no login", async () => {
+  fake.hosts = [local];
+  fake.checks["p@pw"] = { ...passwordBox.link, needs_key: true };
+  await render(<HostsSection open onLeave={onLeave} />);
+  await page.getByRole("button", { name: "Add a server" }).click();
+  await page.getByRole("dialog").getByLabelText("Destination").fill("p@pw");
+  await page.getByRole("dialog").getByRole("button", { name: "Add server" }).click();
+  await expect.element(page.getByText("pw needs an SSH key")).toBeVisible();
+  await expect.element(page.getByText("Add your public key to", { exact: false })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Log in to pw" })).not.toBeInTheDocument();
+  expect(fake.logins).toEqual([]);
+  await page.getByRole("button", { name: "Try pw again" }).click();
+  await expect.poll(() => fake.checked.length).toBe(2);
+});
+
+test("a login that finds that the server needs a key closes and says so", async () => {
+  fake.hosts = [
+    local,
+    { ...box, link: { enabled: true, state: "login_needed", message: "Host key verification failed." } },
+  ];
+  await render(<HostsSection open onLeave={onLeave} />);
+  await page.getByRole("button", { name: "Log in to box" }).click();
+  await expect.element(page.getByTestId("login-terminal")).toBeVisible();
+  fake.hosts = [local, { ...box, link: { ...passwordBox.link, needs_key: true } }];
+  await expect.element(page.getByTestId("login-terminal")).not.toBeInTheDocument();
+  await expect.element(page.getByText("box needs an SSH key")).toBeVisible();
+});
+
 const refused = { enabled: true, state: "unreachable", message: "ssh: connect to host pi port 22: Connection refused" };
 
 test("an unreachable server offers Try again, which checks it at once, and no login", async () => {

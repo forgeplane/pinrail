@@ -35,6 +35,7 @@ export type StateLabel =
   | "Not supported"
   | "Pinrail not installed"
   | "Log in needed"
+  | "SSH key needed"
   | "Unreachable"
   | "Checking…";
 
@@ -100,7 +101,7 @@ export function stateOf(host: Host): { label: StateLabel; tone: Tone; detail?: s
     case "logged_in":
       return loggedIn(host);
     case "login_needed":
-      return { label: "Log in needed", tone: "warn" };
+      return { label: host.link.needs_key ? "SSH key needed" : "Log in needed", tone: "warn" };
     case "unreachable":
       return { label: "Unreachable", tone: "danger" };
     default:
@@ -125,6 +126,7 @@ const STATE_LINES: Record<StateLabel, (name: string) => string | null> = {
   "Not supported": (name) => `Pinrail does not support ${name}`,
   "Pinrail not installed": (name) => `Pinrail is not installed on ${name}`,
   "Log in needed": (name) => `Log in to ${name}`,
+  "SSH key needed": (name) => `${name} needs an SSH key`,
   Unreachable: (name) => `${name} cannot be reached`,
   "Checking…": (name) => `Checking ${name}…`,
 };
@@ -198,8 +200,8 @@ export function reconnecting(host: Host): string | null {
   return reason ? `The connection to the server dropped: ${sentence(reason)}` : "The connection to the server dropped.";
 }
 
-/** Whether the server needs the person to log in. */
-export const needsLogin = (host: Host) => host.link.state === "login_needed";
+/** Whether the server needs the person to log in, in a terminal. */
+export const needsLogin = (host: Host) => host.link.state === "login_needed" && !host.link.needs_key;
 
 /** What ssh said, ending as a sentence ends. */
 export const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);

@@ -93,7 +93,7 @@ fn find_ssh() -> PathBuf {
     env::var_os("PATH")
         .iter()
         .flat_map(env::split_paths)
-        .map(|dir| dir.join("ssh"))
+        .map(|dir| dir.join(if cfg!(windows) { "ssh.exe" } else { "ssh" }))
         .find(|path| path.is_file())
         .unwrap_or_else(|| PathBuf::from("ssh"))
 }

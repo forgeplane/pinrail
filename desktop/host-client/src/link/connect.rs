@@ -149,7 +149,11 @@ async fn command(
     String,
 > {
     use tokio::io::{AsyncBufReadExt, AsyncReadExt};
-    let mut child = tokio::process::Command::new(program)
+    let mut command = tokio::process::Command::new(program);
+    // the app has no console for the command to show
+    #[cfg(windows)]
+    command.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+    let mut child = command
         .args(args)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())

@@ -64,9 +64,10 @@ pub fn routes() -> Router<ApiState> {
 
 /// A host as Settings shows it, with its state: this computer's from its
 /// link, and a server's from its login: `checking`, `logged_in`,
-/// `login_needed` or `unreachable`, with what `ssh` said and when it is
-/// tried again, and its `connection`, the state of the link to its host,
-/// once the core links to it.
+/// `login_needed`, with `needs_key` when only a key can log in, or
+/// `unreachable`, with what `ssh` said and when it is tried again, and its
+/// `connection`, the state of the link to its host, once the core links to
+/// it.
 fn host_json(state: &Pinrail, host: &HostRow) -> Value {
     let link = if host.id == LOCAL {
         state.runtime().status()

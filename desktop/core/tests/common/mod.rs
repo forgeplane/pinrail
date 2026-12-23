@@ -268,6 +268,79 @@ fn shim(dir: &std::path::Path, name: &str, script: &std::path::Path) {
     .unwrap();
 }
 
+/// The program behind [`script_program`]: it runs the script named as it is,
+/// but for the `.exe`, with the `sh` in `STAND_IN_SH` as it was built.
+#[cfg(windows)]
+const SCRIPT_RUNNER: &str = r#"fn main() {
+    let script = std::env::current_exe().unwrap().with_extension("");
+    let status = std::process::Command::new(env!("STAND_IN_SH"))
+        .arg(script)
+        .args(std::env::args_os().skip(1))
+        .status()
+        .unwrap();
+    std::process::exit(status.code().unwrap_or(1));
+}
+"#;
+
+/// Writes `script` as the program `name` in `dir`, and returns the program:
+/// on Windows an `.exe` that runs the script with Git's `sh`, since a batch
+/// file takes no argument with a line break. The `.exe` is built once, under
+/// Cargo's target folder.
+#[cfg(windows)]
+pub fn script_program(dir: &std::path::Path, name: &str, script: &str) -> std::path::PathBuf {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    (SCRIPT_RUNNER, sh()).hash(&mut hasher);
+    let kept = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"));
+    let built = kept.join(format!("script-runner-{:016x}.exe", hasher.finish()));
+    if !built.is_file() {
+        // built in a folder of its own and renamed, as other tests may
+        // build or run it meanwhile
+        let own = tempfile::tempdir_in(kept).unwrap();
+        let source = own.path().join("script_runner.rs");
+        let fresh = own.path().join("script_runner.exe");
+        std::fs::write(&source, SCRIPT_RUNNER).unwrap();
+        let status = std::process::Command::new("rustc")
+            .args(["--edition", "2024", "-o"])
+            .args([&fresh, &source])
+            .env("STAND_IN_SH", sh())
+            .status()
+            .expect("rustc, for the tests' programs");
+        assert!(status.success(), "building the script runner failed");
+        if let Err(error) = std::fs::rename(&fresh, &built) {
+            assert!(built.is_file(), "{}: {error}", built.display());
+        }
+    }
+    std::fs::write(dir.join(name), script).unwrap();
+    let program = dir.join(format!("{name}.exe"));
+    std::fs::copy(&built, &program).unwrap();
+    program
+}
+
+/// Writes `script` as the program `name` in `dir`, and returns the program.
+#[cfg(unix)]
+pub fn script_program(dir: &std::path::Path, name: &str, script: &str) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let program = dir.join(name);
+    std::fs::write(&program, script).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    program
+}
+
+/// `path` as a shell script takes it: on Windows as Git's `sh` writes it,
+/// `C:\\Users` as `/c/Users`.
+pub fn in_sh(path: &std::path::Path) -> String {
+    let path = path.to_string_lossy();
+    match path.as_bytes() {
+        [drive, b':', ..] if cfg!(windows) => format!(
+            "/{}{}",
+            (*drive as char).to_ascii_lowercase(),
+            path[2..].replace('\\', "/")
+        ),
+        _ => path.into_owned(),
+    }
+}
+
 /// Links `name` in `dir` to a script that runs `script`, written once for
 /// its content under Cargo's target folder: macOS scans a new executable
 /// for about 25 seconds the first time it runs, longer than a program has

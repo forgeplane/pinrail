@@ -48,6 +48,19 @@ pub(crate) fn encoded_powershell(script: &str) -> String {
     )
 }
 
+/// The command that runs `program`, which is `ssh` or `scp`, without a
+/// console window of its own on Windows, where the app has no console.
+pub(crate) fn command(program: &Path) -> tokio::process::Command {
+    #[cfg_attr(unix, allow(unused_mut))]
+    let mut command = tokio::process::Command::new(program);
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
+
 /// What a script printed on the server.
 pub(crate) struct Output {
     pub stdout: String,
@@ -154,7 +167,7 @@ pub(crate) async fn copy_to(
         file.to_string_lossy().into_owned(),
         scp_destination(target, path),
     ]);
-    let out = tokio::process::Command::new(scp_beside(ssh))
+    let out = command(&scp_beside(ssh))
         .args(&args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
@@ -193,7 +206,7 @@ async fn run_on(
     let mut args = vec!["-o".to_string(), "BatchMode=yes".into(), "-T".into()];
     args.extend(shared);
     args.extend(["--".into(), target.into(), remote.into()]);
-    let mut child = tokio::process::Command::new(ssh)
+    let mut child = command(ssh)
         .args(&args)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())

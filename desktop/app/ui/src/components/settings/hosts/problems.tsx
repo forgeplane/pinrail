@@ -1,6 +1,7 @@
 import { TriangleAlert } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { Host } from "../../../api/runtime";
+import { onWindows as appOnWindows } from "../../../lib/platform";
 import { ServerCommand } from "./ServerCommand";
 import {
   holderLine,
@@ -80,9 +81,33 @@ export function problems(
       tone: "warn",
       step: "login",
       text: `Pinrail needs you to log in to this server${why}`,
-      help: "This server asks for a password or a code. You log in once, in a terminal that opens here.",
+      // on Windows, a server that asks for a password needs a key instead
+      help: appOnWindows
+        ? "This computer does not trust the server's host key yet. Log in to accept it, in a terminal that opens here."
+        : "This server asks for a password or a code. You log in once, in a terminal that opens here.",
       ssh: link.message,
       action: { label: "Log in", name: `Log in to ${host.name}`, onClick: actions.onLogIn, primary: true },
+    });
+  } else if (link.needs_key) {
+    list.push({
+      tone: "warn",
+      step: "login",
+      text: "This server does not accept an SSH key of yours. Pinrail on Windows cannot log in with a password or a code.",
+      help: (
+        <>
+          Pinrail on Windows cannot log in with a password or a code. Add your public key to{" "}
+          <span className="mono">~/.ssh/authorized_keys</span> on the server, then try again. If the key has a
+          passphrase, also run <span className="mono">ssh-add</span> on this computer. To connect without a key, remove
+          this server and add it with <b>Pair with a code</b>.
+        </>
+      ),
+      ssh: link.message,
+      action: {
+        label: actions.trying ? "Trying…" : "Try again",
+        name: `Try ${host.name} again`,
+        onClick: actions.onTryAgain,
+        busy: actions.trying,
+      },
     });
   } else if (link.state === "unreachable") {
     list.push({
@@ -283,11 +308,11 @@ export function problems(
 }
 
 /** Try again, shown for a moment at least, and whether the person tried
- *  since the server became unreachable. */
+ *  since the server became unreachable or refused their key. */
 export function useTryAgain(host: Host, onTryAgain: () => Promise<void>) {
   const [trying, setTrying] = useState(false);
   const [tried, setTried] = useState(false);
-  const unreachable = host.link.state === "unreachable";
+  const unreachable = host.link.state === "unreachable" || !!host.link.needs_key;
   if (tried && !unreachable) setTried(false);
   const tryAgain = () => {
     setTrying(true);
