@@ -2261,24 +2261,17 @@ test("the Record button adds a recording of a tab to the message, which the agen
   });
   await page.getByRole("link", { name: "Themes" }).click();
   await page.waitForURL(/themes\.html/);
-  // the recorder has the new page, which a busy computer can be slow to tell it
+  // the panel is a tab here, and Chrome takes no screenshot of the page once
+  // the panel is in front of it: every step has its screenshot before that
   await expect
-    .poll(() =>
-      worker.evaluate(
-        () =>
-          new Promise<string[]>((resolve, reject) => {
-            const opened = indexedDB.open("pinrail-recording", 2);
-            opened.onsuccess = () => {
-              const listed = opened.result.transaction("steps").objectStore("steps").getAll();
-              listed.onsuccess = () => resolve(listed.result.map((step: { kind: string }) => step.kind));
-              listed.onerror = () => reject(listed.error);
-            };
-            opened.onerror = () => reject(opened.error);
-          }),
-      ),
-    )
-    .toContain("navigation");
-  await page.waitForTimeout(1_500);
+    .poll(async () => (await keptSteps(worker)).map((step) => [step.kind, step.shot]))
+    .toEqual([
+      ["type", true],
+      ["press", true],
+      ["click", true],
+      ["click", true],
+      ["navigation", true],
+    ]);
 
   await panel.bringToFront();
   await stop.click();
