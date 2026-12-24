@@ -24,6 +24,7 @@ mod shell_profile;
 mod startup;
 mod uninstall;
 mod updater;
+pub mod view_network;
 mod window_buttons;
 
 use std::path::{Path, PathBuf};
@@ -835,6 +836,7 @@ pub fn run() {
             }
             open_urls(app, args.iter().map(String::as_str));
         }))
+        .plugin(view_network::plugin())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_notification::init())
         // the window's size and position come back on the next launch;

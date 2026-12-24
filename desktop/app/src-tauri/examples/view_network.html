@@ -1,0 +1,45 @@
+<!doctype html>
+<body></body>
+<script>
+const KIND = "view";
+const PORTS = __PORTS__[KIND];
+// the same script in a frame of another kind
+const source = document.currentScript.textContent;
+const as = (kind) => source.replace(/^const KIND = .*$/m, `const KIND = "${kind}";`);
+const page = (kind) => `<body></body><script>${as(kind)}</` + "script>";
+const add = (attributes) => document.body.append(Object.assign(document.createElement("iframe"), attributes));
+
+if (KIND === "view") {
+  add({ srcdoc: page("srcdoc") });
+  add({ src: "javascript:" + encodeURIComponent(as("javascript") + ";void 0") });
+  add({});
+}
+if (KIND === "srcdoc") add({ srcdoc: page("nested") });
+
+// what opens a connection here, or in a window this frame can reach
+const NAMES = ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCIceTransport"];
+const found = NAMES.filter((name) => name in window);
+for (const other of [parent, top, ...Array.from(frames)]) {
+  try {
+    found.push(...NAMES.filter((name) => other !== window && other[name]).map((name) => `another window's ${name}`));
+  } catch {
+    // a window of another origin
+  }
+}
+top.postMessage({ kind: KIND, found: found.join(" ") }, "*");
+
+const link = document.createElement("link");
+link.rel = "preconnect";
+link.href = `http://127.0.0.1:${PORTS.preconnect}/`;
+document.head.append(link);
+
+// relay only, so that no address of this computer is announced on the network
+const server = (port, transport) => ({ urls: `turn:127.0.0.1:${port}?transport=${transport}`, username: "u", credential: "c" });
+const connection = new RTCPeerConnection({
+  iceTransportPolicy: "relay",
+  iceServers: [server(PORTS.udp, "udp"), server(PORTS.tcp, "tcp")],
+});
+window.kept = connection;
+connection.createDataChannel("out");
+connection.createOffer().then((offer) => connection.setLocalDescription(offer));
+</script>

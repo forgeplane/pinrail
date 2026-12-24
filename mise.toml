@@ -141,6 +141,11 @@ dir = "{{config_root}}/desktop/app"
 depends = ["ghostty:wasm"]
 run = "node ui/bench/terminal/check.mjs"
 
+[tasks."check:views"]
+description = "Plugin views: what they can send to the network from the app's web view, with listeners on this computer only"
+dir = "{{config_root}}/desktop"
+run = "cargo run -q -p pinrail-desktop --example view_network"
+
 [tasks."dev:desktop"]
 description = "Desktop app with the UI dev server and live reload, and the current terminal host"
 dir = "{{config_root}}/desktop/app"
