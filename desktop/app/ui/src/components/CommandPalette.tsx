@@ -157,10 +157,9 @@ export function CommandPalette({
   const q = query.trim().toLowerCase();
   const all = filter === "all";
 
-  useEffect(() => {
-    const focus = window.setTimeout(() => input.current?.focus(), 0);
-    return () => window.clearTimeout(focus);
-  }, []);
+  // at once, not on a timer: the keys pressed right after the one that opens
+  // the palette reach the page before a timer runs
+  useEffect(() => input.current?.focus(), []);
   // every work item, found by its key or its title as the person types:
   // read the first time they are asked for, not on every opening
   const wantsItems = filter === "items" || (filter === "all" && !!q);

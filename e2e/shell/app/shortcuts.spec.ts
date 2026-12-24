@@ -80,3 +80,26 @@ test("⌘1 to ⌘3 go to the Inbox, Work items and Sessions pages, and ⌘4 open
   await page.getByRole("link", { name: /^Work items/ }).hover();
   await expect(page.getByRole("tooltip")).toContainText("2");
 });
+
+test("what is typed right after ⌘K lands in the palette's search", async ({ page }) => {
+  await page.goto("/#/");
+  // the app is busy after the key, as with a long list to draw, so that the
+  // next keys wait for it
+  await page.evaluate(() =>
+    window.addEventListener("keydown", (event) => {
+      if (event.key !== "k") return;
+      const until = performance.now() + 500;
+      while (performance.now() < until);
+    }),
+  );
+  // sent in this order without waiting for the page to answer each
+  const { keyboard } = page;
+  await Promise.all([
+    keyboard.down("ControlOrMeta"),
+    keyboard.down("k"),
+    keyboard.up("k"),
+    keyboard.up("ControlOrMeta"),
+    ...[..."inbox"].flatMap((key) => [keyboard.down(key), keyboard.up(key)]),
+  ]);
+  await expect(page.getByRole("dialog", { name: "Search" }).getByRole("combobox")).toHaveValue("inbox");
+});

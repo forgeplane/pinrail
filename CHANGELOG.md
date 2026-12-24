@@ -13,6 +13,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Fixed
 
+- Keep the first letters you type right after Ctrl+K or Ctrl+P on Windows.
+  On a busy computer the search could open without them.
 - Keep the last click and its screenshot when you stop a Record button
   recording right after it. The browser extension could lose them, and a
   recording with no other step was dropped.
