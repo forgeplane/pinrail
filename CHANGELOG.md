@@ -13,6 +13,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Fixed
 
+- Draw a session only once it has loaded. A long session showed only its
+  messages to other sessions and its runs for a moment.
 - Leave everything Pinrail draws on a page out of the screenshots that
   agents take. The outline of **Follow agent**, pick markers and the
   recording bar could show in them.

@@ -526,9 +526,12 @@ export function Thread({
   // message box shows at its top
   const waitingMessages = useMemo(() => messages.filter(waitsOnAgent), [messages]);
   const sent = useMemo(() => sentTexts(messages, turns), [messages, turns]);
+  // the runs and what it did with other sessions are read on their own, and
+  // can answer long before a long thread: they are drawn with it
   const entries = useMemo(
-    () => entriesOf(items, statuses, messages, comments, itemEvents, turns, runs, delegated),
-    [items, statuses, messages, comments, itemEvents, turns, runs, delegated],
+    () =>
+      entriesOf(items, statuses, messages, comments, itemEvents, turns, loaded ? runs : [], loaded ? delegated : []),
+    [items, statuses, messages, comments, itemEvents, turns, loaded, runs, delegated],
   );
   // a long thread draws its newest entries, and the rest as the person
   // scrolls up or, a chunk a frame, while find searches them, unless it
@@ -553,10 +556,10 @@ export function Thread({
   });
   // the session's start is drawn before the entries, in a line of its own
   // unless its first run is joined to it
-  const startedAt = session && whole ? session.first_at : null;
+  const startedAt = session && loaded && whole ? session.first_at : null;
   const leading = startedAt && !joinedStart(shown, startedAt) ? 1 : 0;
   useLayoutEffect(() => {
-    drawnRef.current = { shown, leading: loaded ? leading : 0 };
+    drawnRef.current = { shown, leading };
   });
   // where it was left, once it is drawn
   useLayoutEffect(() => {

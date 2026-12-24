@@ -9,6 +9,7 @@ import { session } from "../testing/items";
 import { cleanup, render } from "../testing/render";
 import { Thread } from "./Thread";
 import { takeRequestedHost } from "../lib/hosts";
+import { rememberSessions } from "../lib/knownSessions";
 import "../theme.css";
 
 vi.mock("../api/client", async (real) => (await import("../testing/core")).fakeClient(await real()));
@@ -716,6 +717,58 @@ test("the thread shows the sessions its agent started, messaged and stopped, and
   expect(delegated.reads).toBe(reads);
   core.notice(sent(me));
   await expect.poll(() => delegated.reads).toBe(reads + 1);
+});
+
+test("a thread draws nothing until it has loaded, whatever answers before it", async () => {
+  // a session of its own: the threads opened lately are kept
+  const fields = { id: "s-slow", title: "Lead the fixes" };
+  rememberSessions([session(fields)]);
+  sessionRuns.runs = [
+    {
+      id: "run-9",
+      host: "h",
+      agent: "claude-code",
+      kind: "start",
+      state: "ended",
+      terminal: null,
+      folder: "/work",
+      started_at: "2026-11-19T09:00:00Z",
+      ended_at: "2026-11-19T09:06:00Z",
+      end_reason: "exited",
+      exit_code: 0,
+      exit_signal: null,
+      session: { agent: "claude-code", id: "s-slow", agent_session: null, name: null },
+    },
+  ];
+  delegated.answer = {
+    runs: [],
+    sent: [
+      {
+        to: { agent: "codex", id: "c-1", name: "Fix the login" },
+        message: { id: 3, text: "Now say goodbye", sent_at: "2026-11-19T09:03:00Z" },
+      },
+    ],
+  };
+  let answer = () => {};
+  const slow = new Promise<void>((resolve) => (answer = resolve));
+  core.answer("session", async () => {
+    await slow;
+    return { session: session(fields), items: [], statuses: [step(2, "Reading the items")], messages: [] };
+  });
+  core.answer("items", { items: [] });
+  await render(<Thread session={{ agent: "claude-code", id: "s-slow" }} />, {
+    route: "/sessions/claude-code/s-slow",
+  });
+  await expect.element(heading()).toHaveTextContent("Lead the fixes");
+  const timeline = document.querySelector(".thread-items")!;
+  // the lines of the other sessions and the runs have been read by now
+  await expect.poll(() => delegated.reads).toBeGreaterThan(0);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(timeline.textContent).toBe("");
+
+  answer();
+  await expect.element(page.getByText("Reading the items").first()).toBeVisible();
+  await expect.element(page.getByTestId("thread-delegated")).toBeVisible();
 });
 
 test("switching back to the summary focuses this thread's reply box", async () => {
