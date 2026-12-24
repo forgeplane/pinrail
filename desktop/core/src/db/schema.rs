@@ -323,6 +323,53 @@ ALTER TABLE parent_new RENAME TO parent;";
     }
 
     #[test]
+    fn the_processes_of_sessions_outside_pinrail_are_kept_as_outside() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+        let before: Vec<Migration> = MIGRATIONS
+            .iter()
+            .copied()
+            .filter(|m| m.0 < 20261224120000)
+            .collect();
+        run(&conn, &before).unwrap();
+        for (session, state, pid) in [
+            ("outside", "idle", 1),
+            ("stopped", "stopped", 2),
+            ("run", "working", 3),
+        ] {
+            conn.execute(
+                "INSERT INTO sessions (agent, id, first_at, last_at)
+                   VALUES ('claude-code', ?1, 'x', 'x')",
+                [session],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO session_presence (agent, session, state, source, pid, proc_started,
+                   event_at, state_at, state_since, updated_at)
+                   VALUES ('claude-code', ?1, ?2, 'hook', ?3, 's', 'x', 'x', 'x', 'x')",
+                rusqlite::params![session, state, pid],
+            )
+            .unwrap();
+        }
+        conn.execute_batch(
+            "INSERT INTO runs (id, host_id, agent, kind, folder, state, created_by, started_at)
+               VALUES ('run_1', 'local', 'claude-code', 'start', '/', 'running', 'app', 'x');
+             INSERT INTO run_sessions (run_id, agent, session, bound_at)
+               VALUES ('run_1', 'claude-code', 'run', 'x');",
+        )
+        .unwrap();
+        run(&conn, MIGRATIONS).unwrap();
+        let kept: Vec<(String, i64)> = conn
+            .prepare("SELECT session, pid FROM outside_processes")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(kept, [("outside".to_string(), 1)]);
+    }
+
+    #[test]
     fn a_migration_this_build_does_not_know_is_refused() {
         let conn = Connection::open_in_memory().unwrap();
         let known = [(20260101000000, "a", "CREATE TABLE a (x);")];

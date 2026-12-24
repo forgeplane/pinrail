@@ -721,7 +721,7 @@ impl Reviews {
             };
             self.report(&agent, &id, &report, false, now)?;
         }
-        Ok(())
+        Ok(self.db.forget_outside(&crate::presence::alive)?)
     }
 
     /// Deletes the sessions known only from their hooks that reported

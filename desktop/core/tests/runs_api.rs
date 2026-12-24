@@ -1380,6 +1380,186 @@ async fn a_session_running_in_another_terminal_is_resumed_when_asked_to_anyway()
     assert_eq!(refused["anyway"], false, "{refused}");
 }
 
+/// This test's process, for an agent in a terminal outside Pinrail.
+fn outside_process() -> (i64, String) {
+    let pid = std::process::id();
+    let started = pinrail_runtime::process::process(pid).unwrap().started;
+    (i64::from(pid), started)
+}
+
+/// A hook's report from an agent that runs outside Pinrail.
+async fn report_outside(
+    app: &App,
+    agent_session: &str,
+    event: &str,
+    process: &(i64, String),
+    folder: &str,
+) {
+    let (status, answer) = call(
+        app,
+        "POST",
+        &format!("/api/v1/sessions/claude-code/{agent_session}/reports"),
+        Some(
+            json!({"event": event, "at": chrono::Utc::now().to_rfc3339(),
+                    "process": {"pid": process.0, "started": process.1},
+                    "origin": {"folder": folder}}),
+        ),
+    )
+    .await;
+    assert!(status.is_success(), "{status} {answer}");
+}
+
+fn presence(app: &App, session: &str) -> pinrail_core::db::PresenceRow {
+    common::db(app)
+        .presence("claude-code", session)
+        .unwrap()
+        .unwrap()
+}
+
+async fn stopped(app: &App, session: &str) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while presence(app, session).state != "stopped" {
+        assert!(Instant::now() < deadline, "{:?}", presence(app, session));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// A session of the agent `process` outside Pinrail, which works, opened in
+/// Pinrail too: the session's id and its run's.
+async fn opened_in_both(app: &App, process: &(i64, String), folder: &str) -> (String, String) {
+    report_outside(app, "c-both", "prompt", process, folder).await;
+    let session = common::sid(app, "claude-code", "c-both");
+    let (status, resumed) = resume_anyway(app, "claude-code", &session).await;
+    assert_eq!(status, StatusCode::CREATED, "{resumed}");
+    token(folder).await;
+    (session, resumed["run"]["id"].as_str().unwrap().to_string())
+}
+
+async fn stop_run(app: &App, run: &str) {
+    let (status, _) = call(app, "POST", &format!("/api/v1/runs/{run}/stop"), None).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    run_becomes(app, run, |r| r["state"] == "ended").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_goes_on_in_pinrail_after_its_other_terminal_closes() {
+    let app = linked().await;
+    let folder = folder(&app, "both");
+    let outside = outside_process();
+    let (session, run) = opened_in_both(&app, &outside, &folder).await;
+
+    // the end of the other terminal's agent ends the turn it worked on
+    report_outside(&app, "c-both", "ended", &outside, &folder).await;
+    let now = presence(&app, &session);
+    assert_eq!((now.state.as_str(), now.stop_reason), ("idle", None));
+    let own = common::db(&app).run(&run).unwrap().unwrap().process;
+    assert_eq!(now.pid, own.map(|p| p.0));
+
+    stop_run(&app, &run).await;
+    stopped(&app, &session).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_goes_on_in_pinrail_after_its_other_agent_is_killed() {
+    let app = linked().await;
+    let folder = folder(&app, "killed");
+    // a process that no longer runs: this pid with another start
+    let killed = (i64::from(std::process::id()), "long ago".to_string());
+    let (session, run) = opened_in_both(&app, &killed, &folder).await;
+
+    let nowhere = app.dir.path().join("nowhere");
+    let check = || {
+        let now = chrono::Utc::now();
+        app.state.reviews().check_presence(&nowhere, now).unwrap();
+    };
+    check();
+    assert_eq!(presence(&app, &session).state, "idle");
+
+    stop_run(&app, &run).await;
+    stopped(&app, &session).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_report_from_another_terminal_leaves_the_state_to_the_run_s_agent() {
+    let app = linked().await;
+    let folder = folder(&app, "records");
+    std::fs::write(std::path::Path::new(&folder).join("records"), "").unwrap();
+    let killed = (i64::from(std::process::id()), "long ago".to_string());
+    let (session, run) = opened_in_both(&app, &killed, &folder).await;
+    let own = common::db(&app).run(&run).unwrap().unwrap().process;
+    let own = own.map(|p| p.0);
+
+    // the run's agent asks a question in its terminal, and then a hook of
+    // the other terminal's agent reports
+    common::record(
+        std::path::Path::new(&folder),
+        "state=blocked:kind=question:app=claude-code",
+    )
+    .await;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while presence(&app, &session).state != "needs_input" {
+        assert!(Instant::now() < deadline, "{:?}", presence(&app, &session));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    report_outside(&app, "c-both", "working", &killed, &folder).await;
+    assert_eq!(presence(&app, &session).pid, own);
+
+    let nowhere = app.dir.path().join("nowhere");
+    let now = chrono::Utc::now();
+    app.state.reviews().check_presence(&nowhere, now).unwrap();
+    assert_eq!(presence(&app, &session).state, "needs_input");
+    stop_run(&app, &run).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_goes_on_in_its_other_terminal_after_its_run_stops() {
+    let app = linked().await;
+    let folder = folder(&app, "reverse");
+    let outside = outside_process();
+    let (session, run) = opened_in_both(&app, &outside, &folder).await;
+    // the run's agent is the last to report
+    let token = token(&folder).await;
+    let own = common::db(&app).run(&run).unwrap().unwrap().process;
+    let own = own.unwrap();
+    let working = json!({"event": "working"});
+    let (status, _) = report(&app, "c-both", working, &own, &token).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(presence(&app, &session).pid, Some(own.0));
+
+    stop_run(&app, &run).await;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while presence(&app, &session).state == "working" {
+        assert!(Instant::now() < deadline, "the run's end was not recorded");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let now = presence(&app, &session);
+    assert_eq!((now.state.as_str(), now.pid), ("idle", Some(outside.0)));
+
+    report_outside(&app, "c-both", "ended", &outside, &folder).await;
+    assert_eq!(presence(&app, &session).state, "stopped");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_in_two_other_terminals_stops_with_the_last_of_them() {
+    let app = common::app();
+    let folder = folder(&app, "two");
+    let first = outside_process();
+    // the process that started this test
+    let parent = pinrail_runtime::process::process(std::process::id())
+        .and_then(|p| pinrail_runtime::process::process(p.parent))
+        .unwrap();
+    let second = (i64::from(parent.pid), parent.started);
+    report_outside(&app, "c-two", "started", &first, &folder).await;
+    report_outside(&app, "c-two", "prompt", &second, &folder).await;
+    let session = common::sid(&app, "claude-code", "c-two");
+
+    report_outside(&app, "c-two", "ended", &second, &folder).await;
+    let now = presence(&app, &session);
+    assert_eq!((now.state.as_str(), now.pid), ("idle", Some(first.0)));
+    report_outside(&app, "c-two", "ended", &first, &folder).await;
+    assert_eq!(presence(&app, &session).state, "stopped");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_agents_a_restart_stopped_are_listed_until_dismissed() {
     let app = common::app();

@@ -67,12 +67,21 @@ impl super::Runtime {
             Some(token) => self.db.run_for_token(&digest(token), now)?,
             None => None,
         };
+        let ending = matches!(report.event, ReportEvent::Ended { .. });
+        // the session the token's run is in: a report on it with the token
+        // is the run's, even when its process cannot be told to be
+        let current = run.as_ref().and_then(|run| run.session.clone());
         let lookup = |pid: u32| pinrail_runtime::process::process(pid);
         let Some(run) = run.filter(|run| {
             let agent = |p: &Process| pinrail_runtime::runs_as(&run.agent, p);
             own_process(run, report.process.as_ref(), &agent, &lookup)
         }) else {
             let (session, _) = self.db.resolve_session(agent, agent_session, now)?;
+            if let Some(process) = &report.process {
+                let outside = !current.is_some_and(|(a, id)| a == agent && id == session);
+                self.db
+                    .set_outside(agent, &session, process, outside, ending)?;
+            }
             return Ok(Ok(Admitted {
                 session,
                 cleared: None,
@@ -102,6 +111,10 @@ impl super::Runtime {
             RunResolved::Session { id, bound, .. } => (id, bound),
             RunResolved::Mismatch(run) => return Ok(Err(mismatch(&run, agent, agent_session))),
         };
+        if let Some(process) = &report.process {
+            self.db
+                .set_outside(agent, &session, process, false, ending)?;
+        }
         let mut cleared = None;
         if let Some(bound) = bound {
             let (event, attrs) = &bound.event;

@@ -6,7 +6,7 @@
 use chrono::{DateTime, Duration, Utc};
 use serde_json::{Value, json};
 
-use crate::db::{Next, PresenceRow, ReportEvent, StoredState};
+use crate::db::{Next, OtherAgent, PresenceRow, ReportEvent, StoredState};
 
 /// How long a session may report nothing while it works before its state
 /// is no longer known.
@@ -24,7 +24,9 @@ pub fn alive(pid: i64, started: &str) -> bool {
 /// The state `event` moves the session to from `stored`, or `None` when the
 /// report changes nothing: an `ended` report from another process than the
 /// session's, while that one still runs, since two processes can hold one
-/// Claude Code session. `alive` says whether a recorded process still runs.
+/// Claude Code session. When the session's own process ends while another
+/// agent goes on in the session, the session is idle in that one. `alive`
+/// says whether a recorded process still runs.
 pub fn next(
     event: &ReportEvent,
     stored: Option<&StoredState>,
@@ -35,6 +37,7 @@ pub fn next(
         state: state.to_string(),
         wait: None,
         stop_reason: None,
+        process: None,
     };
     Some(match event {
         // a start says the session is there, and idle only when nothing
@@ -48,6 +51,7 @@ pub fn next(
                     .clone()
                     .map(|k| (k, s.wait_tool.clone(), s.wait_summary.clone())),
                 stop_reason: s.stop_reason.clone(),
+                process: None,
             },
             _ => plain("idle"),
         },
@@ -74,6 +78,7 @@ pub fn next(
                 state: "needs_input".to_string(),
                 wait: Some((kind.clone(), detail.0, detail.1)),
                 stop_reason: None,
+                process: None,
             }
         }
         ReportEvent::Ended { reason } => {
@@ -85,6 +90,20 @@ pub fn next(
             };
             if other {
                 return None;
+            }
+            let goes_on = stored.and_then(|s| {
+                s.others.iter().find_map(|other| match other {
+                    OtherAgent::Run(process) => Some((s, process.clone())),
+                    OtherAgent::Outside((pid, started)) => {
+                        alive(*pid, started).then(|| (s, Some((*pid, started.clone()))))
+                    }
+                })
+            });
+            if let Some((stored, process)) = goes_on {
+                return (stored.state != "stopped").then(|| Next {
+                    process,
+                    ..plain("idle")
+                });
             }
             Next {
                 state: "stopped".to_string(),
@@ -98,6 +117,7 @@ pub fn next(
                     Some("restart") => "restart".to_string(),
                     _ => "ended".to_string(),
                 }),
+                process: None,
             }
         }
     })
@@ -218,6 +238,7 @@ mod tests {
             stop_reason: None,
             pid: process.map(|p| p.0),
             proc_started: process.map(|p| p.1.to_string()),
+            others: Vec::new(),
         }
     }
 

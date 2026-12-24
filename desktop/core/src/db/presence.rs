@@ -195,6 +195,18 @@ pub struct StoredState {
     pub stop_reason: Option<String>,
     pub pid: Option<i64>,
     pub proc_started: Option<String>,
+    /// The other agents in the session when a report ends one of them.
+    pub others: Vec<OtherAgent>,
+}
+
+/// Another agent in the session of the one that ended.
+#[derive(Debug, Clone, PartialEq)]
+pub enum OtherAgent {
+    /// A live run of Pinrail's, with its process once it is known. The host
+    /// reports its end, and on a server only the host can see its process.
+    Run(Option<(i64, String)>),
+    /// A process outside Pinrail, which may have ended without saying so.
+    Outside((i64, String)),
 }
 
 impl StoredState {
@@ -220,6 +232,9 @@ pub struct Next {
     pub state: String,
     pub wait: Option<(String, Option<String>, Option<String>)>,
     pub stop_reason: Option<String>,
+    /// The process that has the session from now on, when it is not the one
+    /// that reported.
+    pub process: Option<(i64, String)>,
 }
 
 /// How the presence service moves a session's state on a report: from the
@@ -290,7 +305,7 @@ impl Db {
         // a hook's clock is never later than the core's
         let at = activity(report.at.min(now));
         create_hidden(&tx, agent, id, &report.origin, now)?;
-        let stored = tx
+        let mut stored = tx
             .query_row(
                 "SELECT state, wait_kind, wait_tool, wait_summary, stop_reason, event_at,
                    state_at, state_since, pid, proc_started, source
@@ -306,6 +321,7 @@ impl Db {
                             stop_reason: r.get(4)?,
                             pid: r.get(8)?,
                             proc_started: r.get(9)?,
+                            others: Vec::new(),
                         },
                         source: r.get(10)?,
                         event_at: r.get(5)?,
@@ -315,6 +331,20 @@ impl Db {
                 },
             )
             .optional()?;
+        let outside = match &report.process {
+            Some(process) => is_outside(&tx, process)?,
+            None => false,
+        };
+        if let (ReportEvent::Ended { .. }, Some(process)) = (&report.event, &report.process) {
+            tx.execute(
+                "DELETE FROM outside_processes
+                 WHERE pid = ?1 AND proc_started = ?2 AND agent = ?3 AND session = ?4",
+                params![process.0, process.1, agent, id],
+            )?;
+            if let Some(stored) = &mut stored {
+                stored.state.others = other_agents(&tx, agent, id, process, outside)?;
+            }
+        }
         let before = read_presence(&tx, agent, id)?;
         let newer = stored.as_ref().is_none_or(|s| {
             at >= s.event_at || micros_between(&s.state_at, &now_at) > WINDOW_MICROS
@@ -378,9 +408,10 @@ impl Db {
             &report.event,
             ReportEvent::TurnEnded { end, .. } if end == "done" || end == "failed"
         );
-        let (pid, started) = report
+        let (pid, started) = next
             .process
             .clone()
+            .or_else(|| report.process.clone())
             .map(|(pid, started)| (Some(pid), Some(started)))
             .unwrap_or((None, None));
         let (turn, turn_started): (i64, Option<String>) = tx
@@ -395,7 +426,9 @@ impl Db {
 
         match (&stored, sets_state) {
             // older than the state: only the turns, the finish and the
-            // process change, and what a wait still lacks
+            // process change, and what a wait still lacks. The process of
+            // an agent outside Pinrail does not replace the one that set
+            // the state, which can be a run's
             (Some(s), false) => {
                 let fills = match &report.event {
                     ReportEvent::NeedsInput {
@@ -414,7 +447,9 @@ impl Db {
                 tx.execute(
                     "UPDATE session_presence SET turn = ?3, turn_started = ?4,
                        finished_at = CASE WHEN ?5 THEN ?6 ELSE finished_at END,
-                       pid = COALESCE(?7, pid), proc_started = COALESCE(?8, proc_started),
+                       pid = CASE WHEN ?11 THEN COALESCE(pid, ?7) ELSE COALESCE(?7, pid) END,
+                       proc_started = CASE WHEN ?11 THEN COALESCE(proc_started, ?8)
+                         ELSE COALESCE(?8, proc_started) END,
                        wait_tool = COALESCE(wait_tool, ?9),
                        wait_summary = COALESCE(wait_summary, ?10),
                        updated_at = ?6
@@ -430,6 +465,7 @@ impl Db {
                         started,
                         fills.0,
                         fills.1,
+                        outside,
                     ],
                 )?;
             }
@@ -596,6 +632,52 @@ impl Db {
             })
         })?
         .collect()
+    }
+
+    /// Records whether the agent process that reported the session runs
+    /// outside Pinrail. A process has one session at a time, the last it
+    /// reported. With `ending`, a session it moved to since stays.
+    pub fn set_outside(
+        &self,
+        agent: &str,
+        id: &str,
+        process: &(i64, String),
+        outside: bool,
+        ending: bool,
+    ) -> rusqlite::Result<()> {
+        let conn = self.conn();
+        if outside {
+            conn.execute(
+                "INSERT INTO outside_processes (pid, proc_started, agent, session)
+                 VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (pid, proc_started) DO UPDATE
+                   SET agent = excluded.agent, session = excluded.session
+                   WHERE NOT ?5 AND (agent, session) != (excluded.agent, excluded.session)",
+                params![process.0, process.1, agent, id, ending],
+            )?;
+        } else {
+            conn.execute(
+                "DELETE FROM outside_processes WHERE pid = ?1 AND proc_started = ?2",
+                params![process.0, process.1],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Forgets the processes outside Pinrail that `alive` says have ended.
+    pub fn forget_outside(&self, alive: &dyn Fn(i64, &str) -> bool) -> rusqlite::Result<()> {
+        let every: Vec<(i64, String)> = self
+            .read()
+            .prepare("SELECT pid, proc_started FROM outside_processes")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        for (pid, started) in every.iter().filter(|(pid, started)| !alive(*pid, started)) {
+            self.conn().execute(
+                "DELETE FROM outside_processes WHERE pid = ?1 AND proc_started = ?2",
+                params![pid, started],
+            )?;
+        }
+        Ok(())
     }
 
     /// The process the session's hooks last reported, as its pid and start
@@ -825,6 +907,52 @@ fn create_hidden(
         ],
     )?;
     Ok(())
+}
+
+/// Whether the process is one of an agent that runs outside Pinrail.
+fn is_outside(conn: &Connection, process: &(i64, String)) -> rusqlite::Result<bool> {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM outside_processes WHERE pid = ?1 AND proc_started = ?2)",
+        params![process.0, process.1],
+        |r| r.get(0),
+    )
+}
+
+/// The agents the session has beside `process`, which ended: its live run
+/// first, unless `process` is not `outside` Pinrail and so is that run's own.
+fn other_agents(
+    conn: &Connection,
+    agent: &str,
+    id: &str,
+    process: &(i64, String),
+    outside: bool,
+) -> rusqlite::Result<Vec<OtherAgent>> {
+    let mut others = Vec::new();
+    if outside {
+        others = conn
+            .prepare(
+                "SELECT r.pid, r.proc_started FROM run_sessions b JOIN runs r ON r.id = b.run_id
+                 WHERE b.agent = ?1 AND b.session = ?2 AND b.unbound_at IS NULL
+                   AND r.state != 'ended'",
+            )?
+            .query_map(params![agent, id], |r| {
+                let pid: Option<i64> = r.get(0)?;
+                Ok(OtherAgent::Run(pid.zip(r.get(1)?)))
+            })?
+            .collect::<Result<_, _>>()?;
+    }
+    let mut stmt = conn.prepare(
+        "SELECT pid, proc_started FROM outside_processes
+         WHERE agent = ?1 AND session = ?2 AND NOT (pid = ?3 AND proc_started = ?4)
+         ORDER BY rowid DESC",
+    )?;
+    let processes = stmt.query_map(params![agent, id, process.0, process.1], |r| {
+        Ok(OtherAgent::Outside((r.get(0)?, r.get(1)?)))
+    })?;
+    for process in processes {
+        others.push(process?);
+    }
+    Ok(others)
 }
 
 /// Keeps the session's turns as the report says, whenever it fired: a
