@@ -830,6 +830,7 @@ async fn connect_agent(
     _person: Person,
     Path((id, agent)): Path<(String, String)>,
 ) -> Result<Json<Value>, ApiError> {
+    let _turn = state.runtime().skill_turn(&id).await;
     let link = server_link(&state, &id)?;
     let mut params = skill(&state)?;
     params["agent"] = json!(agent);

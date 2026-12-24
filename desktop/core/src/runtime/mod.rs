@@ -65,6 +65,8 @@ pub struct Runtime {
     /// `files`, each `{path, data}` in base64, its `sha` and the `base`
     /// of the app's own files. None until the app sends it.
     skill: Mutex<Option<Value>>,
+    /// Held for a server while its agents' skills are written, by its id.
+    skill_turns: Mutex<std::collections::HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// The servers added since Pinrail started whose agents are still to be
     /// set up, once the server is linked and the app has sent its skill.
     to_set_up: Mutex<std::collections::HashSet<String>>,
@@ -111,6 +113,7 @@ impl Runtime {
             usage: tokio::sync::Mutex::default(),
             resubmitted: Mutex::default(),
             skill: Mutex::default(),
+            skill_turns: Mutex::default(),
             to_set_up: Mutex::default(),
             tasks: std::sync::OnceLock::new(),
             owner: core_id(data_dir),
@@ -218,10 +221,27 @@ impl Runtime {
         self.servers().keys().cloned().collect()
     }
 
+    /// Waits until nothing else writes the skill on the server `host`, and
+    /// keeps others from it until the guard is dropped. The host runs the
+    /// calls it gets at the same time, in any order, so a caller reads
+    /// [`Runtime::skill`] after this and holds the guard until the host
+    /// answers: the last call then writes the newest skill.
+    pub(crate) async fn skill_turn(&self, host: &str) -> tokio::sync::OwnedMutexGuard<()> {
+        let turn = self
+            .skill_turns
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(host.to_string())
+            .or_default()
+            .clone();
+        turn.lock_owned().await
+    }
+
     /// Brings the skill of each agent connected on the server `host` up to
     /// date with the app's, and returns the names of the agents updated.
     /// Nothing is done before the app sends its skill.
     pub async fn update_skills(&self, host: &str) -> Result<Value, Error> {
+        let _turn = self.skill_turn(host).await;
         let Some(skill) = self.skill() else {
             return Ok(json!({ "updated": [] }));
         };
@@ -249,6 +269,7 @@ impl Runtime {
     /// the app has sent its skill. An agent with a skill of the person's
     /// own is left alone. Returns the ids of the agents set up.
     pub async fn set_up_agents(&self, host: &str) -> Result<Vec<String>, Error> {
+        let _turn = self.skill_turn(host).await;
         let Some(skill) = self.skill() else {
             return Ok(Vec::new());
         };

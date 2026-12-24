@@ -1401,6 +1401,225 @@ async fn an_agent_on_a_server_is_connected_kept_up_to_date_and_disconnected() {
     assert!(!skill_md.exists());
 }
 
+/// Stands between a server's link and its host, and can make the host
+/// carry out two calls that write the skill in the wrong order, as a host
+/// that runs them at the same time may.
+struct Reordering {
+    /// Whether the next call that writes the skill is held back.
+    hold_next: std::sync::atomic::AtomicBool,
+    /// Whether a call is held back now.
+    holding: tokio::sync::watch::Sender<bool>,
+    /// The calls that write the skill sent to the host, by their ids.
+    sent: std::sync::Mutex<std::collections::HashSet<u64>>,
+    /// How many of them the host answered.
+    answered: tokio::sync::watch::Sender<usize>,
+}
+
+impl Reordering {
+    /// How long a call is held back when no other one follows it.
+    const HOLD: Duration = Duration::from_secs(2);
+
+    /// Links the server again through the stand-in, and waits until the
+    /// update made at each connection is over.
+    async fn on(linked: &Linked) -> std::sync::Arc<Reordering> {
+        let state = &linked.server.state;
+        let file = state.join("home/.local/share/pinrail/host/host.json");
+        let mut registration: Value =
+            serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        let host = PathBuf::from(registration["socket"].as_str().unwrap());
+        let socket = state.join("between");
+        let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+        registration["socket"] = json!(socket);
+        std::fs::write(&file, registration.to_string()).unwrap();
+
+        let between = std::sync::Arc::new(Reordering {
+            hold_next: false.into(),
+            holding: tokio::sync::watch::Sender::new(false),
+            sent: Default::default(),
+            answered: tokio::sync::watch::Sender::new(0),
+        });
+        let accepting = between.clone();
+        tokio::spawn(async move {
+            while let Ok((link, _)) = listener.accept().await {
+                let host = tokio::net::UnixStream::connect(&host).await.unwrap();
+                let (from_link, to_link) = link.into_split();
+                let (from_host, to_host) = host.into_split();
+                tokio::spawn(accepting.clone().calls(from_link, to_host));
+                tokio::spawn(accepting.clone().answers(from_host, to_link));
+            }
+        });
+        linked.server.drop_link();
+        between.answered(1).await;
+        between
+    }
+
+    /// Passes on what the link sends. A call held back goes to the host
+    /// once the host answered the next one, or after [`Self::HOLD`].
+    async fn calls(
+        self: std::sync::Arc<Self>,
+        from: tokio::net::unix::OwnedReadHalf,
+        mut to: tokio::net::unix::OwnedWriteHalf,
+    ) {
+        use pinrail_host::frame::{self, Frame, FrameReader};
+        let mut from = FrameReader::new(from);
+        let mut held: Option<(Frame, tokio::time::Instant)> = None;
+        let mut answered = self.answered.subscribe();
+        loop {
+            let until = held.as_ref().map(|(_, until)| *until);
+            let read = tokio::select! {
+                read = from.next() => Some(read),
+                _ = tokio::time::timeout_at(
+                    until.unwrap_or_else(tokio::time::Instant::now),
+                    answered.changed(),
+                ), if until.is_some() => None,
+            };
+            let Some(read) = read else {
+                let (call, _) = held.take().unwrap();
+                self.holding.send_replace(false);
+                if frame::write(&mut to, &call).await.is_err() {
+                    return;
+                }
+                continue;
+            };
+            let Ok(Some(mut frame)) = read else { return };
+            let mut message: Value = serde_json::from_slice(&frame.payload).unwrap_or_default();
+            match message["method"].as_str() {
+                // without compression, so that the frames can be read here
+                Some("hello") => {
+                    message["params"]["features"] = json!([]);
+                    frame = Frame::json(&message);
+                }
+                Some("machine.update_skills" | "machine.connect") => {
+                    self.sent
+                        .lock()
+                        .unwrap()
+                        .insert(message["id"].as_u64().unwrap());
+                    if self
+                        .hold_next
+                        .swap(false, std::sync::atomic::Ordering::SeqCst)
+                    {
+                        answered.mark_unchanged();
+                        held = Some((frame, tokio::time::Instant::now() + Self::HOLD));
+                        self.holding.send_replace(true);
+                        continue;
+                    }
+                    // the call held back waits for this one's answer
+                    if let Some((_, until)) = &mut held {
+                        *until += Duration::from_secs(30);
+                    }
+                }
+                _ => {}
+            }
+            if frame::write(&mut to, &frame).await.is_err() {
+                return;
+            }
+        }
+    }
+
+    /// Passes on what the host sends, and counts the answers to the calls
+    /// that write the skill.
+    async fn answers(
+        self: std::sync::Arc<Self>,
+        from: tokio::net::unix::OwnedReadHalf,
+        mut to: tokio::net::unix::OwnedWriteHalf,
+    ) {
+        use pinrail_host::frame::{self, FrameReader};
+        let mut from = FrameReader::new(from);
+        while let Ok(Some(frame)) = from.next().await {
+            if frame::write(&mut to, &frame).await.is_err() {
+                return;
+            }
+            let message: Value = serde_json::from_slice(&frame.payload).unwrap_or_default();
+            if message["method"].is_null()
+                && let Some(id) = message["id"].as_u64()
+                && self.sent.lock().unwrap().remove(&id)
+            {
+                self.answered.send_modify(|answered| *answered += 1);
+            }
+        }
+    }
+
+    fn hold_next(&self) {
+        self.hold_next
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Waits until a call is held back.
+    async fn holding(&self) {
+        let mut holding = self.holding.subscribe();
+        tokio::time::timeout(Duration::from_secs(10), holding.wait_for(|held| *held))
+            .await
+            .expect("no call wrote the skill")
+            .unwrap();
+    }
+
+    /// Waits until the host answered `count` calls that write the skill.
+    async fn answered(&self, count: usize) {
+        let mut answered = self.answered.subscribe();
+        tokio::time::timeout(Duration::from_secs(30), answered.wait_for(|n| *n >= count))
+            .await
+            .unwrap_or_else(|_| panic!("the host did not answer {count} calls"))
+            .unwrap();
+    }
+}
+
+/// A server whose Claude Code has the skill `one`, linked through a
+/// [`Reordering`], and the path of that skill.
+async fn linked_reordering() -> (Linked, std::sync::Arc<Reordering>, PathBuf) {
+    let linked = linked().await;
+    let home = linked.server.state.join("home");
+    std::fs::create_dir_all(home.join(".claude")).unwrap();
+    let runtime = linked.app.state.runtime();
+    runtime.set_skill(skill("one"));
+    // now, so that it does not happen during the test
+    runtime.set_up_agents(&linked.host).await.unwrap();
+    let skill_md = home.join(".claude/skills/pinrail/SKILL.md");
+    assert!(skill_md.exists());
+    let between = Reordering::on(&linked).await;
+    (linked, between, skill_md)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_newer_of_two_skills_sent_together_is_left_on_a_server() {
+    let (linked, between, skill_md) = linked_reordering().await;
+    let app = &linked.app;
+
+    between.hold_next();
+    call(app, "PUT", "/api/v1/hosts/skill", Some(skill("two"))).await;
+    between.holding().await;
+    call(app, "PUT", "/api/v1/hosts/skill", Some(skill("three"))).await;
+    // another server does not wait for this one
+    let other = app.state.runtime().update_skills("another");
+    let other = tokio::time::timeout(Reordering::HOLD / 2, other).await;
+    assert!(other.is_ok(), "another server waited for this one");
+
+    between.answered(3).await;
+    let left = std::fs::read_to_string(&skill_md).unwrap();
+    assert!(left.contains("sha: three"), "{left}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_connected_while_a_newer_skill_is_sent_has_the_newer_one() {
+    let (linked, between, skill_md) = linked_reordering().await;
+    let app = &linked.app;
+    let agent = format!("/api/v1/hosts/{}/agents/claude-code", linked.host);
+    let (status, gone) = call(app, "DELETE", &agent, None).await;
+    assert_eq!(status, 200, "{gone}");
+    assert!(!skill_md.exists());
+
+    between.hold_next();
+    let newer = async {
+        between.holding().await;
+        call(app, "PUT", "/api/v1/hosts/skill", Some(skill("two"))).await;
+    };
+    let ((status, connected), ()) = tokio::join!(call(app, "PUT", &agent, None), newer);
+    assert_eq!(status, 200, "{connected}");
+
+    between.answered(3).await;
+    let left = std::fs::read_to_string(&skill_md).unwrap();
+    assert!(left.contains("sha: two"), "{left}");
+}
+
 /// The probe of a server added and checked, with a stand-in `loginctl`
 /// that refuses to turn lingering on, or not.
 async fn checked_with_loginctl(refuse: bool) -> Value {
