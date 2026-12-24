@@ -84,7 +84,7 @@ export async function sendWithPicks(session: SessionRef, text: string, batch: Ba
         dataUrl = pageShot.dataUrl;
       } else {
         // without the markers of picks sent before, which this batch's replace
-        const captured = await send({ type: "capture", withoutMarkers: true });
+        const captured = await send({ type: "capture" });
         if (captured.ok) dataUrl = captured.dataUrl;
         else needsPermission = captured.needsPermission;
       }
@@ -119,7 +119,7 @@ export async function sendWithPicks(session: SessionRef, text: string, batch: Ba
     } else if (cropErrors.has("failed")) {
       shot = "failed";
     } else if (batch.some((b) => b.pick.frame || activeTabId === undefined || b.pick.tab_id === activeTabId)) {
-      const captured = await send({ type: "capture", withoutMarkers: true });
+      const captured = await send({ type: "capture" });
       if (captured.ok) {
         const marked = await annotatedMarks(captured.dataUrl, batch[0]?.pick.viewport ?? { width: 1, height: 1 }, []);
         screenshot = (await api.saveSessionFile(agent, id, file(marked, `feedback-${when}.png`))).path;

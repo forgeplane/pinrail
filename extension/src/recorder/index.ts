@@ -10,10 +10,7 @@ import { changesPage, clickTarget, isTextField, labelOf, typedStep, type Step } 
 const scope = globalThis as typeof globalThis & { pinrailRecorder?: () => void };
 
 /** A message from the service worker to the recorder. */
-type RecorderMessage =
-  | { type: "stop-recording" }
-  | { type: "recording-hint"; shown: boolean }
-  | { type: "hide-recording-hint"; hidden: boolean };
+type RecorderMessage = { type: "stop-recording" } | { type: "recording-hint"; shown: boolean };
 
 if (!scope.pinrailRecorder) {
   const hint = new RecordingHint();
@@ -94,25 +91,11 @@ if (!scope.pinrailRecorder) {
     scope.pinrailRecorder = undefined;
   };
   scope.pinrailRecorder = stop;
-  chrome.runtime.onMessage.addListener((message: RecorderMessage, _sender, reply) => {
+  chrome.runtime.onMessage.addListener((message: RecorderMessage) => {
     if (message?.type === "stop-recording") scope.pinrailRecorder?.();
     else if (message?.type === "recording-hint" && window === window.top) {
       if (message.shown) hint.show();
       else hint.remove();
-    } else if (message?.type === "hide-recording-hint" && window === window.top) {
-      hint.setHidden(message.hidden);
-      // answered after two frames, so that a screenshot taken next leaves
-      // the bar out, or at the latest after a moment: a tab in the
-      // background draws no frames
-      let answered = false;
-      const answer = () => {
-        if (answered) return;
-        answered = true;
-        reply(true);
-      };
-      requestAnimationFrame(() => requestAnimationFrame(answer));
-      setTimeout(answer, 100);
-      return true;
     }
     return false;
   });

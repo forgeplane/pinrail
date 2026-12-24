@@ -90,9 +90,4 @@ export class RecordingHint {
     this.host?.remove();
     this.host = null;
   }
-
-  /** Hides the bar for a screenshot, or shows it again. */
-  setHidden(hidden: boolean) {
-    this.host?.style.setProperty("visibility", hidden ? "hidden" : "visible", "important");
-  }
 }

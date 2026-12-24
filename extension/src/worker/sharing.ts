@@ -45,6 +45,7 @@ import { injectCapture, registerCapture, sitePattern, unregisterCapture, watchRe
 import { PROTOCOL, debuggerMessage, heard, send, target, type Params } from "./debuggee";
 import { createForwarder } from "./forwarding";
 import { FRAMEWORK_TRIES_MS, frameworkIn } from "../shared/framework";
+import { withoutDrawings } from "./cleanPage";
 import { debuggerRefusal, runWithoutDebugger } from "./scripted";
 import { CommandError, createLink, type Command, type CommandResult, type LinkTab } from "./link";
 import { clearSpotlight, spotlightCommand } from "./spotlight";
@@ -240,9 +241,14 @@ async function run(command: Command): Promise<CommandResult> {
         "invalid",
         "Response bodies are kept in full capture only: the person turns it on for the tab in the Pinrail side panel.",
       );
-    // never let an earlier spotlight appear inside a screenshot
+    // the outline of the command before goes when the agent takes a screenshot
     if (command.command === "screenshot") await clearSpotlight(command.tab);
     const dialogs = dialogContext(command.tab);
+    const inTab = async () =>
+      share.mode === "full"
+        ? await runCommand(target(command.tab), command, dialogs)
+        : ((await runWithoutDebugger(command.tab, command)) ??
+          (await whileAttached(command.tab, () => runCommand(target(command.tab), command, dialogs))));
     const answer =
       command.command === "source"
         ? await runSourceCommand(
@@ -264,10 +270,9 @@ async function run(command: Command): Promise<CommandResult> {
                 ? await runWaitCommand(command.tab, command.params)
                 : command.command === "scroll"
                   ? await runScrollCommand(command.tab, command.params)
-                  : share.mode === "full"
-                    ? await runCommand(target(command.tab), command, dialogs)
-                    : ((await runWithoutDebugger(command.tab, command)) ??
-                      (await whileAttached(command.tab, () => runCommand(target(command.tab), command, dialogs))));
+                  : command.command === "screenshot"
+                    ? await withoutDrawings(command.tab, inTab)
+                    : await inTab();
     // in light capture, what the page logged while it loaded comes from its
     // content script, behind the debugger's load event: it goes out first
     if (share.mode !== "full" && (answer.result as { loaded?: boolean } | undefined)?.loaded === true) {

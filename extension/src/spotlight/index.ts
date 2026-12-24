@@ -169,14 +169,12 @@ class Spotlight {
     }, durationMs);
   }
 
-  /** Immediately removes the spotlight; answers whether it was visible on screen. */
-  clear(): boolean {
+  /** Immediately removes the spotlight. */
+  clear() {
     this.stopTimers();
     cancelAnimationFrame(this.frame);
     this.target = null;
-    const wasConnected = this.host.isConnected;
-    if (wasConnected) this.host.remove();
-    return wasConnected;
+    this.host.remove();
   }
 
   private stopTimers() {
@@ -234,20 +232,14 @@ class Spotlight {
 if (!window.__pinrailSpotlight) {
   const spotlight = new Spotlight();
   window.__pinrailSpotlight = spotlight;
-  chrome.runtime.onMessage.addListener((command: SpotlightCommand, sender, reply) => {
+  chrome.runtime.onMessage.addListener((command: SpotlightCommand, sender) => {
     if (sender.id !== chrome.runtime.id) return false;
     if (command.type === "show-spotlight") {
       spotlight.show(command.label, command.selector, command.durationMs);
       return false;
     }
     if (command.type === "clear-spotlight") {
-      const wasVisible = spotlight.clear();
-      if (wasVisible) {
-        // answered after repaint so a screenshot taken next leaves the spotlight out
-        requestAnimationFrame(() => requestAnimationFrame(() => reply(true)));
-        return true;
-      }
-      reply(false);
+      spotlight.clear();
       return false;
     }
     return false;

@@ -6,7 +6,7 @@ import { formatPickMarkdown } from "../shared/pickMarkdown";
 import { blobToDataUrl, cropped, inViewport } from "../shared/pickShot";
 import { getPickScreenshot } from "../shared/preferences";
 import { lookupInPage } from "./source";
-import { clearSpotlight } from "./spotlight";
+import { withoutDrawings } from "./cleanPage";
 import {
   BATCH,
   PICK_NUMBER_FROM,
@@ -173,7 +173,7 @@ async function captureRawForPick(sender: chrome.runtime.MessageSender): Promise<
   const tabId = sender.tab?.id;
   const windowId = sender.tab?.windowId;
   if (tabId === undefined || windowId === undefined) return null;
-  return captureTabClean(tabId, windowId, { withoutMarkers: true, withoutOverlay: true, requireTabId: tabId });
+  return captureTabClean(tabId, windowId, { requireTabId: tabId });
 }
 
 /** Encodes the pick's crop and fallback viewport screenshot into session storage. */
@@ -234,31 +234,19 @@ async function captureVisibleTabWithRetry(windowId: number): Promise<string> {
 async function captureTabClean(
   tabId: number | undefined,
   windowId: number,
-  options: { withoutMarkers?: boolean; withoutOverlay?: boolean; tabUrl?: string | null; requireTabId?: number },
+  options: { tabUrl?: string | null; requireTabId?: number },
 ): Promise<Captured> {
-  const hide = (hidden: boolean) => {
-    if (tabId === undefined) return Promise.resolve();
-    const tasks: Promise<unknown>[] = [];
-    if (options.withoutMarkers) {
-      tasks.push(chrome.tabs.sendMessage(tabId, { type: "hide-markers", hidden }, { frameId: 0 }).catch(() => {}));
-    }
-    if (options.withoutOverlay) {
-      tasks.push(chrome.tabs.sendMessage(tabId, { type: "hide-overlay", hidden }, { frameId: 0 }).catch(() => {}));
-    }
-    return Promise.all(tasks);
-  };
-  try {
-    await hide(true);
-    if (tabId !== undefined) await clearSpotlight(tabId);
+  const take = async (): Promise<Captured> => {
     if (options.requireTabId !== undefined) {
       const [active] = await chrome.tabs.query({ active: true, windowId });
-      if (active?.id !== options.requireTabId) {
-        void hide(false);
+      if (active?.id !== options.requireTabId)
         return { ok: false, error: "Tab is no longer active.", needsPermission: false };
-      }
     }
-    const dataUrl = await captureVisibleTabWithRetry(windowId).finally(() => void hide(false));
+    const dataUrl = await captureVisibleTabWithRetry(windowId);
     return { ok: true, dataUrl, tabUrl: options.tabUrl ?? null };
+  };
+  try {
+    return await (tabId === undefined ? take() : withoutDrawings(tabId, take));
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     const needsPermission = /permission is required/i.test(message);
@@ -273,10 +261,10 @@ async function captureTabClean(
 /** A screenshot of the tab the person looks at. Chrome allows it after the
  *  person invoked the extension on the tab, as with the picking shortcut,
  *  or once they allowed the extension to capture tabs. */
-export async function captureActiveTab(withoutMarkers = false): Promise<Captured> {
+export async function captureActiveTab(): Promise<Captured> {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab?.windowId) return { ok: false, error: "There is no tab to capture.", needsPermission: false };
-  return captureTabClean(tab.id, tab.windowId, { withoutMarkers, tabUrl: tab.url ?? null });
+  return captureTabClean(tab.id, tab.windowId, { tabUrl: tab.url ?? null });
 }
 
 /** Injected into the active tab at send time to measure each matching pick's live viewport rectangle. */

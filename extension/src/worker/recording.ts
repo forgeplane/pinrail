@@ -15,6 +15,7 @@ import {
   type RecordingNow,
   type Step,
 } from "../shared/recording";
+import { withoutDrawings } from "./cleanPage";
 import { sitePattern } from "./light";
 import { CommandError, type CommandResult } from "./link";
 
@@ -22,6 +23,9 @@ import { CommandError, type CommandResult } from "./link";
 const SHOT_AFTER = 300;
 /** The least time between two screenshots: Chrome takes two a second at most. */
 const SHOT_EVERY = 550;
+/** How long the page has to draw itself without Pinrail's drawings: a step's
+ *  screenshot shows the page at that moment, so it does not wait longer. */
+const CLEAN_WITHIN = 100;
 /** The widest a screenshot is kept, in pixels. */
 const SHOT_WIDTH = 1280;
 /** The most bytes of screenshots one replay sends, newest first. */
@@ -142,17 +146,8 @@ async function capture(tabId: number, now = false): Promise<Blob | null> {
   const tab = await chrome.tabs.get(tabId);
   if (!tab.active) return null;
   lastShot = Date.now();
-  // the Record button's bar on the page is left out of the screenshot
-  const hidden = await chrome.tabs
-    .sendMessage(tabId, { type: "hide-recording-hint", hidden: true })
-    .then(() => true)
-    .catch(() => false);
-  let dataUrl: string;
-  try {
-    dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
-  } finally {
-    if (hidden) void chrome.tabs.sendMessage(tabId, { type: "hide-recording-hint", hidden: false }).catch(() => {});
-  }
+  const take = () => chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
+  const dataUrl = await withoutDrawings(tabId, take, CLEAN_WITHIN);
   const bitmap = await createImageBitmap(await (await fetch(dataUrl)).blob());
   const scale = Math.min(1, SHOT_WIDTH / bitmap.width);
   const canvas = new OffscreenCanvas(Math.round(bitmap.width * scale), Math.round(bitmap.height * scale));

@@ -1333,6 +1333,163 @@ test.describe(() => {
   });
 });
 
+/**
+ * Puts the pick markers, the picker's highlight and the recording's bar on a
+ * tab, and makes the agent's outline appear just before Chrome takes each
+ * screenshot, as when the outline of the command before is late.
+ */
+async function drawOverPage(worker: Worker, tabId: number) {
+  await worker.evaluate(async (tabId) => {
+    const inject = (file: string) => chrome.scripting.executeScript({ target: { tabId }, files: [file] });
+    const drawn = () =>
+      chrome.scripting.executeScript({
+        target: { tabId },
+        func: () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+      });
+    await inject("markers.js");
+    const marker = { number: 1, selector: "#box", rect: { x: 0, y: 0, width: 100, height: 100 } };
+    await chrome.tabs.sendMessage(tabId, { type: "set-markers", markers: [marker] });
+    await inject("recorder.js");
+    await chrome.tabs.sendMessage(tabId, { type: "recording-hint", shown: true });
+    await inject("picker.js");
+
+    const late = async () => {
+      await inject("spotlight.js");
+      await chrome.tabs.sendMessage(tabId, { type: "show-spotlight", label: "Late", selector: "#box" });
+      await drawn();
+      (globalThis as any).outlined = ((globalThis as any).outlined ?? 0) + 1;
+    };
+    const visible = chrome.tabs.captureVisibleTab.bind(chrome.tabs) as (...args: unknown[]) => Promise<string>;
+    (chrome.tabs as any).captureVisibleTab = async (...args: unknown[]) => {
+      await late();
+      return visible(...args);
+    };
+    if (!chrome.debugger) return;
+    const command = chrome.debugger.sendCommand.bind(chrome.debugger) as (...args: unknown[]) => Promise<object>;
+    (chrome.debugger as any).sendCommand = async (...args: unknown[]) => {
+      if (args[1] === "Page.captureScreenshot") await late();
+      return command(...args);
+    };
+  }, tabId);
+}
+
+/** How many times the outline appeared just before a screenshot. */
+const outlined = (worker: Worker) => worker.evaluate(() => (globalThis as any).outlined ?? 0);
+
+/** How many pixels of a picture are not white. */
+function notWhite(page: Page, url: string) {
+  return page.evaluate(async (url) => {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const drawn = canvas.getContext("2d")!;
+    drawn.drawImage(image, 0, 0);
+    const { data } = drawn.getImageData(0, 0, canvas.width, canvas.height);
+    let count = 0;
+    // a JPEG's white can be a shade off
+    for (let i = 0; i < data.length; i += 4) if (Math.min(data[i], data[i + 1], data[i + 2]) < 250) count++;
+    return count;
+  }, url);
+}
+
+test.describe(() => {
+  test.use({ granted: ["debugger"], windowSize: true });
+
+  test("an agent's screenshots leave out what Pinrail draws on the page", async ({
+    context,
+    extensionId,
+    site,
+    worker,
+  }) => {
+    await pair(worker, extensionId, ["sessions:read", "sessions:message", "browser:link"]);
+    const name = `Picture the page ${Date.now()}`;
+    const env = agent(`clean-shots-${Date.now()}`);
+    expect(pinrail(["status", "--start", name], { env }).code).toBe(0);
+    const page = await context.newPage();
+    await page.goto(`${site.url}/blank.html`);
+    const tabId = (await worker.evaluate(
+      async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id,
+      page.url(),
+    ))!;
+    const panel = await context.newPage();
+    await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
+    await panel.getByRole("button", { name: new RegExp(name) }).click();
+    await share({ page, panel, host: new URL(site.url).host });
+    await page.bringToFront();
+    await drawOverPage(worker, tabId);
+    const drawings = page.locator("pinrail-markers, pinrail-recording, pinrail-picker");
+    await expect(drawings).toHaveCount(3);
+
+    const dir = scratch("pinrail-shot-");
+    for (const args of [[], ["#box"], ["--full-page"], ["--width", "phone"], ["#box", "--width", "phone"]]) {
+      const before = await outlined(worker);
+      const out = path.join(dir, `${args.join("").replace(/\W/g, "") || "tab"}.png`);
+      const taken = pinrail(["browser", "screenshot", ...args, "--out", out], { env });
+      expect(taken.code, taken.stderr).toBe(0);
+      expect(await outlined(worker), args.join(" ")).toBeGreaterThan(before);
+      const url = `data:image/png;base64,${fs.readFileSync(out).toString("base64")}`;
+      expect(await notWhite(page, url), args.join(" ")).toBe(0);
+    }
+    // the person sees them again after
+    await expect(drawings).toHaveCount(3);
+    for (const drawing of await drawings.all()) await expect(drawing).toHaveCSS("visibility", "visible");
+  });
+});
+
+test("the screenshots of a recording and of a pick leave out what Pinrail draws on the page", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  const page = await context.newPage();
+  await page.goto(`${site.url}/blank.html`);
+  const tabId = (await worker.evaluate(
+    async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id,
+    page.url(),
+  ))!;
+  const panel = await context.newPage();
+  await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
+  await panel.getByRole("button", { name: "Record", exact: true }).click();
+  await expect(page.locator("pinrail-recording")).toBeAttached();
+  await page.bringToFront();
+  await page.locator("#box").click();
+  await expect.poll(async () => (await keptSteps(worker)).map((step) => step.shot)).toEqual([true]);
+  await drawOverPage(worker, tabId);
+
+  // the picker takes the click, which the recording has as well
+  await page.locator("#box").click();
+  await expect.poll(async () => (await keptSteps(worker)).map((step) => step.shot)).toEqual([true, true]);
+  const recorded = await worker.evaluate(
+    () =>
+      new Promise<string>((resolve, reject) => {
+        const opened = indexedDB.open("pinrail-recording", 2);
+        opened.onsuccess = () => {
+          const listed = opened.result.transaction("steps").objectStore("steps").getAll();
+          listed.onsuccess = () => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result as string);
+            reader.readAsDataURL(listed.result.at(-1).shot);
+          };
+          listed.onerror = () => reject(listed.error);
+        };
+        opened.onerror = () => reject(opened.error);
+      }),
+  );
+  expect(await notWhite(page, recorded)).toBe(0);
+
+  const picked = () =>
+    worker.evaluate(
+      async () => ((await chrome.storage.session.get("pickPageShot")).pickPageShot as { dataUrl: string })?.dataUrl,
+    );
+  await expect.poll(picked).toEqual(expect.any(String));
+  expect(await notWhite(page, await picked())).toBe(0);
+  expect(await outlined(worker)).toBeGreaterThan(1);
+});
+
 test("Follow agent outlines elements the agent reads, scrolls off-screen targets, stays out of screenshots, and toggles off", async ({
   context,
   extensionId,

@@ -75,7 +75,7 @@ chrome.runtime.onMessage.addListener((message: Request | PickerEvent, sender, re
       void showPick(message.url, message.marker).then(reply);
       return true;
     case "capture":
-      void captureActiveTab(message.withoutMarkers).then(reply);
+      void captureActiveTab().then(reply);
       return true;
     case "stop-picking":
       void stopPickingOnActiveTab();

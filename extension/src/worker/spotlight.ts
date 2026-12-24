@@ -27,7 +27,7 @@ export function watchSpotlight() {
   });
 }
 
-/** Clears any active spotlight on `tabId` (and waits for repaint if visible). */
+/** Clears any active spotlight on `tabId`. */
 export async function clearSpotlight(tabId: number) {
   if (!activeTabs.has(tabId)) return;
   activeTabs.delete(tabId);

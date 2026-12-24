@@ -102,11 +102,6 @@ class Markers {
     this.draw();
   }
 
-  /** Hides the markers, as for a screenshot, or shows them again. */
-  hide(hidden: boolean) {
-    this.host.style.setProperty("visibility", hidden ? "hidden" : "visible", "important");
-  }
-
   /** Where each marker's pick is in the viewport now, or that it is lost. */
   locate(): Located {
     return {
@@ -215,12 +210,6 @@ if (!window.__pinrailMarkers || !window.__pinrailMarkers.connected()) {
     if (command.type === "set-markers") markers.set(command.markers);
     else if (command.type === "locate-markers") reply(markers.locate());
     else if (command.type === "show-pick") reply(markers.show(command.marker));
-    else if (command.type === "hide-markers") {
-      markers.hide(command.hidden);
-      // answered after the page drew it, so a screenshot taken next leaves the markers out
-      requestAnimationFrame(() => requestAnimationFrame(() => reply(true)));
-      return true;
-    }
     return false;
   });
 }

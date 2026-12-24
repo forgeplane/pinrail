@@ -149,7 +149,7 @@ export function useSentPicks(session: SessionRef, changes: number) {
           if (!quiet) setNote({ text: "Open the page the picks were sent from, then check again." });
           return;
         }
-        const captured = await send({ type: "capture", withoutMarkers: true });
+        const captured = await send({ type: "capture" });
         const at = new Date().toISOString();
         const when = stamp();
         const page = captured.ok && captured.tabUrl ? pageKey(captured.tabUrl) : null;

@@ -2,10 +2,9 @@
 // it, with axe-core.
 
 import axe, { type NodeResult, type Result } from "axe-core";
+import { DRAWINGS } from "../shared/drawings";
 import type { A11yAnswer, A11yProblem } from "./types";
 
-/** The elements Pinrail adds to the page, which are not the page's own. */
-const OURS = ["pinrail-picker", "pinrail-markers", "pinrail-spotlight", "pinrail-recording"];
 /** The most characters of an element's HTML. */
 const MAX_HTML = 300;
 
@@ -64,7 +63,7 @@ export async function check(selector: string | null, limit: number): Promise<A11
   }
   const run = last.then(() =>
     axe.run(
-      { include: [root as Node], exclude: OURS },
+      { include: [root as Node], exclude: DRAWINGS },
       {
         // the frames have no axe-core of their own to answer with
         iframes: false,

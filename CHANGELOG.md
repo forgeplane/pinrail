@@ -13,6 +13,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Fixed
 
+- Leave everything Pinrail draws on a page out of the screenshots that
+  agents take. The outline of **Follow agent**, pick markers and the
+  recording bar could show in them.
 - Keep the first letters you type right after Ctrl+K or Ctrl+P on Windows.
   On a busy computer the search could open without them.
 - Keep the last click and its screenshot when you stop a Record button

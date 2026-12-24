@@ -38,7 +38,7 @@ export type Request =
   | { type: "copy-hovered-pick" }
   /** enriches a pick with its framework source and formats it as Markdown for clipboard copy */
   | { type: "copy-pick"; pick: Pick }
-  | { type: "capture"; withoutMarkers?: boolean }
+  | { type: "capture" }
   | { type: "flush-picks" }
   | { type: "locate-batch"; picks: BatchLocateQuery[] }
   | { type: "show-markers"; url: string; markers: Marker[] }

@@ -101,12 +101,7 @@ class Picker {
       if (command.type === "stop-picking") this.stop();
       else if (command.type === "pick-marked") this.pickMarked();
       else if (command.type === "walk") this.walk(command.to);
-      else if (command.type === "hide-overlay") {
-        this.overlay.setHidden(command.hidden);
-        // answered after two frames so a screenshot taken next leaves the overlay out
-        requestAnimationFrame(() => requestAnimationFrame(() => reply(true)));
-        return true;
-      } else if (command.type === "copy-hovered") {
+      else if (command.type === "copy-hovered") {
         void this.copyHovered().then(reply);
         return true;
       }
