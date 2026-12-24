@@ -9,6 +9,7 @@ import { outline, type DomNode } from "../shared/outline";
 import type { Params } from "./debuggee";
 import { fit, MAX_SAVED, MAX_SHOWN, saved } from "./fit";
 import { CommandError, type Command, type CommandResult } from "./link";
+import { pictureOf, type MayShow } from "./visibleTab";
 
 /** The most bytes of a screenshot; a larger one is scaled down by the debugger. */
 const MAX_SCREENSHOT = 4 * 1024 * 1024;
@@ -164,14 +165,16 @@ function drawn(within: number): Promise<void> {
   });
 }
 
-/** Pictures what the tab shows, or answers null when Chrome cannot: the tab is not in front, or the picture is too large. */
-async function screenshot(tabId: number): Promise<CommandResult | null> {
+/** Pictures what the tab shows, or answers null when Chrome cannot: the tab
+ *  is not in front all the while, or the picture is too large. */
+async function screenshot(tabId: number, mayShow: MayShow): Promise<CommandResult | null> {
   const tab = await chrome.tabs.get(tabId);
   if (!tab.active) return null;
   // the capture is of the last frame drawn: let the page draw its latest change first
   await inPage(tabId, drawn, [DRAWN_WITHIN]);
-  const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" }).catch(() => null);
-  if (!dataUrl) return null;
+  const picture = await pictureOf(tabId, mayShow).catch(() => null);
+  if (!picture) return null;
+  const { dataUrl } = picture;
   const binary = decode(dataUrl.slice(dataUrl.indexOf(",") + 1));
   if (binary.length > MAX_SCREENSHOT) return null;
   const view = await inPage(tabId, () => ({ width: innerWidth, height: innerHeight }), []);
@@ -218,8 +221,14 @@ async function navigate(tabId: number, params: Params): Promise<CommandResult> {
   return { result: { navigated: url, loaded: await load } };
 }
 
-/** Runs a command on a light share's tab without the debugger, or answers null when it needs the debugger. */
-export async function runWithoutDebugger(tabId: number, { command, params }: Command): Promise<CommandResult | null> {
+/** Runs a command on a light share's tab without the debugger, or answers
+ *  null when it needs the debugger. A screenshot shows only pages that
+ *  `mayShow` allows. */
+export async function runWithoutDebugger(
+  tabId: number,
+  { command, params }: Command,
+  mayShow: MayShow,
+): Promise<CommandResult | null> {
   // another screen width is emulated through the debugger
   if (params.width != null) return null;
   switch (command) {
@@ -229,7 +238,7 @@ export async function runWithoutDebugger(tabId: number, { command, params }: Com
       return evaluate(tabId, params);
     case "screenshot":
       // an element, the whole page, or another width or color scheme needs the debugger
-      return params.selector || params.full_page || params.width || params.scheme ? null : screenshot(tabId);
+      return params.selector || params.full_page || params.width || params.scheme ? null : screenshot(tabId, mayShow);
     case "reload":
       return reload(tabId, params);
     case "navigate":

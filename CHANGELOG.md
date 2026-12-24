@@ -184,6 +184,10 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Security
 
+- Stop the browser extension's screenshots from showing a tab or a site you
+  did not share. An agent, a recording or a pick could get such a picture
+  if you switched tabs, or the tab went to another site, just as the
+  screenshot was taken.
 - Block WebRTC in plugin views in the app. A plugin could use it to send
   data over the network. On macOS, also block `preconnect` links, which
   could open a connection. The block is tested on macOS only.

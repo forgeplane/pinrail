@@ -1490,6 +1490,216 @@ test("the screenshots of a recording and of a pick leave out what Pinrail draws 
   expect(await outlined(worker)).toBeGreaterThan(1);
 });
 
+/**
+ * Makes a tab leave the front, or go to another address, just before Chrome
+ * takes the next screenshot, and come back right after it with `back`.
+ * Chrome pictures what is in front by then.
+ */
+async function leaveDuringScreenshot(
+  worker: Worker,
+  tabId: number,
+  away: { tab?: number; url?: string },
+  back: boolean,
+) {
+  await worker.evaluate(
+    async ({ tabId, away, back }) => {
+      const scope = globalThis as any;
+      scope.takeVisible ??= chrome.tabs.captureVisibleTab.bind(chrome.tabs);
+      scope.left = 0;
+      const { url } = await chrome.tabs.get(tabId);
+      const drawn = (tabId: number) =>
+        chrome.scripting.executeScript({
+          target: { tabId },
+          func: () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+        });
+      const go = async (tabId: number, change: chrome.tabs.UpdateProperties) => {
+        const loaded = new Promise<void>((resolve) => {
+          if (!change.url) return resolve();
+          chrome.tabs.onUpdated.addListener(function listener(id, changed) {
+            if (id !== tabId || changed.status !== "complete") return;
+            chrome.tabs.onUpdated.removeListener(listener);
+            resolve();
+          });
+        });
+        await chrome.tabs.update(tabId, change);
+        await loaded;
+        await drawn(tabId);
+      };
+      (chrome.tabs as any).captureVisibleTab = async (...args: unknown[]) => {
+        (chrome.tabs as any).captureVisibleTab = scope.takeVisible;
+        if (away.tab) await go(away.tab, { active: true });
+        else await go(tabId, { url: away.url });
+        try {
+          return await scope.takeVisible(...args);
+        } finally {
+          scope.left++;
+          if (back) await go(tabId, away.tab ? { active: true } : { url });
+        }
+      };
+    },
+    { tabId, away, back },
+  );
+}
+
+/** How many screenshots Chrome took while the tab was away: one, or none yet. */
+const takenAway = (worker: Worker) => worker.evaluate(() => (globalThis as any).left as number);
+
+const idOf = (worker: Worker, page: Page) =>
+  worker.evaluate(async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)!.id!, page.url());
+
+test.describe(() => {
+  test.use({ granted: ["debugger"] });
+
+  test("a light share's screenshot never shows another tab or another site", async ({
+    context,
+    extensionId,
+    site,
+    worker,
+  }) => {
+    await pair(worker, extensionId, ["sessions:read", "sessions:message", "browser:link"]);
+    const name = `Picture one tab ${Date.now()}`;
+    const env = agent(`one-tab-${Date.now()}`);
+    expect(pinrail(["status", "--start", name], { env }).code).toBe(0);
+    const red = await context.newPage();
+    await red.goto(`${site.other}/red.html`);
+    const page = await context.newPage();
+    await page.goto(`${site.url}/blank.html`);
+    const tabId = await idOf(worker, page);
+    const redId = await idOf(worker, red);
+    const panel = await context.newPage();
+    await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
+    await panel.getByRole("button", { name: new RegExp(name) }).click();
+    await share({ page, panel, host: new URL(site.url).host });
+    const out = path.join(scratch("pinrail-shot-"), "tab.png");
+
+    // the debugger, which pictures the tab itself, takes the place of a dropped picture
+    for (const back of [false, true]) {
+      await page.bringToFront();
+      await leaveDuringScreenshot(worker, tabId, { tab: redId }, back);
+      const taken = pinrail(["browser", "screenshot", "--out", out], { env });
+      expect(taken.code, taken.stderr).toBe(0);
+      expect(await takenAway(worker)).toBe(1);
+      expect(await notWhite(page, `data:image/png;base64,${fs.readFileSync(out).toString("base64")}`)).toBe(0);
+      fs.rmSync(out);
+    }
+
+    // a tab that went to another site has no picture, and the error does not say where it went
+    for (const back of [true, false]) {
+      await page.bringToFront();
+      await leaveDuringScreenshot(worker, tabId, { url: `${site.other}/red.html` }, back);
+      const refused = await pinrailWhileLoading(["browser", "screenshot", "--out", out], env).then(
+        () => null,
+        (error: Error) => error.message,
+      );
+      expect(await takenAway(worker)).toBe(1);
+      expect(refused).toContain("went to another site");
+      expect(refused).not.toContain(new URL(site.other).host);
+      expect(fs.existsSync(out)).toBe(false);
+    }
+  });
+});
+
+test("a recording's screenshots never show another tab or another site", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  const red = await context.newPage();
+  await red.goto(`${site.other}/red.html`);
+  const page = await context.newPage();
+  await page.goto(`${site.url}/blank.html`);
+  const tabId = await idOf(worker, page);
+  const redId = await idOf(worker, red);
+  const panel = await context.newPage();
+  await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
+  await panel.getByRole("button", { name: "Record", exact: true }).click();
+  await expect(page.locator("pinrail-recording")).toBeAttached();
+  const clicks = async () => (await keptSteps(worker)).filter((step) => step.kind === "click").map((step) => step.shot);
+  await page.bringToFront();
+  await page.locator("#box").click();
+  await expect.poll(clicks).toEqual([true]);
+
+  for (const away of [{ tab: redId }, { url: `${site.other}/red.html` }]) {
+    for (const back of [true, false]) {
+      await page.bringToFront();
+      const before = await clicks();
+      await leaveDuringScreenshot(worker, tabId, away, back);
+      await page.locator("#box").click();
+      await expect.poll(() => takenAway(worker)).toBe(1);
+      await expect.poll(async () => (await clicks()).length).toBe(before.length + 1);
+      if (back) {
+        // the screenshot would be stored by the time the one of a later step is
+        await page.bringToFront();
+        await page.locator("#box").click();
+        await expect.poll(clicks).toEqual([...before, false, true]);
+      }
+    }
+    if ("url" in away) break;
+  }
+  // the recording ends on the other site, with the last click without a screenshot
+  await panel.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect.poll(async () => (await keptSteps(worker, "drafts")).length).toBeGreaterThan(0);
+  const steps = (await keptSteps(worker, "drafts")).filter((step) => step.kind === "click");
+  expect(steps.map((step) => step.shot)).toEqual([true, false, true, false, false, true, false]);
+});
+
+test("the pictures of picks and messages never show another tab or another site", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  const red = await context.newPage();
+  await red.goto(`${site.other}/red.html`);
+  const page = await context.newPage();
+  await page.goto(`${site.url}/blank.html`);
+  const tabId = await idOf(worker, page);
+  const redId = await idOf(worker, red);
+  const panel = await context.newPage();
+  await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${tabId}`);
+  const crops = () =>
+    worker.evaluate(async () =>
+      Object.entries(await chrome.storage.session.get(null))
+        .filter(([key]) => key.startsWith("pickCrop"))
+        .map(([, crop]) => crop),
+    );
+
+  for (const [i, away] of [{ tab: redId }, { url: `${site.other}/red.html` }].entries()) {
+    await page.bringToFront();
+    await leaveDuringScreenshot(worker, tabId, away, true);
+    // what the panel asks for when it sends a message with picks
+    const captured = await panel.evaluate(() => chrome.runtime.sendMessage({ type: "capture" }));
+    expect(captured).toMatchObject({ ok: false, needsPermission: false });
+    expect(captured.error).not.toContain(new URL(site.other).host);
+
+    await panel.getByRole("button", { name: "Pick", exact: true }).click();
+    await expect(page.locator("pinrail-picker")).toBeAttached();
+    await leaveDuringScreenshot(worker, tabId, away, true);
+    await page.locator("#box").click();
+    await expect.poll(async () => (await crops()).length).toBe(i + 1);
+    expect((await crops()).every((crop) => (crop as { error?: string }).error === "failed")).toBe(true);
+    expect(await worker.evaluate(async () => (await chrome.storage.session.get("pickPageShot")).pickPageShot)).toBe(
+      undefined,
+    );
+    await page.keyboard.press("Escape");
+  }
+
+  // Chrome refuses the first capture, and the tab leaves during the second
+  await page.bringToFront();
+  await leaveDuringScreenshot(worker, tabId, { tab: redId }, true);
+  await worker.evaluate(() => {
+    const leaving = chrome.tabs.captureVisibleTab;
+    (chrome.tabs as any).captureVisibleTab = async () => {
+      (chrome.tabs as any).captureVisibleTab = leaving;
+      throw new Error("This request exceeds the MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND quota.");
+    };
+  });
+  const again = await panel.evaluate(() => chrome.runtime.sendMessage({ type: "capture" }));
+  expect(await takenAway(worker)).toBe(1);
+  expect(again).toMatchObject({ ok: false });
+});
+
 test("Follow agent outlines elements the agent reads, scrolls off-screen targets, stays out of screenshots, and toggles off", async ({
   context,
   extensionId,

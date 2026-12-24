@@ -49,9 +49,11 @@ import { withoutDrawings } from "./cleanPage";
 import { debuggerRefusal, runWithoutDebugger } from "./scripted";
 import { CommandError, createLink, type Command, type CommandResult, type LinkTab } from "./link";
 import { clearSpotlight, spotlightCommand } from "./spotlight";
+import { LeftTab, whileOn, type MayShow } from "./visibleTab";
 import {
   draftSteps,
   dropDrafts,
+  limitScreenshots,
   markSent,
   pruneDrafts,
   recordingNow,
@@ -207,6 +209,19 @@ function listed(command: Pick<Command, "command" | "params" | "title">) {
   };
 }
 
+/** Takes a screenshot for an agent, and drops it when the tab left the site it is shared on meanwhile. */
+async function onSharedSite(tabId: number, mayShow: MayShow, take: () => Promise<CommandResult>) {
+  try {
+    return await whileOn(tabId, mayShow, take);
+  } catch (error) {
+    if (!(error instanceof LeftTab)) throw error;
+    throw new CommandError(
+      "browser_failed",
+      "The tab went to another site while its screenshot was taken, so there is no screenshot.",
+    );
+  }
+}
+
 /** Runs a command of the app on a shared tab, and lists it for the person. */
 async function run(command: Command): Promise<CommandResult> {
   await ready;
@@ -244,10 +259,16 @@ async function run(command: Command): Promise<CommandResult> {
     // the outline of the command before goes when the agent takes a screenshot
     if (command.command === "screenshot") await clearSpotlight(command.tab);
     const dialogs = dialogContext(command.tab);
+    // the agent's own tab may go to any site; the person shared one site of theirs
+    const mayShow: MayShow = (url) =>
+      agentsOwn(share) ||
+      originOf(url) === share.origin ||
+      // full capture hears of a move from the debugger, also where Chrome gives no address
+      (url === undefined && share.mode === "full" && shares[command.tab]?.state === "shared");
     const inTab = async () =>
       share.mode === "full"
         ? await runCommand(target(command.tab), command, dialogs)
-        : ((await runWithoutDebugger(command.tab, command)) ??
+        : ((await runWithoutDebugger(command.tab, command, mayShow)) ??
           (await whileAttached(command.tab, () => runCommand(target(command.tab), command, dialogs))));
     const answer =
       command.command === "source"
@@ -271,7 +292,7 @@ async function run(command: Command): Promise<CommandResult> {
                 : command.command === "scroll"
                   ? await runScrollCommand(command.tab, command.params)
                   : command.command === "screenshot"
-                    ? await withoutDrawings(command.tab, inTab)
+                    ? await onSharedSite(command.tab, mayShow, () => withoutDrawings(command.tab, inTab))
                     : await inTab();
     // in light capture, what the page logged while it loaded comes from its
     // content script, behind the debugger's load event: it goes out first
@@ -824,6 +845,15 @@ const siteRecordedBesides = (tabId: number, origin: string) =>
   ) ||
   (buttonNow !== null && buttonNow.tabId !== tabId && sitePattern(buttonNow.origin) === sitePattern(origin));
 
+/** The sites that the recorder records the tab on, for its toggle and for the Record button. */
+const recordedSites = (tabId: number) => {
+  const share = shares[tabId];
+  return [
+    ...(share?.recording === true && share.state === "shared" ? [share.origin] : []),
+    ...(buttonNow?.tabId === tabId ? [buttonNow.origin] : []),
+  ];
+};
+
 /** Whether the recorder records the tab: its toggle is on, or the Record button records it. */
 const isRecorded = (tabId: number) => {
   const share = shares[tabId];
@@ -1151,6 +1181,7 @@ export function watchSharing() {
     loadsHeard.delete(tabId);
     void forget(tabId);
   });
+  limitScreenshots(recordedSites);
   chrome.tabs.onUpdated.addListener((tabId, changed, tab) => {
     if (changed.groupId !== undefined) void onRegrouped(tabId, changed.groupId);
     if (changed.url !== undefined) void ready.then(() => onMoved(tabId, changed.url!));

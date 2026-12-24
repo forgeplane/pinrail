@@ -6,6 +6,7 @@ import { formatPickMarkdown } from "../shared/pickMarkdown";
 import { blobToDataUrl, cropped, inViewport } from "../shared/pickShot";
 import { getPickScreenshot } from "../shared/preferences";
 import { lookupInPage } from "./source";
+import { LeftTab, pictureOf, type MayShow } from "./visibleTab";
 import { withoutDrawings } from "./cleanPage";
 import {
   BATCH,
@@ -171,9 +172,8 @@ async function recordPicked(pick: Pick, sender: chrome.runtime.MessageSender) {
 async function captureRawForPick(sender: chrome.runtime.MessageSender): Promise<Captured | null> {
   if (!(await getPickScreenshot())) return null;
   const tabId = sender.tab?.id;
-  const windowId = sender.tab?.windowId;
-  if (tabId === undefined || windowId === undefined) return null;
-  return captureTabClean(tabId, windowId, { requireTabId: tabId });
+  if (tabId === undefined) return null;
+  return captureTabClean(tabId, sender.tab?.url);
 }
 
 /** Encodes the pick's crop and fallback viewport screenshot into session storage. */
@@ -220,34 +220,26 @@ async function withSource(pick: Pick, sender: chrome.runtime.MessageSender): Pro
   }
 }
 
-async function captureVisibleTabWithRetry(windowId: number): Promise<string> {
+async function pictureWithRetry(tabId: number, mayShow: MayShow) {
   try {
-    return await chrome.tabs.captureVisibleTab(windowId, { format: "png" });
+    return await pictureOf(tabId, mayShow);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     if (!/MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND|quota/i.test(message)) throw e;
     await new Promise((resolve) => setTimeout(resolve, CAPTURE_QUOTA_RETRY_MS));
-    return chrome.tabs.captureVisibleTab(windowId, { format: "png" });
+    return pictureOf(tabId, mayShow);
   }
 }
 
-async function captureTabClean(
-  tabId: number | undefined,
-  windowId: number,
-  options: { tabUrl?: string | null; requireTabId?: number },
-): Promise<Captured> {
-  const take = async (): Promise<Captured> => {
-    if (options.requireTabId !== undefined) {
-      const [active] = await chrome.tabs.query({ active: true, windowId });
-      if (active?.id !== options.requireTabId)
-        return { ok: false, error: "Tab is no longer active.", needsPermission: false };
-    }
-    const dataUrl = await captureVisibleTabWithRetry(windowId);
-    return { ok: true, dataUrl, tabUrl: options.tabUrl ?? null };
-  };
+/** Pictures a tab in front, on the page at `url`, without Pinrail's drawings. */
+async function captureTabClean(tabId: number, url: string | undefined): Promise<Captured> {
+  const page = url && pageKey(url);
+  const samePage: MayShow = (now) => (now && pageKey(now)) === page;
   try {
-    return await (tabId === undefined ? take() : withoutDrawings(tabId, take));
+    const picture = await withoutDrawings(tabId, () => pictureWithRetry(tabId, samePage));
+    return { ok: true, dataUrl: picture.dataUrl, tabUrl: picture.url ?? null };
   } catch (e) {
+    if (e instanceof LeftTab) return { ok: false, error: "Tab is no longer active.", needsPermission: false };
     const message = e instanceof Error ? e.message : String(e);
     const needsPermission = /permission is required/i.test(message);
     return {
@@ -263,8 +255,8 @@ async function captureTabClean(
  *  or once they allowed the extension to capture tabs. */
 export async function captureActiveTab(): Promise<Captured> {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (!tab?.windowId) return { ok: false, error: "There is no tab to capture.", needsPermission: false };
-  return captureTabClean(tab.id, tab.windowId, { tabUrl: tab.url ?? null });
+  if (tab?.id === undefined) return { ok: false, error: "There is no tab to capture.", needsPermission: false };
+  return captureTabClean(tab.id, tab.url);
 }
 
 /** Injected into the active tab at send time to measure each matching pick's live viewport rectangle. */

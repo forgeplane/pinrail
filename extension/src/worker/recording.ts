@@ -16,8 +16,10 @@ import {
   type Step,
 } from "../shared/recording";
 import { withoutDrawings } from "./cleanPage";
+import { originOf } from "../shared/originMemory";
 import { sitePattern } from "./light";
 import { CommandError, type CommandResult } from "./link";
+import { LeftTab, pictureOf } from "./visibleTab";
 
 /** How long after a step its screenshot is taken, for the page to show what the step did. */
 const SHOT_AFTER = 300;
@@ -112,8 +114,18 @@ async function attachShot(id: number, shot: Blob) {
 }
 
 let lastShot = 0;
-/** The last screenshot taken, of which tab. */
-let latest: { tabId: number; shot: Blob } | null = null;
+/** The last screenshot taken, of which tab and site. */
+let latest: { tabId: number; site: string | null; shot: Blob } | null = null;
+
+/** The sites that a tab is recorded on now. */
+let recordedSites: (tabId: number) => string[] = () => [];
+
+/** Tells the recording which sites a tab is recorded on: its screenshots show no other. */
+export function limitScreenshots(sites: (tabId: number) => string[]) {
+  recordedSites = sites;
+}
+
+const isRecordedSite = (tabId: number, site: string | null) => site !== null && recordedSites(tabId).includes(site);
 /** The steps of each tab waiting for a screenshot, and the timer that takes it. */
 const waiting = new Map<number, { ids: number[]; timer: ReturnType<typeof setTimeout> }>();
 
@@ -135,8 +147,9 @@ function shootLater(tabId: number, id: number) {
 }
 
 /** A screenshot of what the tab shows, scaled down, or null when the tab is
- *  not in front. It waits until Chrome takes another, unless `now`, when
- *  it is null if it cannot be taken at once. */
+ *  not in front, or is on a site that is not recorded. It waits until Chrome
+ *  takes another, unless `now`, when it is null if it cannot be taken at
+ *  once. */
 async function capture(tabId: number, now = false): Promise<Blob | null> {
   const wait = lastShot + SHOT_EVERY - Date.now();
   if (wait > 0) {
@@ -146,14 +159,19 @@ async function capture(tabId: number, now = false): Promise<Blob | null> {
   const tab = await chrome.tabs.get(tabId);
   if (!tab.active) return null;
   lastShot = Date.now();
-  const take = () => chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
-  const dataUrl = await withoutDrawings(tabId, take, CLEAN_WITHIN);
+  const take = () => pictureOf(tabId, (url) => isRecordedSite(tabId, originOf(url)));
+  const picture = await withoutDrawings(tabId, take, CLEAN_WITHIN).catch((error) => {
+    if (error instanceof LeftTab) return null;
+    throw error;
+  });
+  if (!picture) return null;
+  const { dataUrl, url } = picture;
   const bitmap = await createImageBitmap(await (await fetch(dataUrl)).blob());
   const scale = Math.min(1, SHOT_WIDTH / bitmap.width);
   const canvas = new OffscreenCanvas(Math.round(bitmap.width * scale), Math.round(bitmap.height * scale));
   canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   const shot = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.7 });
-  latest = { tabId, shot };
+  latest = { tabId, site: originOf(url), shot };
   return shot;
 }
 
@@ -203,7 +221,8 @@ async function keepStep(tabId: number, step: Step, shootFirst: boolean) {
   // the page as it was, taken before a link or button can change it
   // too soon after the last screenshot, that one shows the page as it was
   const before = shootFirst
-    ? ((await capture(tabId, true).catch(() => null)) ?? (latest?.tabId === tabId ? latest.shot : null))
+    ? ((await capture(tabId, true).catch(() => null)) ??
+      (latest?.tabId === tabId && isRecordedSite(tabId, latest.site) ? latest.shot : null))
     : null;
   // it also shows the page after the steps still waiting for a screenshot
   const pending = waiting.get(tabId);
