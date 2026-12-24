@@ -215,7 +215,6 @@ async fn a_run_starts_its_agent_with_a_token_and_ends_when_it_exits() {
     assert_eq!(run.end_reason.as_deref(), Some("exited"));
     assert_eq!(run.exit_code, Some(3));
     assert!(run.terminal.is_some());
-    assert!(run.process.is_some());
     // the session stops a moment after its run ends
     let presence = presence_becomes(&db, &(agent.clone(), session.clone()), |p| {
         p.state == "stopped"
@@ -232,6 +231,7 @@ async fn a_stopped_run_ends_as_stopped() {
     let runtime = setup.app.runtime();
     let run = runtime.start(&start("claude-code", &folder)).await.unwrap();
     assert_eq!(run.state, "running");
+    assert!(run.process.is_some());
     file(folder.join("token")).await;
 
     runtime.stop(&run.id, false).await.unwrap();
