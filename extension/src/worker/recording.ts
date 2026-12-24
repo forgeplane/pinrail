@@ -125,7 +125,7 @@ function shootLater(tabId: number, id: number) {
   const timer = setTimeout(() => {
     const ids = waiting.get(tabId)?.ids ?? [];
     waiting.delete(tabId);
-    void shoot(tabId, ids);
+    void track(tabId, shoot(tabId, ids)).catch(() => {});
   }, wait);
   waiting.set(tabId, { ids: [id], timer });
 }
@@ -174,22 +174,34 @@ async function shoot(tabId: number, ids: number[]) {
   if (shot) for (const id of ids) await attachShot(id, shot);
 }
 
-/** The steps of each tab still being kept, which a replay waits for. */
-const keeping = new Map<number, Set<Promise<void>>>();
+/** The steps still being kept and the screenshots being taken for them, by tab. */
+const working = new Map<number, Set<Promise<void>>>();
+
+/** Keeps `work` in `working` until it ends. */
+async function track(tabId: number, work: Promise<void>) {
+  const tab = working.get(tabId) ?? new Set();
+  working.set(tabId, tab.add(work));
+  try {
+    await work;
+  } finally {
+    tab.delete(work);
+    if (!tab.size) working.delete(tabId);
+  }
+}
+
+/** Waits until the steps a tab has sent are kept, each with its screenshot, which is taken now. */
+async function settle(tabId: number) {
+  await Promise.allSettled(working.get(tabId) ?? []);
+  await shootNow(tabId).catch(() => {});
+  // a screenshot whose timer ran out during the first wait
+  await Promise.allSettled(working.get(tabId) ?? []);
+}
 
 /** Keeps a step of a recorded tab and takes its screenshot. The steps of
  *  the last five minutes are kept, and all those of a recording the Record
  *  button makes. */
 export async function recordStep(tabId: number, step: Step, shootFirst = false) {
-  const work = keepStep(tabId, step, shootFirst);
-  const tab = keeping.get(tabId) ?? new Set();
-  keeping.set(tabId, tab.add(work));
-  try {
-    await work;
-  } finally {
-    tab.delete(work);
-    if (!tab.size) keeping.delete(tabId);
-  }
+  await track(tabId, keepStep(tabId, step, shootFirst));
 }
 
 async function keepStep(tabId: number, step: Step, shootFirst: boolean) {
@@ -207,7 +219,7 @@ async function keepStep(tabId: number, step: Step, shootFirst: boolean) {
   }
   const id = await keep({ ...step, tabId, ...(before ? { before } : {}) });
   shootLater(tabId, id);
-  const now = await recordingNow();
+  const now = (await recordingNow()) ?? stopping;
   const since = now?.tabId === tabId ? Math.min(now.startedAt, Date.now() - KEPT_FOR) : Date.now() - KEPT_FOR;
   await drop(tabId, since);
 }
@@ -237,6 +249,9 @@ export async function startButtonRecording(tab: Omit<RecordingNow, "startedAt">,
   await chrome.tabs.sendMessage(tab.tabId, { type: "recording-hint", shown: true }).catch(() => {});
 }
 
+/** The Record button's recording while it stops: its last steps can still be on their way. */
+let stopping: RecordingNow | null = null;
+
 /** Stops the Record button's recording and keeps its steps as a draft for
  *  the message box. The recorder stays while `stillRecorded`, as when the
  *  tab's Record what happens toggle is on. Answers the draft, or null when
@@ -247,11 +262,17 @@ export async function stopButtonRecording(
 ): Promise<Draft | null> {
   const now = await recordingNow();
   if (!now) return null;
-  await chrome.storage.session.remove(RECORDING_NOW);
-  await chrome.tabs.sendMessage(now.tabId, { type: "recording-hint", shown: false }).catch(() => {});
-  await shootNow(now.tabId).catch(() => {});
   const endedAt = Date.now();
-  const steps = await stepsOf(now.tabId, now.startedAt, endedAt);
+  stopping = now;
+  let steps: Kept[];
+  try {
+    await chrome.storage.session.remove(RECORDING_NOW);
+    await chrome.tabs.sendMessage(now.tabId, { type: "recording-hint", shown: false }).catch(() => {});
+    await settle(now.tabId);
+    steps = await stepsOf(now.tabId, now.startedAt, endedAt);
+  } finally {
+    stopping = null;
+  }
   if (!stillRecorded(now.tabId)) await stopRecording(now.tabId, now.origin, siteRecordedBesides(now.tabId, now.origin));
   if (!steps.length) return null;
   const tab = await chrome.tabs.get(now.tabId).catch(() => null);
@@ -382,9 +403,8 @@ export async function runReplayCommand(
   const last = Math.min(Number(params.last_ms) || REPLAYED, KEPT_FOR);
   const sent = ((await chrome.storage.session.get(SENT))[SENT] as Record<number, number> | undefined)?.[tabId] ?? null;
   const span = replayWindow(Date.now(), last, sent);
-  // the newest steps may still be kept, or wait for their screenshot: it is taken now
-  await Promise.allSettled(keeping.get(tabId) ?? []);
-  await shootNow(tabId).catch(() => {});
+  // the newest steps may still be on their way to the store
+  await settle(tabId);
   const kept = await stepsOf(tabId, span.from, span.to);
   // the screenshots of the newest steps, while they fit
   let room = MAX_SHOTS;

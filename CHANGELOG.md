@@ -13,6 +13,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Fixed
 
+- Keep the last click and its screenshot when you stop a Record button
+  recording right after it. The browser extension could lose them, and a
+  recording with no other step was dropped.
 - Reconnect to a server as soon as the network changes, such as when
   you turn on Tailscale. It could take up to a minute.
 - Send queued messages to an agent as soon as its server reconnects.

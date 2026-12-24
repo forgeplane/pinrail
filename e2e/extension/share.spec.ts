@@ -2157,6 +2157,28 @@ test("a replay asked for right after a click has the click's screenshot", async 
   expect(click.shot).toEqual(expect.any(String));
 });
 
+/** The steps the extension keeps of recorded tabs, or those of its stopped recordings, and whether each has its screenshot. */
+function keptSteps(worker: Worker, store: "steps" | "drafts" = "steps") {
+  return worker.evaluate(
+    (store) =>
+      new Promise<{ kind: string; shot: boolean }[]>((resolve, reject) => {
+        type Saved = { kind: string; shot?: Blob };
+        const opened = indexedDB.open("pinrail-recording", 2);
+        opened.onsuccess = () => {
+          const listed = opened.result.transaction(store).objectStore(store).getAll();
+          listed.onsuccess = () => {
+            const steps: Saved[] =
+              store === "steps" ? listed.result : listed.result.flatMap((draft: { steps: Saved[] }) => draft.steps);
+            resolve(steps.map((step) => ({ kind: step.kind, shot: step.shot instanceof Blob })));
+          };
+          listed.onerror = () => reject(listed.error);
+        };
+        opened.onerror = () => reject(opened.error);
+      }),
+    store,
+  );
+}
+
 test("the Record button adds a recording of a tab to the message, which the agent reads", async ({
   context,
   extensionId,
@@ -2573,7 +2595,8 @@ test("source asks the debugger for where a component is defined and for an eleme
   );
 });
 
-test("Escape on the page stops the Record button's recording", async ({ context, extensionId, site, worker }) => {
+/** Records a page with the side panel's Record button, with the page in front. */
+async function recordPage(context: BrowserContext, extensionId: string, site: { url: string }, worker: Worker) {
   await pair(worker, extensionId, ["sessions:read", "sessions:message", "sessions:files", "browser:link"]);
   const name = `Record until Escape ${Date.now()}`;
   const env = agent(`recording-esc-${Date.now()}`);
@@ -2593,16 +2616,63 @@ test("Escape on the page stops the Record button's recording", async ({ context,
   await expect(panel.getByRole("button", { name: "Stop", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.bringToFront();
   await expect(page.locator("pinrail-recording")).toBeAttached();
+  const box = panel.getByRole("textbox", { name: "Message to the agent" });
+  return { page, record, pill: box.getByLabel(/^Recording: 1 step · \d+ s$/) };
+}
+
+/** Makes Chrome take a second over each screenshot, as on a busy computer. Answers how many it was asked for. */
+async function slowScreenshots(worker: Worker) {
+  await worker.evaluate(() => {
+    const take = chrome.tabs.captureVisibleTab.bind(chrome.tabs) as (...args: unknown[]) => Promise<string>;
+    const scope = globalThis as unknown as { asked: number };
+    scope.asked = 0;
+    (chrome.tabs as any).captureVisibleTab = async (...args: unknown[]) => {
+      scope.asked++;
+      await new Promise((later) => setTimeout(later, 1000));
+      return take(...args);
+    };
+  });
+  return () => worker.evaluate(() => (globalThis as unknown as { asked: number }).asked);
+}
+
+test("Escape on the page stops the Record button's recording", async ({ context, extensionId, site, worker }) => {
+  const { page, record, pill } = await recordPage(context, extensionId, site, worker);
   if (shots) await page.screenshot({ path: `${shots}/record-hint.png` });
   await page.locator("button.save").click();
-  await page.waitForTimeout(700);
+  await expect.poll(async () => (await keptSteps(worker)).map((step) => step.shot)).toEqual([true]);
   await page.keyboard.press("Escape");
 
   await expect(page.locator("pinrail-recording")).not.toBeAttached();
   await expect(record).toHaveAttribute("aria-pressed", "false");
   // Escape stopped the recording and is not one of its steps
-  const box = panel.getByRole("textbox", { name: "Message to the agent" });
-  await expect(box.getByLabel(/^Recording: 1 step · \d+ s$/)).toBeVisible();
+  await expect(pill).toBeVisible();
+});
+
+test("a recording stopped right after a click has the click", async ({ context, extensionId, site, worker }) => {
+  const { page, pill } = await recordPage(context, extensionId, site, worker);
+  const asked = await slowScreenshots(worker);
+  await page.locator("button.save").click();
+  // the screenshot of the page before the click is being taken
+  await expect.poll(asked).toBe(1);
+  await page.keyboard.press("Escape");
+  await expect(pill).toBeVisible();
+  expect(await keptSteps(worker, "drafts")).toEqual([{ kind: "click", shot: true }]);
+});
+
+test("a recording stopped while a screenshot is taken has the screenshot", async ({
+  context,
+  extensionId,
+  site,
+  worker,
+}) => {
+  const { page, pill } = await recordPage(context, extensionId, site, worker);
+  const asked = await slowScreenshots(worker);
+  await page.locator("button.save").click();
+  // the screenshot of the page after the click is being taken
+  await expect.poll(asked).toBe(2);
+  await page.keyboard.press("Escape");
+  await expect(pill).toBeVisible();
+  expect(await keptSteps(worker, "drafts")).toEqual([{ kind: "click", shot: true }]);
 });
 
 test("the Share button shares with actions, and remembers how each site was shared", async ({
