@@ -314,6 +314,12 @@ impl Items {
         Ok(chain)
     }
 
+    /// Whether the session works in the repository `repo`.
+    pub fn works_in(&self, agent: &str, session: &str, repo: &str) -> Result<bool, Error> {
+        let session = self.db.session(agent, session, Utc::now())?;
+        Ok(session.is_some_and(|s| s.repo.as_deref() == Some(repo)))
+    }
+
     /// Adds an item, with files for its body already in the blob store.
     pub fn add(
         &self,

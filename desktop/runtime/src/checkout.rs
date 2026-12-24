@@ -22,21 +22,51 @@ pub struct Checkout {
 pub fn of(folder: &Path) -> Option<Checkout> {
     let git = |args: &[&str]| git(folder, args);
     let top = git(&["rev-parse", "--show-toplevel"])?;
-    let remote = git(&["remote", "get-url", "origin"]).or_else(|| {
-        let first = git(&["remote"])?.lines().next()?.to_string();
-        git(&["remote", "get-url", &first])
-    });
-    let repo = remote
-        .as_deref()
-        .and_then(project_of)
-        .or_else(|| top.rsplit('/').next().map(str::to_string))
-        .filter(|r| !r.is_empty());
+    let repo = repo_at(folder, &top);
     let reference = git(&["symbolic-ref", "--short", "HEAD"]);
     Some(Checkout {
         top,
         repo,
         reference,
     })
+}
+
+/// The project the remote of the checkout at `top`, which holds `folder`,
+/// names, or the top's last folder without a remote.
+fn repo_at(folder: &Path, top: &str) -> Option<String> {
+    let git = |args: &[&str]| git(folder, args);
+    let remote = git(&["remote", "get-url", "origin"]).or_else(|| {
+        let first = git(&["remote"])?.lines().next()?.to_string();
+        git(&["remote", "get-url", &first])
+    });
+    remote
+        .as_deref()
+        .and_then(project_of)
+        .or_else(|| top.rsplit(['/', '\\']).next().map(str::to_string))
+        .filter(|r| !r.is_empty())
+}
+
+/// The project of the checkout that `checkout` is nested in, when that is
+/// another project, as for a clone in a `vendor` folder. `None` for a
+/// submodule and for a worktree of the outer checkout, whose Git folders
+/// are inside the outer one's. A checkout at `home`, the home folder, such
+/// as one of dotfiles, does not count: every project would be nested in it.
+///
+/// Git runs only when there is an outer checkout.
+pub fn outer_repo(checkout: &Checkout, home: Option<&Path>) -> Option<String> {
+    let top = Path::new(&checkout.top);
+    let outer = top
+        .ancestors()
+        .skip(1)
+        .find(|dir| dir.join(".git").exists())?;
+    let real = |path: &Path| std::fs::canonicalize(path).ok();
+    if home.is_some_and(|home| real(home) == real(outer)) {
+        return None;
+    }
+    if real(&git_dir(top)?)?.starts_with(real(&git_dir(outer)?)?) {
+        return None;
+    }
+    repo_at(outer, &outer.to_string_lossy()).filter(|repo| checkout.repo.as_ref() != Some(repo))
 }
 
 fn git(folder: &Path, args: &[&str]) -> Option<String> {
@@ -273,5 +303,95 @@ mod folder_tests {
                 branch: None,
             }
         );
+    }
+}
+
+#[cfg(test)]
+mod outer_tests {
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+
+    use super::{of, outer_repo};
+
+    fn git(folder: &Path, args: &[&str]) {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(folder)
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(["-c", "protocol.file.allow=always"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    /// A checkout of `repo`, with a commit, at `folder`.
+    fn checkout(folder: PathBuf, repo: &str) -> PathBuf {
+        std::fs::create_dir_all(&folder).unwrap();
+        git(&folder, &["init", "-q"]);
+        let url = format!("git@github.com:{repo}.git");
+        git(&folder, &["remote", "add", "origin", &url]);
+        git(&folder, &["commit", "-q", "--allow-empty", "-m", "first"]);
+        folder
+    }
+
+    fn outer(folder: &Path, home: Option<&Path>) -> Option<String> {
+        outer_repo(&of(folder).unwrap(), home)
+    }
+
+    #[test]
+    fn a_clone_in_another_checkout_names_the_outer_repository() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = checkout(dir.path().join("app"), "acme/app");
+        let clone = checkout(app.join("vendor/lib"), "other/lib");
+        let inner = clone.join("src");
+        std::fs::create_dir_all(&inner).unwrap();
+        assert_eq!(outer(&inner, None).as_deref(), Some("acme/app"));
+        // the outer checkout itself, and one beside it, are in no other
+        assert_eq!(outer(&app, None), None);
+        let beside = checkout(dir.path().join("api"), "acme/api");
+        assert_eq!(outer(&beside, None), None);
+    }
+
+    #[test]
+    fn a_worktree_in_its_own_checkout_is_not_nested() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = checkout(dir.path().join("app"), "acme/app");
+        git(&app, &["worktree", "add", "-q", ".claude/worktrees/x"]);
+        let worktree = app.join(".claude/worktrees/x");
+        assert_eq!(of(&worktree).unwrap().repo.as_deref(), Some("acme/app"));
+        assert_eq!(outer(&worktree, None), None);
+        // nor is a worktree in another worktree
+        git(&worktree, &["worktree", "add", "-q", "inner"]);
+        assert_eq!(outer(&worktree.join("inner"), None), None);
+        // a clone in the worktree is
+        let clone = checkout(worktree.join("vendor/lib"), "other/lib");
+        assert_eq!(outer(&clone, None).as_deref(), Some("acme/app"));
+    }
+
+    #[test]
+    fn a_submodule_is_not_nested() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = checkout(dir.path().join("app"), "acme/app");
+        let lib = checkout(dir.path().join("lib"), "other/lib");
+        let url = lib.to_string_lossy().into_owned();
+        git(&app, &["submodule", "--quiet", "add", &url, "lib"]);
+        assert_eq!(of(&app.join("lib")).unwrap().repo.as_deref(), Some("lib"));
+        assert_eq!(outer(&app.join("lib"), None), None);
+    }
+
+    #[test]
+    fn a_checkout_at_the_home_folder_holds_no_other() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = checkout(dir.path().join("home"), "me/dotfiles");
+        let app = checkout(home.join("code/app"), "acme/app");
+        assert_eq!(outer(&app, Some(&home)), None);
+        let clone = checkout(app.join("vendor/lib"), "other/lib");
+        assert_eq!(outer(&clone, Some(&home)).as_deref(), Some("acme/app"));
     }
 }

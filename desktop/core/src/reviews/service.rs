@@ -73,6 +73,7 @@ pub struct Reviews {
 /// A submission that passed every check, ready to store.
 struct Checked<'a> {
     attrs: &'a Map<String, Value>,
+    origin: Map<String, Value>,
     kind: Kind,
     /// the plugin that renders it; none for questions
     plugin: Option<Arc<Plugin>>,
@@ -148,13 +149,14 @@ impl Reviews {
     /// empty list; without `items`, those of the round it revises, or else
     /// the item the session holds a claim of. A session that holds several
     /// must name them, since only the agent knows which it is about.
-    fn items_for(&self, attrs: &Map<String, Value>) -> Result<Vec<crate::db::ItemTag>, Error> {
+    fn items_for(
+        &self,
+        attrs: &Map<String, Value>,
+        origin: &Map<String, Value>,
+    ) -> Result<Vec<crate::db::ItemTag>, Error> {
         let ids: Vec<String> = match attrs.get("items") {
             Some(Value::Array(named)) => {
-                let repo = attrs
-                    .get("origin")
-                    .and_then(|o| o.get("repo"))
-                    .and_then(Value::as_str);
+                let repo = origin.get("repo").and_then(Value::as_str);
                 let mut ids = Vec::new();
                 for (i, named) in named.iter().enumerate() {
                     let path = format!("/items/{i}");
@@ -238,6 +240,7 @@ impl Reviews {
     pub fn submit_once(&self, body: &Value, actor: Option<&str>) -> Result<(Review, bool), Error> {
         let Checked {
             attrs,
+            origin,
             kind,
             plugin,
             payload,
@@ -263,7 +266,7 @@ impl Reviews {
                 .unwrap_or_default(),
             plugin_bundle: plugin.as_deref().map(|p| self.bundle_of(p)).transpose()?,
             title: attrs["title"].as_str().unwrap_or_default().to_string(),
-            origin: Review::normalize_origin(attrs.get("origin")),
+            origin,
             requested_by: attrs
                 .get("requested_by")
                 .and_then(Value::as_str)
@@ -470,15 +473,41 @@ impl Reviews {
                 presence,
             )?,
         };
-        let items = self.items_for(attrs)?;
+        let text = |key: &str| attrs.get(key).and_then(Value::as_str);
+        let origin = match (text("requested_by"), text("session")) {
+            (Some(agent), Some(session)) => {
+                let session = self.db.find_session(agent.trim(), session.trim())?;
+                self.origin_of(attrs.get("origin"), agent.trim(), session.as_deref())?
+            }
+            _ => Review::normalize_origin(attrs.get("origin")),
+        };
+        let items = self.items_for(attrs, &origin)?;
         Ok(Checked {
             attrs,
+            origin,
             kind,
             plugin,
             payload,
             attachments,
             items,
         })
+    }
+
+    /// The `origin` of a request as it is kept, with the session's own
+    /// repository when it comes from a clone nested in the session's
+    /// checkout.
+    fn origin_of(
+        &self,
+        given: Option<&Value>,
+        agent: &str,
+        session: Option<&str>,
+    ) -> Result<Map<String, Value>, Error> {
+        let mut origin = Review::normalize_origin(given);
+        let inside = given.and_then(|o| o.get("inside")).and_then(Value::as_str);
+        if let (Some(inside), Some(session)) = (inside, session) {
+            self.db.stay(agent, session, inside, &mut origin)?;
+        }
+        Ok(origin)
     }
 
     /// The sessions the filters admit, those waiting for the person first,
@@ -755,9 +784,9 @@ impl Reviews {
         } else {
             Vec::new()
         };
-        let origin = Review::normalize_origin(origin);
         let (session, first) = self.db.resolve_session(agent, session, Utc::now())?;
         let session = session.as_str();
+        let origin = self.origin_of(origin, agent, Some(session))?;
         let added = match self
             .db
             .add_status(agent, session, text, kind, &origin, &attachments)?

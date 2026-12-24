@@ -3136,3 +3136,35 @@ async fn the_item_counts_match_the_default_list() {
     );
     assert_eq!(counts, json!({"open": 4, "in_progress": 2}));
 }
+
+#[tokio::test]
+async fn an_item_added_from_a_nested_clone_goes_to_the_session_s_repository() {
+    let app = app();
+    let status = "/api/v1/sessions/claude-code/s-1/status";
+    let works = json!({"text": "Working", "origin": {"repo": REPO}});
+    assert_eq!(
+        call(&app, "POST", status, Some(works)).await.0,
+        StatusCode::OK
+    );
+
+    let nested = |more: Value| {
+        let mut body = json!({"repo": "other/lib", "inside": REPO});
+        body.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        body
+    };
+    let path = "/api/v1/items";
+    let (code, one) = agent(&app, "POST", path, "s-1", nested(json!({"title": "One"}))).await;
+    assert_eq!(code, StatusCode::CREATED, "{one}");
+    assert_eq!(one["repo"], REPO);
+    let plan = nested(json!({"items": [{"ref": "a", "title": "Two"}]}));
+    let (code, two) = agent(&app, "POST", path, "s-1", plan).await;
+    assert_eq!(code, StatusCode::CREATED, "{two}");
+    assert_eq!(two["items"][0]["item"]["repo"], REPO);
+
+    // a session that works elsewhere adds it to the clone's repository
+    let (code, other) = agent(&app, "POST", path, "s-2", nested(json!({"title": "Three"}))).await;
+    assert_eq!(code, StatusCode::CREATED, "{other}");
+    assert_eq!(other["repo"], "other/lib");
+}

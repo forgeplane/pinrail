@@ -333,14 +333,21 @@ struct DoneArgs {
 /// The context of a command: the repository it works in, and who runs it.
 struct Scope {
     repo: Option<String>,
+    /// The checkout the repository was read from, unless `--repo` names it.
+    found: Option<pinrail_runtime::checkout::Checkout>,
     by: String,
     session: Option<String>,
 }
 
 impl Scope {
     fn of(common: &Common) -> Self {
+        let found = match &common.repo {
+            Some(_) => None,
+            None => origin::from_git(),
+        };
         Scope {
-            repo: common.repo.clone().or_else(origin::repo),
+            repo: common.repo.clone().or_else(|| found.as_ref()?.repo.clone()),
+            found,
             by: common
                 .requested_by
                 .clone()
@@ -436,6 +443,9 @@ fn send_files(client: &Client, flags: &[(String, PathBuf)]) -> Result<Option<Val
 fn add(client: &Client, args: AddArgs, output: Output) -> Result<u8> {
     let cx = Scope::of(&args.common);
     let repo = cx.repo()?.to_string();
+    // from a clone nested in the checkout the session works in, the app
+    // adds the item to the session's repository, unless --repo names one
+    let inside = cx.found.as_ref().and_then(origin::inside);
     if let Some(file) = &args.file {
         let text = read_text(file)?;
         let plan: Value = serde_json::from_str(&text)
@@ -451,8 +461,13 @@ fn add(client: &Client, args: AddArgs, output: Output) -> Result<u8> {
         if let Some(parent) = parent {
             body["parent"] = json!(parent);
         }
+        if let Some(inside) = &inside {
+            body["inside"] = json!(inside);
+        }
         let added = client.post("/api/v1/items", Some(&cx.sign(body)))?;
-        output.data(&added, |v| breakdown_md(v, &repo));
+        output.data(&added, |v| {
+            breakdown_md(v, v["items"][0]["item"]["repo"].as_str().unwrap_or(&repo))
+        });
         return Ok(0);
     }
     let description = match (&args.body, &args.body_file) {
@@ -472,6 +487,9 @@ fn add(client: &Client, args: AddArgs, output: Output) -> Result<u8> {
     if let Some(link) = &args.link {
         body["link"] = json!(link);
     }
+    if let Some(inside) = &inside {
+        body["inside"] = json!(inside);
+    }
     if let Some(files) = send_files(client, &args.attachments)? {
         body["attachments"] = files;
     }
@@ -484,7 +502,12 @@ fn add(client: &Client, args: AddArgs, output: Output) -> Result<u8> {
         )
     });
     if output.markdown
-        && let Some(text) = similar(client, &repo, &item, &description)
+        && let Some(text) = similar(
+            client,
+            item["repo"].as_str().unwrap_or(&repo),
+            &item,
+            &description,
+        )
     {
         print!("{}", crate::out::terminal_safe(&text));
     }

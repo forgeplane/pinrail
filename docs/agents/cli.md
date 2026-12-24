@@ -131,6 +131,8 @@ The text is plain text of at most 200 characters, on one line. `--start` says th
 
 Start each stage of the work with `--start`, and report each step that takes more than a minute or so. Use `--done` once the person has approved the work and the agent has committed or delivered it, or when the stage ends with nothing to review, such as a search. Waiting for a review is a step, not the end. A status for every command would bury the questions and reviews that need the person.
 
+The session is listed under the repository of the checkout that the agent runs its commands in, and moves with the agent to another repository. A command from a clone nested in the session's checkout, such as one in a `vendor` folder, does not move it: its statuses, questions and reviews stay under the session's repository, and so do the items it adds. To move the session to such a clone, name its repository once, as in `pinrail status "Fixing the library" --origin repo=acme/lib`. A submodule counts as a repository of its own.
+
 `--note` sends a note instead of a status: a message in Markdown of at most 10,000 characters, on as many lines as it needs, that tells the person something and asks nothing. Give it as the text, from a file with `--file`, or from stdin with `-`. `--attach` sends files with the note, at most 10, of up to 100 MB each and 200 MB in all. The note shows an image it refers to as `![…](attachment:NAME)` in place, and lists every file under it:
 
 ```sh

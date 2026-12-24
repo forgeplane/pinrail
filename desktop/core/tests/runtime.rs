@@ -1862,6 +1862,65 @@ async fn an_antigravity_run_moves_to_a_resumed_conversation_on_a_prompt_hook() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_run_that_moves_to_a_session_from_a_nested_clone_leaves_its_repository() {
+    let setup = Setup::new();
+    setup.turn_on().await;
+    let db = setup.db();
+    let resumed = "resumed-conv-3";
+    let origin = json!({"repo": "acme", "ref": "main"});
+    setup
+        .app
+        .reviews()
+        .status(
+            "antigravity",
+            resumed,
+            "Working",
+            pinrail_core::db::StatusKind::Start,
+            Some(&origin),
+            None,
+        )
+        .unwrap();
+
+    let folder = setup.folder("app");
+    let run = setup
+        .app
+        .runtime()
+        .start(&start("antigravity", &folder))
+        .await
+        .unwrap();
+    let token = file(folder.join("token")).await;
+    let process = db.run(&run.id).unwrap().unwrap().process.unwrap();
+    let (status, body) = post_report(
+        &setup.app,
+        "antigravity",
+        resumed,
+        &token,
+        &process,
+        json!({
+            "event": "prompt",
+            "detail": {"prompt": "go on"},
+            "origin": {"repo": "other/lib", "ref": "v2", "inside": "acme"},
+        }),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::NO_CONTENT, "{body}");
+
+    let (agent, id) = db.run(&run.id).unwrap().unwrap().session.unwrap();
+    let session = db
+        .session(&agent, &id, chrono::Utc::now())
+        .unwrap()
+        .unwrap();
+    assert_eq!(session.agent_session.as_deref(), Some(resumed));
+    assert_eq!(session.repo.as_deref(), Some("acme"));
+    assert_eq!(session.reference.as_deref(), Some("main"));
+    let (_, repos) = db.repos_after(0).unwrap();
+    assert!(
+        repos.iter().all(|(name, _)| name != "other/lib"),
+        "{repos:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn antigravity_preserves_multiple_replies_in_one_turn_without_duplicating_wakeups() {
     let setup = Setup::new();
     setup.turn_on().await;

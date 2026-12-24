@@ -8022,3 +8022,95 @@ fn feedback_reads_the_report_from_stdin() {
     let body = sent.lock().unwrap().clone().unwrap();
     assert_eq!(body["payload"]["message"], "What I ran, and what happened.");
 }
+
+/// A checkout of `repo` at `folder`.
+fn checkout(folder: &std::path::Path, repo: &str) {
+    std::fs::create_dir_all(folder).unwrap();
+    let url = format!("git@github.com:{repo}.git");
+    for args in [
+        &["init", "-q"][..],
+        &["remote", "add", "origin", url.as_str()][..],
+    ] {
+        let done = Command::new("git")
+            .arg("-C")
+            .arg(folder)
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(done.success());
+    }
+}
+
+#[test]
+fn a_command_in_a_nested_clone_names_the_outer_repository_unless_told_which() {
+    let sent = Arc::new(Mutex::new(Vec::<serde_json::Value>::new()));
+    let seen = sent.clone();
+    let server = MockServer::start(Box::new(move |_, path, body| {
+        let body: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+        seen.lock().unwrap().push(body);
+        match path {
+            "/api/v1/reviews" => (201, review("pending")),
+            _ => (200, "{}".to_string()),
+        }
+    }));
+    let home = tempdir();
+    checkout(&home, "me/dotfiles");
+    let app = home.join("app");
+    checkout(&app, "acme/app");
+    let clone = app.join("vendor/lib");
+    checkout(&clone, "other/lib");
+    let last = |folder: &std::path::Path, args: &[&str], input: Option<&str>| {
+        let mut cmd = pinrail();
+        cmd.args(args)
+            .current_dir(folder)
+            .env("PINRAIL_URL", &server.url)
+            .env("HOME", home.as_os_str())
+            .env("USERPROFILE", home.as_os_str())
+            .env("CLAUDECODE", "1")
+            .env("CLAUDE_CODE_SESSION_ID", "c-1");
+        if let Some(input) = input {
+            let file = home.join("input.json");
+            std::fs::write(&file, input).unwrap();
+            cmd.stdin(std::fs::File::open(file).unwrap());
+        }
+        let out = cmd.output().unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        sent.lock().unwrap().pop().unwrap()
+    };
+    let submit = ["submit", "list", "--title", "t", "--no-start"];
+    let status = ["status", "Working", "--no-start"];
+    let hook = serde_json::json!({"session_id": "c-1", "cwd": clone.to_str(), "prompt": "go"});
+
+    for body in [
+        last(&clone, &submit, None),
+        last(&clone, &status, None),
+        last(
+            &home,
+            &["hook", "claude-code", "prompt"],
+            Some(&hook.to_string()),
+        ),
+    ] {
+        assert_eq!(body["origin"]["repo"], "other/lib", "{body}");
+        assert_eq!(body["origin"]["inside"], "acme/app", "{body}");
+    }
+    let body = last(&clone, &["items", "add", "One"], None);
+    assert_eq!(
+        (&body["repo"], &body["inside"]),
+        (&"other/lib".into(), &"acme/app".into())
+    );
+
+    // a repository the agent names is where it works
+    let mut named = submit.to_vec();
+    named.extend(["--origin", "repo=other/lib"]);
+    assert!(last(&clone, &named, None)["origin"].get("inside").is_none());
+    let named = ["items", "add", "One", "--repo", "other/lib"];
+    assert!(last(&clone, &named, None).get("inside").is_none());
+    // and a checkout of the home folder holds no other
+    let body = last(&app, &status, None);
+    assert_eq!(body["origin"]["repo"], "acme/app");
+    assert!(body["origin"].get("inside").is_none(), "{body}");
+}

@@ -327,7 +327,17 @@ async fn add(
     } else {
         actor(&state, &headers, &body)?
     };
-    let repo = text(&body, "repo")?.unwrap_or_default();
+    let mut repo = text(&body, "repo")?.unwrap_or_default();
+    // from a clone nested in the checkout the session works in
+    if let Some(inside) = text(&body, "inside")?
+        && let Actor::Agent {
+            name,
+            session: Some(session),
+        } = &actor
+        && state.items().works_in(name, session, &inside)?
+    {
+        repo = inside;
+    }
     let parent = text(&body, "parent")?
         .map(|p| ItemRef::parse(&p).map_err(|e| Error::invalid("/parent", e)))
         .transpose()?;

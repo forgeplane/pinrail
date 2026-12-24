@@ -101,6 +101,10 @@ pinrail status --done "Opened pull request #214"
   review, such as a search. Waiting for a review is a step, not the end.
 - The text is one line of at most 200 characters.
 - The command does not wait. If it fails, carry on with your work.
+- Your session is listed under the repository you run commands from. A
+  clone inside that checkout, such as one in `vendor/`, does not change it.
+  If your work moves to such a clone, say so once:
+  `pinrail status "<text>" --origin repo=<owner/name>`.
 
 The output shows your current stage: if your work has moved on, use
 `--start`. When no stage is open, as after `--done`, the output says so,

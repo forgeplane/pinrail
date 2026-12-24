@@ -805,6 +805,7 @@ fn create_hidden(
     origin: &Map<String, Value>,
     at: DateTime<Utc>,
 ) -> rusqlite::Result<()> {
+    let origin = super::sessions::settled(conn, agent, id, origin)?;
     let field = |key: &str| origin.get(key).and_then(Value::as_str);
     let repo_id = super::repos::ensure(conn, field("repo"), at)?;
     conn.execute(

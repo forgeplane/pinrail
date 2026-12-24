@@ -1,7 +1,9 @@
 //! The origin a review gets from the git checkout it is sent from, so the
 //! inbox files it under its project even when the agent says nothing about
 //! it: `repo` from the remote, `ref` from the branch. What the request or
-//! `--origin` gives wins; only what is missing is filled.
+//! `--origin` gives wins; only what is missing is filled. A checkout nested
+//! in another repository's also gives `inside`, the outer repository, by
+//! which the app keeps a session that works there where it is.
 
 use std::collections::BTreeMap;
 
@@ -70,6 +72,12 @@ fn fill_body(body: &mut Value) -> Vec<String> {
     {
         origin.insert("folder".to_string(), json!(folder));
     }
+    // a repository given by name is where the agent says it works
+    if missing(&origin, "repo")
+        && let Some(outer) = found.as_ref().and_then(inside)
+    {
+        origin.insert("inside".to_string(), json!(outer));
+    }
     let said = match found {
         Some(found) if missing(&origin, "repo") || missing(&origin, "ref") => {
             fill(&mut origin, found)
@@ -123,8 +131,13 @@ pub fn repo() -> Option<String> {
     from_git()?.repo
 }
 
+/// The project of the other checkout that `found` is nested in.
+pub fn inside(found: &Found) -> Option<String> {
+    pinrail_runtime::checkout::outer_repo(found, crate::server::home_dir().as_deref())
+}
+
 /// The checkout the command runs in.
-fn from_git() -> Option<Found> {
+pub fn from_git() -> Option<Found> {
     pinrail_runtime::checkout::of(&std::env::current_dir().ok()?)
 }
 

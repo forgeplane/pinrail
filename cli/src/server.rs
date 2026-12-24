@@ -33,6 +33,11 @@ fn home_from(home: Option<OsString>, profile: Option<OsString>) -> Option<PathBu
     set(home).or_else(|| set(profile)).map(PathBuf::from)
 }
 
+/// The person's home folder.
+pub fn home_dir() -> Option<PathBuf> {
+    home_from(std::env::var_os("HOME"), std::env::var_os("USERPROFILE"))
+}
+
 /// Where the app keeps its data, as the core decides it:
 /// `PINRAIL_DATA_DIR`, else `%LOCALAPPDATA%\dev.pinrail.desktop` on
 /// Windows, else `$XDG_DATA_HOME/pinrail`, else `~/.local/share/pinrail`.

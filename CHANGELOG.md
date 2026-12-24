@@ -32,6 +32,9 @@ The `pinrail` command ships inside the app and carries the app's version.
   a second line.
 - Fit a session's terminal to its view when you open it. It could keep an
   earlier size until you clicked it.
+- Keep a session under its repository when its agent runs a `pinrail`
+  command from a clone inside the checkout, such as one in a `vendor`
+  folder.
 
 ### Added
 

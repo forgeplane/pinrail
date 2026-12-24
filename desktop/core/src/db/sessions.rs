@@ -269,6 +269,51 @@ pub(super) fn activity(at: DateTime<Utc>) -> String {
     crate::reviews::iso(at)
 }
 
+/// Keeps a session that works in the repository `inside` there, when
+/// `origin` comes from a checkout nested in one of that repository, such as
+/// a clone in a `vendor` folder: puts the session's own repository, branch
+/// and folder in `origin`. `inside` is what the CLI found; it leaves it out
+/// for a repository the agent named itself.
+pub(super) fn stay(
+    conn: &Connection,
+    agent: &str,
+    id: &str,
+    inside: &str,
+    origin: &mut Map<String, Value>,
+) -> rusqlite::Result<()> {
+    let repo = super::repos::name_of("repo_id");
+    let place: Option<[Option<String>; 3]> = conn
+        .query_row(
+            &format!("SELECT {repo}, ref, folder FROM sessions WHERE agent = ?1 AND id = ?2"),
+            params![agent, id],
+            |r| Ok([r.get(0)?, r.get(1)?, r.get(2)?]),
+        )
+        .optional()?;
+    if let Some(place) = place.filter(|[repo, _, _]| repo.as_deref() == Some(inside)) {
+        for (key, value) in ["repo", "ref", "folder"].into_iter().zip(place) {
+            match value {
+                Some(value) => origin.insert(key.to_string(), Value::String(value)),
+                None => origin.remove(key),
+            };
+        }
+    }
+    Ok(())
+}
+
+/// `origin` as the hooks report it, after [`stay`].
+pub(super) fn settled(
+    conn: &Connection,
+    agent: &str,
+    id: &str,
+    origin: &Map<String, Value>,
+) -> rusqlite::Result<Map<String, Value>> {
+    let mut settled = origin.clone();
+    if let Some(inside) = origin.get("inside").and_then(Value::as_str) {
+        stay(conn, agent, id, inside, &mut settled)?;
+    }
+    Ok(settled)
+}
+
 /// Creates the session, or records what it reports now: the project, the
 /// branch and the folder it gives, and its activity at `at`. A session
 /// known only from its hooks is shown from then on. A folder outside any
@@ -281,6 +326,7 @@ pub(super) fn touch(
     origin: &Map<String, Value>,
     at: DateTime<Utc>,
 ) -> rusqlite::Result<()> {
+    let origin = settled(conn, agent, id, origin)?;
     let field = |key: &str| origin.get(key).and_then(Value::as_str);
     let repo_id = super::repos::ensure(conn, field("repo"), at)?;
     let folder = field("folder");
@@ -384,6 +430,17 @@ impl Db {
         )?;
         stmt.query_map(params![crate::reviews::iso(since)], |r| r.get(0))?
             .collect()
+    }
+
+    /// Keeps the session in its repository, as [`stay`] says.
+    pub fn stay(
+        &self,
+        agent: &str,
+        id: &str,
+        inside: &str,
+        origin: &mut Map<String, Value>,
+    ) -> rusqlite::Result<()> {
+        stay(&self.read(), agent, id, inside, origin)
     }
 
     /// The session an agent names by its own id, by Pinrail's id: created,

@@ -1720,3 +1720,102 @@ async fn a_message_sent_from_another_session_names_it() {
     .await;
     assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
 }
+
+/// What the CLI sends from a clone of `other/lib` in a checkout of `acme`.
+fn nested() -> Value {
+    json!({"repo": "other/lib", "ref": "v2", "folder": "/work/app/vendor/lib", "inside": "acme"})
+}
+
+/// Reports a status of the session `s-1` from `origin`.
+async fn works_at(app: &App, origin: Value) {
+    let path = "/api/v1/sessions/claude-code/s-1/status";
+    let body = json!({"text": "Working", "origin": origin});
+    let (status, answer) = call(app, "POST", path, Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+}
+
+/// The repository, branch and folder of the session `s-1`.
+fn place(app: &App) -> [Option<String>; 3] {
+    let id = common::sid(app, "claude-code", "s-1");
+    let session = common::db(app)
+        .session("claude-code", &id, chrono::Utc::now())
+        .unwrap()
+        .unwrap();
+    [session.repo, session.reference, session.folder]
+}
+
+fn at(repo: &str, reference: &str, folder: &str) -> [Option<String>; 3] {
+    [repo, reference, folder].map(|v| Some(v.to_string()))
+}
+
+/// The names of the repositories the app has a row for, shown or not.
+fn repos(app: &App) -> Vec<String> {
+    let (_, added) = common::db(app).repos_after(0).unwrap();
+    added.into_iter().map(|(name, _)| name).collect()
+}
+
+#[tokio::test]
+async fn a_command_from_a_clone_nested_in_the_checkout_leaves_the_session_there() {
+    let app = app();
+    let acme = json!({"repo": "acme", "ref": "main", "folder": "/work/app"});
+    works_at(&app, acme).await;
+    works_at(&app, nested()).await;
+    assert_eq!(place(&app), at("acme", "main", "/work/app"));
+
+    // its questions and reviews are filed where it works
+    for mut body in [
+        question("claude-code", Some("s-1"), "Go on?"),
+        review("claude-code", Some("s-1"), "The change"),
+    ] {
+        body["origin"] = nested();
+        body["origin"]["workflow"] = json!("release");
+        let id = send(&app, body).await;
+        let (_, sent) = call(&app, "GET", &format!("/api/v1/reviews/{id}"), None).await;
+        assert_eq!(
+            sent["origin"],
+            json!({"repo": "acme", "ref": "main", "folder": "/work/app", "workflow": "release"})
+        );
+    }
+    assert_eq!(place(&app), at("acme", "main", "/work/app"));
+    assert_eq!(repos(&app), ["acme"]);
+}
+
+#[tokio::test]
+async fn a_session_moves_to_a_repository_elsewhere_and_to_a_worktree_of_its_own() {
+    let app = app();
+    works_at(&app, json!({"repo": "acme", "ref": "main"})).await;
+    // a worktree in the checkout: the same repository, another branch
+    works_at(&app, json!({"repo": "acme", "ref": "fix"})).await;
+    let [repo, reference, _] = place(&app);
+    assert_eq!(
+        (repo.unwrap(), reference.unwrap()),
+        ("acme".into(), "fix".into())
+    );
+    works_at(&app, json!({"repo": "acme/api", "ref": "main"})).await;
+    assert_eq!(place(&app)[0].as_deref(), Some("acme/api"));
+    // a clone in a checkout that the session does not work in
+    works_at(&app, nested()).await;
+    assert_eq!(place(&app)[0].as_deref(), Some("other/lib"));
+}
+
+#[tokio::test]
+async fn a_session_in_no_repository_takes_that_of_a_nested_clone() {
+    let app = app();
+    works_at(&app, json!({"folder": "/work"})).await;
+    works_at(&app, nested()).await;
+    assert_eq!(place(&app)[0].as_deref(), Some("other/lib"));
+}
+
+#[tokio::test]
+async fn a_session_moved_to_a_nested_clone_by_name_stays_there_until_it_goes_back() {
+    let app = app();
+    let acme = || json!({"repo": "acme", "ref": "main"});
+    works_at(&app, acme()).await;
+    // the CLI sends no `inside` for a repository given with --origin
+    works_at(&app, json!({"repo": "other/lib", "ref": "v2"})).await;
+    assert_eq!(place(&app)[0].as_deref(), Some("other/lib"));
+    works_at(&app, nested()).await;
+    assert_eq!(place(&app)[0].as_deref(), Some("other/lib"));
+    works_at(&app, acme()).await;
+    assert_eq!(place(&app)[0].as_deref(), Some("acme"));
+}
