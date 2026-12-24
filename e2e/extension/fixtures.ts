@@ -10,6 +10,31 @@ import { root } from "../helpers/state";
 const dist = process.env.EXTENSION_DIST ?? path.join(root, "extension", "dist");
 const pages = path.join(__dirname, "pages");
 
+/**
+ * The Chromium features turned off. Chromium lowers the priority of a hidden
+ * tab's process, and these tests open the side panel as a tab, whose process
+ * also runs the extension's service worker. A real side panel is visible, so
+ * its process keeps its priority: PMProcessPriorityPolicy is off for that.
+ * Chromium reads only the last --disable-features, so the others repeat the
+ * ones Playwright turns off.
+ */
+const featuresOff = [
+  "PMProcessPriorityPolicy",
+  "AvoidUnnecessaryBeforeUnloadCheckSync",
+  "DestroyProfileOnBrowserClose",
+  "DialMediaRouteProvider",
+  "GlobalMediaControls",
+  "HttpsUpgrades",
+  "LensOverlay",
+  "MediaRouter",
+  "PaintHolding",
+  "ThirdPartyStoragePartitioning",
+  "BlockOriginHeaderModificationOnRedirect",
+  "Translate",
+  "AutoDeElevate",
+  "OptimizationHints",
+];
+
 /** Serves the test pages on a free port of this computer. */
 function servePages(): Promise<http.Server> {
   const server = http.createServer((request, response) => {
@@ -100,6 +125,7 @@ export const test = base.extend<Fixtures>({
         `--disable-extensions-except=${loaded}`,
         `--load-extension=${loaded}`,
         "--host-resolver-rules=MAP shop.test 127.0.0.1",
+        `--disable-features=${featuresOff.join(",")}`,
       ],
     });
     await use(context);
