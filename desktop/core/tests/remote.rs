@@ -595,6 +595,14 @@ async fn a_host_installed_over_the_running_one_takes_over_its_agents() {
     let before = build().unwrap();
     // the server lost its list of devices, which reinstalling repairs
     paired(&linked.app, &linked.host).await;
+    // the core reads the list once more after it paired, and would take a
+    // list that is gone by then for another computer unpairing this one
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let db = linked.app.state.runtime().hosts();
+    while db.host_devices(&linked.host).unwrap().is_empty() {
+        assert!(Instant::now() < deadline, "the devices were not read");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     let paths = pinrail_host::paths::Paths::new(&data);
     std::fs::remove_file(paths.devices()).unwrap();
 
@@ -670,7 +678,11 @@ async fn paired(app: &App, host: &str) -> String {
         if let Some(key) = app.state.runtime().hosts().host_key(host).unwrap() {
             return key;
         }
-        assert!(Instant::now() < deadline, "the server was not paired");
+        assert!(
+            Instant::now() < deadline,
+            "the server was not paired, marked as unpaired: {:?}",
+            app.state.runtime().hosts().host_unpaired(host)
+        );
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
 }
