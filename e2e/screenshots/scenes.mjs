@@ -807,6 +807,101 @@ async function withReportedSessions(page, app, fn) {
   }
 }
 
+/** Types `line` in the terminal of tab `at` of the panel, once it takes the keys. */
+async function typeInTerminal(page, panel, at, line) {
+  await panel.getByRole("tab").nth(at).click();
+  for (const end = Date.now() + 30_000; !/You are typing/.test(await panel.textContent());) {
+    if (Date.now() > end) throw new Error("the terminal did not take control");
+    await panel.locator(".terminal-surface").click();
+    await page.waitForTimeout(400);
+  }
+  await settle(page, 800);
+  await page.keyboard.type(`${line}\n`);
+  await settle(page, 500);
+}
+
+/** The servers of the hosts card, as the core lists them: one reached over
+ *  Tailscale, one on the local network and one over SSH. */
+const HOSTS = (() => {
+  const probe = (system, arch) => ({
+    system,
+    arch,
+    supported: true,
+    user: "maya",
+    home: "/home/maya",
+    host_version: "0.9.0",
+    pinrail_path: "/home/maya/.local/bin/pinrail",
+    pinrail_version: "0.9.0",
+    linger: true,
+  });
+  const base = { created_at: "2026-09-14T09:00:00Z", last_seen_at: null };
+  const server = (id, name, target, system, [label, arch], connection) => ({
+    ...base,
+    id,
+    name,
+    kind: "ssh",
+    target,
+    system,
+    link: {
+      enabled: true,
+      state: "logged_in",
+      install: "current",
+      probe: probe(label, arch),
+      connection: { enabled: true, state: "ready", ...connection },
+    },
+  });
+  return [
+    {
+      ...base,
+      id: "local",
+      name: "This computer",
+      kind: "local",
+      target: null,
+      link: { enabled: true, state: "ready" },
+    },
+    server("h_build", "build-box", "maya@build-box", "linux", ["Linux", "x86_64"], {
+      route: "direct",
+      address: "100.64.0.12",
+      network: "tailscale",
+    }),
+    server("h_windows", "windows-pc", "maya@windows-pc", "windows", ["Windows", "x86_64"], {
+      route: "direct",
+      address: "192.168.1.24",
+      network: "lan",
+    }),
+    server("h_mini", "mac-mini", "maya@mac-mini", "macos", ["Darwin", "arm64"], { route: "ssh" }),
+  ];
+})();
+
+/** What is left of the agents' limits in the usage card, with one low. */
+const USAGE = (() => {
+  const at = (hours) => new Date(NOW + hours * 3_600_000).toISOString();
+  const limit = (label, used_percent, hours) => ({
+    id: label,
+    label,
+    scope: null,
+    window_minutes: null,
+    used_percent,
+    resets_at: at(hours),
+  });
+  const agent = (id, name, plan, limits) => ({
+    agent: id,
+    name,
+    status: "ok",
+    plan,
+    checked_at: at(-0.02),
+    limits,
+    message: null,
+  });
+  return {
+    checked_at: at(-0.02),
+    agents: [
+      agent("claude-code", "Claude Code", "Max", [limit("5-hour", 38, 2.2), limit("Weekly", 84, 53)]),
+      agent("codex", "Codex", "Plus", [limit("5-hour", 12, 3.7), limit("Weekly", 41, 98)]),
+    ],
+  };
+})();
+
 export const scenes = [
   // What's new in 0.4.0
   {
@@ -1055,6 +1150,123 @@ export const scenes = [
         await openSwitcher(page, app);
         await shot("workspaces-card");
       });
+    },
+  },
+  {
+    // What's new in 0.9.0: Settings › Hosts, at a server with agents at work
+    name: "hosts-card",
+    async run({ page, app, shot }) {
+      await card(page);
+      await withReportedSessions(page, app, async () => {
+        const { sessions } = await app.api("GET", "/api/v1/sessions?limit=500");
+        // the first three on the server, and the idle one on another
+        const running = REPORTED_SESSIONS.slice(0, 4).map((r) =>
+          sessions.find((s) => s.agent === r.agent && s.agent_session === r.id),
+        );
+        const runs = running.map((session, i) => ({
+          id: `run_${i}`,
+          host: i < 3 ? "h_build" : "h_windows",
+          host_name: i < 3 ? "build-box" : "windows-pc",
+          agent: session.agent,
+          state: "running",
+          terminal: `${i < 3 ? "h_build" : "h_windows"}:t_${i}`,
+          folder: "/home/maya/code/acme-api",
+          started_at: new Date(Date.now() - (i + 1) * 11 * 60_000).toISOString(),
+          ended_at: null,
+          end_reason: null,
+          exit_code: null,
+          exit_signal: null,
+          session: { agent: session.agent, id: session.id, agent_session: session.agent_session },
+        }));
+        const agents = [
+          ["claude-code", "Claude Code"],
+          ["codex", "Codex"],
+        ].map(([id, name]) => ({
+          id,
+          name,
+          found: true,
+          skill: `~/.${id}/skills/pinrail/SKILL.md`,
+          state: "connected",
+        }));
+        const answer = (url, json) => page.route(url, (route) => route.fulfill({ json }));
+        await answer(/\/api\/v1\/hosts$/, { hosts: HOSTS });
+        await answer(/\/api\/v1\/hosts\/[^/]+\/agents$/, { agents });
+        await answer(/\/api\/v1\/hosts\/[^/]+\/devices$/, { devices: [] });
+        await answer(/\/api\/v1\/hosts\/[^/]+\/direct$/, {
+          addresses: [{ address: "100.64.0.12", network: "tailscale" }],
+          direct: { addresses: ["100.64.0.12"], port: 47620 },
+        });
+        await answer(/\/api\/v1\/runs\?state=live/, { runs });
+        await answer(/\/api\/v1\/sessions\?.*running=true/, { sessions: running });
+        await page.goto(`${app.ui}/#/`);
+        await inboxRows(page);
+        await page.keyboard.press("Meta+,");
+        await settingsSection(page, "Hosts").click();
+        await page.getByRole("list", { name: "Running on build-box" }).getByRole("listitem").nth(2).waitFor();
+        await page.mouse.move(5, 570);
+        await settle(page, 500);
+        await shot("hosts-card");
+      });
+    },
+  },
+  {
+    // What's new in 0.9.0: the person's own terminals, under a session
+    name: "terminals-card",
+    async run({ page, app, shot }) {
+      const folder = terminalFolder();
+      const opened = [];
+      await card(page);
+      try {
+        await withRunningAgent(page, app, async (session) => {
+          for (let i = 0; i < 2; i++)
+            opened.push(await app.api("POST", "/api/v1/shells", { folder, repo: "acme/api", cols: 120, rows: 14 }));
+          await page.goto(`${app.ui}/#/sessions/${session.agent}/${session.id}`);
+          await page.getByRole("tablist", { name: "Session view" }).getByRole("tab", { name: "Summary" }).click();
+          const details = page.getByRole("complementary", { name: "Session details" });
+          await settle(page, 800);
+          const hid = await details.isVisible();
+          if (hid) {
+            await page.keyboard.press("Meta+Shift+B");
+            await details.waitFor({ state: "hidden" });
+          }
+          const panel = page.getByRole("region", { name: "Terminals" });
+          if (!(await panel.isVisible())) await page.keyboard.press("Meta+J");
+          // lower than usual, so that the session's last note shows above it
+          const edge = await panel.boundingBox();
+          await page.mouse.move(700, edge.y);
+          await page.mouse.down();
+          await page.mouse.move(700, edge.y + 90, { steps: 6 });
+          await page.mouse.up();
+          await typeInTerminal(page, panel, 0, "tail -f log/development.log");
+          await panel.getByRole("tab").nth(0).getByText("tail -f").waitFor();
+          await typeInTerminal(page, panel, 1, "git status --short");
+          await page.mouse.move(5, 570);
+          await settle(page, 1200);
+          await shot("terminals-card");
+          if (hid) {
+            await page.locator(".app-main").focus();
+            await page.keyboard.press("Meta+Shift+B");
+            await details.waitFor();
+          }
+        });
+      } finally {
+        for (const { terminal } of opened) await app.api("DELETE", `/api/v1/shells/${terminal}`).catch(() => {});
+      }
+    },
+  },
+  {
+    // What's new in 0.9.0: what is left of the agents' limits
+    name: "usage-card",
+    async run({ page, app, shot }) {
+      await card(page);
+      await page.route(/\/api\/v1\/agents\/usage/, (route) => route.fulfill({ json: USAGE }));
+      await page.goto(`${app.ui}/#/`);
+      await inboxRows(page);
+      await page.getByRole("button", { name: "Agent usage" }).click();
+      await page.getByRole("dialog", { name: "Agent usage" }).getByRole("region", { name: "Codex" }).waitFor();
+      await page.mouse.move(5, 570);
+      await settle(page, 500);
+      await shot("usage-card");
     },
   },
   {
@@ -2217,18 +2429,7 @@ export const scenes = [
           const panel = page.getByRole("region", { name: "Terminals" });
           if (!(await panel.isVisible())) await page.keyboard.press("Meta+J");
           const tabs = panel.getByRole("tab");
-          /** Types `line` in the terminal of tab `at`, once it takes the keys. */
-          const type = async (at, line) => {
-            await tabs.nth(at).click();
-            for (const end = Date.now() + 30_000; !/You are typing/.test(await panel.textContent());) {
-              if (Date.now() > end) throw new Error("the terminal did not take control");
-              await panel.locator(".terminal-surface").click();
-              await page.waitForTimeout(400);
-            }
-            await settle(page, 800);
-            await page.keyboard.type(`${line}\n`);
-            await settle(page, 500);
-          };
+          const type = (at, line) => typeInTerminal(page, panel, at, line);
           await type(0, "tail -f log/development.log");
           await tabs.nth(0).getByText("tail -f").waitFor();
           await type(1, "git status --short");

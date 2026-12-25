@@ -2,6 +2,16 @@
   "version": "0.9.0",
   "cards": [
     {
+      "title": "Run your agents on your servers",
+      "text": "Add a Linux, macOS or Windows server in Settings › Hosts, with SSH or by pairing it with a code, and Pinrail sets it up. Choose the server when you start a session. Its agents keep running when you close your laptop.",
+      "image": "hosts-card",
+      "alt": "Settings › Hosts with three connected servers, and the page of one of them with the sessions that run there and its agents",
+      "action": {
+        "label": "Open Hosts",
+        "settings": "hosts"
+      }
+    },
+    {
       "title": "Keep work and personal projects apart",
       "text": "Group your projects and repositories into workspaces, such as Work and Personal. Select one with the switcher at the top of the sidebar or ⌃1 to ⌃9, and every view shows its work alone.",
       "image": "workspaces-card",
@@ -10,6 +20,18 @@
         "label": "Manage workspaces",
         "settings": "projects"
       }
+    },
+    {
+      "title": "Your own terminals in Pinrail",
+      "text": "Press ⌘J, or Ctrl+J on Linux and Windows, to show a panel with your own terminals. Open one in the folder of the session you look at, in another folder or on a server. They keep running while the panel is hidden.",
+      "image": "terminals-card",
+      "alt": "The terminal panel below a session, with two terminals: one follows a log, and the other shows the changed files of the session's repository"
+    },
+    {
+      "title": "See what is left of your agents' limits",
+      "text": "The new button beside Settings in the sidebar shows how much is left of your Claude Code, Codex, Antigravity CLI and Grok CLI subscription limits, and when each one resets. It turns amber when a limit runs low.",
+      "image": "usage-card",
+      "alt": "The Agent usage list open above its button, with the 5-hour and weekly limits of Claude Code and Codex, one of them low"
     }
   ]
 }
