@@ -11,6 +11,11 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ## [Unreleased]
 
+### Changed
+
+- Archive the sessions that a session started when you archive it, and stop
+  their agents.
+
 ### Fixed
 
 - Draw a session only once it has loaded. A long session showed only its

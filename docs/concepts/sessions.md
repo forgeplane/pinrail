@@ -137,7 +137,7 @@ An agent can go on in a new session without leaving its terminal, as Claude Code
 
 ### Archiving
 
-Archiving a session removes it from the Sessions page and the sidebar and deletes nothing. Its questions and reviews stay in the inbox while they wait. When Pinrail runs the session's agent, archiving stops the agent. An archived session comes back by itself when its agent sends something again.
+Archiving a session removes it from the Sessions page and the sidebar and deletes nothing. Its questions and reviews stay in the inbox while they wait. When Pinrail runs the session's agent, archiving stops the agent. The sessions that the session started, and those they started in turn, are archived first in the same way. Unarchiving a session does not unarchive the sessions it started. An archived session comes back by itself when its agent sends something again.
 
 ### Deleting
 

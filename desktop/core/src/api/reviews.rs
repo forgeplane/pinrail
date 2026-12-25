@@ -805,20 +805,35 @@ async fn unseen(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Archives a session, and stops its agent if Pinrail runs it: 204, and
-/// 404 for an unknown one.
+/// Archives a session and the sessions it started, at any depth, and stops
+/// their agents if Pinrail runs them: 204, and 404 for an unknown one. The
+/// sessions it started go first, so that the end of one does not make its
+/// parent's agent report, which would bring the parent back.
 async fn archive(
     _person: super::guard::Person,
     State(state): State<Arc<Pinrail>>,
     Path((agent, id)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
-    state.reviews().archive_session(&agent, &id, true)?;
+    for (agent, id) in state.reviews().unarchived_descendants(&agent, &id)? {
+        match archive_one(&state, &agent, &id).await {
+            // deleted in the meantime
+            Ok(()) | Err(Error::NotFound(_)) => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    archive_one(&state, &agent, &id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Archives one session, and stops its agent if Pinrail runs it.
+async fn archive_one(state: &Pinrail, agent: &str, id: &str) -> Result<(), Error> {
+    state.reviews().archive_session(agent, id, true)?;
     // an archived session reads no tab
-    state.browser_link().forget_session(&agent, &id);
-    if let Err(error) = state.runtime().stop_session(&agent, &id).await {
+    state.browser_link().forget_session(agent, id);
+    if let Err(error) = state.runtime().stop_session(agent, id).await {
         tracing::warn!("stopping the run of session {id} failed: {error}");
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(())
 }
 
 /// The chemical elements sessions are named after: `elements`, each with

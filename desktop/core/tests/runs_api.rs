@@ -1880,6 +1880,61 @@ async fn archiving_a_session_stops_its_agent_and_keeps_it_archived() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn archiving_a_session_archives_and_stops_the_sessions_it_started_first() {
+    let app = linked().await;
+    let parent = parent_session(&app).await;
+    let folder = folder(&app, "app");
+    let start = async |parent: Option<&str>| {
+        let mut body = json!({"agent": "claude-code", "folder": folder});
+        if let Some(parent) = parent {
+            body["parent"] = json!({"agent": "claude-code", "session": parent});
+        }
+        let (status, started) = call(&app, "POST", "/api/v1/runs", Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{started}");
+        (
+            started["run"]["id"].as_str().unwrap().to_string(),
+            started["session"]["id"].as_str().unwrap().to_string(),
+        )
+    };
+    let (child_run, child) = start(Some(&parent)).await;
+    let (grandchild_run, grandchild) = start(Some(&child)).await;
+    let (other_run, other) = start(None).await;
+
+    let mut notices = app.state.events().subscribe();
+    let archive = |id: &str| format!("/api/v1/sessions/claude-code/{id}/archive");
+    let (status, _) = call(&app, "PUT", &archive(&parent), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let mut archived = Vec::new();
+    while let Ok(notice) = notices.try_recv() {
+        if notice.kind == "session_archived" {
+            let session = notice.session.unwrap();
+            archived.push(session["id"].as_str().unwrap().to_string());
+        }
+    }
+    assert_eq!(archived, [grandchild, child.clone(), parent.clone()]);
+    for run in [&child_run, &grandchild_run] {
+        let run = run_becomes(&app, run, |r| r["state"] == "ended").await;
+        assert_eq!(run["end_reason"], "stopped");
+    }
+
+    // a session it did not start stays, with its agent
+    let is_archived = async |id: &str| {
+        let path = format!("/api/v1/sessions/claude-code/{id}");
+        let (_, shown) = call(&app, "GET", &path, None).await;
+        shown["session"]["archived_at"].is_string()
+    };
+    assert!(!is_archived(&other).await);
+    run_becomes(&app, &other_run, |r| r["state"] != "ended").await;
+
+    // unarchiving brings back only the session itself
+    let (status, _) = call(&app, "DELETE", &archive(&parent), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(!is_archived(&parent).await);
+    assert!(is_archived(&child).await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn deleting_a_repository_stops_the_agents_of_its_sessions() {
     let app = linked().await;
     let folder = folder(&app, "app");

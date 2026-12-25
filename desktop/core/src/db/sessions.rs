@@ -519,6 +519,52 @@ impl Db {
             .optional()
     }
 
+    /// The sessions that the session started, and those they started in
+    /// turn, that are not archived, as `(agent, id)`: each one after the
+    /// sessions it started.
+    pub fn unarchived_descendants(
+        &self,
+        agent: &str,
+        id: &str,
+    ) -> rusqlite::Result<Vec<(String, String)>> {
+        let conn = self.read();
+        // a session's parent is that of its first run, as the lists show it
+        let mut children = conn.prepare(
+            "SELECT DISTINCT s.agent, s.id, s.archived_at IS NOT NULL
+             FROM run_parents rp
+             JOIN run_sessions b ON b.run_id = rp.run_id
+             JOIN sessions s ON s.agent = b.agent AND s.id = b.session
+             WHERE rp.agent = ?1 AND rp.session = ?2
+               AND b.run_id = (SELECT f.run_id FROM run_sessions f
+                 JOIN run_parents fp ON fp.run_id = f.run_id
+                 WHERE f.agent = s.agent AND f.session = s.id
+                 ORDER BY f.bound_at LIMIT 1)",
+        )?;
+        let mut found = vec![((agent.to_string(), id.to_string()), true)];
+        let mut next = 0;
+        while next < found.len() {
+            let (agent, id) = found[next].0.clone();
+            next += 1;
+            let rows = children.query_map(params![agent, id], |r| {
+                Ok(((r.get(0)?, r.get(1)?), r.get(2)?))
+            })?;
+            for row in rows {
+                let (session, archived): ((String, String), bool) = row?;
+                if !found.iter().any(|(known, _)| *known == session) {
+                    found.push((session, archived));
+                }
+            }
+        }
+        // the session itself is first, and is not one of them
+        Ok(found
+            .into_iter()
+            .skip(1)
+            .rev()
+            .filter(|(_, archived)| !archived)
+            .map(|(session, _)| session)
+            .collect())
+    }
+
     /// Archives the session at `at`, keeping an earlier time, or brings it
     /// back with `None`, and records the event: its id, or `None` for a
     /// session that does not exist.

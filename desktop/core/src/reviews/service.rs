@@ -951,6 +951,16 @@ impl Reviews {
         Ok(())
     }
 
+    /// The sessions the session started, at any depth, that are not
+    /// archived: each one after the sessions it started.
+    pub fn unarchived_descendants(
+        &self,
+        agent: &str,
+        id: &str,
+    ) -> Result<Vec<(String, String)>, Error> {
+        Ok(self.db.unarchived_descendants(agent, id)?)
+    }
+
     /// Pins a session, or unpins it. Pinning a pinned session keeps its
     /// first time, and an archived session is not pinned.
     pub fn pin_session(&self, agent: &str, id: &str, pinned: bool) -> Result<(), Error> {
