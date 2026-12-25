@@ -12,11 +12,12 @@ Pinrail is a desktop app for working with coding agents. It runs them, tracks th
 ## What Pinrail does
 
 - **It runs your agents.** Start Claude Code, Codex, OpenCode and other agents from Pinrail. Each agent runs in a terminal that you can watch and type into. You can send the agent messages, stop it and resume it later.
+- **It runs agents on other machines.** Add a Linux, macOS or Windows machine, and start agents and terminals there from the same app. See [Remote hosts](/docs/using/remote-hosts/).
 - **It shows what each agent is doing.** Each session shows whether its agent is working, needs you or has finished its turn, with a thread of the agent's questions, reviews, statuses and notes.
 - **It tracks the work.** You and your agents share work items, which have sub-items and dependencies. An agent takes the next item that is ready, and you can start an agent on an item from the item's panel.
-- **It brings what needs you into one inbox.** Questions, reviews and agents that wait for a permission or an answer come first. The updates from your agents follow.
+- **It brings what needs you into one inbox.** Questions, reviews and agents that wait for a permission or an answer come first. The updates from your agents follow. With [workspaces](/docs/using/workspaces/), such as Work and Personal, every view shows one part of your work at a time.
 - **It shows each review in a view made for the work.** You review a diff, a draft or a set of images in a view built for that content, and the agent gets back a structured decision. See [Reviews in a view made for the work](#reviews-in-a-view-made-for-the-work).
-- **It keeps your data on your computer.** Pinrail stores your sessions, work items and reviews on your computer, and its server accepts connections from your computer only. It sends anonymous [usage data and crash reports](/docs/using/privacy/), which you can turn off.
+- **It keeps your data on your computer.** Pinrail stores your sessions, work items and reviews on your computer, and its server accepts connections from your computer only. Agents that you run on a remote host work with the files there. It sends anonymous [usage data and crash reports](/docs/using/privacy/), which you can turn off.
 
 :::note[Agents keep running when you quit Pinrail]
 When you quit Pinrail while agents run in it, Pinrail asks whether to leave them running or to stop them first. To make Pinrail stop asking, choose what it does under **Quitting with agents or terminals running** in *Settings › General*.
@@ -47,6 +48,9 @@ A plugin is a manifest, two JSON Schemas and an HTML page, so a view for a new k
 | Install Pinrail and set it up | [Install](/docs/getting-started/install/) |
 | Understand the parts of Pinrail and how they connect | [Overview](/docs/concepts/overview/) |
 | Follow your agents' sessions | [Sessions](/docs/using/sessions/) |
+| Run agents on another machine | [Remote hosts](/docs/using/remote-hosts/) |
+| Open your own terminals beside your agents | [Terminals](/docs/using/terminals/) |
+| Keep work and personal projects apart | [Workspaces](/docs/using/workspaces/) |
 | Decide reviews and answer your agents' questions | [Reviews and questions](/docs/using/reviews/) |
 | Plan work for your agents | [Work items](/docs/using/work-items/) |
 | Work with coding agents inside Chrome's side panel | [The browser extension](/docs/browser/) |

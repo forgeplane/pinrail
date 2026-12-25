@@ -13,7 +13,7 @@ Pinrail runs your agents and sits between them and the things they do, so it mat
 - **Your sessions, work items, reviews and decisions** are stored in your data directory, `~/.local/share/pinrail` by default (`%LOCALAPPDATA%\dev.pinrail.desktop` on Windows), with the files sent beside reviews. Pinrail makes that directory readable only by your user account, so other users of the computer cannot read them. There is no account and no cloud service.
 - **The app** shows your sessions, work items and reviews, and sends your decisions. No review, decision or file leaves your machine unless an agent, acting on your decision, sends it. Pinrail sends anonymous usage data and crash reports, which hold none of these, and you can turn them off. See [Usage data and crash reports](/docs/using/privacy/).
 - **The terminal host** is a separate program on your computer that runs the agents you start in Pinrail. It listens on a socket that only your user account can reach, and accepts a connection only with a secret that it keeps in a file only you can read. See [The terminal host](/docs/concepts/terminal-host/).
-- **A server that you add** in *Settings › Hosts* runs a terminal host of its own, with the agents and terminals that you start there. The app reaches it over SSH, or over a direct connection. For the direct connection, the server's host also listens on the address and the port that you choose, and accepts only an encrypted connection from a paired device. A computer that is paired with a server can start any program there as your user, as an SSH login can. See [Servers](/docs/using/servers/#what-a-paired-computer-can-do).
+- **A remote host that you add** in *Settings › Hosts* runs a terminal host of its own, with the agents and terminals that you start there. The app reaches it over SSH, or over a direct connection. For the direct connection, its terminal host also listens on the address and the port that you choose, and accepts only an encrypted connection from a paired device. A computer that is paired with a remote host can start any program there as your user, as an SSH login can. See [Servers](/docs/using/remote-hosts/#what-a-paired-computer-can-do).
 
 ## Who can act as you
 
@@ -30,7 +30,7 @@ Only the Pinrail app can act as you. Each time the app starts, it makes a new to
 The server trusts the programs that you run to read what it holds and to send it work, as an agent does. It does not let them speak for you.
 
 :::caution[A setting that lets the command act as you]
-The commands `pinrail start`, `pinrail stop`, `pinrail attach` and `pinrail output` act as you, so they need the token. They work only while the setting [`runtime.cli_control`](/docs/reference/settings/) is on. Pinrail then writes the token to the file `person-token` in your data directory, readable only by your user account, and removes it when the app quits. Any program that you run, including an agent, can read that file and then act as you. The setting is off by default.
+Commands such as `pinrail start`, `pinrail resume`, `pinrail send` and `pinrail stop` act as you, so they need the token. They work only while the setting [`runtime.cli_control`](/docs/reference/settings/) is on. Pinrail then writes the token to the file `person-token` in your data directory, readable only by your user account, and removes it when the app quits. Any program that you run, including an agent, can read that file and then act as you. The setting is off by default.
 :::
 
 ## What a plugin's view can do

@@ -902,6 +902,73 @@ const USAGE = (() => {
   };
 })();
 
+/** Runs `fn` with the servers of `HOSTS`: three sessions run on the first,
+ *  and one on another. The page is answered in place of the core, which has
+ *  no servers. */
+async function withHosts(page, app, fn) {
+  await withReportedSessions(page, app, async () => {
+    const { sessions } = await app.api("GET", "/api/v1/sessions?limit=500");
+    // the first three on the server, and the idle one on another
+    const running = REPORTED_SESSIONS.slice(0, 4).map((r) =>
+      sessions.find((s) => s.agent === r.agent && s.agent_session === r.id),
+    );
+    const runs = running.map((session, i) => ({
+      id: `run_${i}`,
+      host: i < 3 ? "h_build" : "h_windows",
+      host_name: i < 3 ? "build-box" : "windows-pc",
+      agent: session.agent,
+      state: "running",
+      terminal: `${i < 3 ? "h_build" : "h_windows"}:t_${i}`,
+      folder: "/home/maya/code/acme-api",
+      started_at: new Date(Date.now() - (i + 1) * 11 * 60_000).toISOString(),
+      ended_at: null,
+      end_reason: null,
+      exit_code: null,
+      exit_signal: null,
+      session: { agent: session.agent, id: session.id, agent_session: session.agent_session },
+    }));
+    const agents = [
+      ["claude-code", "Claude Code"],
+      ["codex", "Codex"],
+    ].map(([id, name]) => ({
+      id,
+      name,
+      found: true,
+      skill: `~/.${id}/skills/pinrail/SKILL.md`,
+      state: "connected",
+    }));
+    const answer = (url, json) => page.route(url, (route) => route.fulfill({ json }));
+    await answer(/\/api\/v1\/hosts$/, { hosts: HOSTS });
+    await answer(/\/api\/v1\/hosts\/[^/]+\/agents$/, { agents });
+    await answer(/\/api\/v1\/hosts\/[^/]+\/devices$/, { devices: [] });
+    await answer(/\/api\/v1\/hosts\/[^/]+\/direct$/, {
+      addresses: [{ address: "100.64.0.12", network: "tailscale" }],
+      direct: { addresses: ["100.64.0.12"], port: 47620 },
+    });
+    await answer(/\/api\/v1\/runs\?state=live/, { runs });
+    await answer(/\/api\/v1\/sessions\?.*running=true/, { sessions: running });
+    await fn();
+  });
+}
+
+/** Opens Settings › Hosts, which shows the page of the first server, or of
+ *  `name`, one that needs something. */
+async function openHosts(page, app, name = "build-box") {
+  await page.goto(`${app.ui}/#/`);
+  await inboxRows(page);
+  await page.keyboard.press("Meta+,");
+  await settingsSection(page, "Hosts").click();
+  if (name === "build-box")
+    await page.getByRole("list", { name: "Running on build-box" }).getByRole("listitem").nth(2).waitFor();
+  else {
+    await page
+      .getByRole("button", { name: new RegExp(`^${name}`) })
+      .first()
+      .click();
+    await page.getByRole("heading", { name, exact: true }).waitFor();
+  }
+}
+
 export const scenes = [
   // What's new in 0.4.0
   {
@@ -1142,6 +1209,42 @@ export const scenes = [
     },
   },
   {
+    // Settings › Projects at the Work workspace, with the menu of its tab
+    name: "workspaces-manage",
+    async run({ page, app, shot }) {
+      await page.setViewportSize({ width: 1180, height: 620 });
+      await withWorkspaces(app, async () => {
+        await page.goto(`${app.ui}/#/projects`);
+        await page.getByTestId("project-group").first().waitFor();
+        await page.getByRole("tab", { name: /^Work/ }).click();
+        await page.getByRole("button", { name: "Work workspace actions" }).click();
+        await page.getByRole("menuitem", { name: "Delete workspace…" }).waitFor();
+        await page.mouse.move(5, 610);
+        await settle(page, 500);
+        await shot("workspaces-manage");
+      });
+    },
+  },
+  {
+    // the search in Settings, with its matches grouped by page
+    name: "settings-search",
+    async run({ page, app, shot }) {
+      await page.setViewportSize({ width: 1180, height: 560 });
+      await page.goto(`${app.ui}/#/`);
+      await inboxRows(page);
+      await page.keyboard.press("Meta+,");
+      await settingsSection(page, "Appearance").waitFor();
+      await page.keyboard.press("/");
+      await page.keyboard.type("terminal");
+      await settle(page, 400);
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      await page.mouse.move(5, 550);
+      await settle(page, 900);
+      await shot("settings-search");
+    },
+  },
+  {
     // the switcher open over the inbox of the Work workspace
     name: "workspaces-card",
     async run({ page, app, shot }) {
@@ -1157,55 +1260,137 @@ export const scenes = [
     name: "hosts-card",
     async run({ page, app, shot }) {
       await card(page);
-      await withReportedSessions(page, app, async () => {
-        const { sessions } = await app.api("GET", "/api/v1/sessions?limit=500");
-        // the first three on the server, and the idle one on another
-        const running = REPORTED_SESSIONS.slice(0, 4).map((r) =>
-          sessions.find((s) => s.agent === r.agent && s.agent_session === r.id),
-        );
-        const runs = running.map((session, i) => ({
-          id: `run_${i}`,
-          host: i < 3 ? "h_build" : "h_windows",
-          host_name: i < 3 ? "build-box" : "windows-pc",
-          agent: session.agent,
-          state: "running",
-          terminal: `${i < 3 ? "h_build" : "h_windows"}:t_${i}`,
-          folder: "/home/maya/code/acme-api",
-          started_at: new Date(Date.now() - (i + 1) * 11 * 60_000).toISOString(),
-          ended_at: null,
-          end_reason: null,
-          exit_code: null,
-          exit_signal: null,
-          session: { agent: session.agent, id: session.id, agent_session: session.agent_session },
-        }));
-        const agents = [
-          ["claude-code", "Claude Code"],
-          ["codex", "Codex"],
-        ].map(([id, name]) => ({
-          id,
-          name,
-          found: true,
-          skill: `~/.${id}/skills/pinrail/SKILL.md`,
-          state: "connected",
-        }));
-        const answer = (url, json) => page.route(url, (route) => route.fulfill({ json }));
-        await answer(/\/api\/v1\/hosts$/, { hosts: HOSTS });
-        await answer(/\/api\/v1\/hosts\/[^/]+\/agents$/, { agents });
-        await answer(/\/api\/v1\/hosts\/[^/]+\/devices$/, { devices: [] });
-        await answer(/\/api\/v1\/hosts\/[^/]+\/direct$/, {
-          addresses: [{ address: "100.64.0.12", network: "tailscale" }],
-          direct: { addresses: ["100.64.0.12"], port: 47620 },
-        });
-        await answer(/\/api\/v1\/runs\?state=live/, { runs });
-        await answer(/\/api\/v1\/sessions\?.*running=true/, { sessions: running });
-        await page.goto(`${app.ui}/#/`);
-        await inboxRows(page);
-        await page.keyboard.press("Meta+,");
-        await settingsSection(page, "Hosts").click();
-        await page.getByRole("list", { name: "Running on build-box" }).getByRole("listitem").nth(2).waitFor();
+      await withHosts(page, app, async () => {
+        await openHosts(page, app);
         await page.mouse.move(5, 570);
         await settle(page, 500);
         await shot("hosts-card");
+      });
+    },
+  },
+  {
+    // the Remote hosts page of the docs: a host's page, the dialog that adds
+    // one, and the choice of a server for a new session
+    name: "hosts-docs",
+    async run({ page, app, shot }) {
+      await page.setViewportSize({ width: 1180, height: 610 });
+      await withHosts(page, app, async () => {
+        const config = [
+          ["staging", "staging.example.com", "deploy"],
+          ["gpu-box", "10.0.4.20", "maya"],
+          ["mac-mini", "mac-mini.local", "maya"],
+        ].map(([alias, hostname, user]) => ({ alias, hostname, user, port: null, added: alias === "mac-mini" }));
+        await page.route(/\/api\/v1\/hosts\/ssh-config$/, (route) => route.fulfill({ json: { hosts: config } }));
+        await page.route(/\/api\/v1\/folders\/recent/, (route) =>
+          route.fulfill({
+            json: {
+              folders: [
+                { folder: "/home/maya/code/acme-api", repo: "acme/api", branch: "main", exists: true, used_at: NOW },
+              ],
+            },
+          }),
+        );
+        await openHosts(page, app);
+        await page.mouse.move(5, 600);
+        await settle(page, 500);
+        await shot("hosts");
+
+        await page.getByRole("button", { name: "Add a remote host" }).click();
+        const dialog = page.getByRole("dialog", { name: "Add a remote host" });
+        await dialog.getByRole("option", { name: /staging/ }).waitFor();
+        await page.mouse.move(5, 600);
+        await settle(page, 500);
+        await shot("hosts-add", dialog);
+        await dialog.getByRole("radio", { name: /Pair with a code/ }).click();
+        await dialog.getByLabel("Pairing link").waitFor();
+        await page.mouse.move(5, 600);
+        await settle(page, 500);
+        await shot("hosts-pair", dialog);
+        await dialog.getByRole("button", { name: "Cancel" }).click();
+        await dialog.waitFor({ state: "hidden" });
+
+        // the choice of an address for the direct connection
+        await page.getByRole("button", { name: "Change the route" }).click();
+        const route = page.locator(".host-route");
+        await route.waitFor();
+        await page.mouse.move(5, 600);
+        await settle(page, 500);
+        const connection = page.getByTestId("host-page-h_build");
+        const [column, panel] = [await connection.boundingBox(), await route.boundingBox()];
+        await shot("hosts-route", page, {
+          clip: {
+            x: Math.round(column.x) - 12,
+            y: Math.round(panel.y) - 90,
+            width: Math.round(column.width) + 24,
+            height: Math.round(panel.height) + 100,
+          },
+        });
+
+        // a server that was just added, before Pinrail is installed there
+        const staging = structuredClone(HOSTS[1]);
+        Object.assign(staging, { id: "h_staging", name: "staging", target: "deploy@staging.example.com" });
+        staging.link = { enabled: true, state: "logged_in", install: "needed", probe: staging.link.probe };
+        Object.assign(staging.link.probe, {
+          host_version: null,
+          agents: [
+            { id: "claude-code", label: "Claude Code" },
+            { id: "codex", label: "Codex" },
+          ],
+        });
+        await page.route(/\/api\/v1\/hosts$/, (r) => r.fulfill({ json: { hosts: [...HOSTS, staging] } }));
+        await page.reload();
+        await openHosts(page, app, "staging");
+        await page.mouse.move(5, 600);
+        await settle(page, 500);
+        await shot("hosts-setup", page, { clip: { x: 220, y: 40, width: 960, height: 390 } });
+        await page.route(/\/api\/v1\/hosts$/, (r) => r.fulfill({ json: { hosts: HOSTS } }));
+
+        // the header of a session on a server, and its row in the sidebar
+        const [{ agent, id: agentSession }] = REPORTED_SESSIONS;
+        const { sessions } = await app.api("GET", "/api/v1/sessions?limit=500");
+        const { id } = sessions.find((k) => k.agent === agent && k.agent_session === agentSession);
+        const onServer = (value) => {
+          if (!value || typeof value !== "object") return;
+          if (value.id === id && value.agent === agent) value.host = "h_build";
+          Object.values(value).forEach(onServer);
+        };
+        await page.route(/\/api\/v1\/sessions/, async (r) => {
+          if (r.request().method() !== "GET") return r.fallback();
+          const response = await r.fetch();
+          if (!/json/.test(response.headers()["content-type"] ?? "")) return r.fulfill({ response });
+          const json = await response.json();
+          onServer(json);
+          await r.fulfill({ response, json });
+        });
+        await page.goto(`${app.ui}/#/sessions/${agent}/${id}`);
+        await page.reload();
+        await page.getByTestId("session-host").getByText("build-box").waitFor();
+        await page.mouse.move(5, 600);
+        await settle(page, 600);
+        // wide enough for the whole name, cut after the badge's menu button
+        await page.setViewportSize({ width: 1500, height: 610 });
+        await settle(page, 400);
+        const badge = await page.getByTestId("session-host").boundingBox();
+        await shot("session-host", page, {
+          clip: { x: 220, y: 39, width: Math.round(badge.x + badge.width) + 50 - 220, height: 62 },
+        });
+        await page.setViewportSize({ width: 1180, height: 610 });
+
+        await page.goto(`${app.ui}/#/sessions/new`);
+        await page.reload();
+        await page.getByRole("button", { name: /^Host: / }).click();
+        await page.getByRole("menuitem", { name: /build-box/ }).click();
+        await page.getByRole("button", { name: /^Folder: .*acme-api/ }).waitFor();
+        await page
+          .getByRole("textbox", { name: "First message" })
+          .fill("Fix the login redirect after a session expires.");
+        await page.getByRole("button", { name: "Host: build-box" }).click();
+        await page.mouse.move(5, 600);
+        await settle(page, 500);
+        const main = await page.locator(".app-main").boundingBox();
+        await shot("new-session-host", page, {
+          clip: { x: Math.round(main.x), y: 130, width: Math.round(main.width), height: 276 },
+        });
       });
     },
   },
@@ -1252,6 +1437,24 @@ export const scenes = [
       } finally {
         for (const { terminal } of opened) await app.api("DELETE", `/api/v1/shells/${terminal}`).catch(() => {});
       }
+    },
+  },
+  {
+    // the agents' limits, above the button that opens them
+    name: "agent-usage",
+    async run({ page, app, shot }) {
+      await page.setViewportSize({ width: 1180, height: 700 });
+      await page.route(/\/api\/v1\/agents\/usage/, (route) => route.fulfill({ json: USAGE }));
+      await page.goto(`${app.ui}/#/`);
+      await inboxRows(page);
+      await page.getByRole("button", { name: "Agent usage" }).click();
+      const popover = page.getByRole("dialog", { name: "Agent usage" });
+      await popover.getByRole("region", { name: "Codex" }).waitFor();
+      await page.mouse.move(700, 5);
+      await settle(page, 500);
+      const box = await popover.boundingBox();
+      const y = Math.round(box.y - 60);
+      await shot("agent-usage", page, { clip: { x: 0, y, width: 560, height: 700 - y } });
     },
   },
   {

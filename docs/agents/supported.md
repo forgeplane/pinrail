@@ -49,6 +49,8 @@ In the tables, **✓** means yes, **—** means no, and **◐** means partly, wi
 
 The button beside **Settings** at the bottom of the sidebar shows how much is left of your agents' subscription limits, such as the 5-hour and weekly limits of a Claude plan, and the time until each limit resets. The button turns amber when 20% or less of a limit is left, and red when nothing is left.
 
+![The Agent usage popover above its button at the bottom of the sidebar. Claude Code has 62% left of its 5-hour limit and 16% of its weekly limit, which shows in amber. Codex has 88% and 59% left. Each limit shows the time until it resets.](screenshot:agent-usage "The limits of Claude Code and Codex, with the weekly limit of Claude Code nearly used up.")
+
 Pinrail shows the limits of **Claude Code**, **Codex**, **Antigravity CLI** and **Grok CLI** when they are installed on this computer and signed in with a subscription. When there are no limits to show, the button's popover says why.
 
 Pinrail runs each agent's own program to read its limits, and never reads your sign-in. This sends no prompt to a model. The limits are read again when they are more than 15 minutes old, or when you choose **Check again**. When a check fails, Pinrail shows the last known limits and when they were read.

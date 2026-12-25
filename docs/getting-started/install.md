@@ -116,11 +116,11 @@ cargo install --path cli
 ```
 :::
 
-## On a server
+## On a remote host
 
-To run agents on a server that you reach with SSH, you do not need to install anything there. Add the server in *Settings › Hosts*, and Pinrail installs its host on the server.
+To run agents on a machine that you reach with SSH, you do not need to install anything there. Add it as a remote host in *Settings › Hosts*, and Pinrail installs what it needs there.
 
-To pair a server with a code instead, without SSH, install the host on the server with the `--server` option. On Linux and macOS, run:
+To pair a machine with a code instead, without SSH, install Pinrail's terminal host on it with the `--server` option. On Linux and macOS, run:
 
 ```sh
 curl -fsSL https://pinrail.dev/install.sh | sh -s -- --server
@@ -132,9 +132,9 @@ On Windows, run this in PowerShell as an administrator:
 & ([scriptblock]::Create((irm https://pinrail.dev/install.ps1))) -Server
 ```
 
-On Linux, this installs `pinrail-host` and `pinrail` in `~/.local/share/pinrail/bin`, with links in `~/.local/bin`. On macOS, it installs the Pinrail app. On Windows, it installs them in `%LOCALAPPDATA%\dev.pinrail.desktop\bin`. It then runs `pinrail-host service install`, which installs a service that starts the host, and starts the host now. Run `pinrail-host pair-code` on the server, with its full path on Windows, to print the link that pairs it with your computer. Running the same command again upgrades the host. See [Servers](/docs/using/servers/#pair-with-a-code).
+On Linux, this installs `pinrail-host` and `pinrail` in `~/.local/share/pinrail/bin`, with links in `~/.local/bin`. On macOS, it installs the Pinrail app. On Windows, it installs them in `%LOCALAPPDATA%\dev.pinrail.desktop\bin`. It then runs `pinrail-host service install`, which installs a service that starts the terminal host, and starts it now. Run `pinrail-host pair-code` on that machine, with its full path on Windows, to print the link that pairs it with your computer. Running the same command again upgrades it. See [Remote hosts](/docs/using/remote-hosts/#pair-with-a-code).
 
-To remove it, run `pinrail-host service remove` and `pinrail-host stop` on the server, then delete the programs. When the install finishes, it prints the full command that does this.
+To remove it, run `pinrail-host service remove` and `pinrail-host stop` on that machine, then delete the programs. When the install finishes, it prints the full command that does this.
 
 ## On macOS: add Pinrail Host to Developer Tools
 

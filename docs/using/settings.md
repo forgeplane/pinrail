@@ -7,6 +7,8 @@ Open settings with <kbd>⌘,</kbd>, with the gear at the bottom of the sidebar, 
 
 Press <kbd>/</kbd> or click **Search** at the top of the Settings sidebar. Type a setting or page name to see matches grouped by page. Click a result to open its page and highlight the setting. You can also use the arrow keys and <kbd>Enter</kbd>. The results stay open so you can choose another match. Click **×** or press <kbd>Esc</kbd> in the search field to clear the search.
 
+![A search for the word terminal in Settings. The matches are grouped by page in the sidebar, and the page of the selected match shows beside them.](screenshot:settings-search "A search for “terminal”, with one match open.")
+
 ## General
 
 ![Settings, General: inbox, startup and quitting.](screenshot:settings-general)
@@ -126,8 +128,8 @@ The section also lists the app's keyboard shortcuts. See [The inbox](/docs/using
 | Setting | What it does |
 |---|---|
 | **Amp**, **Antigravity CLI**, **Augment CLI**, **Claude Code**, **Cline**, **Codex**, **Copilot CLI**, **Cursor**, **Goose**, **Grok CLI**, **Hermes Agent**, **Kiro CLI**, **OpenCode**, **Pi** | *Connect* adds a global skill named `pinrail` to the agent and, for the agents Pinrail can report on, Pinrail's hooks, extension or plugin. *Update* appears when an update of Pinrail changed either of them, or when one is missing, and brings both up to date. When several agents need it, *Update all* updates them together. *Disconnect* takes both away. |
-| **Connect agents automatically** | Pinrail connects each agent that it finds on a server you add. When Pinrail starts, it updates the skill and the hooks of each connected agent that an update of Pinrail changed, on this computer and on servers. Turning it on also updates the agents that are outdated now. On by default. |
-| **On servers** | Each agent lists the servers it is on, with a check mark when it is connected there and an arrow when an update is available. Click a server to connect, update or disconnect the agent there. *Update all* also updates the agents on servers. |
+| **Connect agents automatically** | Pinrail connects each agent that it finds on a remote host you add. When Pinrail starts, it updates the skill and the hooks of each connected agent that an update of Pinrail changed, on this computer and on remote hosts. Turning it on also updates the agents that are outdated now. On by default. |
+| **On remote hosts** | Each agent lists the remote hosts it is on, with a check mark when it is connected there and an arrow when an update is available. Click a host to connect, update or disconnect the agent there. *Update all* also updates the agents on remote hosts. |
 | **Arguments** | Under **More** on each connected agent that Pinrail starts: arguments added to every start and resume of that agent from Pinrail, such as `--model opus`, written as you would in a terminal. Flags that turn the agent's permission checks off, such as `--dangerously-skip-permissions`, are allowed here, and the agent's card says *Permission checks off*. Pinrail refuses the flags it sets itself to name or resume a session, such as Claude Code's `--session-id`. |
 
 The skill tells an agent how to submit a review and read your decision, and how to build a plugin. It holds the same guides that `pinrail docs` prints. It does not tell the agent when to ask: a prompt, your instructions or another skill does that by telling the agent to use Pinrail.
@@ -138,17 +140,21 @@ The hooks let Pinrail show when an agent works, waits for you or finishes, and s
 
 ## Hosts
 
-The machines on which Pinrail starts agents and terminals: this computer, and the servers that you add. [Servers](/docs/using/servers/) describes each step.
+The machines on which Pinrail starts agents and terminals: this computer, and the remote hosts that you add. [Remote hosts](/docs/using/remote-hosts/) describes each step.
+
+![Settings, Hosts: this computer and three remote hosts in the list, and the page of the host build-box with its sessions, its agents and its connection.](screenshot:hosts "The hosts, and the page of a remote host.")
 
 | Setting | What it does |
 |---|---|
-| **Add a server** | Adds a server. *With SSH* adds one from your SSH config or by its destination. *Pair with a code* adds one from the link that `pinrail-host pair-code` prints on the server. |
-| **Install Pinrail**, **Upgrade Pinrail** | Installs Pinrail's host on a server reached with SSH, or updates it to the app's version. |
-| **Route** | On a connected server's page: whether Pinrail connects over SSH only, or directly to an address and port of the server. Click *Change* to choose. |
-| **Paired devices** | On a server's page: the computers that may connect to it directly. With more than one, *Manage* lists them, and *Unpair* stops one from connecting. |
+| **Add a remote host** | Adds a remote host. *With SSH* adds one from your SSH config or by its destination. *Pair with a code* adds one from the link that `pinrail-host pair-code` prints on the host. |
+| **Install Pinrail**, **Upgrade Pinrail** | Installs Pinrail on a remote host reached with SSH, or updates it to the app's version. |
+| **Route** | On the page of a connected remote host: whether Pinrail connects over SSH only, or directly to an address and port of the host. Click *Change* to choose. |
+| **Paired devices** | On the page of a remote host: the computers that may connect to it directly. With more than one, *Manage* lists them, and *Unpair* stops one from connecting. |
+| **Take over** | On the page of a host that another computer uses: connects this computer to it instead. The agents there keep running. |
 | **Stop**, **Stop all…** | On a host's page, under *Running now*: stops one session, or every session on the host. |
 | **Close**, **Close all…** | On a host's page, under *Terminals*: closes one terminal, or every terminal on the host. |
-| **Rename**, **Remove from Pinrail** | In the **…** menu of a server's page. *Remove from Pinrail* forgets the server and leaves Pinrail installed there. **Uninstall Pinrail** deletes Pinrail from a server reached with SSH. |
+| **Change icon** | In the **…** menu of a host's page: chooses the icon that marks the host in the app. |
+| **Rename**, **Reinstall Pinrail**, **Remove from Pinrail** | In the **…** menu of a remote host's page. *Reinstall Pinrail* installs the app's version again. *Remove from Pinrail* forgets the host and leaves Pinrail installed there. **Uninstall Pinrail** deletes Pinrail from a host reached with SSH. |
 
 ## Browser
 

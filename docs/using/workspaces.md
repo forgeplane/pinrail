@@ -13,7 +13,7 @@ Each project and each repository belongs to exactly one workspace. A repository 
 
 The switcher at the top of the sidebar shows the selected workspace. Click it to open its menu, which lists the workspaces with the number of reviews and questions that wait in each, then **All workspaces** and **Manage workspaces…**.
 
-- Press <kbd>⌃1</kbd> to <kbd>⌃9</kbd> to select the first nine workspaces, and <kbd>⌃0</kbd> to select **All workspaces**. On Linux, use <kbd>Alt</kbd> instead of <kbd>⌃</kbd>.
+- Press <kbd>⌃1</kbd> to <kbd>⌃9</kbd> to select the first nine workspaces, and <kbd>⌃0</kbd> to select **All workspaces**. On Linux and Windows, use <kbd>Alt</kbd> instead of <kbd>⌃</kbd>.
 - In the command palette, <kbd>⌘K</kbd>, choose **Switch to** followed by a workspace's name, or **Switch to all workspaces**.
 
 A dot on the switcher shows that reviews or questions wait in another workspace. Pinrail remembers the selected workspace when you quit.
@@ -25,6 +25,8 @@ When you open a review, a session or a work item of another workspace, for examp
 ## Managing workspaces
 
 You manage workspaces in **Settings › Projects**, which shows one tab for each workspace. To open it, choose **Manage workspaces…** in the switcher's menu. The section opens on the selected workspace.
+
+![Settings, Projects, at the Work workspace. A tab for each workspace is above its projects and repositories, and the menu of the workspace is open, with Edit, Make default and Delete workspace.](screenshot:workspaces-manage "Each workspace has a tab with its projects and repositories.")
 
 - **Create a workspace** with **New workspace**, at the right end of the tabs. Give it a name, a colour and, if you like, an icon.
 - **Move a project or a repository** to another workspace by dragging it onto that workspace's tab, or with **Move to workspace** in its **…** menu. A project takes its repositories with it. The reviews, sessions and work items of a repository follow it to its new workspace.

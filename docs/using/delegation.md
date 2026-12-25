@@ -76,3 +76,11 @@ Both sessions sit under yours, so you can open them side by side. Your agent rea
 ### Hand off a long task and keep going
 
 Ask your agent to start a long task, such as updating a dependency across many packages, in a session of its own, and to carry on with its own work. It checks back when the other agent has finished, needs you, or has stopped.
+
+### Run a task on another machine
+
+Name one of your [remote hosts](/docs/using/remote-hosts/) and a folder on it when the task needs that machine, such as a build on Windows or a test that needs a GPU:
+
+> Start an agent on windows-pc, in ~\code\app, to find out why the installer test fails there.
+
+Your agent starts the other one with `pinrail start --host`. It waits for it, reads its notes and sends it messages as it does with an agent on this computer.

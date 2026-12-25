@@ -11,6 +11,7 @@ Click **New session** in the sidebar, or press <kbd>⌘N</kbd>.
 
 ![The New session page. It asks what Claude Code should work on in the folder acme-api, with the agent and the folder above a message box that holds the task.](screenshot:new-session "The New session page, with an agent, a folder and the first message.")
 
+- **Host:** the machine on which the agent runs: this computer, or a [remote host](/docs/using/remote-hosts/#start-a-session-on-a-remote-host). It shows once you have added a remote host in [Settings › Hosts](/docs/using/settings/#hosts).
 - **Agent:** the agents on your computer that Pinrail can start. The page opens with the one you used most in the last 30 days. [Supported agents](/docs/agents/supported/) lists them. An agent starts with the arguments that you gave it in [Settings › Agents](/docs/using/settings/#agents), such as `--model opus`, and its tooltip shows them.
 - **Folder:** where the agent works. Choose one of the folders your agents worked in, filter the list, or type a path.
 - **First message:** the task, which becomes the agent's first prompt. Type `#` to name a work item, or `@` to name another session or a review. To attach files, paste them, drop them on the message, or use the paperclip. Leave the message empty to start the agent without a task.
@@ -53,7 +54,7 @@ A session in your own terminal has no terminal in Pinrail. Its Terminal view say
 
 Write to the agent in the message box under the session's thread, and send with <kbd>Enter</kbd>. [Messages to the agent](/docs/concepts/sessions/#messages-to-the-agent) explains when the agent receives a message.
 
-- **Attach files** by pasting them, dropping them on the box, or with the paperclip. The agent receives each file's path after your text. The sent message shows an image as a thumbnail and any other file as a badge with its name.
+- **Attach files** by pasting them, dropping them on the box, or with the paperclip. The agent receives each file's path after your text. The sent message shows an image as a thumbnail and any other file as a badge with its name. For a session on a remote host, Pinrail uploads the files to that host.
 - **Link a work item** by typing `#` and part of its key or title. The query can hold several words separated by spaces.
 - **Name another session** by typing `@` and part of its name, its stage, its agent or its repository. The list shows the sessions first, under *Sessions*, and the reviews after them, under *Reviews*. With nothing typed, it shows the sessions whose agents still run, those that need you first, and leaves out the session you write to. A session that has stopped is listed when you type, after the running ones. Pinrail puts the session's ID in the message. The agent reads the session with `pinrail session show <id>` and sends it a message with `pinrail send <id>`, which needs the setting `runtime.cli_control` on in the settings file. See [Settings](/docs/using/settings/).
 - **Name a review** by typing `@` and part of its title, its plugin or its agent. The list shows Markdown reviews, such as plans and specs, first, then the reviews of the session's project, and the newest first. Each row shows the agent that sent the review. Pinrail puts the review's ID in the message and adds a line that tells the agent to read it with `pinrail show <id>`.
@@ -71,7 +72,7 @@ Each session's thread lists what the agent sent from it, oldest first: its quest
 
 ### A session's header and menu
 
-The header has two rows. The first holds the session's title and a chip with its state, such as *Working · 8m* or *Needs you · 2 waiting*. The second says where the agent works, since when, and which work items the session holds. The title is the stage of work the agent is on. Until the agent names one, it is the session's own name, such as **Careful Calcium**.
+The header has two rows. The first holds the session's title and a chip with its state, such as *Working · 8m* or *Needs you · 2 waiting*. The second says where the agent works, since when, and which work items the session holds. For a session on a [remote host](/docs/using/remote-hosts/), a badge beside the title names the host and opens its page in Settings. While the host is not connected, the badge says why. The title is the stage of work the agent is on. Until the agent names one, it is the session's own name, such as **Careful Calcium**.
 
 ![A session's header with its menu open. The menu lists Rename, Pin, Archive, Copy session id, Open terminal here, Stop Claude Code and Delete.](screenshot:session-menu "A session's menu, opened with the ⋯ button beside its title.")
 
@@ -96,7 +97,7 @@ The panel at the right of a session's thread sums up the session, so that you ca
 - **Starred:** the session's starred reviews, newest first. A starred review shows a star wherever it is listed.
 - **Stages:** each stage the agent started, oldest first, with how long it took. Point at a stage to see when it started and the reviews sent during it, and click it to go to its start in the thread.
 - **Reviews:** the reviews of the session that have ended, with their outcomes, folded until you open it. Click one to open it.
-- **Session:** the session's name, the agent, the agent's own id for the session (*Agent session*, which you can copy from the session's menu, as `claude --resume` takes it), the project, the branch, the folder the agent works in and the last activity.
+- **Session:** the session's name, the agent, the agent's own id for the session (*Agent session*, which you can copy from the session's menu, as `claude --resume` takes it), the project, the branch, the remote host it runs on if it runs on one, the folder the agent works in and the last activity.
 
 Hide or show the panel with the button at the right of the header, or press <kbd>⌘⇧B</kbd>. Drag its left edge to resize it. Pinrail remembers both. In a narrow window the panel shows over the thread, and <kbd>Esc</kbd> hides it again.
 
@@ -138,7 +139,7 @@ With nothing typed, <kbd>⌘K</kbd> also lists the sessions that need you, above
 
 The sidebar lists every session that is not archived, under its repository, in the *Repositories* section. Click a repository's name to see its reviews in the inbox, and click the arrow beside it to collapse or expand it. Click a session to open its thread.
 
-The agent's icon shows what the session is doing, as the agent's hooks or, for an agent that runs in Pinrail, its terminal report it: working, needs you, finished, idle or stopped. A session whose agent reports neither shows only what waits in it, because a status names the work and does not say whether the agent is still working. An amber count at the end of the row says how many questions and reviews wait in the session, and they are listed under it, each opening where you answer or decide it. A review that came from no session is listed under its repository. Hover over a session to see its full title, its state and what it waits for, its agent and its branch.
+The agent's icon shows what the session is doing, as the agent's hooks or, for an agent that runs in Pinrail, its terminal report it: working, needs you, finished, idle or stopped. A session whose agent reports neither shows only what waits in it, because a status names the work and does not say whether the agent is still working. An amber count at the end of the row says how many questions and reviews wait in the session, and they are listed under it, each opening where you answer or decide it. A review that came from no session is listed under its repository. Hover over a session to see its full title, its state and what it waits for, its agent and its branch. A session on a remote host shows the host's name at the end of its row.
 
 The button at the right of the section's heading opens a menu:
 

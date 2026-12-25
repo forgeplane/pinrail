@@ -166,7 +166,7 @@ export default defineConfig({
             "docs/using/inbox",
             "docs/using/sessions",
             "docs/using/terminals",
-            "docs/using/servers",
+            "docs/using/remote-hosts",
             "docs/using/reviews",
             "docs/using/work-items",
             "docs/using/projects",
