@@ -62,7 +62,7 @@ export const usePathsElsewhere = () => useContext(PathHost) !== null;
 /** The state of the connection to a session's server, in words, while it
  *  is not connected; null once it is. */
 export function connectionLine(host: Host | undefined): string | null {
-  if (!host) return "The server of this session was removed from Settings › Hosts.";
+  if (!host) return "The host of this session was removed from Settings › Hosts.";
   return stateLine(host);
 }
 

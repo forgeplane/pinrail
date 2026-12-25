@@ -34,13 +34,13 @@ export function HostsFirstUse({ onAdd, onAdded }: { onAdd: (mode: AddMode) => vo
   };
 
   return (
-    <SettingsGroup caption="Add a server">
+    <SettingsGroup caption="Add a remote host">
       <div className="hosts-first-use">
         <div className="hosts-ways">
           <div className="hosts-way">
             <KeyRound size={16} aria-hidden="true" />
             <div className="hosts-way-text">
-              <b>A server you reach with SSH</b>
+              <b>A host you reach with SSH</b>
               <span>Pinrail logs in with your SSH setup and installs itself there.</span>
             </div>
             <button type="button" className="chrome-button" onClick={() => onAdd("ssh")}>
@@ -50,7 +50,7 @@ export function HostsFirstUse({ onAdd, onAdded }: { onAdd: (mode: AddMode) => vo
           <div className="hosts-way">
             <QrCode size={16} aria-hidden="true" />
             <div className="hosts-way-text">
-              <b>A server without SSH from here</b>
+              <b>A host without SSH from here</b>
               <span>Install Pinrail&apos;s host there, then pair this computer with the code it shows.</span>
             </div>
             <button type="button" className="chrome-button" onClick={() => onAdd("code")}>

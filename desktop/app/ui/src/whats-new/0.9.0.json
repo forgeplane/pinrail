@@ -2,10 +2,10 @@
   "version": "0.9.0",
   "cards": [
     {
-      "title": "Run your agents on your servers",
-      "text": "Add a Linux, macOS or Windows server in Settings › Hosts, with SSH or by pairing it with a code, and Pinrail sets it up. Choose the server when you start a session. Its agents keep running when you close your laptop.",
+      "title": "Run your agents on other machines",
+      "text": "Add a Linux, macOS or Windows machine as a remote host in Settings › Hosts, with SSH or by pairing it with a code, and Pinrail sets it up. Choose the host when you start a session. Its agents keep running when you close your laptop.",
       "image": "hosts-card",
-      "alt": "Settings › Hosts with three connected servers, and the page of one of them with the sessions that run there and its agents",
+      "alt": "Settings › Hosts with three connected remote hosts, and the page of one of them with the sessions that run there and its agents",
       "action": {
         "label": "Open Hosts",
         "settings": "hosts"
@@ -23,7 +23,7 @@
     },
     {
       "title": "Your own terminals in Pinrail",
-      "text": "Press ⌘J, or Ctrl+J on Linux and Windows, to show a panel with your own terminals. Open one in the folder of the session you look at, in another folder or on a server. They keep running while the panel is hidden.",
+      "text": "Press ⌘J, or Ctrl+J on Linux and Windows, to show a panel with your own terminals. Open one in the folder of the session you look at, in another folder or on a remote host. They keep running while the panel is hidden.",
       "image": "terminals-card",
       "alt": "The terminal panel below a session, with two terminals: one follows a log, and the other shows the changed files of the session's repository"
     },

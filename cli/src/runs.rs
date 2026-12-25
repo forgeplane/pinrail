@@ -19,12 +19,12 @@ pub struct StartArgs {
     /// The agent to start, such as claude-code or codex
     agent: String,
     /// The folder to start it in; the current folder by default. With
-    /// --host, a folder on that server
+    /// --host, a folder on that host
     #[arg(long)]
     folder: Option<PathBuf>,
-    /// The server to start it on, by its name or id in Settings › Hosts;
+    /// The host to start it on, by its name or id in Settings › Hosts;
     /// this computer by default. Needs --folder: quote one that starts
-    /// with ~, for the home folder on the server
+    /// with ~, for the home folder on the host
     #[arg(long, requires = "folder")]
     host: Option<String>,
     /// The first task, typed in as the agent's first prompt

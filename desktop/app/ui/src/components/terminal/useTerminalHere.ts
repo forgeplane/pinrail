@@ -10,6 +10,6 @@ export function useTerminalHere(session: Pick<Session, "folder" | "host" | "repo
   const hosts = useHosts(!!host);
   if (!session?.folder) return null;
   const { folder, repo } = session;
-  const disabled = !host ? null : hosts ? connectionLine(hosts.get(host)) : "Checking the connection to the server…";
+  const disabled = !host ? null : hosts ? connectionLine(hosts.get(host)) : "Checking the connection to the host…";
   return { disabled: disabled ?? undefined, open: () => openTerminal({ folder, host, repo }) };
 }

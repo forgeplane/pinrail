@@ -128,6 +128,6 @@ test("a session on a server names the server on its row", async () => {
   core.answer("listReviews", { reviews: [], total: 0 });
   await render(<SidebarSessions shown={null} />, { route: "/" });
   const rows = page.getByTestId("sidebar-session");
-  await expect.element(rows.nth(0).getByTitle("Runs on the server box")).toBeVisible();
-  expect(rows.nth(1).getByTitle("Runs on the server box").query()).toBeNull();
+  await expect.element(rows.nth(0).getByTitle("Runs on the host box")).toBeVisible();
+  expect(rows.nth(1).getByTitle("Runs on the host box").query()).toBeNull();
 });

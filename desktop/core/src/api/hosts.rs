@@ -347,7 +347,7 @@ fn server(state: &Pinrail, id: &str) -> Result<(HostRow, String), ApiError> {
         Some(target) if host.kind == HostKind::Ssh => Ok((host, target)),
         _ if host.kind == HostKind::Direct => Err(Error::invalid(
             "host",
-            "This server is paired with a code, and Pinrail does not reach it with SSH.",
+            "This host is paired with a code, and Pinrail does not reach it with SSH.",
         )
         .into()),
         _ => Err(Error::invalid("host", "This computer needs no login.").into()),
@@ -583,7 +583,7 @@ pub(super) fn server_link(
     state
         .runtime()
         .link(id)
-        .ok_or_else(|| Error::Unavailable("The server is not connected.".into()).into())
+        .ok_or_else(|| Error::Unavailable("The host is not connected.".into()).into())
 }
 
 /// Takes a host from another computer that uses it, which that computer
@@ -707,7 +707,7 @@ async fn remove_device(
     if crate::hosts::device::device_key(&state.config().data_dir).as_ref() == Some(&device) {
         return Err(Error::invalid(
             "device",
-            "This computer is unpaired by removing the server from Pinrail.",
+            "This computer is unpaired by removing the host from Pinrail.",
         )
         .into());
     }

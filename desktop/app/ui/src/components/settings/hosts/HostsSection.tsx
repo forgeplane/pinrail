@@ -157,7 +157,7 @@ export function HostsSection({ open, onLeave }: { open: boolean; /** closes Sett
               />
             ))}
             <button type="button" className="hosts-add" onClick={() => setAdding("ssh")}>
-              <Plus size={13} /> Add a server
+              <Plus size={13} /> Add a remote host
             </button>
           </nav>
           <div className="hosts-detail">

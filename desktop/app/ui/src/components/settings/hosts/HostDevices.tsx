@@ -115,8 +115,8 @@ function RemoveDeviceDialog({
         </h2>
       </div>
       <p className="dim">
-        {device.name} can no longer connect directly to this server. If it has an SSH key for the server, it can still
-        log in with SSH and pair again from there. To prevent that, remove its SSH key from the server too.
+        {device.name} can no longer connect directly to this host. If it has an SSH key for the host, it can still log
+        in with SSH and pair again from there. To prevent that, remove its SSH key from the host too.
       </p>
       {problem ? <p className="notice notice-danger">{problem}</p> : null}
       <div className="dialog-actions">

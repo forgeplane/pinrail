@@ -58,8 +58,8 @@ export function RemoveHostDialog({
         {host.link.probe?.host_version ? (
           <>
             {" "}
-            Pinrail stays installed on the server. To delete it there too, choose <b>Uninstall Pinrail</b> in the
-            server's menu first.
+            Pinrail stays installed on the host. To delete it there too, choose <b>Uninstall Pinrail</b> in the host's
+            menu first.
           </>
         ) : null}
       </p>

@@ -60,9 +60,9 @@ export function UninstallDialog({ host, onDone }: { host: Host; onDone: () => vo
         <h2 id="uninstall-host-title">Uninstall Pinrail from {host.name}?</h2>
       </div>
       <p className="dim">
-        This disconnects the agents on the server from Pinrail, and deletes <span className="mono">pinrail-host</span>,
-        the <span className="mono">pinrail</span> command and its copies of the files you attached to sessions. The
-        server stays in the list, and its sessions stay in Pinrail.
+        This disconnects the agents on the host from Pinrail, and deletes <span className="mono">pinrail-host</span>,
+        the <span className="mono">pinrail</span> command and its copies of the files you attached to sessions. The host
+        stays in the list, and its sessions stay in Pinrail.
       </p>
       {stops.length ? (
         <div className="host-stops">
@@ -82,7 +82,7 @@ export function UninstallDialog({ host, onDone }: { host: Host; onDone: () => vo
       {host.link.probe?.linger ? (
         <p className="dim">
           Lingering stays on for {host.link.probe.user}. To turn it off, run{" "}
-          <span className="mono">loginctl disable-linger</span> on the server.
+          <span className="mono">loginctl disable-linger</span> on the host.
         </p>
       ) : null}
       {problem ? <p className="notice notice-danger">{problem}</p> : null}

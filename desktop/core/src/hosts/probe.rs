@@ -242,7 +242,7 @@ pub fn parse(output: &str) -> Result<Probe, String> {
         }
     }
     if !ended || probe.system.is_empty() {
-        return Err("The server's shell did not finish the probe.".into());
+        return Err("The host's shell did not finish the probe.".into());
     }
     probe.supported = supported(&probe.system, &probe.arch);
     Ok(probe)
@@ -251,7 +251,7 @@ pub fn parse(output: &str) -> Result<Probe, String> {
 /// Probes the server at `target` through its shared connection, with the
 /// options `shared` gives, using `ssh`.
 pub async fn probe(ssh: &Path, shared: Vec<String>, target: &str) -> Result<Probe, String> {
-    let late = "The server did not answer the probe in time.";
+    let late = "The host did not answer the probe in time.";
     let out = super::ssh::script(ssh, shared.clone(), target, &script(), PROBE_FOR, late).await?;
     let posix = parse(&out.stdout).map_err(|error| said(error, &out));
     if matches!(&posix, Ok(probe) if !posix_layer_on_windows(&probe.system)) {

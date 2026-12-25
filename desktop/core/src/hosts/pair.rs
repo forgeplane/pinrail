@@ -70,7 +70,7 @@ pub async fn pair(
         .ok()
         .and_then(|answer| pairing::parse_key(answer["key"].as_str()?))
         .map(|key| pairing::key_text(&key))
-        .ok_or_else(|| "The server's host gave no key.".into())
+        .ok_or_else(|| "The host gave no key.".into())
 }
 
 #[cfg(test)]

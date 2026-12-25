@@ -66,7 +66,7 @@ async fn save(
         let link = state
             .runtime()
             .link(&host)
-            .ok_or_else(|| Error::Unavailable("The server is not connected.".into()))?;
+            .ok_or_else(|| Error::Unavailable("The host is not connected.".into()))?;
         crate::uploads::upload(&link, &agent, &id, &saved, &path)
             .await
             .map_err(Error::Unavailable)?

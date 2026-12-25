@@ -163,7 +163,7 @@ impl Answers {
                         Err(_) => refused(
                             502,
                             "too_large",
-                            "the answer is too large to send to a server",
+                            "the answer is too large to send to a remote host",
                         ),
                     }
                 }
@@ -182,7 +182,7 @@ impl Answers {
             refused(
                 401,
                 "unauthorized",
-                "a request from a server needs the run token of an agent Pinrail started there",
+                "a request from a remote host needs the run token of an agent Pinrail started there",
             )
         };
         let token = token.ok_or_else(unauthorized)?;

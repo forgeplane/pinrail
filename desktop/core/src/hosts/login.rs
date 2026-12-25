@@ -459,7 +459,7 @@ impl Logins {
         match tokio::time::timeout(CHECK_FOR, run).await {
             Ok(Ok(out)) => classify(out.status.code(), &String::from_utf8_lossy(&out.stderr)),
             Ok(Err(error)) => LoginState::Unreachable(format!("ssh could not be run: {error}")),
-            Err(_) => LoginState::Unreachable("The server did not answer in time.".into()),
+            Err(_) => LoginState::Unreachable("The host did not answer in time.".into()),
         }
     }
 
@@ -575,7 +575,7 @@ impl Logins {
             }) => probe.clone(),
             _ => {
                 return Err(Error::Conflict(
-                    "Pinrail can install only on a server it is logged in to.".into(),
+                    "Pinrail can install only on a remote host it is logged in to.".into(),
                 ));
             }
         };
@@ -705,7 +705,7 @@ impl Logins {
         if app == Ok(true) {
             self.done_installing(host);
             return Err(Error::Conflict(
-                "The Pinrail app keeps its data on this server and uses the same host and \
+                "The Pinrail app keeps its data on this machine and uses the same host and \
                  agents, so Pinrail cannot be uninstalled from here."
                     .into(),
             ));
@@ -785,7 +785,7 @@ impl Logins {
         if let Some(other) = db.host_with_key(&key).map_err(|e| e.to_string())?
             && other.id != host
         {
-            return Err(format!("This server is already added as {}.", other.name));
+            return Err(format!("This host is already added as {}.", other.name));
         }
         db.set_host_key(host, Some(&key)).map_err(|e| e.to_string())
     }
@@ -943,7 +943,7 @@ pub(crate) async fn check(app: &crate::Pinrail, host: &str, target: &str) -> Log
             .set_host_system(host, &probe.system)
             .and_then(|()| hosts.name_host_after_machine(host, &probe.hostname));
         if let Err(error) = recorded {
-            tracing::warn!("what a server is could not be recorded: {error}");
+            tracing::warn!("what a remote host is could not be recorded: {error}");
         }
     }
     state

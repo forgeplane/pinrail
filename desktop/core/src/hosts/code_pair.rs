@@ -67,7 +67,7 @@ pub async fn ask(link: &Link, device: &Keys, name: &str) -> Result<Asking, Strin
             // a server closes the connection of a link it no longer takes
             .map_err(|error| match error {
                 pinrail_channel::Error::TimedOut => unreachable(&address, "it did not answer"),
-                _ => "The server refused the link. It works once, for 5 minutes: run \
+                _ => "The host refused the link. It works once, for 5 minutes: run \
                       pinrail-host pair-code there again for a new one."
                     .to_string(),
             })?;
@@ -87,8 +87,8 @@ impl Asking {
     pub async fn answer(mut self) -> Result<Answer, String> {
         let frame = match tokio::time::timeout(ANSWER_WITHIN, self.reader.next()).await {
             Ok(Ok(Some(frame))) => frame,
-            Ok(_) => return Err("The server closed the connection before it answered.".into()),
-            Err(_) => return Err("The server did not answer in time.".into()),
+            Ok(_) => return Err("The host closed the connection before it answered.".into()),
+            Err(_) => return Err("The host did not answer in time.".into()),
         };
         serde_json::from_slice::<Value>(&frame.payload)
             .ok()
@@ -98,13 +98,13 @@ impl Asking {
                     hostname: answer["name"].as_str().map(str::to_string),
                 })
             })
-            .ok_or_else(|| "The server's answer could not be read.".into())
+            .ok_or_else(|| "The host's answer could not be read.".into())
     }
 }
 
 fn unreachable(address: &std::net::SocketAddr, why: &str) -> String {
     format!(
-        "Pinrail could not reach the server at {address}: {why}. Check that the server is on \
+        "Pinrail could not reach the host at {address}: {why}. Check that the host is on \
          and that this computer can reach that address."
     )
 }

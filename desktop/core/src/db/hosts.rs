@@ -227,7 +227,7 @@ impl Db {
         let tx = conn.unchecked_transaction()?;
         if let Some(other) = key_taken(&tx, key)? {
             return Err(HostError::KeyTaken(format!(
-                "This server is already added, as {other}."
+                "This host is already added, as {other}."
             )));
         }
         name_free(&tx, &name, None)?;
@@ -322,7 +322,7 @@ impl Db {
         let conn = self.read();
         if let Some(other) = key_taken(&conn, key)? {
             return Err(HostError::KeyTaken(format!(
-                "This server is already added, as {other}."
+                "This host is already added, as {other}."
             )));
         }
         name_free(&conn, &name, None)?;

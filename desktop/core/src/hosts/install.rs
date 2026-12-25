@@ -533,7 +533,7 @@ pub fn mac_archive(host: &Path, cli: &Path, cpu: &str) -> Result<Vec<u8>, String
         let cpus = macho_cpus(program).unwrap_or_else(|| vec![own_cpu()]);
         if !cpus.contains(&cpu) {
             return Err(format!(
-                "This Mac's {} is built for {}, not for the server's {cpu}.",
+                "This Mac's {} is built for {}, not for the host's {cpu}.",
                 program.file_name().unwrap_or_default().to_string_lossy(),
                 cpus.join(" and ")
             ));

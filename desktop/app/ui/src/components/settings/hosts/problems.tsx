@@ -80,11 +80,11 @@ export function problems(
     list.push({
       tone: "warn",
       step: "login",
-      text: `Pinrail needs you to log in to this server${why}`,
+      text: `Pinrail needs you to log in to this host${why}`,
       // on Windows, a server that asks for a password needs a key instead
       help: appOnWindows
-        ? "This computer does not trust the server's host key yet. Log in to accept it, in a terminal that opens here."
-        : "This server asks for a password or a code. You log in once, in a terminal that opens here.",
+        ? "This computer does not trust the host's key yet. Log in to accept it, in a terminal that opens here."
+        : "This host asks for a password or a code. You log in once, in a terminal that opens here.",
       ssh: link.message,
       action: { label: "Log in", name: `Log in to ${host.name}`, onClick: actions.onLogIn, primary: true },
     });
@@ -92,13 +92,13 @@ export function problems(
     list.push({
       tone: "warn",
       step: "login",
-      text: "This server does not accept an SSH key of yours. Pinrail on Windows cannot log in with a password or a code.",
+      text: "This host does not accept an SSH key of yours. Pinrail on Windows cannot log in with a password or a code.",
       help: (
         <>
           Pinrail on Windows cannot log in with a password or a code. Add your public key to{" "}
-          <span className="mono">~/.ssh/authorized_keys</span> on the server, then try again. If the key has a
-          passphrase, also run <span className="mono">ssh-add</span> on this computer. To connect without a key, remove
-          this server and add it with <b>Pair with a code</b>.
+          <span className="mono">~/.ssh/authorized_keys</span> on the host, then try again. If the key has a passphrase,
+          also run <span className="mono">ssh-add</span> on this computer. To connect without a key, remove this host
+          and add it with <b>Pair with a code</b>.
         </>
       ),
       ssh: link.message,
@@ -113,9 +113,9 @@ export function problems(
     list.push({
       tone: "danger",
       step: "reach",
-      text: `Pinrail ${actions.tried ? "still cannot" : "cannot"} reach this server${why}`,
+      text: `Pinrail ${actions.tried ? "still cannot" : "cannot"} reach this host${why}`,
       title: `${host.name} ${actions.tried ? "still cannot" : "cannot"} be reached`,
-      help: "Check that the server is on, and that this computer can reach its network.",
+      help: "Check that the host is on, and that this computer can reach its network.",
       ssh: link.message,
       action: {
         label: actions.trying ? "Trying…" : "Try again",
@@ -140,8 +140,8 @@ export function problems(
       title: `${host.name} refuses this computer`,
       text: (
         <>
-          The server keeps refusing this computer, as it does when another computer removed it from the devices paired
-          with the server. To pair again, run this on {host.name}, choose Pair again and paste the link it prints:
+          The host keeps refusing this computer, as it does when another computer removed it from the devices paired
+          with the host. To pair again, run this on {host.name}, choose Pair again and paste the link it prints:
           <ServerCommand command={pairCodeCommand(onWindows(host))} />
         </>
       ),
@@ -152,7 +152,7 @@ export function problems(
     list.push({
       tone: "warn",
       step: "pinrail",
-      text: `${holderLine(host)} A server works with one computer at a time.`,
+      text: `${holderLine(host)} A remote host works with one computer at a time.`,
       action: takeOver(host, actions.onTakeOver),
     });
   }
@@ -160,7 +160,7 @@ export function problems(
     list.push({
       tone: "warn",
       step: "reach",
-      text: `This server is already added as ${link.duplicate_of}. Pinrail connects to it there, and you can remove this one.`,
+      text: `This host is already added as ${link.duplicate_of}. Pinrail connects to it there, and you can remove this one.`,
     });
   }
   if (host.kind === "direct" && link.connection?.state === "unpaired") {
@@ -169,7 +169,7 @@ export function problems(
       step: "login",
       text: (
         <>
-          Another computer removed this computer from the devices paired with this server. To connect again, run this on{" "}
+          Another computer removed this computer from the devices paired with this host. To connect again, run this on{" "}
           {host.name}, choose Pair again and paste the link it prints:
           <ServerCommand command={pairCodeCommand(onWindows(host))} />
         </>
@@ -181,7 +181,7 @@ export function problems(
       tone: "warn",
       step: "reach",
       warning: true,
-      text: "Another computer removed this computer from the devices paired with this server. Pinrail connects to it over SSH only.",
+      text: "Another computer removed this computer from the devices paired with this host. Pinrail connects to it over SSH only.",
       action: pairAgain,
     });
   }
@@ -192,7 +192,7 @@ export function problems(
       tone: "warn",
       step: "pinrail",
       title: `${host.name} has a newer Pinrail than this app`,
-      text: "This server has a newer Pinrail than this app. Update this app to connect to it.",
+      text: "This host has a newer Pinrail than this app. Update this app to connect to it.",
       help: "Update this app to connect to it.",
       action: tryAgain,
     });
@@ -203,7 +203,7 @@ export function problems(
       title: `Pinrail on ${host.name} needs an upgrade`,
       text: (
         <>
-          This server has an older Pinrail than this app. Run this{" "}
+          This host has an older Pinrail than this app. Run this{" "}
           {onWindows(host) ? "in PowerShell as an administrator " : ""}on {host.name} to upgrade it:
           <ServerCommand command={link.upgrade_command} />
         </>
@@ -232,7 +232,7 @@ export function problems(
       tone: "warn",
       step: "pinrail",
       title: `Install Pinrail on ${host.name}`,
-      text: "Pinrail is not installed on this server. Install it to start agents there.",
+      text: "Pinrail is not installed on this host. Install it to start agents there.",
       help: (
         <>
           {probe?.agents.length ? `Pinrail found ${AND.format(probe.agents.map((a) => a.label))} there. ` : null}
@@ -262,7 +262,7 @@ export function problems(
       tone: "warn",
       step: "pinrail",
       title: `Pinrail on ${host.name} needs an upgrade`,
-      text: `This server has Pinrail ${probe?.host_version ?? "of an older version"}, and this app needs a newer one. Agents on the server keep running while it is upgraded.`,
+      text: `This host has Pinrail ${probe?.host_version ?? "of an older version"}, and this app needs a newer one. Agents on the host keep running while it is upgraded.`,
       action: {
         label: "Upgrade Pinrail",
         name: `Upgrade Pinrail on ${host.name}`,

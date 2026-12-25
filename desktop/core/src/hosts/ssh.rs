@@ -241,7 +241,7 @@ pub(crate) async fn run(
     script: &str,
     key: &str,
 ) -> Result<String, String> {
-    let late = "The server did not finish in time.";
+    let late = "The host did not finish in time.";
     let out = self::script(ssh, shared, target, script, CHANGE_FOR, late).await?;
     value_of(&out, key)
 }
@@ -255,7 +255,7 @@ pub(crate) async fn run_powershell(
     script: &str,
     key: &str,
 ) -> Result<String, String> {
-    let late = "The server did not finish in time.";
+    let late = "The host did not finish in time.";
     let out = powershell(ssh, shared, target, script, CHANGE_FOR, late).await?;
     value_of(&out, key)
 }
@@ -267,7 +267,7 @@ fn value_of(out: &Output, key: &str) -> Result<String, String> {
     }
     Err(out
         .last_error()
-        .unwrap_or("The server's shell did not finish.")
+        .unwrap_or("The host's shell did not finish.")
         .to_string())
 }
 

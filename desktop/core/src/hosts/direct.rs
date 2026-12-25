@@ -72,7 +72,7 @@ pub(crate) async fn apply(
     if host.kind == HostKind::Direct && settings.is_none() {
         return Err(Error::invalid(
             "addresses",
-            "A server paired with a code connects only directly, so its direct connection \
+            "A host paired with a code connects only directly, so its direct connection \
              stays on.",
         ));
     }

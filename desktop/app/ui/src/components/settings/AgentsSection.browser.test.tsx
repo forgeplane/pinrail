@@ -252,7 +252,7 @@ test("Update all updates the agents here and on every server", async () => {
 test("an agent found only on servers is listed apart from those not found", async () => {
   server("h_box", "box", [["codex", "Codex", "absent"]]);
   await open([agent({}), agent({ id: "codex", name: "Codex", found: false, state: "absent" })]);
-  const group = page.getByTestId("agent-group-Only on servers");
+  const group = page.getByTestId("agent-group-Only on remote hosts");
   await expect.element(group.getByText("Codex", { exact: true })).toBeVisible();
   await group.getByRole("button", { name: "box, not connected" }).click();
   await page.getByRole("menuitem", { name: "Connect" }).click();

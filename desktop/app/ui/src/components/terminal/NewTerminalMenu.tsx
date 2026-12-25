@@ -67,7 +67,7 @@ export function NewTerminalMenu({
       onPick: () => onOpen({ folder: f.folder, repo: f.repo }),
     });
   entries.push({ label: "Home", icon: House, hint: first ? "~" : `~ · ${NEW_KEYS}`, onPick: () => onOpen({}) });
-  if (servers.length) entries.push({ kind: "heading", label: "Servers" });
+  if (servers.length) entries.push({ kind: "heading", label: "Remote hosts" });
   for (const host of servers)
     entries.push({
       label: host.name,

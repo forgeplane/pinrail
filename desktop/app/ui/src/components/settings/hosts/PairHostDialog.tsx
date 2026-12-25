@@ -75,7 +75,7 @@ export function PairHostDialog({
           if (now.state === "paired") return paired(now.host);
           setProblem(
             now.state === "refused"
-              ? "The server did not confirm the code. Run pinrail-host pair-code there again for a new link."
+              ? "The host did not confirm the code. Run pinrail-host pair-code there again for a new link."
               : now.message,
           );
           setLink("");
@@ -124,11 +124,11 @@ export function PairHostDialog({
         <AddHostHead mode="code" onMode={onMode} disabled={busy || !!pairing} />
         {pairing ? (
           <>
-            <p className="dim">Check that the server shows this code, then type y there and press Enter.</p>
+            <p className="dim">Check that the host shows this code, then type y there and press Enter.</p>
             <p className="pairing-code mono" aria-label="Pairing code">
               {pairing.code}
             </p>
-            <p className="pairing-wait dim">Waiting for you to confirm on the server…</p>
+            <p className="pairing-wait dim">Waiting for you to confirm on the host…</p>
             <div className="dialog-actions">
               <button type="button" className="chrome-button" onClick={close}>
                 Cancel
@@ -140,8 +140,8 @@ export function PairHostDialog({
             <ol className="pairing-steps">
               <li>
                 <div className="pairing-step-head">
-                  <b>Install Pinrail on the server</b>
-                  <Segmented label="The server's system" value={system} options={SYSTEMS} onChange={setSystem} />
+                  <b>Install Pinrail on the host</b>
+                  <Segmented label="The host's system" value={system} options={SYSTEMS} onChange={setSystem} />
                 </div>
                 <ServerCommand command={serverInstallCommand(windows)} />
                 {windows ? <span className="host-field-help">Run it in PowerShell as an administrator.</span> : null}

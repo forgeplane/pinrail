@@ -4,11 +4,11 @@ import { KeyRound, QrCode } from "lucide-react";
 export type AddMode = "ssh" | "code";
 
 const WAYS = [
-  { mode: "ssh", icon: KeyRound, label: "With SSH", text: "You can log in to the server with ssh." },
+  { mode: "ssh", icon: KeyRound, label: "With SSH", text: "You can log in to the host with ssh." },
   { mode: "code", icon: QrCode, label: "Pair with a code", text: "Without SSH, such as over Tailscale." },
 ] as const;
 
-/** The head of Add a server, with the choice of how. */
+/** The head of Add a remote host, with the choice of how. */
 export function AddHostHead({
   mode,
   onMode,
@@ -21,9 +21,9 @@ export function AddHostHead({
   return (
     <>
       <div className="dialog-head">
-        <h2 id="add-host-title">Add a server</h2>
+        <h2 id="add-host-title">Add a remote host</h2>
       </div>
-      <div className="add-host-ways" role="radiogroup" aria-label="How Pinrail reaches the server">
+      <div className="add-host-ways" role="radiogroup" aria-label="How Pinrail reaches the host">
         {WAYS.map(({ mode: way, icon: Icon, label, text }) => (
           <label key={way} className="add-host-way">
             <input

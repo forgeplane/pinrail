@@ -408,7 +408,7 @@ function HostRow({ host }: { host: string }) {
   return (
     <>
       <dt>Host</dt>
-      <dd>{hosts.get(host)?.name ?? "A removed server"}</dd>
+      <dd>{hosts.get(host)?.name ?? "A removed host"}</dd>
     </>
   );
 }

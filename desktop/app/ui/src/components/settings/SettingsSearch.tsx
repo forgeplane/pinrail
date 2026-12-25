@@ -108,14 +108,14 @@ export function SettingsResults({
   add("browser", "Let agents open tabs", "testing");
   add("browser", "Connected browsers", "extension disconnect approve permissions remove pairing access");
   add("agents", "Connect your agents", "skill hooks disconnect");
-  if (native) add("agents", "Connect agents automatically", "set up update skill hooks servers");
+  if (native) add("agents", "Connect agents automatically", "set up update skill hooks remote hosts servers");
   for (const a of agents ?? []) {
     if (!a.found) continue;
     add("agents", a.name, "connect disconnect skill hooks", { target: `agent:${a.id}` });
     if (hasAgentSettings(a))
       add("agents", "Arguments", "start resume flags", { agent: a.id, detail: a.name, target: `args:${a.id}` });
   }
-  add("hosts", "Hosts", "add a host ssh servers remote machines running agents sessions stop all terminals close", {
+  add("hosts", "Hosts", "add a remote host ssh servers machines running agents sessions stop all terminals close", {
     target: "page:Hosts",
   });
   add("plugins", "Install", "catalog source");

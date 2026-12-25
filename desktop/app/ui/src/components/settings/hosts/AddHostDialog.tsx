@@ -136,7 +136,7 @@ function SshHostDialog({
             onChange={(e) => type(e.target.value)}
           />
           <span className="host-field-help" id="add-host-help">
-            Pinrail uses your SSH config and keys, and checks that it reaches the server before adding it.
+            Pinrail uses your SSH config and keys, and checks that it reaches the host before adding it.
           </span>
         </div>
         {matching.length > 0 && !trial ? (
@@ -187,7 +187,7 @@ function SshHostDialog({
             </button>
           ) : null}
           <button type="submit" className="chrome-button button-primary" disabled={!target || busy}>
-            {busy ? "Checking…" : trial?.state === "unreachable" ? "Check again" : "Add server"}
+            {busy ? "Checking…" : trial?.state === "unreachable" ? "Check again" : "Add host"}
           </button>
         </div>
       </form>

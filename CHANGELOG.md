@@ -23,15 +23,15 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Keep the last click and its screenshot when you stop a Record button
   recording right after it. The browser extension could lose them, and a
   recording with no other step was dropped.
-- Reconnect to a server as soon as the network changes, such as when
+- Reconnect to a remote host as soon as the network changes, such as when
   you turn on Tailscale. It could take up to a minute.
-- Send queued messages to an agent as soon as its server reconnects.
+- Send queued messages to an agent as soon as its host reconnects.
 - Draw scrollbars as thin bars in the theme's colours, in the app and in
   plugin views. The system's grey track no longer shows when the pointer
   is over a scrollbar.
 - Make your SSH agent available to the agents that Pinrail starts on this
   computer, for commands such as `git push`, and to the terminal in which
-  you log in to a server.
+  you log in to a remote host.
 - Draw a single line at the edge of the sidebar. A second line showed
   beside it on every page.
 - Fix an Esc key press that could be lost while a review was opening in
@@ -50,24 +50,24 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Added
 
-- Run agents and terminals on Windows servers, on x86-64 and ARM64. Add
+- Run agents and terminals on remote Windows hosts, on x86-64 and ARM64. Add
   one with SSH or by pairing it with a code, and connect to it directly
   over Tailscale or the local network.
 - Add an install script for Windows. Run
   `irm https://pinrail.dev/install.ps1 | iex` in PowerShell to install the
-  app and the `pinrail` command. With `-Server`, it installs what a server
+  app and the `pinrail` command. With `-Server`, it installs what a host
   paired with a code needs.
-- Add `--host` to `pinrail start`, which starts an agent on a server.
-- Show in Settings › Hosts which computer is using a server, and since
+- Add `--host` to `pinrail start`, which starts an agent on a remote host.
+- Show in Settings › Hosts which computer is using a remote host, and since
   when. Take over now asks first and says how many agents run there. The
-  computer that lost the server can take it back.
+  computer that lost the host can take it back.
 - Show the terminals open on each host in Settings › Hosts, and close one
   or all of them. Click a terminal to show it in the terminal panel.
-- Set up the agents found on a server when you add it, and list each
-  agent's servers in Settings › Agents. **Update all** also updates the
-  agents on servers.
-- Show the server a session runs on as a badge beside the session's title.
-  Click it to open the server's page. While the server is not connected,
+- Set up the agents found on a remote host when you add it, and list each
+  agent's remote hosts in Settings › Agents. **Update all** also updates the
+  agents on remote hosts.
+- Show the remote host a session runs on as a badge beside the session's title.
+  Click it to open the host's page. While the host is not connected,
   the badge says why, and a click shows the step that failed.
 
 - Add `pinrail resume`, which resumes a stopped session from the command
@@ -76,20 +76,20 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Add `pinrail browser a11y`, which checks the accessibility of a shared tab
   or of one element with axe-core. It reports problems such as low contrast,
   missing labels, wrong roles and focus order, with how to fix each one.
-- Show the server of each agent that runs on one in `pinrail runs`.
+- Show the host of each agent that runs on a remote one in `pinrail runs`.
   `pinrail runs --json` gives its name as `host_name`.
-- List the computers paired with a server in Settings › Hosts, and unpair
+- List the computers paired with a remote host in Settings › Hosts, and unpair
   the ones that should no longer connect to it. The list shows once a
   second computer is paired.
-- Connect to a server directly, without SSH, over Tailscale, the local
-  network or a VPN. Choose the address under **Route** on the server's
+- Connect to a remote host directly, without SSH, over Tailscale, the local
+  network or a VPN. Choose the address under **Route** on the host's
   page in Settings › Hosts. Pinrail uses SSH when the address cannot be
   reached, switches back to the direct connection once it works again,
-  and shows which way each server is connected.
-- Add a server without SSH by pairing it with a code. In Settings › Hosts ›
-  Add a server, **Pair with a code** shows the two commands to run on the
-  server. Paste the link they print, and confirm on the server that both
-  show the same code. A service on the server starts Pinrail's host there.
+  and shows which way each host is connected.
+- Add a remote host without SSH by pairing it with a code. In Settings › Hosts ›
+  Add a remote host, **Pair with a code** shows the two commands to run on the
+  host. Paste the link they print, and confirm on the host that both
+  show the same code. A service on the host starts Pinrail's host there.
 - Keep open terminals running when the connection to their host drops for
   a moment or switches to a faster route. They no longer reconnect.
 - Search across Settings with `/` or the search field in the sidebar.
@@ -102,45 +102,45 @@ The `pinrail` command ships inside the app and carries the app's version.
   workspaces in Settings › Projects, where a workspace can stay quiet
   while another is selected.
 - Add a Hosts page to Settings that lists the machines Pinrail starts
-  agents on. You can add a server from your SSH config or by its SSH
+  agents on. You can add a remote host from your SSH config or by its SSH
   destination, which Pinrail checks before adding it, and rename or
-  remove it. A server added by its IP address is named after its
+  remove it. A host added by its IP address is named after its
   machine. Each host has an icon for its system, and **Change icon** in
   its menu gives it another, such as a cloud or a GPU. The hosts are
   listed with what runs on each, or what is wrong, beside the page of
   the selected host. The page lists the sessions that run there, its
-  agents, its connection and its paired devices. While a server is set
+  agents, its connection and its paired devices. While a host is set
   up or cannot be used, the page shows the steps that make it ready,
-  with the button for the current one. A server that needs a password or
+  with the button for the current one. A host that needs a password or
   a two-factor code shows **Log in**, which opens a terminal on its page
   where you log in once. **Install** puts Pinrail on a Linux or Windows
-  server, or on a Mac with the same kind of processor, and shows its
+  host, or on a Mac with the same kind of processor, and shows its
   progress.
   **Upgrade** updates it to the app's version. **Reinstall** on its page
   installs the same version again, and **Uninstall Pinrail** stops what
-  runs on the server and deletes Pinrail there. Once Pinrail is
-  installed, the app connects to the server, and the page shows whether
-  it is connected, or when it tries to reconnect. A connected server
+  runs on the host and deletes Pinrail there. Once Pinrail is
+  installed, the app connects to the host, and the page shows whether
+  it is connected, or when it tries to reconnect. A connected host
   lists its agents, and **Connect** connects each one so that it reports
-  its status to Pinrail. Agents that Pinrail starts on a server can run
+  its status to Pinrail. Agents that Pinrail starts on a host can run
   the `pinrail` command there. Their statuses and hook reports reach the
-  app in order once a dropped connection is back. A session on a server
-  shows the server's name in the sidebar, its header and its details,
-  and its header says when the server is not connected. **Agents** lists
-  the agents on a connected server and sets them up, so that they report
+  app in order once a dropped connection is back. A session on a host
+  shows the host's name in the sidebar, its header and its details,
+  and its header says when the host is not connected. **Agents** lists
+  the agents on a connected host and sets them up, so that they report
   their status and have the Pinrail skill, also when you start them
   yourself over SSH. Their skills follow the app's. Pinrail turns on
-  lingering on a Linux server, so that its agents keep running after you
-  log out, or shows the command to run when the server refuses. **New
-  session** has a **Host** choice: pick a server, and the folder picker
+  lingering on a Linux host, so that its agents keep running after you
+  log out, or shows the command to run when the host refuses. **New
+  session** has a **Host** choice: pick a host, and the folder picker
   offers its recent folders, and the ones its agents worked in before,
   and completes a typed path, such as `~/code`, from the folders on the
-  server. Files you attach to a message for a session on a server are
-  uploaded to the server, and the message names their path there. The
-  connection to a server is compressed, and typing stays responsive
-  while a file uploads. Agents installed in `~/.local/bin` on a server,
+  host. Files you attach to a message for a session on a host are
+  uploaded to the host, and the message names their path there. The
+  connection to a host is compressed, and typing stays responsive
+  while a file uploads. Agents installed in `~/.local/bin` on a host,
   as Claude Code's installer puts it, are found there. Agents on a
-  server can still run `pinrail` commands after Pinrail's host there is
+  host can still run `pinrail` commands after Pinrail's host there is
   upgraded or restarted.
 - Show how much is left of your agents' subscription limits. The new
   button beside Settings in the sidebar lists the limits of Claude Code,
@@ -151,7 +151,7 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Add a panel for your own terminals, at the bottom of the window. ⌘J
   shows and hides it, and ⌘T opens a terminal in the folder of the session
   or review you look at. The menu beside **+** opens one in another folder
-  or on a server, and **Open terminal here** in a session's menu opens one
+  or on a remote host, and **Open terminal here** in a session's menu opens one
   in the session's folder. The terminals keep running while the panel is
   hidden, and when Pinrail updates.
 
@@ -164,7 +164,7 @@ The `pinrail` command ships inside the app and carries the app's version.
   app to return.
 - Rename **Remove** to **Disconnect** on a connected agent in Settings ›
   Agents, and **Update agents automatically** to **Connect agents
-  automatically**, which also connects the agents on a server you add.
+  automatically**, which also connects the agents on a remote host you add.
 - Show connected browsers in order of recent activity in Settings. Expand
   a browser to see its permissions or remove it.
 - Group the Settings sidebar into Preferences, Workspace, Agents & tools

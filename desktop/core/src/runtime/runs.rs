@@ -1479,7 +1479,7 @@ impl super::Runtime {
     /// Stops everything that runs on the server `host`, the agents and the
     /// person's own terminals, and waits until each has ended.
     pub async fn stop_host(&self, host: &str) -> Result<(), String> {
-        const OFFLINE: &str = "The connection to the server dropped.";
+        const OFFLINE: &str = "The connection to the host dropped.";
         let deadline = tokio::time::Instant::now() + STOP_HOST_FOR;
         let mut asked = std::collections::HashSet::new();
         loop {
@@ -1512,7 +1512,7 @@ impl super::Runtime {
                 return Ok(());
             }
             if tokio::time::Instant::now() >= deadline {
-                return Err("The agents and terminals on the server did not stop in time.".into());
+                return Err("The agents and terminals on the host did not stop in time.".into());
             }
             for terminal in live {
                 if asked.insert(terminal.to_string()) {

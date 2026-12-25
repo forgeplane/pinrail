@@ -52,8 +52,8 @@ export function HostLogin({ host, onDone }: { host: Host; onDone: () => void }) 
         <p>
           {onWindows ? (
             <>
-              Check the server's key that <span className="mono">ssh</span> shows, and type{" "}
-              <span className="mono">yes</span> to trust the server.
+              Check the host's key that <span className="mono">ssh</span> shows, and type{" "}
+              <span className="mono">yes</span> to trust the host.
             </>
           ) : (
             <>

@@ -197,7 +197,7 @@ export function reconnecting(host: Host): string | null {
   const connection = host.link.connection;
   if (connection?.state !== "reconnecting") return null;
   const reason = connection.reason ?? "";
-  return reason ? `The connection to the server dropped: ${sentence(reason)}` : "The connection to the server dropped.";
+  return reason ? `The connection to the host dropped: ${sentence(reason)}` : "The connection to the host dropped.";
 }
 
 /** Whether the server needs the person to log in, in a terminal. */

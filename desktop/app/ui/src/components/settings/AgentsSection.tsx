@@ -434,7 +434,7 @@ export function AgentsSection({ open, focus }: { open: boolean; focus?: SettingM
           <div className="settings-card agent-auto-update">
             <SettingsRow
               label="Connect agents automatically"
-              description="Pinrail connects each agent it finds on a server you add. When Pinrail updates, it updates the skill and hooks of each connected agent, here and on servers."
+              description="Pinrail connects each agent it finds on a remote host you add. When Pinrail updates, it updates the skill and hooks of each connected agent, here and on servers."
             >
               <Toggle
                 label="Connect agents automatically"
@@ -493,9 +493,9 @@ export function AgentsSection({ open, focus }: { open: boolean; focus?: SettingM
               ) : null,
             )}
             {agents.some((a) => !a.found && onServers(a.id)) ? (
-              <div className="agent-group" data-testid="agent-group-Only on servers">
+              <div className="agent-group" data-testid="agent-group-Only on remote hosts">
                 <div className="agent-group-head">
-                  <h4 className="agent-group-title">Only on servers</h4>
+                  <h4 className="agent-group-title">Only on remote hosts</h4>
                 </div>
                 <div className="agent-list">
                   {byName(agents.filter((a) => !a.found && onServers(a.id))).map((agent) => (

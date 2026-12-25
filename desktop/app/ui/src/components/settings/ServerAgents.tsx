@@ -88,7 +88,7 @@ export function AgentServers({ agent, state }: { agent: string; state: ServerAge
   if (!on.length) return null;
   return (
     <div className="agent-servers" data-testid={`agent-servers-${agent}`}>
-      <span className="agent-servers-label">On servers</span>
+      <span className="agent-servers-label">On remote hosts</span>
       {on.map(({ server, found }) => {
         const mark = MARK[found.state];
         const Icon = mark.icon;

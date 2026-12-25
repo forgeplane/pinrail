@@ -121,7 +121,7 @@ describe("a session on a server", () => {
     await page.viewport(520, 800);
     hostList.hosts = [box({ state: "ready" })];
     await open([], { id: "s-1", title: "Fix the login redirect of the admin pages", host: "h_box" });
-    const badge = page.getByRole("button", { name: "Runs on the server box" });
+    const badge = page.getByRole("button", { name: "Runs on the host box" });
     await expect.element(badge).toBeVisible();
     await expect.element(badge.getByText("box")).not.toBeVisible();
     expect(heading().element().getBoundingClientRect().width).toBeGreaterThan(60);

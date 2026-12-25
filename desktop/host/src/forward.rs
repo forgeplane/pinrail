@@ -487,7 +487,7 @@ async fn read_request(stream: &mut TcpStream) -> Result<Value, (u16, String)> {
         return Err((
             413,
             format!(
-                "a request from a server can carry at most {} MB",
+                "a request from a remote host can carry at most {} MB",
                 MAX_BODY / (1024 * 1024)
             ),
         ));

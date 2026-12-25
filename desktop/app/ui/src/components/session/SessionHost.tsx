@@ -28,7 +28,7 @@ export function SessionHost({ host }: { host: string }) {
       </span>
     );
   }
-  const label = line ?? `Runs on the server ${server.name}`;
+  const label = line ?? `Runs on the host ${server.name}`;
   return (
     <>
       <button

@@ -285,7 +285,7 @@ const SessionRow = memo(function SessionRow({
             ) : null}
           </span>
           {s.host && hostName ? (
-            <span className="sidebar-session-host-label" title={`Runs on the server ${hostName}`}>
+            <span className="sidebar-session-host-label" title={`Runs on the host ${hostName}`}>
               <HostIcon host={host} size={10} />
               <span className="truncate">{hostName}</span>
             </span>

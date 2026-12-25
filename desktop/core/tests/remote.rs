@@ -2191,7 +2191,7 @@ async fn a_server_whose_code_the_person_refuses_is_not_added() {
     .await;
     assert_eq!(status, 502, "{used}");
     let message = used["message"].as_str().unwrap_or_default();
-    assert!(message.contains("could not reach the server"), "{used}");
+    assert!(message.contains("could not reach the host"), "{used}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
