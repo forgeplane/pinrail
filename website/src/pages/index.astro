@@ -122,6 +122,16 @@ import { chromeWebStore, downloadPage } from "../components/index/content";
             </ul>
           </div>
           <a class="l-more" href="/sessions/">Try the session demo <span aria-hidden="true">→</span></a>
+          <h3 class="speed">Run agents on <em>your other machines.</em></h3>
+          <p class="l-lead">Add a build server, a cloud virtual machine or a computer at home as a remote host. Its agents keep running when you close your laptop, and their reviews reach the same inbox.</p>
+          <div class="l-beam l-tagged l-dx">
+            <span class="l-tag">Remote hosts</span>
+            <figure class="l-win">
+              <img class="theme-light" src="/screenshots/hosts-light.png" width="2360" height="1220" loading="lazy" alt="Settings, Hosts. The list has this computer and three remote hosts on Linux, Windows and macOS, all connected. Beside it, the page of build-box lists the three sessions that run there: one needs you, one has finished and one is working." />
+              <img class="theme-dark" src="/screenshots/hosts-dark.png" width="2360" height="1220" loading="lazy" alt="Settings, Hosts. The list has this computer and three remote hosts on Linux, Windows and macOS, all connected. Beside it, the page of build-box lists the three sessions that run there: one needs you, one has finished and one is working." />
+            </figure>
+          </div>
+          <a class="l-more" href="/sessions/#hosts">See how remote hosts work <span aria-hidden="true">→</span></a>
         </div>
       </section>
 
@@ -198,6 +208,10 @@ import { chromeWebStore, downloadPage } from "../components/index/content";
                 <p>Claude Code, Codex, Cursor, OpenCode, Copilot CLI, Grok CLI, Pi and Antigravity CLI. Any other agent that can run a shell command can also send reviews and questions. See <a href="/docs/agents/supported/">Supported agents</a>.</p>
               </details>
               <details>
+                <summary>Can I run agents on another machine?</summary>
+                <p>Yes. Add a Linux, macOS or Windows machine as a remote host, with SSH or a pairing code, and choose it when you start a session. See <a href="/docs/using/remote-hosts/">Remote hosts</a>.</p>
+              </details>
+              <details>
                 <summary>Do I need another account or API key?</summary>
                 <p>No. Pinrail starts each agent's own program in its terminal, so the agent uses the sign-in it already has.</p>
               </details>
@@ -210,7 +224,7 @@ import { chromeWebStore, downloadPage } from "../components/index/content";
               <h3>Pinrail</h3>
               <details>
                 <summary>Does anything leave my machine?</summary>
-                <p>Your sessions, reviews and work items stay on your computer. Pinrail sends anonymous usage data and crash reports, which you can turn off in <i>Settings › Privacy</i>. <a href="/docs/using/privacy/">Usage data and crash reports</a> lists every field it sends.</p>
+                <p>Your sessions, reviews and work items stay on your computer and on the remote hosts you add. Pinrail sends anonymous usage data and crash reports, which you can turn off in <i>Settings › Privacy</i>. <a href="/docs/using/privacy/">Usage data and crash reports</a> lists every field it sends.</p>
               </details>
               <details>
                 <summary>Which systems does it run on?</summary>

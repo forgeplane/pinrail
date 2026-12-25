@@ -1,7 +1,7 @@
 ---
 // The Sessions page: agents that keep running in the terminal host, the
-// summary and the terminal, attaching from anywhere, and agents that start
-// other agents. The hero holds a crash test to play on the page.
+// summary and the terminal, attaching from anywhere, agents on remote hosts,
+// and agents that start other agents. The hero holds a crash test to play on the page.
 import LandingLayout from "../components/landing/LandingLayout.astro";
 import CrashTest from "../components/landing/CrashTest.astro";
 import FeatureIntro from "../components/landing/FeatureIntro.astro";
@@ -13,6 +13,12 @@ const ico = {
   note: '<path d="M14 3v4a1 1 0 0 0 1 1h4" /><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2Z" /><path d="M9 13h6M9 17h4" />',
   message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />',
 };
+const hosts = [
+  ["Add a host with SSH", "Pick an entry from your SSH config, and Pinrail installs itself on the host. If you cannot use SSH, pair the host with a code."],
+  ["Choose the host for each session", "Pick the host, the agent and a folder on that host. Your remote sessions share the sidebar and the inbox with your local ones."],
+  ["Close your laptop", "The agents keep running on the host. Pinrail connects again on its own when you are back online."],
+  ["Use Linux, macOS or Windows", "Turn a build server, a cloud virtual machine or a computer at home into a remote host."],
+];
 const cases = [
   ["Split a change across repositories", "Your agent starts one agent per repository, waits for them, and tells you what each one changed."],
   ["Have a second agent review the work", "A reviewer starts with no knowledge of how the change was made. Your agent fixes what it finds before you look."],
@@ -23,7 +29,7 @@ const cases = [
 
 <LandingLayout
   title="Pinrail — agents that keep running"
-  description="Pinrail runs your coding agents in a terminal host that keeps them working when the app quits, updates or crashes. Follow each one in a summary, attach to it from any terminal, and let agents start other agents."
+  description="Pinrail runs your coding agents in a terminal host that keeps them working when the app quits, updates or crashes. Follow each one in a summary, attach to it from any terminal, run agents on remote hosts, and let agents start other agents."
 >
   <section class="l-wrap feature">
     <FeatureIntro scene="sessions" label="Sessions" title="Quit the app." accent="Agents keep going."
@@ -93,9 +99,28 @@ const cases = [
     </div>
   </section>
 
+  <section class="l-band" id="hosts">
+    <div class="l-wrap l-inner">
+      <p class="l-kick">03 · Remote hosts</p>
+      <h2>Run agents on <em>your other machines.</em></h2>
+      <p class="l-lead">Add a build server or a cloud virtual machine as a remote host. Start agents there, and follow them in the same app as the ones on this computer.</p>
+      <div class="l-beam l-tagged l-dx">
+        <span class="l-tag">Remote hosts</span>
+        <figure class="l-win">
+          <img class="theme-light" src="/screenshots/hosts-light.png" width="2360" height="1220" loading="lazy" alt="Settings, Hosts. The list has this computer and three remote hosts on Linux, Windows and macOS, all connected. Beside it, the page of build-box lists the three sessions that run there: one needs you, one has finished and one is working." />
+          <img class="theme-dark" src="/screenshots/hosts-dark.png" width="2360" height="1220" loading="lazy" alt="Settings, Hosts. The list has this computer and three remote hosts on Linux, Windows and macOS, all connected. Beside it, the page of build-box lists the three sessions that run there: one needs you, one has finished and one is working." />
+        </figure>
+      </div>
+      <ol class="l-cases">
+        {hosts.map(([t, d]) => <li><b>{t}</b>{d}</li>)}
+      </ol>
+      <a class="l-more" href="/docs/using/remote-hosts/">Read about remote hosts <span aria-hidden="true">→</span></a>
+    </div>
+  </section>
+
   <section class="l-band" id="delegation">
     <div class="l-wrap l-inner">
-      <p class="l-kick">03 · Delegation</p>
+      <p class="l-kick">04 · Delegation</p>
       <h2>Ask another agent <em>for a review.</em></h2>
       <p class="l-lead">With delegation enabled, your coding agent can start a reviewer in a separate session and read its findings. Follow both sessions and answer questions in either one.</p>
       <div class="l-beam l-tagged l-dx">
