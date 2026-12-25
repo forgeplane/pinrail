@@ -6,6 +6,7 @@ and the same every time.
 ```sh
 mise run screenshots                     # every scene, light and dark
 mise run screenshots -- --only review    # scenes whose name starts with it
+mise run screenshots -- --only list,feedback # several, separated by commas
 mise run screenshots -- --no-build       # reuse the desktop binary as it is
 mise run screenshots -- --out /tmp/shots # somewhere other than the website
 ```

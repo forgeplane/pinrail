@@ -103,7 +103,7 @@ function whatsNewShots(dir = whatsNewDir, { done = false } = {}) {
 const inWhatsNew = whatsNewShots();
 const inReleasedWhatsNew = whatsNewShots(whatsNewDir, { done: true });
 const only = flag("--only");
-const chosen = scenes.filter((s) => !only || s.name.startsWith(only));
+const chosen = scenes.filter((s) => !only || only.split(",").some((start) => s.name.startsWith(start)));
 if (!chosen.length) throw new Error(`no scene starts with ${only}`);
 
 // the files a full run made, relative to the repository
