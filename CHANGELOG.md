@@ -54,6 +54,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   could be lost.
 - Keep a session running until its last agent ends, when it is open both
   in Pinrail and in your own terminal.
+- Remove npm's warning about install scripts from the plugins that
+  `pinrail plugins new` creates with the `typescript` and `react` templates.
 
 ### Added
 
