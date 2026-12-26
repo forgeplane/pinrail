@@ -147,7 +147,7 @@ export function Layout({ children }: { children: ReactNode }) {
     window.addEventListener("pinrail:settings", open);
     return () => window.removeEventListener("pinrail:settings", open);
   }, []);
-  const { settings: prefs, themes, update } = useSettings();
+  const { settings: prefs, themes, update, loaded } = useSettings();
   // ⌘N opens the New session page, while the agent runtime is on; a run
   // to edit and start again asks for it with an event, with what it opens with
   useEffect(() => {
@@ -408,10 +408,11 @@ export function Layout({ children }: { children: ReactNode }) {
 
   // declared last, so it runs after the effects that listen for the app's
   // keys, here and in the page inside: from then on a key press is heard,
-  // which the end-to-end tests wait for before they press one
+  // which the end-to-end tests wait for before they press one. The settings
+  // are loaded by then too, such as where a review opens.
   useEffect(() => {
-    document.documentElement.dataset.ready = "true";
-  }, []);
+    if (loaded) document.documentElement.dataset.ready = "true";
+  }, [loaded]);
 
   return (
     <div
