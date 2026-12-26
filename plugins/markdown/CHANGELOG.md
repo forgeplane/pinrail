@@ -4,6 +4,12 @@ This plugin is released with the Pinrail app, which carries it among its
 official plugins. Each version names the release of the app that first
 carries it.
 
+## [1.4.2] - Unreleased
+
+### Security
+
+- Update es-toolkit to 1.54.0 for GHSA-mc5p-3gj7-h877.
+
 ## [1.4.1] - Pinrail 0.8.0
 
 ### Fixed

@@ -196,6 +196,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Block WebRTC in plugin views in the app. A plugin could use it to send
   data over the network. On macOS, also block `preconnect` links, which
   could open a connection. The block is tested on macOS only.
+- Update es-toolkit in the markdown plugin to 1.54.0 for
+  GHSA-mc5p-3gj7-h877.
 
 ## [0.8.1]
 
