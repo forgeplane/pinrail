@@ -85,7 +85,8 @@ beforeEach(() => {
   app.recent = [];
   app.hosts = [];
   app.openShell.mockImplementation(async (body: { folder?: string }) => {
-    const opened = shell("n", { folder: body.folder ?? "/home/me" });
+    // each terminal has a name of its own, as the core gives it
+    const opened = shell(`n${app.shells.length || ""}`, { folder: body.folder ?? "/home/me" });
     app.shells = [...app.shells, opened];
     return opened;
   });
