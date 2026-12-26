@@ -50,6 +50,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Keep a session under its repository when its agent runs a `pinrail`
   command from a clone inside the checkout, such as one in a `vendor`
   folder.
+- Open a review as a page from a session that is still loading. The click
+  could be lost.
 - Keep a session running until its last agent ends, when it is open both
   in Pinrail and in your own terminal.
 

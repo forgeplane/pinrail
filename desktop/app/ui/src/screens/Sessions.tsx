@@ -477,7 +477,9 @@ export function SessionScreen() {
         onSession={(s) => {
           setTitled({ key: `${s.agent}/${s.id}`, title: sessionLabel(s) });
           // with the view the person may have chosen meanwhile
-          const { search, state } = here.current;
+          const { pathname, search, state } = here.current;
+          // the person opened another page, which is not drawn yet
+          if (window.location.hash && window.location.hash.slice(1).split("?")[0] !== pathname) return;
           follow(s, () => navigate(`${sessionPath(s)}${search}`, { replace: true, state }));
         }}
         onMoved={(to, view) => {

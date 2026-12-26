@@ -108,6 +108,32 @@ test("Open as a page leaves the thread for the review's page", async ({ page }) 
   await expect(page).toHaveURL(new RegExp(`/reviews/${id}$`));
 });
 
+test("Open as a page works while the session is still loading", async ({ page }) => {
+  await openReviewsIn(page.request, "panel");
+  const { session, id } = await sessionWithReview(page.request, "Panel: expand early");
+  // the session's answer is held until the click
+  await page.addInitScript((session) => {
+    const real = window.fetch;
+    const clicked = new Promise<void>((resolve) => Object.assign(window, { loadSession: resolve }));
+    window.fetch = async (...args) => {
+      const response = await real(...args);
+      const url = args[0] instanceof Request ? args[0].url : String(args[0]);
+      if (url.includes(`/sessions/claude-code/${session}`)) await clicked;
+      return response;
+    };
+  }, session);
+  // named by the agent's id, the address changes once the session has loaded
+  await page.goto(`/#/sessions/claude-code/${session}?review=${id}`);
+  await panel(page)
+    .getByRole("button", { name: "Open as a page" })
+    .evaluate((button: HTMLButtonElement) => {
+      button.click();
+      (window as unknown as { loadSession: () => void }).loadSession();
+    });
+  await expect(thread(page)).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/reviews/${id}$`));
+});
+
 test("with reviews opening on a page, a card opens the review's page", async ({ page }) => {
   await openReviewsIn(page.request, "page");
   const { session, id } = await sessionWithReview(page.request, "Panel: page");
