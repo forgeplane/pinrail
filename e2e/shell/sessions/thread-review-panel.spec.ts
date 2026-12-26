@@ -175,9 +175,18 @@ test("a card clicked in a long thread stays in place as the panel opens and clos
     const scroller = el.closest(".thread-items")!;
     scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 450;
   });
-  const before = (await card.boundingBox())!.y;
+  // where the card is as it is clicked: the page can still lay out, and
+  // move the card, between a measurement made before the click and the click
+  const at = await card.evaluateHandle((el) => {
+    const at = { top: NaN };
+    document.addEventListener("pointerdown", () => (at.top = el.getBoundingClientRect().top), {
+      capture: true,
+      once: true,
+    });
+    return at;
+  });
   // WebKit scrolls by whole pixels
-  const moved = async () => Math.abs((await card.boundingBox())!.y - before);
+  const moved = async () => Math.abs((await card.boundingBox())!.y - (await at.evaluate(({ top }) => top)));
 
   await card.click();
   await expect(panel(page)).toBeVisible();
