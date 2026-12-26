@@ -22,7 +22,7 @@ const exe = process.platform === "win32" ? ".exe" : "";
 const binary = path.join(root, "desktop", "target", "debug", `Pinrail${exe}`);
 
 function run(command: string, args: string[], cwd: string) {
-  const result = spawnSync(command, args, { cwd, stdio: "inherit", shell: process.platform === "win32" });
+  const result = spawnSync(command, args, { cwd, stdio: "inherit" });
   if (result.status !== 0) throw new Error(`${command} ${args.join(" ")} failed`);
 }
 
