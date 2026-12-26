@@ -314,10 +314,18 @@ jobs:
   # driven end to end against the headless desktop core, beside the desktop
   # job's Rust tests rather than after them.
   e2e:
+    name: ${{ matrix.suite == 'extension' && 'extension' || format('e2e ({0})', matrix.os) }}
     strategy:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(github.event.repository.private && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest", "ubuntu-24.04-arm", "macos-latest", "windows-latest"]') }}
+        suite: [shell]
+        # the browser extension's suite, beside the others: Chromium's
+        # headless shell loads no extensions, so it runs the full browser,
+        # on one Linux runner only
+        include:
+          - os: ubuntu-latest
+            suite: extension
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:
@@ -431,12 +439,13 @@ jobs:
       - name: Install Playwright
         working-directory: e2e
         env:
+          SUITE: ${{ matrix.suite }}
           CACHED: ${{ steps.browser.outputs.cache-hit }}
           E2E_PLAYWRIGHT: ${{ steps.e2e.outputs.playwright }}
           APP_PLAYWRIGHT: ${{ steps.playwright.outputs.version }}
         run: |
           browsers="chromium"
-          if [ "$RUNNER_OS" != Windows ]; then browsers="chromium webkit"; fi
+          if [ "$RUNNER_OS" != Windows ] && [ "$SUITE" = shell ]; then browsers="chromium webkit"; fi
           # shellcheck disable=SC2086 # a word for each browser
           if [ "$CACHED" != true ] || [ "$E2E_PLAYWRIGHT" != "$APP_PLAYWRIGHT" ]; then
             npx playwright install --only-shell $browsers
@@ -444,7 +453,7 @@ jobs:
           # shellcheck disable=SC2086
           if [ "$RUNNER_OS" = Linux ]; then npx playwright install-deps $browsers; fi
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.ref == 'refs/heads/main' && steps.browser.outputs.cache-hit != 'true'
+        if: matrix.suite == 'shell' && github.ref == 'refs/heads/main' && steps.browser.outputs.cache-hit != 'true'
         with:
           path: |
             ~/.cache/ms-playwright
@@ -462,20 +471,21 @@ jobs:
           netsh int ipv4 show excludedportrange protocol=tcp
           netsh int ipv4 set dynamicport tcp start=10000 num=55535
       - name: CLI end to end
+        if: matrix.suite == 'shell'
         working-directory: e2e
         run: npx playwright test
       # Three workers, each with a core of its own, against one build of
       # the UI, all built once first.
       - name: Shell end to end
+        if: matrix.suite == 'shell'
         working-directory: e2e
         env:
           SHELL_WORKERS: 3
         run: node run-shell.mjs
       # The browser extension, unpacked in Chromium against a headless
-      # server. Chromium's headless shell loads no extensions, so this step
-      # installs the full browser, on one Linux runner only.
+      # server.
       - name: Browser extension
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.suite == 'extension'
         run: |
           (cd extension && npm ci && npm test && npm run build)
           cd e2e
@@ -487,7 +497,7 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
-          name: e2e-traces-${{ matrix.os }}
+          name: e2e-traces-${{ matrix.suite == 'extension' && 'extension' || matrix.os }}
           path: e2e/test-results
           if-no-files-found: ignore
 
