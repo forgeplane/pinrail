@@ -32,7 +32,8 @@ if [ "$actual" != "$expected" ]; then
 fi
 
 case "$FILE" in
-  *.zip) unzip -q -o "$archive" -d "$temp/zig" ;;
+  # Windows' own tar reads zip files; Git's does not, and Git has no unzip
+  *.zip) "$(printf '%s' "$SYSTEMROOT" | tr '\\' '/')/System32/tar.exe" -xf "$archive" -C "$temp/zig" ;;
   *) tar -xJf "$archive" -C "$temp/zig" ;;
 esac
 name=${FILE%.zip}
