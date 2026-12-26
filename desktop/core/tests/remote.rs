@@ -1360,6 +1360,14 @@ async fn an_agent_on_a_server_is_connected_kept_up_to_date_and_disconnected() {
     let (status, refused) = call(app, "PUT", &agent, None).await;
     assert_eq!(status, 502, "{refused}");
 
+    // the agents of a server just added are set up once the skill is there:
+    // turned off, so that the test connects the agent itself
+    let automatic = async |on: bool| {
+        let change = json!({"agents": {"auto_update": on}});
+        let (status, changed) = call(app, "PATCH", "/api/v1/settings", Some(change)).await;
+        assert_eq!(status, 200, "{changed}");
+    };
+    automatic(false).await;
     let (status, _) = call(app, "PUT", "/api/v1/hosts/skill", Some(skill("one"))).await;
     assert_eq!(status, 204);
     let (status, listed) = call(app, "GET", &format!("/api/v1/hosts/{host}/agents"), None).await;
@@ -1382,6 +1390,7 @@ async fn an_agent_on_a_server_is_connected_kept_up_to_date_and_disconnected() {
     assert!(settings.contains("hook claude-code"), "{settings}");
 
     // a new skill from the app is written on the server at once
+    automatic(true).await;
     call(app, "PUT", "/api/v1/hosts/skill", Some(skill("two"))).await;
     let deadline = Instant::now() + Duration::from_secs(10);
     while !std::fs::read_to_string(&skill_md)
