@@ -1,7 +1,7 @@
 // The periodic table of sessions against the fake core: what it asks the
 // core for as the pointer moves over the elements.
 import { afterEach, expect, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { page } from "vitest/browser";
 import type { Element } from "../api/types";
 import { core } from "../testing/core";
 import { cleanup, inAct, render } from "../testing/render";
@@ -32,13 +32,18 @@ test("the sessions of an element load once the pointer rests on it, and once onl
   await render(<PeriodicTable changed={0} />);
   const cell = (n: number) => page.getByRole("button", { name: `Element${n}, 1 session` });
   await expect.element(cell(1)).toBeVisible();
-  // the test sets the time, so a slow hover does not count as resting
+  // the test alone moves the time: userEvent.hover() moves fake timers on
+  // while it runs, so the event is sent by hand
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
     // in act(), which runs the effect that starts the element's timer
     // before the time moves on, however busy the browser is
     const point = async (n: number, rest: number) => {
-      await inAct(() => userEvent.hover(cell(n)));
+      await inAct(() =>
+        cell(n)
+          .element()
+          .dispatchEvent(new MouseEvent("mouseover", { bubbles: true })),
+      );
       vi.advanceTimersByTime(rest);
     };
     // passing over the elements asks for nothing
