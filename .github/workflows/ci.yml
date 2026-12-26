@@ -596,7 +596,7 @@ jobs:
           npm ci
           for dir in */; do
             if [ -f "$dir/package.json" ] && [ -f "$dir/manifest.json" ]; then
-              (cd "$dir" && npm ci)
+              (cd "$dir" && npm ci --ignore-scripts)
             fi
           done
           # WebKit for the tests tagged @webkit, as the app's window uses it
