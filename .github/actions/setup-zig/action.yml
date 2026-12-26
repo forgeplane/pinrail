@@ -1,0 +1,44 @@
+# Zig at the version mise.toml pins, on the PATH. The archive comes from
+# ziglang.org, or from the cache while the version is unchanged, and must
+# match its checksum in checksums.txt, which lists the systems the
+# workflows run on. Only main saves, as with the other caches. A new
+# version in mise.toml needs its checksums there, from
+# https://ziglang.org/download/index.json.
+name: Zig
+description: Install the version of Zig that mise.toml pins
+runs:
+  using: composite
+  steps:
+    - name: Zig version
+      id: zig
+      shell: bash
+      run: |
+        version=$(sed -n 's/^zig = "\(.*\)"$/\1/p' mise.toml)
+        case "$RUNNER_ARCH" in
+          X64) arch=x86_64 ;;
+          ARM64) arch=aarch64 ;;
+          *) echo "no Zig for $RUNNER_ARCH" >&2; exit 1 ;;
+        esac
+        case "$RUNNER_OS" in
+          Linux) file="zig-$arch-linux-$version.tar.xz" ;;
+          macOS) file="zig-$arch-macos-$version.tar.xz" ;;
+          Windows) file="zig-$arch-windows-$version.zip" ;;
+        esac
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "file=$file" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: archive
+      with:
+        path: ${{ runner.temp }}/zig-archive
+        key: zig-archive-${{ steps.zig.outputs.file }}
+    - name: Install Zig
+      shell: bash
+      env:
+        VERSION: ${{ steps.zig.outputs.version }}
+        FILE: ${{ steps.zig.outputs.file }}
+      run: sh "$GITHUB_ACTION_PATH/install.sh"
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: github.ref == 'refs/heads/main' && steps.archive.outputs.cache-hit != 'true'
+      with:
+        path: ${{ runner.temp }}/zig-archive
+        key: ${{ steps.archive.outputs.cache-primary-key }}

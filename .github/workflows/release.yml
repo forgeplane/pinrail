@@ -226,13 +226,7 @@ jobs:
         run: rustup toolchain install
       # Zig at the version mise.toml pins, which builds libghostty-vt for
       # the terminal host
-      - name: Zig version
-        id: zig
-        run: echo "version=$(sed -n 's/^zig = "\(.*\)"$/\1/p' mise.toml)" >> "$GITHUB_OUTPUT"
-      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
-        with:
-          version: ${{ steps.zig.outputs.version }}
-          use-cache: false
+      - uses: ./.github/actions/setup-zig # zizmor: ignore[self-repository]
       # ring, which rustls uses, builds its assembly with Clang on Windows
       # on ARM64, where MSVC's compiler cannot
       - name: Clang (Windows on ARM64)
@@ -536,13 +530,7 @@ jobs:
           rustup target add "$TRIPLE"
       # Zig at the version mise.toml pins, which builds libghostty-vt for
       # the terminal host
-      - name: Zig version
-        id: zig
-        run: echo "version=$(sed -n 's/^zig = "\(.*\)"$/\1/p' mise.toml)" >> "$GITHUB_OUTPUT"
-      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
-        with:
-          version: ${{ steps.zig.outputs.version }}
-          use-cache: false
+      - uses: ./.github/actions/setup-zig # zizmor: ignore[self-repository]
       # libghostty-vt as WebAssembly, which the shell's build serves, from
       # main's cache while the pin is unchanged
       - uses: ./.github/actions/ghostty-wasm # zizmor: ignore[self-repository]
@@ -617,13 +605,7 @@ jobs:
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
       # Zig at the version mise.toml pins, which builds libghostty-vt's
       # WebAssembly when the cache has none
-      - name: Zig version
-        id: zig
-        run: echo "version=$(sed -n 's/^zig = "\(.*\)"$/\1/p' mise.toml)" >> "$GITHUB_OUTPUT"
-      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
-        with:
-          version: ${{ steps.zig.outputs.version }}
-          use-cache: false
+      - uses: ./.github/actions/setup-zig # zizmor: ignore[self-repository]
       # libghostty-vt as WebAssembly, which the shell's build serves, from
       # main's cache while the pin is unchanged
       - uses: ./.github/actions/ghostty-wasm # zizmor: ignore[self-repository]
@@ -854,13 +836,7 @@ jobs:
           node-version: 24
           # no cache that another workflow wrote, in a job that publishes
           package-manager-cache: false
-      - name: Zig version
-        id: zig
-        run: echo "version=$(sed -n 's/^zig = "\(.*\)"$/\1/p' mise.toml)" >> "$GITHUB_OUTPUT"
-      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
-        with:
-          version: ${{ steps.zig.outputs.version }}
-          use-cache: false
+      - uses: ./.github/actions/setup-zig # zizmor: ignore[self-repository]
       - name: Build libghostty-vt's WebAssembly
         run: sh scripts/ghostty-wasm.sh
       - name: Build the extension
