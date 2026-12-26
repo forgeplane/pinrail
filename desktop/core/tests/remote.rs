@@ -2997,8 +2997,13 @@ async fn the_agents_on_a_server_just_added_are_set_up_once() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
 
-    // an agent the person stops reporting is not set up again
-    std::fs::remove_file(&skill_md).unwrap();
+    // an agent the person disconnects is not set up again. Disconnecting
+    // removes its hooks too: with the hooks left, a missing skill would
+    // make it outdated, and the update that follows the set-up would write
+    // the skill again.
+    let path = format!("/api/v1/hosts/{}/agents/claude-code", linked.host);
+    let (status, agents) = call(&linked.app, "DELETE", &path, None).await;
+    assert_eq!(status, 200, "{agents}");
     let again = linked
         .app
         .state
