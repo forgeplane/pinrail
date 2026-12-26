@@ -27,6 +27,8 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: false,
     target: "chrome118",
+    // axe-core makes a11y.js large, and an injected script cannot be split
+    chunkSizeWarningLimit: 1024,
     rollupOptions: {
       input: fileURLToPath(new URL(SCRIPTS[script], import.meta.url)),
       output: { format: "iife", entryFileNames: `${script}.js` },

@@ -15,5 +15,7 @@ export default defineConfig({
     assetsDir: "assets",
     target: "es2022",
     modulePreload: { polyfill: false },
+    // the graph and its layout are one script, read from the app itself
+    chunkSizeWarningLimit: 1024,
   },
 });
