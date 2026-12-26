@@ -144,6 +144,8 @@ async function blogReview(app) {
 
 /** A What's new picture is the whole window at this size, the shape of the dialog's picture. */
 const card = (page) => page.setViewportSize({ width: 1180, height: 576 });
+/** A window for a page of Settings, small enough to read in the docs. */
+const settingsWindow = (page) => page.setViewportSize({ width: 1180, height: 760 });
 
 /** Runs `fn` with two projects of several repositories, then deletes them. */
 async function withProjects(app, fn) {
@@ -970,45 +972,6 @@ async function openHosts(page, app, name = "build-box") {
 }
 
 export const scenes = [
-  // What's new in 0.4.0
-  {
-    // the change map of a pull request, with a part selected
-    name: "plugin-change-map",
-    async run({ page, app, reviews, shot }) {
-      await card(page);
-      const f = await openReview(page, app, reviews["27-change-map-dedup"]);
-      // the app's sidebar hidden, to give the diagram the window's width;
-      // the app keeps the choice, so the scene shows it again after
-      const hide = page.getByRole("button", { name: "Hide sidebar" });
-      if (await hide.count()) await hide.click();
-      await f.locator(".cm-part").first().waitFor();
-      await settle(page, 400);
-      await f.locator('[data-node="ticket-form"]').click();
-      await settle(page, 600);
-      await shot("plugin-change-map");
-      await page.getByRole("button", { name: "Show sidebar" }).click();
-    },
-  },
-  {
-    // the change map's details in Settings › Plugins, with its skill turned on
-    name: "plugin-skills",
-    async run({ page, app, shot }) {
-      await card(page);
-      await page.goto(`${app.ui}/#/`);
-      await inboxRows(page);
-      await page.keyboard.press("Meta+,");
-      await settingsSection(page, "Plugins").click();
-      await page.getByRole("button", { name: "Details of change-map" }).click();
-      const skill = page.getByRole("switch", { name: "Skill of change-map" });
-      if ((await skill.getAttribute("aria-checked")) !== "true") await skill.click();
-      await page.getByTestId("plugin-skill").getByText("In your agents' pinrail skill").waitFor();
-      await page.getByTestId("plugin-skill").scrollIntoViewIfNeeded();
-      await page.waitForLoadState("networkidle");
-      await settle(page, 500);
-      await shot("plugin-skills");
-    },
-  },
-
   // What's new in 0.5.0
   {
     // questions an agent asked with pinrail ask, waiting in its session's thread
@@ -1132,45 +1095,8 @@ export const scenes = [
       await card(page);
       await page.goto(`${app.ui}/#/sessions/claude-code/3c8d1f60-2b7a-4e19-8f05-9d4c6a1e7b23`);
       await page.getByTestId("finished").last().waitFor();
-      // from the start of the stage; the header says it has finished
-      await page.locator(".thread-items").evaluate((el) => (el.scrollTop = 0));
       await settle(page, 400);
       await shot("session-status");
-    },
-  },
-  {
-    // a note an agent sent with pinrail status --note, with a chart it made
-    name: "status-note",
-    async run({ page, app, shot }) {
-      await card(page);
-      await page.goto(`${app.ui}/#/sessions/claude-code/3c8d1f60-2b7a-4e19-8f05-9d4c6a1e7b23`);
-      const note = page.getByTestId("note").first();
-      const chart = note.getByRole("img", { name: "p95 latency under load" });
-      await chart.waitFor();
-      // the whole note, with its chart in view
-      await note.getByRole("button", { name: "Show more" }).click();
-      await note.evaluate((el) => el.scrollIntoView({ block: "start" }));
-      await settle(page, 500);
-      await shot("status-note");
-    },
-  },
-  {
-    // a theme chosen for dark and for light, in Settings › Appearance
-    name: "themes-card",
-    async run({ page, app, shot }) {
-      await card(page);
-      await app.api("PATCH", "/api/v1/settings", {
-        appearance: { dark_theme: "nord", light_theme: "solarized-light" },
-      });
-      await page.goto(`${app.ui}/#/`);
-      await inboxRows(page);
-      await page.keyboard.press("Meta+,");
-      await settingsSection(page, "Appearance").click();
-      await settle(page, 500);
-      await shot("themes-card");
-      await app.api("PATCH", "/api/v1/settings", {
-        appearance: { dark_theme: "dark", light_theme: "light" },
-      });
     },
   },
   // What's new in 0.6.0
@@ -2222,6 +2148,7 @@ export const scenes = [
     // a new plugin looked at before it is installed: what it is, where from
     name: "install",
     async run({ page, app, shot }) {
+      await settingsWindow(page);
       const dir = path.join(app.code, "ticket_triage");
       fs.rmSync(dir, { recursive: true, force: true });
       fs.mkdirSync(app.code, { recursive: true });
@@ -2250,6 +2177,7 @@ export const scenes = [
     // one call the section makes with agents in each state it shows
     name: "settings-agents",
     async run({ page, app, shot }) {
+      await settingsWindow(page);
       await page.goto(`${app.ui}/#/`);
       await page.getByTestId("update-row").first().waitFor();
       await page.evaluate((agents) => {
@@ -2267,13 +2195,13 @@ export const scenes = [
         .first()
         .waitFor();
       await settle(page, 500);
-      // the settings dialog alone, without the app behind it
-      await shot("settings-agents", page.getByRole("dialog", { name: "Settings", exact: true }));
+      await shot("settings-agents");
     },
   },
   {
     name: "settings-browser",
     async run({ page, app, shot }) {
+      await settingsWindow(page);
       await page.route("**/api/v1/browser/extensions", (route) =>
         route.fulfill({
           json: {
@@ -2306,7 +2234,7 @@ export const scenes = [
       await settingsSection(page, "Browser").click();
       await page.getByText("Chrome on macOS").click();
       await settle(page, 500);
-      await shot("settings-browser", page.getByRole("dialog", { name: "Settings", exact: true }));
+      await shot("settings-browser");
     },
   },
   {
@@ -2564,12 +2492,13 @@ export const scenes = [
     // repositories, and the repositories in no project below them
     name: "projects",
     async run({ page, app, shot }) {
+      await settingsWindow(page);
       await withProjects(app, async () => {
         await page.goto(`${app.ui}/#/projects`);
         await page.getByTestId("project-group").first().waitFor();
         await page.mouse.move(5, 600);
         await settle(page, 500);
-        await shot("projects", page.getByRole("dialog", { name: "Settings", exact: true }));
+        await shot("projects");
       });
     },
   },
@@ -2577,6 +2506,7 @@ export const scenes = [
     // each scheme shows a bundled theme, so the page shows what a theme does
     name: "themes",
     async run({ page, app, shot }) {
+      await settingsWindow(page);
       await app.api("PATCH", "/api/v1/settings", {
         appearance: { dark_theme: "nord", light_theme: "solarized-light" },
       });
@@ -2599,13 +2529,13 @@ export const scenes = [
   ].map(([section, label]) => ({
     name: `settings-${section}`,
     async run({ page, app, shot }) {
+      await settingsWindow(page);
       await page.goto(`${app.ui}/#/`);
       await page.getByTestId("update-row").first().waitFor();
       await page.keyboard.press("Meta+,");
       await settingsSection(page, label).click();
       await settle(page, 500);
-      // the settings dialog alone, without the app behind it
-      await shot(`settings-${section}`, page.getByRole("dialog", { name: "Settings", exact: true }));
+      await shot(`settings-${section}`);
     },
   })),
   {
@@ -2615,6 +2545,8 @@ export const scenes = [
       const folder = terminalFolder();
       const opened = [];
       await page.setViewportSize({ width: 1180, height: 820 });
+      // the panel at its default height, whatever an earlier scene left
+      await page.addInitScript(() => localStorage.removeItem("pinrail:terminals-height"));
       try {
         await withRunningAgent(page, app, async (session) => {
           for (let i = 0; i < 2; i++)
