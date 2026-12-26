@@ -17,7 +17,12 @@ const started = Date.now();
 const seconds = () => ((Date.now() - started) / 1000).toFixed(0);
 
 function run(command, args, cwd, env = process.env) {
-  return spawnSync(command, args, { cwd, env, stdio: "inherit", shell: process.platform === "win32" }).status;
+  const options = { cwd, env, stdio: "inherit" };
+  if (process.platform !== "win32") return spawnSync(command, args, options).status;
+  // npm and npx are scripts on Windows, which only a shell runs: it takes
+  // the whole command as one line, with the arguments that need it quoted
+  const line = [command, ...args].map((arg) => (/[^\w@%+=:,./\\-]/.test(arg) ? `"${arg}"` : arg)).join(" ");
+  return spawnSync(line, { ...options, shell: true }).status;
 }
 
 function build(command, args, cwd) {
