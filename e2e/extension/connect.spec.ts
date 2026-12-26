@@ -12,8 +12,11 @@ test("the extension's id is fixed by the key in its manifest", async ({ extensio
 test("the side panel finds the app on the port set in the options, and offers to connect", async ({
   context,
   extensionId,
+  worker,
 }) => {
   const { port } = loadState();
+  // as installed, with no port set
+  await worker.evaluate(() => chrome.storage.local.remove("port"));
   const options = await context.newPage();
   await options.goto(`chrome-extension://${extensionId}/options.html`);
   await expect(options.locator("#port")).toHaveValue("4747");

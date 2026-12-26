@@ -4,7 +4,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { scratch } from "../helpers/scratch";
-import { root } from "../helpers/state";
+import { loadState, root } from "../helpers/state";
 
 // EXTENSION_DIST loads another build, such as one that may capture tabs
 const dist = process.env.EXTENSION_DIST ?? path.join(root, "extension", "dist");
@@ -134,6 +134,8 @@ export const test = base.extend<Fixtures>({
   worker: async ({ context }, use) => {
     // the other extension has no worker, so the one there is Pinrail's
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+    // the tests' own server, not a Pinrail app running on this computer
+    await worker.evaluate((port) => chrome.storage.local.set({ port }), loadState().port);
     await use(worker);
   },
   extensionId: async ({ worker }, use) => {
