@@ -241,7 +241,10 @@ pub fn parse(output: &str) -> Result<Probe, String> {
             _ => {}
         }
     }
-    if !ended || probe.system.is_empty() {
+    // PowerShell on Linux or macOS runs the Windows script too, and finds
+    // no CPU in the settings of Windows
+    let other = probe.system == "Windows" && probe.arch.is_empty();
+    if !ended || probe.system.is_empty() || other {
         return Err("The host's shell did not finish the probe.".into());
     }
     probe.supported = supported(&probe.system, &probe.arch);
@@ -318,6 +321,14 @@ mod tests {
     fn a_probe_cut_short_is_refused() {
         assert!(parse("system=Linux\narch=x86_64\n").is_err());
         assert!(parse("").is_err());
+    }
+
+    /// PowerShell also runs on Linux and macOS, where the Windows script
+    /// finds none of the settings it reads.
+    #[test]
+    fn powershell_on_another_system_is_not_a_windows_server() {
+        let output = "system=Windows\narch=\nuser=\nhome=\nhostname=\nend=1\n";
+        assert!(parse(output).is_err(), "{:?}", parse(output));
     }
 
     #[test]
