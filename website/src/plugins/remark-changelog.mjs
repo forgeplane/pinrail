@@ -68,12 +68,11 @@ function group({ title, body }, id) {
 }
 
 export default function remarkChangelog() {
-  const processor = this;
   return (tree) => {
     visit(tree, "paragraph", (node, index, parent) => {
       if (!parent || node.children.length !== 1 || node.children[0].url !== "changelog:") return;
       const source = fs.readFileSync(changelog, "utf8");
-      const parsed = processor.parse(source);
+      const parsed = this.parse(source);
       // the site's own pages, by the address the links validator checks
       visit(parsed, "link", (link) => {
         link.url = link.url.replace(/^https:\/\/pinrail\.dev(?=\/)/, "");
