@@ -20,3 +20,33 @@ test.describe("code in a docs table, at a phone's width", () => {
     expect(await lines(command)).toBeGreaterThan(1);
   });
 });
+
+test.describe("the changelog", () => {
+  test("lists each release with its date, and links to it", async ({ page }) => {
+    await page.goto("/docs/changelog/");
+    const release = page.locator(".pr-release", { has: page.locator('[id="0-7-0"]') });
+    await expect(release.locator("time")).toHaveText("December 8, 2026");
+    await expect(page.locator("starlight-toc a", { hasText: /^0\.7\.0$/ })).toHaveAttribute("href", "#0-7-0");
+    await expect(page.locator(".pr-release", { hasText: "Unreleased" })).toHaveCount(0);
+  });
+
+  test("shows the highlights and what was added, and unfolds the rest on a click", async ({ page }) => {
+    await page.goto("/docs/changelog/");
+    const release = page.locator(".pr-release", { has: page.locator('[id="0-7-0"]') });
+    await expect(release.locator(".pr-release-highlights li").first()).toBeVisible();
+    await expect(release.locator('.pr-release-group:has([id="0-7-0-added"]) li').first()).toBeVisible();
+    for (const kind of ["fixed", "security"]) {
+      const group = release.locator(`details:has([id="0-7-0-${kind}"])`);
+      await expect(group.locator("li").first()).toBeHidden();
+      await group.locator("summary").click();
+      await expect(group.locator("li").first()).toBeVisible();
+    }
+  });
+
+  test("copies the link to a release from its version", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.goto("/docs/changelog/");
+    await page.locator('[id="0-8-1"] a').click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/\/docs\/changelog\/#0-8-1$/);
+  });
+});

@@ -452,3 +452,20 @@ document.addEventListener("keydown", (event) => {
   else return;
   event.preventDefault();
 });
+
+// The changelog: a click on a release's version copies the link to it.
+document.addEventListener("click", async (event) => {
+  const version = event.target.closest?.(".pr-release-head h2 a");
+  if (!version || event.metaKey || event.ctrlKey || event.shiftKey) return;
+  const name = version.dataset.version ?? version.textContent;
+  version.dataset.version = name;
+  try {
+    await navigator.clipboard.writeText(version.href);
+  } catch {
+    return; // the click still goes to the release
+  }
+  version.textContent = "Copied";
+  setTimeout(() => {
+    version.textContent = name;
+  }, 1200);
+});

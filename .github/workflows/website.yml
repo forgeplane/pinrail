@@ -1,5 +1,5 @@
 # The website, built and tested on a pull request or a push to main that
-# touches website/, docs/ or plugins/, so a broken page fails early. Nothing
+# touches website/, docs/, plugins/ or CHANGELOG.md, so a broken page fails early. Nothing
 # here deploys: the docs on main describe what is not released yet, so
 # website-deploy.yml deploys the site when an app release is published. The
 # plugin pages read the official plugins' manifests and schemas from
@@ -14,12 +14,14 @@ on:
       - website/**
       - docs/**
       - plugins/**
+      - CHANGELOG.md
       - .github/workflows/website.yml
   pull_request:
     paths:
       - website/**
       - docs/**
       - plugins/**
+      - CHANGELOG.md
       - .github/workflows/website.yml
 
 # a newer push cancels the build it replaces

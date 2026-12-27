@@ -3,7 +3,7 @@ import AgentTrain from "./AgentTrain.astro";
 // The footer of every page of the site outside the docs: the mark and who
 // makes Pinrail, the links in three columns, and the notices.
 import Brand from "./Brand.astro";
-import { releases, repo } from "./index/content";
+import { repo } from "./index/content";
 
 const columns = [
   {
@@ -31,7 +31,7 @@ const columns = [
     title: "Project",
     links: [
       { href: repo, label: "GitHub" },
-      { href: releases, label: "Releases" },
+      { href: "/docs/changelog/", label: "Changelog" },
       { href: "https://x.com/forgeplane", label: "X" },
       { href: "mailto:hey@pinrail.dev", label: "hey@pinrail.dev" },
     ],

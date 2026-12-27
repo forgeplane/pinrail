@@ -17,6 +17,7 @@ import remarkPageSlug from "./src/plugins/remark-page-slug.mjs";
 import remarkContract from "./src/plugins/remark-contract.mjs";
 import remarkTokens, { stylesheetDigest } from "./src/plugins/remark-tokens.mjs";
 import remarkExamples from "./src/plugins/remark-examples.mjs";
+import remarkChangelog, { changelogDigest } from "./src/plugins/remark-changelog.mjs";
 import remarkSteps from "./src/plugins/remark-steps.mjs";
 
 const docsPreview = previewFor("/docs/");
@@ -55,6 +56,8 @@ export default defineConfig({
     processor: unified({
       remarkPlugins: [
         remarkPageSlug,
+        // first, so that the others see the changelog as part of its page
+        [remarkChangelog, { changelog: changelogDigest }],
         remarkMermaid,
         remarkDiagram,
         remarkScreenshots,
@@ -74,11 +77,18 @@ export default defineConfig({
       title: "Pinrail",
       description: "A desktop app for working with coding agents.",
       // a link to a page or heading that does not exist fails the build, in
-      // the docs and in blog posts; the landing and download pages and the
+      // the docs and in blog posts; the landing, browser and download pages and the
       // blog's posts are the site's own pages, which it cannot see into, and
       // the docs name the local server's address on purpose
-      plugins: [starlightLinksValidator({ exclude: ["/", "/download/", "/blog/**"], errorOnLocalLinks: false })],
-      customCss: ["./src/styles/docs.css", "./src/styles/terminal.css", "./src/styles/steps.css"],
+      plugins: [
+        starlightLinksValidator({ exclude: ["/", "/browser/", "/download/", "/blog/**"], errorOnLocalLinks: false }),
+      ],
+      customCss: [
+        "./src/styles/docs.css",
+        "./src/styles/terminal.css",
+        "./src/styles/steps.css",
+        "./src/styles/changelog.css",
+      ],
       // the docs live beside the code, so Starlight's asides and heading links
       // must reach them there; blog posts get the same asides (:::note)
       markdown: { processedDirs: ["../docs", "./src/content/blog"] },
@@ -146,6 +156,7 @@ export default defineConfig({
             { label: "Introduction", slug: "docs" },
             "docs/getting-started/install",
             "docs/getting-started/first-review",
+            "docs/changelog",
           ],
         },
         {
