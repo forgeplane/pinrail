@@ -1,6 +1,7 @@
 // Sets the version everywhere it is written, before a release is tagged,
 // and names the release in each official plugin's changelog: a section
-// headed "## [1.1.0] - Unreleased" becomes "## [1.1.0] - Pinrail 0.2.0".
+// headed "## [1.1.0] - Unreleased" becomes "## [1.1.0] - Pinrail 0.2.0". The
+// release's heading in CHANGELOG.md gets today's date.
 // It also removes What's new notes older than the last three releases.
 //
 //   node scripts/set-version.mjs 0.2.0
@@ -12,6 +13,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { dateRelease } from "./changelog.mjs";
 import { catalog, stampChangelogs } from "./plugin-versions.mjs";
 import { prune } from "./whats-new.mjs";
 
@@ -91,6 +93,12 @@ run("npm", ["version", version, "--no-git-tag-version", "--allow-same-version"],
   fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
+{
+  const file = path.join(root, "CHANGELOG.md");
+  // the day here, not in UTC
+  const today = new Date().toLocaleDateString("sv-SE");
+  fs.writeFileSync(file, dateRelease(fs.readFileSync(file, "utf8"), version, today));
+}
 for (const file of stamping ? stampChangelogs(root, plugins, version) : []) console.log(`named ${version} in ${file}`);
 // keep What's new notes for the last releases; the release commit removes the rest
 for (const file of stamping ? prune(root, version) : []) {

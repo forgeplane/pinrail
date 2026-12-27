@@ -577,6 +577,8 @@ jobs:
         run: |
           node --test scripts/plugin-versions.test.mjs
           node scripts/plugin-versions.mjs
+      - name: Changelog dates
+        run: node --test scripts/changelog.test.mjs
       # check that a release removes What's new notes the app no longer ships
       - name: What's new pruning
         run: node --test scripts/whats-new.test.mjs
