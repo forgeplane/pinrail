@@ -9,12 +9,7 @@ wait for a release, and takes the version's name when it is tagged.
 
 The `pinrail` command ships inside the app and carries the app's version.
 
-## [Unreleased]
-
-### Changed
-
-- Archive the sessions that a session started when you archive it, and stop
-  their agents.
+## [0.9.0]
 
 ### Fixed
 
@@ -54,6 +49,10 @@ The `pinrail` command ships inside the app and carries the app's version.
   could be lost.
 - Keep a session running until its last agent ends, when it is open both
   in Pinrail and in your own terminal.
+- Keep options menus inside the window. The last items of a menu opened
+  near the bottom, such as the sidebar's sessions menu, could not be clicked.
+- Sort the work items in a session's details by latest activity within each
+  status.
 - Remove npm's warning about install scripts from the plugins that
   `pinrail plugins new` creates with the `typescript` and `react` templates.
 
@@ -78,7 +77,6 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Show the remote host a session runs on as a badge beside the session's title.
   Click it to open the host's page. While the host is not connected,
   the badge says why, and a click shows the step that failed.
-
 - Add `pinrail resume`, which resumes a stopped session from the command
   line, as Resume in the app does. The session keeps its handle, so an
   agent can give the agents it started more work.
@@ -156,7 +154,6 @@ The `pinrail` command ships inside the app and carries the app's version.
   Codex, Antigravity CLI and Grok CLI, with the time until each one
   resets. The button turns amber when 20% or less of a limit is left, and
   red when nothing is left.
-
 - Add a panel for your own terminals, at the bottom of the window. ⌘J
   shows and hides it, and ⌘T opens a terminal in the folder of the session
   or review you look at. The menu beside **+** opens one in another folder
@@ -166,6 +163,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Changed
 
+- Archive the sessions that a session started when you archive it, and stop
+  their agents.
 - Move the running agents to Settings › Hosts and remove the Running agents
   page. The page of each host lists its sessions, with Stop for each and
   Stop all.
@@ -185,7 +184,6 @@ The `pinrail` command ships inside the app and carries the app's version.
   which a program runs, and stopping the agents also closes the
   terminals. The setting is now **Quitting with agents or terminals
   running**.
-
 - Move the Projects page into Settings. Open it with ⌘4, or with Manage
   projects… at the end of the Project or repository filter. You create
   and edit projects, and change a repository's key prefix, in place in
@@ -1563,6 +1561,7 @@ throttle`, such as to Slow 4G or offline, when actions are allowed. The
 
 Initial version of Pinrail.
 
+[0.9.0]: https://github.com/forgeplane/pinrail/releases/tag/v0.9.0
 [0.8.1]: https://github.com/forgeplane/pinrail/releases/tag/v0.8.1
 [0.8.0]: https://github.com/forgeplane/pinrail/releases/tag/v0.8.0
 [0.7.0]: https://github.com/forgeplane/pinrail/releases/tag/v0.7.0
