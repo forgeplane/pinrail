@@ -167,7 +167,11 @@ test("picked elements go to the agent with a message, and in full for the CLI", 
   await box.pressSequentially("is it gone now?");
   await box.press("Enter");
   await expect(box).toHaveText("");
-  // its pill opens the pick, which is gone
+  // the message opens whole, where its pill opens the pick, which is gone
+  await panel
+    .getByTestId("waiting-message")
+    .getByRole("button", { name: /is it gone now/ })
+    .click();
   await expect(
     panel.getByTestId("waiting-message").getByRole("button", { name: /^Pick 1: .*, gone\. Open in Picks$/ }),
   ).toBeVisible();
@@ -499,8 +503,12 @@ test.describe("with the permission to capture tabs", () => {
     await expect(sent.getByTestId("sent-pick").nth(0)).toContainText("Changed");
     await expect(sent.getByTestId("sent-pick").nth(1)).toContainText("Same");
 
-    // the pills in the thread say so too
+    // the pills of the waiting message say so too, once it is open
     await panel.getByRole("tab", { name: "Thread" }).click();
+    await panel
+      .getByTestId("waiting-message")
+      .getByRole("button", { name: /Pick 1/ })
+      .click();
     await expect(panel.getByRole("button", { name: /^Pick 1: .*, changed\. Open in Picks$/ }).first()).toBeVisible();
     await expect(panel.getByRole("button", { name: /^Pick 2: .*, same\. Open in Picks$/ }).first()).toBeVisible();
     if (shots) {

@@ -1,7 +1,7 @@
 // A long text of a session's thread, folded until it is opened.
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { watchSize } from "../../lib/watchSize";
+import { watchSize } from "./watchSize";
 
 /** A reply, a message or a note, folded to about four lines until it is
  *  opened, or to about twelve when it is `tall`. It is measured again as its

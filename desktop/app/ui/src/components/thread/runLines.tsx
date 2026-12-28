@@ -32,7 +32,7 @@ import { sessionPath } from "../Thread";
 import { attachedParts } from "@pinrail/client";
 import { AttachedBadges } from "./AttachedText";
 import { MessageMarkdown } from "./MessageMarkdown";
-import { Folded } from "./Folded";
+import { Folded } from "@pinrail/thread";
 
 /** How long something lasted, in the largest unit that fits. */
 export function lasted(ms: number): string {

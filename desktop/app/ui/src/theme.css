@@ -11734,15 +11734,6 @@ a.session-ref {
   flex-direction: column;
   gap: 2px;
 }
-.thread-turn-more {
-  align-self: flex-start;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font: var(--text-xs) var(--font);
-  cursor: pointer;
-}
 /* what the agent is doing now, above the message box: working, waiting
    for permission, or nothing, on a line that keeps its height */
 .thread-footer > .thread-state {
@@ -11805,19 +11796,6 @@ a.session-ref {
   margin-left: auto;
   color: var(--dim);
   font-size: var(--text-sm);
-}
-.thread-turn-folded {
-  max-height: 6.2em;
-  overflow: hidden;
-}
-.thread-turn-folded.is-tall {
-  max-height: 230px;
-}
-.thread-turn-folded.is-folded {
-  mask-image: linear-gradient(to bottom, #000 70%, transparent);
-}
-.thread-turn-folded.is-open {
-  max-height: none;
 }
 .thread-turn-working {
   display: flex;
@@ -12500,107 +12478,12 @@ a.session-ref {
 .message-queue-line.is-warning .message-queue-icon {
   color: var(--danger);
 }
-.message-queue-body {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: 5px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.message-queue-body:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
 .message-queue-when {
   flex: none;
   color: var(--faint);
   font-size: var(--text-xs);
 }
 .message-queue-line.is-warning .message-queue-when {
-  color: var(--danger);
-}
-.message-queue-tip {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-width: 340px;
-}
-/* a long message shows its start; a click on its line opens it whole */
-.message-queue-tip .thread-turn-folded {
-  max-height: 12.4em;
-}
-/* a message opened from its line, scrolled once it is tall */
-.message-queue-line.is-open {
-  align-items: flex-start;
-  height: auto;
-  padding-block: 4px;
-}
-.message-queue-line.is-open:hover {
-  background: none;
-}
-.message-queue-line.is-open .message-queue-body {
-  flex: none;
-  height: 18px;
-}
-.message-queue-open {
-  flex: 1;
-  min-width: 0;
-  max-height: min(40vh, 320px);
-  overflow-y: auto;
-  line-height: 1.4;
-  cursor: pointer;
-}
-/* a message's Markdown run on in one line: its blocks flow as text, with
-   their code and bold kept */
-.message-inline,
-.message-inline :is(p, h1, h2, h3, h4, h5, h6, ul, ol, li, blockquote, pre, table, thead, tbody, tr, th, td) {
-  display: inline;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-size: inherit;
-  white-space: nowrap;
-}
-.message-inline :is(br, hr, .md-diff) {
-  display: none;
-}
-.message-inline code {
-  font-family: var(--mono);
-  font-size: 0.9em;
-}
-.message-inline :not(pre) > code {
-  padding: 1px 5px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-hover);
-}
-/* a click on a link opens the message, which has the link */
-.message-inline a {
-  pointer-events: none;
-}
-.message-queue-tip-state {
-  display: flex;
-  align-items: flex-start;
-  gap: 5px;
-  color: var(--dim);
-  font-size: var(--text-xs);
-}
-.message-queue-tip-state svg {
-  flex: none;
-  margin-top: 2px;
-  color: var(--attention-warn);
-}
-.message-queue-tip-state.is-warning,
-.message-queue-tip-state.is-warning svg {
   color: var(--danger);
 }
 .message-queue-text {

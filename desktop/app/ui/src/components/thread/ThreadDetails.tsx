@@ -16,7 +16,7 @@ import { ReviewIcon, reviewLabel } from "../ReviewIcon";
 import { Tooltip } from "../Tooltip";
 import { StarMark } from "./messages";
 import { MessageMarkdown } from "./MessageMarkdown";
-import { Folded } from "./Folded";
+import { Folded } from "@pinrail/thread";
 import { store, stored } from "./storage";
 import { useNow } from "../../lib/useNow";
 import { useHosts } from "../../lib/hosts";

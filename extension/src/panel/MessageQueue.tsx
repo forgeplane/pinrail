@@ -1,14 +1,14 @@
 // The messages the agent has not received yet, a line each at the top of
-// the message box, as the app shows them: what each says, when it goes to
-// the agent, and Delete while it waits. A message joins the thread once
+// the message box, as the app shows them: what each says, which a
+// click opens whole, when it goes to the agent, and Delete while it waits. A message joins the thread once
 // the agent receives it.
 
 import { api, errorMessage, messageState, waitsUntil, withoutAttachments, type SessionMessage } from "@pinrail/client";
-import { PickText } from "@pinrail/thread";
-import { SentPill } from "./SentPill";
+import { QueuedBody, useOpened } from "@pinrail/thread";
 import { Clock, TriangleAlert, X } from "lucide-react";
 import { useState } from "react";
 import type { SessionRef } from "../shared/originMemory";
+import { PanelMarkdown } from "./PanelMarkdown";
 
 export function MessageQueue({
   messages,
@@ -22,6 +22,7 @@ export function MessageQueue({
   onError: (error: unknown, failed: string) => void;
 }) {
   const [deleting, setDeleting] = useState<Set<number>>(() => new Set());
+  const [opened, toggle] = useOpened();
   if (!messages.length) return null;
   const remove = (message: SessionMessage) => {
     if (deleting.has(message.id)) return;
@@ -41,17 +42,27 @@ export function MessageQueue({
         const state = message.state ?? "queued";
         const warn = state === "unconfirmed";
         const text = withoutAttachments(message.text).trim();
+        const open = opened.has(message.id);
         return (
           <li
             key={message.id}
-            className={`message-queue-line${warn ? " is-warning" : ""}`}
+            className={`message-queue-line${warn ? " is-warning" : ""}${open ? " is-open" : ""}`}
             data-testid="waiting-message"
-            title={`${message.text}\n${messageState(message)}`}
           >
-            {warn ? <TriangleAlert size={12} aria-hidden /> : <Clock size={12} aria-hidden />}
-            <span className="message-queue-text">
-              <PickText text={text} renderPick={(pick, key) => <SentPill key={key} pick={pick} />} />
-            </span>
+            <QueuedBody
+              icon={warn ? <TriangleAlert size={12} /> : <Clock size={12} />}
+              state={messageState(message)}
+              warn={warn}
+              open={open}
+              onToggle={() => toggle(message.id)}
+              line={
+                <span className="message-queue-text">
+                  <PanelMarkdown text={text} mode="message" inline />
+                </span>
+              }
+              start={<PanelMarkdown text={text} mode="message" plain />}
+              whole={<PanelMarkdown text={text} mode="message" />}
+            />
             <span className="message-queue-when">{waitsUntil(message)}</span>
             {state === "queued" || state === "unconfirmed" ? (
               <button

@@ -778,30 +778,42 @@ html body {
   gap: 2px;
 }
 
-.entry-message .entry-person {
-  white-space: pre-wrap;
-}
-
 .entry-agent {
   color: var(--text);
 }
 
-.clamped {
-  display: -webkit-box;
-  -webkit-line-clamp: 8;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+/* a text of the thread shows more of itself than in the app's wide one */
+.entry .thread-turn-folded:not(.is-open) {
+  max-height: 11em;
 }
 
-.show-more {
-  margin-top: 2px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font: inherit;
+/* text for a screen reader alone */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* a review or a session that a text names */
+.ref-pill {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--bg-raised);
+  color: var(--text);
   font-size: var(--text-sm);
-  cursor: pointer;
+  line-height: 16px;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  vertical-align: -4px;
+  white-space: nowrap;
 }
 
 .entry-status {
@@ -868,11 +880,12 @@ html body {
 .message-queue-line:hover {
   background: var(--bg-hover);
 }
-.message-queue-line > svg {
+.message-queue-icon {
+  display: grid;
   flex: none;
   color: var(--sev-major);
 }
-.message-queue-line.is-warning > svg,
+.message-queue-line.is-warning .message-queue-icon,
 .message-queue-line.is-warning .message-queue-when {
   color: var(--danger);
 }
@@ -1540,12 +1553,6 @@ html body {
   overflow-wrap: anywhere;
 }
 
-.markdown.is-folded {
-  max-height: 11em;
-  overflow: hidden;
-  mask-image: linear-gradient(to bottom, #000 70%, transparent);
-}
-
 .markdown > :first-child {
   margin-top: 0;
 }
@@ -1572,7 +1579,7 @@ html body {
   margin-top: 2px;
 }
 
-.markdown a {
+.markdown a:not(.ref-pill) {
   color: var(--accent);
 }
 
@@ -1587,6 +1594,30 @@ html body {
   font-family: var(--mono);
   font-size: 0.92em;
   text-decoration: none;
+}
+
+/* code in a message, on the bubble's own colour */
+.entry-person .markdown :is(code, pre, a.item-ref) {
+  background: rgba(127, 127, 127, 0.14);
+}
+.entry-person .markdown pre code {
+  background: none;
+}
+
+/* a waiting message in its tooltip, which is dark in both themes */
+.message-queue-tip .markdown :is(code, pre, a.item-ref) {
+  border-color: transparent;
+  background: rgba(127, 127, 127, 0.3);
+  color: inherit;
+}
+.message-queue-tip .markdown pre code {
+  background: none;
+}
+.message-queue-tip .markdown a:not(.ref-pill) {
+  color: inherit;
+}
+.message-queue-tip .message-queue-tip-state {
+  color: color-mix(in srgb, var(--tip-text) 75%, transparent);
 }
 
 /* a file on this machine or a note's file, which the panel cannot show:

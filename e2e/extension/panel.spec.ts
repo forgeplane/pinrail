@@ -1,7 +1,7 @@
 import { pinrail } from "../helpers/pinrail";
 import { loadState, personToken } from "../helpers/state";
 import { expect, test } from "./fixtures";
-import { pairingWithCode } from "./pairing";
+import { pairedPanel, pairingWithCode } from "./pairing";
 
 const agent = (id: string) => ({ CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: id });
 const shots = process.env.PANEL_SHOTS;
@@ -76,6 +76,55 @@ test("the side panel pairs once approved in the app, and messages an agent", asy
   await expect(panel.getByTestId("waiting-message")).toContainText("Keep the logo\nand drop the border");
   await expect(box).toHaveText("");
   await expect(panel.locator(".compose")).not.toHaveClass(/is-wide/);
+});
+
+test("messages show as Markdown while they wait and in the thread, with a review by its name", async ({
+  context,
+  worker,
+  extensionId,
+}) => {
+  const session = `markdown-${Date.now()}`;
+  const env = agent(session);
+  expect(pinrail(["status", "--start", "Fix the cart"], { env }).code).toBe(0);
+  const data = JSON.stringify({ groups: [{ title: "Cart", items: [{ id: 1, title: "Keep the total" }] }] });
+  const submitted = pinrail(["submit", "list", "--title", "Plan for the cart", "--data", data], { env });
+  const review = /r_[0-9A-Z]{26}/.exec(submitted.stdout + submitted.stderr)![0];
+  const panel = await pairedPanel(context, worker, extensionId, [
+    "sessions:read",
+    "sessions:message",
+    "sessions:files",
+    "browser:link",
+  ]);
+  await panel.getByRole("button", { name: /Fix the cart/ }).click();
+  const text = `**Two fixes** in \`cart.ts\`, as ${review} says:\n\n1. Keep the total\n2. Show the tax\n\nThen stop.`;
+  await panel.getByRole("textbox", { name: "Message to the agent" }).fill(text);
+  await panel.getByRole("button", { name: "Send" }).click();
+
+  // one line, without its marks, which a click opens whole
+  const waiting = panel.getByTestId("waiting-message");
+  const line = waiting.getByRole("button", { name: /^Two fixes/ });
+  await expect(line.locator("strong")).toHaveText("Two fixes");
+  await expect(line).toContainText("Plan for the cart");
+  await expect(line).not.toContainText("**");
+  expect((await waiting.boundingBox())!.height).toBeLessThan(30);
+  await line.hover();
+  await expect(panel.getByRole("tooltip")).toContainText("Waiting for the agent's next status");
+  if (shots) await panel.screenshot({ path: `${shots}/panel-queue-tip.png` });
+  await line.click();
+  const open = panel.getByTestId("waiting-message-open");
+  await expect(open.getByRole("listitem")).toHaveText(["Keep the total", "Show the tax"]);
+  await expect(open.getByRole("link", { name: "Plan for the cart" })).toBeVisible();
+  if (shots) await panel.screenshot({ path: `${shots}/panel-queue-open.png` });
+  await open.getByText("Then stop.").click();
+  await expect(open).toHaveCount(0);
+
+  // the same once the agent has it, and in what the agent writes
+  expect(pinrail(["status", "--note", `Did what ${review} says.`], { env }).code).toBe(0);
+  const sent = panel.getByTestId("sent-message");
+  await expect(sent.locator("strong")).toHaveText("Two fixes");
+  await expect(sent.getByRole("link", { name: "Plan for the cart" })).toBeVisible();
+  await expect(panel.getByText("Did what")).toHaveText("Did what Plan for the cart says.");
+  if (shots) await panel.screenshot({ path: `${shots}/panel-messages.png` });
 });
 
 test("the side panel goes back to Connect when the browser is removed in the app", async ({

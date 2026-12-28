@@ -21,8 +21,7 @@ import {
   type SessionStatus,
   type ThreadEntry as Entry,
 } from "@pinrail/client";
-import { itemPrefixesVersion, onItemPrefixes, renderAs } from "@pinrail/markdown";
-import { PickText } from "@pinrail/thread";
+import { Folded } from "@pinrail/thread";
 import {
   ArrowLeft,
   Check,
@@ -36,7 +35,7 @@ import {
   TriangleAlert,
   GitBranch,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PICK_NUMBER_FROM } from "../shared/messages";
 import type { SessionRef } from "../shared/originMemory";
 import { sessionTip, sessionWhere } from "./model";
@@ -44,14 +43,13 @@ import { AddItem } from "./AddItem";
 import { batchStore, useBatch } from "./batch";
 import { Composer, type ComposerHandle } from "./Composer";
 import { MessageQueue } from "./MessageQueue";
-import { followMarkdownLink } from "./markdown";
 import { SessionTerminal, useLiveRun } from "./SessionTerminal";
 import { allowCapture } from "./sendPicks";
 import { sendComposed } from "./sendComposed";
 import { QuestionCard } from "./QuestionCard";
 import { ReviewBanner } from "./ReviewBanner";
 import { PicksView } from "./PicksView";
-import { SentPill } from "./SentPill";
+import { PanelMarkdown } from "./PanelMarkdown";
 import { SentPillContext, batchesOf, useSentPicks, type PickBatch, type PillContext } from "./sentPicks";
 import { AgentTabs } from "./AgentTabs";
 import { ShareTab } from "./ShareTab";
@@ -491,7 +489,7 @@ function SentMessage({ message }: { message: SessionMessage }) {
   const said = withoutAttachments(message.text).trim();
   return (
     <div className="entry entry-message" data-testid="sent-message">
-      <div className="entry-person">{said ? <Clamped text={said} pills /> : null}</div>
+      <div className="entry-person">{said ? <Clamped text={said} mode="message" /> : null}</div>
       <span className="entry-meta">{messageState(message)}</span>
     </div>
   );
@@ -505,7 +503,7 @@ function Status({ status }: { status: SessionStatus }) {
       {status.kind === "done" || status.kind === "start" ? (
         <span className="muted">{status.kind === "done" ? "Done: " : "Started: "}</span>
       ) : null}
-      {status.kind === "note" ? <Clamped text={status.text} markdown /> : status.text}
+      {status.kind === "note" ? <Clamped text={status.text} /> : status.text}
     </div>
   );
 }
@@ -513,7 +511,7 @@ function Status({ status }: { status: SessionStatus }) {
 function Reply({ text }: { text: string }) {
   return (
     <div className="entry entry-agent">
-      <Clamped text={text} markdown />
+      <Clamped text={text} />
     </div>
   );
 }
@@ -529,7 +527,7 @@ function ThreadEntry({ entry, canAnswer, onAnswered }: { entry: Entry; canAnswer
       if (!said) return null;
       return (
         <div className="entry entry-person">
-          <Clamped text={said} pills />
+          <Clamped text={said} mode="message" />
         </div>
       );
     }
@@ -544,7 +542,7 @@ function ThreadEntry({ entry, canAnswer, onAnswered }: { entry: Entry; canAnswer
       return (
         <div className="entry entry-message" data-testid="queued-message">
           <div className="entry-person">
-            <Clamped text={said} pills />
+            <Clamped text={said} mode="message" />
           </div>
           {queued?.taken_at ? null : <span className="entry-meta">Queued in the terminal</span>}
         </div>
@@ -590,33 +588,12 @@ function ThreadEntry({ entry, canAnswer, onAnswered }: { entry: Entry; canAnswer
   }
 }
 
-/** Long text cut to a few lines, with Show more. An agent's text is
- *  Markdown, and the person's shows its picks as pills that open them. */
-function Clamped({ text, markdown = false, pills = false }: { text: string; markdown?: boolean; pills?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const prefixes = useSyncExternalStore(onItemPrefixes, itemPrefixesVersion);
-  const html = useMemo(() => (markdown ? renderAs("note", text, prefixes) : null), [markdown, text, prefixes]);
-  const long = text.length > 480 || text.split("\n").length > 8;
-  const folded = long && !open;
+/** What the agent or the person wrote, as Markdown, folded to a few lines
+ *  with Show more when it is long. */
+function Clamped({ text, mode = "note" }: { text: string; mode?: "note" | "message" }) {
   return (
-    <>
-      {html !== null ? (
-        // the renderer keeps no raw HTML, and only safe links
-        <div
-          className={`markdown ${folded ? "is-folded" : ""}`}
-          onClick={(event) => followMarkdownLink(event.target as HTMLElement, event)}
-          dangerouslySetInnerHTML={{ __html: html }}
-        />
-      ) : (
-        <div className={folded ? "clamped" : undefined}>
-          {pills ? <PickText text={text} renderPick={(pick, key) => <SentPill key={key} pick={pick} />} /> : text}
-        </div>
-      )}
-      {long ? (
-        <button type="button" className="show-more" onClick={() => setOpen(!open)}>
-          {open ? "Show less" : "Show more"}
-        </button>
-      ) : null}
-    </>
+    <Folded>
+      <PanelMarkdown text={text} mode={mode} />
+    </Folded>
   );
 }

@@ -31,6 +31,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   session's thread.
 - Show the reviews and sessions that an agent names in a reply, a note, a comment
   or a work item by their names, where their ids showed.
+- Show messages as Markdown in the browser extension's side panel, and reviews and
+  sessions by their names. Click a waiting message to read it whole.
 - Tell agents in the Pinrail skill to write their messages to other agents in
   Markdown. Update the skill in Settings › Agents.
 
