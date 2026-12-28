@@ -33,6 +33,7 @@ import { ReviewView } from "./ReviewScreen";
 import { useWindowKey } from "../lib/useWindowKey";
 import { useListKeys } from "../lib/useListKeys";
 import { useSlashSearch } from "../lib/useSlashSearch";
+import { useSearchText } from "../lib/useSearchText";
 import { useDebounced } from "../lib/useDebounced";
 import { useLoad } from "../lib/useLoad";
 import { useLatest } from "../lib/useLatest";
@@ -64,8 +65,8 @@ export function Sessions() {
   // agent/id, when reviews open in the side panel
   const panelMode = prefs.inbox.open_in === "panel";
   const openKey = panelMode ? params.get("open") : null;
-  const [q, setQ] = useState(params.get("q") ?? "");
   const query = params.get("q") ?? "";
+  const [q, setQ] = useSearchText(query);
   const repo = params.get("repo") ?? "";
   const project = params.get("project") ?? "";
   const scope = scopeOf(params);

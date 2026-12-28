@@ -89,6 +89,34 @@ async fn a_project_groups_its_repositories_and_lists_the_others_apart() {
 }
 
 #[tokio::test]
+async fn a_repository_counts_its_open_work_items() {
+    let app = app();
+    let repo = "forgeplane/pinrail";
+    let mut keys = Vec::new();
+    for title in ["Open", "In progress", "Done", "Cancelled"] {
+        let body = json!({"repo": repo, "title": title});
+        let (status, item) = call(&app, "POST", "/api/v1/items", Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{item}");
+        keys.push(item["key"].as_str().unwrap().to_string());
+    }
+    for (key, status) in keys[1..].iter().zip(["in_progress", "done", "cancelled"]) {
+        let path = format!("/api/v1/items/{key}");
+        let (code, item) = call(&app, "PATCH", &path, Some(json!({"status": status}))).await;
+        assert_eq!(code, StatusCode::OK, "{item}");
+    }
+    send(&app, review("acme/api", "s-1", "Rate limits")).await;
+
+    let listing = listing(&app).await;
+    let counts: Vec<_> = listing["loose"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r["repo"].as_str().unwrap(), r["open_items"].as_u64()))
+        .collect();
+    assert_eq!(counts, [("acme/api", Some(0)), (repo, Some(2))]);
+}
+
+#[tokio::test]
 async fn reviews_and_sessions_name_their_project_and_filter_by_it() {
     let app = app();
     let schema = send(&app, review("forgeplane/pinrail", "s-1", "Schema")).await;

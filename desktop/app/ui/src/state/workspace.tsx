@@ -52,9 +52,9 @@ type WorkspaceState = {
   waiting: Map<string, number>;
   /** how many pending reviews wait in workspaces other than the selected one */
   elsewhere: number;
-  /** selects a workspace and opens the page last left in it, or selects
-   *  All workspaces with null, which keeps the page */
-  select: (id: string | null) => void;
+  /** selects a workspace and opens the page last left in it, or the one
+   *  given; or selects All workspaces with null, which keeps the page */
+  select: (id: string | null, page?: Address) => void;
   /** selects the workspace of what is open, which stays open; the one
    *  selected until now comes back on the page that was open `before` */
   follow: (id: string, before: Address | null) => void;
@@ -149,7 +149,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const select = useCallback(
-    (id: string | null) => {
+    (id: string | null, page?: Address) => {
       const to = id ?? "all";
       if (to === rememberedWorkspace()) return;
       const { pathname, search } = now.current;
@@ -165,7 +165,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         rememberPage(pathname, search);
         return save(to);
       }
-      const next = id ? (pageLeft() ?? firstPage(id)) : { pathname, search };
+      const next = page ?? (id ? (pageLeft() ?? firstPage(id)) : { pathname, search });
       if (!moving && next.pathname === pathname && next.search === search) return save(to);
       // the address changes first, so that the pages, which mount again for
       // the new workspace, start from its filters and not the old ones

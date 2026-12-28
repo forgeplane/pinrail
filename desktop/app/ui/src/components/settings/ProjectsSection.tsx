@@ -25,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { Link } from "react-router";
 import { api, errorMessage } from "../../api/client";
 import type { Project, ProjectRepo, Workspace } from "../../api/types";
 import { PopoverMenu, type MenuEntry } from "../PopoverMenu";
@@ -72,10 +73,13 @@ type Confirm =
 export function ProjectsSection({
   startNew,
   onStarted,
+  onLeave,
   focus,
 }: {
   startNew: boolean;
   onStarted: () => void;
+  /** closes Settings */
+  onLeave: () => void;
   focus?: SettingMatch | null;
 }) {
   const live = useLive();
@@ -103,7 +107,7 @@ export function ProjectsSection({
   const [folded, setFolded] = useState<string[]>([]);
   const [filter, setFilter] = useState("");
   // the workspace whose tab is open: the selected one, or the first with All workspaces
-  const { selected } = useWorkspace();
+  const { selected, select } = useWorkspace();
   const [tab, setTab] = useState<string | null>(() => takeWorkspaceTab() ?? selected?.id ?? null);
   const [requestedTab, setRequestedTab] = useState<SettingMatch | null>();
   if (requestedTab !== focus) {
@@ -245,6 +249,30 @@ export function ProjectsSection({
   const groupKeys = [...shown.map((p) => p.id), ...(shownLoose.length ? [LOOSE] : [])];
   const allFolded = groupKeys.length > 0 && groupKeys.every((key) => folded.includes(key));
 
+  /** How many sessions or work items a repository has, as a link to the page
+   *  that lists them. A repository in another workspace than the selected
+   *  one selects its own, or the page would list nothing. */
+  const count = (repo: ProjectRepo, pathname: string, text: string) => {
+    const page = { pathname, search: `?repo=${encodeURIComponent(repo.repo)}` };
+    return (
+      <Link
+        className="project-count"
+        to={page}
+        // a drag that starts here moves the repository, not the link
+        draggable={false}
+        onClick={(event) => {
+          if (selected && selected.id !== repo.workspace_id) {
+            event.preventDefault();
+            select(repo.workspace_id, page);
+          }
+          onLeave();
+        }}
+      >
+        {text}
+      </Link>
+    );
+  };
+
   const repoRow = (repo: ProjectRepo) =>
     prefixing === repo.repo ? (
       <li key={repo.repo} className="project-repo is-editing" data-testid="project-repo">
@@ -265,7 +293,15 @@ export function ProjectsSection({
       <li key={repo.repo} className="project-repo" data-testid="project-repo" {...drag.source(repo.repo)}>
         <GripVertical size={13} className="project-grip" aria-hidden />
         <FolderGit2 size={14} className="project-repo-icon" aria-hidden />
-        <span className="project-repo-name truncate">{repo.repo}</span>
+        <span className="project-repo-main">
+          <span className="project-repo-name truncate" title={repo.repo}>
+            {repo.repo}
+          </span>
+          <span className="project-counts">
+            {repo.sessions ? count(repo, "/sessions", plural(repo.sessions, "session", "sessions")) : null}
+            {repo.open_items ? count(repo, "/items", plural(repo.open_items, "open item", "open items")) : null}
+          </span>
+        </span>
         {repo.prefix ? (
           <Tooltip label="The prefix of its work items' keys">
             <span className="project-prefix">{repo.prefix}</span>

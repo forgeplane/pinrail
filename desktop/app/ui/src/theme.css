@@ -9561,6 +9561,43 @@ button.setup-tile[aria-disabled="true"] {
   flex: 1;
   min-width: 0;
 }
+/* the name and, beside it or under a long one, the counts */
+.project-repo-main {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 10px;
+  min-width: 0;
+}
+.project-repo-main .project-repo-name {
+  flex: 0 1 auto;
+}
+/* how many sessions and open work items a repository has */
+.project-counts {
+  display: flex;
+  gap: 6px;
+}
+.project-counts:empty {
+  display: none;
+}
+.project-count {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-raised);
+  font-size: var(--text-xs);
+  line-height: 16px;
+  color: var(--dim);
+  text-decoration: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.project-count:hover {
+  border-color: var(--accent);
+  color: var(--text);
+  text-decoration: none;
+}
 .project-col {
   flex: none;
   width: 100px;

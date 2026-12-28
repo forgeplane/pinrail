@@ -111,6 +111,8 @@ export type ProjectRepo = {
   workspace_id: string;
   /** its sessions that are not archived */
   sessions: number;
+  /** its work items that are open or in progress */
+  open_items: number;
   /** its questions and reviews that wait for the person */
   waiting: number;
   /** its latest session activity or review */

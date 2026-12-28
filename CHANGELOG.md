@@ -19,6 +19,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 - Choose the host in the menu beside **Start** in a work item's panel and
   beside **Add and start**, to start an agent on a remote host.
+- Show the number of sessions and open work items beside each repository in
+  **Settings › Projects**. Click a number to open the list.
 
 ### Changed
 

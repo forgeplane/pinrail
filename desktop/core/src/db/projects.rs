@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use super::Db;
 use super::events::insert_event;
+use super::items::OPEN;
 use crate::reviews::parse_datetime;
 
 /// A project as reviews and sessions name it.
@@ -58,6 +59,8 @@ pub struct RepoRow {
     pub workspace_id: Option<String>,
     /// its sessions that are not archived
     pub sessions: usize,
+    /// its work items that are open or in progress
+    pub open_items: usize,
     /// its questions and reviews that wait for the person, newest rounds only
     pub waiting: usize,
     /// its latest session activity or review
@@ -73,6 +76,7 @@ impl RepoRow {
             "workspace_id": self.workspace_id,
             "prefix": self.prefix,
             "sessions": self.sessions,
+            "open_items": self.open_items,
             "waiting": self.waiting,
             "last_at": self.last_at.map(crate::reviews::iso),
         })
@@ -200,7 +204,8 @@ impl Db {
                   AND NOT EXISTS (SELECT 1 FROM reviews n WHERE n.revises = r.id)),
                (SELECT MAX(s.last_at) FROM sessions s WHERE s.repo_id = g.id AND s.hidden = 0),
                (SELECT MAX(r.created_at) FROM reviews r WHERE r.repo_id = g.id),
-               g.prefix, g.workspace_id
+               g.prefix, g.workspace_id,
+               (SELECT COUNT(*) FROM work_items w WHERE w.repo_id = g.id AND w.status IN {OPEN})
              FROM repos g
              WHERE {SHOWN}
              ORDER BY g.name"
@@ -220,6 +225,7 @@ impl Db {
                     last_at: time(4)?.max(time(5)?),
                     prefix: row.get(6)?,
                     workspace_id: row.get(7)?,
+                    open_items: row.get::<_, i64>(8)? as usize,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;

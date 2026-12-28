@@ -36,6 +36,7 @@ import { useToast } from "../state/toasts";
 import { useWindowKey } from "../lib/useWindowKey";
 import { useListKeys } from "../lib/useListKeys";
 import { useSlashSearch } from "../lib/useSlashSearch";
+import { useSearchText } from "../lib/useSearchText";
 import { useDebounced } from "../lib/useDebounced";
 import { itemTree, pageOfGroups, withClosedSubItems, type ItemTreeRow } from "../lib/itemTree";
 import { Pager, pageOf, pageSizeOf } from "../components/Pager";
@@ -119,8 +120,8 @@ export function WorkItems() {
   const { settings: prefs, update, loaded: prefsLoaded } = useSettings();
   const layout = prefs.items.layout;
   const nested = prefs.items.nesting === "nested";
-  const [q, setQ] = useState(params.get("q") ?? "");
   const query = params.get("q") ?? "";
+  const [q, setQ] = useSearchText(query);
   const status = params.get("status") ?? "";
   const scope = scopeOf(params);
   const by = params.get("by") ?? "";

@@ -1,0 +1,97 @@
+// The counts of a repository in Settings › Projects: how many sessions and
+// open work items it has, each a link to the page that lists them.
+import { useState } from "react";
+import { useLocation } from "react-router";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
+import { forgetPages } from "../../lib/pageMemory";
+import { useWorkspace } from "../../state/workspace";
+import { core } from "../../testing/core";
+import { cleanup, render } from "../../testing/render";
+import { SettingsDialog } from "./SettingsDialog";
+import "../../theme.css";
+
+vi.mock("../../api/client", async (real) => (await import("../../testing/core")).fakeClient(await real()));
+
+const LONG = "a-company-with-a-long-name/a-repository-with-a-long-name-too";
+
+beforeEach(async () => {
+  await page.viewport(1024, 720);
+  let settings = {
+    appearance: { theme: "system", text_size: "default", tables: "bordered", table_width: "fit" },
+    sidebar: { open: true },
+    notifications: {},
+    shortcut: {},
+    workspaces: { selected: "w_work" },
+  };
+  core.answer("settings", () => settings);
+  core.answer("patchSettings", (body: unknown) => (settings = { ...settings, ...(body as object) }));
+  core.answer("listReviews", { reviews: [], total: 0 });
+  core.answer("projects", {
+    projects: [],
+    loose: [
+      { repo: "acme/api", workspace_id: "w_work", sessions: 12, open_items: 1 },
+      { repo: "acme/empty", workspace_id: "w_work", sessions: 0, open_items: 0 },
+      { repo: LONG, workspace_id: "w_work", sessions: 128, open_items: 112, prefix: "LONG" },
+      { repo: "me/blog", workspace_id: "w_home", sessions: 1, open_items: 3 },
+    ],
+    workspaces: [
+      { id: "w_work", name: "Work", default: true, notify: "all" },
+      { id: "w_home", name: "Home", notify: "all" },
+    ],
+  });
+});
+afterEach(() => {
+  cleanup();
+  core.reset();
+  forgetPages();
+});
+
+function App() {
+  const [open, setOpen] = useState(true);
+  const { pathname, search } = useLocation();
+  const { selected } = useWorkspace();
+  return (
+    <>
+      <output data-testid="at">{`${selected?.name} ${pathname}${search}`}</output>
+      <SettingsDialog open={open} section="projects" onSection={() => {}} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+const row = (repo: string) => page.getByTestId("project-repo").filter({ hasText: repo });
+const link = (repo: string, name: string) => row(repo).getByRole("link", { name, exact: true });
+const at = (text: string) => expect.poll(() => page.getByTestId("at").element().textContent).toBe(text);
+
+test("a repository shows how many sessions and open items it has, and nothing for none", async () => {
+  await render(<App />);
+  await expect.element(link("acme/api", "12 sessions")).toBeVisible();
+  await expect.element(link("acme/api", "1 open item")).toBeVisible();
+  expect(row("acme/empty").getByRole("link").elements()).toHaveLength(0);
+});
+
+test("a count closes Settings and opens the page that lists what it counts", async () => {
+  await render(<App />);
+  await link("acme/api", "12 sessions").click();
+  await at("Work /sessions?repo=acme%2Fapi");
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("a count of a repository in another workspace selects that workspace", async () => {
+  await render(<App />);
+  await page.getByRole("tab", { name: /^Home/ }).click();
+  await link("me/blog", "3 open items").click();
+  await at("Home /items?repo=me%2Fblog");
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("the counts go under a long repository name in a narrow window", async () => {
+  await page.viewport(640, 720);
+  await render(<App />);
+  await expect.element(link(LONG, "128 sessions")).toBeVisible();
+  const line = row(LONG).element();
+  expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
+  const box = (selector: string) => line.querySelector(selector)!.getBoundingClientRect();
+  expect(box(".project-counts").top).toBeGreaterThanOrEqual(box(".project-repo-name").bottom);
+  // the name has the width of the row to itself
+  expect(box(".project-repo-name").width).toBeGreaterThan(200);
+});

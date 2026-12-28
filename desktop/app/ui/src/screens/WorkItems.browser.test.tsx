@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { flushSync } from "react-dom";
-import { useLocation } from "react-router";
+import { Link, useLocation } from "react-router";
 import type { Notice, ServerSettings, WorkItem } from "../api/types";
 import { core } from "../testing/core";
 import { workItem } from "../testing/items";
@@ -199,6 +199,21 @@ describe("the filters", () => {
     await userEvent.keyboard("{Alt>}t{/Alt}");
     await expect.element(page.getByLabelText("Comment")).toHaveFocus();
     expect(page.getByLabelText("Search work items").element()).not.toBe(document.activeElement);
+  });
+
+  test("a link to the page with another filter empties the search field", async () => {
+    core.answer("items", { items: [workItem({ title: "One", number: 1 })] });
+    await render(
+      <>
+        <WorkItems />
+        <Link to="/items?repo=acme%2Fapi">Its items</Link>
+      </>,
+      { route: "/items" },
+    );
+    await userEvent.type(page.getByLabelText("Search work items"), "one");
+    await expect.element(page.getByLabelText("Search work items")).toHaveValue("one");
+    await userEvent.click(page.getByRole("link", { name: "Its items" }));
+    await expect.element(page.getByLabelText("Search work items")).toHaveValue("");
   });
 
   test("Clear filters also empties the search field", async () => {

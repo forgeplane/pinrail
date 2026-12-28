@@ -657,7 +657,12 @@ export function SettingsDialog({
           ) : null}
 
           {section === "projects" ? (
-            <ProjectsSection focus={match} startNew={newProject} onStarted={onNewProjectStarted ?? (() => {})} />
+            <ProjectsSection
+              focus={match}
+              startNew={newProject}
+              onStarted={onNewProjectStarted ?? (() => {})}
+              onLeave={onClose}
+            />
           ) : null}
 
           {section === "browser" ? <BrowserSection /> : null}
