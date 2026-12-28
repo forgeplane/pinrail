@@ -1117,17 +1117,13 @@ impl super::Runtime {
             return Ok(None);
         };
         drop(spawns);
+        let signal = signal_of(params);
         let reason = if params["reason"] == "stopped" {
             "stopped"
         } else {
-            exit_reason(&run, params["code"].as_i64(), params["signal"].as_str())
+            exit_reason(&run, params["code"].as_i64(), signal.as_deref())
         };
-        self.end(
-            &run.id,
-            reason,
-            params["code"].as_i64(),
-            params["signal"].as_str(),
-        )
+        self.end(&run.id, reason, params["code"].as_i64(), signal.as_deref())
     }
 
     /// Marks that the host's terminals are about to be listed, for
@@ -1211,11 +1207,12 @@ impl super::Runtime {
                 self.spawned(&run.id, terminal, process_of(found))?;
             }
             if let Some(exit) = found.get("exit") {
+                let signal = signal_of(exit);
                 done.ended.extend(self.end(
                     &run.id,
-                    exit_reason(&run, exit["code"].as_i64(), exit["signal"].as_str()),
+                    exit_reason(&run, exit["code"].as_i64(), signal.as_deref()),
                     exit["code"].as_i64(),
-                    exit["signal"].as_str(),
+                    signal.as_deref(),
                 )?);
             } else {
                 live.insert(run.id);
@@ -1618,6 +1615,29 @@ fn exit_reason(run: &RunRow, code: Option<i64>, signal: Option<&str>) -> &'stati
     } else {
         "exited"
     }
+}
+
+/// The signal that ended a terminal, from the number its host gives: its
+/// name, such as `KILL`, or the number for one that computers number
+/// differently.
+fn signal_of(exit: &Value) -> Option<String> {
+    let number = exit["signal"].as_i64()?;
+    let name = match number {
+        1 => "HUP",
+        2 => "INT",
+        3 => "QUIT",
+        4 => "ILL",
+        5 => "TRAP",
+        6 => "ABRT",
+        8 => "FPE",
+        9 => "KILL",
+        11 => "SEGV",
+        13 => "PIPE",
+        14 => "ALRM",
+        15 => "TERM",
+        _ => return Some(number.to_string()),
+    };
+    Some(name.to_string())
 }
 
 /// The agent process a spawn reply or a listed terminal names: its pid and

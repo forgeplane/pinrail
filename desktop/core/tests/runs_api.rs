@@ -2855,3 +2855,24 @@ async fn a_parent_names_the_session_it_started_by_its_handle() {
     assert_eq!(found["id"], again["session"]["id"]);
     assert_eq!(found["run"], again["run"]["id"]);
 }
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_whose_agent_was_killed_names_the_signal() {
+    let app = linked().await;
+    let work = folder(&app, "app");
+    let body = json!({"agent": "claude-code", "folder": work});
+    let (status, started) = call(&app, "POST", "/api/v1/runs", Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{started}");
+    let run = started["run"]["id"].as_str().unwrap();
+    let (pid, _) = common::db(&app).run(run).unwrap().unwrap().process.unwrap();
+    let killed = std::process::Command::new("kill")
+        .args(["-KILL", &pid.to_string()])
+        .status()
+        .unwrap();
+    assert!(killed.success());
+    let ended = run_becomes(&app, run, |run| run["state"] == "ended").await;
+    assert_eq!(ended["end_reason"], "exited");
+    assert_eq!(ended["exit_code"], Value::Null);
+    assert_eq!(ended["exit_signal"], "KILL");
+}

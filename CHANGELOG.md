@@ -50,6 +50,7 @@ The `pinrail` command ships inside the app and carries the app's version.
   held key now opens up to eight items a second.
 - List and connect an agent that is installed on a remote host but has never
   run there. Its page said that no agents were found.
+- Show the signal that ended an agent, such as KILL, in its session.
 
 ## [0.9.0] - 2026-12-27
 
