@@ -68,6 +68,9 @@ pub struct SessionRow {
     pub parent: Option<(String, String)>,
     /// the server its latest run is on, or `None` on this computer
     pub host: Option<String>,
+    /// how its latest run ended: `reason`, `exit_code` and `exit_signal`;
+    /// `None` while it runs, or when Pinrail never ran the session
+    pub run_end: Option<Value>,
 }
 
 /// What a status says: a step of the agent's work, the start of a task,
@@ -840,7 +843,14 @@ impl Db {
                 args.push(attention.clone());
                 slots.push(format!("?{}", args.len()));
             }
-            wheres.push(format!("({ATTENTION}) IN ({})", slots.join(", ")));
+            let mut asked = format!("({ATTENTION}) IN ({})", slots.join(", "));
+            // one whose agent exited is stopped too while its last turn
+            // shows as finished
+            if filters.attention.iter().any(|a| a == "stopped") {
+                asked =
+                    format!("({asked} OR (p.state = 'stopped' AND ({ATTENTION}) = 'finished'))");
+            }
+            wheres.push(asked);
         }
         let wheres = format!(" WHERE {}", wheres.join(" AND "));
         let sessions = format!("{}{wheres}", select(false));
@@ -1229,7 +1239,12 @@ fn select(one: bool) -> String {
       WHERE b.agent = s.agent AND b.session = s.id ORDER BY b.bound_at LIMIT 1) AS parent_session,
     (SELECT r.host_id FROM run_sessions b JOIN runs r ON r.id = b.run_id
       WHERE b.agent = s.agent AND b.session = s.id
-      ORDER BY r.started_at DESC, r.id DESC LIMIT 1) AS host
+      ORDER BY r.started_at DESC, r.id DESC LIMIT 1) AS host,
+    (SELECT CASE WHEN r.state = 'ended' THEN json_object(
+        'reason', r.end_reason, 'exit_code', r.exit_code, 'exit_signal', r.exit_signal) END
+      FROM run_sessions b JOIN runs r ON r.id = b.run_id
+      WHERE b.agent = s.agent AND b.session = s.id
+      ORDER BY r.started_at DESC, r.id DESC LIMIT 1) AS run_end
   FROM sessions s
   LEFT JOIN c ON c.agent = s.agent AND c.id = s.id
   LEFT JOIN session_presence p ON p.agent = s.agent AND p.session = s.id",
@@ -1304,6 +1319,9 @@ fn row_to_session(row: &rusqlite::Row<'_>) -> rusqlite::Result<SessionRow> {
         host: row
             .get::<_, Option<String>>("host")?
             .filter(|host| host != crate::runtime::LOCAL),
+        run_end: row
+            .get::<_, Option<String>>("run_end")?
+            .and_then(|end| serde_json::from_str(&end).ok()),
         presence: match row.get::<_, Option<String>>("p_state")? {
             None => None,
             Some(state) => {

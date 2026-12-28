@@ -1865,10 +1865,14 @@ impl SessionWait {
         let Some(attention) = Attention::parse(&session.attention) else {
             return false;
         };
-        if !self.until.contains(&attention) {
+        let presence = session.presence.as_ref();
+        // a session whose agent exited is stopped, also while its last turn
+        // shows as finished or something waits for the person
+        let stopped = self.until.contains(&Attention::Stopped)
+            && presence.is_some_and(|p| p.state == "stopped");
+        if !stopped && !self.until.contains(&attention) {
             return false;
         }
-        let presence = session.presence.as_ref();
         if let Some(message) = message {
             // an agent with no prompt hook never confirms a typed one
             let received = match message.state.as_str() {
@@ -1880,12 +1884,14 @@ impl SessionWait {
             // then shows the state that follows it
             let reported_since =
                 received.is_some_and(|at| presence.is_some_and(|p| p.updated_at > at));
-            if !reported_since {
+            // an agent that exited since the message was sent does not read it
+            let exited_since = stopped && presence.is_some_and(|p| p.state_since > message.sent_at);
+            if !reported_since && !exited_since {
                 return false;
             }
         }
         match (self.after_turn, attention) {
-            (Some(turn), Attention::Idle | Attention::Finished) => {
+            (Some(turn), Attention::Idle | Attention::Finished) if !stopped => {
                 presence.is_some_and(|p| p.turn > turn)
             }
             _ => true,

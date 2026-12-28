@@ -702,6 +702,7 @@ pub(crate) fn session_json(session: &SessionRow) -> Value {
         "parent": session.parent.as_ref().map(|(agent, id)| json!({"agent": agent, "id": id})),
         // the server its latest run is on, whose paths its folder names
         "host": session.host,
+        "run_end": session.run_end,
         "resume": resume_abilities(session),
         // whether Pinrail can type a message into its agent's terminal
         "types": pinrail_runtime::adapter(&session.agent).is_some_and(|a| a.submit().is_some()),

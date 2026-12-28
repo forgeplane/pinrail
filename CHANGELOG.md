@@ -50,6 +50,10 @@ The `pinrail` command ships inside the app and carries the app's version.
   held key now opens up to eight items a second.
 - List and connect an agent that is installed on a remote host but has never
   run there. Its page said that no agents were found.
+- Show in `pinrail session show`, `session wait` and `sessions` that an agent
+  has exited, with its exit code or signal and the command that resumes it. The
+  session showed as finished. `session wait --until stopped` now also returns
+  when the agent exits after a finished turn.
 - Show the signal that ended an agent, such as KILL, in its session.
 
 ## [0.9.0] - 2026-12-27

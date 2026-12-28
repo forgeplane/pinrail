@@ -95,16 +95,45 @@ fn name(session: &Value) -> &str {
 }
 
 /// The session's agent, its state, and its repository or else its folder.
+/// A session whose agent exited is stopped, whatever else it asks of the
+/// person: the core calls it finished until they have seen its last turn.
 fn standing(session: &Value) -> Vec<String> {
     let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
-    let mut parts = vec![
-        text(&session["agent"]),
-        text(&session["attention"]).replace('_', " "),
-    ];
+    let mut parts = vec![text(&session["agent"])];
+    let attention = text(&session["attention"]);
+    if is_stopped(session) {
+        if attention == "needs_you" {
+            parts.push("needs you".to_string());
+        }
+        parts.push(format!("stopped{}", how_ended(session)));
+    } else {
+        parts.push(attention.replace('_', " "));
+    }
     if let Some(place) = session["repo"].as_str().or(session["folder"].as_str()) {
         parts.push(place.to_string());
     }
     parts
+}
+
+/// Whether the session's agent has exited or was stopped.
+fn is_stopped(session: &Value) -> bool {
+    session["attention"] == "stopped" || session["presence"]["state"] == "stopped"
+}
+
+/// How a stopped session's agent ended, as ` (exited with code 1)`: from its
+/// latest run, or from what its hooks reported when Pinrail did not run it.
+/// Empty for one stopped on purpose.
+fn how_ended(session: &Value) -> String {
+    let end = &session["run_end"];
+    let reason = end["reason"]
+        .as_str()
+        .or(session["presence"]["stop_reason"].as_str());
+    match (reason, &end["exit_code"], end["exit_signal"].as_str()) {
+        (None | Some("stopped"), ..) => String::new(),
+        (Some("exited"), _, Some(signal)) => format!(" (ended by signal {signal})"),
+        (Some("exited"), Value::Number(code), _) => format!(" (exited with code {code})"),
+        (Some(reason), ..) => format!(" ({})", reason.replace('_', " ")),
+    }
 }
 
 #[derive(Args, Debug)]
@@ -363,8 +392,7 @@ fn stopped(client: &Client, agent: &str, id: &str) -> bool {
     client
         .get(&path, &[("parts", String::new())])
         .is_ok_and(|shown| {
-            shown["session"]["attention"] == "stopped"
-                && shown["session"]["resume"]["resume"] == true
+            is_stopped(&shown["session"]) && shown["session"]["resume"]["resume"] == true
         })
 }
 
@@ -516,6 +544,12 @@ pub(crate) fn show_md(thread: &Value) -> String {
         session["id"].as_str().unwrap_or_default(),
         standing(session).join(" · ")
     );
+    if is_stopped(session) && session["resume"]["resume"] == true {
+        md.push_str(&format!(
+            "The agent is not running. To continue the session, run: pinrail resume {}\n",
+            session["id"].as_str().unwrap_or_default()
+        ));
+    }
     let statuses = thread["statuses"].as_array().cloned().unwrap_or_default();
     let started = statuses.iter().rposition(|s| s["kind"] == "start");
     let last = statuses.iter().rev().find(|s| s["kind"] != "note");

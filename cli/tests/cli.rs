@@ -785,6 +785,45 @@ fn session_show_prints_the_state_the_stage_what_waits_and_the_stage_s_notes() {
 }
 
 #[test]
+fn session_show_says_how_the_agent_of_a_finished_or_waiting_session_exited() {
+    let show = |attention: &str, end: &str| {
+        let session = format!(
+            r#""attention": "{attention}", "resume": {{"resume": true}}, "run_end": {end},
+               "presence": {{"state": "stopped", "stop_reason": "exited"}}"#
+        );
+        let thread = THREAD.replace(r#""attention": "finished""#, &session);
+        let server = MockServer::start(Box::new(move |_, _, _| (200, thread.clone())));
+        let out = pinrail()
+            .args(["session", "show", "codex/ses_1"])
+            .env("PINRAIL_JSON", "0")
+            .env("PINRAIL_URL", &server.url)
+            .output()
+            .unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        text.lines().skip(1).take(2).collect::<Vec<_>>().join("\n")
+    };
+    let resume = "The agent is not running. To continue the session, run: pinrail resume ses_1";
+    let exited = |code: &str, signal: &str| {
+        format!(r#"{{"reason": "exited", "exit_code": {code}, "exit_signal": {signal}}}"#)
+    };
+    assert_eq!(
+        show("finished", &exited("1", "null")),
+        format!("codex · stopped (exited with code 1) · forgeplane/pinrail\n{resume}")
+    );
+    assert_eq!(
+        show("needs_you", &exited("null", "\"KILL\"")),
+        format!(
+            "codex · needs you · stopped (ended by signal KILL) · forgeplane/pinrail\n{resume}"
+        )
+    );
+    // a session Pinrail did not start has no run
+    assert_eq!(
+        show("finished", "null"),
+        format!("codex · stopped (exited) · forgeplane/pinrail\n{resume}")
+    );
+}
+
+#[test]
 fn session_show_finds_a_session_by_its_id_or_its_agent_and_id() {
     let server = MockServer::start(Box::new(|method, path, _| match (method, path) {
         ("GET", "/api/v1/sessions?q=ses_1&limit=5") => (
@@ -6075,7 +6114,8 @@ fn send_to_a_stopped_session_says_how_to_resume_it() {
         }
         ("GET", "/api/v1/sessions/codex/ses_1?parts=") => (
             200,
-            r#"{"session":{"agent":"codex","id":"ses_1","attention":"stopped",
+            r#"{"session":{"agent":"codex","id":"ses_1","attention":"finished",
+                "presence":{"state":"stopped","stop_reason":"exited"},
                 "resume":{"resume":true,"while_running":false}}}"#
                 .into(),
         ),

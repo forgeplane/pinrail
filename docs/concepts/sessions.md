@@ -65,7 +65,7 @@ A session with neither source shows no state of its own. It shows only what wait
 | **Finished** | The agent finished a turn since you last looked. The session counts as seen once you have had it open for a second. |
 | **Working** | The agent works on a turn. |
 | **Idle** | The agent waits for your next prompt. |
-| **Stopped** | The agent exited, or you stopped it. |
+| **Stopped** | The agent exited, or you stopped it. When the agent exits after a turn that you have not seen, the session shows **Finished** until you open it. |
 
 ![A session's page with the sidebar grouped by status. Needs you, Finished, Working, Idle and Stopped each list their sessions, with a mark on each agent's icon. A chip beside the open session's title says that the agent has worked for eight minutes.](screenshot:session-states "Sessions under their states in the sidebar, and the chip beside a session's title.")
 

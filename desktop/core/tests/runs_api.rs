@@ -2856,6 +2856,35 @@ async fn a_parent_names_the_session_it_started_by_its_handle() {
     assert_eq!(found["run"], again["run"]["id"]);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_says_how_its_latest_run_ended() {
+    let app = linked().await;
+    let work = folder(&app, "app");
+    let session = async |id: &str| {
+        let path = format!("/api/v1/sessions/claude-code/{id}");
+        call(&app, "GET", &path, None).await.1["session"].clone()
+    };
+    let start = async || {
+        let body = json!({"agent": "claude-code", "folder": work});
+        let (status, started) = call(&app, "POST", "/api/v1/runs", Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{started}");
+        started
+    };
+    let running = start().await;
+    let id = running["session"]["id"].as_str().unwrap();
+    assert_eq!(session(id).await["run_end"], Value::Null);
+
+    std::fs::write(format!("{work}/exit"), "3").unwrap();
+    let exited = start().await;
+    let run = exited["run"]["id"].as_str().unwrap();
+    run_becomes(&app, run, |run| run["state"] == "ended").await;
+    let end = session(exited["session"]["id"].as_str().unwrap()).await["run_end"].clone();
+    assert_eq!(
+        end,
+        json!({"reason": "exited", "exit_code": 3, "exit_signal": null})
+    );
+}
+
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_run_whose_agent_was_killed_names_the_signal() {

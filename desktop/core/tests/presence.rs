@@ -2115,6 +2115,73 @@ async fn waiting_on_a_session_answers_once_it_reaches_a_state_asked_for() {
 }
 
 #[tokio::test]
+async fn waiting_for_a_stop_answers_when_the_agent_exits_after_a_finished_turn() {
+    let app = app();
+    report(&app, "s-1", "prompt", 1, json!({})).await;
+    let stage = json!({"text": "Fix the login", "kind": "start"});
+    let path = "/api/v1/sessions/claude-code/s-1/status";
+    call(&app, "POST", path, Some(stage)).await;
+    report(&app, "s-1", "turn_ended", 2, json!({"end": "done"})).await;
+    let id = common::sid(&app, "claude-code", "s-1");
+    let wait = |until: &str, timeout: u64| {
+        format!("/api/v1/sessions/claude-code/{id}/wait?until={until}&timeout={timeout}")
+    };
+    // finished, and its agent still runs
+    let (code, _) = call(&app, "GET", &wait("stopped", 0), None).await;
+    assert_eq!(code, StatusCode::NO_CONTENT);
+
+    let until_stopped = wait("stopped", 10);
+    let ((code, session), _) = tokio::join!(call(&app, "GET", &until_stopped, None), async {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        report(
+            &app,
+            "s-1",
+            "ended",
+            3,
+            json!({"detail": {"reason": "exited"}}),
+        )
+        .await;
+    });
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(session["presence"]["state"], "stopped");
+    assert_eq!(session["presence"]["stop_reason"], "exited");
+    // the app still shows its last turn as unread
+    assert_eq!(session["attention"], "finished");
+
+    // the list finds it as stopped too
+    let (_, listed) = call(&app, "GET", "/api/v1/sessions?attention=stopped", None).await;
+    assert_eq!(listed["total"], 1, "{listed}");
+    assert_eq!(listed["sessions"][0]["id"], id.as_str());
+}
+
+#[tokio::test]
+async fn waiting_on_a_message_answers_when_the_agent_exits_without_reading_it() {
+    let app = app();
+    report(&app, "s-1", "prompt", 1, json!({})).await;
+    let path = "/api/v1/sessions/claude-code/s-1/status";
+    call(&app, "POST", path, Some(json!({"text": "Working"}))).await;
+    let id = common::sid(&app, "claude-code", "s-1");
+    let path = format!("/api/v1/sessions/claude-code/{id}/messages");
+    let (_, sent) = call(&app, "POST", &path, Some(json!({"text": "Go on"}))).await;
+    let wait = format!(
+        "/api/v1/sessions/claude-code/{id}/wait?until=finished,stopped&message={}&timeout=10",
+        sent["id"]
+    );
+    let ((code, session), _) = tokio::join!(call(&app, "GET", &wait, None), async {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        report(
+            &app,
+            "s-1",
+            "ended",
+            60,
+            json!({"detail": {"reason": "exited"}}),
+        )
+        .await;
+    });
+    assert_eq!(code, StatusCode::OK, "{session}");
+}
+
+#[tokio::test]
 async fn waiting_on_a_message_answers_only_once_the_agent_has_it() {
     let app = app();
     report(&app, "s-1", "prompt", 1, json!({})).await;

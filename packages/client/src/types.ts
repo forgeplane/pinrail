@@ -267,6 +267,9 @@ export type Session = {
   /** the id of the server its latest run is on, whose paths its folder
    *  names, or null on this computer */
   host?: string | null;
+  /** how its latest run ended; null while it runs, or when Pinrail never
+   *  ran the session */
+  run_end?: { reason: string; exit_code: number | null; exit_signal: string | null } | null;
 };
 
 /** Whether a session needs the person, finished since they last looked,
