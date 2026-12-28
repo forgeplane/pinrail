@@ -261,6 +261,21 @@ impl Db {
         Ok((projects, loose))
     }
 
+    /// The prefixes of old keys that still find an item, each with the
+    /// highest number it has given: those a repository had before, and those
+    /// of the repositories that the listing leaves out, as when their items
+    /// moved to another one.
+    pub fn old_prefixes(&self) -> rusqlite::Result<Vec<(String, i64)>> {
+        let conn = self.read();
+        let mut stmt = conn.prepare(&format!(
+            "SELECT o.prefix, g.last_item FROM repo_old_prefixes o JOIN repos g ON g.id = o.repo_id
+             UNION ALL
+             SELECT g.prefix, g.last_item FROM repos g WHERE g.prefix IS NOT NULL AND NOT {SHOWN}"
+        ))?;
+        stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect()
+    }
+
     /// The project a repository is in, if any.
     pub fn project_of_repo(&self, repo: &str) -> rusqlite::Result<Option<ProjectRef>> {
         let conn = self.read();

@@ -174,7 +174,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
           .map((r) => r.prefix)
           .filter((p): p is string => !!p);
         prefixes.current = new Set(known);
-        setItemPrefixes(known);
+        setItemPrefixes(known, listing.old_prefixes);
       })
       .catch(() => {});
     return () => {

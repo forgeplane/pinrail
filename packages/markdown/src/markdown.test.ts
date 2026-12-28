@@ -178,6 +178,15 @@ describe("work item keys", () => {
     expect(html).not.toContain('data-item="PIN-0"');
   });
 
+  test("an old key links up to the highest number its prefix has given", () => {
+    setItemPrefixes(["FIR"], { DEE: 64 });
+    const html = renderMarkdown("See DEE-3.\n\n| Item |\n| --- |\n| `DEE-64` |\n\nNot DEE-65 or `DEE-66`.");
+    expect(html).toContain('<a href="#/items?open=DEE-3" class="item-ref" data-item="DEE-3">DEE-3</a>');
+    expect(html).toContain('data-item="DEE-64"');
+    expect(html).not.toContain('data-item="DEE-65"');
+    expect(html).toContain("<code>DEE-66</code>");
+  });
+
   test("a key in code commands, fences or links stays as written", () => {
     setItemPrefixes(["PIN"]);
     const html = renderMarkdown(

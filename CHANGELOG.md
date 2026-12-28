@@ -79,6 +79,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   minutes when it ran just as Pinrail connected to the host.
 - Fix **Log in** on a host when the login ends at once: the host stayed logged
   out, and the next **Log in** opened a terminal that had already exited.
+- Keep the old keys of work items as links in messages, notes and comments after
+  the items move to another repository or its key prefix changes.
 
 ## [0.9.0] - 2026-12-27
 

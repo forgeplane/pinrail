@@ -1,10 +1,10 @@
 // The work items, reviews and sessions a text names: a work item's key,
-// such as PIN-42, whose prefix is a repository's, a review's id, such as
+// such as PIN-42, whose prefix is or was a repository's, a review's id, such as
 // r_01M95JC1DSDFWZSDR00000004T, and a session's id, such as
 // ses_01M9EJEEHF581KQCG000000001. The message box and the thread show each
 // as a pill, and the text itself keeps the key or the id.
 
-import { isItemPrefix } from "./markdown";
+import { isItemKey } from "./markdown";
 
 /** A key or an id the text names. */
 export type Ref = { kind: "item" | "review" | "session"; token: string };
@@ -21,7 +21,7 @@ export function refParts(text: string): RefPart[] {
   let at = 0;
   for (const match of text.matchAll(TOKEN)) {
     const kind = match[1] !== undefined ? "item" : match[2] === "ses" ? "session" : "review";
-    if (kind === "item" && !isItemPrefix(match[1])) continue;
+    if (kind === "item" && !isItemKey(match[0])) continue;
     const start = match.index ?? 0;
     if (start > at) parts.push(text.slice(at, start));
     parts.push({ kind, token: match[0] });

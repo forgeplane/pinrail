@@ -57,11 +57,11 @@ function fileLinks(markdown: typeof md) {
 }
 
 // A work item's key, such as PIN-42, in plain text or alone in inline code
-// becomes a link to the item when its prefix is a repository's, a review's
+// becomes a link to the item when its prefix is or was a repository's, a review's
 // id, such as r_01M95JC1DSDFWZSDR00000004T, a link to the review, and a
 // session's id, such as ses_01M9EJEEHF581KQCG000000001, a link to the
 // session; in code commands, fenced blocks and links they stay as written.
-let prefixes = new Set<string>();
+let prefixes = new Map<string, number>();
 let prefixVersion = 0;
 const prefixListeners = new Set<() => void>();
 const KEY = /\b([A-Z]{2,5})-([1-9][0-9]{0,8})\b|\b(r|ses)_[0-9A-Z]{26}\b/g;
@@ -73,11 +73,12 @@ type KeyKind = "item" | "review" | "session";
 const kindOf = (match: RegExpMatchArray): KeyKind =>
   match[1] !== undefined ? "item" : match[3] === "ses" ? "session" : "review";
 
-/** The repositories' key prefixes the app knows, for the links to items. */
-export function setItemPrefixes(next: string[]) {
-  const set = new Set(next);
-  if (set.size === prefixes.size && [...set].every((p) => prefixes.has(p))) return;
-  prefixes = set;
+/** The repositories' key prefixes the app knows, for the links to items, and
+ *  the `old` ones, each with the highest number it has given. */
+export function setItemPrefixes(next: string[], old: Record<string, number> = {}) {
+  const map = new Map([...Object.entries(old), ...next.map((p) => [p, Infinity] as const)]);
+  if (map.size === prefixes.size && [...map].every(([p, last]) => prefixes.get(p) === last)) return;
+  prefixes = map;
   prefixVersion++;
   for (const listen of prefixListeners) listen();
 }
@@ -90,8 +91,12 @@ export function onItemPrefixes(listen: () => void): () => void {
 
 export const itemPrefixesVersion = () => prefixVersion;
 
-/** Whether `prefix` is a repository's key prefix the app knows. */
-export const isItemPrefix = (prefix: string) => prefixes.has(prefix);
+/** Whether a key, such as PIN-42, has a prefix the app knows, and a number
+ *  the prefix can have given. */
+export function isItemKey(key: string): boolean {
+  const [prefix, number] = key.split("-");
+  return Number(number) <= (prefixes.get(prefix) ?? 0);
+}
 
 // a block of code fenced as diff or patch shows as a diff view
 function diffFences(markdown: typeof md) {
@@ -143,7 +148,7 @@ function linkKeys(rules: Rules) {
         if (token.type === "code_inline") {
           const match = SOLO_KEY.exec(token.content.trim());
           const kind = match ? kindOf(match) : "item";
-          if (match && (kind !== "item" || prefixes.has(match[1]))) {
+          if (match && (kind !== "item" || isItemKey(match[0]))) {
             out.push(...keyLink(match[0], kind));
           } else {
             out.push(token);
@@ -157,7 +162,7 @@ function linkKeys(rules: Rules) {
         let at = 0;
         for (const match of token.content.matchAll(KEY)) {
           const kind = kindOf(match);
-          if (kind === "item" && !prefixes.has(match[1])) continue;
+          if (kind === "item" && !isItemKey(match[0])) continue;
           const start = match.index ?? 0;
           if (start > at) {
             const before = new state.Token("text", "", 0);

@@ -117,6 +117,37 @@ async fn a_repository_counts_its_open_work_items() {
 }
 
 #[tokio::test]
+async fn the_listing_has_the_old_prefixes_that_still_find_items() {
+    let app = app();
+    for (repo, title) in [("deep", "One"), ("deep", "Two"), ("acme/web", "Three")] {
+        let body = json!({"repo": repo, "title": title});
+        let (status, item) = call(&app, "POST", "/api/v1/items", Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{item}");
+    }
+    assert_eq!(listing(&app).await["old_prefixes"], json!({}));
+
+    // the prefix of a repository that is listed no more, as its items moved
+    for key in ["DEE-1", "DEE-2"] {
+        let path = format!("/api/v1/items/{key}");
+        let (code, item) = call(&app, "PATCH", &path, Some(json!({"repo": "me/blink"}))).await;
+        assert_eq!(code, StatusCode::OK, "{item}");
+    }
+    // and one that was changed, each with the highest number it has given
+    let (code, changed) = call(
+        &app,
+        "PATCH",
+        "/api/v1/repos/acme%2Fweb",
+        Some(json!({"prefix": "SITE"})),
+    )
+    .await;
+    assert!(code.is_success(), "{changed}");
+    assert_eq!(
+        listing(&app).await["old_prefixes"],
+        json!({"DEE": 2, "WEB": 1})
+    );
+}
+
+#[tokio::test]
 async fn reviews_and_sessions_name_their_project_and_filter_by_it() {
     let app = app();
     let schema = send(&app, review("forgeplane/pinrail", "s-1", "Schema")).await;

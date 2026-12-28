@@ -158,7 +158,14 @@ export type Workspace = {
 
 /** The projects by name, the repositories in none, and the workspaces in
  *  the person's order. */
-export type ProjectsListing = { projects: Project[]; loose: ProjectRepo[]; workspaces: Workspace[] };
+export type ProjectsListing = {
+  projects: Project[];
+  loose: ProjectRepo[];
+  workspaces: Workspace[];
+  /** the prefixes of old keys that still find an item, each with the highest
+   *  number it has given; missing from an older core */
+  old_prefixes?: Record<string, number>;
+};
 
 /** What a plugin takes: kinds as `.ext` or media types, and its limits. */
 export type AttachmentRules = {

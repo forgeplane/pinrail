@@ -132,7 +132,7 @@ export function Sessions({
             .map((r) => r.prefix)
             .filter((p): p is string => !!p);
           knownPrefixes.current = new Set(known);
-          setItemPrefixes(known);
+          setItemPrefixes(known, listing.old_prefixes);
         })
         .catch(() => {}),
     [],

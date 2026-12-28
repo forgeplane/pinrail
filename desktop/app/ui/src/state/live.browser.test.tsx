@@ -6,6 +6,7 @@ import { page } from "vitest/browser";
 import type { Notice, Review } from "../api/types";
 import { core } from "../testing/core";
 import { cleanup, render } from "../testing/render";
+import { MarkdownHtml } from "../components/MarkdownHtml";
 import { useLive } from "./live";
 
 vi.mock("../api/client", async (real) => (await import("../testing/core")).fakeClient(await real()));
@@ -102,4 +103,17 @@ describe("the live state", () => {
     await expect.element(page.getByText("Connected: Ship it?")).toBeVisible();
     await expect.poll(() => core.calls("listReviews")).toHaveLength(2);
   });
+});
+
+test("the old keys of items that moved are links", async () => {
+  core.answer("projects", {
+    projects: [],
+    loose: [{ repo: "me/blink", workspace_id: "w", prefix: "FIR", sessions: 1, open_items: 2, waiting: 0 }],
+    workspaces: [],
+    old_prefixes: { DEE: 2 },
+  });
+  await render(<MarkdownHtml text="Done: `DEE-2` and FIR-1, not DEE-3" />);
+  await expect.element(page.getByRole("link", { name: "FIR-1" })).toBeVisible();
+  await expect.element(page.getByRole("link", { name: "DEE-2" })).toBeVisible();
+  expect(page.getByRole("link", { name: "DEE-3" }).elements()).toHaveLength(0);
 });

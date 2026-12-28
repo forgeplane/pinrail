@@ -55,14 +55,16 @@ impl Projects {
     }
 
     /// Every project with its repositories and what they hold, by name,
-    /// the repositories in no project, and the workspaces: `projects`,
-    /// `loose` and `workspaces`.
+    /// the repositories in no project, the workspaces, and the prefixes of
+    /// old keys that still find an item: `projects`, `loose`, `workspaces`
+    /// and `old_prefixes`.
     pub fn listing(&self) -> Result<Value, Error> {
         let (projects, loose) = self.db.projects(Utc::now())?;
         Ok(json!({
             "projects": projects.iter().map(|p| p.to_json()).collect::<Vec<_>>(),
             "loose": loose.iter().map(|r| r.to_json()).collect::<Vec<_>>(),
             "workspaces": self.workspaces()?,
+            "old_prefixes": self.db.old_prefixes()?.into_iter().collect::<std::collections::BTreeMap<_, _>>(),
         }))
     }
 

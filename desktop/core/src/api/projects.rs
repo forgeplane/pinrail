@@ -46,7 +46,8 @@ pub fn routes() -> Router<ApiState> {
 /// Every project with its repositories, by name, and the repositories in
 /// no project: `projects` and `loose`. Each repository and project carries
 /// its `sessions`, what is `waiting` in it and its latest activity,
-/// `last_at`.
+/// `last_at`. `old_prefixes` has the prefixes of old item keys that still
+/// find an item, each with the highest number it has given.
 async fn list(State(state): State<Arc<Pinrail>>) -> Result<Json<Value>, ApiError> {
     Ok(Json(state.projects().listing()?))
 }
