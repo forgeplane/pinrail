@@ -157,13 +157,20 @@ enum SessionCommand {
     #[command(verbatim_doc_comment)]
     Outline(TargetArgs),
     /// Wait until a session is in one of the given states, then print it as
-    /// show does
+    /// show does; or, with --news, wait for news of several sessions
     ///
     ///     pinrail session wait run_01J…
     ///     pinrail session wait ses_01J… --until finished --timeout 600
+    ///     pinrail session wait api web --news
+    ///     pinrail session wait --mine --news
     ///
     /// A session already in one of the states is printed at once. The
     /// command exits with 4 when --timeout runs out.
+    ///
+    /// News is a stage that ended, a note, a question or a review that
+    /// waits for the person, a turn that ended, or an agent that exited.
+    /// Each piece is printed once: news that came since the last wait is
+    /// printed at once.
     #[command(verbatim_doc_comment)]
     Wait(WaitArgs),
 }
@@ -172,8 +179,16 @@ enum SessionCommand {
 pub struct WaitArgs {
     /// The session: a run, such as run_01J…, a session, such as ses_01J…,
     /// an agent and its session, such as codex/ses_01J…, or the handle
-    /// this agent started it with
-    target: String,
+    /// this agent started it with. Several with --news
+    #[arg(required_unless_present = "mine", value_name = "TARGET")]
+    targets: Vec<String>,
+    /// With --news, every session this agent's session started, also those
+    /// it starts while the command waits
+    #[arg(long, requires = "news", conflicts_with = "targets")]
+    mine: bool,
+    /// Wait for the next news of the sessions, and print it
+    #[arg(long, conflicts_with = "until")]
+    news: bool,
     #[command(flatten)]
     until: Until,
 }
@@ -294,14 +309,159 @@ fn thread(client: &Client, agent: &str, id: &str) -> Result<Value> {
 }
 
 fn wait(client: &Client, args: WaitArgs, output: Output) -> Result<u8> {
-    let (agent, id) = resolve(client, &args.target)?;
-    match wait_for(client, (&agent, &id), &args.target, &args.until, &[])? {
+    if args.news {
+        return wait_news(client, &args, output);
+    }
+    let [target] = args.targets.as_slice() else {
+        bail!("without --news, name one session");
+    };
+    let (agent, id) = resolve(client, target)?;
+    match wait_for(client, (&agent, &id), target, &args.until, &[])? {
         Some(thread) => {
             output.data(&thread, show_md);
             Ok(0)
         }
         None => Ok(crate::EXIT_TIMEOUT),
     }
+}
+
+/// Waits for news of the sessions named, or of those this agent's session
+/// started, prints it, and then tells the core that it was printed: a wait
+/// that is stopped before loses none.
+fn wait_news(client: &Client, args: &WaitArgs, output: Output) -> Result<u8> {
+    let Some(me) = acting_session() else {
+        bail!(
+            "pinrail session wait --news gives an agent's session its news once, and no agent \
+             session was found: run it from an agent that sets its session id, such as \
+             CLAUDE_CODE_SESSION_ID"
+        );
+    };
+    let part = |field: &str| segment(me[field].as_str().unwrap_or_default());
+    let base = format!(
+        "/api/v1/sessions/{}/{}/news",
+        part("agent"),
+        part("session")
+    );
+    let mut query = Vec::new();
+    if !args.mine {
+        let named = args
+            .targets
+            .iter()
+            .map(|target| resolve(client, target).map(|(agent, id)| format!("{agent}/{id}")))
+            .collect::<Result<Vec<_>>>()?;
+        query.push(("sessions", named.join(",")));
+    }
+    let timeout = crate::wait_limit(args.until.timeout)?;
+    let deadline = (timeout > 0).then(|| Instant::now() + Duration::from_secs(timeout));
+    loop {
+        let poll = match deadline {
+            Some(deadline) => {
+                let left = deadline.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    eprintln!(
+                        "pinrail: timed out after {timeout}s with no news. To keep waiting, run \
+                         the command again."
+                    );
+                    return Ok(crate::EXIT_TIMEOUT);
+                }
+                left.as_secs().clamp(1, Client::POLL_SECS)
+            }
+            None => Client::POLL_SECS,
+        };
+        let Some(found) = client.long_poll(&format!("{base}/wait"), &query, poll)? else {
+            continue;
+        };
+        output.data(&found, news_md);
+        let told: Vec<Value> = found["sessions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|s| serde_json::json!({"id": s["session"]["id"], "event": s["event"]}))
+            .collect();
+        if !told.is_empty() {
+            client.post(
+                &format!("{base}/told"),
+                Some(&serde_json::json!({ "sessions": told })),
+            )?;
+        }
+        return Ok(0);
+    }
+}
+
+/// The news of each session, under a line that says which it is and how it
+/// stands.
+fn news_md(found: &Value) -> String {
+    let sessions = found["sessions"].as_array().cloned().unwrap_or_default();
+    if sessions.is_empty() {
+        return "No news, and none of these agents is running.\n".to_string();
+    }
+    let mut md = String::new();
+    for each in &sessions {
+        let session = &each["session"];
+        if !md.is_empty() {
+            md.push('\n');
+        }
+        let handle = each["handle"]
+            .as_str()
+            .map(|handle| format!("{handle} · "))
+            .unwrap_or_default();
+        md.push_str(&format!(
+            "{handle}{} ({}) · {}\n",
+            name(session),
+            session["id"].as_str().unwrap_or_default(),
+            standing(session).join(" · ")
+        ));
+        for piece in each["news"].as_array().into_iter().flatten() {
+            md.push_str(&piece_md(piece));
+        }
+    }
+    md
+}
+
+/// One piece of news, as an item of a list.
+fn piece_md(piece: &Value) -> String {
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
+    let line = match piece["kind"].as_str() {
+        Some("stage") => {
+            let ended = if piece["done"] == true {
+                "done"
+            } else {
+                "ended by the next stage"
+            };
+            let stage = piece["stage"]
+                .as_str()
+                .map_or("Work".to_string(), |stage| format!("Stage \"{stage}\""));
+            match piece["text"].as_str() {
+                Some(last) => format!("{stage} {ended}: {last}"),
+                None => format!("{stage} {ended}"),
+            }
+        }
+        // the lines of a note stay in its item
+        Some("note") => format!(
+            "Note: {}",
+            text(&piece["text"]).trim_end().replace('\n', "\n  ")
+        ),
+        Some("waiting") if piece["review"].is_object() => format!(
+            "Waits for the person: {} {} \"{}\"",
+            text(&piece["review"]["kind"]),
+            text(&piece["review"]["id"]),
+            text(&piece["review"]["title"])
+        ),
+        Some("waiting") => {
+            let wait = &piece["wait"];
+            let about = wait["summary"].as_str().or(wait["tool"].as_str());
+            let about = about.map(|about| format!(" ({about})")).unwrap_or_default();
+            format!("Waits for the person in its terminal{about}")
+        }
+        Some("ended") => {
+            let how = how_ended(&serde_json::json!({ "run_end": piece }));
+            format!("The agent has stopped{how}")
+        }
+        Some("turn") if piece["end"] == "failed" => "The agent's turn failed".to_string(),
+        Some("turn") => "The agent finished its turn".to_string(),
+        _ => return String::new(),
+    };
+    format!("- {line}\n")
 }
 
 /// Sends the session a message, as the person with the client `as_person`

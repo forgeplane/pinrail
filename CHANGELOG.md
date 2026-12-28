@@ -19,6 +19,10 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 - Choose the host in the menu beside **Start** in a work item's panel and
   beside **Add and start**, to start an agent on a remote host.
+- Add `pinrail session wait --news`, with which an agent waits for news of
+  several agents at once: a stage that ended, a note, a question for you, a turn
+  that ended or an exit. `--mine` covers every agent it started. Update the
+  skill in Settings › Agents.
 - Show the number of sessions and open work items beside each repository in
   **Settings › Projects**. Click a number to open the list.
 

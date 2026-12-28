@@ -914,6 +914,72 @@ fn session_wait_exits_4_when_the_timeout_runs_out() {
 }
 
 #[test]
+fn session_wait_for_news_prints_each_session_s_news_and_says_they_were_told() {
+    let server = MockServer::start(Box::new(|method, path, body| match (method, path) {
+        ("GET", p) if p.starts_with("/api/v1/sessions/claude-code/me/news/wait?") => {
+            assert!(!p.contains("sessions="), "{p}");
+            (
+                200,
+                r#"{"sessions": [
+                  {"handle": "api", "event": 12, "session": {"id": "ses_1", "agent": "codex",
+                     "generated_name": "Amber Iron", "attention": "working", "repo": "acme/api"},
+                   "news": [
+                     {"kind": "stage", "stage": "Fix the login", "done": true, "text": "Committed 3f2a"},
+                     {"kind": "stage", "stage": "Add tests", "done": false, "text": null},
+                     {"kind": "note", "text": "Two files:\n\n- a.rs\n"},
+                     {"kind": "waiting", "review": {"id": "r_1", "kind": "question", "title": "Which port?"}},
+                     {"kind": "waiting", "wait": {"kind": "permission", "tool": "Bash", "summary": null}},
+                     {"kind": "turn", "end": "done"}]},
+                  {"handle": null, "event": 9, "session": {"id": "ses_2", "agent": "codex",
+                     "generated_name": "Calm Neon", "attention": "finished",
+                     "presence": {"state": "stopped"},
+                     "run_end": {"reason": "exited", "exit_code": 1, "exit_signal": null}},
+                   "news": [{"kind": "ended", "reason": "exited", "exit_code": 1, "exit_signal": null}]}
+                ]}"#
+                .into(),
+            )
+        }
+        ("POST", "/api/v1/sessions/claude-code/me/news/told") => {
+            let body: serde_json::Value = serde_json::from_str(body).unwrap();
+            assert_eq!(
+                body,
+                serde_json::json!({"sessions": [{"id": "ses_1", "event": 12}, {"id": "ses_2", "event": 9}]})
+            );
+            (204, String::new())
+        }
+        other => panic!("unexpected {other:?}"),
+    }));
+    let out = pinrail()
+        .args(["session", "wait", "--mine", "--news"])
+        .env("PINRAIL_JSON", "0")
+        .env("PINRAIL_URL", &server.url)
+        .env("CLAUDECODE", "1")
+        .env("CLAUDE_CODE_SESSION_ID", "me")
+        .output()
+        .unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "api · Amber Iron (ses_1) · codex · working · acme/api\n\
+         - Stage \"Fix the login\" done: Committed 3f2a\n\
+         - Stage \"Add tests\" ended by the next stage\n\
+         - Note: Two files:\n  \n  - a.rs\n\
+         - Waits for the person: question r_1 \"Which port?\"\n\
+         - Waits for the person in its terminal (Bash)\n\
+         - The agent finished its turn\n\
+         \n\
+         Calm Neon (ses_2) · codex · stopped (exited with code 1)\n\
+         - The agent has stopped (exited with code 1)\n"
+    );
+    assert_eq!(server.requests().len(), 2);
+}
+
+#[test]
 fn session_outline_prints_a_stage_a_line() {
     let server = MockServer::start(Box::new(|method, path, _| {
         match (method, path) {

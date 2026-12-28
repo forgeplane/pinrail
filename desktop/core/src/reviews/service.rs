@@ -577,6 +577,75 @@ impl Reviews {
         }
     }
 
+    /// The news of `sessions`, or of every session that `waiter` started
+    /// when it is `None`, that `waiter` was not told of: waits for some, at
+    /// most `timeout`, and answers `None` when none came. Each session comes
+    /// with its news. When no agent of theirs runs, nothing can come, and it
+    /// answers none at once. [`Self::news_told`] marks them as told.
+    pub async fn wait_news(
+        &self,
+        waiter: &(String, String),
+        sessions: Option<&[(String, String)]>,
+        timeout: Duration,
+    ) -> Result<Option<Vec<(SessionRow, crate::db::SessionNews)>>, Error> {
+        const RECHECK: Duration = Duration::from_secs(5);
+        let mut rx = self.bus.subscribe();
+        let deadline = tokio::time::Instant::now() + timeout;
+        // the whole story of a session it started, and of another from now on
+        if let Some(sessions) = sessions {
+            let children = self.db.child_sessions(waiter)?;
+            for (_, session) in sessions.iter().filter(|s| !children.contains(s)) {
+                self.db.follow_news(&waiter.1, session)?;
+            }
+        }
+        loop {
+            let watched = match sessions {
+                Some(sessions) => sessions.to_vec(),
+                None => self.db.child_sessions(waiter)?,
+            };
+            let mut found = Vec::new();
+            let mut runs = false;
+            for (agent, session) in &watched {
+                // read first, so that the news of its end is not missed
+                runs = self.db.session_runs(session)? || runs;
+                let news = self.db.session_news(&waiter.1, session)?;
+                if !news.news.is_empty() {
+                    found.push((self.session_row(agent, session)?, news));
+                }
+            }
+            if !found.is_empty() || !runs {
+                return Ok(Some(found));
+            }
+            let now = tokio::time::Instant::now();
+            if now >= deadline {
+                return Ok(None);
+            }
+            tokio::select! {
+                notice = rx.recv() => {
+                    if let Err(tokio::sync::broadcast::error::RecvError::Closed) = notice {
+                        return Ok(None);
+                    }
+                }
+                _ = tokio::time::sleep_until(deadline.min(now + RECHECK)) => {}
+            }
+        }
+    }
+
+    /// Records that `waiter` was told of the news of a session up to an
+    /// event.
+    pub fn news_told(&self, waiter: &str, session: &str, event: i64) -> Result<(), Error> {
+        Ok(self.db.news_told(waiter, session, event)?)
+    }
+
+    /// The handle that `parent` gave `session`, by Pinrail's id.
+    pub fn handle_of(
+        &self,
+        parent: &(String, String),
+        session: &str,
+    ) -> Result<Option<String>, Error> {
+        Ok(self.db.handle_of(parent, session)?)
+    }
+
     /// What was sent from a session, oldest first: its questions with their
     /// payloads and its reviews without; with `only`, those of these ids.
     pub fn session_items(

@@ -16,6 +16,7 @@ mod item_work;
 mod items;
 mod messages;
 mod names;
+mod news;
 mod notifications;
 mod outcomes;
 mod plugins;
@@ -38,6 +39,7 @@ pub use items::{ItemFilters, ItemTag, Refused, Related, State, WorkItem};
 pub use messages::{
     Deleted, FIRST_TASK, MessageChange, MessageRow, Relation, Sender, SentMessage, message_notice,
 };
+pub use news::SessionNews;
 pub use notifications::{
     Counts, Listed, New, Notification, NotificationFilters, Notify, SUBJECT_KINDS,
 };

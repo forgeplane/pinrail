@@ -2905,3 +2905,205 @@ async fn a_run_whose_agent_was_killed_names_the_signal() {
     assert_eq!(ended["exit_code"], Value::Null);
     assert_eq!(ended["exit_signal"], "KILL");
 }
+
+/// Starts an agent from the session `parent-1`, with the handle `handle`.
+async fn start_child(app: &App, folder: &str, handle: &str) -> Value {
+    let (status, started) = call(
+        app,
+        "POST",
+        "/api/v1/runs",
+        Some(
+            json!({"agent": "claude-code", "folder": folder, "handle": handle,
+                    "parent": {"agent": "claude-code", "session": "parent-1"}}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{started}");
+    started
+}
+
+/// Sends a status of the session `id`.
+async fn say(app: &App, id: &str, kind: &str, text: &str) {
+    let path = format!("/api/v1/sessions/claude-code/{id}/status");
+    let (status, answer) = call(
+        app,
+        "POST",
+        &path,
+        Some(json!({"kind": kind, "text": text})),
+    )
+    .await;
+    assert!(status.is_success(), "{answer}");
+}
+
+/// The news that the session `parent-1` waits for, without telling the core
+/// that it was shown.
+async fn news(app: &App, sessions: Option<&str>, timeout: u64) -> (StatusCode, Value) {
+    let named = sessions.map_or(String::new(), |s| format!("&sessions=claude-code/{s}"));
+    let path = format!("/api/v1/sessions/claude-code/parent-1/news/wait?timeout={timeout}{named}");
+    call(app, "GET", &path, None).await
+}
+
+/// Tells the core that the news in `found` was shown.
+async fn told(app: &App, found: &Value) {
+    let sessions: Vec<Value> = found["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| json!({"id": s["session"]["id"], "event": s["event"]}))
+        .collect();
+    let path = "/api/v1/sessions/claude-code/parent-1/news/told";
+    let (status, _) = call(app, "POST", path, Some(json!({"sessions": sessions}))).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+}
+
+/// The news of the first session in `found`, without their times.
+fn pieces(found: &Value) -> Vec<Value> {
+    let mut news = found["sessions"][0]["news"].as_array().unwrap().clone();
+    for piece in &mut news {
+        let piece = piece.as_object_mut().unwrap();
+        piece.remove("at");
+        piece.remove("event");
+    }
+    news
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_gets_each_piece_of_news_of_the_agents_it_started_once() {
+    let app = linked().await;
+    parent_session(&app).await;
+    let work = folder(&app, "app");
+    let api = start_child(&app, &work, "api").await;
+    let id = api["session"]["id"].as_str().unwrap().to_string();
+    // the agent names itself by its own id
+    let api = api["session"]["agent_session"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(news(&app, None, 0).await.0, StatusCode::NO_CONTENT);
+
+    // the agent goes straight on to its next stage while nobody waits
+    say(&app, &api, "start", "Fix the login").await;
+    say(&app, &api, "step", "Running the tests").await;
+    say(&app, &api, "start", "Add the docs").await;
+    say(&app, &api, "note", "Changed login.rs").await;
+    let (status, found) = news(&app, None, 5).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(found["sessions"][0]["handle"], "api");
+    assert_eq!(found["sessions"][0]["session"]["id"], id.as_str());
+    let first = [
+        json!({"kind": "stage", "stage": "Fix the login", "done": false, "text": "Running the tests"}),
+        json!({"kind": "note", "text": "Changed login.rs"}),
+    ];
+    assert_eq!(pieces(&found), first);
+    // a wait that was stopped before it showed the news loses none
+    assert_eq!(pieces(&news(&app, None, 5).await.1), first);
+    told(&app, &found).await;
+    assert_eq!(news(&app, None, 0).await.0, StatusCode::NO_CONTENT);
+
+    // news of an agent started while the call waits ends it
+    let ((status, found), _) = tokio::join!(news(&app, None, 15), async {
+        let web = start_child(&app, &work, "web").await;
+        let web = web["session"]["agent_session"].as_str().unwrap();
+        say(&app, web, "done", "Built it").await;
+    });
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(found["sessions"].as_array().unwrap().len(), 1);
+    assert_eq!(found["sessions"][0]["handle"], "web");
+    assert_eq!(
+        pieces(&found),
+        [json!({"kind": "stage", "stage": null, "done": true, "text": "Built it"})]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_that_exits_is_news_and_then_there_is_nothing_to_wait_for() {
+    let app = linked().await;
+    parent_session(&app).await;
+    let work = folder(&app, "app");
+    std::fs::write(format!("{work}/exit"), "3").unwrap();
+    start_child(&app, &work, "api").await;
+    let (status, found) = news(&app, None, 15).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        pieces(&found),
+        [json!({"kind": "ended", "reason": "exited", "exit_code": 3, "exit_signal": null})]
+    );
+    told(&app, &found).await;
+    // answers at once rather than wait for agents that have all stopped
+    let (status, found) = news(&app, None, 15).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(found["sessions"], json!([]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_it_did_not_start_gives_its_news_from_the_first_wait_on() {
+    let app = linked().await;
+    parent_session(&app).await;
+    let path = "/api/v1/sessions/claude-code/other-1/status";
+    let status = |kind: &str, text: &str| Some(json!({"kind": kind, "text": text}));
+    call(&app, "POST", path, status("start", "Old work")).await;
+    call(&app, "POST", path, status("done", "Finished long ago")).await;
+    let other = common::sid(&app, "claude-code", "other-1");
+    assert_eq!(news(&app, Some(&other), 0).await.0, StatusCode::NO_CONTENT);
+    call(&app, "POST", path, status("note", "Port 4000")).await;
+    let (_, found) = news(&app, Some(&other), 5).await;
+    assert_eq!(
+        pieces(&found),
+        [json!({"kind": "note", "text": "Port 4000"})]
+    );
+    assert_eq!(found["sessions"][0]["handle"], Value::Null);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_waits_for_the_person_and_a_finished_turn_are_news() {
+    let app = linked().await;
+    parent_session(&app).await;
+    let report = async |event: &str, at: &str, extra: Value| {
+        let mut body = json!({"event": event, "at": at});
+        body.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        let path = "/api/v1/sessions/claude-code/other-1/reports";
+        let (status, answer) = call(&app, "POST", path, Some(body)).await;
+        assert!(status.is_success(), "{event}: {answer}");
+    };
+    report("prompt", "2026-12-01T10:00:00Z", json!({})).await;
+    let path = "/api/v1/sessions/claude-code/other-1/status";
+    call(&app, "POST", path, Some(json!({"text": "Working"}))).await;
+    let other = common::sid(&app, "claude-code", "other-1");
+    assert_eq!(news(&app, Some(&other), 0).await.0, StatusCode::NO_CONTENT);
+
+    let ask = async |title: &str| {
+        let body = json!({"kind": "question", "title": title, "requested_by": "claude-code", "session": "other-1",
+                          "payload": {"questions": [{"id": "q", "question": title, "answer": "text"}]}});
+        let (status, asked) = call(&app, "POST", "/api/v1/reviews", Some(body)).await;
+        assert!(status.is_success(), "{asked}");
+        asked["id"].as_str().unwrap().to_string()
+    };
+    // one that no longer waits is not news
+    let gone = ask("Which name?").await;
+    let path = format!("/api/v1/reviews/{gone}/withdraw");
+    assert!(
+        call(&app, "POST", &path, Some(json!({})))
+            .await
+            .0
+            .is_success()
+    );
+    let open = ask("Which port?").await;
+    report(
+        "needs_input",
+        "2026-12-01T10:00:05Z",
+        json!({"wait": "permission"}),
+    )
+    .await;
+    let (_, found) = news(&app, Some(&other), 5).await;
+    let waiting = pieces(&found);
+    assert_eq!(waiting.len(), 2, "{found}");
+    assert_eq!(waiting[0]["review"]["id"], open.as_str());
+    assert_eq!(waiting[1]["wait"]["kind"], "permission");
+    told(&app, &found).await;
+
+    report("turn_ended", "2026-12-01T10:00:09Z", json!({"end": "done"})).await;
+    let (_, found) = news(&app, Some(&other), 5).await;
+    assert_eq!(pieces(&found), [json!({"kind": "turn", "end": "done"})]);
+}

@@ -366,6 +366,7 @@ pinrail session outline login-fix                # its stages, a line each
 pinrail session show login-fix --stage last --only replies,notes
 pinrail send login-fix "Now add a test for it." --wait
 pinrail runs --mine                              # the agents you started
+pinrail session wait --mine --news               # the next news of any of them
 pinrail stop login-fix
 pinrail resume login-fix --task "Check the new tests." --wait
 ```
@@ -386,6 +387,10 @@ pinrail resume login-fix --task "Check the new tests." --wait
   idle, needs the person or has stopped. Do not read its terminal with
   `pinrail output` in a loop. If your shell can run a command in the
   background and tell you when it ends, run a long wait there.
+- **Wait for several agents at once.** `pinrail session wait --mine --news`
+  returns on the next news of any agent you started: a stage that ended, a
+  note, something that waits for the person, a turn that ended, or an exit.
+  Each piece is printed once, so run it again to wait for the next.
 - **Read the outline first.** `pinrail session show <run>` prints where the
   agent stands and the notes of its latest stage. `pinrail session outline`
   lists its stages; read only the ones you need with `--stage` and `--only`.

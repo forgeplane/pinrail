@@ -51,6 +51,8 @@ pub fn routes() -> Router<ApiState> {
             get(session).patch(rename).delete(delete_session),
         )
         .route("/api/v1/sessions/{agent}/{id}/wait", get(wait_session))
+        .route("/api/v1/sessions/{agent}/{id}/news/wait", get(wait_news))
+        .route("/api/v1/sessions/{agent}/{id}/news/told", post(news_told))
         .route("/api/v1/sessions/{agent}/{id}/status", post(status))
         .route("/api/v1/sessions/{agent}/{id}/reports", post(report))
         .route(
@@ -1154,6 +1156,76 @@ async fn wait_session(
         Some(session) => Ok(Json(session_json(&session)).into_response()),
         None => Ok(StatusCode::NO_CONTENT.into_response()),
     }
+}
+
+/// Waits for news of the sessions that `sessions` lists as `agent/id`,
+/// separated by commas, or of those this session started without it: a
+/// stage that ended, a note, something that waits for the person, a turn
+/// that ended, or an exit. Answers `sessions`, each with its `session`, the
+/// `handle` this session gave it, its `news` and the last `event` they
+/// cover, which goes to `news/told` once they are shown; none when no agent
+/// of theirs runs. Answers 204 once `timeout` seconds have passed.
+async fn wait_news(
+    State(state): State<Arc<Pinrail>>,
+    Path((agent, id)): Path<(String, String)>,
+    Query(params): Query<HashMap<String, String>>,
+) -> Result<Response, ApiError> {
+    let reviews = state.reviews();
+    let known = |name: &str| {
+        reviews
+            .known_session(name)?
+            .ok_or_else(|| Error::NotFound(format!("session {name}")))
+    };
+    let waiter = known(&format!("{agent}/{id}"))?;
+    let sessions = params
+        .get("sessions")
+        .map(|names| names.split(',').map(known).collect::<Result<Vec<_>, _>>())
+        .transpose()?;
+    let timeout = params
+        .get("timeout")
+        .and_then(|t| t.parse::<u64>().ok())
+        .unwrap_or(DEFAULT_WAIT)
+        .min(MAX_WAIT);
+    let found = reviews
+        .wait_news(&waiter, sessions.as_deref(), Duration::from_secs(timeout))
+        .await?;
+    let Some(found) = found else {
+        return Ok(StatusCode::NO_CONTENT.into_response());
+    };
+    let sessions = found
+        .iter()
+        .map(|(session, news)| {
+            Ok(json!({
+                "session": session_json(session),
+                "handle": reviews.handle_of(&waiter, &session.id)?,
+                "news": news.news,
+                "event": news.event,
+            }))
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    Ok(Json(json!({ "sessions": sessions })).into_response())
+}
+
+/// Records the news this session was told of, so that they are not given
+/// again: `sessions`, each with its `id` and the last `event` told. Answers
+/// 204.
+async fn news_told(
+    State(state): State<Arc<Pinrail>>,
+    Path((agent, id)): Path<(String, String)>,
+    Json(body): Json<Value>,
+) -> Result<StatusCode, ApiError> {
+    let name = format!("{agent}/{id}");
+    let (_, waiter) = state
+        .reviews()
+        .known_session(&name)?
+        .ok_or_else(|| Error::NotFound(format!("session {name}")))?;
+    for told in body["sessions"].as_array().into_iter().flatten() {
+        let (Some(session), Some(event)) = (told["id"].as_str(), told["event"].as_i64()) else {
+            return Err(Error::invalid("/sessions", "must each have an id and an event").into());
+        };
+        state.reviews().news_told(&waiter, session, event)?;
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Messages the session received, each that another agent's session sent

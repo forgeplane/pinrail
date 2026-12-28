@@ -71,14 +71,24 @@ pinrail start codex --folder ~/code/app --handle login-fix --name "Login fix" --
   keep the id: every other command names the agent by it.
 
 To run several agents at once, start each without `--wait`, then wait for
-each in turn:
+news of any of them:
 
 ```sh
 pinrail start codex --folder ~/code/api --handle api --task "<the task>"
 pinrail start claude-code --folder ~/code/web --handle web --task "<the task>"
-pinrail session wait api
-pinrail session wait web
+pinrail session wait --mine --news
 ```
+
+- News is a stage that ended, a note, a question or a review that waits for
+  the person, a turn that ended, or an agent that exited. The command prints
+  it under the agent it is about.
+- Each piece is printed once. Run the command again after you have acted on
+  what it printed: news that came meanwhile is printed at once.
+- `--mine` covers every agent you started, also those you start while it
+  waits. To hear of some of them, name them:
+  `pinrail session wait api web --news`.
+- When none of the agents is running and there is no news, the command says
+  so and ends.
 
 ## 4. Wait for it
 
