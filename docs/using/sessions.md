@@ -92,7 +92,7 @@ The panel at the right of a session's thread sums up the session, so that you ca
 ![A session's page: the thread with a question about a diff, a note with a chart and the agent saying it has finished, and beside it the session's details, with its work items, two stages and its decided reviews.](screenshot:session-details "A session's thread, and its details beside it.")
 
 - **Waiting on you:** the questions and reviews of the session that wait for your answer.
-- **Waiting on the agent:** messages for the agent, such as your comments on its work items, until the agent next runs `pinrail status` and receives them.
+- **Waiting on the agent:** messages for the agent, such as your comments on its work items, until the agent next runs `pinrail status` and receives them. Click **Show more** to read a long message.
 - **Work items:** the items the session holds or worked on, with their status. Click one to open it beside the thread.
 - **Starred:** the session's starred reviews, newest first. A starred review shows a star wherever it is listed.
 - **Stages:** each stage the agent started, oldest first, with how long it took. Point at a stage to see when it started and the reviews sent during it, and click it to go to its start in the thread.

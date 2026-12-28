@@ -40,6 +40,7 @@ export function MarkdownHtml({
   mode = "markdown",
   imageUrl,
   onAttachment,
+  transform,
   as: Tag = "div",
   ref,
   ...props
@@ -50,13 +51,19 @@ export function MarkdownHtml({
   imageUrl?: (name: string) => string | null;
   /** a link to an attached file, by its name */
   onAttachment?: (name: string) => void;
+  /** changes the rendered HTML before it is shown; defined once, outside
+   *  the component that passes it */
+  transform?: (html: string) => string;
   /** a span for text inside a line */
   as?: "div" | "span";
   ref?: Ref<HTMLElement>;
 }) {
   const followLink = useFollowLink();
   const prefixes = useItemPrefixes();
-  const html = useMemo(() => renderAs(mode, text, prefixes, imageUrl), [mode, text, prefixes, imageUrl]);
+  const html = useMemo(() => {
+    const rendered = renderAs(mode, text, prefixes, imageUrl);
+    return transform ? transform(rendered) : rendered;
+  }, [mode, text, prefixes, imageUrl, transform]);
   return (
     <Tag
       {...props}

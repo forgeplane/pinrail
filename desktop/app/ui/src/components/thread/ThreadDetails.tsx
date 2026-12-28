@@ -15,7 +15,8 @@ import { ItemStatusIcon, STATUS_LABEL } from "../ItemStatusIcon";
 import { ReviewIcon, reviewLabel } from "../ReviewIcon";
 import { Tooltip } from "../Tooltip";
 import { StarMark } from "./messages";
-import { MessageText } from "./MessageText";
+import { MessageMarkdown } from "./MessageMarkdown";
+import { Folded } from "./runLines";
 import { store, stored } from "./storage";
 import { useNow } from "../../lib/useNow";
 import { useHosts } from "../../lib/hosts";
@@ -139,26 +140,17 @@ export function ThreadDetails({
         <section aria-label="Waiting on the agent">
           <h2>Waiting on the agent · {queued.length}</h2>
           {queued.map((m) => (
-            <a
-              key={m.id}
-              href={`#message-${m.id}`}
-              className="thread-waiting-item"
-              data-testid="queued-message"
-              onClick={(e) => {
-                e.preventDefault();
-                onJump(`message-${m.id}`);
-              }}
-            >
+            <div key={m.id} className="thread-waiting-item is-message" data-testid="queued-message">
               <Clock size={14} className="thread-queued-icon" aria-hidden />
-              <span className="thread-waiting-item-text">
-                <span className="text">
-                  <MessageText text={attachedParts(m.text).text} inLink />
-                </span>
+              <div className="thread-waiting-item-text">
+                <Folded cut={false}>
+                  <MessageMarkdown text={attachedParts(m.text).text} keepLines={!m.from} />
+                </Folded>
                 <span className="faint" title={stamp(m.sent_at)}>
                   {waitingWord(m)} · {age(m.sent_at)} ago
                 </span>
-              </span>
-            </a>
+              </div>
+            </div>
           ))}
         </section>
       ) : null}

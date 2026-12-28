@@ -12,6 +12,11 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ## [Unreleased]
 
+### Changed
+
+- Show the messages waiting on the agent as Markdown in a session's details.
+  Click Show more to read a long message.
+
 ### Fixed
 
 - Fix a work item's pill turning white under the pointer in light themes, such

@@ -5447,6 +5447,20 @@ button.thread-line:hover strong {
 .thread-waiting-item-text .faint {
   font-size: var(--text-xs);
 }
+/* a message that waits on the agent opens nothing: Show more unfolds it */
+.thread-waiting-item.is-message:hover {
+  background: none;
+}
+.thread-waiting-item.is-message .thread-waiting-item-text {
+  flex: 1;
+}
+.message-markdown {
+  font-size: inherit;
+  line-height: inherit;
+}
+.message-markdown.keeps-lines :is(p, li) {
+  white-space: pre-line;
+}
 .thread-facts {
   display: grid;
   grid-template-columns: auto 1fr;

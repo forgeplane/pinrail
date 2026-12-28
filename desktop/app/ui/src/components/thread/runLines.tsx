@@ -68,10 +68,10 @@ function Excerpt({ text: whole, cut }: { text: string; cut: boolean }) {
   );
 }
 
-/** A reply, folded to about four lines until it is opened. It is
+/** A reply or a message, folded to about four lines until it is opened. It is
  *  measured again as its width changes, so a reply that fits once the
  *  thread is wider shows whole. */
-function Folded({ cut, children }: { cut: boolean; children: ReactNode }) {
+export function Folded({ cut, children }: { cut: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [overflows, setOverflows] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -90,7 +90,7 @@ function Folded({ cut, children }: { cut: boolean; children: ReactNode }) {
         {children}
       </div>
       {long ? (
-        <button type="button" className="thread-turn-more" onClick={() => setOpen((o) => !o)}>
+        <button type="button" className="thread-turn-more" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           {open ? "Show less" : cut ? "Show more (the reply was cut)" : "Show more"}
         </button>
       ) : null}
