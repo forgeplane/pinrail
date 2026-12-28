@@ -47,6 +47,17 @@ test("a plugin whose shipped files changed since the last release must raise its
   assert.deepEqual(unbumped(r.root, ["list", "image"]), []);
 });
 
+test("a plugin whose skill changed since the last release must raise its version", () => {
+  const r = repository();
+  r.manifest("list", "1.0.0");
+  r.write("plugins/list/skill/scripts/files.mjs", "one");
+  r.commit("first");
+  r.git("tag", "v1.0.0");
+  r.write("plugins/list/skill/scripts/files.mjs", "two");
+  r.commit("change");
+  assert.deepEqual(unbumped(r.root, ["list"]), [{ name: "list", version: "1.0.0", since: "v1.0.0" }]);
+});
+
 test("a plugin new since the release, or no release yet, needs nothing", () => {
   const r = repository();
   r.manifest("list", "1.0.0");

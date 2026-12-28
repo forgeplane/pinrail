@@ -8,8 +8,8 @@
 // carries a higher version, so a change shipped under the same version
 // would never reach the people who installed it. What counts is what the
 // plugin ships or builds from: its manifest, icon, README and licence, its
-// schemas, view, templates and samples, and the source and package files of
-// a view with a build. Its tests and fixtures do not count.
+// schemas, view, templates, samples and skill, and the source and package
+// files of a view with a build. Its tests and fixtures do not count.
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -26,6 +26,7 @@ const SHIPPED = [
   "view",
   "templates",
   "samples",
+  "skill",
   "src",
   "package.json",
   "package-lock.json",
