@@ -1,6 +1,7 @@
-// A message rendered as Markdown, with what it names as pills, as
-// MessageText shows them in plain text: the elements the person picked in
-// the browser, and the work items, reviews and sessions.
+// A message or a prompt rendered as Markdown. The elements the person picked
+// in the browser, which the extension writes as tags, and the reviews and
+// sessions, whose ids say nothing, show as pills with their names. A work
+// item's key stays the link that it is in an agent's replies.
 
 import { splitPicks, type PickRef } from "@pinrail/client";
 import { PickPill, PickPillBody } from "@pinrail/thread";
@@ -14,8 +15,8 @@ import { RefPill, RefPillBody } from "../RefPill";
 // a pick's place in the text while it is rendered: private use characters,
 // which Markdown leaves as they are
 const PICK = /\uE000(\d+)\uE001/g;
-// the links the renderer makes of a key or an id
-const REF_LINK = /<a href="[^"]*" class="(item|review|session)-ref" data-\w+="([^"]+)">[^<]*<\/a>/g;
+// the links the renderer makes of a review's or a session's id
+const REF_LINK = /<a href="[^"]*" class="(review|session)-ref" data-\w+="([^"]+)">[^<]*<\/a>/g;
 
 /** The rendered HTML with an empty element where each pill goes. */
 const withSlots = (html: string) =>
@@ -23,19 +24,15 @@ const withSlots = (html: string) =>
     .replace(REF_LINK, (_, kind, token) => `<span data-slot="${kind}" data-token="${token}"></span>`)
     .replace(PICK, (_, index) => `<span data-slot="pick" data-token="${index}"></span>`);
 
-/** `keepLines` starts a new line where the text does, for a message typed
- *  by a person rather than written as Markdown by an agent. `inline` runs
- *  the whole message on in one line, for a button: its links and pills
+/** The message, with its line breaks. `inline` runs it on in one line, for a button: its links and pills
  *  cannot be clicked or focused. `inTooltip` does the same to the pills
  *  alone. */
 export function MessageMarkdown({
   text,
-  keepLines = false,
   inline = false,
   inTooltip = false,
 }: {
   text: string;
-  keepLines?: boolean;
   inline?: boolean;
   inTooltip?: boolean;
 }) {
@@ -61,12 +58,10 @@ export function MessageMarkdown({
       <MarkdownHtml
         ref={body}
         as={inline ? "span" : "div"}
-        mode="note"
+        mode="message"
         text={source}
         transform={withSlots}
-        className={
-          inline ? "message-inline" : `item-md thread-note-body message-markdown ${keepLines ? "keeps-lines" : ""}`
-        }
+        className={inline ? "message-inline" : "item-md thread-note-body message-markdown"}
       />
       {slots.map((slot, i) => {
         const { slot: kind, token } = slot.dataset;

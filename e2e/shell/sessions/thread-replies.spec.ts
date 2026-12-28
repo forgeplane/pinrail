@@ -36,7 +36,7 @@ test("a reply that fits once the window is wider has no Show more", async ({ pag
 
   await page.setViewportSize({ width: 1500, height: 900 });
   await expect(thread.getByRole("button", { name: "Show more" })).toHaveCount(0);
-  await expect(thread.locator(".thread-turn-folded")).not.toHaveClass(/is-folded/);
+  await expect(thread.getByTestId("turn-reply").locator(".thread-turn-folded")).not.toHaveClass(/is-folded/);
 });
 
 test("a long reply keeps Show less while open, whatever the width", async ({ page }) => {

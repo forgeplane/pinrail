@@ -4656,6 +4656,13 @@ body.is-resizing iframe {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* code and a work item's key in a message, on the bubble's own colour */
+.thread-message-bubble .message-markdown :is(code, pre, a.item-ref) {
+  background: rgba(127, 127, 127, 0.14);
+}
+.thread-message-bubble .message-markdown pre code {
+  background: none;
+}
 /* the files attached to a message or a prompt, under its text */
 .attached-badges {
   display: grid;
@@ -5455,11 +5462,10 @@ button.thread-line:hover strong {
   flex: 1;
 }
 .message-markdown {
+  color: inherit;
   font-size: inherit;
   line-height: inherit;
-}
-.message-markdown.keeps-lines :is(p, li) {
-  white-space: pre-line;
+  white-space: normal;
 }
 .thread-facts {
   display: grid;
@@ -11741,17 +11747,6 @@ a.session-ref {
   flex-direction: column;
   gap: 2px;
 }
-.thread-turn-text p {
-  margin: 0;
-  white-space: pre-wrap;
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.thread-turn-text.is-open p {
-  display: block;
-}
 .thread-turn-more {
   align-self: flex-start;
   padding: 0;
@@ -12586,7 +12581,7 @@ a.session-ref {
   font-size: inherit;
   white-space: nowrap;
 }
-.message-inline :is(hr, img, .md-diff) {
+.message-inline :is(br, hr, .md-diff) {
   display: none;
 }
 .message-inline code {

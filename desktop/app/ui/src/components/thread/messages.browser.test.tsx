@@ -5,7 +5,6 @@ import { page } from "vitest/browser";
 import type { SessionMessage } from "../../api/types";
 import { core } from "../../testing/core";
 import { cleanup, render } from "../../testing/render";
-import { setItemPrefixes } from "../../lib/markdown";
 import { MessageBubble, MessageQueue } from "./messages";
 
 vi.mock("../../api/client", async (real) => (await import("../../testing/core")).fakeClient(await real()));
@@ -182,25 +181,17 @@ test("a very long waiting message scrolls once it is open", async () => {
   expect(at.scrollHeight).toBeGreaterThan(at.clientHeight);
 });
 
-test("a sent message that names a work item stays inside a narrow thread", async () => {
+test("a sent message that names a review stays inside a narrow thread", async () => {
   await import("../../theme.css");
-  setItemPrefixes(["PIN"]);
-  core.answer("item", {
-    key: "PIN-1264",
-    title: "Add retry, dialog and long-answer rules to the delegating skill",
-    status: "in_progress",
-    repo: "forgeplane/pinrail",
-  });
+  const id = "r_01M95JC1DSDFWZSDR00000004T";
+  const title = "Add retry, dialog and long-answer rules to the delegating skill, and say when to use each";
+  core.answer("getReview", { id, kind: "review", plugin: "markdown", title });
   await render(
     <div className="thread-items" style={{ width: 460, height: 300 }}>
-      <MessageBubble
-        message={message({ text: "Do PIN-1264 short and concise" })}
-        session={session}
-        onDeleted={() => {}}
-      />
+      <MessageBubble message={message({ text: `Do ${id} short and concise` })} session={session} onDeleted={() => {}} />
     </div>,
   );
-  await expect.element(page.getByRole("link", { name: /PIN-1264/ })).toBeVisible();
+  await expect.element(page.getByRole("link", { name: title })).toBeVisible();
   const thread = document.querySelector(".thread-items")!;
   expect(thread.scrollWidth).toBeLessThanOrEqual(thread.clientWidth);
 });

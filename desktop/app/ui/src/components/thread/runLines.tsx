@@ -31,7 +31,7 @@ import { Link } from "react-router";
 import { sessionPath } from "../Thread";
 import { attachedParts } from "@pinrail/client";
 import { AttachedBadges } from "./AttachedText";
-import { MessageText } from "./MessageText";
+import { MessageMarkdown } from "./MessageMarkdown";
 import { Folded } from "./Folded";
 
 /** How long something lasted, in the largest unit that fits. */
@@ -44,26 +44,17 @@ export function lasted(ms: number): string {
   return m % 60 ? `${h} h ${m % 60} min` : `${h} h`;
 }
 
-/** An excerpt, folded to four lines until it is opened, with what it
+/** A prompt, folded to about four lines until it is opened, with what it
  *  names as pills. */
-function Excerpt({ text: whole, cut }: { text: string; cut: boolean }) {
-  const [open, setOpen] = useState(false);
+function Excerpt({ text, cut }: { text: string; cut: boolean }) {
   // the attached files and images show as badges under the text
-  const attached = attachedParts(whole);
-  const text = attached.text;
-  const long = cut || text.split("\n").length > 4 || text.length > 320;
+  const attached = attachedParts(text);
   return (
-    <div className={`thread-turn-text ${open ? "is-open" : ""}`}>
-      <p>
-        <MessageText text={text} />
-        {cut && open ? "…" : null}
-      </p>
+    <div className="thread-turn-text">
+      <Folded cut={cut ? "message" : undefined}>
+        <MessageMarkdown text={attached.text} />
+      </Folded>
       <AttachedBadges files={attached.files} images={attached.images} />
-      {long ? (
-        <button type="button" className="thread-turn-more" onClick={() => setOpen((o) => !o)}>
-          {open ? "Show less" : "Show more"}
-        </button>
-      ) : null}
     </div>
   );
 }
@@ -271,7 +262,7 @@ export const TurnEntry = memo(function TurnEntry({
               <span className="text">{name}</span> replied
               {ends ? ` · ${ends}` : null}
             </div>
-            <Folded cut={turn.reply_cut}>
+            <Folded cut={turn.reply_cut ? "reply" : undefined}>
               <MarkdownHtml text={turn.reply} mode="note" className="item-md thread-note-body" />
             </Folded>
           </div>
@@ -345,7 +336,7 @@ export const TurnReplyEntry = memo(function TurnReplyEntry({
           <div className="msg-meta">
             <span className="text">{name}</span> replied
           </div>
-          <Folded cut={shown.cut}>
+          <Folded cut={shown.cut ? "reply" : undefined}>
             <MarkdownHtml text={shown.text} mode="note" className="item-md thread-note-body" />
           </Folded>
         </div>

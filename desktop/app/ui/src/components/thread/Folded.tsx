@@ -5,14 +5,14 @@ import { watchSize } from "../../lib/watchSize";
 
 /** A reply or a message, folded to about four lines until it is opened. It is
  *  measured again as its width changes, so a reply that fits once the
- *  thread is wider shows whole. `cut` says that the text itself is
- *  only the start of a longer one. */
+ *  thread is wider shows whole. `cut` says what the text is only
+ *  the start of. */
 export function Folded({
-  cut = false,
+  cut,
   button = true,
   children,
 }: {
-  cut?: boolean;
+  cut?: "reply" | "message";
   /** false where nothing can be clicked, such as in a tooltip */
   button?: boolean;
   children: ReactNode;
@@ -28,7 +28,7 @@ export function Folded({
     measure();
     return watchSize(el, measure);
   }, [open]);
-  const long = cut || overflows;
+  const long = !!cut || overflows;
   return (
     <>
       <div ref={box} className={`thread-turn-folded ${open ? "is-open" : long ? "is-folded" : ""}`}>
@@ -36,7 +36,7 @@ export function Folded({
       </div>
       {long && button ? (
         <button type="button" className="thread-turn-more" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-          {open ? "Show less" : cut ? "Show more (the reply was cut)" : "Show more"}
+          {open ? "Show less" : cut ? `Show more (the ${cut} was cut)` : "Show more"}
         </button>
       ) : null}
     </>

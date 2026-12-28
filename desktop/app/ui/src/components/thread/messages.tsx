@@ -635,7 +635,7 @@ function QueuedMessage({ message, onClose }: { message: SessionMessage; onClose:
         onClose();
       }}
     >
-      <MessageMarkdown text={parts.text} keepLines={!message.from} />
+      <MessageMarkdown text={parts.text} />
       <AttachedBadges files={parts.files} images={parts.images} />
     </div>
   );
@@ -712,7 +712,7 @@ function Queue({ messages, session, onChanged }: QueueProps) {
                 <span className="message-queue-tip">
                   {open ? null : (
                     <Folded button={false}>
-                      <MessageMarkdown text={attachedParts(message.text).text} keepLines={!message.from} inTooltip />
+                      <MessageMarkdown text={attachedParts(message.text).text} inTooltip />
                     </Folded>
                   )}
                   <span className={`message-queue-tip-state ${warn ? "is-warning" : ""}`}>

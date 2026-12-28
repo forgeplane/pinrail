@@ -10,8 +10,7 @@ import { AgentIcon } from "@pinrail/agent-icons";
 import { api, sessionLabel } from "../api/client";
 import type { Review, Session, WorkItem } from "../api/types";
 import { age } from "../lib/format";
-import { useItemPrefixes } from "../lib/markdown";
-import { refParts, type Ref } from "../lib/refText";
+import { type Ref } from "../lib/refText";
 import { agentName } from "../lib/reviewPicker";
 import { STATE_LABEL, stateOf } from "../lib/sidebarSessions";
 import { sessionPath } from "../lib/url";
@@ -245,18 +244,5 @@ export function RefPill({ of }: { of: Ref }) {
         <RefPillBody of={of} />
       </a>
     </Tooltip>
-  );
-}
-
-/** Plain text with the work items, reviews and sessions it names as pills. */
-export function RefText({ text }: { text: string }) {
-  // the keys of a repository the app learns of later become pills then
-  useItemPrefixes();
-  return (
-    <>
-      {refParts(text).map((part, i) =>
-        typeof part === "string" ? part : <RefPill key={`${part.token}-${i}`} of={part} />,
-      )}
-    </>
   );
 }

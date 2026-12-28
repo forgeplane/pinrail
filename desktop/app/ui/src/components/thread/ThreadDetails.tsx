@@ -144,7 +144,7 @@ export function ThreadDetails({
               <Clock size={14} className="thread-queued-icon" aria-hidden />
               <div className="thread-waiting-item-text">
                 <Folded>
-                  <MessageMarkdown text={attachedParts(m.text).text} keepLines={!m.from} />
+                  <MessageMarkdown text={attachedParts(m.text).text} />
                 </Folded>
                 <span className="faint" title={stamp(m.sent_at)}>
                   {waitingWord(m)} · {age(m.sent_at)} ago

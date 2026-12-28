@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { inTauri, serverUrl } from "../../api/client";
 import { revealFile } from "../../lib/native";
 import { NoteFiles } from "../NoteFiles";
-import { MessageText } from "./MessageText";
+import { MessageMarkdown } from "./MessageMarkdown";
 
 /** Where the thread reads an attached file from. */
 function useFileUrl(): (file: AttachedFile) => string | null {
@@ -79,13 +79,13 @@ export function AttachedBadges({ files, images }: { files: AttachedFile[]; image
   );
 }
 
-/** A text with its attached paths and image placeholders as badges, and
+/** A message as Markdown, with its attached paths and image placeholders as badges, and
  *  the picked elements, work items, reviews and sessions it names as pills. */
 export function AttachedText({ text }: { text: string }) {
   const parts = attachedParts(text);
   return (
     <>
-      <MessageText text={parts.text} />
+      <MessageMarkdown text={parts.text} />
       <AttachedBadges files={parts.files} images={parts.images} />
     </>
   );

@@ -1,6 +1,14 @@
 import { describe, expect, test } from "vitest";
 import { diffRows } from "./diffView";
-import { onItemPrefixes, renderAs, renderLinks, renderMarkdown, renderNote, setItemPrefixes } from "./markdown";
+import {
+  onItemPrefixes,
+  renderAs,
+  renderLinks,
+  renderMarkdown,
+  renderMessage,
+  renderNote,
+  setItemPrefixes,
+} from "./markdown";
 
 describe("renderMarkdown", () => {
   test("highlights a block of code in the language it names", () => {
@@ -24,6 +32,19 @@ describe("renderMarkdown", () => {
     expect(html).toContain("<p>src/a.ts and <code>src/b.ts</code></p>");
     expect(html).toContain("<td>src/<wbr>a.ts</td>");
     expect(html).toContain("<td><code>https://<wbr>x.dev/<wbr>b</code></td>");
+  });
+});
+
+describe("renderMessage", () => {
+  test("starts a new line where the text does", () => {
+    expect(renderMessage("one\ntwo\n\n- a\n  b")).toBe("<p>one<br>\ntwo</p>\n<ul>\n<li>a<br>\nb</li>\n</ul>\n");
+    expect(renderNote("one\ntwo", () => null)).toBe("<p>one\ntwo</p>\n");
+  });
+
+  test("keeps an image and a tag it names as written", () => {
+    expect(renderMessage("see ![shot](https://example.com/a.png) in <main>")).toBe(
+      "<p>see ![shot](https://example.com/a.png) in &lt;main&gt;</p>\n",
+    );
   });
 });
 

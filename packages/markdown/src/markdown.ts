@@ -227,7 +227,7 @@ noteMd.validateLink = (url) => NOTE_LINK.test(url.trim()) || FILE_LINK.test(url.
 const ATTACHMENT = "attachment:";
 // the scheme is matched in any case, as validateLink matches it
 const isAttachment = (url: string) => url.slice(0, ATTACHMENT.length).toLowerCase() === ATTACHMENT;
-type NoteEnv = { fileUrl: (name: string) => string | null };
+type NoteEnv = { fileUrl: (name: string) => string | null; message?: boolean };
 // a name with a malformed escape, such as %E0, is kept as written
 const fileName = (url: string) => {
   const name = url.slice(ATTACHMENT.length);
@@ -243,6 +243,8 @@ const fileName = (url: string) => {
 noteMd.renderer.rules.image = (tokens, idx, options, env, self) => {
   const token = tokens[idx];
   const src = String(token.attrGet("src") ?? "");
+  // a message has no images of its own: one it names stays as written
+  if ((env as NoteEnv).message) return md.utils.escapeHtml(`![${token.content}](${src})`);
   if (!isAttachment(src)) return self.renderToken(tokens, idx, options);
   const url = (env as NoteEnv).fileUrl(fileName(src));
   if (!url) return "";
@@ -262,6 +264,11 @@ noteMd.renderer.rules.link_open = (tokens, idx, options, _env, self) => {
   return self.renderToken(tokens, idx, options);
 };
 
+// a message starts a new line where its text does
+const softbreak = noteMd.renderer.rules.softbreak!;
+noteMd.renderer.rules.softbreak = (tokens, idx, options, env, self) =>
+  (env as NoteEnv).message ? "<br>\n" : softbreak(tokens, idx, options, env, self);
+
 linkKeys(noteMd.core.ruler);
 tableSlashes(noteMd);
 diffFences(noteMd);
@@ -271,6 +278,12 @@ fileLinks(noteMd);
  *  gives. */
 export function renderNote(text: string, fileUrl: (name: string) => string | null): string {
   return noteMd.render(text, { fileUrl } satisfies NoteEnv);
+}
+
+/** A message's Markdown. The person and the agents also write messages as
+ *  plain text, so a new line in the text is a new line here. */
+export function renderMessage(text: string): string {
+  return noteMd.render(text, { fileUrl: () => null, message: true } satisfies NoteEnv);
 }
 
 /** One line of Markdown, such as a question: code, emphasis and links, with
@@ -295,7 +308,7 @@ export function plainInline(text: string): string {
 
 /** How a text is rendered: Markdown, a note with its files, one line of
  *  Markdown, or plain text with its links. */
-export type MarkdownMode = "markdown" | "note" | "inline" | "links";
+export type MarkdownMode = "markdown" | "note" | "message" | "inline" | "links";
 
 /** Renders `text` as `mode` says. `prefixes` is the version of the key
  *  prefixes the rendering is for, from itemPrefixesVersion: a memo of the HTML
@@ -341,6 +354,8 @@ function renderFresh(mode: MarkdownMode, text: string): string {
     case "note":
       // a note that names none of its files
       return renderNote(text, () => null);
+    case "message":
+      return renderMessage(text);
     case "inline":
       return renderInline(text);
     case "links":

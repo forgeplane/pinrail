@@ -22,7 +22,7 @@ test("a prompt shows its files as a note's chips, opens an image in a pop-up, an
     </div>,
   );
   // the words, the files' names and the agent's image: no path
-  await expect.element(page.getByTestId("prompt")).toHaveTextContent("What is wrong here?shot.pngbuild.logImage");
+  await expect.element(page.getByTestId("prompt")).toHaveTextContent("What is wrong here? shot.pngbuild.logImage");
 
   const image = page.getByRole("button", { name: "Open shot.png" });
   const src = image.element().querySelector("img")!.getAttribute("src")!;
@@ -37,9 +37,8 @@ test("a prompt shows its files as a note's chips, opens an image in a pop-up, an
   await expect.element(page.getByRole("button", { name: "Save build.log" })).toBeVisible();
 });
 
-test("a message shows the work items and reviews it names as pills, and a review unknown stays text", async () => {
+test("a message shows a work item as its key and a review as a pill, and a review unknown stays text", async () => {
   setItemPrefixes(["ACME"]);
-  core.answer("item", { key: "ACME-7", title: "Fix the login", status: "in_progress", repo: "acme/app" });
   core.answer("getReview", (id: unknown) => {
     if (id === "r_01M95JC1DSDFWZSDR00000004T") return { id, kind: "review", plugin: "markdown", title: "Plan" };
     throw new Error("not found");
@@ -50,25 +49,38 @@ test("a message shows the work items and reviews it names as pills, and a review
     </div>,
   );
   const message = page.getByTestId("message");
-  await expect.element(message.getByRole("link", { name: "ACME-7 Fix the login" })).toBeVisible();
+  await expect.element(message.getByRole("link", { name: "ACME-7", exact: true })).toBeVisible();
   await expect.element(message.getByRole("link", { name: "Plan" })).toBeVisible();
   await expect.poll(() => message.element().textContent).toContain("not r_01M95CRT8XDFWZSDR00000004H.");
-  expect(message.element().querySelectorAll("a.ref-pill")).toHaveLength(2);
+  expect(message.element().querySelectorAll("a.ref-pill")).toHaveLength(1);
 });
 
-test("a pill looks its work item up again when the item changes", async () => {
-  setItemPrefixes(["ACME"]);
-  core.answer("item", { key: "ACME-77", title: "Old title", status: "in_progress", repo: "acme/app" });
+test("a message shows as Markdown and keeps its line breaks", async () => {
   await render(
     <div data-testid="message">
-      <AttachedText text="See ACME-77 now" />
+      <AttachedText text={"**Approved** with one fix:\nreturn `{:error, _}`\nand add a test."} />
+    </div>,
+  );
+  const message = page.getByTestId("message").element() as HTMLElement;
+  expect(message.querySelector("strong")?.textContent).toBe("Approved");
+  expect(message.querySelector("code")?.textContent).toBe("{:error, _}");
+  expect(message.innerText.trim()).toBe("Approved with one fix:\nreturn {:error, _}\nand add a test.");
+});
+
+test("a pill looks its review up again when the review changes", async () => {
+  const id = "r_01M95JC1DSDFWZSDR00000005V";
+  const review = { id, kind: "review", plugin: "markdown", status: "pending" };
+  core.answer("getReview", { ...review, title: "Old title" });
+  await render(
+    <div data-testid="message">
+      <AttachedText text={`See ${id} now`} />
     </div>,
   );
   const message = page.getByTestId("message");
-  await expect.element(message.getByRole("link", { name: "ACME-77 Old title" })).toBeVisible();
-  core.answer("item", { key: "ACME-77", title: "New title", status: "done", repo: "acme/app" });
-  core.notice({ kind: "item_changed", item: { id: "wi_77", key: "ACME-77", agent: null, session: null } } as never);
-  await expect.element(message.getByRole("link", { name: "ACME-77 New title" })).toBeVisible();
+  await expect.element(message.getByRole("link", { name: "Old title" })).toBeVisible();
+  core.answer("getReview", { ...review, title: "New title" });
+  core.notice({ kind: "review_decided", review_id: id } as never);
+  await expect.element(message.getByRole("link", { name: "New title" })).toBeVisible();
 });
 
 test("a message's picks show as pills, with the selector on hover", async () => {
@@ -99,5 +111,5 @@ test("a message from the extension shows the person's words with the picks and i
   );
   const message = page.getByTestId("message");
   await expect.element(page.getByLabelText("Pick 1: li")).toBeVisible();
-  await expect.element(message).toHaveTextContent("1li can you see this?feedback-1.png");
+  await expect.element(message).toHaveTextContent("1li can you see this? feedback-1.png");
 });

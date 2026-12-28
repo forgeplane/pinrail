@@ -100,12 +100,11 @@ test("a message waiting on the agent shows as Markdown", async () => {
   expect(line.getByRole("button").elements()).toHaveLength(0);
 });
 
-test("a work item in a waiting message becomes a pill once its repository's keys are known", async () => {
-  core.answer("item", { key: "PIN-7", title: "Fix the login", status: "open", repo: "acme/api" });
+test("a work item in a waiting message becomes a link once its repository's keys are known", async () => {
   const line = await renderQueued(queued("Do **PIN-7** next"));
   await expect.element(line.getByText("PIN-7")).toBeVisible();
   setItemPrefixes(["PIN"]);
-  await expect.element(line.getByRole("link", { name: "PIN-7 Fix the login" })).toBeVisible();
+  await expect.element(line.getByRole("link", { name: "PIN-7" })).toBeVisible();
 });
 
 test("a long message waiting on the agent unfolds and folds again", async () => {
@@ -118,17 +117,6 @@ test("a long message waiting on the agent unfolds and folds again", async () => 
   expect(line.element().getBoundingClientRect().height).toBeGreaterThan(folded * 2);
   await line.getByRole("button", { name: "Show less" }).click();
   await expect.poll(() => line.element().getBoundingClientRect().height).toBe(folded);
-});
-
-test("a person's message keeps its lines, and an agent's wraps as Markdown does", async () => {
-  const from = { agent: "codex", session: "s-1", title: null } as unknown as SessionMessage["from"];
-  const lines = await renderQueued(
-    { ...queued("one\ntwo\nthree"), id: 1 },
-    { ...queued("one\ntwo\nthree"), id: 2, from },
-  );
-  await expect.element(lines.first()).toBeVisible();
-  const [person, agent] = lines.elements().map((el) => el.querySelector("p")!.getBoundingClientRect().height);
-  expect(person).toBeCloseTo(agent * 3, 0);
 });
 
 const item = (number: number, status: WorkItem["status"], updated: string): WorkItem =>
