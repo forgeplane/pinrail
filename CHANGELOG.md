@@ -29,6 +29,11 @@ The `pinrail` command ships inside the app and carries the app's version.
   send`. `pinrail message show` prints it again later, `pinrail message
   withdraw` withdraws a message that still waits, and `pinrail session show`
   lists those the agent has not received.
+- Offer to move the work items and reviews of a repository that has another name
+  now, for example because its checkout got a remote. Click **Move…** on the
+  card in the sidebar.
+- Merge a repository into another one, with **Merge into repository…** in its
+  menu in **Settings › Projects**.
 
 ### Changed
 
@@ -81,6 +86,10 @@ The `pinrail` command ships inside the app and carries the app's version.
   out, and the next **Log in** opened a terminal that had already exited.
 - Keep the old keys of work items as links in messages, notes and comments after
   the items move to another repository or its key prefix changes.
+- Move the sessions of a checkout when it gets a remote or its remote changes.
+  Idle and stopped sessions stayed under the old name.
+- List the worktrees of a repository without a remote under the name of its main
+  checkout. Each was listed under its own folder's name.
 
 ## [0.9.0] - 2026-12-27
 

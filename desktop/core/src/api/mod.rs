@@ -282,6 +282,22 @@ pub async fn serve(
             }
         })
     };
+    // a checkout that got a remote has another name; Git runs off the async
+    // threads, and on its own so that a slow folder holds nothing up
+    let checkouts = {
+        let app = state.app.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(Duration::from_secs(30));
+            loop {
+                tick.tick().await;
+                let app = app.clone();
+                let followed = tokio::task::spawn_blocking(move || {
+                    sweep_step("checkouts", || app.projects().follow_checkouts())
+                });
+                let _ = followed.await;
+            }
+        })
+    };
     // an edit to settings.json or a theme outside the app is noticed within a second
     let watcher = {
         let app = state.app.clone();
@@ -313,6 +329,7 @@ pub async fn serve(
         .with_graceful_shutdown(shutdown)
         .await;
     sweeper.abort();
+    checkouts.abort();
     watcher.abort();
     // a send under way is abandoned: quitting never waits for one
     if let Some(sender) = sender {

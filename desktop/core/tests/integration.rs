@@ -28,6 +28,7 @@ mod projects;
 mod questions;
 mod recordings;
 mod remote;
+mod renames;
 mod repos;
 mod runs;
 mod runs_api;

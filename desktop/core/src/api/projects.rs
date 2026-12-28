@@ -4,10 +4,10 @@
 use std::sync::Arc;
 
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, patch, put};
+use axum::routing::{get, patch, post, put};
 use axum::{Json, Router};
 use serde_json::Value;
 
@@ -26,6 +26,11 @@ pub fn routes() -> Router<ApiState> {
             put(set_image).get(image).delete(remove_image),
         )
         .route("/api/v1/repos/{repo}/project", put(set_repo))
+        .route(
+            "/api/v1/repos/{repo}/merge",
+            get(merge_preview).post(merge_repo),
+        )
+        .route("/api/v1/repos/{repo}/keep", post(keep_repo))
         .route("/api/v1/workspaces", get(workspaces).post(create_workspace))
         .route("/api/v1/workspaces/order", put(order_workspaces))
         .route(
@@ -242,6 +247,45 @@ fn text(body: &Value, key: &str) -> Result<String, Error> {
         None | Some(Value::Null) => Err(Error::invalid(format!("/{key}"), "is required")),
         Some(_) => Err(Error::invalid(format!("/{key}"), "is not a string")),
     }
+}
+
+#[derive(serde::Deserialize)]
+struct MergeInto {
+    into: String,
+}
+
+/// What merging the repository into the one the query's `into` names moves:
+/// its `items`, `reviews` and `sessions`, the `prefix` of its items' keys,
+/// and the `new_prefix` they get, `null` when the keys stay the same.
+async fn merge_preview(
+    State(state): State<Arc<Pinrail>>,
+    Path(repo): Path<String>,
+    Query(query): Query<MergeInto>,
+) -> Result<Json<Value>, ApiError> {
+    Ok(Json(state.projects().merge_preview(&repo, &query.into)?))
+}
+
+/// Moves everything in the repository to the one the body's `into` names,
+/// and answers what moved, as the preview does.
+async fn merge_repo(
+    _person: super::guard::Person,
+    State(state): State<Arc<Pinrail>>,
+    Path(repo): Path<String>,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    let into = text(&parse_body(&body)?, "into")?;
+    Ok(Json(state.projects().merge(&repo, &into)?))
+}
+
+/// Keeps a renamed repository apart from its new name: the listing no longer
+/// has it in `renamed`. Answers 204.
+async fn keep_repo(
+    _person: super::guard::Person,
+    State(state): State<Arc<Pinrail>>,
+    Path(repo): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    state.projects().keep_separate(&repo)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Sets the repository's work item key `prefix`, two to five capital

@@ -19,6 +19,7 @@ import type {
   Project,
   ProjectsListing,
   Workspace,
+  RepoMerge,
   Review,
   ReviewEvent,
   ReviewListing,
@@ -374,6 +375,13 @@ export const api = {
   /** puts a repository in a project, out of the one it was in, or in none with null */
   moveRepo: (repo: string, project: string | null) =>
     request<void>("PUT", `/api/v1/repos/${seg(repo)}/project`, { project_id: project }),
+  /** what merging a repository into another one moves */
+  mergePreview: (repo: string, into: string) =>
+    request<RepoMerge>("GET", `/api/v1/repos/${seg(repo)}/merge?into=${encodeURIComponent(into)}`),
+  /** moves everything in a repository to another one */
+  mergeRepo: (repo: string, into: string) => request<RepoMerge>("POST", `/api/v1/repos/${seg(repo)}/merge`, { into }),
+  /** stops offering to move what is left in a renamed repository */
+  keepRepo: (repo: string) => request<void>("POST", `/api/v1/repos/${seg(repo)}/keep`),
   /** archives a session, or brings it back */
   archiveSession: (agent: string, id: string, archived: boolean) =>
     request<void>(archived ? "PUT" : "DELETE", `/api/v1/sessions/${seg(agent)}/${seg(id)}/archive`),

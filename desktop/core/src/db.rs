@@ -22,6 +22,7 @@ mod outcomes;
 mod plugins;
 mod presence;
 mod projects;
+mod renames;
 mod repos;
 mod reviews;
 mod runs;
@@ -50,6 +51,7 @@ pub use presence::{
     Report, ReportEvent, Source, StoredState, Transition, TurnReply, TurnRow,
 };
 pub use projects::{Change, Details, NotChanged, ProjectRef, ProjectRow, RepoRow};
+pub use renames::{Holds, Renamed};
 pub use reviews::{Facets, Filters, NO_PROJECT, NotStored};
 pub use runs::{
     Bound, NewRun, PARENT, RunFilters, RunLaunch, RunResolved, RunRow, RunSession, TOKEN_GRACE,

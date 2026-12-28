@@ -165,7 +165,24 @@ export type ProjectsListing = {
   /** the prefixes of old keys that still find an item, each with the highest
    *  number it has given; missing from an older core */
   old_prefixes?: Record<string, number>;
+  /** the repositories whose checkout has another name now, with what is still
+   *  under the old one; missing from an older core */
+  renamed?: RenamedRepo[];
 };
+
+/** What moves when a repository is merged into another one. */
+export type RepoMerge = {
+  items: number;
+  /** reviews and questions, each counted once whatever its rounds */
+  reviews: number;
+  sessions: number;
+  /** the prefix of its items' keys */
+  prefix: string | null;
+  /** the prefix the keys get, or null when they stay the same */
+  new_prefix: string | null;
+};
+
+export type RenamedRepo = RepoMerge & { from: string; to: string; folder: string };
 
 /** What a plugin takes: kinds as `.ext` or media types, and its limits. */
 export type AttachmentRules = {

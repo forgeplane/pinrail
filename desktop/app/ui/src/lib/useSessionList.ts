@@ -14,7 +14,7 @@ import { useLatest } from "./useLatest";
 /** What can change a list of sessions: a run started from Pinrail adds
  *  its session before the agent reports, a status may change a session's
  *  stage or mark it done, the person may rename it, archiving one moves it
- *  in or out, and deleting one takes it out. */
+ *  in or out, and deleting one takes it out. Its repository may get another name. */
 const CHANGES = new Set([
   "run_started",
   "session_status",
@@ -27,6 +27,7 @@ const CHANGES = new Set([
   "session_renamed",
   "session_deleted",
   "repository_deleted",
+  "projects_changed",
 ]);
 
 const keyOf = (s: { agent: string; id: string }) => `${s.agent}/${s.id}`;

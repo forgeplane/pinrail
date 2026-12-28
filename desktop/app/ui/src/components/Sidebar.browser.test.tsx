@@ -6,6 +6,7 @@ import type { Notice } from "../api/types";
 import { core } from "../testing/core";
 import { session } from "../testing/items";
 import { cleanup, render } from "../testing/render";
+import { Toasts } from "./Toasts";
 import { Sidebar, useSidebarWidth } from "./Sidebar";
 
 vi.mock("../api/client", async (real) => (await import("../testing/core")).fakeClient(await real()));
@@ -98,5 +99,58 @@ describe("the work items' counts", () => {
     await expect.element(page.getByTestId("items-in-progress")).toHaveTextContent("2");
     // the counts come from the core, not from the list of every item
     expect(core.calls("items")).toHaveLength(0);
+  });
+});
+
+describe("the card of a renamed repository", () => {
+  const renamed = {
+    from: "deep",
+    to: "me/blink",
+    folder: "/Users/me/code/deep",
+    items: 2,
+    reviews: 1,
+    sessions: 0,
+    prefix: "DEE",
+    new_prefix: null,
+  };
+  const listing = (offers: unknown[]) => ({ projects: [], loose: [], workspaces: [], renamed: offers });
+  const card = page.getByRole("region", { name: "Renamed repository" });
+
+  test("says what is under the old name, and moves it once the dialog confirms", async () => {
+    core.answer("projects", listing([renamed]));
+    core.answer("mergePreview", renamed);
+    core.answer("mergeRepo", renamed);
+    await render(
+      <>
+        <Shown />
+        <Toasts />
+      </>,
+      { route: "/" },
+    );
+    await expect.element(card).toMatchTextContent(/deep is now me\/blink\. Move its 2 work items and 1 review\?/);
+    await card.getByRole("button", { name: "Move…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Move deep to me/blink?" });
+    await expect
+      .element(dialog)
+      .toMatchTextContent(/~\/code\/deep is now called me\/blink.*keys stay the same, such as DEE-1/);
+    expect(core.calls("mergeRepo")).toHaveLength(0);
+
+    core.answer("projects", listing([]));
+    await dialog.getByRole("button", { name: "Move", exact: true }).click();
+    await expect.element(page.getByText("Moved deep to me/blink")).toBeVisible();
+    expect(core.calls("mergeRepo")).toEqual([["deep", "me/blink"]]);
+    core.notice({ event_id: 9, kind: "projects_changed" } as unknown as Notice);
+    await expect.element(card).not.toBeInTheDocument();
+  });
+
+  test("Keep separate closes it", async () => {
+    core.answer("projects", listing([renamed]));
+    core.answer("keepRepo", undefined);
+    await render(<Shown />, { route: "/" });
+    await card.getByRole("button", { name: "Keep separate" }).click();
+    expect(core.calls("keepRepo")).toEqual([["deep"]]);
+    core.answer("projects", listing([]));
+    core.notice({ event_id: 9, kind: "projects_changed" } as unknown as Notice);
+    await expect.element(card).not.toBeInTheDocument();
   });
 });

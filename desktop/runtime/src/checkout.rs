@@ -11,8 +11,9 @@ use std::process::{Command, Stdio};
 pub struct Checkout {
     /// The top of the checkout.
     pub top: String,
-    /// The project its remote names, such as `acme/api`, or the top's last
-    /// folder without a remote.
+    /// The project its remote names, such as `acme/api`, or without a
+    /// remote, the last folder of the top, or of the main checkout's for a
+    /// worktree.
     pub repo: Option<String>,
     /// The branch, even before its first commit; none on a detached HEAD.
     pub reference: Option<String>,
@@ -32,7 +33,8 @@ pub fn of(folder: &Path) -> Option<Checkout> {
 }
 
 /// The project the remote of the checkout at `top`, which holds `folder`,
-/// names, or the top's last folder without a remote.
+/// names. Without a remote, the last folder of the top, or of the main
+/// checkout's for a worktree, so that one repository has one name.
 fn repo_at(folder: &Path, top: &str) -> Option<String> {
     let git = |args: &[&str]| git(folder, args);
     let remote = git(&["remote", "get-url", "origin"]).or_else(|| {
@@ -42,7 +44,11 @@ fn repo_at(folder: &Path, top: &str) -> Option<String> {
     remote
         .as_deref()
         .and_then(project_of)
-        .or_else(|| top.rsplit(['/', '\\']).next().map(str::to_string))
+        .or_else(|| {
+            let main = main_checkout(Path::new(top));
+            let top = main.as_deref().map_or(top.into(), Path::to_string_lossy);
+            top.rsplit(['/', '\\']).next().map(str::to_string)
+        })
         .filter(|r| !r.is_empty())
 }
 
@@ -67,6 +73,32 @@ pub fn outer_repo(checkout: &Checkout, home: Option<&Path>) -> Option<String> {
         return None;
     }
     repo_at(outer, &outer.to_string_lossy()).filter(|repo| checkout.repo.as_ref() != Some(repo))
+}
+
+/// The Git configuration of the repository holding `folder`, which names its
+/// remotes: one file for a checkout and all its worktrees.
+pub fn config_file(folder: &Path) -> Option<PathBuf> {
+    Some(common_dir(&git_dir(folder)?).join("config"))
+}
+
+/// The Git folder a worktree's one shares with the main checkout, or
+/// `git_dir` itself.
+fn common_dir(git_dir: &Path) -> PathBuf {
+    match std::fs::read_to_string(git_dir.join("commondir")) {
+        Ok(common) => git_dir.join(common.trim()),
+        Err(_) => git_dir.to_path_buf(),
+    }
+}
+
+/// The top of the main checkout of the worktree at `top`, or `None` for a
+/// checkout that is no worktree, and for a worktree of a bare repository.
+fn main_checkout(top: &Path) -> Option<PathBuf> {
+    let own = git_dir(top)?;
+    if !own.join("commondir").is_file() {
+        return None;
+    }
+    let common = std::fs::canonicalize(common_dir(&own)).ok()?;
+    (common.file_name()? == ".git").then(|| common.parent().map(Path::to_path_buf))?
 }
 
 fn git(folder: &Path, args: &[&str]) -> Option<String> {
@@ -372,6 +404,18 @@ mod outer_tests {
         // a clone in the worktree is
         let clone = checkout(worktree.join("vendor/lib"), "other/lib");
         assert_eq!(outer(&clone, None).as_deref(), Some("acme/app"));
+    }
+
+    #[test]
+    fn a_worktree_without_a_remote_has_the_main_checkout_s_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = checkout(dir.path().join("app"), "acme/app");
+        git(&app, &["worktree", "add", "-q", "../motors"]);
+        let motors = dir.path().join("motors");
+        assert_eq!(of(&motors).unwrap().repo.as_deref(), Some("acme/app"));
+        git(&app, &["remote", "remove", "origin"]);
+        assert_eq!(of(&motors).unwrap().repo.as_deref(), Some("app"));
+        assert_eq!(of(&app).unwrap().repo.as_deref(), Some("app"));
     }
 
     #[test]

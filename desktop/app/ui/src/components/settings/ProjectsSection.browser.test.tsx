@@ -95,3 +95,25 @@ test("the counts go under a long repository name in a narrow window", async () =
   // the name has the width of the row to itself
   expect(box(".project-repo-name").width).toBeGreaterThan(200);
 });
+
+test("a repository's menu merges it into the one the person picks", async () => {
+  const moves = { items: 1, reviews: 0, sessions: 12, prefix: "API", new_prefix: "LONG" };
+  core.answer("mergePreview", moves);
+  core.answer("mergeRepo", moves);
+  await render(<App />);
+  await page.getByRole("button", { name: "acme/api actions" }).click();
+  await page.getByRole("menuitem", { name: "Merge into repository…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Merge acme/api into another repository" });
+  const move = dialog.getByRole("button", { name: "Move", exact: true });
+  await expect.element(move).toBeDisabled();
+  await dialog.getByRole("button", { name: "Repository to merge into" }).click();
+  // every other repository, whatever its workspace
+  await expect.element(page.getByRole("option", { name: "me/blog" })).toBeVisible();
+  expect(page.getByRole("option", { name: "acme/api" }).elements()).toHaveLength(0);
+  await page.getByRole("option", { name: LONG }).click();
+  await expect.element(dialog).toMatchTextContent("They take the next LONG keys. The old API keys still find them");
+  await expect.element(dialog).toMatchTextContent("12 sessions");
+  await move.click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(core.calls("mergeRepo")).toEqual([["acme/api", LONG]]);
+});

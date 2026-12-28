@@ -14,6 +14,7 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   FolderGit2,
+  FolderSync,
   GripVertical,
   KeyRound,
   LayoutGrid,
@@ -32,6 +33,7 @@ import { PopoverMenu, type MenuEntry } from "../PopoverMenu";
 import { Tooltip } from "../Tooltip";
 import { SearchInput } from "../SearchInput";
 import { PROJECT_COLORS, ProjectAvatar, colorOf, type ProjectColor } from "../ProjectAvatar";
+import { plural } from "../../lib/format";
 import { iconInput, leastUsedColor } from "../../lib/projectAvatar";
 import { squarePng } from "../../lib/projectImage";
 import { countFeature } from "../../lib/usage";
@@ -39,6 +41,7 @@ import { useLive } from "../../state/live";
 import { takeWorkspaceTab, useWorkspace } from "../../state/workspace";
 import { useToast } from "../../state/toasts";
 import { Dialog } from "../Dialog";
+import { MergeRepoDialog } from "../MergeRepoDialog";
 import { useLoad } from "../../lib/useLoad";
 import { useDragDrop } from "../../lib/useDragDrop";
 import { useWindowKey } from "../../lib/useWindowKey";
@@ -56,8 +59,6 @@ import {
 /** The key of the repositories in no project, among the groups. */
 const LOOSE = "-";
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 type Menu = { anchor: HTMLElement; label: string; entries: MenuEntry[] };
 /** The form open in the section: a new project, or one being changed. */
 type Form =
@@ -68,6 +69,7 @@ type Form =
 type Confirm =
   | { kind: "delete"; project: Project }
   | { kind: "delete-repo"; repo: ProjectRepo }
+  | { kind: "merge-repo"; repo: ProjectRepo }
   | { kind: "delete-workspace"; workspace: Workspace };
 
 export function ProjectsSection({
@@ -209,6 +211,11 @@ export function ProjectsSection({
         ...moveToWorkspace((workspace) => void change(() => api.setRepoWorkspace(repo, workspace))),
         { kind: "separator" },
         { label: "Change key prefix…", icon: KeyRound, onPick: () => setPrefixing(repo) },
+        {
+          label: "Merge into repository…",
+          icon: FolderSync,
+          onPick: () => setConfirm({ kind: "merge-repo", repo: row }),
+        },
         {
           label: "Delete repository…",
           icon: Trash2,
@@ -575,6 +582,19 @@ export function ProjectsSection({
             setConfirm(null);
           }}
           onClose={() => setConfirm(null)}
+        />
+      ) : null}
+      {confirm?.kind === "merge-repo" ? (
+        <MergeRepoDialog
+          from={confirm.repo.repo}
+          choices={[...(listing?.projects ?? []).flatMap((p) => p.repos), ...(listing?.loose ?? [])]
+            .map((r) => r.repo)
+            .filter((repo) => repo !== confirm.repo.repo)
+            .sort()}
+          onClose={() => {
+            setConfirm(null);
+            setReloads((n) => n + 1);
+          }}
         />
       ) : null}
       {confirm?.kind === "delete-workspace" ? (

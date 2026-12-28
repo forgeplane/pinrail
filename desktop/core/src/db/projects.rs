@@ -171,7 +171,7 @@ pub(super) const SHOWN: &str = "(g.project_id IS NOT NULL
     OR EXISTS (SELECT 1 FROM work_items w WHERE w.repo_id = g.id))";
 
 /// Records that the projects changed, for the live updates.
-fn changed(conn: &Connection) -> rusqlite::Result<i64> {
+pub(super) fn changed(conn: &Connection) -> rusqlite::Result<i64> {
     insert_event(
         conn,
         None,

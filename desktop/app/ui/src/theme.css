@@ -1497,6 +1497,33 @@ a.ref-pill:hover {
 .update-notice-go:hover {
   background: color-mix(in srgb, var(--button-bg) 85%, black);
 }
+.renamed-notice {
+  display: block;
+  padding: 10px 12px;
+}
+.renamed-notice p {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 10px;
+  line-height: 1.45;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.renamed-notice p svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+.renamed-notice b {
+  color: var(--text);
+  font-weight: 600;
+}
+.renamed-notice > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
 .connection-dot {
   width: 8px;
   height: 8px;
@@ -9646,6 +9673,38 @@ body:has(.menu-popup) .review-row:hover:not(.is-focused) .review-row-end .bar-bu
 }
 .project-dialog {
   width: min(460px, calc(100vw - 40px));
+}
+.merge-dialog .dim {
+  margin: 0;
+}
+.merge-dialog .select-chevron {
+  margin-left: auto;
+}
+/* what a merge of two repositories moves */
+.merge-list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  list-style: none;
+}
+.merge-list li {
+  display: grid;
+  grid-template-columns: 100px 1fr;
+  gap: 12px;
+  padding: 9px 12px;
+}
+.merge-list li.dim {
+  display: block;
+}
+.merge-list li + li {
+  border-top: 1px solid var(--border);
+}
+.merge-list b {
+  font-weight: 500;
+}
+.merge-list span {
+  color: var(--dim);
 }
 /* typing the repository's name to confirm its deletion */
 .repo-delete-confirm {

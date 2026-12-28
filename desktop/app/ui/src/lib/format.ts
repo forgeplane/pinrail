@@ -62,3 +62,6 @@ export function ordinal(n: number): string {
   const suffix = n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
   return `${n}${suffix}`;
 }
+
+/** A count with its noun, such as 1 review or 3 reviews. */
+export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

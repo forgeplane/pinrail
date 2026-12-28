@@ -16,6 +16,7 @@ import type { SettingsSection } from "./settings/SettingsDialog";
 import { SidebarSessions } from "./SidebarSessions";
 import { ItemStatusIcon } from "./ItemStatusIcon";
 import { Tooltip } from "./Tooltip";
+import { RenamedRepoNotice } from "./RenamedRepoNotice";
 import { UpdateNotice } from "./UpdateNotice";
 import { useResizableWidth } from "../lib/useResizableWidth";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
@@ -173,6 +174,7 @@ export function Sidebar({
       </div>
       <SidebarSessions shown={shown} />
       <div className="sidebar-foot">
+        <RenamedRepoNotice />
         <UpdateNotice onDetails={() => onSettings("about")} />
         <div className="sidebar-bottom">
           <span className={`connection-dot ${connected ? "is-on" : ""}`} />

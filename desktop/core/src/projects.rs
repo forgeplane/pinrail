@@ -3,9 +3,13 @@
 //! and the CLI know nothing of them: a review or a session names only its
 //! repository, and its project is looked up when it is read.
 
-use std::sync::Arc;
+use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use chrono::Utc;
+use pinrail_runtime::checkout;
 use serde_json::{Value, json};
 use sha2::Digest;
 
@@ -43,6 +47,17 @@ pub struct Projects {
     bus: Bus,
     /// where the avatars' PNGs are stored, with the files sent beside reviews
     attachments: Attachments,
+    /// what each session's folder was read to be, with the state of its
+    /// repository's configuration then: Git runs again only once it changes
+    checkouts: Mutex<HashMap<String, ReadCheckout>>,
+}
+
+/// A folder's checkout, as read when its configuration was `config`.
+#[derive(Debug, Clone, PartialEq)]
+struct ReadCheckout {
+    config: Option<(SystemTime, u64)>,
+    /// its top folder and the repository it names; none outside a checkout
+    names: Option<(String, String)>,
 }
 
 impl Projects {
@@ -51,20 +66,98 @@ impl Projects {
             db,
             bus,
             attachments,
+            checkouts: Mutex::default(),
         }
+    }
+
+    /// Reads which repository the folder of each session on this computer
+    /// names now, and moves the sessions of a checkout that has another name
+    /// than before. Returns how many checkouts had one.
+    pub fn follow_checkouts(&self) -> Result<usize, Error> {
+        let mut tops: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+        for folder in self.db.session_folders()? {
+            let path = Path::new(&folder);
+            let config = checkout::config_file(path)
+                .and_then(|file| std::fs::metadata(file).ok())
+                .and_then(|m| Some((m.modified().ok()?, m.len())));
+            let known = self.checkouts.lock().unwrap().get(&folder).cloned();
+            let read = match known {
+                Some(known) if known.config == config => known,
+                _ => {
+                    let names = config
+                        .and_then(|_| checkout::of(path))
+                        .and_then(|found| Some((found.top, found.repo?)));
+                    let read = ReadCheckout { config, names };
+                    let mut checkouts = self.checkouts.lock().unwrap();
+                    checkouts.insert(folder.clone(), read.clone());
+                    read
+                }
+            };
+            if let Some(names) = read.names {
+                tops.entry(names).or_default().push(folder);
+            }
+        }
+        let mut renamed = 0;
+        for ((top, repo), folders) in tops {
+            if let Some(event_id) = self.db.name_checkout(&top, &folders, &repo, Utc::now())? {
+                self.announce(event_id);
+                renamed += 1;
+            }
+        }
+        Ok(renamed)
+    }
+
+    /// What merging the repository `from` into `into` moves.
+    pub fn merge_preview(&self, from: &str, into: &str) -> Result<Value, Error> {
+        self.db
+            .merge_preview(from, into)?
+            .map(|holds| holds.to_json())
+            .ok_or_else(|| Error::NotFound(format!("repository {from} or {into}")))
+    }
+
+    /// Moves everything in the repository `from` to `into`. Returns what
+    /// moved.
+    pub fn merge(&self, from: &str, into: &str) -> Result<Value, Error> {
+        if from == into {
+            return Err(Error::invalid("/into", "is the repository itself"));
+        }
+        let (moved, event_id) = self
+            .db
+            .merge_repo(from, into, Utc::now())?
+            .ok_or_else(|| Error::NotFound(format!("repository {from} or {into}")))?;
+        if moved.items > 0 {
+            // the lists of items, and what names one, read their keys again
+            let prefix = moved.new_prefix.as_ref().or(moved.prefix.as_ref());
+            let attrs = json!({"repo": into, "prefix": prefix});
+            let kind = events::PREFIX_CHANGED;
+            let id = self.db.append_event(None, kind, None, &attrs)?;
+            self.bus.publish(Notice::new(id, kind, &attrs));
+        }
+        self.announce(event_id);
+        Ok(moved.to_json())
+    }
+
+    /// Stops offering to move what is left in a renamed repository.
+    pub fn keep_separate(&self, repo: &str) -> Result<(), Error> {
+        if let Some(event_id) = self.db.keep_repo(repo, Utc::now())? {
+            self.announce(event_id);
+        }
+        Ok(())
     }
 
     /// Every project with its repositories and what they hold, by name,
     /// the repositories in no project, the workspaces, and the prefixes of
     /// old keys that still find an item: `projects`, `loose`, `workspaces`
-    /// and `old_prefixes`.
+    /// and `old_prefixes`; and in `renamed`, the repositories with another
+    /// name now and what is still under the old one.
     pub fn listing(&self) -> Result<Value, Error> {
         let (projects, loose) = self.db.projects(Utc::now())?;
         Ok(json!({
             "projects": projects.iter().map(|p| p.to_json()).collect::<Vec<_>>(),
             "loose": loose.iter().map(|r| r.to_json()).collect::<Vec<_>>(),
             "workspaces": self.workspaces()?,
-            "old_prefixes": self.db.old_prefixes()?.into_iter().collect::<std::collections::BTreeMap<_, _>>(),
+            "renamed": self.db.renamed_repos()?.iter().map(|r| r.to_json()).collect::<Vec<_>>(),
+            "old_prefixes": self.db.old_prefixes()?.into_iter().collect::<BTreeMap<_, _>>(),
         }))
     }
 
