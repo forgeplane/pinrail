@@ -29,14 +29,22 @@ agent can do the work without asking you anything:
 - Ask the agent to end with `pinrail status --done` and a note that says
   what it changed and what it found. Its last status and that note are
   what you read when it has finished.
+- Write it in Markdown, which the app renders for the person. Put code,
+  commands and paths in backticks, and separate points in a list.
 
-For example:
+For example, in a file `task.md`:
 
-```text
-Fix the login redirect in src/auth. Do not change the public API. Run
-the auth tests. When they pass, end with pinrail status --done "Fixed the
-login redirect" and a note that lists the files you changed and why.
+```markdown
+Fix the login redirect in `src/auth`.
+
+- Do not change the public API.
+- Run the auth tests.
+- When they pass, end with `pinrail status --done "Fixed the login redirect"`
+  and a note that lists the files you changed and why.
 ```
+
+Pass it with `--task "$(cat task.md)"`. Do not type Markdown between double
+quotes: the shell runs what is in backticks as a command.
 
 ## 3. Start the agent
 
@@ -116,6 +124,18 @@ pinrail session show login-fix --stage last --only replies,notes
 
 ```sh
 pinrail send login-fix "Now add a test for the redirect." --wait
+```
+
+Write a longer message in Markdown too, and send it from stdin. The quotes
+around `EOF` keep the shell from running what is in backticks:
+
+```sh
+pinrail send login-fix - --wait <<'EOF'
+Two changes to the redirect:
+
+1. `safeRedirect()` accepts `//evil.example`. Refuse it.
+2. Add a test for a missing `next` parameter.
+EOF
 ```
 
 The agent receives the message as its next prompt. With `--wait`, the

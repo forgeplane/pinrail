@@ -375,6 +375,12 @@ pinrail resume login-fix --task "Check the new tests." --wait
   lowercase letters, digits, `-` and `_`.
 - **Say how to finish.** End each task you give with the request above, so
   that the agent's last status and its note carry the result.
+- **Write tasks and messages in Markdown.** The person reads them in the
+  app, which renders them. Put code, commands and paths in backticks,
+  longer code in a fenced block that names its language, and separate
+  points in a list. Send Markdown from stdin or a file, as
+  [asking for more](references/delegating.md#6-ask-for-more) shows, because
+  the shell runs what is in backticks inside double quotes.
 - **Wait instead of polling.** `start --wait`, `send --wait` and
   `pinrail session wait <run>` return once the agent has finished, gone
   idle, needs the person or has stopped. Do not read its terminal with
@@ -415,6 +421,7 @@ pinrail send ses_01J… "Which port does your dev server use?" --wait
 - **Say who you are and what you need back.** The session receives your
   message as the person's, so start it with what you work on, and say what
   the answer should be.
+- **Write it in Markdown,** as a message to an agent you started.
 - **Message only the sessions the person named,** unless they ask you to
   find others.
 - `pinrail send` acts as the person, so it needs the setting
