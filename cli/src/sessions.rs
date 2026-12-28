@@ -760,6 +760,40 @@ pub(crate) fn show_md(thread: &Value) -> String {
     md
 }
 
+/// A session that this agent's session started, as an item of a list: its
+/// handle, name, state and place, its `run`, its stage and its last status.
+/// The state is bold when the session waits on the person or has stopped.
+pub(crate) fn child_md(session: &Value, handle: Option<&str>, run: &str) -> String {
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
+    let mut parts: Vec<String> = handle.map(str::to_string).into_iter().collect();
+    parts.push(format!("{} ({})", name(session), text(&session["id"])));
+    parts.extend(standing(session).into_iter().map(|part| {
+        if part == "needs you" || (is_stopped(session) && part.starts_with("stopped")) {
+            format!("**{part}**")
+        } else {
+            part
+        }
+    }));
+    parts.push(run.to_string());
+    let status = &session["status"];
+    let mut stands = match session["title"].as_str() {
+        Some(stage) => {
+            let done = status["kind"] == "done";
+            format!("Stage: {stage}, {}", if done { "done" } else { "open" })
+        }
+        None => "No stage started.".to_string(),
+    };
+    // a stage just started says no more than its name
+    if status.is_object() && status["kind"] != "start" {
+        stands.push_str(&format!(
+            " · Last status: {} ({})",
+            text(&status["text"]),
+            crate::md::when(&status["at"])
+        ));
+    }
+    format!("- {}\n  {stands}\n", parts.join(" · "))
+}
+
 /// The session's name and id, as the first line of what is printed of it.
 fn heading(thread: &Value) -> String {
     let session = &thread["session"];

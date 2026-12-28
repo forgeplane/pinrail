@@ -483,6 +483,11 @@ fn started(run: &RunRow) -> Value {
 /// have been in it, `parent` names the session that started them, by
 /// Pinrail's id or as `<agent>/<id>` with the agent's own id, and `host`
 /// names a host.
+///
+/// `children_of`, named as `parent` is, lists the sessions that session
+/// started instead, each with its latest run, or with `all=true` every one.
+/// Each run then has its whole `session` and the `handle` its parent gave
+/// it.
 async fn list(
     State(state): State<Arc<Pinrail>>,
     Query(query): Query<std::collections::HashMap<String, String>>,
@@ -517,7 +522,19 @@ async fn list(
         parent,
         host: query.get("host").filter(|h| !h.is_empty()).cloned(),
     };
-    let runs = state.runtime().runs(&filters)?;
+    // the session whose children's runs are listed
+    let of = match query.get("children_of").filter(|p| !p.is_empty()) {
+        None => None,
+        Some(of) => match state.reviews().known_session(of)? {
+            Some(found) => Some(found),
+            None => return Ok(Json(json!({"runs": []}))),
+        },
+    };
+    let all = query.get("all").is_some_and(|all| all == "true");
+    let runs = match &of {
+        None => state.runtime().runs(&filters)?,
+        Some(of) => state.runtime().children_runs(of, &filters, all)?,
+    };
     let hosts = state
         .runtime()
         .hosts()
@@ -534,6 +551,12 @@ async fn list(
         }
         if let Some((agent, id)) = &run.stopped_by {
             json["stopped_by"]["name"] = json!(state.reviews().session_label(agent, id)?);
+        }
+        // where the session stands, and what its parent calls it
+        if let (Some(of), Some((agent, id))) = (&of, &run.session) {
+            let session = state.reviews().session_row(agent, id)?;
+            json["session"] = super::reviews::session_json(&session);
+            json["handle"] = json!(state.reviews().handle_of(of, id)?);
         }
         listed.push(json);
     }

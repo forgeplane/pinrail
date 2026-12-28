@@ -3107,3 +3107,52 @@ async fn what_waits_for_the_person_and_a_finished_turn_are_news() {
     let (_, found) = news(&app, Some(&other), 5).await;
     assert_eq!(pieces(&found), [json!({"kind": "turn", "end": "done"})]);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_sessions_a_session_started_are_listed_with_their_latest_run_and_where_they_stand() {
+    let app = linked().await;
+    parent_session(&app).await;
+    let work = folder(&app, "app");
+    let api = start_child(&app, &work, "api").await;
+    let own = api["session"]["agent_session"].as_str().unwrap();
+    say(&app, own, "start", "Fix the login").await;
+    say(&app, own, "step", "Running the tests").await;
+    // one the person started is not listed
+    let body = json!({"agent": "claude-code", "folder": work});
+    call(&app, "POST", "/api/v1/runs", Some(body)).await;
+
+    let list = async |more: &str| {
+        let path = format!("/api/v1/runs?children_of=claude-code/parent-1{more}");
+        call(&app, "GET", &path, None).await.1["runs"].clone()
+    };
+    let runs = list("").await;
+    assert_eq!(runs.as_array().unwrap().len(), 1, "{runs}");
+    assert_eq!(runs[0]["id"], api["run"]["id"]);
+    assert_eq!(runs[0]["handle"], "api");
+    assert_eq!(runs[0]["session"]["id"], api["session"]["id"]);
+    assert_eq!(runs[0]["session"]["title"], "Fix the login");
+    assert_eq!(runs[0]["session"]["status"]["text"], "Running the tests");
+    assert_eq!(runs[0]["session"]["attention"], "unknown");
+
+    // stopped, then resumed: its latest run stands for it
+    let first = api["run"]["id"].as_str().unwrap();
+    call(
+        &app,
+        "POST",
+        &format!("/api/v1/runs/{first}/stop"),
+        Some(json!({})),
+    )
+    .await;
+    run_becomes(&app, first, |run| run["state"] == "ended").await;
+    assert_eq!(list("&state=live").await, json!([]));
+    let id = api["session"]["id"].as_str().unwrap();
+    let path = format!("/api/v1/sessions/claude-code/{id}/resume");
+    let (status, resumed) = call(&app, "POST", &path, Some(json!({}))).await;
+    assert!(status.is_success(), "{resumed}");
+    for more in ["", "&state=live"] {
+        let runs = list(more).await;
+        assert_eq!(runs.as_array().unwrap().len(), 1, "{runs}");
+        assert_eq!(runs[0]["id"], resumed["run"]["id"]);
+    }
+    assert_eq!(list("&all=true").await.as_array().unwrap().len(), 2);
+}

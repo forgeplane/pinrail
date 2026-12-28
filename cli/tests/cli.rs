@@ -6032,7 +6032,7 @@ fn an_agent_starts_sends_and_lists_runs_from_its_own_session() {
                 assert_eq!(body["from"], parent);
                 (201, r#"{"id": 3, "text": "Add a test"}"#.into())
             }
-            ("GET", "/api/v1/runs?parent=claude-code%2Fc-1") => (
+            ("GET", "/api/v1/runs?children_of=claude-code%2Fc-1") => (
                 200,
                 r#"{"runs":[{"id":"run_1","agent":"codex","state":"running","folder":"/w",
                     "started_at":"2026-12-06T18:00:00Z",
@@ -6201,6 +6201,68 @@ fn send_to_a_stopped_session_says_how_to_resume_it() {
         "Sent message 4 to ses_1.\nThe session is stopped: the message waits until it is \
          resumed with pinrail resume codex/ses_1\n"
     );
+}
+
+#[test]
+fn runs_mine_prints_where_each_agent_stands() {
+    let server = MockServer::start(Box::new(|method, path, _| {
+        match (method, path) {
+        ("GET", "/api/v1/runs?state=live&children_of=claude-code%2Fme") => (200, r#"{"runs": []}"#.into()),
+        ("GET", "/api/v1/runs?children_of=claude-code%2Fme&all=true") => (200, r#"{"runs": []}"#.into()),
+        ("GET", "/api/v1/runs?children_of=claude-code%2Fme") => (
+            200,
+            r#"{"runs": [
+              {"id": "run_1", "agent": "codex", "handle": "api", "host": "h_1", "host_name": "Build",
+               "session": {"id": "ses_1", "agent": "codex", "generated_name": "Amber Iron",
+                 "attention": "needs_you", "repo": "acme/api", "title": "Fix the login",
+                 "status": {"kind": "step", "text": "Running the tests", "at": "2026-12-06T18:40:00Z"}}},
+              {"id": "run_2", "agent": "codex", "handle": "web", "host": "local",
+               "session": {"id": "ses_2", "agent": "codex", "generated_name": "Calm Neon",
+                 "attention": "finished", "repo": "acme/web", "title": "Build the page",
+                 "presence": {"state": "stopped"},
+                 "run_end": {"reason": "exited", "exit_code": 1, "exit_signal": null},
+                 "status": {"kind": "done", "text": "Built it", "at": "2026-12-06T18:41:00Z"}}},
+              {"id": "run_3", "agent": "codex", "handle": null, "host": "local",
+               "session": {"id": "ses_3", "agent": "codex", "generated_name": "Dry Xenon",
+                 "attention": "working", "folder": "/tmp/docs", "title": null, "status": null}}
+            ]}"#
+            .into(),
+        ),
+        other => panic!("unexpected {other:?}"),
+    }
+    }));
+    let data = data_dir_with_token("person-secret");
+    let runs = |args: &[&str]| {
+        let out = pinrail()
+            .args(["runs", "--mine"])
+            .args(args)
+            .env("PINRAIL_JSON", "0")
+            .env("PINRAIL_URL", &server.url)
+            .env("PINRAIL_DATA_DIR", &data.0)
+            .env("CLAUDECODE", "1")
+            .env("CLAUDE_CODE_SESSION_ID", "me")
+            .env("TZ", "UTC")
+            .output()
+            .unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap()
+    };
+    assert_eq!(
+        runs(&[]),
+        "- api · Amber Iron (ses_1) · codex · **needs you** · acme/api · run_1 on Build\n  \
+           Stage: Fix the login, open · Last status: Running the tests (2026-12-06 18:40)\n\
+         - web · Calm Neon (ses_2) · codex · **stopped (exited with code 1)** · acme/web · run_2\n  \
+           Stage: Build the page, done · Last status: Built it (2026-12-06 18:41)\n\
+         - Dry Xenon (ses_3) · codex · working · /tmp/docs · run_3\n  \
+           No stage started.\n"
+    );
+    assert_eq!(runs(&["--live"]), "No runs.\n");
+    assert_eq!(runs(&["--all"]), "No runs.\n");
 }
 
 #[test]

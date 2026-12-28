@@ -159,8 +159,9 @@ pinrail runs --mine
 pinrail stop login-fix
 ```
 
-`pinrail runs --mine` lists the runs your session started, with whether
-each still runs. Stop each agent once its work is done, unless the person
+`pinrail runs --mine` lists the sessions you started, each with its handle,
+state, stage and last status: use it also to answer how the work stands.
+Stop each agent once its work is done, unless the person
 wants to keep it.
 
 To give a stopped agent more work later, resume its session instead of

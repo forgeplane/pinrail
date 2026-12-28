@@ -91,10 +91,13 @@ pub struct RunsArgs {
     /// Only the runs whose agent is still running
     #[arg(long)]
     live: bool,
-    /// Only the runs this agent's session started, for an agent that
-    /// started other agents with pinrail start
+    /// The sessions this agent's session started with pinrail start, each
+    /// with its handle, state, stage, last status and latest run
     #[arg(long)]
     mine: bool,
+    /// With --mine, every run of each session, not only the latest
+    #[arg(long, requires = "mine")]
+    all: bool,
 }
 
 #[derive(Args, Debug)]
@@ -367,12 +370,15 @@ pub fn runs(client: &Client, args: RunsArgs, output: Output) -> Result<u8> {
             );
         };
         query.push((
-            "parent",
+            "children_of",
             format!("{}/{}", text(&mine["agent"]), text(&mine["session"])),
         ));
+        if args.all {
+            query.push(("all", "true".to_string()));
+        }
     }
     let runs = client.get("/api/v1/runs", &query)?;
-    output.data(&runs, runs_md);
+    output.data(&runs, if args.mine { mine_md } else { runs_md });
     Ok(0)
 }
 
@@ -482,12 +488,7 @@ fn run_line(run: &Value) -> String {
         Value::Null => String::new(),
         session => format!(" · session {}", text(&session["id"])),
     };
-    // a core older than this command gives no name
-    let server = match (text(&run["host"]), text(&run["host_name"])) {
-        ("" | "local", _) => String::new(),
-        (id, "") => format!(" on {id}"),
-        (_, name) => format!(" on {name}"),
-    };
+    let server = on_server(run);
     let ended = match &run["end_reason"] {
         Value::Null => String::new(),
         reason => format!(" ({})", text(reason)),
@@ -550,6 +551,33 @@ fn agents_md(agents: &Value) -> String {
                 text(&agent["id"]),
                 text(&agent["name"]),
                 version
+            )
+        })
+        .collect()
+}
+
+/// The host the run is on, as ` on build-box`; empty for this computer.
+fn on_server(run: &Value) -> String {
+    // a core older than this command gives no name
+    match (text(&run["host"]), text(&run["host_name"])) {
+        ("" | "local", _) => String::new(),
+        (id, "") => format!(" on {id}"),
+        (_, name) => format!(" on {name}"),
+    }
+}
+
+/// The sessions this agent's session started, each with its latest run.
+fn mine_md(runs: &Value) -> String {
+    let rows = runs["runs"].as_array().cloned().unwrap_or_default();
+    if rows.is_empty() {
+        return "No runs.\n".to_string();
+    }
+    rows.iter()
+        .map(|run| {
+            crate::sessions::child_md(
+                &run["session"],
+                run["handle"].as_str(),
+                &format!("{}{}", text(&run["id"]), on_server(run)),
             )
         })
         .collect()

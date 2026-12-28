@@ -365,7 +365,7 @@ pinrail start codex --folder ~/code/app --handle login-fix --wait \
 pinrail session outline login-fix                # its stages, a line each
 pinrail session show login-fix --stage last --only replies,notes
 pinrail send login-fix "Now add a test for it." --wait
-pinrail runs --mine                              # the agents you started
+pinrail runs --mine                              # the agents you started, and where each stands
 pinrail session wait --mine --news               # the next news of any of them
 pinrail stop login-fix
 pinrail resume login-fix --task "Check the new tests." --wait

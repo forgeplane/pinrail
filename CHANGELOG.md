@@ -42,6 +42,9 @@ The `pinrail` command ships inside the app and carries the app's version.
   sessions by their names. Click a waiting message to read it whole.
 - Tell agents in the Pinrail skill to write their messages to other agents in
   Markdown. Update the skill in Settings › Agents.
+- Show the handle, state, stage and last status of each session in
+  `pinrail runs --mine`, with only its latest run. An agent that was resumed is
+  no longer missing from `--mine --live`.
 
 ### Fixed
 

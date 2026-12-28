@@ -381,6 +381,33 @@ impl Runtime {
             .set_handle(session, parent, handle, chrono::Utc::now())?)
     }
 
+    /// The runs of the sessions that `parent` started, latest first: the
+    /// latest of each session that `filters` keeps, or with `all` each one.
+    /// A session that was resumed since has a run that `parent` did not
+    /// start.
+    pub fn children_runs(
+        &self,
+        parent: &(String, String),
+        filters: &crate::db::RunFilters,
+        all: bool,
+    ) -> Result<Vec<crate::db::RunRow>, crate::error::Error> {
+        let mut found = Vec::new();
+        for child in self.db.child_sessions(parent)? {
+            let of_child = crate::db::RunFilters {
+                session: Some(child.clone()),
+                ..filters.clone()
+            };
+            // a run that moved on, as on `/clear`, is its new session's
+            let runs = self.db.runs(&of_child)?;
+            let runs = runs
+                .into_iter()
+                .filter(|run| run.session.as_ref() == Some(&child));
+            found.extend(runs.take(if all { usize::MAX } else { 1 }));
+        }
+        found.sort_by(|a, b| (&b.started_at, &b.id).cmp(&(&a.started_at, &a.id)));
+        Ok(found)
+    }
+
     /// The latest session of `parent` with `handle`, with its latest run.
     pub fn session_by_handle(
         &self,
