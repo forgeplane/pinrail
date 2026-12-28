@@ -248,23 +248,14 @@ export function RefPill({ of }: { of: Ref }) {
   );
 }
 
-/** Plain text with the work items, reviews and sessions it names as pills.
- *  Inside a link, `inLink` shows the pills without a link of their own. */
-export function RefText({ text, inLink = false }: { text: string; inLink?: boolean }) {
+/** Plain text with the work items, reviews and sessions it names as pills. */
+export function RefText({ text }: { text: string }) {
   // the keys of a repository the app learns of later become pills then
   useItemPrefixes();
   return (
     <>
       {refParts(text).map((part, i) =>
-        typeof part === "string" ? (
-          part
-        ) : inLink ? (
-          <span key={`${part.token}-${i}`} className="pill ref-pill" data-ref={part.token}>
-            <RefPillBody of={part} />
-          </span>
-        ) : (
-          <RefPill key={`${part.token}-${i}`} of={part} />
-        ),
+        typeof part === "string" ? part : <RefPill key={`${part.token}-${i}`} of={part} />,
       )}
     </>
   );

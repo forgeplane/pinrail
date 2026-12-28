@@ -18,7 +18,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useState } from "react";
 import type { Run } from "../../api/runtime";
 import type { Session, SessionTurn } from "../../api/types";
 import type { Delegation } from "../../lib/sessions";
@@ -32,7 +32,7 @@ import { sessionPath } from "../Thread";
 import { attachedParts } from "@pinrail/client";
 import { AttachedBadges } from "./AttachedText";
 import { MessageText } from "./MessageText";
-import { watchSize } from "../../lib/watchSize";
+import { Folded } from "./Folded";
 
 /** How long something lasted, in the largest unit that fits. */
 export function lasted(ms: number): string {
@@ -65,36 +65,6 @@ function Excerpt({ text: whole, cut }: { text: string; cut: boolean }) {
         </button>
       ) : null}
     </div>
-  );
-}
-
-/** A reply or a message, folded to about four lines until it is opened. It is
- *  measured again as its width changes, so a reply that fits once the
- *  thread is wider shows whole. */
-export function Folded({ cut, children }: { cut: boolean; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const [overflows, setOverflows] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = box.current;
-    // open, it is not cut at all: keep what it measured folded
-    if (!el || open) return;
-    const measure = () => setOverflows(el.scrollHeight > el.clientHeight + 1);
-    measure();
-    return watchSize(el, measure);
-  }, [open]);
-  const long = cut || overflows;
-  return (
-    <>
-      <div ref={box} className={`thread-turn-folded ${open ? "is-open" : long ? "is-folded" : ""}`}>
-        {children}
-      </div>
-      {long ? (
-        <button type="button" className="thread-turn-more" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-          {open ? "Show less" : cut ? "Show more (the reply was cut)" : "Show more"}
-        </button>
-      ) : null}
-    </>
   );
 }
 

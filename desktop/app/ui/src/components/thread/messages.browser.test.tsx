@@ -140,6 +140,48 @@ test("a waiting message shows a session it names as a pill with the session's na
   await expect.element(line).not.toHaveTextContent("ses_01M9EJEEHF581KQCG000000001");
 });
 
+const markdown =
+  "**Approved** with one fix.\n\n1. Rename `pair_host`\n2. Read [the docs](https://example.com)\n\nThen go on.";
+
+test("a waiting message shows its Markdown on one line", async () => {
+  await import("../../theme.css");
+  await render(<MessageQueue messages={[message({ text: markdown })]} session={session} onChanged={() => {}} />);
+  const line = page.getByTestId("waiting-message");
+  await expect.element(line.getByText("Approved", { exact: true })).toBeVisible();
+  expect(line.element().querySelector("strong")?.textContent).toBe("Approved");
+  expect(line.element().querySelector("code")?.textContent).toBe("pair_host");
+  await expect.element(line).not.toHaveTextContent("**");
+  expect(line.element().getBoundingClientRect().height).toBe(26);
+});
+
+test("a click on a waiting message opens it whole, and a second click closes it", async () => {
+  await import("../../theme.css");
+  await render(<MessageQueue messages={[message({ text: markdown })]} session={session} onChanged={() => {}} />);
+  const line = page.getByTestId("waiting-message");
+  await line.getByRole("button", { name: /^Approved/ }).click();
+  const open = page.getByTestId("waiting-message-open");
+  await expect.element(open.getByText("Then go on.")).toBeVisible();
+  await expect.element(open.getByRole("link", { name: "the docs" })).toBeVisible();
+  await open.getByText("Then go on.").click();
+  await expect.element(open).not.toBeInTheDocument();
+  // its icon closes it too, for the keyboard
+  await line.getByRole("button", { name: /^Approved/ }).click();
+  await line.getByRole("button", { name: "Close the message" }).click();
+  await expect.element(open).not.toBeInTheDocument();
+});
+
+test("a very long waiting message scrolls once it is open", async () => {
+  await import("../../theme.css");
+  const text = Array.from({ length: 60 }, (_, i) => `Paragraph ${i + 1}`).join("\n\n");
+  await render(<MessageQueue messages={[message({ text })]} session={session} onChanged={() => {}} />);
+  await page.getByRole("button", { name: /^Paragraph 1/ }).click();
+  const open = page.getByTestId("waiting-message-open");
+  await expect.element(open).toBeVisible();
+  const at = open.element();
+  expect(at.getBoundingClientRect().height).toBeLessThanOrEqual(320);
+  expect(at.scrollHeight).toBeGreaterThan(at.clientHeight);
+});
+
 test("a sent message that names a work item stays inside a narrow thread", async () => {
   await import("../../theme.css");
   setItemPrefixes(["PIN"]);

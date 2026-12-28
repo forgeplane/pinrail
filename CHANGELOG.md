@@ -22,8 +22,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Changed
 
-- Show the messages waiting on the agent as Markdown in a session's details.
-  Click Show more to read a long message.
+- Show the messages waiting on the agent as Markdown, in a session's details and
+  above the message box. Click Show more, or the message above the box, to read
+  a long one.
 
 ### Fixed
 

@@ -48,8 +48,9 @@ import { ReviewIcon } from "../ReviewIcon";
 import { Tooltip } from "../Tooltip";
 import { MarkdownHtml } from "../MarkdownHtml";
 import { attachedParts, waitsUntil } from "@pinrail/client";
-import { AttachedText } from "./AttachedText";
-import { MessageText } from "./MessageText";
+import { AttachedBadges, AttachedText } from "./AttachedText";
+import { Folded } from "./Folded";
+import { MessageMarkdown } from "./MessageMarkdown";
 import { sessionPath } from "../Thread";
 
 /** How a status reads on its own: a step as it is, the start of a stage, which
@@ -609,7 +610,7 @@ function QueuedText({ text }: { text: string }) {
   const files = parts.files.length;
   return (
     <span className="message-queue-text">
-      <MessageText text={parts.text} inLink />
+      <MessageMarkdown text={parts.text} inline />
       {files ? (
         <span className="message-queue-files" aria-label={files === 1 ? "1 file" : `${files} files`}>
           <Paperclip size={12} aria-hidden />
@@ -620,8 +621,29 @@ function QueuedText({ text }: { text: string }) {
   );
 }
 
+/** A waiting message opened from its line, whole. A click on it closes it,
+ *  unless the click follows a link, presses a button or ends a selection. */
+function QueuedMessage({ message, onClose }: { message: SessionMessage; onClose: () => void }) {
+  const parts = attachedParts(message.text);
+  return (
+    <div
+      className="message-queue-open"
+      data-testid="waiting-message-open"
+      onClick={(event) => {
+        if ((event.target as HTMLElement).closest("a, button")) return;
+        if (window.getSelection()?.isCollapsed === false) return;
+        onClose();
+      }}
+    >
+      <MessageMarkdown text={parts.text} keepLines={!message.from} />
+      <AttachedBadges files={parts.files} images={parts.images} />
+    </div>
+  );
+}
+
 /** The messages the agent has not received yet, oldest first, a line each
- *  at the top of the message box: what it says, its state in its tooltip,
+ *  at the top of the message box: what it says, which a click opens whole,
+ *  its state in its tooltip,
  *  and Delete while it is queued or unconfirmed, Type now once it has
  *  waited a minute for the agent to start, or Retry and Copy when it was
  *  typed with no confirmation. The thread shows a message once the agent receives it. */
@@ -640,6 +662,13 @@ function Queue({ messages, session, onChanged }: QueueProps) {
   const toast = useToast();
   const now = useNow(5_000);
   const { isBusy, run } = useBusy();
+  const [opened, setOpened] = useState<ReadonlySet<SessionMessage["id"]>>(new Set());
+  const toggle = (id: SessionMessage["id"]) =>
+    setOpened((was) => {
+      const next = new Set(was);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
   const remove = (message: SessionMessage) =>
     run(`delete:${message.id}`, async () => {
       try {
@@ -670,19 +699,22 @@ function Queue({ messages, session, onChanged }: QueueProps) {
       {messages.map((message) => {
         const state = message.state ?? "queued";
         const { icon, text, warn } = messageState(message, state);
+        const open = opened.has(message.id);
         return (
           <li
             key={message.id}
-            className={`message-queue-line ${warn ? "is-warning" : ""}`}
+            className={`message-queue-line ${warn ? "is-warning" : ""} ${open ? "is-open" : ""}`}
             data-testid="waiting-message"
           >
             <Tooltip
               side="top"
               label={
                 <span className="message-queue-tip">
-                  <span className="message-queue-tip-text">
-                    <MessageText text={attachedParts(message.text).text} inLink />
-                  </span>
+                  {open ? null : (
+                    <Folded button={false}>
+                      <MessageMarkdown text={attachedParts(message.text).text} keepLines={!message.from} inTooltip />
+                    </Folded>
+                  )}
                   <span className={`message-queue-tip-state ${warn ? "is-warning" : ""}`}>
                     {icon}
                     {text}
@@ -690,16 +722,23 @@ function Queue({ messages, session, onChanged }: QueueProps) {
                 </span>
               }
             >
-              <span className="message-queue-body" tabIndex={0}>
+              <button
+                type="button"
+                className="message-queue-body"
+                aria-expanded={open}
+                aria-label={open ? "Close the message" : undefined}
+                onClick={() => toggle(message.id)}
+              >
                 <span className="message-queue-icon" aria-hidden>
                   {icon}
                 </span>
-                <QueuedText text={message.text} />
+                {open ? null : <QueuedText text={message.text} />}
                 <span className="visually-hidden" data-testid="message-state">
                   {text}
                 </span>
-              </span>
+              </button>
             </Tooltip>
+            {open ? <QueuedMessage message={message} onClose={() => toggle(message.id)} /> : null}
             <span className="message-queue-when" data-testid="message-when">
               {waitsUntil(message)}
             </span>

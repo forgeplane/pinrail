@@ -16,7 +16,7 @@ import { ReviewIcon, reviewLabel } from "../ReviewIcon";
 import { Tooltip } from "../Tooltip";
 import { StarMark } from "./messages";
 import { MessageMarkdown } from "./MessageMarkdown";
-import { Folded } from "./runLines";
+import { Folded } from "./Folded";
 import { store, stored } from "./storage";
 import { useNow } from "../../lib/useNow";
 import { useHosts } from "../../lib/hosts";
@@ -143,7 +143,7 @@ export function ThreadDetails({
             <div key={m.id} className="thread-waiting-item is-message" data-testid="queued-message">
               <Clock size={14} className="thread-queued-icon" aria-hidden />
               <div className="thread-waiting-item-text">
-                <Folded cut={false}>
+                <Folded>
                   <MessageMarkdown text={attachedParts(m.text).text} keepLines={!m.from} />
                 </Folded>
                 <span className="faint" title={stamp(m.sent_at)}>

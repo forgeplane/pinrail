@@ -3,13 +3,13 @@
 // the browser, and the work items, reviews and sessions.
 
 import { splitPicks, type PickRef } from "@pinrail/client";
-import { PickPill } from "@pinrail/thread";
+import { PickPill, PickPillBody } from "@pinrail/thread";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useItemPrefixes } from "../../lib/markdown";
 import type { Ref } from "../../lib/refText";
 import { MarkdownHtml } from "../MarkdownHtml";
-import { RefPill } from "../RefPill";
+import { RefPill, RefPillBody } from "../RefPill";
 
 // a pick's place in the text while it is rendered: private use characters,
 // which Markdown leaves as they are
@@ -24,8 +24,22 @@ const withSlots = (html: string) =>
     .replace(PICK, (_, index) => `<span data-slot="pick" data-token="${index}"></span>`);
 
 /** `keepLines` starts a new line where the text does, for a message typed
- *  by a person rather than written as Markdown by an agent. */
-export function MessageMarkdown({ text, keepLines = false }: { text: string; keepLines?: boolean }) {
+ *  by a person rather than written as Markdown by an agent. `inline` runs
+ *  the whole message on in one line, for a button: its links and pills
+ *  cannot be clicked or focused. `inTooltip` does the same to the pills
+ *  alone. */
+export function MessageMarkdown({
+  text,
+  keepLines = false,
+  inline = false,
+  inTooltip = false,
+}: {
+  text: string;
+  keepLines?: boolean;
+  inline?: boolean;
+  inTooltip?: boolean;
+}) {
+  const plainPills = inline || inTooltip;
   const { source, picks } = useMemo(() => {
     const picks: PickRef[] = [];
     const source = splitPicks(text)
@@ -46,20 +60,33 @@ export function MessageMarkdown({ text, keepLines = false }: { text: string; kee
     <>
       <MarkdownHtml
         ref={body}
+        as={inline ? "span" : "div"}
         mode="note"
         text={source}
         transform={withSlots}
-        className={`item-md thread-note-body message-markdown ${keepLines ? "keeps-lines" : ""}`}
+        className={
+          inline ? "message-inline" : `item-md thread-note-body message-markdown ${keepLines ? "keeps-lines" : ""}`
+        }
       />
       {slots.map((slot, i) => {
         const { slot: kind, token } = slot.dataset;
         const pick = kind === "pick" ? picks[Number(token)] : undefined;
         if (kind === "pick" && !pick) return null;
-        return createPortal(
-          pick ? <PickPill pick={pick} /> : <RefPill of={{ kind, token } as Ref} />,
-          slot,
-          `${kind}-${token}-${i}`,
+        const ref = { kind, token } as Ref;
+        const pill = plainPills ? (
+          pick ? (
+            <PickPillBody pick={pick} />
+          ) : (
+            <span className="pill ref-pill" data-ref={token}>
+              <RefPillBody of={ref} />
+            </span>
+          )
+        ) : pick ? (
+          <PickPill pick={pick} />
+        ) : (
+          <RefPill of={ref} />
         );
+        return createPortal(pill, slot, `${kind}-${token}-${i}`);
       })}
     </>
   );
