@@ -239,15 +239,26 @@ impl Client {
     }
 
     /// Acknowledges the person's messages a status handed over, by id, once
-    /// they are printed: they are delivered then.
-    pub fn acknowledge_messages(&self, agent: &str, session: &str, ids: &[i64]) -> Result<()> {
+    /// they are printed: they are delivered then. `children` are those the
+    /// person sent to agents this session started.
+    pub fn acknowledge_messages(
+        &self,
+        agent: &str,
+        session: &str,
+        ids: &[i64],
+        children: &[i64],
+    ) -> Result<()> {
+        let mut body = serde_json::json!({ "ids": ids });
+        if !children.is_empty() {
+            body["child_ids"] = serde_json::json!(children);
+        }
         self.post(
             &format!(
                 "/api/v1/sessions/{}/{}/messages/ack",
                 segment(agent),
                 segment(session)
             ),
-            Some(&serde_json::json!({ "ids": ids })),
+            Some(&body),
         )
         .map(|_| ())
     }

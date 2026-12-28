@@ -49,6 +49,11 @@ The `pinrail` command ships inside the app and carries the app's version.
   handles, and to that session as `parent`, in `pinrail send` and
   `pinrail session`. `pinrail start --handle <name> --private` keeps a handle
   from the others. Update the skill in Settings › Agents.
+- Send one message to a session and the agents running under it: click the button
+  with their number in the message box. An agent reads in its next
+  `pinrail status` what you wrote to the agents it started.
+- Add `--to <sessions>` and `--mine` to `pinrail send`, which send one message to
+  several sessions. Update the skill in Settings › Agents.
 
 ### Fixed
 

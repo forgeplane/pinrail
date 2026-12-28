@@ -246,6 +246,7 @@ fn type_first_task(
         request.parent.as_ref(),
         Some(&local_id),
         "type",
+        None,
     ) {
         Ok(message) => {
             // delivery names the tab before the typed task, so it must know

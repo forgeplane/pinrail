@@ -3208,3 +3208,114 @@ async fn agents_with_the_same_parent_name_each_other_and_their_parent() {
     assert_eq!(named(&own, "api").await, None);
     assert_eq!(named(&own, "parent").await, is(&api, "parent"));
 }
+
+/// What the session's next status hands over, by the agent's own id.
+async fn next_status(app: &App, id: &str) -> Value {
+    let path = format!("/api/v1/sessions/claude-code/{id}/status");
+    let (status, answer) = call(app, "POST", &path, Some(json!({"text": "Working"}))).await;
+    assert!(status.is_success(), "{answer}");
+    answer
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_goes_to_a_session_and_every_agent_running_under_it() {
+    let app = linked().await;
+    let parent = parent_session(&app).await;
+    let work = folder(&app, "app");
+    let id = |started: &Value| started["session"]["id"].as_str().unwrap().to_string();
+    let api = start_child(&app, &work, "api").await;
+    let done = start_child(&app, &work, "done").await;
+    // one that a child started, without a handle
+    let body = json!({"agent": "claude-code", "folder": work,
+                      "parent": {"agent": "claude-code", "session": id(&api)}});
+    let (_, deep) = call(&app, "POST", "/api/v1/runs", Some(body)).await;
+    let run = done["run"]["id"].as_str().unwrap();
+    call(
+        &app,
+        "POST",
+        &format!("/api/v1/runs/{run}/stop"),
+        Some(json!({"force": true})),
+    )
+    .await;
+    run_becomes(&app, run, |run| run["state"] == "ended").await;
+
+    let path = format!("/api/v1/sessions/claude-code/{parent}/under");
+    let (_, under) = call(&app, "GET", &path, None).await;
+    let ids = |list: &Value| {
+        let list = list.as_array().unwrap().iter();
+        list.map(|s| s["id"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids(&under["sessions"]), [id(&api), id(&deep)]);
+    assert_eq!(under["sessions"][0]["handle"], "api");
+    assert_eq!(under["sessions"][1]["handle"], Value::Null);
+
+    let send = async || {
+        let path = format!("/api/v1/sessions/claude-code/{parent}/messages");
+        let body = json!({"text": "Finish and pause", "under": true, "local_id": "m-1"});
+        let (status, sent) = call(&app, "POST", &path, Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{sent}");
+        sent
+    };
+    let sent = send().await;
+    assert_eq!(ids(&sent["copies"]), [id(&api), id(&deep)]);
+    // sent again after a lost answer, it is the same message
+    let again = send().await;
+    assert_eq!(again["id"], sent["id"]);
+    assert_eq!(
+        again["copies"][0]["message"]["id"],
+        sent["copies"][0]["message"]["id"]
+    );
+
+    // the parent reads who else got it, and is not told of the copies
+    let status = next_status(&app, "parent-1").await;
+    assert_eq!(status["messages"][0]["text"], "Finish and pause");
+    assert_eq!(
+        ids(&status["messages"][0]["also_to"]),
+        [id(&api), id(&deep)]
+    );
+    assert_eq!(status["child_messages"], Value::Null);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_parent_is_told_once_what_the_person_wrote_to_its_agents() {
+    let app = linked().await;
+    parent_session(&app).await;
+    let work = folder(&app, "app");
+    let api = start_child(&app, &work, "api").await;
+    let id = api["session"]["id"].as_str().unwrap();
+    let path = format!("/api/v1/sessions/claude-code/{id}/messages");
+    // its own message is not news to it
+    let from = json!({"agent": "claude-code", "session": "parent-1"});
+    call(
+        &app,
+        "POST",
+        &path,
+        Some(json!({"text": "Add a test", "from": from})),
+    )
+    .await;
+    call(
+        &app,
+        "POST",
+        &path,
+        Some(json!({"text": "Pause after this"})),
+    )
+    .await;
+
+    // told again until it says that it printed it
+    let mut told = Value::Null;
+    for _ in 0..2 {
+        told = next_status(&app, "parent-1").await["child_messages"].clone();
+        assert_eq!(told.as_array().unwrap().len(), 1, "{told}");
+        assert_eq!(told[0]["text"], "Pause after this");
+        assert_eq!(told[0]["session"]["handle"], "api");
+    }
+    let ack = "/api/v1/sessions/claude-code/parent-1/messages/ack";
+    let body = json!({"ids": [], "child_ids": [told[0]["id"]]});
+    let (status, _) = call(&app, "POST", ack, Some(body)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        next_status(&app, "parent-1").await["child_messages"],
+        Value::Null
+    );
+}

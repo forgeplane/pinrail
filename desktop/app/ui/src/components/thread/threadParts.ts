@@ -114,7 +114,12 @@ export function applyMessages(prev: SessionMessage[], notice: Notice): SessionMe
   if (!changed.length) return prev;
   const byId = new Map(changed.map((m) => [m.id, m]));
   const known = new Set(prev.map((m) => m.id));
-  return [...prev.map((m) => byId.get(m.id) ?? m), ...changed.filter((m) => !known.has(m.id))].sort(
+  // a notice does not say who else got the message
+  const after = (m: SessionMessage) => ({
+    ...byId.get(m.id)!,
+    ...(m.also_to ? { also_to: m.also_to } : {}),
+  });
+  return [...prev.map((m) => (byId.has(m.id) ? after(m) : m)), ...changed.filter((m) => !known.has(m.id))].sort(
     (a, b) => a.id - b.id,
   );
 }

@@ -7,6 +7,7 @@ import { quotePath } from "../../lib/shell";
 import { page, userEvent } from "vitest/browser";
 import { core } from "../../testing/core";
 import { cleanup, render } from "../../testing/render";
+import { Toasts } from "../Toasts";
 import { MessageComposer } from "./composers";
 
 vi.mock("../../api/client", async (real) => (await import("../../testing/core")).fakeClient(await real()));
@@ -30,7 +31,12 @@ async function open(sent: string[] = []) {
     return { name, path: `/data/sessions/claude-code/ses_1/files/${name}` };
   });
   core.answer("sendMessage", { id: 1 });
-  await render(<MessageComposer session={session} repo={null} typed sent={sent} onSent={() => {}} />);
+  await render(
+    <>
+      <MessageComposer session={session} repo={null} typed sent={sent} onSent={() => {}} />
+      <Toasts />
+    </>,
+  );
 }
 
 const box = () => page.getByRole("textbox", { name: "Message to the agent" });
@@ -582,4 +588,44 @@ test("# takes several words, and steps aside once they match nothing", async () 
   await expect.element(list).not.toBeInTheDocument();
   await userEvent.keyboard("{Enter}");
   await expect.poll(() => core.calls("sendMessage").length).toBe(1);
+});
+
+test("the button sends the next message to the agents running under the session too", async () => {
+  const named = (id: string, handle: string | null, name: string) => ({
+    agent: "codex",
+    id,
+    handle,
+    name,
+  });
+  core.answer("runningUnder", [named("ses_2", "api", "Add the endpoint"), named("ses_3", null, "Write the docs")]);
+  await open();
+  const all = page.getByTestId("send-to-all");
+  await expect.element(all).toHaveAttribute("aria-pressed", "false");
+  await expect.element(all).toHaveTextContent("2");
+  await all.click();
+  await expect
+    .element(page.getByTestId("message-to-all"))
+    .toHaveTextContent("To this session and 2 agents: api, Write the docs");
+
+  core.answer("sendMessage", {
+    id: 1,
+    copies: [{ ...named("ses_2", "api", ""), error: "It is gone." }],
+  });
+  await userEvent.keyboard("Pause{Enter}");
+  await expect.poll(() => core.calls("sendMessage").length).toBe(1);
+  expect(core.calls("sendMessage")[0][4]).toEqual({ under: true });
+  await expect.element(page.getByText("The message was not sent to api.")).toBeVisible();
+
+  // the next one goes to this session only
+  await expect.element(page.getByTestId("message-to-all")).not.toBeInTheDocument();
+  await userEvent.keyboard("Go on{Enter}");
+  await expect.poll(() => core.calls("sendMessage").length).toBe(2);
+  expect(core.calls("sendMessage")[1][4]).toBeUndefined();
+});
+
+test("a session with no agent running under it has no button to send to them", async () => {
+  core.answer("runningUnder", []);
+  await open();
+  await expect.poll(() => core.calls("runningUnder").length).toBe(1);
+  await expect.element(page.getByTestId("send-to-all")).not.toBeInTheDocument();
 });

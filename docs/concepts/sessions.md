@@ -115,6 +115,8 @@ A message that the agent has not received yet waits at the top of the message bo
 
 ![The message box under a session's thread, with two messages waiting at its top. Each says that it goes to the agent with its next status, and has a button that deletes it.](screenshot:session-messages "Two messages wait for an agent in its own terminal, until it next reports a status.")
 
+When you write to an agent that another agent started, the one that started it is told what you wrote the next time it runs `pinrail status`. You can also [send one message to a session and the agents running under it](/docs/using/sessions/#writing-to-the-agent).
+
 To attach files to a message, paste them, drop them on the message box or pick them with its attach button. The agent receives each file's path after your text.
 
 ## Sessions and work items

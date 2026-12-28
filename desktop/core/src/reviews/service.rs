@@ -909,7 +909,9 @@ impl Reviews {
 
     /// Queues a message from the person to the agent of a session, by
     /// `route`: `type`, into the terminal of the run Pinrail runs it in, or
-    /// `queue`, for the agent's next status.
+    /// `queue`, for the agent's next status. `copy_of` is the message it
+    /// copies, for one sent to a session and the agents under it.
+    #[allow(clippy::too_many_arguments)]
     pub fn send_message(
         &self,
         agent: &str,
@@ -918,6 +920,7 @@ impl Reviews {
         from: Option<&(String, String)>,
         local_id: Option<&str>,
         route: &str,
+        copy_of: Option<i64>,
     ) -> Result<MessageRow, Error> {
         let text = text.trim();
         if text.is_empty() {
@@ -934,9 +937,9 @@ impl Reviews {
                 format!("must be at most {max} characters"),
             ));
         }
-        let Some((message, event_id)) = self
-            .db
-            .add_message(agent, session, text, &self.user, from, local_id, route)?
+        let Some((message, event_id)) = self.db.add_message(
+            agent, session, text, &self.user, from, local_id, route, copy_of,
+        )?
         else {
             return Err(Error::NotFound(format!("session {session} of {agent}")));
         };
@@ -953,6 +956,41 @@ impl Reviews {
             feature: telemetry::SESSION_MESSAGE,
         });
         Ok(message)
+    }
+
+    /// The sessions that got a copy of the message.
+    pub fn copies(&self, message: i64) -> Result<Vec<crate::db::Named>, Error> {
+        Ok(self.db.copies(message)?)
+    }
+
+    /// The sessions under `session` that Pinrail runs, at any depth.
+    pub fn running_under(
+        &self,
+        session: &(String, String),
+    ) -> Result<Vec<crate::db::Named>, Error> {
+        let running = self.db.running_under(session)?;
+        Ok(running
+            .iter()
+            .map(|s| self.db.named(s))
+            .collect::<Result<_, _>>()?)
+    }
+
+    /// The person's messages to the agents the session started that it was
+    /// not told of yet, oldest first, each with its session.
+    pub fn untold_messages(
+        &self,
+        parent: &(String, String),
+    ) -> Result<Vec<(crate::db::Named, MessageRow)>, Error> {
+        Ok(self.db.untold_messages(parent)?)
+    }
+
+    /// Records that the session, named by the agent's own id, was told of
+    /// the messages `ids` to the agents it started.
+    pub fn parent_told(&self, agent: &str, agent_session: &str, ids: &[i64]) -> Result<(), Error> {
+        if let Some(session) = self.db.find_session(agent, agent_session)? {
+            self.db.parent_told(&(agent.to_string(), session), ids)?;
+        }
+        Ok(())
     }
 
     /// One of the session's messages to the agent.

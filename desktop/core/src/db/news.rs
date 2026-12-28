@@ -53,6 +53,54 @@ impl Db {
             .optional()
     }
 
+    /// The session with the names it goes by.
+    pub fn named(&self, session: &(String, String)) -> rusqlite::Result<super::Named> {
+        let handle = self
+            .read()
+            .query_row(
+                "SELECT handle FROM session_handles WHERE agent = ?1 AND session = ?2",
+                params![session.0, session.1],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(super::Named {
+            agent: session.0.clone(),
+            id: session.1.clone(),
+            name: self.session_label(&session.0, &session.1)?,
+            handle,
+        })
+    }
+
+    /// The sessions under `session` that Pinrail runs: those it started,
+    /// those they started, and so on.
+    pub fn running_under(
+        &self,
+        session: &(String, String),
+    ) -> rusqlite::Result<Vec<(String, String)>> {
+        let mut running = Vec::new();
+        let mut seen = std::collections::HashSet::from([session.clone()]);
+        let mut next = std::collections::VecDeque::from([session.clone()]);
+        while let Some(parent) = next.pop_front() {
+            for child in self.child_sessions(&parent)? {
+                if !seen.insert(child.clone()) {
+                    continue;
+                }
+                let runs: bool = self.read().query_row(
+                    "SELECT EXISTS (SELECT 1 FROM run_sessions b JOIN runs r ON r.id = b.run_id
+                       WHERE b.agent = ?1 AND b.session = ?2 AND b.unbound_at IS NULL
+                         AND r.state != 'ended')",
+                    params![child.0, child.1],
+                    |r| r.get(0),
+                )?;
+                if runs {
+                    running.push(child.clone());
+                }
+                next.push_back(child);
+            }
+        }
+        Ok(running)
+    }
+
     /// Whether the session's agent runs, or may: it has a live run, or was
     /// started outside Pinrail and has not stopped.
     pub fn session_runs(&self, session: &str) -> rusqlite::Result<bool> {

@@ -8108,6 +8108,104 @@ fn an_agent_names_the_session_it_started_by_its_handle() {
 }
 
 #[test]
+fn send_reaches_several_sessions_and_reports_each() {
+    let server = MockServer::start(Box::new(|method, path, body| {
+        let handle = |id: &str| format!(r#"{{"agent":"codex","id":"{id}","relation":"child"}}"#);
+        match (method, path) {
+            ("GET", "/api/v1/sessions/claude-code/c-1/handles/api") => (200, handle("ses_1")),
+            ("GET", "/api/v1/sessions/claude-code/c-1/handles/web") => (200, handle("ses_2")),
+            ("GET", "/api/v1/sessions/claude-code/c-1/handles/gone") => {
+                (404, r#"{"error":"not_found","message":"none"}"#.into())
+            }
+            ("GET", "/api/v1/runs?state=live&children_of=claude-code%2Fc-1") => (
+                200,
+                r#"{"runs":[{"handle":"api","session":{"id":"ses_1"}},
+                            {"handle":"web","session":{"id":"ses_2"}}]}"#
+                    .into(),
+            ),
+            ("POST", "/api/v1/sessions/codex/ses_1/messages") => {
+                let body: serde_json::Value = serde_json::from_str(body).unwrap();
+                assert_eq!(body["text"], "Pause");
+                (201, r#"{"id": 3}"#.into())
+            }
+            ("POST", "/api/v1/sessions/codex/ses_2/messages") => (201, r#"{"id": 4}"#.into()),
+            other => panic!("unexpected {other:?}"),
+        }
+    }));
+    let data = data_dir_with_token("tok");
+    let send = |args: &[&str]| {
+        let out = pinrail()
+            .arg("send")
+            .args(args)
+            .env("PINRAIL_JSON", "0")
+            .env("PINRAIL_URL", &server.url)
+            .env("PINRAIL_DATA_DIR", &data.0)
+            .env("CLAUDECODE", "1")
+            .env("CLAUDE_CODE_SESSION_ID", "c-1")
+            .output()
+            .unwrap();
+        (out.status.code(), String::from_utf8(out.stdout).unwrap())
+    };
+    let both = "Sent message 3 to api.\nSent message 4 to web.\n".to_string();
+    assert_eq!(send(&["--mine", "Pause"]), (Some(0), both.clone()));
+    // a session named twice gets it once
+    assert_eq!(send(&["--to", "api,web,api", "Pause"]), (Some(0), both));
+    // the others get it when one is not found
+    let (code, printed) = send(&["--to", "gone,web", "Pause"]);
+    assert_eq!(code, Some(1));
+    assert!(
+        printed.starts_with("Not sent to gone: no session"),
+        "{printed}"
+    );
+    assert!(printed.ends_with("Sent message 4 to web.\n"), "{printed}");
+    assert_eq!(send(&["--mine", "api", "Pause"]).0, Some(1));
+}
+
+#[test]
+fn a_status_prints_what_the_person_wrote_to_the_agents_it_started() {
+    let server = MockServer::start(Box::new(|_, path, body| {
+        if path.ends_with("/messages/ack") {
+            let body: serde_json::Value = serde_json::from_str(body).unwrap();
+            assert_eq!(body, serde_json::json!({"ids": [7], "child_ids": [9]}));
+            return (204, String::new());
+        }
+        (
+            200,
+            r#"{"stage": null,
+                "messages": [{"id": 7, "text": "Pause", "sent_by": "ana", "sent_at": "2026-12-06T18:40:00Z",
+                  "also_to": [{"id": "ses_1", "name": "Fix it", "handle": "api"}, {"id": "ses_2", "name": "Docs", "handle": null}]}],
+                "child_messages": [{"id": 9, "text": "Use port 4000", "sent_at": "2026-12-06T18:41:00Z",
+                  "session": {"id": "ses_1", "name": "Fix it", "handle": "api"}}]}"#
+                .into(),
+        )
+    }));
+    let out = pinrail()
+        .args(["status", "Working"])
+        .env("PINRAIL_JSON", "0")
+        .env("PINRAIL_URL", &server.url)
+        .env("CLAUDECODE", "1")
+        .env("CLAUDE_CODE_SESSION_ID", "c-1")
+        .env("TZ", "UTC")
+        .output()
+        .unwrap();
+    let printed = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(String::from_utf8(out.stderr).unwrap(), "");
+    assert!(
+        printed.contains("It was also sent to api, Docs: do not pass it on to them.\nPause\n"),
+        "{printed}"
+    );
+    assert!(
+        printed.contains("The person wrote to api (ses_1), an agent this session started,"),
+        "{printed}"
+    );
+    assert!(
+        printed.ends_with("only for you to know:\nUse port 4000\n"),
+        "{printed}"
+    );
+}
+
+#[test]
 fn an_agent_writes_to_a_sibling_by_its_handle_but_does_not_control_it() {
     let server = MockServer::start(Box::new(|method, path, body| match (method, path) {
         ("GET", "/api/v1/sessions/claude-code/c-1/handles/art") => (

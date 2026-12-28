@@ -63,6 +63,29 @@ pub fn message_notice(agent: &str, id: &str, message: &MessageRow) -> Value {
     json!({ "agent": agent, "id": id, "message": message.to_json() })
 }
 
+/// A session as another one is told of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Named {
+    pub agent: String,
+    pub id: String,
+    /// what names the session where it is shown
+    pub name: Option<String>,
+    /// the handle its parent gave it
+    pub handle: Option<String>,
+}
+
+impl Named {
+    pub fn to_json(&self) -> Value {
+        json!({"agent": self.agent, "id": self.id, "name": self.name, "handle": self.handle})
+    }
+
+    /// Its handle, or else its name.
+    pub fn label(&self) -> &str {
+        let name = self.handle.as_deref().or(self.name.as_deref());
+        name.unwrap_or(&self.id)
+    }
+}
+
 /// The session whose agent sent another session a message, as the one that
 /// receives it is told of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -220,7 +243,8 @@ impl Db {
     /// Queues a message to the agent, as the session's activity, with the
     /// event that announces it; `None` for a session that does not exist.
     /// A message sent again with the `local_id` of one already queued is
-    /// that message, without an event.
+    /// that message, without an event. `copy_of` is the message it copies,
+    /// for one sent to a session and the agents under it.
     #[allow(clippy::too_many_arguments)]
     pub fn add_message(
         &self,
@@ -231,6 +255,7 @@ impl Db {
         from: Option<&(String, String)>,
         local_id: Option<&str>,
         route: &str,
+        copy_of: Option<i64>,
     ) -> rusqlite::Result<Option<(MessageRow, Option<i64>)>> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
@@ -258,10 +283,15 @@ impl Db {
         if changed == 0 {
             return Ok(None);
         }
+        // a parent is told what the person writes to an agent it started,
+        // but for its first task and a copy, which the message copied names
+        let first_task = local_id.is_some_and(|id| id.starts_with(FIRST_TASK));
+        let told = from.is_some() || copy_of.is_some() || first_task;
         tx.execute(
             "INSERT INTO session_messages
-               (agent, session, text, sent_by, sent_at, local_id, route, from_agent, from_session)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+               (agent, session, text, sent_by, sent_at, local_id, route, from_agent, from_session,
+                copy_of, parent_told)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 agent,
                 id,
@@ -271,7 +301,9 @@ impl Db {
                 local_id,
                 route,
                 from.map(|f| &f.0),
-                from.map(|f| &f.1)
+                from.map(|f| &f.1),
+                copy_of,
+                told
             ],
         )?;
         let message = MessageRow {
@@ -294,6 +326,64 @@ impl Db {
         )?;
         tx.commit()?;
         Ok(Some((message, Some(event_id))))
+    }
+
+    /// The sessions that got a copy of the message.
+    pub fn copies(&self, message: i64) -> rusqlite::Result<Vec<Named>> {
+        let conn = self.read();
+        let mut stmt = conn.prepare_cached(
+            "SELECT agent, session FROM session_messages WHERE copy_of = ?1 ORDER BY id",
+        )?;
+        let sessions = stmt
+            .query_map([message], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        drop(stmt);
+        drop(conn);
+        sessions.iter().map(|session| self.named(session)).collect()
+    }
+
+    /// The person's messages to the agents the session started that the
+    /// session was not told of yet, oldest first, each with its session.
+    pub fn untold_messages(
+        &self,
+        parent: &(String, String),
+    ) -> rusqlite::Result<Vec<(Named, MessageRow)>> {
+        let mut untold = Vec::new();
+        for child in self.child_sessions(parent)? {
+            let messages = {
+                let conn = self.read();
+                let mut stmt = conn.prepare_cached(&format!(
+                    "SELECT {COLUMNS} FROM session_messages
+                     WHERE agent = ?1 AND session = ?2 AND parent_told = 0"
+                ))?;
+                stmt.query_map(params![child.0, child.1], row_to_message)?
+                    .collect::<rusqlite::Result<Vec<_>>>()?
+            };
+            if messages.is_empty() {
+                continue;
+            }
+            let named = self.named(&child)?;
+            untold.extend(messages.into_iter().map(|m| (named.clone(), m)));
+        }
+        untold.sort_by_key(|(_, m)| m.id);
+        Ok(untold)
+    }
+
+    /// Records that the session was told of the messages `ids` to the
+    /// agents it started.
+    pub fn parent_told(&self, parent: &(String, String), ids: &[i64]) -> rusqlite::Result<()> {
+        let children = self.child_sessions(parent)?;
+        let conn = self.conn();
+        for id in ids {
+            for child in &children {
+                conn.execute(
+                    "UPDATE session_messages SET parent_told = 1
+                     WHERE id = ?1 AND agent = ?2 AND session = ?3",
+                    params![id, child.0, child.1],
+                )?;
+            }
+        }
+        Ok(())
     }
 
     /// Delivers the claimed messages of the session among `ids` at `at`,

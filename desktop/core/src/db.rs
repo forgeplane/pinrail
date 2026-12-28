@@ -37,7 +37,8 @@ pub use hosts::{HostDevice, HostError, HostKind, HostRow};
 pub use item_work::{Claim, Comment, Edited, Entry, ItemChange, ItemReview, ItemSession, Place};
 pub use items::{ItemFilters, ItemTag, Refused, Related, State, WorkItem};
 pub use messages::{
-    Deleted, FIRST_TASK, MessageChange, MessageRow, Relation, Sender, SentMessage, message_notice,
+    Deleted, FIRST_TASK, MessageChange, MessageRow, Named, Relation, Sender, SentMessage,
+    message_notice,
 };
 pub use news::SessionNews;
 pub use notifications::{

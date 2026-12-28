@@ -28,6 +28,11 @@ export function timeOrStamp(iso: string): string {
   return d.toDateString() === new Date().toDateString() ? TIME.format(d) : stamp(iso);
 }
 
+const AND = new Intl.ListFormat("en", { type: "conjunction" });
+
+/** "api, web, and docs": names, as a sentence lists them. */
+export const listed = (names: string[]): string => AND.format(names);
+
 /** "2.6 MB", "340 KB", "12 bytes": a file's size, as people read one. */
 export function size(bytes: number): string {
   if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;

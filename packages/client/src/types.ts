@@ -738,6 +738,17 @@ export type SessionMessage = {
     name?: string | null;
     relation?: "parent" | "child" | "sibling" | "other";
   } | null;
+  /** the sessions under this one that the person sent it to as well */
+  also_to?: NamedSession[];
+};
+
+/** A session with the names it goes by: the one it is shown by, and the
+ *  handle the agent that started it gave it. */
+export type NamedSession = {
+  agent: string;
+  id: string;
+  name: string | null;
+  handle: string | null;
 };
 
 /** The web origins a plugin may open without asking, while it stays

@@ -405,11 +405,16 @@ enum Command {
     ///     pinrail send ses_01J… - < follow-up.md
     ///     pinrail send codex/ses_01J… "Run the full suite" --wait
     ///     pinrail send tests "Run the full suite"
+    ///     pinrail send --to api,web "The API moved to port 4000"
+    ///     pinrail send --mine "Finish your task, then pause"
     ///
     /// The message is typed into the agent's terminal once the agent is
     /// idle, or handed to it with its next pinrail status. With --wait, the
     /// command then waits as session wait does, once the agent has
     /// received the message. Like start, this command acts as you.
+    ///
+    /// With --to or --mine, each session gets the message, and the command
+    /// prints how it went for each. It exits with 1 when one did not get it.
     #[command(verbatim_doc_comment)]
     Send(sessions::SendArgs),
     /// Read the browser tabs that the person shared with this session
@@ -2069,7 +2074,8 @@ fn status(client: &Client, args: StatusArgs, output: Output) -> Result<u8> {
             .map(|s| format!("{s}\n"))
             .unwrap_or_default();
         let messages = md::messages(&answer["messages"]);
-        [stage, notice, messages]
+        let children = md::child_messages(&answer["child_messages"]);
+        [stage, notice, messages, children]
             .into_iter()
             .filter(|part| !part.is_empty())
             .collect::<Vec<_>>()
@@ -2077,12 +2083,15 @@ fn status(client: &Client, args: StatusArgs, output: Output) -> Result<u8> {
     });
     // printed, so delivered; unacknowledged, they come again with the next
     // status a minute later
-    let ids: Vec<i64> = answer["messages"]
-        .as_array()
-        .map(|m| m.iter().filter_map(|m| m["id"].as_i64()).collect())
-        .unwrap_or_default();
-    if !ids.is_empty()
-        && let Err(error) = client.acknowledge_messages(&agent, &session, &ids)
+    let ids = |of: &str| -> Vec<i64> {
+        answer[of]
+            .as_array()
+            .map(|m| m.iter().filter_map(|m| m["id"].as_i64()).collect())
+            .unwrap_or_default()
+    };
+    let (ids, children) = (ids("messages"), ids("child_messages"));
+    if !(ids.is_empty() && children.is_empty())
+        && let Err(error) = client.acknowledge_messages(&agent, &session, &ids, &children)
     {
         eprintln!(
             "pinrail: the messages above were not marked as received ({error:#}); \

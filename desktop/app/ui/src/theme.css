@@ -4596,6 +4596,22 @@ body.is-resizing iframe {
   height: 28px;
   border-radius: var(--radius-lg);
 }
+/* with how many agents run under the session */
+.thread-composer .compose-to-all {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: auto;
+  padding: 0 7px;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.thread-composer .compose-to-all.is-on,
+.thread-composer .compose-to-all.is-on:hover:not(:disabled) {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
 .thread-composer .compose-send,
 .thread-composer .compose-send:hover:not(:disabled) {
   width: 28px;
@@ -12373,6 +12389,43 @@ a.session-ref {
 }
 .thread-composer .compose.is-wide .compose-above {
   margin-top: -8px;
+}
+/* who gets the message besides this session, above its text */
+.message-to-all {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 22px;
+  padding: 0 1px 3px;
+  color: var(--dim);
+  font-size: var(--text-sm);
+}
+.message-to-all > svg {
+  flex: none;
+}
+.message-to-all strong {
+  color: var(--text);
+  font-weight: 500;
+}
+.thread-composer .compose .compose-above:has(> .message-to-all):not(:has(> .message-queue)) {
+  background: linear-gradient(color-mix(in srgb, var(--accent) 12%, transparent), transparent 90%);
+}
+.message-to-all button {
+  margin-left: auto;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--dim);
+}
+.message-to-all button:hover {
+  background: var(--bg-hover);
+  color: var(--text);
 }
 /* the files attached to a message, above its text */
 .message-files {

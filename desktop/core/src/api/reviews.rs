@@ -60,6 +60,7 @@ pub fn routes() -> Router<ApiState> {
             put(seen).delete(unseen),
         )
         .route("/api/v1/sessions/{agent}/{id}/messages", post(send_message))
+        .route("/api/v1/sessions/{agent}/{id}/under", get(running_under))
         .route(
             "/api/v1/sessions/{agent}/{id}/messages/ack",
             post(acknowledge_messages),
@@ -1243,6 +1244,11 @@ fn messages_json(
             if let Some(from) = &message.from {
                 json["from"] = state.reviews().sender(from, (agent, id))?.to_json();
             }
+            // the other sessions the person sent it to
+            let copies = state.reviews().copies(message.id)?;
+            if !copies.is_empty() {
+                json["also_to"] = copies.iter().map(crate::db::Named::to_json).collect();
+            }
             Ok(json)
         })
         .collect()
@@ -1266,7 +1272,8 @@ const THREAD_PARTS: &[&str] = &[
 /// for a Markdown message, whose text may span lines; with the `origin` it
 /// works in. Answers `messages`, the person's messages it handed to the
 /// agent, oldest first, and `stage`, the stage now open with its `text` and
-/// `at`, or `null`.
+/// `at`, or `null`; and `child_messages`, those the person sent to agents
+/// this session started that it was not told of yet, each with its `session`.
 async fn status(
     State(state): State<Arc<Pinrail>>,
     Path((agent, id)): Path<(String, String)>,
@@ -1311,6 +1318,19 @@ async fn status(
     });
     if let Some(notice) = browser_notice {
         response["browser_notice"] = json!(notice);
+    }
+    // what the person wrote to the agents it started, until the CLI
+    // acknowledges that it printed it
+    let to_children = state.reviews().untold_messages(&(agent, id))?;
+    if !to_children.is_empty() {
+        response["child_messages"] = to_children
+            .iter()
+            .map(|(session, message)| {
+                let mut json = message.to_json();
+                json["session"] = session.to_json();
+                json
+            })
+            .collect();
     }
     Ok(Json(response))
 }
@@ -1541,6 +1561,10 @@ fn parse_report(body: &Value) -> Result<Report, Error> {
 /// until the agent next reports a status. `from` names the session of the
 /// agent that sends it with `pinrail send`, as `{agent, session}`. Answers
 /// 201 with the message and its `route`.
+///
+/// With `under`, the running sessions under this one get a copy each. The
+/// answer then has `copies`: each session with the `message` it got, or the
+/// `error` that kept it from it.
 async fn send_message(
     _allowed: Authorized<SessionsMessage>,
     State(state): State<Arc<Pinrail>>,
@@ -1555,12 +1579,60 @@ async fn send_message(
     let message =
         state
             .reviews()
-            .send_message(&agent, &id, text, from.as_ref(), local_id, route)?;
+            .send_message(&agent, &id, text, from.as_ref(), local_id, route, None)?;
     if let Some(tab) = browser_tab {
         state.browser_link().remember_message_tab(message.id, tab);
     }
+    let mut answer = message.to_json();
+    if body["under"] == true {
+        let mut sent = Vec::new();
+        for to in state
+            .reviews()
+            .running_under(&(agent.clone(), id.clone()))?
+        {
+            let route = state.runtime().message_route(&to.agent, &to.id);
+            let mut json = to.to_json();
+            match state.reviews().send_message(
+                &to.agent,
+                &to.id,
+                text,
+                from.as_ref(),
+                local_id,
+                route,
+                Some(message.id),
+            ) {
+                Ok(copy) => {
+                    json["message"] = copy.to_json();
+                    deliver_later(&state, &to.agent, &to.id);
+                }
+                // the others still get theirs
+                Err(error) => json["error"] = json!(error.to_string()),
+            }
+            sent.push(json);
+        }
+        answer["copies"] = json!(sent);
+    }
+    // after its copies are stored, which it names
     deliver_later(&state, &agent, &id);
-    Ok((StatusCode::CREATED, Json(message.to_json())))
+    Ok((StatusCode::CREATED, Json(answer)))
+}
+
+/// The sessions under this one that Pinrail runs: those its agent started,
+/// those they started, and so on, each with its `name` and `handle`.
+async fn running_under(
+    State(state): State<Arc<Pinrail>>,
+    Path((agent, id)): Path<(String, String)>,
+) -> Result<Json<Value>, ApiError> {
+    let Some(session) = state.reviews().known_session(&format!("{agent}/{id}"))? else {
+        return Err(Error::NotFound(format!("session {id} of {agent}")).into());
+    };
+    let running: Vec<Value> = state
+        .reviews()
+        .running_under(&session)?
+        .iter()
+        .map(crate::db::Named::to_json)
+        .collect();
+    Ok(Json(json!({ "sessions": running })))
 }
 
 /// Types the messages waiting for the session, in the background.
@@ -1596,23 +1668,30 @@ async fn type_message(
 
 /// What `pinrail status` sends once it has printed the messages a status
 /// handed over, naming the session by the agent's own id: their `ids`. They are delivered then; until then, a claim
-/// that lapses hands them over again. Answers 204.
+/// that lapses hands them over again. `child_ids` are those of the
+/// `child_messages` it printed. Answers 204.
 async fn acknowledge_messages(
     State(state): State<Arc<Pinrail>>,
     Path((agent, id)): Path<(String, String)>,
     Json(body): Json<Value>,
 ) -> Result<StatusCode, ApiError> {
-    let ids: Vec<i64> = body
-        .get("ids")
-        .and_then(Value::as_array)
-        .ok_or_else(|| Error::invalid("ids", "list the messages' ids"))?
-        .iter()
-        .map(|v| {
-            v.as_i64()
-                .ok_or_else(|| Error::invalid("ids", "must be numbers"))
-        })
-        .collect::<Result<_, _>>()?;
+    let numbers = |field: &'static str| {
+        body.get(field)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|v| {
+                v.as_i64()
+                    .ok_or_else(|| Error::invalid(field, "must be numbers"))
+            })
+            .collect::<Result<Vec<i64>, _>>()
+    };
+    if !body["ids"].is_array() {
+        return Err(Error::invalid("ids", "list the messages' ids").into());
+    }
+    let (ids, children) = (numbers("ids")?, numbers("child_ids")?);
     state.reviews().acknowledge_messages(&agent, &id, &ids)?;
+    state.reviews().parent_told(&agent, &id, &children)?;
     Ok(StatusCode::NO_CONTENT)
 }
 

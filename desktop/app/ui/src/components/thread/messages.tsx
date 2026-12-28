@@ -33,7 +33,7 @@ import type {
 } from "../../api/types";
 import { copyText } from "../../lib/clipboard";
 import { sameItems } from "../../lib/reuse";
-import { age, stamp } from "../../lib/format";
+import { age, listed, stamp } from "../../lib/format";
 import { useBusy } from "../../lib/useBusy";
 import { useNow } from "../../lib/useNow";
 import { type Entry, type FromSession, type Round } from "../../lib/sessions";
@@ -51,6 +51,7 @@ import { attachedParts, waitsUntil } from "@pinrail/client";
 import { Folded, QueuedBody, useOpened } from "@pinrail/thread";
 import { AttachedText } from "./AttachedText";
 import { MessageMarkdown } from "./MessageMarkdown";
+import { calledBy } from "./useRunningUnder";
 import { sessionPath } from "../Thread";
 
 /** How a status reads on its own: a step as it is, the start of a stage, which
@@ -573,6 +574,7 @@ export const MessageBubble = memo(function MessageBubble({
       >
         {icon}
         {text}
+        {message.also_to?.length ? ` · Also sent to ${listed(message.also_to.map(calledBy))}` : null}
       </span>
       {state === "unconfirmed" ? (
         <span className="thread-message-actions">

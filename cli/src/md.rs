@@ -86,6 +86,21 @@ pub fn messages(messages: &Value) -> String {
                     } else {
                         ""
                     };
+                    // the person sent it to the agents under the session too
+                    let copies: Vec<String> = m["also_to"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(label)
+                        .collect();
+                    let not_the_person = if copies.is_empty() {
+                        not_the_person.to_string()
+                    } else {
+                        format!(
+                            " It was also sent to {}: do not pass it on to them.",
+                            copies.join(", ")
+                        )
+                    };
                     format!(
                         "Message from {}{relation}, sent {}{}{not_the_person}\n{}\n",
                         sender(m),
@@ -98,6 +113,35 @@ pub fn messages(messages: &Value) -> String {
                 .join("\n")
         })
         .unwrap_or_default()
+}
+
+/// What a session is called where it is named among others: its handle, or
+/// else its name.
+fn label(session: &Value) -> String {
+    let name = session["handle"].as_str().or(session["name"].as_str());
+    name.unwrap_or(text(&session["id"]))
+        .replace(['\n', '\r'], " ")
+}
+
+/// The messages the person sent to agents this session started, which a
+/// status tells it of; empty with none.
+pub fn child_messages(messages: &Value) -> String {
+    let all: Vec<String> = messages
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|m| {
+            format!(
+                "The person wrote to {} ({}), an agent this session started, {}. That agent \
+                 receives it; this is only for you to know:\n{}\n",
+                label(&m["session"]),
+                text(&m["session"]["id"]),
+                when(&m["sent_at"]),
+                text(&m["text"])
+            )
+        })
+        .collect();
+    all.join("\n")
 }
 
 /// What a listing was narrowed to, to say above it.

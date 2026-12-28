@@ -212,10 +212,20 @@ pub struct SendArgs {
     /// The session: a run, such as run_01J…, a session, such as ses_01J…,
     /// an agent and its session, such as codex/ses_01J…, or a handle:
     /// of a session this agent started, of one with the same parent, or
-    /// parent, for the session that started this one
-    target: String,
+    /// parent, for the session that started this one. Left out with --to or
+    /// --mine
+    #[arg(value_name = "TARGET", required_unless_present_any = ["to", "mine"])]
+    target: Option<String>,
     /// The message, or - to read it from stdin
-    text: String,
+    #[arg(value_name = "TEXT")]
+    text: Option<String>,
+    /// Send it to each of these sessions, separated by commas and named as
+    /// TARGET is
+    #[arg(long, value_name = "TARGETS", value_delimiter = ',', conflicts_with_all = ["mine", "wait"])]
+    to: Vec<String>,
+    /// Send it to every running session that this agent's session started
+    #[arg(long, conflicts_with = "wait")]
+    mine: bool,
     /// Wait until the agent has received the message and is then in one
     /// of the --until states, and print the session as session show does
     #[arg(long)]
@@ -471,17 +481,35 @@ fn piece_md(piece: &Value) -> String {
 /// Sends the session a message, as the person with the client `as_person`
 /// gives, and with `--wait` waits for what the agent does with it.
 pub fn send(client: &Client, args: SendArgs, output: Output) -> Result<u8> {
-    let text = if args.text == "-" {
+    let several = args.mine || !args.to.is_empty();
+    // with --to or --mine, the message is the one argument
+    let (target, text) = match (args.target, args.text) {
+        (Some(text), None) if several => (None, text),
+        (Some(_), Some(_)) if several => {
+            bail!("with --to or --mine, give only the message, in quotes")
+        }
+        (Some(target), Some(text)) => (Some(target), text),
+        _ => bail!("give the message, or - to read it from stdin"),
+    };
+    let text = if text == "-" {
         let mut text = String::new();
         std::io::Read::read_to_string(&mut std::io::stdin(), &mut text)?;
         text.trim_end().to_string()
     } else {
-        args.text
+        text
     };
     if text.trim().is_empty() {
         bail!("the message is empty");
     }
-    let (agent, id) = resolve(client, &args.target)?;
+    let Some(target) = target else {
+        let targets = if args.mine {
+            running_children(client)?
+        } else {
+            args.to
+        };
+        return send_each(client, &targets, &text, output);
+    };
+    let (agent, id) = resolve(client, &target)?;
     let sent = post_message(client, (&agent, &id), &text)?;
     let message = sent["id"].as_i64();
     if !args.wait {
@@ -491,8 +519,7 @@ pub fn send(client: &Client, args: SendArgs, output: Output) -> Result<u8> {
             if sent["route"] == "queue" && stopped(client, &agent, &id) {
                 line.push_str(&format!(
                     "The session is stopped: the message waits until it is resumed with \
-                     pinrail resume {}\n",
-                    args.target
+                     pinrail resume {target}\n"
                 ));
             }
             line
@@ -502,7 +529,7 @@ pub fn send(client: &Client, args: SendArgs, output: Output) -> Result<u8> {
     if output.markdown {
         println!("{}", sent_line(message, &id));
     }
-    match wait_for_message(client, (&agent, &id), &args.target, &args.until, message)? {
+    match wait_for_message(client, (&agent, &id), &target, &args.until, message)? {
         Some(thread) => {
             let both = serde_json::json!({ "message": sent, "thread": thread });
             output.data(&both, |both| show_md(&both["thread"]));
@@ -510,6 +537,76 @@ pub fn send(client: &Client, args: SendArgs, output: Output) -> Result<u8> {
         }
         None => Ok(crate::EXIT_TIMEOUT),
     }
+}
+
+/// The sessions this agent's session started that run now, by their handles
+/// or else their ids.
+fn running_children(client: &Client) -> Result<Vec<String>> {
+    let Some(me) = acting_session() else {
+        bail!(
+            "pinrail send --mine sends to the sessions an agent's session started, and no \
+             agent session was found: run it from an agent that sets its session id, such as \
+             CLAUDE_CODE_SESSION_ID"
+        );
+    };
+    let part = |field: &str| me[field].as_str().unwrap_or_default().to_string();
+    let me = format!("{}/{}", part("agent"), part("session"));
+    let live = [("state", "live".to_string()), ("children_of", me)];
+    let runs = client.get("/api/v1/runs", &live)?;
+    let targets: Vec<String> = runs["runs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|run| {
+            let id = || run["session"]["id"].as_str();
+            Some(run["handle"].as_str().or_else(id)?.to_string())
+        })
+        .collect();
+    if targets.is_empty() {
+        bail!("none of the sessions that this agent started is running");
+    }
+    Ok(targets)
+}
+
+/// Sends `text` to each session, and prints how it went for each. Exits
+/// with 1 when one of them did not get it.
+fn send_each(client: &Client, targets: &[String], text: &str, output: Output) -> Result<u8> {
+    let mut sent: Vec<Value> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for target in targets.iter().map(|t| t.trim()).filter(|t| !t.is_empty()) {
+        let result = resolve(client, target).and_then(|(agent, id)| {
+            // two names of one session get it once
+            if !seen.insert((agent.clone(), id.clone())) {
+                return Ok(None);
+            }
+            let message = post_message(client, (&agent, &id), text)?;
+            Ok(Some(serde_json::json!({
+                "target": target, "agent": agent, "id": id, "message": message
+            })))
+        });
+        match result {
+            Ok(one) => sent.extend(one),
+            Err(error) => sent.push(serde_json::json!({
+                "target": target, "error": format!("{error:#}")
+            })),
+        }
+    }
+    let failed = sent.iter().any(|one| one["error"].is_string());
+    output.data(&serde_json::json!({ "sent": sent }), |all| {
+        all["sent"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|one| {
+                let target = one["target"].as_str().unwrap_or_default();
+                match one["error"].as_str() {
+                    Some(error) => format!("Not sent to {target}: {error}\n"),
+                    None => sent_line(one["message"]["id"].as_i64(), target),
+                }
+            })
+            .collect()
+    });
+    Ok(u8::from(failed))
 }
 
 /// Sends the session `text` as the person, or as the agent of this

@@ -630,7 +630,7 @@ impl Items {
         }
         if let Some((message, Some(event_id))) = self
             .db
-            .add_message(agent, session, text, &self.user, None, None, "queue")?
+            .add_message(agent, session, text, &self.user, None, None, "queue", None)?
         {
             self.bus.publish(Notice::new(
                 event_id,

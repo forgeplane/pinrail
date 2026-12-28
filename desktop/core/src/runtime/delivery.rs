@@ -273,11 +273,16 @@ impl super::Runtime {
             }
             None => None,
         };
+        let copies = self.db.copies(message.id)?;
+        let copies_note = (!copies.is_empty()).then(|| crate::preamble::for_copies(&copies));
         let mut parts: Vec<&str> = Vec::new();
         if let Some(note) = session_note.as_deref() {
             parts.push(note);
         }
         if let Some(note) = sender_note.as_deref() {
+            parts.push(note);
+        }
+        if let Some(note) = copies_note.as_deref() {
             parts.push(note);
         }
         if let Some(note) = browser_note.as_deref() {

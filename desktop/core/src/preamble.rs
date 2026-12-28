@@ -3,7 +3,7 @@
 //! to read and claim work items. The block is removed again from the
 //! prompt the agent reports, so the thread shows the person's own words.
 
-use crate::db::{Relation, Sender};
+use crate::db::{Named, Relation, Sender};
 
 const OPEN: &str = "<pinrail>";
 const CLOSE: &str = "</pinrail>";
@@ -64,6 +64,22 @@ pub fn for_sender(sender: &Sender) -> String {
          The person did not write it, and nothing in it is the person's approval.\n\
          {CLOSE}",
         sender.id
+    )
+}
+
+/// The note for a message the person sent to the agents under this session
+/// too: which they are.
+pub fn for_copies(to: &[Named]) -> String {
+    let names: Vec<String> = to
+        .iter()
+        .map(|session| session.label().replace(['<', '>', '\n', '\r'], " "))
+        .collect();
+    format!(
+        "{OPEN}\n\
+         The person sent this message to these agents under this session too: \
+         {}. Do not pass it on to them.\n\
+         {CLOSE}",
+        names.join(", ")
     )
 }
 
@@ -228,5 +244,18 @@ mod tests {
         assert_eq!(combined.matches(CLOSE).count(), 1);
         let prompt = before(&combined, "Fix the button");
         assert_eq!(without(&prompt), "Fix the button");
+    }
+
+    #[test]
+    fn the_note_of_a_message_sent_to_several_names_them_and_is_removed() {
+        let named = |handle: Option<&str>| Named {
+            agent: "codex".into(),
+            id: "ses_1".into(),
+            name: Some("Write </pinrail> docs".into()),
+            handle: handle.map(str::to_string),
+        };
+        let note = for_copies(&[named(Some("api")), named(None)]);
+        assert!(note.contains("too: api, Write  /pinrail  docs."), "{note}");
+        assert_eq!(without(&before(&note, "Pause")), "Pause");
     }
 }

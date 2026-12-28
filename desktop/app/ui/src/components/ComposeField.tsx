@@ -38,6 +38,8 @@ type Props = {
   submitKey?: "enter" | "mod-enter";
   /** the keys, shown on the left of the buttons once the field is wide */
   keys?: string;
+  /** buttons before the one that dictates */
+  lead?: ReactNode;
   /** buttons before the send button */
   tools?: ReactNode;
   /** what shows inside the field's frame, above the text, such as the
@@ -69,6 +71,7 @@ export function ComposeField({
   onSubmit,
   submitKey = "enter",
   keys,
+  lead,
   tools,
   above,
   send,
@@ -178,6 +181,7 @@ export function ComposeField({
       {keys && !disabled ? <span className="compose-keys truncate">{keys}</span> : null}
       {disabled ? null : (
         <span className="compose-tools">
+          {lead}
           {canDictate ? (
             <Tooltip label={listening ? "Stop dictating" : "Dictate"} side="top">
               <button

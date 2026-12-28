@@ -156,6 +156,21 @@ The agent receives the message as its next prompt, after a line that says it
 comes from your session and not from the person. With `--wait`, the
 command waits until the agent has acted on it, as `start --wait` does.
 
+Send the same message to several agents at once with `--to`, or to every
+running agent you started with `--mine`:
+
+```sh
+pinrail send --to api,web "The API moved to port 4000."
+pinrail send --mine "Finish the task you are on, commit it, then pause."
+```
+
+The command prints whether each agent got the message. To wait for them,
+run `pinrail session wait --mine --news`.
+
+The person can write to an agent you started. Your next `pinrail status`
+then prints what they wrote. Take it into account in your plan, and do not
+send it to that agent again.
+
 ## 7. Stop the agents you started
 
 ```sh
