@@ -115,6 +115,8 @@ fi
 [ "$last" = true ] && exit 0
 export HOME="$state/home" SHELL=/bin/sh TMPDIR="$state/run" XDG_RUNTIME_DIR="$state/run"
 export PINRAIL_DATA_DIR="$HOME/.local/share/pinrail" PINRAIL_HOST_START=detached
+# or the agents' folders would be the ones of the person running the tests
+unset XDG_CONFIG_HOME CLAUDE_CONFIG_DIR CODEX_HOME COPILOT_HOME GROK_HOME PI_CODING_AGENT_DIR
 cd "$HOME"
 # the link's connection, which a test drops by its process id
 case "$last" in *connect*) echo $$ > "$state/link.pid" ;; esac
