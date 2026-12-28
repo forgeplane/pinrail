@@ -2,9 +2,12 @@
 
 All notable changes to the Pinrail app are recorded here.
 
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
-and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-Each release starts with its highlights, and its changes are grouped by kind.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+A version is `major.minor.patch`. A minor release, such as 0.9.0, brings
+important updates or a change that is not compatible with the version before.
+A patch release, such as 0.8.1, brings fixes and small additions.
+A minor release starts with its highlights, and the changes of each release are
+grouped by kind.
 An _Unreleased_ section is added while changes wait for a release, and takes
 the version's name and date when it is tagged.
 
