@@ -55,3 +55,17 @@ fn a_resize_reports_the_new_size_at_once_with_in_band_resize_on() {
     let text = String::from_utf8_lossy(&replies);
     assert!(text.starts_with("\x1b[48;30;100;"), "{text:?}");
 }
+
+#[test]
+fn text_joins_the_rows_a_long_line_wraps_onto() {
+    use pinrail_screen::{Screen, TextRange};
+    let mut t = terminal(10, 3, 100);
+    // two rows each: the first is in the history, the second on the screen
+    t.write(b"a line in the past\r\n");
+    t.write(b"a line that wraps\r\nend");
+    assert_eq!(t.text(TextRange::History).trim_end(), "a line in the past");
+    assert_eq!(
+        t.text(TextRange::Screen).trim_end(),
+        "a line that wraps\nend"
+    );
+}

@@ -446,6 +446,9 @@ enum Command {
     ///     pinrail output run_01J… --lines 100
     ///     pinrail output run_01J… --wait-for "test result" --timeout 300
     ///
+    /// A long line that the terminal wrapped is printed as one line. An
+    /// agent that breaks its lines itself keeps those breaks.
+    ///
     /// With --wait-for, the command waits until the output contains the
     /// text. It exits with 4 when --timeout runs out, and with 1 when the
     /// agent has exited without showing the text. Like start, this command

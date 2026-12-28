@@ -59,7 +59,8 @@ pub trait Screen: Send {
     /// library build, or `None` when the implementation has none.
     fn binary_snapshot(&self) -> Option<BinarySnapshot>;
 
-    /// The text of part of the terminal, a line per row, without styles.
+    /// The text of part of the terminal, without styles. The rows that a
+    /// long line wraps onto are joined into one line.
     fn text(&self, range: TextRange) -> String;
 
     /// The modes that decide how the person's input is encoded.
