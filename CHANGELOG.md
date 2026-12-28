@@ -17,6 +17,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Fix the diffs of the change-map and code review plugins when git is set to
   use an external diff tool, such as difftastic, or to always color its
   output.
+- Fix an error when J or K is held with an item open in the side panel. A
+  held key now opens up to eight items a second.
 
 ## [0.9.0] - 2026-12-27
 

@@ -8,6 +8,10 @@ import { useEffect, useRef, useState } from "react";
 import { hasMod, isTyping, modalOpen } from "./keys";
 import { useWindowKey } from "./useWindowKey";
 
+/** The least time between two items that a held key opens, in ms. Each one
+ *  changes the address, which WebKit refuses after 100 times in 10 seconds. */
+const HELD_WALK_MS = 125;
+
 type Options<T> = {
   items: T[];
   keyOf: (item: T) => string;
@@ -75,6 +79,9 @@ export function useListKeys<T>({
 
   const step = (from: number, down: boolean, length = items.length) => (from + (down ? 1 : length - 1)) % length;
 
+  // when a key last opened another item in the panel
+  const walkedAt = useRef(-Infinity);
+
   // With an item open, J and K open the next and the previous, from the
   // list or from the view, which forwards them. The capture phase runs
   // this before the page's and the layout's own keys.
@@ -88,6 +95,8 @@ export function useListKeys<T>({
       if (isTyping(event.target)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
+      if (event.repeat && event.timeStamp - walkedAt.current < HELD_WALK_MS) return;
+      walkedAt.current = event.timeStamp;
       // the list scrolls to the item the keys open, under a still pointer
       keyboard.current = true;
       const from = walked.findIndex((item) => keyOf(item) === openKey);
