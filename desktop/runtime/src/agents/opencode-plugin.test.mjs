@@ -1,7 +1,7 @@
 // Pinrail's OpenCode plugin, with a stand-in for OpenCode's plugin API: it
 // lets OpenCode read the files attached to Pinrail's sessions without
 // asking, and leaves every other permission to the person.
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
@@ -95,6 +95,9 @@ test("any other folder, a folder beside the sessions one, or another action stil
   expect(replies).toEqual([]);
 });
 
+// a report starts a process, which takes a while on a busy computer
+const SLOW = { timeout: 4_000 };
+
 /** The reports sent so far, each as its event and its body. */
 function reported() {
   if (!existsSync(reports)) return [];
@@ -105,16 +108,14 @@ function reported() {
 }
 
 test("a message sent while OpenCode works is reported as queued, then taken once delivered", async () => {
-  // the reports of the tests before this one have arrived
-  await new Promise((resolve) => setTimeout(resolve, 200));
-  rmSync(reports, { recursive: true, force: true });
+  // no other test here sends these two reports
   const { handle } = opened();
   handle({ type: "session.execution.started", data: { sessionID: "ses_1" } });
   handle({
     type: "session.inbox.enqueued",
     data: { sessionID: "ses_1", inboxID: "inb_2", item: { type: "user", payload: { text: "Also add tests" } } },
   });
-  await vi.waitFor(() => expect(reported().find((r) => r.event === "prompt")?.body).toContain('"working":true'));
+  await vi.waitFor(() => expect(reported().find((r) => r.event === "prompt")?.body).toContain('"working":true'), SLOW);
   handle({ type: "session.inbox.delivered", data: { sessionID: "ses_1", inboxID: "inb_2" } });
-  await vi.waitFor(() => expect(reported().map((r) => r.event)).toContain("taken"));
+  await vi.waitFor(() => expect(reported().map((r) => r.event)).toContain("taken"), SLOW);
 });

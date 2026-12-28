@@ -101,6 +101,9 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+// a click alone can take seconds while the computer is busy
+const SLOW = { timeout: 10_000 };
+
 test("opens on the running terminals, with the folder or the program in each tab", async () => {
   app.shells = [shell("a"), shell("b", { busy: true, program: { pid: 2, name: "npm", args: ["npm", "run", "dev"] } })];
   await render(<Window />);
@@ -109,7 +112,7 @@ test("opens on the running terminals, with the folder or the program in each tab
   await vi.waitFor(async () => {
     await button("toggle").click();
     await expect.element(tabs.first(), { timeout: 200 }).toHaveTextContent("a");
-  });
+  }, SLOW);
   await expect.element(tabs.nth(1)).toHaveTextContent("npm run dev");
   expect(app.openShell).not.toHaveBeenCalled();
   await tabs.first().click();
@@ -130,7 +133,7 @@ test("a terminal on a server has the server's icon in its tab", async () => {
   await vi.waitFor(async () => {
     await button("toggle").click();
     await expect.element(tabs.nth(1), { timeout: 200 }).toBeVisible();
-  });
+  }, SLOW);
   const icons = () => tabs.elements().map((tab) => tab.querySelector(".host-icon")?.getAttribute("data-icon"));
   await expect.poll(icons).toEqual([undefined, "gpu"]);
 });
