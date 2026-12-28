@@ -12,6 +12,11 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ## [Unreleased]
 
+### Added
+
+- Choose the host in the menu beside **Start** in a work item's panel and
+  beside **Add and start**, to start an agent on a remote host.
+
 ### Changed
 
 - Show the messages waiting on the agent as Markdown in a session's details.

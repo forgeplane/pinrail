@@ -82,11 +82,16 @@ export function PopoverMenu({
   const menu = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number; maxHeight?: number } | null>(null);
 
+  const placedAt = useRef<number | null>(null);
   useLayoutEffect(() => {
     const box = viewportRect(anchor);
     const width = menu.current?.offsetWidth ?? 210;
-    const height = menu.current?.offsetHeight ?? 0;
-    const left = Math.max(4, Math.min(align === "right" ? box.right - width : box.left, window.innerWidth - width - 4));
+    // its whole height, also while it scrolls
+    const height = menu.current ? menu.current.scrollHeight + menu.current.offsetHeight - menu.current.clientHeight : 0;
+    // a menu placed already stays where it is, though its button may have moved
+    const from = align === "right" ? box.right - width : (placedAt.current ?? box.left);
+    const left = Math.max(4, Math.min(from, window.innerWidth - width - 4));
+    placedAt.current = left;
     // under the button, or above it when the window ends first; a menu
     // that fits neither way goes where there is more room, and scrolls
     const below = box.bottom + 4;
@@ -96,7 +101,8 @@ export function PopoverMenu({
     else if (height <= roomAbove) setPos({ top: box.top - height - 4, left });
     else if (roomBelow >= roomAbove) setPos({ top: below, left, maxHeight: roomBelow });
     else setPos({ top: 4, left, maxHeight: roomAbove });
-  }, [anchor, align]);
+    // placed again when a choice that leaves it open changes how much it lists
+  }, [anchor, align, entries.length]);
 
   // the open submenu, by its row, and the timer that closes it
   const [submenu, setSubmenu] = useState<number | null>(null);

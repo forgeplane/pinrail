@@ -32,6 +32,7 @@ import { useItemPicker } from "./ItemPicker";
 import { PillField, type TextBox } from "./PillField";
 import { useMentionPicker } from "./MentionPicker";
 import { withReviewHint } from "../lib/reviewPicker";
+import { FolderField } from "./FolderField";
 import { HostIcon } from "./HostIcon";
 import { PopoverMenu, type MenuEntry } from "./PopoverMenu";
 import { startRun } from "./session/startRun";
@@ -68,12 +69,12 @@ let knownFolders: RecentFolder[] = [];
 let knownHosts: Host[] = [];
 
 /** The id of this computer among the hosts. */
-const LOCAL = "local";
+export const LOCAL = "local";
 
 /** The agents as a server has them: installed when it or its probe over
  *  SSH found them, and reporting when they are connected there. A server
  *  paired with a code has no probe. */
-function onServer(agents: StartableAgent[], server: Host, there: HostAgent[] | null): StartableAgent[] {
+export function onServer(agents: StartableAgent[], server: Host, there: HostAgent[] | null): StartableAgent[] {
   const found = server.link.probe?.agents ?? [];
   return agents.map((agent) => {
     const its = there?.find((a) => a.id === agent.id);
@@ -94,6 +95,11 @@ function onServer(agents: StartableAgent[], server: Host, there: HostAgent[] | n
   });
 }
 
+/** Whether an agent must be connected before it starts: one that chooses its
+ *  own session's id tells Pinrail only through its hooks, and without them
+ *  its session would never show. */
+export const mustConnect = (agent: StartableAgent) => agent.names_session === false && agent.reports === false;
+
 /** Where the files attached in the box are kept until the session starts. */
 const FILES_KEY = "pinrail:draft:files:new-session";
 
@@ -108,16 +114,18 @@ function draftFiles(): string {
   return id;
 }
 
-/** What the person reads when a start is refused. */
-export function refusal(error: unknown, agent: StartableAgent | undefined): string {
+/** What the person reads when a start is refused, on the server named
+ *  `server` or on this computer. */
+export function refusal(error: unknown, agent: StartableAgent | undefined, server?: string): string {
   if (!(error instanceof ApiError)) return "Pinrail could not be reached.";
   const name = agent?.name ?? "The agent";
   switch (error.kind) {
     case "agent_not_found":
-      return `${name} is not installed on this computer.`;
+      return `${name} is not installed on ${server ?? "this computer"}.`;
     case "folder_missing":
       return "The folder no longer exists.";
     case "host_offline":
+      if (server) return `${server} is not connected.`;
       return "The terminal host is not running. Pinrail is starting it again.";
     default:
       return error.violations[0]?.message ?? error.message;
@@ -281,9 +289,7 @@ export function NewSession() {
   const picker = useItemPicker({ box: message, value: task, onChange: setTask, repo: known?.repo ?? null });
   // @ lists the sessions and the reviews
   const mentionPicker = useMentionPicker({ box: message, value: task, onChange: setTask, repo: known?.repo ?? null });
-  // an agent that chooses its own session's id tells Pinrail only through
-  // its hooks: without them, its session would never show
-  const needsReports = !!chosen?.installed && chosen.names_session === false && chosen.reports === false;
+  const needsReports = !!chosen?.installed && mustConnect(chosen);
   // one whose session Pinrail names starts without them, and shows its
   // terminal, but its session shows no turns, prompts or replies
   const offersReports = !!chosen?.installed && !needsReports && chosen.reports === false;
@@ -354,7 +360,7 @@ export function NewSession() {
       setStarting(null);
       // a new attempt is a new start
       localId.current = crypto.randomUUID();
-      setError(refusal(e, chosen));
+      setError(refusal(e, chosen, server?.name));
     }
   };
 
@@ -623,48 +629,15 @@ export function NewSession() {
   );
 }
 
-/** The folder a typed path on a server is in, as the server's host lists
- *  it: `~` for the home folder itself, and otherwise up to the last `/`,
- *  or on a Windows server the last `/` or `\`. */
-export function folderOfTyped(typed: string, windows = false): string {
-  if (typed === "~") return "~";
-  const last = windows ? Math.max(typed.lastIndexOf("/"), typed.lastIndexOf("\\")) : typed.lastIndexOf("/");
-  return typed.slice(0, last + 1);
-}
-
-/** How paths are written on a server: with `/`, or with `\` on Windows,
- *  where `\` alone lists the drives and a drive's root, such as `C:\`,
- *  keeps its backslash. */
-function serverPaths(windows: boolean) {
-  if (!windows) {
-    return {
-      absolute: /^(?:\/|~)/,
-      home: /^~(?:\/|$)/,
-      trimmed: (path: string) => (path.length > 1 ? path.replace(/\/+$/, "") : path),
-      join: (folder: string, name: string) => `${folder.replace(/\/+$/, "")}/${name}`,
-    };
-  }
-  return {
-    absolute: /^(?:~(?:[\\/]|$)|[A-Za-z]:[\\/]|[\\/])/,
-    home: /^~(?:[\\/]|$)/,
-    trimmed: (path: string) => {
-      const backslashed = path.replace(/\//g, "\\");
-      return /^(?:[A-Za-z]:)?\\$/.test(backslashed) ? backslashed : backslashed.replace(/\\+$/, "");
-    },
-    join: (folder: string, name: string) => (folder ? `${folder.replace(/\\+$/, "")}\\${name}` : name),
-  };
-}
-
 /** The folder's picker: its name, with the project and branch, and under it
- *  the recent folders, filtered as a path is typed, and the system's folder
- *  dialog in the app. For a server, `browse` lists a folder there instead:
- *  a typed path offers the folders it may continue with. */
+ *  the field that chooses another, with the system's folder dialog in the
+ *  app. For a server, `browse` lists a folder there instead. */
 function FolderPicker({
   folder,
   folders,
   browse,
   home,
-  windows = false,
+  windows,
   open,
   onOpen,
   onChoose,
@@ -672,61 +645,13 @@ function FolderPicker({
   folder: string;
   folders: RecentFolder[];
   browse?: (path: string) => Promise<HostFolders>;
-  /** the server's home folder, which a leading `~` stands for */
   home?: string;
-  /** whether the server runs Windows, whose paths have backslashes */
   windows?: boolean;
   open: boolean;
   onOpen: (open: boolean) => void;
   onChoose: (folder: string) => void;
 }) {
-  const [typed, setTyped] = useState("");
-  const [active, setActive] = useState(0);
-  const [listing, setListing] = useState<{ of: string; found: HostFolders } | null>(null);
   const known = folders.find((f) => f.folder === folder);
-  const trimmed = typed.trim();
-  const query = trimmed.toLowerCase();
-  const listed = folders.filter((f) => !query || f.folder.toLowerCase().includes(query));
-  // a typed path that is no recent folder can be chosen as it is
-  // a path from the root: /…, or on Windows C:\… or \\server\…; on a server, also ~/…
-  const paths = serverPaths(windows);
-  const absolute = browse ? paths.absolute.test(trimmed) : /^(?:\/|[A-Za-z]:[\\/]|\\\\)/.test(trimmed);
-  const withHome = browse && home && paths.home.test(trimmed) ? home + trimmed.slice(1) : trimmed;
-  // a typed folder names the same folder with or without its last slash
-  const expanded = browse ? paths.trimmed(withHome) : withHome.length > 1 ? withHome.replace(/\/+$/, "") : withHome;
-  // the list of a Windows server's drives is no folder to start in
-  const asTyped = absolute && !(windows && expanded === "\\") && !folders.some((f) => f.folder === expanded);
-  // the server's folders the typed path may continue with
-  const under = browse && absolute ? folderOfTyped(trimmed, windows) : null;
-  useEffect(() => {
-    if (!browse || !under || listing?.of === under) return;
-    let current = true;
-    const timer = setTimeout(() => {
-      browse(under).then(
-        (found) => current && setListing({ of: under, found }),
-        () => current && setListing(null),
-      );
-    }, 120);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [browse, under, listing?.of]);
-  const leaf = under ? trimmed.slice(under.length).toLowerCase() : "";
-  const continued =
-    under && listing?.of === under
-      ? listing.found.folders
-          .filter((name) => name.toLowerCase().startsWith(leaf) && name.toLowerCase() !== leaf)
-          .slice(0, 30)
-          .map((name) => paths.join(listing.found.path, name))
-          .filter((path) => path !== expanded && !listed.some((f) => f.folder === path))
-      : [];
-  const choices = [
-    ...(asTyped ? [expanded] : []),
-    ...continued,
-    ...listed.filter((f) => f.exists).map((f) => f.folder),
-  ];
-
   const chooseFolder = async () => {
     const { open: pick } = await import("@tauri-apps/plugin-dialog");
     const picked = await pick({ directory: true, multiple: false, title: "Choose a folder" });
@@ -742,12 +667,7 @@ function FolderPicker({
         aria-expanded={open}
         aria-controls="new-session-folders"
         title={folder}
-        onClick={() => {
-          // each opening starts from the whole list
-          setTyped("");
-          setActive(0);
-          onOpen(!open);
-        }}
+        onClick={() => onOpen(!open)}
       >
         <FolderOpen size={14} aria-hidden="true" />
         <span>{folder ? baseName(folder) : "Choose a folder"}</span>
@@ -757,113 +677,17 @@ function FolderPicker({
         <ChevronDown size={13} aria-hidden="true" />
       </button>
       {open ? (
-        <div
-          className="new-session-folders"
+        <FolderField
           id="new-session-folders"
-          onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onOpen(false);
-          }}
-        >
-          <input
-            autoFocus
-            role="combobox"
-            aria-expanded="true"
-            aria-controls="new-session-folder-list"
-            aria-label="Folder"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder={
-              browse ? `Filter, or type a path such as ${windows ? "~\\code" : "~/code"}` : "Filter, or type a path"
-            }
-            value={typed}
-            onChange={(e) => {
-              setTyped(e.target.value);
-              setActive(0);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                e.stopPropagation();
-                onOpen(false);
-              } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                e.preventDefault();
-                const step = e.key === "ArrowDown" ? 1 : -1;
-                setActive((i) => Math.max(0, Math.min(choices.length - 1, i + step)));
-              } else if (e.key === "Enter" && choices[active]) {
-                e.preventDefault();
-                onChoose(choices[active]);
-              }
-            }}
-          />
-          <ul id="new-session-folder-list" role="listbox" aria-label="Recent folders">
-            {asTyped ? (
-              <li
-                role="option"
-                aria-selected={active === 0}
-                className={active === 0 ? "is-active" : undefined}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  onChoose(expanded);
-                }}
-              >
-                <span className="truncate">{expanded}</span>
-                <span className="dim">Use this folder</span>
-              </li>
-            ) : null}
-            {continued.map((path) => {
-              const at = choices.indexOf(path);
-              return (
-                <li
-                  key={`in:${path}`}
-                  role="option"
-                  aria-selected={false}
-                  className={at === active ? "is-active" : undefined}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    onChoose(path);
-                  }}
-                >
-                  <span className="truncate">{path}</span>
-                </li>
-              );
-            })}
-            {listed.map((f) => {
-              const at = choices.indexOf(f.folder);
-              return (
-                <li
-                  key={f.folder}
-                  role="option"
-                  aria-selected={f.folder === folder}
-                  aria-disabled={!f.exists}
-                  className={
-                    [f.exists ? "" : "is-gone", at === active ? "is-active" : ""].join(" ").trim() || undefined
-                  }
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    if (f.exists) onChoose(f.folder);
-                  }}
-                >
-                  <span className="truncate">{f.folder}</span>
-                  <span className="dim">
-                    {f.exists ? [f.repo, f.branch].filter(Boolean).join(" · ") : "This folder no longer exists."}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-          {inTauri() && !browse ? (
-            <button
-              type="button"
-              className="new-session-choose"
-              // WebKit does not focus a clicked button, so the list would
-              // close on its blur before the click reached the button
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => void chooseFolder()}
-            >
-              <FolderOpen size={14} aria-hidden="true" /> Choose a folder…
-            </button>
-          ) : null}
-        </div>
+          folder={folder}
+          folders={folders}
+          browse={browse}
+          home={home}
+          windows={windows}
+          onClose={() => onOpen(false)}
+          onChoose={onChoose}
+          onDialog={inTauri() && !browse ? () => void chooseFolder() : undefined}
+        />
       ) : null}
     </div>
   );

@@ -6,7 +6,7 @@
 
 import { ChevronDown, FolderGit2, ListPlus, Play, Plus, X } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { api, errorMessage, inTauri } from "../api/client";
+import { api, errorMessage } from "../api/client";
 import { useAttach } from "../lib/attach";
 import { countFeature } from "../lib/usage";
 import type { WorkItem } from "../api/types";
@@ -16,6 +16,8 @@ import { useItemPicker } from "./ItemPicker";
 import { AgentIcon } from "@pinrail/agent-icons";
 import { ItemStatusIcon } from "./ItemStatusIcon";
 import { KeyHints } from "./KeyHints";
+import { HostFolderField } from "./HostFolderField";
+import { HostIcon } from "./HostIcon";
 import { baseName } from "./NewSession";
 import { PopoverMenu } from "./PopoverMenu";
 import { Select } from "./Select";
@@ -77,21 +79,23 @@ export function QuickAddBox({
   const agent = useAgentStart(repo);
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const startMore = useRef<HTMLButtonElement>(null);
+  const [startButton, setStartButton] = useState<HTMLElement | null>(null);
 
   const parents = items.filter((i) => i.repo === repo && i.status !== "done" && i.status !== "cancelled");
 
   /** Adds the item; with `start`, then starts the chosen agent on it. */
   const add = async (more: boolean, start = false) => {
     if (!title.trim() || !repo || busy || files.busy) return;
-    if (start && !agent.chosen) return;
+    if (start && !agent.ready) return;
     setBusy(true);
     // the folder is settled first, so a folder not chosen adds nothing
     const folder = start ? await agent.folderToUse() : null;
     if (start && !folder) {
       setBusy(false);
       // no folder of the repository is known, and none can be asked for
-      // here; in the app, the person cancelled the folder picker
-      if (!agent.where && !inTauri()) setMenu(startMore.current);
+      // here; otherwise the person closed the folder picker
+      if (!agent.canAsk) setMenu(startMore.current);
+      else if (agent.server) field.current?.focus();
       return;
     }
     try {
@@ -193,7 +197,8 @@ export function QuickAddBox({
   const moreKeys = inBody ? [MOD, SHIFT, "Enter"] : [MOD, "Enter"];
   const cannotAdd = !title.trim() || !repo || busy || files.busy;
   // without a folder of the repository, it asks for one first
-  const startLabel = agent.chosen ? `Add and start ${agent.chosen.name}${agent.where ? "" : "…"}` : "";
+  const startPlace = agent.server ? ` on ${agent.server.name}` : "";
+  const startLabel = `Add and start ${agent.chosen?.name ?? "an agent"}${startPlace}${!agent.ready || agent.where ? "" : "…"}`;
 
   return (
     <div className="item-quick-box" data-testid="item-quick-box">
@@ -280,28 +285,38 @@ export function QuickAddBox({
             ...parents.map((p) => ({ value: p.key, label: `${p.key} ${p.title}` })),
           ]}
         />
-        {agent.chosen ? (
-          <span className="item-quick-start">
+        {agent.offered ? (
+          <span className={`item-quick-start ${agent.server ? "is-remote" : ""}`} ref={setStartButton}>
             <Tooltip
               label={
                 agent.where
                   ? `${startLabel} in ${baseName(agent.where)}`
-                  : `Choose a folder for ${repo}, then add and start`
+                  : `Choose a folder${startPlace} for ${repo}, then add and start`
               }
               keys={inBody ? [MOD, ALT, "Enter"] : [ALT, "Enter"]}
               side="bottom"
             >
-              <button type="button" aria-label={startLabel} disabled={cannotAdd} onClick={() => void add(false, true)}>
+              <button
+                type="button"
+                aria-label={startLabel}
+                disabled={cannotAdd || !agent.ready}
+                onClick={() => void add(false, true)}
+              >
                 <Play size={13} aria-hidden="true" />
-                <AgentIcon requestedBy={agent.chosen.id} size={13} />
-                <span className="item-quick-start-label">{startLabel}</span>
+                {agent.chosen ? <AgentIcon requestedBy={agent.chosen.id} size={13} /> : null}
+                {agent.server ? (
+                  <span className="item-quick-start-host">
+                    <HostIcon host={agent.server} size={13} />
+                  </span>
+                ) : null}
+                <span className="item-quick-start-label truncate">{startLabel}</span>
               </button>
             </Tooltip>
             <button
               ref={startMore}
               type="button"
               className="item-quick-start-more"
-              aria-label="Choose the agent and the folder"
+              aria-label={agent.menuLabel}
               aria-haspopup="menu"
               aria-expanded={!!menu}
               onClick={(event) => {
@@ -316,7 +331,7 @@ export function QuickAddBox({
               <PopoverMenu
                 anchor={menu}
                 align="right"
-                label="Agent and folder"
+                label={agent.menuLabel}
                 entries={agent.entries}
                 onClose={() => {
                   setMenu(null);
@@ -324,6 +339,7 @@ export function QuickAddBox({
                 }}
               />
             ) : null}
+            {agent.asking && startButton ? <HostFolderField ask={agent.asking} anchor={startButton} /> : null}
           </span>
         ) : null}
       </div>

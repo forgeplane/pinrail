@@ -2,14 +2,14 @@
 // on it at once.
 import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import type { StartableAgent } from "../api/runtime";
+import type { Host, StartableAgent } from "../api/runtime";
 import type { ServerSettings, WorkItem } from "../api/types";
 import { core } from "../testing/core";
 import { itemDetail, workItem } from "../testing/items";
 import { cleanup, render } from "../testing/render";
 import { QuickAddBox } from "./QuickAddBox";
 
-const app = vi.hoisted(() => ({ started: [] as Record<string, unknown>[], tauri: false }));
+const app = vi.hoisted(() => ({ started: [] as Record<string, unknown>[], tauri: false, hosts: [] as Host[] }));
 vi.mock("../api/client", async (real) => ({
   ...(await import("../testing/core")).fakeClient(await real()),
   inTauri: () => app.tauri,
@@ -31,11 +31,17 @@ vi.mock("../api/runtime", async (real) => {
     runtime: {
       ...actual.runtime,
       startable: async () => [agent("claude-code", "Claude Code", true), agent("codex", "Codex", false)],
-      recentFolders: async () => [
-        { folder: "/work/api", repo: "acme/api", branch: "main", exists: true, used_at: "" },
-        { folder: "/work/app", repo: "acme/app", branch: "main", exists: true, used_at: "" },
-        { folder: "/work/app-login", repo: "acme/app", branch: "fix/login", exists: true, used_at: "" },
-      ],
+      hosts: async () => app.hosts,
+      hostAgents: async () => [{ id: "claude-code", name: "Claude Code", found: true, skill: "", state: "connected" }],
+      hostFolders: async () => ({ path: "/home/p", folders: ["app"] }),
+      recentFolders: async (host?: string) =>
+        host
+          ? []
+          : [
+              { folder: "/work/api", repo: "acme/api", branch: "main", exists: true, used_at: "" },
+              { folder: "/work/app", repo: "acme/app", branch: "main", exists: true, used_at: "" },
+              { folder: "/work/app-login", repo: "acme/app", branch: "fix/login", exists: true, used_at: "" },
+            ],
       start: async (body: Record<string, unknown>) => {
         app.started.push(body);
         return { run: {}, session: { agent: String(body.agent), id: "ses_01NEW", agent_session: null } };
@@ -49,6 +55,7 @@ afterEach(() => {
   core.reset();
   app.started = [];
   app.tauri = false;
+  app.hosts = [];
 });
 
 /** The settings as the core serves them. */
@@ -135,4 +142,40 @@ test("the Add more button adds the item and keeps the box open for another", asy
   await userEvent.click(page.getByRole("button", { name: "Add more" }));
   await expect.poll(() => onAdded.mock.calls[0]).toEqual([added, true, false]);
   expect(app.started).toEqual([]);
+});
+
+test("a narrow box keeps the repository readable when a server is chosen", async () => {
+  await import("../theme.css");
+  await page.viewport(480, 600);
+  const link = { enabled: true, state: "paired", connection: { enabled: true, state: "ready" } };
+  app.hosts = [{ id: "h_box", name: "build-box", kind: "direct", target: null, link }] as unknown as Host[];
+  await open();
+  await userEvent.click(page.getByRole("button", { name: "Choose the host, the agent and the folder" }));
+  await userEvent.click(page.getByRole("menuitem", { name: "build-box" }));
+  const repo = page.getByRole("button", { name: /^Repository/ }).element();
+  await expect.element(page.getByRole("button", { name: "Add and start Claude Code on build-box…" })).toBeVisible();
+  expect(repo.getBoundingClientRect().width).toBeGreaterThan(80);
+});
+
+test("adds the item and starts it on a server once a folder there is chosen", async () => {
+  const link = { enabled: true, state: "paired", connection: { enabled: true, state: "ready" } };
+  app.hosts = [{ id: "h_box", name: "box", kind: "direct", target: null, link }] as unknown as Host[];
+  await open();
+  await page.getByRole("textbox", { name: "What needs to be done?" }).fill("Fix the login");
+  await userEvent.click(page.getByRole("button", { name: "Choose the host, the agent and the folder" }));
+  await userEvent.click(page.getByRole("menuitem", { name: "box" }));
+  await expect.element(page.getByRole("menuitem", { name: "Choose a folder…" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  const start = page.getByRole("button", { name: "Add and start Claude Code on box…" });
+  // the field closed without a folder adds nothing
+  await userEvent.click(start);
+  await expect.element(page.getByRole("combobox", { name: "Folder" })).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("textbox", { name: "What needs to be done?" })).toHaveFocus();
+  expect(core.calls("addItem")).toHaveLength(0);
+  await userEvent.click(start);
+  await userEvent.click(page.getByRole("option", { name: "/home/p/app" }));
+  await expect.poll(() => app.started.length).toBe(1);
+  expect(core.calls("addItem")).toHaveLength(1);
+  expect(app.started[0]).toMatchObject({ host: "h_box", folder: "/home/p/app", item: "ACME-7" });
 });

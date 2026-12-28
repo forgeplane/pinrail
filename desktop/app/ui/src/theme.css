@@ -10028,9 +10028,22 @@ body:has(.menu-popup) .review-row:hover:not(.is-focused) .review-row-end .bar-bu
   flex: none;
   margin-left: auto;
 }
+/* the host shows as its icon where the button's label does not fit */
+.item-quick-start-host {
+  display: none;
+}
 @container (max-width: 420px) {
-  .item-quick-start-label {
+  .item-quick-controls .item-quick-start-label {
     display: none;
+  }
+}
+/* a label that names a host is longer, and needs more room */
+@container (max-width: 580px) {
+  .item-quick-controls .item-quick-start.is-remote .item-quick-start-label {
+    display: none;
+  }
+  .item-quick-start-host {
+    display: inline-flex;
   }
 }
 .item-row {
@@ -10421,6 +10434,11 @@ body:has(.menu-popup) .review-row:hover:not(.is-focused) .review-row-end .bar-bu
   padding: 0 6px;
   border-left: 1px solid var(--border);
   color: var(--dim);
+}
+/* a long host's name ends in dots; the line leaves room for descenders */
+.item-quick-start-label {
+  max-width: 280px;
+  line-height: 1.5;
 }
 /* the parent pill with a button beside it that opens the parent */
 .item-parent {
@@ -11377,6 +11395,14 @@ a.session-ref {
   border-radius: var(--radius-lg);
   background: var(--bg-raised);
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+}
+/* under the button that starts a work item, placed by HostFolderField */
+.new-session-folders.is-popup {
+  position: fixed;
+  z-index: var(--z-popup);
+  top: auto;
+  left: auto;
+  box-sizing: border-box;
 }
 .new-session-folders input {
   box-sizing: border-box;

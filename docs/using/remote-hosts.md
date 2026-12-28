@@ -107,7 +107,7 @@ Click **New session** on the host's page, or open **New session** from the sideb
 - **Folder** offers the folders on the host in which you or its agents worked before. You can also type a path, such as `~/code/app`, which Pinrail completes from the folders on the host.
 - **Files** that you attach to a message are uploaded to the host, and the agent receives their path there.
 
-To start an agent on a remote host for a work item, type `#` and the item's key in the first message. **Start** in an item's panel and **Add and start** use this computer.
+To start an agent on a remote host for a work item, click the arrow beside **Start** in the item's panel, or beside **Add and start**, and choose the host. See [Work items](/docs/using/work-items/). In **New session**, type `#` and the item's key in the first message instead.
 
 From a script, or for an agent that [starts other agents](/docs/using/delegation/), use `--host` with the host's name:
 
