@@ -537,7 +537,7 @@ fn connect(app: &Arc<Pinrail>) {
     let mut link = app.runtime().link.lock().unwrap_or_else(|e| e.into_inner());
     if link.is_none() {
         let started = start(app);
-        tokio::spawn(follow(app.clone(), LOCAL.to_string(), started.clone()));
+        follow(app.clone(), LOCAL.to_string(), started.clone());
         *link = Some(started);
     }
 }
@@ -600,7 +600,7 @@ fn link_servers(app: Arc<Pinrail>) {
                     &app.runtime().link_id(&id),
                     &name,
                 );
-                tokio::spawn(follow(app.clone(), id.clone(), link.clone()));
+                follow(app.clone(), id.clone(), link.clone());
                 linked.insert(id, link);
             }
             for (id, (target, system)) in servers {
@@ -619,7 +619,7 @@ fn link_servers(app: Arc<Pinrail>) {
                     &app.runtime().link_id(&id),
                     &name,
                 );
-                tokio::spawn(follow(app.clone(), id.clone(), link.clone()));
+                follow(app.clone(), id.clone(), link.clone());
                 linked.insert(id, link);
             }
         }
@@ -956,33 +956,38 @@ pub(crate) async fn unpair_this(app: &Pinrail, link: &pinrail_host_client::link:
 /// Follows the host until the link stops: sets up each connection,
 /// reconciles the runs with the host's terminals on every connect, ends
 /// the run of a terminal that exits, and records what its agents report.
-async fn follow(app: Arc<Pinrail>, host: String, link: pinrail_host_client::link::HostLink) {
-    let side = if host == LOCAL {
-        Side::Local {
-            // typed messages unconfirmed after 10 seconds, held ones after
-            // 30 minutes
-            messages: tokio::time::interval(std::time::Duration::from_secs(2)),
-            sweep: tokio::time::interval(std::time::Duration::from_secs(60)),
-            // the requests of another computer's agents, while this
-            // computer is that computer's server and this core controls it
-            forwarded: forwarded::Forwarded::new(app.clone(), &host),
+/// Call it as soon as the link is started: an event sent before this
+/// listens is lost, and with it a request that an agent waits on.
+fn follow(app: Arc<Pinrail>, host: String, link: pinrail_host_client::link::HostLink) {
+    let (events, state) = (link.events(), link.watch());
+    tokio::spawn(async move {
+        let side = if host == LOCAL {
+            Side::Local {
+                // typed messages unconfirmed after 10 seconds, held ones after
+                // 30 minutes
+                messages: tokio::time::interval(std::time::Duration::from_secs(2)),
+                sweep: tokio::time::interval(std::time::Duration::from_secs(60)),
+                // the requests of another computer's agents, while this
+                // computer is that computer's server and this core controls it
+                forwarded: forwarded::Forwarded::new(app.clone(), &host),
+            }
+        } else {
+            // the requests of the pinrail command on the server
+            Side::Server(forwarded::Forwarded::new(app.clone(), &host))
+        };
+        Follower {
+            events,
+            state,
+            app,
+            host,
+            link,
+            side,
+            pending_auth: PendingAuth::new(AUTH_WAIT_HOLD),
+            set_up: None,
         }
-    } else {
-        // the requests of the pinrail command on the server
-        Side::Server(forwarded::Forwarded::new(app.clone(), &host))
-    };
-    Follower {
-        events: link.events(),
-        state: link.watch(),
-        app,
-        host,
-        link,
-        side,
-        pending_auth: PendingAuth::new(AUTH_WAIT_HOLD),
-        set_up: None,
-    }
-    .run()
-    .await;
+        .run()
+        .await;
+    });
 }
 
 /// What following a host does that differs between this computer and a

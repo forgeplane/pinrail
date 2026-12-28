@@ -55,6 +55,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   session showed as finished. `session wait --until stopped` now also returns
   when the agent exits after a finished turn.
 - Show the signal that ended an agent, such as KILL, in its session.
+- Fix a `pinrail` command of an agent on a remote host that could wait up to 10
+  minutes when it ran just as Pinrail connected to the host.
 
 ## [0.9.0] - 2026-12-27
 
