@@ -1,0 +1,150 @@
+---
+title: Your agents, beside the page you build
+dek: The Pinrail extension puts your coding agents in Chrome's side panel. Point at what you want changed, hand over the bug you just hit, and let the agent check its own work in the tab.
+description: How the Pinrail extension for Chrome brings your coding agents into the side panel, sends picked elements with their source files, records and replays what you did, and lets an agent inspect and act in a tab you share.
+date: "2026-12-28"
+kind: Walkthrough
+social: workspace.png
+minutes: 7
+---
+
+import Shot from "../../../components/blog/Shot.astro";
+import Clip from "./Clip.astro";
+import sessions from "./sessions.png";
+import question from "./question.png";
+import picks from "./picks.png";
+import shared from "./shared.png";
+
+<p class="lead">You are looking at a chart in your app, and the bars should be darker. Your agent is in a terminal, and it cannot see the chart. So you describe it: the second card on the overview page, the one with the monthly revenue. Then you take a screenshot, search for the component's name, and copy an error out of DevTools because the page also logged one.</p>
+
+Most of that work is telling the agent about something that is already on your screen. The Pinrail browser extension removes that step. Your sessions open in the browser's side panel, next to the page. You click the element you mean, and the agent gets the element, a screenshot and, in most frameworks, the file it comes from. If you share the tab, the agent can also look for itself.
+
+<Clip
+  n={1}
+  name="launch"
+  controls
+  alt="Three short recordings in Chrome with the Pinrail side panel open. A chart on localhost:3000 is picked, and Claude Code restyles it in its source file. Export CSV fails with a 500 error, and Claude Code explains it from the recorded clicks. Antigravity CLI restyles Hacker News in the open tab."
+  caption="Picking an element, replaying a bug and restyling a page, with real agents. Waiting time is cut or sped up. 76 seconds."
+/>
+
+The extension came with Pinrail 0.8. It works in Chrome and in other Chromium browsers, such as Edge, Brave and Arc, and it talks to the Pinrail app on your computer.
+
+## Your sessions, next to the page
+
+The side panel lists the same sessions as the app, with those that need you first. Open one to read its thread, write to the agent, or use its terminal. It is the agent's real terminal, the same one that the app shows. The number on the extension's icon counts the sessions that need you.
+
+You can start an agent from the panel too. Choose the agent and the folder, type the task, and the session opens beside the page. The panel remembers which session you used on each site, so `localhost:3000` opens with the agent that works on it.
+
+<Shot
+  n={2}
+  images={[
+    {
+      src: sessions,
+      alt: "The side panel with the list of sessions. Deploy billing webhook v2 is under Needs you, and two more sessions are idle. Above them are the buttons Pick, Record and New session.",
+    },
+    {
+      src: question,
+      alt: "A session in the side panel with a waiting question: Deploy the webhook handler to staging or production? Staging is recommended. A second question asks whether to keep the legacy route for one release.",
+    },
+  ]}
+  caption="The sessions in the side panel, and an agent's question that you can answer there."
+/>
+
+Agents' questions can be answered in the panel. Reviews still open in the Pinrail app, which has the room for them.
+
+## Point at what you mean
+
+Click **Pick**, or press <kbd>⌥⇧P</kbd>, and click an element on the page. It becomes a numbered pill in your message, and you write around it: *make* `section.revenue-chart` *darker and add a target line*. You can pick several elements in a row, or drag over a region.
+
+<Clip
+  n={3}
+  name="pick"
+  alt="The revenue chart on localhost:3000 is picked and appears as a pill in the message to Claude Code. The agent reads the pick with pinrail browser picks, opens src/components/RevenueChart.tsx and changes it, and the page updates with coloured bars and a target line for each month."
+  caption="Claude Code gets the picked chart, opens RevenueChart.tsx and changes it. The page updates in place."
+/>
+
+With each pick, the agent receives the selector, the HTML, the computed styles, a screenshot with the pick outlined, and the component that drew it. In a development build of React, Preact, Vue, Svelte, Angular, Qwik, Astro or Rails, the source file comes with it and needs no setup. Phoenix LiveView and SolidJS need one setting in your project. For Lit, custom elements and Livewire, the agent gets the component's name.
+
+That last part saves the most time. The agent does not search your code for a class name that appears in twelve files. It opens the right one.
+
+When the agent says that it is done, open the **Picks** tab and click **Check again**. Pinrail compares each element with how it looked when you sent it, and marks it as changed, the same or gone.
+
+<Shot
+  n={4}
+  images={[
+    {
+      src: picks,
+      alt: "The Picks tab. The pick section.revenue-chart is marked Changed, with a small picture of the chart as it was sent and one as it is now.",
+    },
+    {
+      src: shared,
+      alt: "A session beside the shared tab localhost:3000, which shows the React badge and four switches. The list of what the agent did is open: failed network requests, console errors, the chart's colours and its elements.",
+    },
+  ]}
+  caption="On the left, a pick before and after the change. On the right, a shared tab, with a list of what the agent read."
+/>
+
+You do not need to share the tab to pick elements, and picking works on any site. <kbd>⌘</kbd>-click, or <kbd>Ctrl</kbd>-click on Windows and Linux, copies the same details as Markdown, so you can paste them into any other tool.
+
+## Hand over the bug you just hit
+
+Some bugs are hard to describe because you did not pay attention to what you did before them. For those, turn on **Record what happens** on a shared tab. The browser then keeps the last five minutes of your clicks, typing and page changes, with screenshots.
+
+When something breaks, ask. The agent runs `pinrail browser replay` and reads what you did, together with the console errors and the failed requests from the same time.
+
+<Clip
+  n={5}
+  name="replay"
+  alt="The billing period 2026-Q4 is typed and Export CSV is clicked. The export fails with a 500 error. Claude Code is asked what just happened, runs pinrail browser replay, and answers that 2026-Q4 was typed and Export CSV was clicked, and that parsePeriod in src/server/export.ts, line 25, splits the period on the wrong character."
+  caption="The export fails, and the only bug report is “wtf just happened”. The agent finds the line. The bug was put there for the demo."
+/>
+
+When you know the steps in advance, use **Record** instead. Click it, go through the flow, click **Stop**, and send the recording with your message. "Turn this into a Playwright test that fails until the bug is fixed" is a good first use of it. It does not need a shared tab.
+
+Pinrail never stores what you type into password, email and payment fields. It keeps only the number of characters.
+
+## Let the agent look for itself
+
+Share a tab with a session, and its agent can read the page with the `pinrail browser` command:
+
+```sh
+pinrail browser console --level error,warn
+pinrail browser network --failed
+pinrail browser reload --wait
+pinrail browser screenshot --width phone,desktop --scheme light,dark --out shots/
+```
+
+These are ordinary commands in the agent's terminal, so there is no MCP server to install, and they work with every agent that can run a shell command. The agent sees the tab that you have open, with your login and your data in it, and not a fresh browser that it has to sign in to first.
+
+If you allow actions, the agent can also click, type, navigate and run JavaScript. This is most useful for two things. The agent can test its change before it tells you that it is done. And it can try a visual change on the page before it touches your code: ask for three versions of a card, look at each one, and have it write only the one you like.
+
+It also works on pages that are not yours. Here an agent was asked to give Hacker News "a degen neon style".
+
+<Clip
+  n={6}
+  name="eval"
+  alt="An Antigravity CLI session is started from the side panel beside Hacker News, with the tab shared with actions. The panel warns that the site looks like a production site. The agent runs JavaScript in the tab, and the page turns dark with neon colours. The list in the panel shows each command and script that ran."
+  caption="Antigravity CLI restyles Hacker News in the open tab. The change is only in this tab, and a reload removes it."
+/>
+
+## What the agent can reach
+
+An agent in your own browser deserves some care, so these are the rules.
+
+- **You share one tab, on one site.** If the tab goes to another site, sharing pauses until you share that site too.
+- **You choose how far it goes.** **Share read only** lets the agent look. **Share with actions** also lets it click, type and run scripts. **Share for full debugging** adds request and response bodies.
+- **You see what it did.** The panel lists every command that ran in the tab, and shows the code of each script.
+- **Login details stay hidden.** Cookies, authorization headers and values that look like tokens are removed in the browser, before anything reaches the agent. You can turn that off for a session.
+- **It stays on your computer.** The extension talks only to the Pinrail app on your machine, and sends us nothing.
+
+One thing is not in our hands. What an agent reads from a page becomes part of its conversation, and goes to the company that runs its model, as your code does. Do not share a tab with customer data in it unless you are fine with that. On a site that looks like production, the panel warns you when actions are allowed.
+
+[Permissions & privacy](/docs/browser/security/) has the details.
+
+## Try it
+
+You need the [Pinrail app](/download/) and [the extension from the Chrome Web Store](https://chromewebstore.google.com/detail/pinrail/njhbicmfpplaomkcjfhilpoalfbcgkjp). Click **Connect to Pinrail** in the side panel, check that the app shows the same code, and choose what the browser may do.
+
+Then open the app you are building, start a session beside it, and pick something that has bothered you for a while.
+
+The [documentation](/docs/browser/) covers the rest, such as slowing down the network and letting an agent open tabs of its own. If something does not work with your framework, tell us with *Send feedback* in the app, or open an issue on [GitHub](https://github.com/forgeplane/pinrail).
