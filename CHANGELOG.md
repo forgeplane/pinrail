@@ -14,6 +14,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Fixed
 
+- Fix a work item's pill turning white under the pointer in light themes, such
+  as Solarized Light.
 - Fix the diffs of the change-map and code review plugins when git is set to
   use an external diff tool, such as difftastic, or to always color its
   output.

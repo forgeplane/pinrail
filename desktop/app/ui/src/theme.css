@@ -10930,9 +10930,10 @@ body:has(.menu-popup) .review-row:hover:not(.is-focused) .review-row-end .bar-bu
 .item-chip > svg {
   align-self: center;
 }
-.item-chip:hover {
+.item-chip:hover,
+.review-item-chip:has(.item-chip:hover) {
+  background: color-mix(in srgb, var(--accent) 14%, var(--accent-bg));
   text-decoration: none;
-  filter: brightness(1.15);
 }
 .item-chip .mono {
   flex: none;
