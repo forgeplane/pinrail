@@ -4936,16 +4936,13 @@ button.thread-line:hover strong {
 .thread-turn:has(> .thread-line) {
   padding: 0;
 }
-/* a note the agent sent: a message of plain Markdown, folded when long */
+/* the Markdown of a note, a reply, a comment or a message */
 .thread-note-body {
   overflow: hidden;
   color: var(--text);
   font-size: var(--text-base);
   line-height: 1.55;
   overflow-wrap: anywhere;
-}
-.thread-note-body.is-folded {
-  mask-image: linear-gradient(to bottom, #000 70%, transparent);
 }
 .thread-note-body > :first-child {
   margin-top: 0;
@@ -5201,16 +5198,6 @@ button.thread-line:hover strong {
   background: var(--bg-hover);
   color: var(--text);
   outline: none;
-}
-.thread-note-more {
-  align-self: flex-start;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-  font-size: var(--text-sm);
-  cursor: pointer;
 }
 .thread-status-more {
   padding: 0;
@@ -11822,6 +11809,9 @@ a.session-ref {
 .thread-turn-folded {
   max-height: 6.2em;
   overflow: hidden;
+}
+.thread-turn-folded.is-tall {
+  max-height: 230px;
 }
 .thread-turn-folded.is-folded {
   mask-image: linear-gradient(to bottom, #000 70%, transparent);

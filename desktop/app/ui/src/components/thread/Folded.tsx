@@ -3,16 +3,18 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { watchSize } from "../../lib/watchSize";
 
-/** A reply or a message, folded to about four lines until it is opened. It is
- *  measured again as its width changes, so a reply that fits once the
- *  thread is wider shows whole. `cut` says what the text is only
- *  the start of. */
+/** A reply, a message or a note, folded to about four lines until it is
+ *  opened, or to about twelve when it is `tall`. It is measured again as its
+ *  size changes, so a reply that fits once the thread is wider shows whole.
+ *  `cut` says what the text is only the start of. */
 export function Folded({
   cut,
+  tall = false,
   button = true,
   children,
 }: {
   cut?: "reply" | "message";
+  tall?: boolean;
   /** false where nothing can be clicked, such as in a tooltip */
   button?: boolean;
   children: ReactNode;
@@ -31,7 +33,10 @@ export function Folded({
   const long = !!cut || overflows;
   return (
     <>
-      <div ref={box} className={`thread-turn-folded ${open ? "is-open" : long ? "is-folded" : ""}`}>
+      <div
+        ref={box}
+        className={`thread-turn-folded ${tall ? "is-tall" : ""} ${open ? "is-open" : long ? "is-folded" : ""}`}
+      >
         {children}
       </div>
       {long && button ? (

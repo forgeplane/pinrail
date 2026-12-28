@@ -20,7 +20,7 @@ import {
   Undo2,
   X,
 } from "lucide-react";
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
 import { Link, type To } from "react-router";
 import { api, errorMessage } from "../../api/client";
 import type {
@@ -192,9 +192,6 @@ export const StartedLine = memo(function StartedLine({ status }: { status: Sessi
   );
 });
 
-/** How tall a note is before it folds, about 12 lines. */
-const NOTE_FOLDED = 230;
-
 /** What the session's agent did to work items, as a line among its
  *  statuses: the verb, and the chip of each item it did it to. */
 export const ItemEventLine = memo(
@@ -300,12 +297,6 @@ export const NoteMessage = memo(function NoteMessage({
     (name: string) => (files.some((f) => f.name === name && f.media_type.startsWith("image/")) ? url(name) : null),
     [files, url],
   );
-  const body = useRef<HTMLElement>(null);
-  const [long, setLong] = useState(false);
-  const [open, setOpen] = useState(false);
-  // measured again as its images load
-  const measure = useCallback(() => setLong((body.current?.scrollHeight ?? 0) > NOTE_FOLDED + 40), []);
-  useLayoutEffect(measure, [status.text, imageUrl, measure]);
   return (
     <div className="thread-note msg" data-testid="note">
       <span className="msg-avatar">
@@ -323,21 +314,15 @@ export const NoteMessage = memo(function NoteMessage({
             </span>
           ) : null}
         </div>
-        <MarkdownHtml
-          ref={body}
-          mode="note"
-          text={status.text}
-          imageUrl={imageUrl}
-          className={`thread-note-body ${long && !open ? "is-folded" : ""}`}
-          style={long && !open ? { maxHeight: NOTE_FOLDED } : undefined}
-          onLoadCapture={measure}
-          onAttachment={(file) => void save(file)}
-        />
-        {long ? (
-          <button type="button" className="thread-note-more" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-            {open ? "Show less" : "Show more"}
-          </button>
-        ) : null}
+        <Folded tall>
+          <MarkdownHtml
+            mode="note"
+            text={status.text}
+            imageUrl={imageUrl}
+            className="thread-note-body"
+            onAttachment={(file) => void save(file)}
+          />
+        </Folded>
         <NoteFiles files={files} url={url} onSave={(name) => void save(name)} />
       </div>
     </div>

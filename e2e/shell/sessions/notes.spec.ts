@@ -42,7 +42,7 @@ test("a long note folds behind Show more", async ({ page }) => {
   const lines = Array.from({ length: 40 }, (_, i) => `- line ${i + 1}`).join("\n");
   await report(page, session, { text: lines, kind: "note" });
   await page.goto(`/#/sessions/claude-code/${session}`);
-  const body = page.getByTestId("note").locator(".thread-note-body");
+  const body = page.getByTestId("note").locator(".thread-turn-folded");
   const folded = (await body.boundingBox())?.height ?? 0;
   expect(folded).toBeLessThan(300);
   await page.getByTestId("note").getByRole("button", { name: "Show more" }).click();

@@ -185,7 +185,7 @@ test("a session opened in the Terminal view shows its summary whole when switche
   expect((await comment.boundingBox())!.height).toBeGreaterThan(20);
   const thread = page.getByTestId("thread");
   // the reply and the note folded, as when opened in the Summary view
-  await expect(thread.locator(".thread-turn-more")).toHaveCount(1);
+  await expect(thread.getByTestId("turn-reply").getByRole("button", { name: "Show more" })).toBeVisible();
   await expect(thread.getByTestId("note").getByRole("button", { name: "Show more" })).toBeVisible();
 });
 

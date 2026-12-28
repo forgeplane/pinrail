@@ -29,6 +29,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   a long one.
 - Show your messages and prompts, and those of other agents, as Markdown in a
   session's thread.
+- Show the reviews and sessions that an agent names in a reply, a note, a comment
+  or a work item by their names, where their ids showed.
 - Tell agents in the Pinrail skill to write their messages to other agents in
   Markdown. Update the skill in Settings › Agents.
 
