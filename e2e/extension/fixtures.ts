@@ -1,7 +1,9 @@
-import { test as base, chromium, type BrowserContext, type Worker } from "@playwright/test";
+import { test as base, chromium, errors, type BrowserContext, type Worker } from "@playwright/test";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import os from "node:os";
 import path from "node:path";
 import { scratch } from "../helpers/scratch";
 import { loadState, root } from "../helpers/state";
@@ -34,6 +36,51 @@ const featuresOff = [
   "AutoDeElevate",
   "OptimizationHints",
 ];
+
+/** How long the browser may take to start. It takes about a second. */
+const START_WITHIN = 20_000;
+
+/**
+ * Starts the browser, and starts it again when it hangs. On macOS, Chromium
+ * has hung once in about a thousand starts, before it began any of its helper
+ * processes. The test then ran out of time, and so did its worker. A sample
+ * of a hung browser's stacks is kept, as its cause is not known.
+ */
+async function launch(
+  options: Parameters<typeof chromium.launchPersistentContext>[1],
+): Promise<{ context: BrowserContext; profile: string }> {
+  const start = async () => {
+    const profile = scratch("pinrail-profile-");
+    const hung = setTimeout(() => sampleBrowser(profile), START_WITHIN - 5_000);
+    try {
+      const context = await chromium.launchPersistentContext(profile, { ...options, timeout: START_WITHIN });
+      return { context, profile };
+    } finally {
+      clearTimeout(hung);
+    }
+  };
+  try {
+    return await start();
+  } catch (error) {
+    if (!(error instanceof errors.TimeoutError)) throw error;
+    console.warn(`e2e: the browser did not start within ${START_WITHIN / 1000} s, so it is started again`);
+    return start();
+  }
+}
+
+/** Writes what the browser with this profile is doing to a file, on macOS. */
+function sampleBrowser(profile: string) {
+  if (process.platform !== "darwin") return;
+  const file = path.join(os.tmpdir(), `pinrail-browser-hang-${Date.now()}.txt`);
+  try {
+    // the first process with the profile is the browser, which starts the others
+    const pid = execFileSync("pgrep", ["-f", `user-data-dir=${profile}`], { encoding: "utf8" }).split("\n")[0];
+    execFileSync("sample", [pid, "1", "-file", file], { stdio: "ignore", timeout: 4_000 });
+    console.warn(`e2e: the browser hangs while starting; its stacks are in ${file}`);
+  } catch (error) {
+    console.warn(`e2e: the browser hangs while starting, and could not be sampled: ${error}`);
+  }
+}
 
 /** Serves the test pages on a free port of this computer. */
 function servePages(): Promise<http.Server> {
@@ -116,7 +163,7 @@ export const test = base.extend<Fixtures>({
     if (otherExtension) extensions.push(path.join(__dirname, "other-extension"));
     const loaded = extensions.join(",");
     // the bundled Chromium loads extensions headless
-    const context = await chromium.launchPersistentContext("", {
+    const { context, profile } = await launch({
       channel: "chromium",
       colorScheme: scheme,
       ...(windowSize ? { viewport: null } : {}),
@@ -130,6 +177,7 @@ export const test = base.extend<Fixtures>({
     });
     await use(context);
     await context.close();
+    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 3 });
   },
   worker: async ({ context }, use) => {
     // the other extension has no worker, so the one there is Pinrail's
