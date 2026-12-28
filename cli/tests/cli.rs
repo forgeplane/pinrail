@@ -8108,6 +8108,72 @@ fn an_agent_names_the_session_it_started_by_its_handle() {
 }
 
 #[test]
+fn an_agent_writes_to_a_sibling_by_its_handle_but_does_not_control_it() {
+    let server = MockServer::start(Box::new(|method, path, body| match (method, path) {
+        ("GET", "/api/v1/sessions/claude-code/c-1/handles/art") => (
+            200,
+            r#"{"agent":"codex","id":"ses_2","handle":"art","run":"run_1","relation":"sibling"}"#
+                .into(),
+        ),
+        ("GET", "/api/v1/sessions/claude-code/c-1/handles/parent") => (
+            200,
+            r#"{"agent":"codex","id":"ses_1","handle":"parent","run":null,"relation":"parent"}"#
+                .into(),
+        ),
+        ("POST", "/api/v1/sessions/codex/ses_1/messages")
+        | ("POST", "/api/v1/sessions/codex/ses_2/messages") => {
+            (201, r#"{"id": 3, "text": "Hello"}"#.into())
+        }
+        ("GET", "/api/v1/sessions/codex/ses_2?parts=statuses%2Citems") => (200, THREAD.into()),
+        ("POST", "/api/v1/runs") => {
+            let body: serde_json::Value = serde_json::from_str(body).unwrap();
+            assert_eq!(body["handle_private"], true);
+            (
+                201,
+                r#"{"run":{"id":"run_3","agent":"codex","state":"running","folder":"/w"},
+                    "session":{"agent":"codex","id":"ses_3"},"handle":"audit"}"#
+                    .into(),
+            )
+        }
+        other => panic!("unexpected {other:?}"),
+    }));
+    let data = data_dir_with_token("tok");
+    let run = |args: &[&str]| {
+        let out = pinrail()
+            .args(args)
+            .env("PINRAIL_JSON", "0")
+            .env("PINRAIL_URL", &server.url)
+            .env("PINRAIL_DATA_DIR", &data.0)
+            .env("CLAUDECODE", "1")
+            .env("CLAUDE_CODE_SESSION_ID", "c-1")
+            .output()
+            .unwrap();
+        (out.status.code(), String::from_utf8(out.stderr).unwrap())
+    };
+    for args in [
+        &["send", "art", "Hello"][..],
+        &["send", "parent", "Hello"],
+        &["session", "show", "art"],
+        &[
+            "start",
+            "codex",
+            "--folder",
+            "/",
+            "--handle",
+            "audit",
+            "--private",
+        ],
+    ] {
+        assert_eq!(run(args), (Some(0), String::new()), "{args:?}");
+    }
+    for args in [&["stop", "art"][..], &["output", "art"], &["resume", "art"]] {
+        let (code, stderr) = run(args);
+        assert_eq!(code, Some(1), "{args:?}");
+        assert!(stderr.contains("this agent did not start art"), "{stderr}");
+    }
+}
+
+#[test]
 fn feedback_sends_the_report_for_no_work_item_and_says_what_became_of_it() {
     let sent = Arc::new(Mutex::new(Vec::<(String, serde_json::Value)>::new()));
     let seen = sent.clone();

@@ -178,8 +178,9 @@ enum SessionCommand {
 #[derive(Args, Debug)]
 pub struct WaitArgs {
     /// The session: a run, such as run_01J…, a session, such as ses_01J…,
-    /// an agent and its session, such as codex/ses_01J…, or the handle
-    /// this agent started it with. Several with --news
+    /// an agent and its session, such as codex/ses_01J…, or a handle:
+    /// of a session this agent started, of one with the same parent, or
+    /// parent, for the session that started this one. Several with --news
     #[arg(required_unless_present = "mine", value_name = "TARGET")]
     targets: Vec<String>,
     /// With --news, every session this agent's session started, also those
@@ -209,8 +210,9 @@ pub(crate) struct Until {
 #[derive(Args, Debug)]
 pub struct SendArgs {
     /// The session: a run, such as run_01J…, a session, such as ses_01J…,
-    /// an agent and its session, such as codex/ses_01J…, or the handle
-    /// this agent started it with
+    /// an agent and its session, such as codex/ses_01J…, or a handle:
+    /// of a session this agent started, of one with the same parent, or
+    /// parent, for the session that started this one
     target: String,
     /// The message, or - to read it from stdin
     text: String,
@@ -225,8 +227,9 @@ pub struct SendArgs {
 #[derive(Args, Debug)]
 pub struct ShowArgs {
     /// The session: a run, such as run_01J…, a session, such as ses_01J…,
-    /// an agent and its session, such as codex/ses_01J…, or the handle
-    /// this agent started it with
+    /// an agent and its session, such as codex/ses_01J…, or a handle:
+    /// of a session this agent started, of one with the same parent, or
+    /// parent, for the session that started this one
     target: String,
     /// Print the thread of these stages instead, oldest first: a stage
     /// such as 3, a range such as 2-4, last, or several separated by
@@ -243,8 +246,9 @@ pub struct ShowArgs {
 #[derive(Args, Debug)]
 pub struct TargetArgs {
     /// The session: a run, such as run_01J…, a session, such as ses_01J…,
-    /// an agent and its session, such as codex/ses_01J…, or the handle
-    /// this agent started it with
+    /// an agent and its session, such as codex/ses_01J…, or a handle:
+    /// of a session this agent started, of one with the same parent, or
+    /// parent, for the session that started this one
     target: String,
 }
 
@@ -654,13 +658,35 @@ pub(crate) fn is_handle(target: &str) -> bool {
         && !target.starts_with("ses_")
 }
 
-/// The session that this agent's session started with `handle`, and its
-/// latest run, as the core answers them.
+/// The session that `target` names, as [`resolve`] finds it, for a command
+/// that only the session's parent may use by its handle.
+pub fn resolve_own(client: &Client, target: &str) -> Result<(String, String)> {
+    if is_handle(target) {
+        check_own(&by_handle(client, target)?, target)?;
+    }
+    resolve(client, target)
+}
+
+/// Refuses a session found by its handle that this agent did not start.
+fn check_own(found: &Value, handle: &str) -> Result<()> {
+    // a core older than this command finds only the agent's own
+    match found["relation"].as_str() {
+        None | Some("child") => Ok(()),
+        _ => bail!(
+            "this agent did not start {handle}: only the agent that started a session can \
+             stop it, resume it or read its output by its handle"
+        ),
+    }
+}
+
+/// The session that `handle` names for this agent's session: one it
+/// started, the one that started it, or one that the same session started.
+/// With its latest run, as the core answers them.
 fn by_handle(client: &Client, handle: &str) -> Result<Value> {
     let Some(me) = acting_session() else {
         bail!(
-            "{handle} is not an id, and a handle names a session only for the agent that \
-             started it, and no agent session was found: name the run, such as run_01J…"
+            "{handle} is not an id, and only an agent can use a handle, and no agent session was \
+             found: name the run, such as run_01J…"
         );
     };
     let path = format!(
@@ -676,7 +702,13 @@ fn by_handle(client: &Client, handle: &str) -> Result<Value> {
                 .downcast_ref::<crate::api::ApiError>()
                 .is_some_and(|e| e.status == 404) =>
         {
-            bail!("no session that this agent started has the handle {handle}")
+            if handle == "parent" {
+                bail!("no other agent started this agent's session");
+            }
+            bail!(
+                "no session that this agent started has the handle {handle}, and no session \
+                 with the same parent shares it"
+            )
         }
         Err(error) => Err(error),
     }
@@ -688,7 +720,9 @@ pub fn resolve_run(client: &Client, target: &str) -> Result<String> {
     if target.starts_with("run_") || !is_handle(target) {
         return Ok(target.to_string());
     }
-    match by_handle(client, target)?["run"].as_str() {
+    let found = by_handle(client, target)?;
+    check_own(&found, target)?;
+    match found["run"].as_str() {
         Some(run) => Ok(run.to_string()),
         None => bail!("the session with the handle {target} has no run"),
     }

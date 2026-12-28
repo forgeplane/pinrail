@@ -35,9 +35,13 @@ pub struct StartArgs {
     name: Option<String>,
     /// A handle to name the session by in send, session, output and stop,
     /// in place of its run: lowercase letters, digits, - and _. It never
-    /// changes, and only the agent that starts the session can use it
+    /// changes. The other agents that this agent starts can use it too, in
+    /// send and session
     #[arg(long)]
     handle: Option<String>,
+    /// Keep the handle from the other agents that this agent starts
+    #[arg(long, requires = "handle")]
+    private: bool,
     /// Attach this terminal to the agent once it has started
     #[arg(long, conflicts_with = "wait")]
     attach: bool,
@@ -248,6 +252,9 @@ pub fn start(client: &Client, args: StartArgs, output: Output) -> Result<u8> {
     }
     if let Some(handle) = &args.handle {
         body["handle"] = json!(handle);
+        if args.private {
+            body["handle_private"] = json!(true);
+        }
     }
     let started = client.post("/api/v1/runs", Some(&body))?;
     let session = (
@@ -295,7 +302,7 @@ pub fn start(client: &Client, args: StartArgs, output: Output) -> Result<u8> {
 }
 
 pub fn resume(client: &Client, args: ResumeArgs, output: Output) -> Result<u8> {
-    let (agent, id) = crate::sessions::resolve(client, &args.target)?;
+    let (agent, id) = crate::sessions::resolve_own(client, &args.target)?;
     let (cols, rows) = terminal_size().unwrap_or((120, 40));
     let mut body = json!({"cols": cols, "rows": rows});
     if let Some(folder) = &args.folder {

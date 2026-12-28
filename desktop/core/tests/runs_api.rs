@@ -2794,7 +2794,8 @@ async fn a_parent_names_the_session_it_started_by_its_handle() {
         assert_eq!(status, StatusCode::OK, "{found}");
         assert_eq!(
             found,
-            json!({"agent": "claude-code", "id": session, "handle": "tests", "run": run})
+            json!({"agent": "claude-code", "id": session, "handle": "tests", "run": run,
+                   "relation": "child"})
         );
     }
     let (status, _) = call(
@@ -2824,7 +2825,15 @@ async fn a_parent_names_the_session_it_started_by_its_handle() {
         "{refused}"
     );
     // only lowercase letters, digits, - and _, and not an id's prefix
-    for bad in ["Tests", "run tests", "-tests", "run_tests", "ses_1", ""] {
+    for bad in [
+        "Tests",
+        "run tests",
+        "-tests",
+        "run_tests",
+        "ses_1",
+        "parent",
+        "",
+    ] {
         let (status, refused) = call(&app, "POST", "/api/v1/runs", Some(start(bad))).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}: {refused}");
     }
@@ -3155,4 +3164,47 @@ async fn the_sessions_a_session_started_are_listed_with_their_latest_run_and_whe
         assert_eq!(runs[0]["id"], resumed["run"]["id"]);
     }
     assert_eq!(list("&all=true").await.as_array().unwrap().len(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn agents_with_the_same_parent_name_each_other_and_their_parent() {
+    let app = linked().await;
+    let parent = parent_session(&app).await;
+    let work = folder(&app, "app");
+    let start = async |by: &str, handle: &str, private: bool| {
+        let body = json!({"agent": "claude-code", "folder": work, "handle": handle,
+                          "handle_private": private,
+                          "parent": {"agent": "claude-code", "session": by}});
+        let (status, started) = call(&app, "POST", "/api/v1/runs", Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{started}");
+        started["session"]["id"].as_str().unwrap().to_string()
+    };
+    let named = async |by: &str, handle: &str| {
+        let path = format!("/api/v1/sessions/claude-code/{by}/handles/{handle}");
+        let (status, found) = call(&app, "GET", &path, None).await;
+        (status == StatusCode::OK).then(|| {
+            let text = |key: &str| found[key].as_str().unwrap().to_string();
+            (text("id"), text("relation"))
+        })
+    };
+    let is = |id: &str, relation: &str| Some((id.to_string(), relation.to_string()));
+    let api = start("parent-1", "api", false).await;
+    let web = start("parent-1", "web", false).await;
+    let audit = start("parent-1", "audit", true).await;
+
+    assert_eq!(named(&api, "web").await, is(&web, "sibling"));
+    assert_eq!(named(&web, "api").await, is(&api, "sibling"));
+    assert_eq!(named(&api, "parent").await, is(&parent, "parent"));
+    assert_eq!(named("parent-1", "parent").await, None);
+    assert_eq!(named(&api, "api").await, None);
+    // a private handle is the parent's alone
+    assert_eq!(named(&api, "audit").await, None);
+    assert_eq!(named("parent-1", "audit").await, is(&audit, "child"));
+
+    // its own child wins over a sibling, whose handles stay in the family
+    let own = start(&api, "web", false).await;
+    assert_eq!(named(&api, "web").await, is(&own, "child"));
+    assert_eq!(named("parent-1", "web").await, is(&web, "child"));
+    assert_eq!(named(&own, "api").await, None);
+    assert_eq!(named(&own, "parent").await, is(&api, "parent"));
 }

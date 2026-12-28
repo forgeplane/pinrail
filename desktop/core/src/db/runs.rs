@@ -9,6 +9,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde_json::{Map, Value, json};
 
 use super::Db;
+use super::Relation;
 use super::events::{EventActor, EventSubject, NewEvent, insert_event_as};
 use super::sessions::activity;
 
@@ -182,6 +183,10 @@ pub struct Bound {
     pub event: Stored,
 }
 
+/// The handle that names, for a session an agent started, the session that
+/// started it.
+pub const PARENT: &str = "parent";
+
 const COLUMNS: &str = "r.id, r.host_id, r.agent, r.kind, r.terminal_id, r.pid, r.proc_started,
      r.folder, r.state, r.end_reason, r.exit_code, r.exit_signal, r.created_by, r.started_at,
      r.ended_at, s.agent, s.session, ss.agent_session, rp.agent, rp.session, st.agent, st.session";
@@ -308,41 +313,85 @@ impl Db {
             .optional()
     }
 
-    /// Gives `session` the `handle` that `parent` names it by. A session
-    /// keeps the handle it was given first.
+    /// Gives `session` the `handle` that `parent` names it by, which the
+    /// other sessions `parent` started can use too unless it is `private`.
+    /// A session keeps the handle it was given first.
     pub fn set_handle(
         &self,
         session: &(String, String),
         parent: &(String, String),
         handle: &str,
+        private: bool,
         now: DateTime<Utc>,
     ) -> rusqlite::Result<()> {
         self.conn().execute(
-            "INSERT INTO session_handles (agent, session, parent_agent, parent_session, handle, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT DO NOTHING",
-            params![session.0, session.1, parent.0, parent.1, handle, activity(now)],
+            "INSERT INTO session_handles
+               (agent, session, parent_agent, parent_session, handle, private, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT DO NOTHING",
+            params![
+                session.0,
+                session.1,
+                parent.0,
+                parent.1,
+                handle,
+                private,
+                activity(now)
+            ],
         )?;
         Ok(())
     }
 
-    /// The latest session of `parent` with `handle`, as agent and id, with
-    /// its latest run.
+    /// The session that `handle` names for the session `by`, with how it
+    /// relates to `by`: the latest that `by` started with the handle, else
+    /// for `parent` the session that started `by`, else the latest that the
+    /// same parent started with the handle, unless that is private.
     pub fn session_by_handle(
+        &self,
+        by: &(String, String),
+        handle: &str,
+    ) -> rusqlite::Result<Option<((String, String), Relation)>> {
+        if let Some((child, _)) = self.latest_with_handle(by, handle)? {
+            return Ok(Some((child, Relation::Child)));
+        }
+        let Some(parent) = self.session_parent(&by.0, &by.1)? else {
+            return Ok(None);
+        };
+        if handle == PARENT {
+            return Ok(Some((parent, Relation::Parent)));
+        }
+        Ok(self
+            .latest_with_handle(&parent, handle)?
+            .filter(|(sibling, private)| !private && sibling != by)
+            .map(|(sibling, _)| (sibling, Relation::Sibling)))
+    }
+
+    /// The latest session that `parent` started with `handle`, and whether
+    /// the handle is private.
+    fn latest_with_handle(
         &self,
         parent: &(String, String),
         handle: &str,
-    ) -> rusqlite::Result<Option<(String, String, Option<String>)>> {
+    ) -> rusqlite::Result<Option<((String, String), bool)>> {
         self.read()
             .query_row(
-                "SELECT h.agent, h.session,
-                        (SELECT r.id FROM run_sessions rs JOIN runs r ON r.id = rs.run_id
-                          WHERE rs.agent = h.agent AND rs.session = h.session
-                          ORDER BY r.started_at DESC, r.id DESC LIMIT 1)
-                   FROM session_handles h
-                  WHERE h.parent_agent = ?1 AND h.parent_session = ?2 AND h.handle = ?3
-                  ORDER BY h.created_at DESC LIMIT 1",
+                "SELECT agent, session, private FROM session_handles
+                  WHERE parent_agent = ?1 AND parent_session = ?2 AND handle = ?3
+                  ORDER BY created_at DESC LIMIT 1",
                 params![parent.0, parent.1, handle],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                |r| Ok(((r.get(0)?, r.get(1)?), r.get(2)?)),
+            )
+            .optional()
+    }
+
+    /// The latest run that has been in the session.
+    pub fn latest_run(&self, session: &(String, String)) -> rusqlite::Result<Option<String>> {
+        self.read()
+            .query_row(
+                "SELECT r.id FROM run_sessions rs JOIN runs r ON r.id = rs.run_id
+                  WHERE rs.agent = ?1 AND rs.session = ?2
+                  ORDER BY r.started_at DESC, r.id DESC LIMIT 1",
+                params![session.0, session.1],
+                |r| r.get(0),
             )
             .optional()
     }

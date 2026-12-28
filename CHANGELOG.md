@@ -45,6 +45,10 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Show the handle, state, stage and last status of each session in
   `pinrail runs --mine`, with only its latest run. An agent that was resumed is
   no longer missing from `--mine --live`.
+- Let agents that the same session started write to each other by their
+  handles, and to that session as `parent`, in `pinrail send` and
+  `pinrail session`. `pinrail start --handle <name> --private` keeps a handle
+  from the others. Update the skill in Settings › Agents.
 
 ### Fixed
 

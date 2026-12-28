@@ -100,6 +100,14 @@ async fn start(
             return ApiError::from(Error::invalid("/handle", "must be a string")).into_response();
         }
     };
+    let private = match body.get("handle_private") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(private)) => *private,
+        Some(_) => {
+            return ApiError::from(Error::invalid("/handle_private", "must be true or false"))
+                .into_response();
+        }
+    };
     if let Some(handle) = &handle {
         let Some(parent) = &request.parent else {
             return ApiError::from(Error::invalid(
@@ -139,7 +147,7 @@ async fn start(
             if let (Some(handle), Some(parent), Some(session)) =
                 (&handle, &request.parent, &run.session)
             {
-                if let Err(error) = state.runtime().set_handle(session, parent, handle) {
+                if let Err(error) = state.runtime().set_handle(session, parent, handle, private) {
                     return ApiError::from(error).into_response();
                 }
                 answer["handle"] = Value::from(handle.as_str());
@@ -156,8 +164,8 @@ async fn start(
 }
 
 /// Why `handle` cannot be a handle: lowercase letters, digits, `-` and
-/// `_`, starting with a letter or a digit, at most 64 characters, and not
-/// starting as a run's or a session's id does.
+/// `_`, starting with a letter or a digit, at most 64 characters, not
+/// `parent`, and not starting as a run's or a session's id does.
 fn check_handle(handle: &str) -> Result<(), &'static str> {
     let allowed = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_';
     if handle.is_empty() || handle.len() > 64 {
@@ -168,25 +176,28 @@ fn check_handle(handle: &str) -> Result<(), &'static str> {
             "must be lowercase letters, digits, - and _, starting with a letter or a digit",
         );
     }
+    if handle == crate::db::PARENT {
+        return Err("cannot be parent, which names the session that started this one");
+    }
     if handle.starts_with("run_") || handle.starts_with("ses_") {
         return Err("cannot start with run_ or ses_, which start ids");
     }
     Ok(())
 }
 
-/// The latest session that the session `agent`/`id` started with
-/// `handle`, with its latest run: 404 when it has none.
+/// The session that `handle` names for the session `agent`/`id`, with its
+/// latest run and its `relation`: `child`, one it started; `parent`, the
+/// one that started it, by the handle `parent`; or `sibling`, one that the
+/// same session started. 404 when the handle names none.
 async fn by_handle(
     State(state): State<Arc<Pinrail>>,
     Path((agent, id, handle)): Path<(String, String, String)>,
 ) -> Result<Json<Value>, ApiError> {
-    let Some(parent) = state.reviews().known_session(&format!("{agent}/{id}"))? else {
+    let Some(by) = state.reviews().known_session(&format!("{agent}/{id}"))? else {
         return Err(Error::NotFound(format!("session {id} of {agent}")).into());
     };
-    match state.runtime().session_by_handle(&parent, &handle)? {
-        Some((agent, id, run)) => Ok(Json(
-            json!({"agent": agent, "id": id, "handle": handle, "run": run}),
-        )),
+    match state.runtime().session_by_handle(&by, &handle)? {
+        Some(found) => Ok(Json(found)),
         None => Err(Error::NotFound(format!("a session with the handle {handle}")).into()),
     }
 }

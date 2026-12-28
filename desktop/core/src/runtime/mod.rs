@@ -369,16 +369,18 @@ impl Runtime {
         Ok(self.db.running_child_with_handle(parent, handle)?)
     }
 
-    /// Gives `session` the `handle` that `parent` names it by.
+    /// Gives `session` the `handle` that `parent` names it by, which the
+    /// other sessions `parent` started can use too unless it is `private`.
     pub fn set_handle(
         &self,
         session: &(String, String),
         parent: &(String, String),
         handle: &str,
+        private: bool,
     ) -> Result<(), crate::error::Error> {
         Ok(self
             .db
-            .set_handle(session, parent, handle, chrono::Utc::now())?)
+            .set_handle(session, parent, handle, private, chrono::Utc::now())?)
     }
 
     /// The runs of the sessions that `parent` started, latest first: the
@@ -408,13 +410,23 @@ impl Runtime {
         Ok(found)
     }
 
-    /// The latest session of `parent` with `handle`, with its latest run.
+    /// The session that `handle` names for the session `by`, as JSON: its
+    /// latest run, and how it relates to `by`.
     pub fn session_by_handle(
         &self,
-        parent: &(String, String),
+        by: &(String, String),
         handle: &str,
-    ) -> Result<Option<(String, String, Option<String>)>, crate::error::Error> {
-        Ok(self.db.session_by_handle(parent, handle)?)
+    ) -> Result<Option<Value>, crate::error::Error> {
+        let Some((session, relation)) = self.db.session_by_handle(by, handle)? else {
+            return Ok(None);
+        };
+        Ok(Some(json!({
+            "agent": session.0,
+            "id": session.1,
+            "handle": handle,
+            "run": self.db.latest_run(&session)?,
+            "relation": relation.as_str(),
+        })))
     }
 
     /// The first task and the extra arguments a run was started with.

@@ -60,8 +60,12 @@ pinrail start codex --folder ~/code/app --handle login-fix --name "Login fix" --
 - `--handle` gives the session a handle, which you use in place of its run
   id in `pinrail send`, `pinrail session`, `pinrail output` and
   `pinrail stop`. A handle is lowercase letters, digits, `-` and `_`, such
-  as `login-fix`. It never changes, only you can use it, and each agent you
-  are running needs its own.
+  as `login-fix`. It never changes, and each agent you are running needs
+  its own.
+- The agents you start can write to each other by these handles, and to you
+  as `parent`. When one needs something from another, name the other's
+  handle in its task and say what it provides. Pass `--private` with
+  `--handle` to keep an agent's handle from the others.
 - A session the person named in a message, such as `ses_01J…`, takes its
   id in place of a handle in `pinrail send` and `pinrail session`.
 - `--wait` waits until the agent has worked on its task and is finished,

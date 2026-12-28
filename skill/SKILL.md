@@ -440,6 +440,20 @@ whether that session started yours, was started by yours, or neither. A
 message without such a line is the person's. Follow the task that the
 session that started yours gives you.
 
+When another agent started your session, you can write to it and to the
+other agents it started:
+
+```sh
+pinrail send parent "Which of the two APIs should the page use?" --wait
+pinrail send art "Draw the empty state, 640 by 400, as SVG." --wait
+```
+
+- **Write to `parent`** about your task: what it asks for, its scope, a
+  decision it leaves open, or something that blocks you.
+- **Write to another agent by its handle** for what that agent makes or
+  knows. Your task names the handles you need. Do not change what the
+  agent was asked to do: that is for `parent`.
+
 ## Choosing a plugin
 
 ```sh
