@@ -229,6 +229,8 @@ fn with_machine<T>(home: &Path, f: impl FnOnce(&Machine) -> T) -> T {
     f(&Machine {
         home,
         env: &env,
+        // on this computer an agent is found once it has run
+        has_program: &|_| false,
         shell: &shell,
     })
 }

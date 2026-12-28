@@ -49,24 +49,6 @@ fn state(home: &Path, id: &str, sha: &str) -> SkillState {
 }
 
 #[test]
-fn an_agent_that_is_not_installed_is_not_connected() {
-    let home = home_with(&[]);
-    let files = skill("abc");
-    let skill = SkillFiles {
-        files: &files,
-        sha: "abc",
-    };
-    let refused = agent("antigravity")
-        .connect(home.path(), &env, &skill, &no_shell)
-        .unwrap_err();
-    assert!(
-        refused.contains("Antigravity CLI is not installed"),
-        "{refused}"
-    );
-    assert!(!home.path().join(".gemini").exists());
-}
-
-#[test]
 fn a_skill_with_another_hash_is_outdated_and_connecting_updates_it() {
     let home = home_with(&[".claude"]);
     let claude = agent("claude-code");

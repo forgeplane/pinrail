@@ -23,7 +23,8 @@ pub(super) async fn answer(
         | "machine.history" => {
             let params = params(message).clone();
             let method = method.to_string();
-            let done = tokio::task::spawn_blocking(move || machine(&method, &params))
+            let shared = shared.clone();
+            let done = tokio::task::spawn_blocking(move || machine(&method, &params, &shared))
                 .await
                 .unwrap_or_else(|e| Err(e.to_string()));
             (
@@ -177,17 +178,21 @@ pub(super) fn agents_env(shared: &Shared, params: &Value) -> Vec<(String, String
 
 /// A `machine.*` call on the agents here, their skill and their hooks, or
 /// on the folders here.
-pub(super) fn machine(method: &str, params: &Value) -> Result<Value, String> {
+pub(super) fn machine(method: &str, params: &Value, shared: &Shared) -> Result<Value, String> {
     let text = |key: &str| params[key].as_str().unwrap_or_default();
     let home = crate::agents::home().ok_or("the home folder is not known")?;
+    let vars = || agents_env(shared, params);
     match method {
-        "machine.agents" => crate::agents::status(&home, text("sha")),
+        "machine.agents" => crate::agents::status(&home, &vars(), text("sha")),
         "machine.connect" => crate::agents::connect(
             &home,
+            &vars(),
             text("agent"),
             &crate::agents::Skill::from_params(params)?,
         ),
-        "machine.disconnect" => crate::agents::disconnect(&home, text("agent"), text("sha")),
+        "machine.disconnect" => {
+            crate::agents::disconnect(&home, &vars(), text("agent"), text("sha"))
+        }
         "machine.folders" => crate::folders::list(text("path"), &home),
         // the folders the agents here worked in, with their branch now
         "machine.history" => {
@@ -220,6 +225,6 @@ pub(super) fn machine(method: &str, params: &Value) -> Result<Value, String> {
                 .map_err(|_| "folders must be a list of paths")?;
             Ok(crate::folders::states(&folders))
         }
-        _ => crate::agents::update(&home, &crate::agents::Skill::from_params(params)?),
+        _ => crate::agents::update(&home, &vars(), &crate::agents::Skill::from_params(params)?),
     }
 }

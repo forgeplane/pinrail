@@ -19,6 +19,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   output.
 - Fix an error when J or K is held with an item open in the side panel. A
   held key now opens up to eight items a second.
+- List and connect an agent that is installed on a remote host but has never
+  run there. Its page said that no agents were found.
 
 ## [0.9.0] - 2026-12-27
 

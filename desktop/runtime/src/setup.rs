@@ -12,11 +12,13 @@ use crate::agent::Env;
 use crate::connection::{Shell, SkillFiles, SkillState, front_matter_value};
 
 /// A machine's agents: the home folder they keep their configuration
-/// under, the environment that can move it, such as `XDG_CONFIG_HOME`, and
-/// how to run a command in the person's login shell there.
+/// under, the environment that can move it, such as `XDG_CONFIG_HOME`,
+/// whether a program is installed there, and how to run a command as the
+/// person's shell would.
 pub struct Machine<'a> {
     pub home: &'a Path,
     pub env: Env<'a>,
+    pub has_program: &'a dyn Fn(&str) -> bool,
     pub shell: Shell<'a>,
 }
 
@@ -25,7 +27,7 @@ pub struct Machine<'a> {
 pub struct AgentStatus {
     pub id: &'static str,
     pub name: &'static str,
-    /// its configuration folder is there
+    /// its configuration folder or its program is there
     pub found: bool,
     /// where the skill goes
     pub skill: String,
@@ -96,6 +98,19 @@ fn find(id: &str) -> Result<&'static dyn Agent, String> {
 }
 
 impl Machine<'_> {
+    /// Whether the agent is installed: its configuration folder is there,
+    /// or its program, for an agent that has not run yet. Only the first of
+    /// its programs counts, as the others can have names that programs of
+    /// other makers share, such as `agent`.
+    fn found(&self, agent: &dyn Agent) -> bool {
+        agent.found(self.home, self.env)
+            || agent
+                .spec()
+                .binaries
+                .first()
+                .is_some_and(|name| (self.has_program)(name))
+    }
+
     /// Every agent that takes the skill, found or not, against the skill
     /// whose SHA-256 is `sha`, with what the person's arguments for each,
     /// as `args` gives them, say about its permission checks.
@@ -111,7 +126,7 @@ impl Machine<'_> {
                 AgentStatus {
                     id: spec.id,
                     name: spec.label,
-                    found: agent.found(home, env),
+                    found: self.found(agent),
                     skill: agent
                         .skill_path(home, env)
                         .map(|p| p.display().to_string())
@@ -141,7 +156,11 @@ impl Machine<'_> {
     /// the skill, and the hooks, extension or plugin that report its
     /// status. A `pinrail` skill of the person's own is never replaced.
     pub fn connect(&self, id: &str, skill: &SkillFiles) -> Result<(), String> {
-        find(id)?.connect(self.home, self.env, skill, self.shell)
+        let agent = find(id)?;
+        if !self.found(agent) {
+            return Err(format!("{} is not installed", agent.spec().label));
+        }
+        agent.connect(self.home, self.env, skill, self.shell)
     }
 
     /// Brings every agent's outdated connection up to date, and returns the
@@ -163,7 +182,7 @@ impl Machine<'_> {
     pub fn refresh_plugins(&self, skill: &SkillFiles, base: &str) -> Vec<&'static str> {
         let (home, env) = (self.home, self.env);
         agents()
-            .filter(|agent| agent.found(home, env))
+            .filter(|agent| self.found(*agent))
             .filter(|agent| {
                 agent.skill_state(home, env, skill.sha) == SkillState::Outdated
                     && agent
@@ -220,6 +239,7 @@ mod tests {
         let machine = Machine {
             home: home.path(),
             env: &env,
+            has_program: &|_| false,
             shell: &no_shell,
         };
         let first = skill("one", "b1");
@@ -246,11 +266,44 @@ mod tests {
     }
 
     #[test]
+    fn an_agent_that_never_ran_is_connected_once_its_program_is_there() {
+        let home = home_with(&[]);
+        let machine = |has_program| Machine {
+            home: home.path(),
+            env: &env,
+            has_program,
+            shell: &no_shell,
+        };
+        let files = skill("one", "b1");
+        let files = SkillFiles {
+            files: &files,
+            sha: "one",
+        };
+        let refused = machine(&|_| false)
+            .connect("claude-code", &files)
+            .unwrap_err();
+        assert_eq!(refused, "Claude Code is not installed");
+        assert!(!home.path().join(".claude").exists());
+
+        let installed = machine(&|name| name == "claude");
+        let found: Vec<_> = installed
+            .status("one", &|_| Vec::new())
+            .into_iter()
+            .filter(|a| a.found)
+            .map(|a| a.id)
+            .collect();
+        assert_eq!(found, ["claude-code"]);
+        installed.connect("claude-code", &files).unwrap();
+        assert_eq!(state(&installed, "one", "claude-code"), State::Connected);
+    }
+
+    #[test]
     fn a_plugin_refresh_rewrites_only_a_skill_with_the_same_base() {
         let home = home_with(&[".claude"]);
         let machine = Machine {
             home: home.path(),
             env: &env,
+            has_program: &|_| false,
             shell: &no_shell,
         };
         let old = skill("one", "b1");

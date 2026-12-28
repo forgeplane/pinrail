@@ -110,7 +110,8 @@ pub trait Agent: Send + Sync {
         Vec::new()
     }
 
-    /// Whether the agent is installed: its configuration folder is there.
+    /// Whether the agent's configuration folder is there, which most agents
+    /// make when they first run.
     fn found(&self, home: &Path, env: Env) -> bool {
         self.config_folder(home, env)
             .is_some_and(|folder| folder.is_dir())
@@ -182,8 +183,7 @@ pub trait Agent: Send + Sync {
         )
     }
 
-    /// Connects an installed agent, or brings its connection up to date:
-    /// writes the skill and the files that go with it, then installs the
+    /// Connects the agent, or brings its connection up to date: writes the skill and the files that go with it, then installs the
     /// hooks, extension or plugin that report its status, and trusts them
     /// where the agent asks for that. A `pinrail` skill of the person's own
     /// is never replaced, nor a hooks file Pinrail cannot read; the other
@@ -200,13 +200,6 @@ pub trait Agent: Send + Sync {
         let path = self
             .skill_path(home, env)
             .ok_or_else(|| format!("Pinrail has no skill for {label}"))?;
-        if !self.found(home, env) {
-            let config = self.config_folder(home, env).unwrap_or_default();
-            return Err(format!(
-                "{label} is not installed: {} is not there",
-                config.display()
-            ));
-        }
         for old in self.legacy_skill_paths(home) {
             if fs_text(&old).is_some_and(|text| crate::connection::managed(&text)) {
                 crate::connection::remove_skill(&old)?;

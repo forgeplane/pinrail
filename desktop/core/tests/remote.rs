@@ -1412,6 +1412,32 @@ async fn an_agent_on_a_server_is_connected_kept_up_to_date_and_disconnected() {
     assert!(!skill_md.exists());
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_that_never_ran_on_a_server_is_found_by_its_program_and_connected() {
+    let linked = linked().await;
+    let (app, host) = (&linked.app, &linked.host);
+    let home = linked.server.state.join("home");
+    let runtime = app.state.runtime();
+    // the server has `claude`, which makes its folder when it first runs
+    assert!(!home.join(".claude").exists());
+    let (status, listed) = call(app, "GET", &format!("/api/v1/hosts/{host}/agents"), None).await;
+    assert_eq!(status, 200, "{listed}");
+    let found: Vec<&Value> = listed["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|agent| agent["found"] == true)
+        .map(|agent| &agent["id"])
+        .collect();
+    assert_eq!(found, ["claude-code"], "{listed}");
+
+    runtime.set_skill(skill("one"));
+    assert_eq!(runtime.set_up_agents(host).await.unwrap(), ["claude-code"]);
+    assert!(home.join(".claude/skills/pinrail/SKILL.md").exists());
+    let settings = std::fs::read_to_string(home.join(".claude/settings.json")).unwrap();
+    assert!(settings.contains("hook claude-code"), "{settings}");
+}
+
 /// Stands between a server's link and its host, and can make the host
 /// carry out two calls that write the skill in the wrong order, as a host
 /// that runs them at the same time may.
