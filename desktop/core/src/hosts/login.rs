@@ -12,7 +12,7 @@
 //! itself, with a key or an SSH agent. **Log in** then only settles a host
 //! key decision: a password would be asked again for the next command.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -230,14 +230,23 @@ struct Entry {
     checking: bool,
 }
 
+/// The login terminals, by the host's terminal id.
+#[derive(Debug, Default)]
+struct Terminals {
+    /// those open, with their server
+    open: HashMap<String, String>,
+    /// while a login terminal is opened, the terminals that exited since:
+    /// a login can end before the answer that names its terminal arrives
+    exited: Option<HashSet<String>>,
+}
+
 /// The logins of the servers, kept in memory: each starts as checking.
 #[derive(Debug)]
 pub struct Logins {
     ssh: PathBuf,
     dir: PathBuf,
     entries: Mutex<HashMap<String, Entry>>,
-    /// the login terminals open, by the host's terminal id, with their server
-    terminals: Mutex<HashMap<String, String>>,
+    terminals: Mutex<Terminals>,
     /// Held while a login terminal is looked up and spawned, so that two
     /// requests at once open one terminal.
     pub opening: tokio::sync::Mutex<()>,
@@ -813,19 +822,34 @@ impl Logins {
             .collect()
     }
 
-    /// Records that the terminal `terminal` logs in to `host`.
-    pub fn login_started(&self, host: &str, terminal: &str) {
-        self.terminals
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
+    fn terminals(&self) -> std::sync::MutexGuard<'_, Terminals> {
+        self.terminals.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Notes that a login terminal is about to be opened, so that one that
+    /// exits before [`Logins::login_started`] is not missed.
+    pub fn login_opening(&self) {
+        self.terminals().exited = Some(HashSet::new());
+    }
+
+    /// Records that the terminal `terminal` logs in to `host`. False when
+    /// the terminal has already exited, which leaves nothing recorded.
+    pub fn login_started(&self, host: &str, terminal: &str) -> bool {
+        let mut terminals = self.terminals();
+        let exited = terminals.exited.take().unwrap_or_default();
+        if exited.contains(terminal) {
+            return false;
+        }
+        terminals
+            .open
             .insert(terminal.to_string(), host.to_string());
+        true
     }
 
     /// The login terminal open for `host`, if one is.
     pub fn login_terminal(&self, host: &str) -> Option<String> {
-        self.terminals
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
+        self.terminals()
+            .open
             .iter()
             .find(|(_, h)| *h == host)
             .map(|(terminal, _)| terminal.clone())
@@ -833,10 +857,11 @@ impl Logins {
 
     /// The server whose login terminal `terminal` was, once it exits.
     pub fn login_ended(&self, terminal: &str) -> Option<String> {
-        self.terminals
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(terminal)
+        let mut terminals = self.terminals();
+        if let Some(exited) = &mut terminals.exited {
+            exited.insert(terminal.to_string());
+        }
+        terminals.open.remove(terminal)
     }
 
     /// Forgets the server and closes its shared connection.
@@ -952,6 +977,22 @@ pub(crate) async fn check(app: &crate::Pinrail, host: &str, target: &str) -> Log
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_login_terminal_that_exits_before_it_is_recorded_is_not_left_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let logins = Logins::new("ssh".into(), dir.path());
+        logins.login_opening();
+        assert_eq!(logins.login_ended("t_1"), None);
+        assert!(!logins.login_started("h_1", "t_1"));
+        assert_eq!(logins.login_terminal("h_1"), None);
+
+        logins.login_opening();
+        assert!(logins.login_started("h_1", "t_2"));
+        assert_eq!(logins.login_terminal("h_1").as_deref(), Some("t_2"));
+        assert_eq!(logins.login_ended("t_2").as_deref(), Some("h_1"));
+        assert_eq!(logins.login_terminal("h_1"), None);
+    }
 
     /// A folder `/tmp/pinrail-<name>` of the test's own, removed at the end.
     #[cfg(unix)]

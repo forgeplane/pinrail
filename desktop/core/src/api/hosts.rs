@@ -472,6 +472,7 @@ async fn login(
         )
             .into_response());
     }
+    state.logins().login_opening();
     let reply = link
         .call(
             "terminal.spawn",
@@ -493,7 +494,9 @@ async fn login(
     let terminal = reply["terminal"]
         .as_str()
         .ok_or_else(|| Error::Internal("the host named no terminal".into()))?;
-    state.logins().login_started(&id, terminal);
+    if !state.logins().login_started(&id, terminal) {
+        crate::hosts::login::check_later(&state, &id);
+    }
     Ok((
         StatusCode::CREATED,
         Json(json!({ "terminal": format!("{LOCAL}:{terminal}") })),
