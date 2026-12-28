@@ -963,6 +963,11 @@ impl Reviews {
         Ok(self.db.copies(message)?)
     }
 
+    /// The session with the names it goes by.
+    pub fn named(&self, session: &(String, String)) -> Result<crate::db::Named, Error> {
+        Ok(self.db.named(session)?)
+    }
+
     /// The sessions under `session` that Pinrail runs, at any depth.
     pub fn running_under(
         &self,
@@ -1001,6 +1006,17 @@ impl Reviews {
         message: i64,
     ) -> Result<Option<MessageRow>, Error> {
         Ok(self.db.message(agent, session, message)?)
+    }
+
+    /// A message by its id alone, with the session it was sent to, and when
+    /// it was withdrawn if it was.
+    pub fn find_message(
+        &self,
+        message: i64,
+    ) -> Result<(crate::db::SentMessage, Option<String>), Error> {
+        self.db
+            .find_message(message)?
+            .ok_or_else(|| Error::NotFound(format!("message {message}")))
     }
 
     /// Deletes a message the agent has not received yet.

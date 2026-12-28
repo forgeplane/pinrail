@@ -25,6 +25,10 @@ The `pinrail` command ships inside the app and carries the app's version.
   skill in Settings › Agents.
 - Show the number of sessions and open work items beside each repository in
   **Settings › Projects**. Click a number to open the list.
+- Print whether the agent received a message, or why it waits, in `pinrail
+  send`. `pinrail message show` prints it again later, `pinrail message
+  withdraw` withdraws a message that still waits, and `pinrail session show`
+  lists those the agent has not received.
 
 ### Changed
 

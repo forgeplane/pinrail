@@ -413,10 +413,23 @@ enum Command {
     /// command then waits as session wait does, once the agent has
     /// received the message. Like start, this command acts as you.
     ///
+    /// The command prints the message's number, and whether the agent
+    /// received it or why it waits. pinrail message reads that again later.
+    ///
     /// With --to or --mine, each session gets the message, and the command
     /// prints how it went for each. It exits with 1 when one did not get it.
     #[command(verbatim_doc_comment)]
     Send(sessions::SendArgs),
+    /// Show the state of a message sent with pinrail send, or withdraw it
+    ///
+    ///     pinrail message show 1575
+    ///     pinrail message withdraw 1575
+    ///
+    /// pinrail send prints the message's number. A message that the agent
+    /// has received cannot be withdrawn, and an agent can withdraw only
+    /// what its own session sent.
+    #[command(verbatim_doc_comment)]
+    Message(sessions::MessageArgs),
     /// Read the browser tabs that the person shared with this session
     ///
     /// The person shares a tab from the Pinrail extension's side panel in
@@ -1312,6 +1325,7 @@ fn run(cli: Cli) -> Result<u8> {
         Command::Sessions(args) => sessions::sessions(&client, args, output),
         Command::Session(args) => sessions::session(&client, args, output),
         Command::Send(args) => sessions::send(&runs::as_person(client)?, args, output),
+        Command::Message(args) => sessions::message(client, args, output),
         Command::Browser(args) => browser::run(&client, args, output),
         Command::Output(args) => runs::output(&runs::as_person(client)?, args, output),
         Command::Stop(args) => runs::stop(&runs::as_person(client)?, args, output),

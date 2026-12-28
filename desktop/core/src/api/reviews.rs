@@ -61,6 +61,11 @@ pub fn routes() -> Router<ApiState> {
         )
         .route("/api/v1/sessions/{agent}/{id}/messages", post(send_message))
         .route("/api/v1/sessions/{agent}/{id}/under", get(running_under))
+        .route("/api/v1/messages/{message}", get(message))
+        .route(
+            "/api/v1/messages/{message}/withdraw",
+            post(withdraw_message),
+        )
         .route(
             "/api/v1/sessions/{agent}/{id}/messages/ack",
             post(acknowledge_messages),
@@ -1693,6 +1698,49 @@ async fn acknowledge_messages(
     state.reviews().acknowledge_messages(&agent, &id, &ids)?;
     state.reviews().parent_told(&agent, &id, &children)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// A message by its id alone, as the session's thread has it, with the
+/// `session` it was sent to. One that was taken back has the state
+/// `withdrawn`, and `withdrawn_at`.
+async fn message(
+    State(state): State<Arc<Pinrail>>,
+    Path(message): Path<i64>,
+) -> Result<Json<Value>, ApiError> {
+    message_json(&state, message).map(Json)
+}
+
+fn message_json(state: &Pinrail, message: i64) -> Result<Value, ApiError> {
+    let (((agent, id), message), withdrawn_at) = state.reviews().find_message(message)?;
+    let mut json = messages_json(state, &agent, &id, std::slice::from_ref(&message))?[0].take();
+    json["session"] = state.reviews().named(&(agent, id))?.to_json();
+    if let Some(at) = withdrawn_at {
+        json["withdrawn_at"] = json!(at);
+    }
+    Ok(json)
+}
+
+/// Takes back a message the agent has not received yet, and answers it as
+/// it is then. With `from`, the session of the agent that asks, only a
+/// message that session sent. Answers 409 once the agent has received it.
+async fn withdraw_message(
+    _allowed: Authorized<SessionsMessage>,
+    State(state): State<Arc<Pinrail>>,
+    Path(message): Path<i64>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, ApiError> {
+    let from = state.reviews().acting_session(&body, "from")?;
+    let (((agent, id), found), withdrawn_at) = state.reviews().find_message(message)?;
+    if from.is_some() && found.from != from {
+        return Err(Error::Conflict(format!(
+            "Message {message} was not sent by this session, so it cannot withdraw it."
+        ))
+        .into());
+    }
+    if withdrawn_at.is_none() {
+        state.reviews().delete_message(&agent, &id, message)?;
+    }
+    message_json(&state, message).map(Json)
 }
 
 /// Deletes a message the agent has not received yet. Answers 204, or 409

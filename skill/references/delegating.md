@@ -156,6 +156,18 @@ The agent receives the message as its next prompt, after a line that says it
 comes from your session and not from the person. With `--wait`, the
 command waits until the agent has acted on it, as `start --wait` does.
 
+Without `--wait`, the command prints the message's number, and whether the
+agent received it or why it waits. Use the number to read that again, or to
+withdraw a message that still waits:
+
+```sh
+pinrail message show 1575
+pinrail message withdraw 1575
+```
+
+`pinrail session show <run>` lists the messages that an agent has not
+received.
+
 Send the same message to several agents at once with `--to`, or to every
 running agent you started with `--mine`:
 

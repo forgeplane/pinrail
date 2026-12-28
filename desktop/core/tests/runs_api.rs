@@ -3319,3 +3319,52 @@ async fn a_parent_is_told_once_what_the_person_wrote_to_its_agents() {
         Value::Null
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_agent_that_sent_a_message_reads_its_state_and_withdraws_it() {
+    let app = linked().await;
+    let parent = parent_session(&app).await;
+    let work = folder(&app, "app");
+    let child = start_child(&app, &work, "api").await;
+    let child = child["session"]["id"].as_str().unwrap().to_string();
+    let send = async |text: &str, from: bool| {
+        let mut body = json!({"text": text});
+        if from {
+            body["from"] = json!({"agent": "claude-code", "session": parent});
+        }
+        let path = format!("/api/v1/sessions/claude-code/{child}/messages");
+        let (status, sent) = call(&app, "POST", &path, Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{sent}");
+        sent["id"].as_i64().unwrap()
+    };
+    let read = async |id: i64| call(&app, "GET", &format!("/api/v1/messages/{id}"), None).await;
+    let withdraw = async |id: i64| {
+        let body = json!({"from": {"agent": "claude-code", "session": parent}});
+        let path = format!("/api/v1/messages/{id}/withdraw");
+        call(&app, "POST", &path, Some(body)).await
+    };
+
+    let own = send("Use port 4000", true).await;
+    let (status, waiting) = read(own).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(waiting["state"], "queued");
+    assert_eq!(waiting["session"]["id"], child.as_str());
+    assert_eq!(waiting["session"]["handle"], "api");
+
+    let (status, taken) = withdraw(own).await;
+    assert_eq!(status, StatusCode::OK, "{taken}");
+    assert_eq!(taken["state"], "withdrawn");
+    assert_eq!(taken["text"], "Use port 4000");
+    assert!(taken["withdrawn_at"].is_string(), "{taken}");
+    assert_eq!(read(own).await.1, taken);
+    // withdrawn again, it stays as it is
+    assert_eq!(withdraw(own).await, (StatusCode::OK, taken));
+
+    // the number of a withdrawn message is not given to another one
+    let persons = send("From the person", false).await;
+    assert!(persons > own, "{persons} after {own}");
+    // an agent takes back only what it sent
+    assert_eq!(withdraw(persons).await.0, StatusCode::CONFLICT);
+    assert_eq!(read(persons).await.1["state"], "queued");
+    assert_eq!(read(9999).await.0, StatusCode::NOT_FOUND);
+}

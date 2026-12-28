@@ -235,6 +235,29 @@ pub struct SendArgs {
 }
 
 #[derive(Args, Debug)]
+pub struct MessageArgs {
+    #[command(subcommand)]
+    command: MessageCommand,
+}
+
+#[derive(Subcommand, Debug)]
+enum MessageCommand {
+    /// Print a message: whether the agent received it, it waits or it was
+    /// withdrawn, with the times, and its text
+    Show(MessageId),
+    /// Withdraw a message that still waits, so that the agent never
+    /// receives it
+    Withdraw(MessageId),
+}
+
+#[derive(Args, Debug)]
+struct MessageId {
+    /// The message's number, as pinrail send printed it
+    #[arg(value_name = "NUMBER")]
+    message: i64,
+}
+
+#[derive(Args, Debug)]
 pub struct ShowArgs {
     /// The session: a run, such as run_01J…, a session, such as ses_01J…,
     /// an agent and its session, such as codex/ses_01J…, or a handle:
@@ -318,7 +341,7 @@ pub fn session(client: &Client, args: SessionArgs, output: Output) -> Result<u8>
 fn thread(client: &Client, agent: &str, id: &str) -> Result<Value> {
     client.get(
         &format!("/api/v1/sessions/{}/{}", segment(agent), segment(id)),
-        &[("parts", "statuses,items".to_string())],
+        &[("parts", "statuses,items,messages".to_string())],
     )
 }
 
@@ -510,16 +533,24 @@ pub fn send(client: &Client, args: SendArgs, output: Output) -> Result<u8> {
         return send_each(client, &targets, &text, output);
     };
     let (agent, id) = resolve(client, &target)?;
-    let sent = post_message(client, (&agent, &id), &text)?;
+    let mut sent = post_message(client, (&agent, &id), &text)?;
     let message = sent["id"].as_i64();
     if !args.wait {
+        settle(client, &mut [&mut sent]);
         output.data(&sent, |sent| {
-            let mut line = sent_line(message, &id);
             // nothing runs the session to type it in
             if sent["route"] == "queue" && stopped(client, &agent, &id) {
+                let mut line = plain_sent_line(message, &id);
                 line.push_str(&format!(
                     "The session is stopped: the message waits until it is resumed with \
                      pinrail resume {target}\n"
+                ));
+                return line;
+            }
+            let mut line = sent_line(sent, &id);
+            if let (Some(message), true) = (message, sent["state"] == "queued") {
+                line.push_str(&format!(
+                    "To withdraw it while it waits, run: pinrail message withdraw {message}\n"
                 ));
             }
             line
@@ -527,7 +558,7 @@ pub fn send(client: &Client, args: SendArgs, output: Output) -> Result<u8> {
         return Ok(0);
     }
     if output.markdown {
-        println!("{}", sent_line(message, &id));
+        println!("{}", plain_sent_line(message, &id));
     }
     match wait_for_message(client, (&agent, &id), &target, &args.until, message)? {
         Some(thread) => {
@@ -591,6 +622,11 @@ fn send_each(client: &Client, targets: &[String], text: &str, output: Output) ->
             })),
         }
     }
+    let mut messages: Vec<&mut Value> = sent
+        .iter_mut()
+        .filter_map(|one| one.get_mut("message"))
+        .collect();
+    settle(client, &mut messages);
     let failed = sent.iter().any(|one| one["error"].is_string());
     output.data(&serde_json::json!({ "sent": sent }), |all| {
         all["sent"]
@@ -601,7 +637,7 @@ fn send_each(client: &Client, targets: &[String], text: &str, output: Output) ->
                 let target = one["target"].as_str().unwrap_or_default();
                 match one["error"].as_str() {
                     Some(error) => format!("Not sent to {target}: {error}\n"),
-                    None => sent_line(one["message"]["id"].as_i64(), target),
+                    None => sent_line(&one["message"], target),
                 }
             })
             .collect()
@@ -657,7 +693,111 @@ fn stopped(client: &Client, agent: &str, id: &str) -> bool {
         })
 }
 
-fn sent_line(message: Option<i64>, session: &str) -> String {
+/// How long `send` waits to see whether an idle agent receives a message.
+const SETTLE_FOR: Duration = Duration::from_secs(3);
+
+/// Reads the messages again until each was received or waits for a reason,
+/// for at most [`SETTLE_FOR`] in all: one to an idle agent is typed and
+/// confirmed a moment after it is sent.
+fn settle(client: &Client, messages: &mut [&mut Value]) {
+    let deadline = Instant::now() + SETTLE_FOR;
+    let open = |m: &Value| match m["state"].as_str() {
+        Some("typing") => true,
+        Some("queued") => m["route"] == "type" && m["held"].is_null(),
+        // a core that does not say
+        _ => false,
+    };
+    while Instant::now() < deadline && messages.iter().any(|m| open(m)) {
+        std::thread::sleep(Duration::from_millis(150));
+        for message in messages.iter_mut().filter(|m| open(m)) {
+            let id = message["id"].as_i64().unwrap_or_default();
+            match client.get(&format!("/api/v1/messages/{id}"), &[]) {
+                Ok(now) => **message = now,
+                Err(_) => return,
+            }
+        }
+    }
+}
+
+/// Whether the agent received the message, or why it waits; `None` from a
+/// core that does not say.
+fn message_state(message: &Value) -> Option<String> {
+    let at = |field: &str| crate::md::when(&message[field]);
+    let state = match message["state"].as_str()? {
+        "delivered" => format!("received by the agent {}", at("delivered_at")),
+        "withdrawn" => format!("withdrawn {}", at("withdrawn_at")),
+        "claimed" => "being handed to the agent".to_string(),
+        "typing" => "typed into the agent's terminal, and not confirmed yet".to_string(),
+        "typed" => "typed into the agent's terminal, which this agent cannot confirm".to_string(),
+        "unconfirmed" => {
+            "typed into the agent's terminal, but not confirmed: the agent may not have received it"
+                .to_string()
+        }
+        _ if message["route"] != "type" => {
+            "waiting for the agent's next pinrail status".to_string()
+        }
+        _ => match message["held"].as_str() {
+            Some("starting") => "waiting until the agent has started",
+            Some("working") => "waiting until the agent finishes its turn",
+            Some("needs_input") => "waiting until the agent gets an answer in its terminal",
+            Some("not_foreground") => "waiting until the agent holds its terminal again",
+            _ => "waiting until the agent is idle",
+        }
+        .to_string(),
+    };
+    Some(state)
+}
+
+/// Whether the agent has yet to receive the message.
+fn message_waits(message: &Value) -> bool {
+    matches!(
+        message["state"].as_str(),
+        Some("queued" | "claimed" | "typing" | "unconfirmed")
+    )
+}
+
+/// `pinrail message`: prints a message by its number, once it is taken back
+/// for `withdraw`.
+pub fn message(client: Client, args: MessageArgs, output: Output) -> Result<u8> {
+    let found = match args.command {
+        MessageCommand::Show(MessageId { message }) => {
+            client.get(&format!("/api/v1/messages/{message}"), &[])?
+        }
+        MessageCommand::Withdraw(MessageId { message }) => {
+            let mut body = serde_json::json!({});
+            if let Some(from) = acting_session() {
+                body["from"] = from;
+            }
+            crate::runs::as_person(client)?
+                .post(&format!("/api/v1/messages/{message}/withdraw"), Some(&body))?
+        }
+    };
+    output.data(&found, |message| {
+        let to = &message["session"];
+        let name = to["handle"].as_str().or(to["name"].as_str());
+        format!(
+            "Message {} to {} ({}): {}\nSent by {} {}\n\n{}\n",
+            message["id"],
+            name.unwrap_or("the session").replace(['\n', '\r'], " "),
+            to["id"].as_str().unwrap_or_default(),
+            message_state(message).unwrap_or_default(),
+            crate::md::sender(message),
+            crate::md::when(&message["sent_at"]),
+            message["text"].as_str().unwrap_or_default().trim_end()
+        )
+    });
+    Ok(0)
+}
+
+fn sent_line(message: &Value, session: &str) -> String {
+    let plain = plain_sent_line(message["id"].as_i64(), session);
+    match message_state(message) {
+        Some(state) => format!("{}: {state}.\n", plain.trim_end().trim_end_matches('.')),
+        None => plain,
+    }
+}
+
+fn plain_sent_line(message: Option<i64>, session: &str) -> String {
     match message {
         Some(message) => format!("Sent message {message} to {session}.\n"),
         None => format!("Sent the message to {session}.\n"),
@@ -873,6 +1013,26 @@ pub(crate) fn show_md(thread: &Value) -> String {
     if !waiting.is_empty() {
         md.push_str("\nWaiting on the person:\n");
         md.push_str(&crate::md::reviews(&Value::Array(waiting)));
+    }
+    let messages: Vec<&Value> = thread["messages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|m| message_waits(m))
+        .collect();
+    if !messages.is_empty() {
+        md.push_str("\nMessages the agent has not received:\n");
+        for message in messages {
+            let first = message["text"].as_str().unwrap_or_default();
+            md.push_str(&format!(
+                "- {} from {}, sent {}: {}\n  {}\n",
+                message["id"],
+                crate::md::sender(message),
+                crate::md::when(&message["sent_at"]),
+                message_state(message).unwrap_or_default(),
+                first.trim().lines().next().unwrap_or_default()
+            ));
+        }
     }
     let notes: Vec<&Value> = statuses[started.unwrap_or(0)..]
         .iter()

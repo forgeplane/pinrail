@@ -398,8 +398,9 @@ pinrail resume login-fix --task "Check the new tests." --wait
   agent asked the person something or waits for a permission. Tell the
   person, then wait again. Do not answer for them.
 - **Check before you send again.** After a wait times out, read the
-  agent's session first. Send a message again only when it shows that the
-  agent did not receive it.
+  agent's session first: `pinrail session show` lists the messages the agent
+  has not received. Do not send one of those again, because the agent still
+  receives it.
 - **Ask for long answers in a file.** When you need more than a status and
   a note, ask the agent to write its answer to a Markdown file and reply
   with the path, then read the file.

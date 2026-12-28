@@ -290,8 +290,10 @@ impl Db {
         tx.execute(
             "INSERT INTO session_messages
                (agent, session, text, sent_by, sent_at, local_id, route, from_agent, from_session,
-                copy_of, parent_told)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                copy_of, parent_told, id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11,
+               1 + MAX((SELECT COALESCE(MAX(id), 0) FROM session_messages),
+                       (SELECT COALESCE(MAX(id), 0) FROM withdrawn_messages)))",
             params![
                 agent,
                 id,
@@ -429,6 +431,36 @@ impl Db {
         Ok(Some((delivered, event_id)))
     }
 
+    /// A message by its id alone, with the session it was sent to, and when
+    /// it was withdrawn if it was: its state is then `withdrawn`.
+    pub fn find_message(
+        &self,
+        message: i64,
+    ) -> rusqlite::Result<Option<(SentMessage, Option<String>)>> {
+        let conn = self.read();
+        let sent = conn
+            .query_row(
+                &format!("SELECT {COLUMNS}, agent, session FROM session_messages WHERE id = ?1"),
+                [message],
+                |r| Ok(((r.get("agent")?, r.get("session")?), row_to_message(r)?)),
+            )
+            .optional()?;
+        if let Some(sent) = sent {
+            return Ok(Some((sent, None)));
+        }
+        conn.query_row(
+            "SELECT id, text, sent_by, sent_at, NULL, 'withdrawn', NULL, NULL,
+                    from_agent, from_session, agent, session, withdrawn_at
+             FROM withdrawn_messages WHERE id = ?1",
+            [message],
+            |r| {
+                let to = (r.get("agent")?, r.get("session")?);
+                Ok(((to, row_to_message(r)?), r.get("withdrawn_at")?))
+            },
+        )
+        .optional()
+    }
+
     /// Deletes a message no status has handed to the agent yet.
     pub fn delete_message(&self, agent: &str, id: &str, message: i64) -> rusqlite::Result<Deleted> {
         let mut conn = self.conn();
@@ -459,6 +491,22 @@ impl Db {
                 Deleted::Missing
             });
         };
+        tx.execute(
+            "INSERT INTO withdrawn_messages
+               (id, agent, session, text, sent_by, sent_at, from_agent, from_session, withdrawn_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                deleted.id,
+                agent,
+                id,
+                deleted.text,
+                deleted.sent_by,
+                crate::reviews::iso(deleted.sent_at),
+                deleted.from.as_ref().map(|f| &f.0),
+                deleted.from.as_ref().map(|f| &f.1),
+                crate::reviews::iso(Utc::now())
+            ],
+        )?;
         let event_id = session_event(
             &tx,
             id,

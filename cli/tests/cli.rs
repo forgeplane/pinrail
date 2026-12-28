@@ -749,7 +749,9 @@ fn session_show_prints_the_state_the_stage_what_waits_and_the_stage_s_notes() {
             200,
             r#"{"id": "run_1", "session": {"agent": "codex", "id": "ses_1"}}"#.into(),
         ),
-        ("GET", "/api/v1/sessions/codex/ses_1?parts=statuses%2Citems") => (200, THREAD.into()),
+        ("GET", "/api/v1/sessions/codex/ses_1?parts=statuses%2Citems%2Cmessages") => {
+            (200, THREAD.into())
+        }
         other => panic!("unexpected {other:?}"),
     }));
     let out = pinrail()
@@ -835,7 +837,9 @@ fn session_show_finds_a_session_by_its_id_or_its_agent_and_id() {
         ("GET", "/api/v1/sessions?q=ses_9&limit=5") => {
             (200, r#"{"total": 0, "sessions": []}"#.into())
         }
-        ("GET", "/api/v1/sessions/codex/ses_1?parts=statuses%2Citems") => (200, THREAD.into()),
+        ("GET", "/api/v1/sessions/codex/ses_1?parts=statuses%2Citems%2Cmessages") => {
+            (200, THREAD.into())
+        }
         other => panic!("unexpected {other:?}"),
     }));
     for target in ["ses_1", "codex/ses_1"] {
@@ -870,7 +874,9 @@ fn session_wait_polls_until_the_session_is_in_a_state_then_shows_it() {
                     )
                 }
             }
-            ("GET", "/api/v1/sessions/codex/ses_1?parts=statuses%2Citems") => (200, THREAD.into()),
+            ("GET", "/api/v1/sessions/codex/ses_1?parts=statuses%2Citems%2Cmessages") => {
+                (200, THREAD.into())
+            }
             other => panic!("unexpected {other:?}"),
         }
     }));
@@ -5952,7 +5958,9 @@ fn send_sends_a_message_as_the_person_and_waits_for_the_reply_to_it() {
                 r#"{"id": "ses_1", "agent": "codex", "attention": "finished"}"#.into(),
             )
         }
-        ("GET", "/api/v1/sessions/codex/ses_1?parts=statuses%2Citems") => (200, THREAD.into()),
+        ("GET", "/api/v1/sessions/codex/ses_1?parts=statuses%2Citems%2Cmessages") => {
+            (200, THREAD.into())
+        }
         other => panic!("unexpected {other:?}"),
     }));
     let data = data_dir_with_token("tok");
@@ -5991,7 +5999,8 @@ fn send_sends_a_message_as_the_person_and_waits_for_the_reply_to_it() {
     );
     assert_eq!(
         String::from_utf8_lossy(&sent.stdout),
-        "Sent message 7 to ses_1.\n"
+        "Sent message 7 to ses_1: waiting for the agent's next pinrail status.\n\
+         To withdraw it while it waits, run: pinrail message withdraw 7\n"
     );
 
     let waited = send(
@@ -6144,7 +6153,9 @@ fn resume_resumes_a_session_by_its_handle_and_waits_for_the_task() {
                 r#"{"id": "ses_2", "agent": "codex", "attention": "finished"}"#.into(),
             )
         }
-        ("GET", "/api/v1/sessions/codex/ses_2?parts=statuses%2Citems") => (200, THREAD.into()),
+        ("GET", "/api/v1/sessions/codex/ses_2?parts=statuses%2Citems%2Cmessages") => {
+            (200, THREAD.into())
+        }
         other => panic!("unexpected {other:?}"),
     }));
     let data = data_dir_with_token("tok");
@@ -6350,7 +6361,9 @@ fn start_names_the_session_and_waits_for_its_first_turn() {
                 r#"{"id": "ses_1", "agent": "codex", "attention": "finished"}"#.into(),
             )
         }
-        ("GET", "/api/v1/sessions/codex/ses_1?parts=statuses%2Citems") => (200, THREAD.into()),
+        ("GET", "/api/v1/sessions/codex/ses_1?parts=statuses%2Citems%2Cmessages") => {
+            (200, THREAD.into())
+        }
         other => panic!("unexpected {other:?}"),
     }));
     let data = data_dir_with_token("tok");
@@ -8222,7 +8235,9 @@ fn an_agent_writes_to_a_sibling_by_its_handle_but_does_not_control_it() {
         | ("POST", "/api/v1/sessions/codex/ses_2/messages") => {
             (201, r#"{"id": 3, "text": "Hello"}"#.into())
         }
-        ("GET", "/api/v1/sessions/codex/ses_2?parts=statuses%2Citems") => (200, THREAD.into()),
+        ("GET", "/api/v1/sessions/codex/ses_2?parts=statuses%2Citems%2Cmessages") => {
+            (200, THREAD.into())
+        }
         ("POST", "/api/v1/runs") => {
             let body: serde_json::Value = serde_json::from_str(body).unwrap();
             assert_eq!(body["handle_private"], true);
@@ -8458,4 +8473,145 @@ fn a_command_in_a_nested_clone_names_the_outer_repository_unless_told_which() {
     let body = last(&app, &status, None);
     assert_eq!(body["origin"]["repo"], "acme/app");
     assert!(body["origin"].get("inside").is_none(), "{body}");
+}
+
+/// A message as the core answers it, with `fields` over the usual ones.
+fn a_message(fields: serde_json::Value) -> String {
+    let mut message = serde_json::json!({
+        "id": 5, "text": "Use port 4000\n\nNot 3000.", "sent_by": "claude-code",
+        "sent_at": "2026-12-28T10:00:00Z", "delivered_at": null, "state": "queued",
+        "route": "type", "held": null,
+        "from": {"agent": "claude-code", "id": "ses_me", "name": "Lead"},
+        "session": {"agent": "codex", "id": "ses_1", "name": "Add the API", "handle": "api"},
+    });
+    for (key, value) in fields.as_object().unwrap() {
+        message[key] = value.clone();
+    }
+    message.to_string()
+}
+
+#[test]
+fn send_says_whether_the_agent_received_the_message() {
+    let sent_to = |now: serde_json::Value| {
+        let server = MockServer::start(Box::new(move |method, path, _| match (method, path) {
+            ("POST", "/api/v1/sessions/codex/ses_1/messages") => {
+                (201, a_message(serde_json::json!({})))
+            }
+            ("GET", "/api/v1/messages/5") => (200, a_message(now.clone())),
+            other => panic!("unexpected {other:?}"),
+        }));
+        let data = data_dir_with_token("tok");
+        let out = pinrail()
+            .args(["send", "codex/ses_1", "Use port 4000"])
+            .env("PINRAIL_JSON", "0")
+            .env("PINRAIL_URL", &server.url)
+            .env("PINRAIL_DATA_DIR", &data.0)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(0));
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let received = sent_to(serde_json::json!({
+        "state": "delivered", "delivered_at": "2026-12-28T10:00:02Z"}));
+    assert!(
+        received.starts_with("Sent message 5 to ses_1: received by the agent "),
+        "{received}"
+    );
+    assert!(!received.contains("withdraw"), "{received}");
+    assert_eq!(
+        sent_to(serde_json::json!({"held": "working"})),
+        "Sent message 5 to ses_1: waiting until the agent finishes its turn.\n\
+         To withdraw it while it waits, run: pinrail message withdraw 5\n"
+    );
+}
+
+#[test]
+fn message_shows_a_message_and_withdraws_it() {
+    let server = MockServer::start(Box::new(|method, path, body| match (method, path) {
+        ("GET", "/api/v1/messages/5") => (200, a_message(serde_json::json!({"held": "working"}))),
+        ("POST", "/api/v1/messages/5/withdraw") => {
+            let body: serde_json::Value = serde_json::from_str(body).unwrap();
+            assert_eq!(body["from"]["session"], "c-1");
+            (
+                200,
+                a_message(serde_json::json!({
+                    "state": "withdrawn", "withdrawn_at": "2026-12-28T10:01:00Z"})),
+            )
+        }
+        ("POST", "/api/v1/messages/6/withdraw") => (
+            409,
+            r#"{"error":"conflict","message":"The agent has already received this message."}"#
+                .into(),
+        ),
+        other => panic!("unexpected {other:?}"),
+    }));
+    let data = data_dir_with_token("tok");
+    let run = |args: &[&str]| {
+        pinrail()
+            .arg("message")
+            .args(args)
+            .env("PINRAIL_JSON", "0")
+            .env("PINRAIL_URL", &server.url)
+            .env("PINRAIL_DATA_DIR", &data.0)
+            .env("CLAUDECODE", "1")
+            .env("CLAUDE_CODE_SESSION_ID", "c-1")
+            .output()
+            .unwrap()
+    };
+    let shown = String::from_utf8(run(&["show", "5"]).stdout).unwrap();
+    assert!(
+        shown.starts_with(
+            "Message 5 to api (ses_1): waiting until the agent finishes its turn\n\
+             Sent by the agent session Lead (ses_me) "
+        ),
+        "{shown}"
+    );
+    assert!(
+        shown.ends_with("\n\nUse port 4000\n\nNot 3000.\n"),
+        "{shown}"
+    );
+    let taken = String::from_utf8(run(&["withdraw", "5"]).stdout).unwrap();
+    assert!(
+        taken.starts_with("Message 5 to api (ses_1): withdrawn "),
+        "{taken}"
+    );
+    let late = run(&["withdraw", "6"]);
+    assert_ne!(late.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&late.stderr).contains("already received"));
+}
+
+#[test]
+fn session_show_lists_the_messages_that_wait() {
+    let server = MockServer::start(Box::new(|method, path, _| match (method, path) {
+        ("GET", "/api/v1/sessions/codex/ses_1?parts=statuses%2Citems%2Cmessages") => {
+            let mut thread: serde_json::Value = serde_json::from_str(THREAD).unwrap();
+            let message =
+                |fields| -> serde_json::Value { serde_json::from_str(&a_message(fields)).unwrap() };
+            thread["messages"] = serde_json::json!([
+                message(serde_json::json!({"id": 4, "state": "delivered", "text": "An old one"})),
+                message(serde_json::json!({"held": "working"})),
+            ]);
+            (200, thread.to_string())
+        }
+        other => panic!("unexpected {other:?}"),
+    }));
+    let out = pinrail()
+        .args(["session", "show", "codex/ses_1"])
+        .env("PINRAIL_JSON", "0")
+        .env("PINRAIL_URL", &server.url)
+        .output()
+        .unwrap();
+    let shown = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        shown.contains(
+            "Messages the agent has not received:\n\
+             - 5 from the agent session Lead (ses_me), sent "
+        ),
+        "{shown}"
+    );
+    assert!(
+        shown.contains(": waiting until the agent finishes its turn\n  Use port 4000\n"),
+        "{shown}"
+    );
+    assert!(!shown.contains("An old one"), "{shown}");
 }
