@@ -129,7 +129,7 @@ async fn start(
                     // type_first_task arranged
                     Some(_) => {}
                     // the task in the agent's command named it
-                    None if crate::runtime::noted_task(&request).is_some() => state
+                    None if matches!(state.runtime().noted_task(&request), Ok(Some(_))) => state
                         .browser_link()
                         .commit_told(agent, session, crate::browser_link::introduce(tab).1),
                     None => {}
@@ -213,7 +213,7 @@ fn type_first_task(
     };
     // decided on the task with Pinrail's note, as the start was; what is
     // typed is the person's task, which delivery puts the note before
-    let noted = crate::runtime::noted_task(request);
+    let noted = state.runtime().noted_task(request).ok()?;
     let typed = pinrail_runtime::start_plan(
         agent,
         &pinrail_runtime::StartRequest {

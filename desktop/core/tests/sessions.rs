@@ -1705,7 +1705,7 @@ async fn a_message_sent_from_another_session_names_it() {
     assert_eq!(
         from,
         [
-            &json!({"agent": "codex", "id": parent, "name": generated}),
+            &json!({"agent": "codex", "id": parent, "name": generated, "relation": "other"}),
             &Value::Null
         ]
     );

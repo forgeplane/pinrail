@@ -266,8 +266,18 @@ impl super::Runtime {
             Some((note, snapshot)) => (Some(note), Some(snapshot)),
             None => (None, None),
         };
+        let sender_note = match &message.from {
+            Some(from) => {
+                let sender = self.db.sender(from, (agent, session))?;
+                Some(crate::preamble::for_sender(&sender))
+            }
+            None => None,
+        };
         let mut parts: Vec<&str> = Vec::new();
         if let Some(note) = session_note.as_deref() {
+            parts.push(note);
+        }
+        if let Some(note) = sender_note.as_deref() {
             parts.push(note);
         }
         if let Some(note) = browser_note.as_deref() {

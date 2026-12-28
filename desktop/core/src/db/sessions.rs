@@ -715,6 +715,25 @@ impl Db {
             .map(Option::flatten)
     }
 
+    /// The session whose agent started the session's first run, as `(agent,
+    /// id)`, when an agent started it.
+    pub fn session_parent(
+        &self,
+        agent: &str,
+        id: &str,
+    ) -> rusqlite::Result<Option<(String, String)>> {
+        self.read()
+            .query_row(
+                "SELECT rp.agent, rp.session
+                 FROM run_sessions b JOIN run_parents rp ON rp.run_id = b.run_id
+                 WHERE b.agent = ?1 AND b.session = ?2
+                 ORDER BY b.bound_at LIMIT 1",
+                params![agent, id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+    }
+
     /// The projects of all the sessions, sorted, and whether a session has
     /// none: what the project filter offers, whatever it filters by.
     pub fn session_projects(&self) -> rusqlite::Result<(Vec<String>, bool)> {

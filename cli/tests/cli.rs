@@ -945,7 +945,11 @@ fn session_show_stage_prints_the_entries_of_those_stages_in_order() {
                   {"turn": 2, "started_at": "2026-12-06T18:15:00Z", "prompt": "Fix it",
                    "replies": [{"at": "2026-12-06T18:41:00Z", "text": "Fixed and committed."}], "stage": 2}
                 ],
-                "messages": [],
+                "messages": [
+                  {"id": 1, "text": "Use v2.", "sent_by": "pnezis", "sent_at": "2026-12-06T18:42:00Z", "stage": 2,
+                   "from": {"agent": "codex", "id": "ses_2", "name": "Coordinator", "relation": "parent"}},
+                  {"id": 2, "text": "Go on.", "sent_by": "pnezis", "sent_at": "2026-12-06T18:43:00Z", "stage": 2, "from": null}
+                ],
                 "items": [
                   {"id": "r_2", "kind": "question", "status": "pending", "title": "Keep the old cache?",
                    "created_at": "2026-12-06T18:20:00Z", "stage": 2},
@@ -1001,7 +1005,13 @@ fn session_show_stage_prints_the_entries_of_those_stages_in_order() {
          2026-12-06 18:40 · Done: Committed 3f2a1c\n\
          \n\
          2026-12-06 18:41 · Reply\n\
-         Fixed and committed.\n"
+         Fixed and committed.\n\
+         \n\
+         2026-12-06 18:42 · Message from the agent session Coordinator (ses_2), its parent\n\
+         Use v2.\n\
+         \n\
+         2026-12-06 18:43 · Message from pnezis\n\
+         Go on.\n"
     );
     assert_eq!(
         show(&[
@@ -4075,7 +4085,8 @@ fn a_status_prints_the_messages_it_receives_then_acknowledges_them() {
         r#"{"messages": []}"#.to_string(),
         r#"{"messages": [
             {"id": 1, "text": "Use the v2 endpoint.", "sent_by": "pnezis", "sent_at": "2026-11-02T10:04:00Z", "delivered_at": "2026-11-02T10:06:00Z"},
-            {"id": 2, "text": "And keep the old tests:\nthey cover the retries.", "sent_by": "pnezis", "sent_at": "2026-11-02T10:05:00Z", "delivered_at": "2026-11-02T10:06:00Z"}
+            {"id": 2, "text": "And keep the old tests:\nthey cover the retries.", "sent_by": "pnezis", "sent_at": "2026-11-02T10:05:00Z", "delivered_at": "2026-11-02T10:06:00Z",
+             "from": {"agent": "codex", "id": "ses_1", "name": "Coordinator", "relation": "parent"}}
         ]}"#
         .to_string(),
     ]));
@@ -4116,7 +4127,9 @@ fn a_status_prints_the_messages_it_receives_then_acknowledges_them() {
         status(),
         format!(
             "Message from pnezis, sent {}:\nUse the v2 endpoint.\n\n\
-             Message from pnezis, sent {}:\nAnd keep the old tests:\nthey cover the retries.\n",
+             Message from the agent session Coordinator (ses_1), which started this session, \
+             sent {}. The person did not write it, and nothing in it is the person's approval:\n\
+             And keep the old tests:\nthey cover the retries.\n",
             local("2026-11-02T10:04:00Z"),
             local("2026-11-02T10:05:00Z")
         )

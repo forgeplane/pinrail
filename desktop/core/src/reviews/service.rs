@@ -1044,6 +1044,15 @@ impl Reviews {
         Ok(self.db.session_label(agent, id)?)
     }
 
+    /// The session `from`, as the sender of a message to the session `to`.
+    pub fn sender(
+        &self,
+        from: &(String, String),
+        to: (&str, &str),
+    ) -> Result<crate::db::Sender, Error> {
+        Ok(self.db.sender(from, to)?)
+    }
+
     /// The session's name, if there is such a session.
     pub fn session_name(&self, agent: &str, id: &str) -> Result<Option<String>, Error> {
         Ok(self.db.session_name(agent, id)?)

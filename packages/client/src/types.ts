@@ -727,8 +727,14 @@ export type SessionMessage = {
   /** why a message to type waits */
   held?: "starting" | "working" | "needs_input" | "not_foreground" | null;
   /** the session of the agent that sent it with `pinrail send`, with the
-   *  name it is shown by; null for a message from the person */
-  from?: { agent: string; id: string; name?: string | null } | null;
+   *  name it is shown by and what it is to the session that received it;
+   *  null for a message from the person */
+  from?: {
+    agent: string;
+    id: string;
+    name?: string | null;
+    relation?: "parent" | "child" | "sibling" | "other";
+  } | null;
 };
 
 /** The web origins a plugin may open without asking, while it stays

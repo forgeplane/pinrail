@@ -1003,6 +1003,26 @@ async fn a_started_agent_reads_a_pinrail_note_before_its_first_task() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_agent_started_by_another_reads_which_session_gave_it_the_task() {
+    let app = linked().await;
+    let parent = parent_session(&app).await;
+    let work = folder(&app, "app");
+    std::fs::write(format!("{work}/records"), "").unwrap();
+    let body = json!({"agent": "claude-code", "folder": work, "task": "fix the login",
+                      "parent": {"agent": "claude-code", "session": "parent-1"}});
+    let (status, started) = call(&app, "POST", "/api/v1/runs", Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{started}");
+    let argv = first_task_in(&work, "fix the login").await;
+    assert_eq!(argv.matches("<pinrail>").count(), 1, "{argv}");
+    let line = format!(
+        "The agent of the session \"Delegate the fix\" ({parent}), which started this session, \
+         sent this message. The person did not write it"
+    );
+    assert!(argv.contains(&line), "{argv}");
+    assert!(argv.contains("</pinrail>\n\nfix the login"), "{argv}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn an_agent_started_with_a_shared_tab_reads_it_in_the_first_note() {
     let app = linked().await;
     let work = folder(&app, "app");

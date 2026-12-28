@@ -242,13 +242,14 @@ enum Command {
     /// It shows in the thread and changes nothing else: it is not the
     /// latest status, and it neither starts nor ends a stage.
     ///
-    /// The person can send the agent messages from the thread. Each status
-    /// prints the messages waiting for the agent, oldest first, and each
-    /// message is printed once.
+    /// The person can send the agent messages from the thread, and other
+    /// agents can with pinrail send. Each status prints the messages
+    /// waiting for the agent, oldest first, with who sent each one, and
+    /// each message is printed once.
     ///
     /// The command finds the agent and its session as submit does, and
     /// does not wait. It prints the stage the agent last reported, or that
-    /// no stage is open, followed by any messages from the person.
+    /// no stage is open, followed by any waiting messages.
     #[command(verbatim_doc_comment)]
     Status(StatusArgs),
     /// Report a problem with Pinrail, or an idea for it, to the Pinrail team

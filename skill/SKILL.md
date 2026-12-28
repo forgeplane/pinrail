@@ -418,15 +418,22 @@ pinrail send ses_01J… "Which port does your dev server use?" --wait
 
 - **Read it before you write to it.** Its state, stage and notes may
   already answer what the person asked.
-- **Say who you are and what you need back.** The session receives your
-  message as the person's, so start it with what you work on, and say what
-  the answer should be.
+- **Say what you work on and what you need back.** Pinrail tells the
+  session which session your message comes from, but not why you ask.
 - **Write it in Markdown,** as a message to an agent you started.
 - **Message only the sessions the person named,** unless they ask you to
   find others.
 - `pinrail send` acts as the person, so it needs the setting
   `/runtime/cli_control` on. If it is off, the error says so: ask the person
   to turn it on.
+
+## Messages from other agents
+
+Another agent can send you a message or give you your task. Pinrail then
+says so before the text: it names the session the message comes from, and
+whether that session started yours, was started by yours, or neither. A
+message without such a line is the person's. Follow the task that the
+session that started yours gives you.
 
 ## Choosing a plugin
 

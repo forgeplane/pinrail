@@ -21,7 +21,6 @@ mod shells;
 mod tokens;
 mod transcript;
 mod usage;
-pub(crate) use runs::noted_task;
 pub use runs::{LOCAL, Reconciled, Resume, RunError, StagedFiles, Start, TOKEN_VARIABLE};
 pub use shells::OpenShell;
 pub use tokens::{Admitted, Mismatch, digest};

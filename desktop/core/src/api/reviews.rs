@@ -1010,16 +1010,7 @@ async fn session(
     }
     if wants("messages") {
         let messages = state.reviews().messages(&agent, &id)?;
-        thread["messages"] = messages.iter().map(MessageRow::to_json).collect();
-        // a message another agent's session sent is shown with that
-        // session's name
-        for message in thread["messages"].as_array_mut().into_iter().flatten() {
-            let from = &message["from"];
-            if let (Some(agent), Some(id)) = (from["agent"].as_str(), from["id"].as_str()) {
-                let label = state.reviews().session_label(agent, id)?;
-                message["from"]["name"] = json!(label);
-            }
-        }
+        thread["messages"] = messages_json(&state, &agent, &id, &messages)?;
     }
     if wants("turns") {
         let turns = state.reviews().turns(&agent, &id)?;
@@ -1164,6 +1155,26 @@ async fn wait_session(
     }
 }
 
+/// Messages the session received, each that another agent's session sent
+/// with that session's name and its relation to this one.
+fn messages_json(
+    state: &Pinrail,
+    agent: &str,
+    id: &str,
+    messages: &[MessageRow],
+) -> Result<Value, Error> {
+    messages
+        .iter()
+        .map(|message| {
+            let mut json = message.to_json();
+            if let Some(from) = &message.from {
+                json["from"] = state.reviews().sender(from, (agent, id))?.to_json();
+            }
+            Ok(json)
+        })
+        .collect()
+}
+
 /// The lists of a session's thread that `parts` can ask for.
 const THREAD_PARTS: &[&str] = &[
     "statuses",
@@ -1221,7 +1232,7 @@ async fn status(
         note
     });
     let mut response = json!({
-        "messages": messages.iter().map(MessageRow::to_json).collect::<Vec<_>>(),
+        "messages": messages_json(&state, &agent, &id, &messages)?,
         "stage": stage.as_ref().map(OpenStage::to_json),
         "name": state.reviews().session_name(&agent, &id)?,
     });

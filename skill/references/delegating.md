@@ -138,7 +138,8 @@ Two changes to the redirect:
 EOF
 ```
 
-The agent receives the message as its next prompt. With `--wait`, the
+The agent receives the message as its next prompt, after a line that says it
+comes from your session and not from the person. With `--wait`, the
 command waits until the agent has acted on it, as `start --wait` does.
 
 ## 7. Stop the agents you started

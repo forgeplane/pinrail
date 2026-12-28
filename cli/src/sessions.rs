@@ -715,7 +715,11 @@ fn stages_md(thread: &Value, only: Option<&[String]>) -> String {
     }
     if wanted("messages") {
         for message in list("messages") {
-            let what = format!("Message from {}", text(&message["sent_by"]));
+            let relation = match message["from"]["relation"].as_str() {
+                Some(relation @ ("parent" | "child" | "sibling")) => format!(", its {relation}"),
+                _ => String::new(),
+            };
+            let what = format!("Message from {}{relation}", crate::md::sender(&message));
             entries.push((text(&message["sent_at"]), what, text(&message["text"])));
         }
     }

@@ -232,6 +232,37 @@ pub struct Reconciled {
 }
 
 impl super::Runtime {
+    /// The first task as the agent gets it: after Pinrail's note, which
+    /// names the session that gave it when the person did not. The run
+    /// keeps the task as it was written.
+    pub(crate) fn noted_task(&self, start: &Start) -> Result<Option<String>, RunError> {
+        let Some(task) = start.task.as_deref().filter(|t| !t.trim().is_empty()) else {
+            return Ok(None);
+        };
+        let note = match &start.item {
+            Some(key) => crate::preamble::for_item(key),
+            None => crate::preamble::for_session(),
+        };
+        let sender = match &start.parent {
+            Some((agent, id)) => Some(crate::preamble::for_sender(&crate::db::Sender {
+                agent: agent.clone(),
+                id: id.clone(),
+                name: self.db.session_label(agent, id)?,
+                relation: crate::db::Relation::Parent,
+            })),
+            None => None,
+        };
+        let tab = start
+            .browser_tab
+            .as_ref()
+            .map(|tab| crate::browser_link::introduce(tab).0);
+        let parts: Vec<&str> = [Some(note.as_str()), sender.as_deref(), tab.as_deref()]
+            .into_iter()
+            .flatten()
+            .collect();
+        Ok(crate::preamble::combine(&parts).map(|note| crate::preamble::before(&note, task)))
+    }
+
     /// Starts `start.agent` in a new terminal of the host, and returns its
     /// run: `running`, or still `starting` when the host's reply was lost,
     /// which the next reconnect settles.
@@ -297,7 +328,7 @@ impl super::Runtime {
             _ => start,
         };
         let session_id = new_uuid();
-        let task = noted_task(start);
+        let task = self.noted_task(start)?;
         let plan = pinrail_runtime::start_plan(
             agent,
             &pinrail_runtime::StartRequest {
@@ -1777,26 +1808,6 @@ fn quote_path(path: &str) -> String {
     } else {
         format!("'{}'", path.replace('\'', "'\\''"))
     }
-}
-
-/// The first task as the agent gets it: after Pinrail's note. The run
-/// keeps the task as the person wrote it.
-pub(crate) fn noted_task(start: &Start) -> Option<String> {
-    let task = start.task.as_deref().filter(|t| !t.trim().is_empty())?;
-    let note = match &start.item {
-        Some(key) => crate::preamble::for_item(key),
-        None => crate::preamble::for_session(),
-    };
-    let tab = start
-        .browser_tab
-        .as_ref()
-        .map(|tab| crate::browser_link::introduce(tab).0);
-    let parts: Vec<&str> = [Some(note.as_str()), tab.as_deref()]
-        .into_iter()
-        .flatten()
-        .collect();
-    let note = crate::preamble::combine(&parts)?;
-    Some(crate::preamble::before(&note, task))
 }
 
 #[cfg(test)]

@@ -63,6 +63,51 @@ pub fn message_notice(agent: &str, id: &str, message: &MessageRow) -> Value {
     json!({ "agent": agent, "id": id, "message": message.to_json() })
 }
 
+/// The session whose agent sent another session a message, as the one that
+/// receives it is told of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sender {
+    pub agent: String,
+    pub id: String,
+    /// what names the session where it is shown
+    pub name: Option<String>,
+    pub relation: Relation,
+}
+
+/// What the session that sent a message is to the one that receives it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Relation {
+    /// it started the receiver
+    Parent,
+    /// the receiver started it
+    Child,
+    /// the same session started both
+    Sibling,
+    Other,
+}
+
+impl Relation {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Relation::Parent => "parent",
+            Relation::Child => "child",
+            Relation::Sibling => "sibling",
+            Relation::Other => "other",
+        }
+    }
+}
+
+impl Sender {
+    pub fn to_json(&self) -> Value {
+        json!({
+            "agent": self.agent,
+            "id": self.id,
+            "name": self.name,
+            "relation": self.relation.as_str(),
+        })
+    }
+}
+
 /// A message a session's agent sent, with the session it went to as
 /// `(agent, id)`.
 pub type SentMessage = ((String, String), MessageRow);
@@ -149,6 +194,29 @@ pub(super) fn claim(
 }
 
 impl Db {
+    /// The session `from`, as the sender of a message to the session `to`,
+    /// both as `(agent, id)`.
+    pub fn sender(&self, from: &(String, String), to: (&str, &str)) -> rusqlite::Result<Sender> {
+        let to = (to.0.to_string(), to.1.to_string());
+        let sender = self.session_parent(&from.0, &from.1)?;
+        let receiver = self.session_parent(&to.0, &to.1)?;
+        let relation = if receiver.as_ref() == Some(from) {
+            Relation::Parent
+        } else if sender.as_ref() == Some(&to) {
+            Relation::Child
+        } else if sender.is_some() && sender == receiver && *from != to {
+            Relation::Sibling
+        } else {
+            Relation::Other
+        };
+        Ok(Sender {
+            agent: from.0.clone(),
+            id: from.1.clone(),
+            name: self.session_label(&from.0, &from.1)?,
+            relation,
+        })
+    }
+
     /// Queues a message to the agent, as the session's activity, with the
     /// event that announces it; `None` for a session that does not exist.
     /// A message sent again with the `local_id` of one already queued is
