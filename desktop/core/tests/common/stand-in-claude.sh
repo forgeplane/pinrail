@@ -1,6 +1,8 @@
 #!/bin/sh
 if [ "$1" = "--version" ]; then echo "1.0.0 (stand-in)"; exit 0; fi
 echo "stand-in agent starting"
+# before the files a test waits for, so that nothing is typed without it
+if [ -f listen ]; then printf '\033[?2004h'; fi
 # each written whole, then renamed, so a test never reads half of one
 printf '%s\n' "$@" > argv.part && mv argv.part argv
 printf '%s' "$TERM_PROGRAM" > term_program.part && mv term_program.part term_program
@@ -12,7 +14,7 @@ printf '%s' "$PINRAIL_CLI" > cli.part && mv cli.part cli
 command -v pinrail > on_path.part; mv on_path.part on_path
 if [ -f exit ]; then exit "$(cat exit)"; fi
 # with a file named listen, it writes each line it is sent to heard
-if [ -f listen ]; then printf '\033[?2004h'; while IFS= read -r line; do printf '%s\n' "$line" >> heard; done; exit 0; fi
+if [ -f listen ]; then while IFS= read -r line; do printf '%s\n' "$line" >> heard; done; exit 0; fi
 # with a file named records, it writes what a test puts in the file named
 # record as an OSC 7501 record, and removes it, and writes each line it is
 # sent to heard
