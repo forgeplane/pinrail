@@ -685,7 +685,7 @@ test("the thread shows the sessions its agent started, messaged and stopped, and
     sent: [
       {
         to: { agent: "codex", id: "c-1", name: "Fix the login" },
-        message: { id: 3, text: "Now say goodbye", sent_at: "2026-11-19T09:03:00Z" },
+        message: { id: 3, text: "Now **say goodbye** in `bye.ts`:\n\n- once", sent_at: "2026-11-19T09:03:00Z" },
       },
     ],
   };
@@ -697,7 +697,15 @@ test("the thread shows the sessions its agent started, messaged and stopped, and
   const first = lines.elements()[0];
   expect(first.querySelector("a")?.getAttribute("href")).toBe("/sessions/codex/c-1");
   // the first task on one line
-  expect(first.querySelector(".thread-line-excerpt")?.textContent).toBe("Reply with hello and stop.");
+  expect(first.querySelector(".thread-line-excerpt")?.textContent).toMatch(/^Reply with hello\s+and stop\.\s*$/);
+
+  // the message's Markdown, on its line and in its tooltip
+  const message = lines.elements()[1].querySelector<HTMLElement>(".thread-line-excerpt")!;
+  expect(message.querySelector("strong")?.textContent).toBe("say goodbye");
+  expect(message.textContent).not.toContain("**");
+  expect(lines.elements()[1].getBoundingClientRect().height).toBeLessThan(30);
+  await userEvent.hover(message);
+  await expect.element(page.getByRole("tooltip").getByRole("listitem")).toHaveTextContent("once");
 
   // a message another session sent reads nothing; one this session sent does
   const reads = delegated.reads;

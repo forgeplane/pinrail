@@ -26,13 +26,14 @@ import { stamp } from "../../lib/format";
 import { AgentIcon, agentOf } from "@pinrail/agent-icons";
 import { MarkdownHtml } from "../MarkdownHtml";
 import { WaitMark } from "../WaitMark";
-import { FromAvatar, FromSession, ThreadLine } from "./messages";
+import { FromAvatar, FromSession, MessageLine, ThreadLine } from "./messages";
 import { Link } from "react-router";
 import { sessionPath } from "../Thread";
 import { attachedParts } from "@pinrail/client";
 import { AttachedBadges } from "./AttachedText";
 import { MessageMarkdown } from "./MessageMarkdown";
 import { Folded } from "@pinrail/thread";
+import { Tooltip } from "@pinrail/terminal/ui/Tooltip";
 
 /** How long something lasted, in the largest unit that fits. */
 export function lasted(ms: number): string {
@@ -367,9 +368,19 @@ export const DelegatedLine = memo(function DelegatedLine({ delegation }: { deleg
         {session.name ?? "a session"}
       </Link>
       {text ? (
-        <span className="thread-line-excerpt" title={text}>
-          {text.replace(/\s+/g, " ")}
-        </span>
+        <Tooltip
+          label={
+            <span className="message-queue-tip">
+              <Folded button={false}>
+                <MessageMarkdown text={attachedParts(text).text} inTooltip />
+              </Folded>
+            </span>
+          }
+        >
+          <span className="thread-line-excerpt">
+            <MessageLine text={text} />
+          </span>
+        </Tooltip>
       ) : null}
     </ThreadLine>
   );

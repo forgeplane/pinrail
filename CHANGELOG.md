@@ -31,8 +31,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Show the messages waiting on the agent as Markdown, in a session's details and
   above the message box. Click Show more, or the message above the box, to read
   a long one.
-- Show your messages and prompts, and those of other agents, as Markdown in a
-  session's thread.
+- Show your messages and prompts, and those agents send each other, as Markdown
+  in a session's thread.
 - Show the reviews and sessions that an agent names in a reply, a note, a comment
   or a work item by their names, where their ids showed.
 - Tell an agent which session a message or a task comes from when another agent

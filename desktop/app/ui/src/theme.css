@@ -12837,3 +12837,6 @@ body.is-resizing-rows {
   text-overflow: ellipsis;
   color: var(--faint);
 }
+.thread-delegated .thread-line-excerpt strong {
+  color: inherit;
+}

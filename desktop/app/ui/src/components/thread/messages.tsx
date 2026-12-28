@@ -588,13 +588,13 @@ export const MessageBubble = memo(function MessageBubble({
   );
 });
 
-/** A waiting message's text on its line, with how many files it carries
- *  in place of their paths. */
-function QueuedText({ text }: { text: string }) {
+/** A message on one line, with how many files it carries in place of
+ *  their paths. */
+export function MessageLine({ text, className }: { text: string; className?: string }) {
   const parts = attachedParts(text);
   const files = parts.files.length;
   return (
-    <span className="message-queue-text">
+    <span className={className}>
       <MessageMarkdown text={parts.text} inline />
       {files ? (
         <span className="message-queue-files" aria-label={files === 1 ? "1 file" : `${files} files`}>
@@ -671,7 +671,7 @@ function Queue({ messages, session, onChanged }: QueueProps) {
               warn={warn}
               open={open}
               onToggle={() => toggle(message.id)}
-              line={<QueuedText text={message.text} />}
+              line={<MessageLine text={message.text} className="message-queue-text" />}
               start={<MessageMarkdown text={attachedParts(message.text).text} inTooltip />}
               whole={<AttachedText text={message.text} />}
             />
