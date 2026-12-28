@@ -20,6 +20,10 @@ afterEach(() => {
 });
 
 async function rig(options: Partial<PointerOptions> = {}) {
+  // before the canvas, as in the app: a frame drawn during this wait would
+  // measure the canvas, and WebKit can then report a ResizeObserver loop
+  // when the first draw resizes it
+  const runtime = await GhosttyRuntime.instantiate();
   const host = document.createElement("div");
   host.style.cssText = "position:absolute;left:0;top:0";
   document.body.append(host);
@@ -29,7 +33,7 @@ async function rig(options: Partial<PointerOptions> = {}) {
     { r: 0, g: 0, b: 200 },
   );
   const { width, height } = renderer.cell;
-  const core = GhosttyCore.create(await GhosttyRuntime.instantiate(), 40, 10, width, height, theme, () => {});
+  const core = GhosttyCore.create(runtime, 40, 10, width, height, theme, () => {});
   let snapshot = core.snapshot();
   const draw = () => {
     renderer.invalidate();

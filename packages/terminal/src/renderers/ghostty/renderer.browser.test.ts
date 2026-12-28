@@ -9,12 +9,16 @@ const theme = { foreground: { r: 255, g: 255, b: 255 }, background, cursor: { r:
 const font = { family: "Menlo, monospace", size: 16, lineHeight: 1.25 };
 
 async function draw(output: string) {
+  // before the canvas, as in the app: a frame drawn during this wait would
+  // measure the canvas, and WebKit can then report a ResizeObserver loop
+  // when the first draw resizes it
+  const runtime = await GhosttyRuntime.instantiate();
   const host = document.createElement("div");
   host.style.position = "relative";
   document.body.append(host);
   const renderer = new CanvasRenderer(host, font, { r: 60, g: 60, b: 120 });
   const { width, height } = renderer.cell;
-  const core = GhosttyCore.create(await GhosttyRuntime.instantiate(), 20, 4, width, height, theme, () => {});
+  const core = GhosttyCore.create(runtime, 20, 4, width, height, theme, () => {});
   core.write(new TextEncoder().encode(output));
   const snapshot = core.snapshot();
   renderer.draw(snapshot, true);
@@ -41,12 +45,13 @@ async function draw(output: string) {
 const lit = ({ rgb }: { rgb: number[] }) => rgb.some((c) => c > 60);
 
 test("the same find matches set again leave nothing to draw", async () => {
+  const runtime = await GhosttyRuntime.instantiate();
   const host = document.createElement("div");
   host.style.position = "relative";
   document.body.append(host);
   const renderer = new CanvasRenderer(host, font, { r: 60, g: 60, b: 120 });
   const { width, height } = renderer.cell;
-  const core = GhosttyCore.create(await GhosttyRuntime.instantiate(), 20, 4, width, height, theme, () => {});
+  const core = GhosttyCore.create(runtime, 20, 4, width, height, theme, () => {});
   core.write(new TextEncoder().encode("one match\r\nand another match"));
   let snapshot = core.snapshot();
   const spans = () => [
@@ -147,13 +152,14 @@ test("letters and spaces of one style are drawn as one string, each in its cell"
 test("backgrounds meet without seams at a fractional pixel ratio", async () => {
   const real = Object.getOwnPropertyDescriptor(window, "devicePixelRatio");
   Object.defineProperty(window, "devicePixelRatio", { configurable: true, get: () => 1.5 });
+  const runtime = await GhosttyRuntime.instantiate();
   const host = document.createElement("div");
   host.style.position = "relative";
   document.body.append(host);
   // cells and rows that end between device pixels: 9.6 by 21 CSS pixels
   const renderer = new CanvasRenderer(host, { family: "Menlo, monospace", size: 16, lineHeight: 1.3 }, background);
   const { width, height } = renderer.cell;
-  const core = GhosttyCore.create(await GhosttyRuntime.instantiate(), 12, 3, width, height, theme, () => {});
+  const core = GhosttyCore.create(runtime, 12, 3, width, height, theme, () => {});
   try {
     // red then blue on two rows: no pixel between them shows the black under them
     const two = "\x1b[41m   \x1b[44m   \x1b[0m";

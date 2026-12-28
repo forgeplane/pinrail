@@ -83,6 +83,10 @@ const STEPS: Step[] = [
 async function compare(ratio: number) {
   const real = Object.getOwnPropertyDescriptor(window, "devicePixelRatio");
   Object.defineProperty(window, "devicePixelRatio", { configurable: true, get: () => ratio });
+  // before the canvas, as in the app: a frame drawn during this wait would
+  // measure the canvas, and WebKit can then report a ResizeObserver loop
+  // when the first draw resizes it
+  const runtime = await GhosttyRuntime.instantiate();
   const hosts = [0, 1].map(() => {
     const host = document.createElement("div");
     host.style.position = "relative";
@@ -92,7 +96,7 @@ async function compare(ratio: number) {
   const shipped = new CanvasRenderer(hosts[0]!, font, { r: 38, g: 79, b: 120 });
   const reference = new CanvasRenderer(hosts[1]!, font, { r: 38, g: 79, b: 120 }, true);
   const { width, height } = shipped.cell;
-  const core = GhosttyCore.create(await GhosttyRuntime.instantiate(), 60, 12, width, height, theme, () => {});
+  const core = GhosttyCore.create(runtime, 60, 12, width, height, theme, () => {});
   const pixels = (r: CanvasRenderer) =>
     r.canvas.getContext("2d")!.getImageData(0, 0, r.canvas.width, r.canvas.height).data;
   try {

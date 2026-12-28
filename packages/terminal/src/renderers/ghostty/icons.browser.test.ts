@@ -12,12 +12,16 @@ const theme = { foreground: { r: 255, g: 255, b: 255 }, background, cursor: { r:
 const font = { family: "Menlo, monospace", size: 16, lineHeight: 1.25 };
 
 async function terminal() {
+  // before the canvas, as in the app: a frame drawn during this wait would
+  // measure the canvas, and WebKit can then report a ResizeObserver loop
+  // when the first draw resizes it
+  const runtime = await GhosttyRuntime.instantiate();
   const host = document.createElement("div");
   host.style.position = "relative";
   document.body.append(host);
   const renderer = new CanvasRenderer(host, font, { r: 60, g: 60, b: 120 });
   const { width, height } = renderer.cell;
-  const core = GhosttyCore.create(await GhosttyRuntime.instantiate(), 20, 3, width, height, theme, () => {});
+  const core = GhosttyCore.create(runtime, 20, 3, width, height, theme, () => {});
   const ctx = renderer.canvas.getContext("2d")!;
   // the canvas has its size once it has drawn
   const ratio = () => renderer.canvas.width / (20 * width);

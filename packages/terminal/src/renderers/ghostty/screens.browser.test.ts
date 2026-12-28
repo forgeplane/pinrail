@@ -48,20 +48,16 @@ async function screen(
   output: string | ((core: GhosttyCore, cell: { width: number; height: number }) => void),
   setup?: (core: GhosttyCore, renderer: CanvasRenderer) => void,
 ) {
+  // before the canvas, as in the app: a frame drawn during this wait would
+  // measure the canvas, and WebKit can then report a ResizeObserver loop
+  // when the first draw resizes it
+  const runtime = await GhosttyRuntime.instantiate();
   const host = document.createElement("div");
   host.className = "ghostty-terminal";
   document.body.append(host);
   const renderer = new CanvasRenderer(host, font, { r: 38, g: 79, b: 120 });
   const cell = renderer.cell;
-  const core = GhosttyCore.create(
-    await GhosttyRuntime.instantiate(),
-    cols,
-    rows,
-    cell.width,
-    cell.height,
-    theme,
-    () => {},
-  );
+  const core = GhosttyCore.create(runtime, cols, rows, cell.width, cell.height, theme, () => {});
   if (typeof output === "string") core.write(new TextEncoder().encode(output));
   else output(core, cell);
   setup?.(core, renderer);
