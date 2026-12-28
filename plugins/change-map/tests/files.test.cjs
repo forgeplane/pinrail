@@ -40,3 +40,23 @@ test("the files of a change since it left main, committed, renamed, deleted or n
   assert.equal(by["fresh.ts"].status, "added");
   assert.match(by["fresh.ts"].diff, /^\+export const fresh = true;$/m);
 });
+
+test("the diffs are unified when git is set to use an external diff tool and colors", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "change-map-files-"));
+  const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
+  git("init", "-q", "-b", "main");
+  git("config", "user.email", "test@example.com");
+  git("config", "user.name", "Test");
+  git("config", "color.ui", "always");
+  fs.writeFileSync(path.join(dir, "keep.ts"), "export const a = 1;\n");
+  git("add", ".");
+  git("commit", "-q", "-m", "base");
+  fs.writeFileSync(path.join(dir, "keep.ts"), "export const a = 2;\n");
+  fs.writeFileSync(path.join(dir, "fresh.ts"), "export const fresh = true;\n");
+
+  const env = { ...process.env, GIT_EXTERNAL_DIFF: "echo external" };
+  const files = JSON.parse(execFileSync("node", [script], { cwd: dir, encoding: "utf8", env }));
+  const by = Object.fromEntries(files.map((f) => [f.path, f]));
+  assert.match(by["keep.ts"].diff, /^@@ -1 \+1 @@\n-export const a = 1;\n\+export const a = 2;$/m);
+  assert.match(by["fresh.ts"].diff, /^@@ -0,0 \+1 @@\n\+export const fresh = true;$/m);
+});

@@ -10,6 +10,14 @@ the version's name and date when it is tagged.
 
 The `pinrail` command ships inside the app and carries the app's version.
 
+## [Unreleased]
+
+### Fixed
+
+- Fix the diffs of the change-map and code review plugins when git is set to
+  use an external diff tool, such as difftastic, or to always color its
+  output.
+
 ## [0.9.0] - 2026-12-27
 
 ### Highlights

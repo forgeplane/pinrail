@@ -51,8 +51,8 @@ To see it before any agent asks with it, send its sample: `pinrail submit code-r
 Never post review comments directly. Submit them to Pinrail with the
 `code-review` plugin and wait for my decision:
 
-1. Write the payload: the change, each file's unified diff (as `git diff`
-   prints it), and one proposal per comment, anchored on `file` and `line`.
+1. Write the payload: the change, each file's unified diff (as
+   `git diff --no-ext-diff --no-color` prints it), and one proposal per comment, anchored on `file` and `line`.
    Give each proposal a stable integer `id`.
 2. Run: `pinrail submit code-review --title "<PR title>" --data review.json --wait`
 3. Post only accepted proposals. Apply an accept note as a revision before
@@ -83,7 +83,7 @@ Never post review comments directly. Submit them to Pinrail with the
 }
 ```
 
-- `diff` is one unified diff per file. `rank` sets the reading order.
+- `diff` is one unified diff per file, as `git diff --no-ext-diff --no-color` prints it. The options keep an external diff tool or colors set in git out of the diff. `rank` sets the reading order.
 - `line` counts on `side`, `new` by default. A proposal whose line is not in the diff shows under its file; one whose file is not in the diff shows in a section of its own.
 - ` ```suggestion ` blocks in a body render as a proposed change.
 - A `kind: "reply"` proposal carries its `thread`, so the conversation renders without the forge.

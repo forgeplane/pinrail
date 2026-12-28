@@ -13,6 +13,10 @@ import { execFileSync } from "node:child_process";
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
 
+/** The options that print a plain unified diff, whatever external diff tool
+ *  or colors git is set to use. */
+const PLAIN = ["--no-ext-diff", "--no-color"];
+
 /** The first of these refs that exists. */
 function firstRef(refs) {
   for (const ref of refs) {
@@ -48,14 +52,14 @@ const files = [];
 for (const [code, first, second] of changes(git("diff", "-M", "--name-status", "-z", from))) {
   const status = STATUS[code[0]] ?? "modified";
   const path = second ?? first;
-  const diff = git("diff", "-M", from, "--", ...(second ? [first, second] : [first]));
+  const diff = git("diff", ...PLAIN, "-M", from, "--", ...(second ? [first, second] : [first]));
   files.push({ path, status, ...(second ? { was: first } : {}), diff });
 }
 // new files not yet added to git
 for (const path of git("ls-files", "--others", "--exclude-standard", "-z").split("\0").filter(Boolean)) {
   let diff = "";
   try {
-    git("diff", "--no-index", "--", "/dev/null", path);
+    git("diff", ...PLAIN, "--no-index", "--", "/dev/null", path);
   } catch (e) {
     // git diff --no-index exits with 1 when the files differ
     diff = e.stdout ?? "";

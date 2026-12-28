@@ -42,7 +42,7 @@
             "description": "a short summary of what changed in this file, in markdown; one line is best"
           },
           "rank": { "type": "integer", "description": "semantic reading order; omit for path order" },
-          "diff": { "type": "string", "description": "unified diff hunks for this file, as git diff prints them" }
+          "diff": { "type": "string", "description": "unified diff hunks for this file, as git diff --no-ext-diff --no-color prints them" }
         }
       }
     },

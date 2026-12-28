@@ -773,7 +773,7 @@
       "type": "array",
       "minItems": 1,
       "maxItems": 500,
-      "description": "Every changed file with its unified diff, as git diff prints it.",
+      "description": "Every changed file with its unified diff, as git diff --no-ext-diff --no-color prints it.",
       "items": {
         "type": "object",
         "additionalProperties": false,

@@ -4,6 +4,14 @@ This plugin is released with the Pinrail app, which carries it among its
 official plugins. Each version names the release of the app that first
 carries it.
 
+## [1.3.3] - Unreleased
+
+### Fixed
+
+- The payload schema and the README tell the agent to run `git diff` with
+  `--no-ext-diff --no-color`, so that an external diff tool or colors set
+  in git do not end up in the review.
+
 ## [1.3.2] - Pinrail 0.7.0
 
 ### Fixed

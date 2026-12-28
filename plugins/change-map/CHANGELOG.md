@@ -4,6 +4,14 @@ This plugin is released with the Pinrail app, which carries it among its
 official plugins. Each version names the release of the app that first
 carries it.
 
+## [1.2.1] - Unreleased
+
+### Fixed
+
+- The skill's `files.mjs` script prints unified diffs when git is set to
+  use an external diff tool, such as difftastic, or to always color its
+  output.
+
 ## [1.2.0] - Pinrail 0.7.0
 
 ### Added

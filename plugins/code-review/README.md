@@ -32,7 +32,9 @@ comments on the host.
 }
 ```
 
-- `diff` is one unified-diff string per file, as `git diff` prints it.
+- `diff` is one unified-diff string per file, as
+  `git diff --no-ext-diff --no-color` prints it. The options keep an external
+  diff tool or colors set in git out of the diff.
   `rank` gives the semantic reading order; without ranks files sort by path.
 - `line` counts on `side` (`new` by default). A proposal whose line is not
   in the diff renders under its file as a file-level comment; one whose file
