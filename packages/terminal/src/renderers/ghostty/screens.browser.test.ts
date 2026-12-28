@@ -7,7 +7,7 @@
 // look at each before committing it.
 import "./ghostty.css";
 import { expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, server } from "vitest/browser";
 import bold from "@fontsource/jetbrains-mono/files/jetbrains-mono-latin-700-normal.woff2?url";
 import boldItalic from "@fontsource/jetbrains-mono/files/jetbrains-mono-latin-700-italic.woff2?url";
 import italic from "@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-italic.woff2?url";
@@ -85,9 +85,14 @@ async function screen(
 // wrong glyph, colour or position changes more than that.
 const SCREEN = { comparatorName: "pixelmatch", comparatorOptions: { allowedMismatchedPixelRatio: 0.002 } } as const;
 
+// The app draws with WebKit on macOS, so there are no reference images for
+// Chromium there. A run in Chromium, as on macOS 14, where Playwright's
+// WebKit opens no page, would fail and write new ones.
+const screenTest = test.skipIf(server.platform === "darwin" && server.browser === "chromium");
+
 const sgr = (codes: string, text: string) => `\x1b[${codes}m${text}\x1b[0m`;
 
-test("colours and text styles", async () => {
+screenTest("colours and text styles", async () => {
   const lines = [
     [...Array(8).keys()].map((i) => sgr(`3${i}`, `fg${i}`) + " " + sgr(`9${i}`, `br${i}`)).join(" "),
     [...Array(8).keys()].map((i) => sgr(`4${i}`, ` bg${i} `)).join(""),
@@ -104,7 +109,7 @@ test("colours and text styles", async () => {
   dispose();
 });
 
-test("box drawing, blocks, Braille and Powerline", async () => {
+screenTest("box drawing, blocks, Braille and Powerline", async () => {
   const lines = [
     "┌──────┬──────┐ ╔══════╦══════╗ ╭──────╮",
     "│ cell │ cell │ ║ cell ║ cell ║ │ ╱  ╲ │",
@@ -118,7 +123,7 @@ test("box drawing, blocks, Braille and Powerline", async () => {
   dispose();
 });
 
-test("a selection, find matches and the cursor", async () => {
+screenTest("a selection, find matches and the cursor", async () => {
   const text = ["select these words, then find", "the word find on every row", "find, find and find", "$ "].join(
     "\r\n",
   );
@@ -137,7 +142,7 @@ test("a selection, find matches and the cursor", async () => {
   dispose();
 });
 
-test("the last screen of a Claude Code session", async () => {
+screenTest("the last screen of a Claude Code session", async () => {
   const { host, dispose } = await screen(120, 40, (core, cell) => {
     for (const line of claudeCode.split("\n").slice(1)) {
       if (!line.trim()) continue;
