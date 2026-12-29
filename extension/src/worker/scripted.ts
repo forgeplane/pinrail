@@ -11,6 +11,7 @@ import { captureScreenshot } from "./captureTab";
 import type { Params } from "./debuggee";
 import { fit, MAX_SAVED, MAX_SHOWN, saved } from "./fit";
 import { CommandError, type Command, type CommandResult } from "./link";
+import { readStyles } from "./pageStyles";
 import { pictureOf, type MayShow } from "./visibleTab";
 
 /** The most bytes of a screenshot; a larger one is scaled down by the debugger. */
@@ -284,6 +285,8 @@ export async function runWithoutDebugger(
   switch (command) {
     case "dom":
       return params.a11y ? null : dom(tabId, params);
+    case "styles":
+      return hasDebugger() ? null : readStyles(tabId, params);
     case "eval":
       return evaluate(tabId, params);
     case "screenshot":

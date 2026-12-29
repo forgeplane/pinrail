@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Styles</title>
+    <script>
+      // a style sheet of another site, whose rules the page may not read
+      const other = new URLSearchParams(location.search).get("other");
+      if (other) document.write(`<link rel="stylesheet" href="${other}/styles.css">`);
+    </script>
+    <style data-vite-dev-id="/app/src/styles.css">
+      @layer base, theme;
+      :root {
+        --brand: #1f9d55;
+      }
+      .theme-scope {
+        --brand: #f97316;
+      }
+      @layer theme {
+        .banner {
+          color: rgb(0, 0, 255);
+        }
+      }
+      @layer base {
+        #banner.banner {
+          color: rgb(255, 0, 0);
+        }
+      }
+      #banner {
+        gap: 12px;
+      }
+      .banner {
+        display: flex;
+        gap: 4px;
+        padding: 14px 18px;
+        background: var(--brand);
+      }
+      .theme-scope {
+        & .banner {
+          border-radius: 10px;
+        }
+      }
+      @media (min-width: 1px) {
+        .banner {
+          opacity: 0.5;
+        }
+      }
+      @media (max-width: 1px) {
+        .banner {
+          opacity: 0.1;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <section class="theme-scope"><div id="banner" class="banner" style="margin: 0 2px">New</div></section>
+  </body>
+</html>

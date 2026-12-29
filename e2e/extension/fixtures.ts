@@ -101,7 +101,8 @@ export function servePages(): Promise<http.Server> {
       response.writeHead(404).end();
       return;
     }
-    response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(fs.readFileSync(file));
+    const type = path.extname(name) === ".css" ? "text/css" : "text/html";
+    response.writeHead(200, { "Content-Type": `${type}; charset=utf-8` }).end(fs.readFileSync(file));
   });
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
 }

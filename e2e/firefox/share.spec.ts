@@ -151,3 +151,50 @@ test("screenshots show an element, the whole page and a tab in the background", 
   expect(await page.evaluate(() => scrollY)).toBe(500);
   expect(await page.evaluate(() => document.querySelectorAll("[data-pinrail-hidden]").length)).toBe(0);
 });
+
+test("styles show what applies to an element, and the rules in the order they win", async ({
+  firefox,
+  panel,
+  site,
+}) => {
+  const page = await firefox.newPage();
+  const file = `styles.html?other=${encodeURIComponent(site.other)}`;
+  const env = await beside(page, panel, site, "styles", { page: file });
+  await share(page, panel, "Share read only");
+  const styles = await pinrailWhileLoading(["browser", "styles", "#banner"], env);
+  expect(styles.computed).toEqual({
+    "--brand": "#f97316",
+    "background-color": "rgb(249, 115, 22)",
+    "border-radius": "10px",
+    color: "rgb(0, 0, 255)",
+    display: "flex",
+    gap: "12px",
+    "letter-spacing": "1px",
+    margin: "0px 2px",
+    opacity: "0.5",
+    padding: "14px 18px",
+  });
+  expect(styles.inline).toEqual({ margin: "0px 2px" });
+  const source = "/app/src/styles.css";
+  expect(styles.rules).toEqual([
+    // a later layer wins over an id in an earlier one, and what is in no layer over both
+    { selector: "#banner.banner", source, properties: { color: "rgb(255, 0, 0)" } },
+    { selector: ".banner", source, properties: { color: "rgb(0, 0, 255)" } },
+    { selector: ".banner", source: `${site.other}/styles.css`, properties: { "letter-spacing": "1px" } },
+    {
+      selector: ".banner",
+      source,
+      properties: { display: "flex", gap: "4px", padding: "14px 18px", background: "var(--brand)" },
+    },
+    { selector: ".banner", source, properties: { opacity: "0.5" } },
+    { selector: "& .banner", source, properties: { "border-radius": "10px" } },
+    { selector: "#banner", source, properties: { gap: "12px" } },
+  ]);
+  expect(styles.inherited).toEqual([
+    { selector: ":root", source, properties: { "--brand": "#1f9d55" } },
+    { selector: ".theme-scope", source, properties: { "--brand": "#f97316" } },
+  ]);
+  const one = await pinrailWhileLoading(["browser", "styles", "#banner", "--property", "gap"], env);
+  expect(one.computed).toEqual({ gap: "12px" });
+  expect(pinrail(["browser", "styles", ".missing"], { env }).stderr).toContain("No element matches .missing.");
+});
