@@ -12,6 +12,7 @@ import type { Params } from "./debuggee";
 import { fit, MAX_SAVED, MAX_SHOWN, saved } from "./fit";
 import { CommandError, type Command, type CommandResult } from "./link";
 import { readStyles } from "./pageStyles";
+import { runScripted } from "./scriptedActions";
 import { pictureOf, type MayShow } from "./visibleTab";
 
 /** The most bytes of a screenshot; a larger one is scaled down by the debugger. */
@@ -260,12 +261,12 @@ async function navigate(tabId: number, params: Params): Promise<CommandResult> {
   return { result: { navigated: url, loaded: await load } };
 }
 
-/** The actions that send the browser input, through the debugger. */
-const INPUT = ["click", "hover", "type", "press", "select", "upload", "drag", "dialog"];
+/** The commands that no browser without a debugger can run. */
+const DEBUGGER_ONLY = ["throttle", "body", "upload", "dialog"];
 
 /** Names what a command asks for that only the debugger can do, for a browser without one, or null. */
 export function onlyWithDebugger({ command, params }: Pick<Command, "command" | "params">): string | null {
-  if (INPUT.includes(command) || command === "throttle" || command === "body") return `pinrail browser ${command}`;
+  if (DEBUGGER_ONLY.includes(command)) return `pinrail browser ${command}`;
   if (params.width != null) return "Another screen width";
   if (params.scheme) return "Another color scheme";
   if (command === "dom" && params.a11y) return "The accessibility tree";
@@ -282,6 +283,10 @@ export async function runWithoutDebugger(
 ): Promise<CommandResult | null> {
   // another screen width is emulated through the debugger
   if (params.width != null) return null;
+  if (!hasDebugger()) {
+    const acted = await runScripted(tabId, command, params);
+    if (acted) return acted;
+  }
   switch (command) {
     case "dom":
       return params.a11y ? null : dom(tabId, params);

@@ -1,6 +1,7 @@
 // Screenshots in Firefox, which pictures any area of a page for the
 // extension, on the screen or not, and also in a tab that is not in front.
 
+import { forgetElement, keepElement, run } from "./keptElement";
 import { CommandError, type CommandResult } from "./link";
 import type { Params } from "./debuggee";
 import { frameElement, hideFixed, IMAGES_WITHIN, showFixed } from "./framing";
@@ -22,34 +23,9 @@ const MAX_HEIGHT = 16_000;
 /** The most pixels a picture has before it is scaled down. */
 const MAX_PIXELS = 40_000_000;
 
-/** Runs a function in the extension's own world of the page. */
-async function run<A extends unknown[], R>(tabId: number, func: (...args: A) => R, args: A): Promise<Awaited<R>> {
-  const [ran] = await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, func, args });
-  const threw = (ran as { error?: { message?: string } } | undefined)?.error;
-  if (!ran || threw) throw new CommandError("browser_failed", threw?.message ?? "The page did not answer.");
-  return ran.result as Awaited<R>;
-}
-
-/** Runs in the page: finds the element to picture, and keeps it for the functions after. */
-function find(parts: string[]): "found" | "invalid" | "not_found" {
-  let root: ParentNode = document;
-  let found: Element | null = null;
-  try {
-    for (const part of parts) {
-      found = root.querySelector(part);
-      if (!found) return "not_found";
-      root = found.shadowRoot ?? found;
-    }
-  } catch {
-    return "invalid";
-  }
-  (globalThis as { pinrailPictured?: Element }).pinrailPictured = found!;
-  return "found";
-}
-
 /** Runs in the page: the area to picture, of the element kept, the whole page or the screen. */
 function measure(whole: boolean): Page {
-  const pictured = (globalThis as { pinrailPictured?: Element }).pinrailPictured;
+  const pictured = (globalThis as { pinrailElement?: Element }).pinrailElement;
   const root = document.documentElement;
   const box = pictured?.getBoundingClientRect();
   const area = box
@@ -75,10 +51,7 @@ export async function captureScreenshot(tabId: number, params: Params): Promise<
   let back: number[] | null = null;
   try {
     if (selector) {
-      const found = await run(tabId, find, [selector.split(">>>").map((part) => part.trim())]);
-      if (found === "invalid")
-        throw new CommandError("invalid", `${JSON.stringify(selector)} is not a valid selector.`);
-      if (found === "not_found") throw new CommandError("not_found", `No element matches ${selector}.`);
+      await keepElement(tabId, selector);
       loading = await run(tabId, frameElement, [IMAGES_WITHIN, 0]);
       await run(tabId, hideFixed, []);
     } else if (params.full_page) back = await run(tabId, toTop, []);
@@ -110,13 +83,11 @@ export async function captureScreenshot(tabId: number, params: Params): Promise<
     }
   } finally {
     await run(tabId, showFixed, []).catch(() => {});
-    await run(
-      tabId,
-      (at: number[] | null) => {
-        delete (globalThis as { pinrailPictured?: Element }).pinrailPictured;
-        if (at) scrollTo({ left: at[0], top: at[1], behavior: "instant" });
-      },
-      [back],
-    ).catch(() => {});
+    await forgetElement(tabId);
+    if (back)
+      await run(tabId, (left: number, top: number) => scrollTo({ left, top, behavior: "instant" }), [
+        back[0],
+        back[1],
+      ]).catch(() => {});
   }
 }

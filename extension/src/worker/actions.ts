@@ -5,6 +5,7 @@
 import { charKeyDefinition, MODIFIER_SHIFT, parseKeyChord, parseModifiers, type KeySpec } from "../shared/keys";
 import { debuggerMessage, type Params, type Send, type Target } from "./debuggee";
 import { CommandError, type CommandResult } from "./link";
+import { chooseOptions, measureBox, type BoxInfo, type Chosen } from "./pageActions";
 
 export type OpenDialog = {
   type: string;
@@ -19,18 +20,6 @@ export type DialogContext = {
 };
 
 type ElementFinder = (send: Send, selector: string) => Promise<{ objectId: string; matches: number }>;
-
-type BoxInfo = {
-  visible: boolean;
-  disabled: boolean;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  tag: string;
-  text: string;
-  inputType: string | null;
-};
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -80,39 +69,7 @@ async function locateBox(send: Send, objectId: string): Promise<BoxInfo> {
   const { result } = await send("Runtime.callFunctionOn", {
     objectId,
     returnByValue: true,
-    functionDeclaration: `function () {
-      this.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
-      const rect = this.getBoundingClientRect();
-      const style = getComputedStyle(this);
-      const visible =
-        rect.width > 0 &&
-        rect.height > 0 &&
-        style.visibility !== "hidden" &&
-        style.display !== "none" &&
-        style.opacity !== "0";
-      const disabled = Boolean(this.disabled) || this.getAttribute("aria-disabled") === "true";
-      const label = (
-        this.innerText ||
-        this.getAttribute("aria-label") ||
-        this.getAttribute("title") ||
-        (typeof this.value === "string" ? this.value : "") ||
-        ""
-      )
-        .replace(/\\s+/g, " ")
-        .trim()
-        .slice(0, 80);
-      return {
-        visible,
-        disabled,
-        x: rect.left + rect.width / 2,
-        y: rect.top + rect.height / 2,
-        width: rect.width,
-        height: rect.height,
-        tag: this.tagName.toLowerCase(),
-        text: label,
-        inputType: this instanceof HTMLInputElement ? (this.type || "text").toLowerCase() : null,
-      };
-    }`,
+    functionDeclaration: String(measureBox),
   });
   return result.value as BoxInfo;
 }
@@ -145,9 +102,8 @@ async function tapKey(send: Send, spec: KeySpec, modifiers = 0): Promise<void> {
   await dispatchKey(send, spec, mods, "keyUp");
 }
 
-export async function click(target: Target, find: ElementFinder, params: Params): Promise<CommandResult> {
-  const selector = String(params.selector ?? "").trim();
-  if (!selector) throw new CommandError("invalid", "Name the element to click with a selector.");
+/** The button, the clicks and the modifiers that a click asks for. */
+export function clickOf(params: Params) {
   const buttonName = String(params.button ?? "left").toLowerCase();
   const btn = BUTTON_MASKS[buttonName];
   if (!btn) {
@@ -156,6 +112,13 @@ export async function click(target: Target, find: ElementFinder, params: Params)
   const clicks = params.double ? 2 : Math.max(1, Math.min(Number(params.count) || 1, 3));
   const mods = parseModifiers(params.modifiers);
   if (!mods.ok) throw new CommandError("invalid", mods.error);
+  return { btn, clicks, mods };
+}
+
+export async function click(target: Target, find: ElementFinder, params: Params): Promise<CommandResult> {
+  const selector = String(params.selector ?? "").trim();
+  if (!selector) throw new CommandError("invalid", "Name the element to click with a selector.");
+  const { btn, clicks, mods } = clickOf(params);
 
   const { objectId, matches } = await find(target.send, selector);
   const box = await locateBox(target.send, objectId);
@@ -382,9 +345,8 @@ export async function pressKey(target: Target, find: ElementFinder, params: Para
   };
 }
 
-export async function selectOption(target: Target, find: ElementFinder, params: Params): Promise<CommandResult> {
-  const selector = String(params.selector ?? "").trim();
-  if (!selector) throw new CommandError("invalid", "Name the <select> element with a selector.");
+/** The options that a select asks for, and how to match them. */
+export function choiceOf(params: Params) {
   const values = Array.isArray(params.values)
     ? params.values.map((v) => String(v))
     : params.value !== undefined
@@ -395,6 +357,13 @@ export async function selectOption(target: Target, find: ElementFinder, params: 
   if (!["auto", "value", "label", "index"].includes(by)) {
     throw new CommandError("invalid", `Unknown --by mode ${JSON.stringify(by)}: use auto, value, label or index.`);
   }
+  return { values, by };
+}
+
+export async function selectOption(target: Target, find: ElementFinder, params: Params): Promise<CommandResult> {
+  const selector = String(params.selector ?? "").trim();
+  if (!selector) throw new CommandError("invalid", "Name the <select> element with a selector.");
+  const { values, by } = choiceOf(params);
 
   const { objectId, matches } = await find(target.send, selector);
 
@@ -403,67 +372,9 @@ export async function selectOption(target: Target, find: ElementFinder, params: 
       objectId,
       returnByValue: true,
       arguments: [{ value: values }, { value: by }],
-      functionDeclaration: `function (wanted, mode) {
-        if (!(this instanceof HTMLSelectElement)) {
-          return { ok: false, kind: "invalid", message: "The element is a <" + this.tagName.toLowerCase() + ">, not a <select>." };
-        }
-        if (this.disabled) {
-          return { ok: false, kind: "invalid", message: "The <select> element is disabled." };
-        }
-        if (wanted.length > 1 && !this.multiple) {
-          return { ok: false, kind: "invalid", message: "The <select> element does not allow multiple selections." };
-        }
-        const options = Array.from(this.options);
-        const matched = [];
-        for (const item of wanted) {
-          let found = null;
-          if (mode === "index") {
-            const idx = Number(item);
-            if (Number.isInteger(idx) && idx >= 0 && idx < options.length) found = options[idx];
-          } else if (mode === "value") {
-            found = options.find((o) => o.value === item) ?? null;
-          } else if (mode === "label") {
-            found = options.find((o) => o.textContent.trim() === item || o.label === item) ?? null;
-          } else {
-            found =
-              options.find((o) => o.value === item) ??
-              options.find((o) => o.textContent.trim() === item || o.label === item) ??
-              null;
-          }
-          if (!found) {
-            const available = options.slice(0, 10).map((o) => o.value || o.textContent.trim()).join(", ");
-            return {
-              ok: false,
-              kind: "not_found",
-              message: "No option matches " + JSON.stringify(item) + (available ? " (available: " + available + ")." : "."),
-            };
-          }
-          if (found.disabled) {
-            return { ok: false, kind: "invalid", message: "The option " + JSON.stringify(item) + " is disabled." };
-          }
-          matched.push(found);
-        }
-        this.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
-        this.focus();
-        const chosenSet = new Set(matched);
-        for (const opt of options) {
-          opt.selected = chosenSet.has(opt);
-        }
-        this.dispatchEvent(new Event("input", { bubbles: true }));
-        this.dispatchEvent(new Event("change", { bubbles: true }));
-        return {
-          ok: true,
-          selected: matched.map((o) => ({
-            value: o.value,
-            label: (o.textContent || o.label || "").trim(),
-            index: o.index,
-          })),
-        };
-      }`,
+      functionDeclaration: String(chooseOptions),
     });
-    return result.value as
-      | { ok: true; selected: { value: string; label: string; index: number }[] }
-      | { ok: false; kind: "invalid" | "not_found"; message: string };
+    return result.value as Chosen;
   });
 
   if (selected && !selected.ok) {

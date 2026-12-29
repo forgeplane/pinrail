@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Form</title>
+  </head>
+  <body>
+    <button id="save" type="button">Save draft</button>
+    <form id="order">
+      <input id="email" value="old@example.com" />
+      <input id="day" type="date" />
+      <textarea id="notes">First</textarea>
+      <label><input id="gift" type="checkbox" /> A gift</label>
+      <select id="plan">
+        <option value="free">Free</option>
+        <option value="pro">Pro Plan</option>
+      </select>
+      <button>Order</button>
+    </form>
+    <div id="rich" contenteditable="true"></div>
+    <div id="slider" style="width: 60px; height: 40px; background: #3b82f6"></div>
+    <div id="card" draggable="true" style="width: 60px; height: 40px; background: #10b981"></div>
+    <div id="done" style="width: 80px; height: 40px; background: #fef3c7"></div>
+    <button id="remove" type="button">Remove</button>
+    <a id="next" href="blank.html">Next</a>
+    <script>
+      const seen = [];
+      const on = (id, type, tell) =>
+        document.getElementById(id).addEventListener(type, (event) => seen.push([id, type, ...[tell?.(event)].flat()]));
+      on("save", "click", (e) => [e.detail, e.shiftKey]);
+      on("save", "dblclick");
+      on("save", "contextmenu");
+      on("save", "mouseenter");
+      on("email", "keydown", (e) => (e.ctrlKey ? `Control+${e.key}` : e.key));
+      on("plan", "change", (e) => e.target.value);
+      on("done", "mouseup");
+      on("card", "dragstart", (e) => e.dataTransfer.setData("text/plain", "card-42"));
+      on("card", "dragend");
+      on("done", "drop", (e) => e.dataTransfer.getData("text/plain"));
+      document.getElementById("done").addEventListener("dragover", (e) => e.preventDefault());
+      document.getElementById("order").addEventListener("submit", (e) => {
+        e.preventDefault();
+        seen.push(["order", "submit", document.getElementById("email").value]);
+      });
+      document.getElementById("remove").addEventListener("click", () => {
+        seen.push(["remove", confirm("Remove it?")]);
+      });
+    </script>
+  </body>
+</html>

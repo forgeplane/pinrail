@@ -1,9 +1,9 @@
 // What a screenshot changes in the page while it is taken. Each function
 // runs in the page, by itself: the debugger calls it on the element
 // pictured, and `scripting.executeScript` calls it in the extension's own
-// world, where the element is kept as `pinrailPictured` meanwhile.
+// world, where the element is kept as `pinrailElement` meanwhile.
 
-type Scope = { pinrailPictured?: Element };
+type Scope = { pinrailElement?: Element };
 
 /** How long a screenshot waits for the images of its element, in milliseconds. */
 export const IMAGES_WITHIN = 3_000;
@@ -15,7 +15,7 @@ export const IMAGES_WITHIN = 3_000;
  * too, and answers how many are still loading.
  */
 export async function frameElement(this: unknown, within: number, margin: number): Promise<number> {
-  const pictured = this instanceof Element ? this : (globalThis as Scope).pinrailPictured!;
+  const pictured = this instanceof Element ? this : (globalThis as Scope).pinrailElement!;
   const fits = pictured.getBoundingClientRect().height <= innerHeight - margin;
   pictured.scrollIntoView({ block: fits ? "center" : "start", inline: "nearest", behavior: "instant" });
   const images = [pictured, ...pictured.querySelectorAll("img")].filter((e) => e instanceof HTMLImageElement);
@@ -40,7 +40,7 @@ export async function frameElement(this: unknown, within: number, margin: number
  *  page's header, which would cover it, or show again in each slice of a
  *  tall picture. */
 export function hideFixed(this: unknown) {
-  const pictured = this instanceof Element ? this : (globalThis as Scope).pinrailPictured;
+  const pictured = this instanceof Element ? this : (globalThis as Scope).pinrailElement;
   for (const element of document.querySelectorAll<HTMLElement>("body *")) {
     if (element.hasAttribute("data-pinrail-hidden")) continue;
     if (pictured && (pictured.contains(element) || element.contains(pictured))) continue;
