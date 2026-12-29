@@ -1053,7 +1053,14 @@ test("a session started from the side panel gets the tab beside it shared", asyn
   await panel.getByRole("button", { name: "Start" }).click();
 
   await expect.poll(() => started?.folder).toBe(folder);
-  await expect.poll(() => started?.browser_tab).toEqual({ tab: expect.any(Number), url: page.url(), title: "Shop" });
+  await expect
+    .poll(() => started?.browser_tab)
+    .toEqual({
+      tab: expect.any(Number),
+      url: page.url(),
+      title: "Shop",
+      browser: "Chromium",
+    });
   await expect.poll(() => pinrailJson(["browser", "tabs"], { env }).tabs.length).toBe(1);
   expect(pinrailJson(["browser", "tabs"], { env }).tabs[0]).toMatchObject({ url: page.url(), state: "shared" });
   // the extension stores the choice just after it shares the tab

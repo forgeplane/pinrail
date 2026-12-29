@@ -31,6 +31,7 @@ import {
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { PICK_NUMBER_FROM } from "../shared/messages";
 import type { SessionRef } from "../shared/originMemory";
+import { browserAlone } from "../shared/pairing";
 import {
   DEFAULT_SHARE_LEVEL,
   rememberSiteLevel,
@@ -326,7 +327,7 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
         folder: folder.trim(),
         host: server?.id,
         task: attached ? undefined : message || undefined,
-        browser_tab: sharing ? { tab: sharing.id, url: sharing.url, title } : undefined,
+        browser_tab: sharing ? { tab: sharing.id, url: sharing.url, title, browser: browserAlone() } : undefined,
         cols: 100,
         rows: 30,
         local_id: crypto.randomUUID(),

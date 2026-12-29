@@ -1028,7 +1028,8 @@ async fn an_agent_started_with_a_shared_tab_reads_it_in_the_first_note() {
     let work = folder(&app, "app");
     std::fs::write(format!("{work}/records"), "").unwrap();
     let body = json!({"agent": "claude-code", "folder": work, "task": "fix the login",
-                      "browser_tab": {"tab": 7, "url": "http://localhost:5173/", "title": "Shop"}});
+                      "browser_tab": {"tab": 7, "url": "http://localhost:5173/", "title": "Shop",
+                                      "browser": "Firefox"}});
     let (status, started) = call(&app, "POST", "/api/v1/runs", Some(body)).await;
     assert_eq!(status, StatusCode::CREATED, "{started}");
     let argv = first_task_in(&work, "fix the login").await;
@@ -1038,7 +1039,7 @@ async fn an_agent_started_with_a_shared_tab_reads_it_in_the_first_note() {
     assert!(note.contains("pinrail items show"), "{argv}");
     assert!(
         note.contains(
-            "Sent from the shared tab \"Shop\" (http://localhost:5173/; read only, light capture).\n\
+            "Sent from the shared tab \"Shop\" (http://localhost:5173/; read only, light capture, in Firefox).\n\
              Read it with `pinrail browser`"
         ),
         "{argv}"

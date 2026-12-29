@@ -44,6 +44,7 @@ const tab = {
   state: "shared" as const,
   capture: "light" as const,
   recording: false,
+  browser: "Chrome",
 };
 
 function host(over: Partial<LinkHost> = {}) {

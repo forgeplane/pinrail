@@ -43,6 +43,8 @@ export type LinkTab = {
   recording: boolean;
   /** the framework the page is a development build of, when one is detected */
   framework?: string;
+  /** the browser the tab is in, such as Firefox */
+  browser: string;
 };
 
 /** A session as the app names it in what it sends. */

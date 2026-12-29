@@ -33,6 +33,7 @@ test("an agent reads the console and the network of a shared tab", async ({ fire
   expect(waited.entries[0]).toMatchObject({ kind: "exception", level: "error" });
   expect(waited.entries[0].stack[0].url).toBe(page.url());
 
+  expect(pinrailJson(["browser", "tabs"], { env }).tabs[0].browser).toBe("Firefox");
   const dom = pinrailJson(["browser", "dom", ".cart"], { env });
   expect(JSON.stringify(dom)).toContain("Check out");
   const storage = pinrail(["browser", "storage"], { env });

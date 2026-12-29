@@ -96,6 +96,14 @@ pub struct ToldTab {
     pub full: bool,
     /// Whether the extension records what the person does in the tab.
     pub recording: bool,
+    /// The browser the tab is in, such as `Firefox`.
+    pub browser: Option<String>,
+}
+
+impl ToldTab {
+    fn in_firefox(&self) -> bool {
+        self.browser.as_deref() == Some("Firefox")
+    }
 }
 
 /// What a session was last told about its shared tabs.
@@ -287,6 +295,16 @@ fn is_framework_name(name: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
+/// A browser's name as the extension gives it, such as `Chrome`: a short
+/// name of letters, digits and spaces, or none.
+pub fn browser_name(given: &Value) -> Option<String> {
+    given
+        .as_str()
+        .filter(|name| (1..=32).contains(&name.len()))
+        .filter(|name| name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b' '))
+        .map(str::to_string)
+}
+
 /// A tab an extension shares with one or more sessions.
 #[derive(Debug)]
 struct Tab {
@@ -300,6 +318,8 @@ struct Tab {
     /// The framework the extension detected the page is a development
     /// build of, such as `react`.
     framework: Option<String>,
+    /// The browser the tab is in, such as `Firefox`.
+    browser: Option<String>,
     /// The tab moved to another site, and waits for the person.
     paused: bool,
     /// Whether the extension keeps the browser's debugger attached, for the
@@ -343,6 +363,7 @@ impl Tab {
             "url": self.url,
             "title": self.title,
             "framework": self.framework,
+            "browser": self.browser,
             "state": if self.paused { "paused" } else { "shared" },
             "actions": self.allows_actions(agent, session),
             "own": self.reader(agent, session).is_some_and(|r| r.own),
@@ -370,6 +391,7 @@ impl Tab {
             actions: self.allows_actions(agent, session),
             full: self.full,
             recording: self.recording,
+            browser: self.browser.clone(),
         }
     }
 }
@@ -888,6 +910,7 @@ impl BrowserLink {
                         url: String::new(),
                         title: String::new(),
                         framework: None,
+                        browser: None,
                         paused: false,
                         full: false,
                         recording: false,
@@ -908,6 +931,7 @@ impl BrowserLink {
                 .as_str()
                 .filter(|name| is_framework_name(name))
                 .map(str::to_string);
+            held.browser = browser_name(&shared["browser"]);
             held.paused = shared["state"] == "paused";
             held.full = shared["capture"] == "full";
             held.recording = shared["recording"] == true;
@@ -1639,10 +1663,17 @@ fn tab_desc(tab: &ToldTab) -> String {
             "light capture, recorded: `pinrail browser replay` prints what the person did"
         }
     };
+    let browser = match &tab.browser {
+        Some(name) => format!(", in {name}"),
+        None => String::new(),
+    };
     if tab.title.trim().is_empty() {
-        format!("{} ({access}, {capture})", tab.url)
+        format!("{} ({access}, {capture}{browser})", tab.url)
     } else {
-        format!("\"{}\" ({}; {access}, {capture})", tab.title, tab.url)
+        format!(
+            "\"{}\" ({}; {access}, {capture}{browser})",
+            tab.title, tab.url
+        )
     }
 }
 
@@ -1662,8 +1693,12 @@ pub fn introduce(tab: &ToldTab) -> (String, ToldBrowser) {
     .expect("a new tab always has a note")
 }
 
-fn command_hint(actions: bool) -> &'static str {
-    if actions {
+/// The commands an agent may run on the tabs it hears of. Firefox gives the
+/// extension no way to attach files or to answer a page's dialog.
+fn command_hint(actions: bool, firefox: bool) -> &'static str {
+    if actions && firefox {
+        "Read or drive it with `pinrail browser`: tabs, console, network, storage, dom, styles, source, screenshot, wait, reload, navigate, click, type, press, select, drag, eval."
+    } else if actions {
         "Read or drive it with `pinrail browser`: tabs, console, network, storage, dom, styles, source, screenshot, wait, reload, navigate, click, type, press, select, upload, drag, dialog, eval."
     } else {
         "Read it with `pinrail browser`: tabs, console, network, storage, dom, styles, source, screenshot, wait, reload."
@@ -1713,11 +1748,12 @@ fn compose_browser_note(
             lines.push(format!("Sent from the shared tab {}.", tab_desc(tab)));
         }
         if !previous.introduced {
-            lines.push(command_hint(tab.actions).to_string());
+            lines.push(command_hint(tab.actions, tab.in_firefox()).to_string());
         }
         announced_active = true;
     }
     let mut added_actions = false;
+    let mut added_firefox = true;
     let mut added_any = false;
     for tab in current
         .iter()
@@ -1738,10 +1774,11 @@ fn compose_browser_note(
         }
         added_any = true;
         added_actions |= tab.actions;
+        added_firefox &= tab.in_firefox();
     }
     if added_any {
         if !previous.introduced && !announced_active {
-            lines.push(command_hint(added_actions).to_string());
+            lines.push(command_hint(added_actions, added_firefox).to_string());
         }
         announced_active = true;
     }

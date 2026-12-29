@@ -15,7 +15,7 @@ use super::ApiState;
 use super::error::ApiError;
 use super::guard::{Authorized, Person, SessionsRead, refuse};
 use crate::Pinrail;
-use crate::browser_link::ToldTab;
+use crate::browser_link::{ToldTab, browser_name};
 use crate::db::{Claim, ItemChange, RunFilters, RunRow};
 use crate::error::Error;
 use crate::items::{Actor, ItemRef};
@@ -432,8 +432,8 @@ fn parse_start(body: &Value) -> Result<Start, RunError> {
 }
 
 /// The tab shared with the session as it starts, as
-/// `{"tab": <id>, "url": <url>, "title": <title>}`, read only and with
-/// the light capture, as a new share is.
+/// `{"tab": <id>, "url": <url>, "title": <title>, "browser": <name>}`, read
+/// only and with the light capture, as a new share is.
 fn browser_tab(tab: Option<&Value>) -> Result<Option<ToldTab>, RunError> {
     let Some(tab) = tab.filter(|t| !t.is_null()) else {
         return Ok(None);
@@ -450,6 +450,7 @@ fn browser_tab(tab: Option<&Value>) -> Result<Option<ToldTab>, RunError> {
         actions: false,
         full: false,
         recording: false,
+        browser: browser_name(&tab["browser"]),
     }))
 }
 

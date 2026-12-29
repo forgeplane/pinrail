@@ -13,6 +13,14 @@ the version's name and date when it is tagged.
 
 The `pinrail` command ships inside the app and carries the app's version.
 
+## [Unreleased]
+
+### Added
+
+- Show which browser a shared tab is in, in the prompt that an agent receives
+  and in `pinrail browser tabs`. Update the skill in Settings › Agents, which
+  now lists what does not work in Firefox.
+
 ## [0.9.1] - 2026-12-29
 
 ### Added

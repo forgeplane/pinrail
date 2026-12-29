@@ -14,6 +14,7 @@ import { appUrl } from "../shared/app";
 import { hasDebugger, needsDebugger } from "../shared/debugger";
 import { savedConnection } from "../shared/connection";
 import { originOf, type SessionRef } from "../shared/originMemory";
+import { browserAlone } from "../shared/pairing";
 import {
   ACTIVITY,
   LINK_PROBLEM,
@@ -131,6 +132,7 @@ function linkTab(share: Share): LinkTab {
     state: share.state,
     capture: share.mode === "full" ? "full" : "light",
     recording: share.recording === true,
+    browser: browserAlone(),
     ...(share.framework ? { framework: share.framework } : {}),
   };
 }

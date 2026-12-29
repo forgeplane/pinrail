@@ -1632,6 +1632,10 @@ fn tabs(answer: &Value) -> String {
         } else {
             format!("read only, {capture}")
         };
+        let state = match tab["browser"].as_str() {
+            Some(browser) => format!("{state}, in {browser}"),
+            None => state,
+        };
         out.push_str(&format!(
             "- {}  {}  {}  ({state})\n",
             text(&tab["id"]),

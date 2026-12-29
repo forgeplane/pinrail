@@ -9,6 +9,9 @@ describe("browserName", () => {
     expect(browserName(nav(["Chromium", "Google Chrome"], "macOS"))).toBe("Chrome on macOS");
     expect(browserName(nav(["Chromium", "Microsoft Edge"], "Windows"))).toBe("Edge on Windows");
     expect(browserName(nav(["Chromium", "Brave"], "Linux"))).toBe("Brave on Linux");
+    // Firefox lists no brands
+    const userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:145.0) Gecko/20100101 Firefox/145.0";
+    expect(browserName({ userAgent, platform: "MacIntel" } as Navigator)).toBe("Firefox on macOS");
   });
 });
 

@@ -25,9 +25,11 @@ export type Pairing = { id: string; code: string; expiresAt: string; secret: str
 /** How a pairing ended. */
 export type Paired = { state: "approved"; token: string } | { state: "denied" } | { state: "expired" };
 
-/** The browser and system, as the app's dialog and settings name them. */
-export function browserName(nav: Navigator = navigator): string {
-  const data = (nav as Navigator & { userAgentData?: { brands: { brand: string }[]; platform: string } }).userAgentData;
+type WithBrands = Navigator & { userAgentData?: { brands: { brand: string }[]; platform: string } };
+
+/** The browser alone, such as Firefox, as an agent reads it. */
+export function browserAlone(nav: Navigator = navigator): string {
+  const data = (nav as WithBrands).userAgentData;
   const brands = data?.brands.map((b) => b.brand) ?? [];
   const browser =
     (/ Firefox\//.test(nav.userAgent) ? "Firefox" : undefined) ??
@@ -35,7 +37,13 @@ export function browserName(nav: Navigator = navigator): string {
       brands.includes(name),
     ) ??
     "Chrome";
-  const shown = browser === "Google Chrome" ? "Chrome" : browser === "Microsoft Edge" ? "Edge" : browser;
+  return browser === "Google Chrome" ? "Chrome" : browser === "Microsoft Edge" ? "Edge" : browser;
+}
+
+/** The browser and system, as the app's dialog and settings name them. */
+export function browserName(nav: Navigator = navigator): string {
+  const data = (nav as WithBrands).userAgentData;
+  const shown = browserAlone(nav);
   const platform = data?.platform || nav.platform;
   const system = /mac/i.test(platform)
     ? "macOS"

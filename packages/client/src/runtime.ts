@@ -324,7 +324,7 @@ export type StartRequest = {
   files?: { draft: string; names: string[] };
   /** The browser tab the person shares with the new session, which the
    *  first task's note names */
-  browser_tab?: { tab: number; url: string; title: string };
+  browser_tab?: { tab: number; url: string; title: string; browser?: string };
   cols: number;
   rows: number;
   local_id: string;
