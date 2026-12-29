@@ -828,13 +828,13 @@ fn session_show_says_how_the_agent_of_a_finished_or_waiting_session_exited() {
 #[test]
 fn session_show_finds_a_session_by_its_id_or_its_agent_and_id() {
     let server = MockServer::start(Box::new(|method, path, _| match (method, path) {
-        ("GET", "/api/v1/sessions?q=ses_1&limit=5") => (
+        ("GET", "/api/v1/sessions?q=ses_1&limit=5&include_archived=true") => (
             200,
             r#"{"total": 2, "sessions": [{"agent": "codex", "id": "ses_10"},
                                          {"agent": "codex", "id": "ses_1"}]}"#
                 .into(),
         ),
-        ("GET", "/api/v1/sessions?q=ses_9&limit=5") => {
+        ("GET", "/api/v1/sessions?q=ses_9&limit=5&include_archived=true") => {
             (200, r#"{"total": 0, "sessions": []}"#.into())
         }
         ("GET", "/api/v1/sessions/codex/ses_1?parts=statuses%2Citems%2Cmessages") => {
@@ -6320,6 +6320,64 @@ fn list_mine_lists_the_reviews_of_the_agents_this_session_started() {
         list(&["--all"]),
         "0 reviews from the agents this session started.\n"
     );
+}
+
+#[test]
+fn archive_and_unarchive_name_the_session_and_who_asks() {
+    let server = MockServer::start(Box::new(|method, path, _| match (method, path) {
+        ("GET", "/api/v1/sessions/claude-code/c-1/handles/api") => (
+            200,
+            r#"{"agent":"codex","id":"ses_1","run":"run_1","relation":"child"}"#.into(),
+        ),
+        ("GET", "/api/v1/sessions/claude-code/c-1/handles/web") => (
+            200,
+            r#"{"agent":"codex","id":"ses_2","run":"run_2","relation":"sibling"}"#.into(),
+        ),
+        // an archived session is found by its id too
+        ("GET", "/api/v1/sessions?q=ses_1&limit=5&include_archived=true") => (
+            200,
+            r#"{"sessions":[{"agent":"codex","id":"ses_1"}]}"#.into(),
+        ),
+        ("PUT" | "DELETE", "/api/v1/sessions/codex/ses_1/archive?by=claude-code%2Fc-1")
+        | ("PUT", "/api/v1/sessions/codex/ses_1/archive") => (204, String::new()),
+        other => panic!("unexpected {other:?}"),
+    }));
+    let data = data_dir_with_token("tok");
+    let run = |args: &[&str], agent: bool| {
+        let mut command = pinrail();
+        command
+            .args(args)
+            .env("PINRAIL_JSON", "0")
+            .env("PINRAIL_URL", &server.url)
+            .env("PINRAIL_DATA_DIR", &data.0);
+        if agent {
+            command
+                .env("CLAUDECODE", "1")
+                .env("CLAUDE_CODE_SESSION_ID", "c-1");
+        }
+        let out = command.output().unwrap();
+        (
+            out.status.code(),
+            String::from_utf8(out.stdout).unwrap(),
+            String::from_utf8(out.stderr).unwrap(),
+        )
+    };
+    let archived = "Archived ses_1. To bring it back, run: pinrail unarchive ses_1\n";
+    let (code, stdout, stderr) = run(&["archive", "api"], true);
+    assert_eq!((code, stdout.as_str()), (Some(0), archived), "{stderr}");
+    let (code, stdout, stderr) = run(&["unarchive", "ses_1"], true);
+    assert_eq!(
+        (code, stdout.as_str()),
+        (Some(0), "Unarchived ses_1.\n"),
+        "{stderr}"
+    );
+    // from the person's own terminal
+    let (code, stdout, stderr) = run(&["archive", "ses_1"], false);
+    assert_eq!((code, stdout.as_str()), (Some(0), archived), "{stderr}");
+    // another agent's session, by the handle they share
+    let (code, _, stderr) = run(&["archive", "web"], true);
+    assert_eq!(code, Some(1));
+    assert!(stderr.contains("did not start web"), "{stderr}");
 }
 
 #[test]

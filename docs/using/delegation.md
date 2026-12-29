@@ -15,6 +15,8 @@ The commands that start and stop agents act as you, so they work only while the 
 
 Agents learn how to delegate from the Pinrail skill. If you installed the skill before this feature, update it in **Settings › Agents**. An agent that needs the details reads them with `pinrail docs delegating`, and the [CLI reference](/docs/agents/cli/) lists every command.
 
+To clear finished sessions out of the sidebar, ask the agent to archive the ones that it started. It can also bring them back. It cannot archive your other sessions.
+
 ## What you see in the app
 
 ### In the sidebar

@@ -473,7 +473,7 @@ async fn unconfirmed_after_its_run_ended() -> (App, String, Value) {
     message_becomes(&app, &session, &sent["id"], |m| m["state"] == "unconfirmed").await;
     app.state
         .runtime()
-        .stop_session("claude-code", &session)
+        .stop_session("claude-code", &session, None)
         .await
         .unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);

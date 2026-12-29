@@ -1900,6 +1900,50 @@ async fn archiving_a_session_stops_its_agent_and_keeps_it_archived() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_agent_archives_and_unarchives_only_the_sessions_it_started() {
+    let app = linked().await;
+    let parent = parent_session(&app).await;
+    let work = folder(&app, "app");
+    let child = start_child(&app, &work, "api").await;
+    let run = child["run"]["id"].as_str().unwrap();
+    let child = child["session"]["id"].as_str().unwrap();
+    // one the person started
+    let body = json!({"agent": "claude-code", "folder": work});
+    let (_, other) = call(&app, "POST", "/api/v1/runs", Some(body)).await;
+    let other = other["session"]["id"].as_str().unwrap();
+
+    // as the agent of `parent-1`, which it names by its own id
+    let change = async |method: &str, id: &str| {
+        let path = format!("/api/v1/sessions/claude-code/{id}/archive?by=claude-code/parent-1");
+        call(&app, method, &path, None).await
+    };
+    let is_archived = async |id: &str| {
+        let path = format!("/api/v1/sessions/claude-code/{id}");
+        let (_, shown) = call(&app, "GET", &path, None).await;
+        shown["session"]["archived_at"].is_string()
+    };
+    // neither the person's session nor its own
+    for id in [other, parent.as_str()] {
+        for method in ["PUT", "DELETE"] {
+            let (status, refused) = change(method, id).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{method} {refused}");
+        }
+        assert!(!is_archived(id).await);
+    }
+
+    let (status, answer) = change("PUT", child).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{answer}");
+    assert!(is_archived(child).await);
+    let ended = run_becomes(&app, run, |r| r["state"] == "ended").await;
+    assert_eq!(ended["end_reason"], "stopped");
+    assert_eq!(ended["stopped_by"]["id"], parent.as_str(), "{ended}");
+
+    let (status, answer) = change("DELETE", child).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{answer}");
+    assert!(!is_archived(child).await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn archiving_a_session_archives_and_stops_the_sessions_it_started_first() {
     let app = linked().await;
     let parent = parent_session(&app).await;

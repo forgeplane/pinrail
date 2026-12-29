@@ -634,10 +634,21 @@ impl Client {
         Self::body(resp.status().as_u16(), &mut resp)
     }
 
-    fn delete(&self, path: &str) -> Result<Value> {
+    /// A write without a body, which the server refuses unless it says it is
+    /// JSON.
+    pub(crate) fn put(&self, path: &str) -> Result<Value> {
         let mut resp = self
-            .agent
-            .delete(format!("{}{path}", self.base))
+            .person_header(self.agent.put(format!("{}{path}", self.base)))
+            .header(CLIENT_HEADER, "cli")
+            .header("content-type", "application/json")
+            .send_empty()
+            .map_err(|e| self.failed(e))?;
+        Self::body(resp.status().as_u16(), &mut resp)
+    }
+
+    pub(crate) fn delete(&self, path: &str) -> Result<Value> {
+        let mut resp = self
+            .person_header(self.agent.delete(format!("{}{path}", self.base)))
             .call()
             .map_err(|e| self.failed(e))?;
         Self::body(resp.status().as_u16(), &mut resp)

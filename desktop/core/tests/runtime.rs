@@ -557,7 +557,7 @@ async fn a_session_archived_after_a_restart_leaves_the_list() {
     let runtime = setup.app.runtime();
     assert_eq!(runtime.restarted().unwrap().len(), 1);
 
-    db.set_archived("claude-code", "s-lost", Some(chrono::Utc::now()))
+    db.set_archived("claude-code", "s-lost", Some(chrono::Utc::now()), None)
         .unwrap()
         .expect("the session exists");
     assert!(runtime.restarted().unwrap().is_empty());

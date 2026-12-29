@@ -383,10 +383,12 @@ pinrail resume tests --task "Add the missing test" --wait
 | `pinrail attach <run or session>` | Draws the agent's screen in this terminal. You watch until you press a key, which takes control: your keys then go to the agent, and its terminal takes this one's size. <kbd>Ctrl+&#92;</kbd> and then <kbd>d</kbd> detaches, and the agent keeps running. |
 | `pinrail stop <run>` | Stops the agent, after giving it 2 seconds to exit. `--force` stops it at once. |
 | `pinrail resume <target>` | Resumes a stopped session in a new run, as Resume in the app does, and prints the run. The agent continues its conversation, and the session keeps its thread and its handle. Messages sent to the session while it was stopped are delivered once it runs. `--task` sends a message once it has resumed, and `--wait` then waits as `send --wait` does. `--folder` names the folder to resume it in when the one it worked in is gone, and `--attach` attaches this terminal. |
+| `pinrail archive <target>` | Archives a session, as **Archive** in the app does: it leaves the sidebar and the Sessions page, and Pinrail stops its agent. The sessions it started are archived too. Nothing is deleted. An agent can archive only the sessions that it started. |
+| `pinrail unarchive <target>` | Brings an archived session back. Its agent stays stopped until you resume the session, and the sessions it started stay archived. An agent can unarchive only the sessions that it started. |
 | `pinrail host status` | Prints the terminal host's state and its terminals as JSON, for diagnosis. |
 
 :::caution[These commands act as you]
-Starting, stopping and reading an agent are things only you do in the app, so every command here except `agents`, `sessions`, `session show`, `session outline` and `session wait` needs the app's token. They work only while the setting [`runtime.cli_control`](/docs/reference/settings/) is on, and their error says so when it is off. With the setting on, any program that you run, including an agent, can act as you. See [Who can act as you](/docs/concepts/trust/#who-can-act-as-you).
+Starting, stopping, archiving and reading an agent are things only you do in the app, so every command here except `agents`, `sessions`, `session show`, `session outline` and `session wait` needs the app's token. They work only while the setting [`runtime.cli_control`](/docs/reference/settings/) is on, and their error says so when it is off. With the setting on, any program that you run, including an agent, can act as you. See [Who can act as you](/docs/concepts/trust/#who-can-act-as-you).
 :::
 
 ## Exit codes

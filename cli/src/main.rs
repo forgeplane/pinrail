@@ -476,6 +476,26 @@ enum Command {
     Output(runs::OutputArgs),
     /// Stop an agent Pinrail started
     Stop(runs::StopArgs),
+    /// Archive a session, as Archive in the app does
+    ///
+    ///     pinrail archive review-codex
+    ///     pinrail archive ses_01J…
+    ///
+    /// The session leaves the sidebar and the Sessions page, and Pinrail
+    /// stops its agent. The sessions it started are archived too. Nothing is
+    /// deleted, and unarchive brings the session back. An agent can archive
+    /// only the sessions it started. Like start, this command acts as you.
+    #[command(verbatim_doc_comment)]
+    Archive(sessions::ArchiveArgs),
+    /// Bring an archived session back to the sidebar and the Sessions page
+    ///
+    ///     pinrail unarchive review-codex
+    ///
+    /// Its agent stays stopped until you resume the session. The sessions
+    /// it started stay archived. An agent can unarchive only the sessions it
+    /// started. Like start, this command acts as you.
+    #[command(verbatim_doc_comment)]
+    Unarchive(sessions::ArchiveArgs),
     /// The terminal host that runs the agents
     Host(runs::HostArgs),
     /// Wait until a review ends, then print its decision as Markdown, or the
@@ -1336,6 +1356,10 @@ fn run(cli: Cli) -> Result<u8> {
         Command::Browser(args) => browser::run(&client, args, output),
         Command::Output(args) => runs::output(&runs::as_person(client)?, args, output),
         Command::Stop(args) => runs::stop(&runs::as_person(client)?, args, output),
+        Command::Archive(args) => sessions::archive(&runs::as_person(client)?, &args, true, output),
+        Command::Unarchive(args) => {
+            sessions::archive(&runs::as_person(client)?, &args, false, output)
+        }
         Command::Host(args) => runs::host(&runs::as_person(client)?, args, pretty),
         Command::Wait(args) => wait(&client, &args.id, &args.opts, false, output),
         Command::Show { id, decision } => {

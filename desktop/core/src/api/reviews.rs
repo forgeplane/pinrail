@@ -830,29 +830,47 @@ async fn unseen(
 /// Archives a session and the sessions it started, at any depth, and stops
 /// their agents if Pinrail runs them: 204, and 404 for an unknown one. The
 /// sessions it started go first, so that the end of one does not make its
-/// parent's agent report, which would bring the parent back.
+/// parent's agent report, which would bring the parent back. `by`, as
+/// `<agent>/<id>`, names the session whose agent does it, as `pinrail
+/// archive` does: 403 for a session that one did not start.
 async fn archive(
     _person: super::guard::Person,
     State(state): State<Arc<Pinrail>>,
     Path((agent, id)): Path<(String, String)>,
+    Query(params): Query<HashMap<String, String>>,
 ) -> Result<StatusCode, ApiError> {
+    let (agent, id) = known(&state, agent, id)?;
+    let by = params.get("by").map(String::as_str);
+    let by = state.reviews().archiving_session(&agent, &id, by)?;
     for (agent, id) in state.reviews().unarchived_descendants(&agent, &id)? {
-        match archive_one(&state, &agent, &id).await {
+        match archive_one(&state, &agent, &id, by.as_ref()).await {
             // deleted in the meantime
             Ok(()) | Err(Error::NotFound(_)) => {}
             Err(error) => return Err(error.into()),
         }
     }
-    archive_one(&state, &agent, &id).await?;
+    archive_one(&state, &agent, &id, by.as_ref()).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// The session `agent`/`id`, by Pinrail's id, which an agent can also name
+/// by its own.
+fn known(state: &Pinrail, agent: String, id: String) -> Result<(String, String), Error> {
+    let found = state.reviews().known_session(&format!("{agent}/{id}"))?;
+    found.ok_or_else(|| Error::NotFound(format!("session {id} of {agent}")))
+}
+
 /// Archives one session, and stops its agent if Pinrail runs it.
-async fn archive_one(state: &Pinrail, agent: &str, id: &str) -> Result<(), Error> {
-    state.reviews().archive_session(agent, id, true)?;
+async fn archive_one(
+    state: &Pinrail,
+    agent: &str,
+    id: &str,
+    by: Option<&(String, String)>,
+) -> Result<(), Error> {
+    state.reviews().archive_session(agent, id, true, by)?;
     // an archived session reads no tab
     state.browser_link().forget_session(agent, id);
-    if let Err(error) = state.runtime().stop_session(agent, id).await {
+    if let Err(error) = state.runtime().stop_session(agent, id, by).await {
         tracing::warn!("stopping the run of session {id} failed: {error}");
     }
     Ok(())
@@ -901,7 +919,7 @@ async fn delete_session(
     State(state): State<Arc<Pinrail>>,
     Path((agent, id)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
-    if let Err(error) = state.runtime().stop_session(&agent, &id).await {
+    if let Err(error) = state.runtime().stop_session(&agent, &id, None).await {
         tracing::warn!("stopping the run of session {id} failed: {error}");
     }
     state.reviews().delete_session(&agent, &id)?;
@@ -910,13 +928,19 @@ async fn delete_session(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Brings an archived session back: 204.
+/// Brings an archived session back: 204. `by` is as for archiving it.
 async fn unarchive(
     _person: super::guard::Person,
     State(state): State<Arc<Pinrail>>,
     Path((agent, id)): Path<(String, String)>,
+    Query(params): Query<HashMap<String, String>>,
 ) -> Result<StatusCode, ApiError> {
-    state.reviews().archive_session(&agent, &id, false)?;
+    let (agent, id) = known(&state, agent, id)?;
+    let by = params.get("by").map(String::as_str);
+    let by = state.reviews().archiving_session(&agent, &id, by)?;
+    state
+        .reviews()
+        .archive_session(&agent, &id, false, by.as_ref())?;
     Ok(StatusCode::NO_CONTENT)
 }
 

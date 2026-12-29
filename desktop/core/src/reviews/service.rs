@@ -1056,9 +1056,17 @@ impl Reviews {
 
     /// The session's statuses, oldest first.
     /// Archives a session, or brings it back. Archiving an archived session
-    /// keeps its first time.
-    pub fn archive_session(&self, agent: &str, id: &str, archived: bool) -> Result<(), Error> {
-        let Some(event_id) = self.db.set_archived(agent, id, archived.then(Utc::now))? else {
+    /// keeps its first time. `by` is the session whose agent does it, rather
+    /// than the person.
+    pub fn archive_session(
+        &self,
+        agent: &str,
+        id: &str,
+        archived: bool,
+        by: Option<&(String, String)>,
+    ) -> Result<(), Error> {
+        let at = archived.then(Utc::now);
+        let Some(event_id) = self.db.set_archived(agent, id, at, by)? else {
             return Err(Error::NotFound(format!("session {id} of {agent}")));
         };
         let kind = if archived {
@@ -1072,6 +1080,26 @@ impl Reviews {
             &serde_json::json!({ "agent": agent, "id": id }),
         ));
         Ok(())
+    }
+
+    /// The session named in `by`, as `<agent>/<id>`, whose agent archives
+    /// the session or brings it back; `None` when the person does. An agent
+    /// may only do so to a session it started.
+    pub fn archiving_session(
+        &self,
+        agent: &str,
+        id: &str,
+        by: Option<&str>,
+    ) -> Result<Option<(String, String)>, Error> {
+        let Some(by) = by else { return Ok(None) };
+        let known = self.known_session(by)?;
+        match known {
+            Some(by) if self.db.session_parent(agent, id)?.as_ref() == Some(&by) => Ok(Some(by)),
+            _ => Err(Error::Forbidden(format!(
+                "this agent did not start session {id}: an agent archives and unarchives only \
+                 the sessions it started"
+            ))),
+        }
     }
 
     /// The sessions the session started, at any depth, that are not

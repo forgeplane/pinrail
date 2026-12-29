@@ -109,6 +109,9 @@ fn standing(session: &Value) -> Vec<String> {
     } else {
         parts.push(attention.replace('_', " "));
     }
+    if !session["archived_at"].is_null() {
+        parts.push("archived".to_string());
+    }
     if let Some(place) = session["repo"].as_str().or(session["folder"].as_str()) {
         parts.push(place.to_string());
     }
@@ -134,6 +137,45 @@ fn how_ended(session: &Value) -> String {
         (Some("exited"), Value::Number(code), _) => format!(" (exited with code {code})"),
         (Some(reason), ..) => format!(" ({})", reason.replace('_', " ")),
     }
+}
+
+#[derive(Args, Debug)]
+pub struct ArchiveArgs {
+    /// The session: a run, such as run_01J…, a session, such as ses_01J…,
+    /// an agent and its session, such as codex/ses_01J…, or the handle
+    /// this agent started it with
+    target: String,
+}
+
+/// `pinrail archive` and `pinrail unarchive`: archives the session, or
+/// brings it back.
+pub fn archive(client: &Client, args: &ArchiveArgs, archived: bool, output: Output) -> Result<u8> {
+    let (agent, id) = resolve_own(client, &args.target)?;
+    let mut path = format!(
+        "/api/v1/sessions/{}/{}/archive",
+        segment(&agent),
+        segment(&id)
+    );
+    // the session whose agent asks: the core refuses one it did not start
+    if let Some(me) = acting_session() {
+        let part = |field: &str| me[field].as_str().unwrap_or_default().to_string();
+        let me = format!("{}/{}", part("agent"), part("session"));
+        path.push_str(&format!("?by={}", segment(&me)));
+    }
+    if archived {
+        client.put(&path)?;
+    } else {
+        client.delete(&path)?;
+    }
+    let done = serde_json::json!({"agent": agent, "session": id, "archived": archived});
+    output.data(&done, |_| {
+        if archived {
+            format!("Archived {id}. To bring it back, run: pinrail unarchive {id}\n")
+        } else {
+            format!("Unarchived {id}.\n")
+        }
+    });
+    Ok(0)
 }
 
 #[derive(Args, Debug)]
@@ -859,7 +901,11 @@ pub fn resolve(client: &Client, target: &str) -> Result<(String, String)> {
         // the search matches parts of ids too, so keep the exact one
         let found = client.get(
             "/api/v1/sessions",
-            &[("q", target.to_string()), ("limit", "5".to_string())],
+            &[
+                ("q", target.to_string()),
+                ("limit", "5".to_string()),
+                ("include_archived", "true".to_string()),
+            ],
         )?;
         let exact = found["sessions"]
             .as_array()
@@ -905,7 +951,7 @@ fn check_own(found: &Value, handle: &str) -> Result<()> {
         None | Some("child") => Ok(()),
         _ => bail!(
             "this agent did not start {handle}: only the agent that started a session can \
-             stop it, resume it or read its output by its handle"
+             stop it, resume it, archive it or read its output by its handle"
         ),
     }
 }

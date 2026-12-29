@@ -410,6 +410,9 @@ pinrail resume login-fix --task "Check the new tests." --wait
   with the path, then read the file.
 - **Stop the agents you started** once their work is done, unless the person
   wants to keep them. `pinrail resume` gives a stopped one more work.
+- **Archive the sessions you started** when the person wants them out of the
+  sidebar: `pinrail archive <handle>` also stops the agent, and `pinrail
+  unarchive <handle>` brings the session back.
 
 [Delegating to other agents](references/delegating.md) covers each step,
 with how to write a task and how to run several agents at once.

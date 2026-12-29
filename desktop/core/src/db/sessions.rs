@@ -52,7 +52,7 @@ pub struct SessionRow {
     /// Hydrogen, and the atomic number of its element
     pub generated_name: String,
     pub element: u32,
-    /// when the person archived the session, if they did
+    /// when the session was archived, if it is
     pub archived_at: Option<DateTime<Utc>>,
     /// when the person pinned the session, if they did
     pub pinned_at: Option<DateTime<Utc>>,
@@ -468,7 +468,7 @@ impl Db {
         )
     }
 
-    /// Whether the person archived the session.
+    /// Whether the session is archived.
     pub fn is_archived(&self, agent: &str, id: &str) -> rusqlite::Result<bool> {
         self.read().query_row(
             "SELECT EXISTS (SELECT 1 FROM sessions WHERE agent = ?1 AND id = ?2 AND archived_at IS NOT NULL)",
@@ -570,12 +570,14 @@ impl Db {
 
     /// Archives the session at `at`, keeping an earlier time, or brings it
     /// back with `None`, and records the event: its id, or `None` for a
-    /// session that does not exist.
+    /// session that does not exist. `by` is the session whose agent did it,
+    /// as `(agent, id)`, rather than the person.
     pub fn set_archived(
         &self,
         agent: &str,
         id: &str,
         at: Option<DateTime<Utc>>,
+        by: Option<&(String, String)>,
     ) -> rusqlite::Result<Option<i64>> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
@@ -598,7 +600,14 @@ impl Db {
             crate::events::SESSION_UNARCHIVED
         };
         let attrs = json!({ "agent": agent, "id": id });
-        let event_id = session_event(&tx, id, kind, EventActor::person(Some("person")), &attrs)?;
+        let actor = match by {
+            Some((name, session)) => EventActor::Agent {
+                name: name.clone(),
+                session: Some(session.clone()),
+            },
+            None => EventActor::person(Some("person")),
+        };
+        let event_id = session_event(&tx, id, kind, actor, &attrs)?;
         tx.commit()?;
         Ok(Some(event_id))
     }

@@ -207,6 +207,21 @@ keeps its handle:
 pinrail resume login-fix --task "Review the fixes since your last pass." --wait
 ```
 
+When the person wants the sessions you started out of the sidebar, archive
+each one that is done:
+
+```sh
+pinrail archive login-fix
+pinrail unarchive login-fix
+```
+
+- `pinrail archive` also stops the agent, and archives the sessions that
+  agent started. Nothing is deleted.
+- `pinrail unarchive` brings the session back. Its agent stays stopped until
+  you resume it.
+- You can archive and unarchive only the sessions you started.
+- `pinrail runs --mine` still lists the archived ones, marked `archived`.
+
 ## What the person sees
 
 The person sees all of this in the app. Each session you start appears

@@ -1450,12 +1450,18 @@ impl super::Runtime {
     }
 
     /// Stops the session's live runs, if Pinrail runs it, without waiting
-    /// for them to end.
-    pub async fn stop_session(&self, agent: &str, session: &str) -> Result<(), RunError> {
+    /// for them to end. `by` is the session whose agent stops them, rather
+    /// than the person.
+    pub async fn stop_session(
+        &self,
+        agent: &str,
+        session: &str,
+        by: Option<&(String, String)>,
+    ) -> Result<(), RunError> {
         let key = (agent.to_string(), session.to_string());
         for run in self.live_runs()? {
             if run.session.as_ref() == Some(&key) {
-                self.stop(&run.id, false).await?;
+                self.stop_by(&run.id, false, by).await?;
             }
         }
         Ok(())
@@ -1465,7 +1471,7 @@ impl super::Runtime {
     /// repository is deleted.
     pub async fn stop_repo(&self, repo: &str) -> Result<(), RunError> {
         for (agent, session) in self.db.live_sessions_in_repo(repo)? {
-            self.stop_session(&agent, &session).await?;
+            self.stop_session(&agent, &session, None).await?;
         }
         Ok(())
     }

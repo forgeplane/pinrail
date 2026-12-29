@@ -265,7 +265,7 @@ export type Session = {
    *  Hydrogen, and the atomic number of its element */
   generated_name?: string | null;
   element?: number | null;
-  /** when the person archived the session, if they did */
+  /** when the session was archived, if it is */
   archived_at?: string | null;
   /** when the person pinned the session, if they did: pinned sessions are
    *  listed first, in the order they were pinned */
