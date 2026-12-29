@@ -177,7 +177,8 @@ impl Skill {
 }
 
 /// Replaces each markdown link whose target starts with `prefix` and ends
-/// with `suffix` by the command `command` makes of the part between.
+/// with `suffix`, or with a section after it, such as `#6-ask-for-more`, by
+/// the command `command` makes of the part between.
 fn links_to_commands(
     text: &str,
     prefix: &str,
@@ -192,12 +193,19 @@ fn links_to_commands(
             break;
         };
         let target = &rest[at + opening.len()..];
-        let Some(end) = target.find(&format!("{suffix})")) else {
+        let Some(close) = target.find(')') else {
             break;
         };
-        out.push_str(&rest[..open]);
-        out.push_str(&format!("`{}`", command(&target[..end])));
-        rest = &target[end + suffix.len() + 1..];
+        let file = target[..close].split('#').next().unwrap_or_default();
+        let after = &target[close + 1..];
+        match file.strip_suffix(suffix) {
+            Some(name) => {
+                out.push_str(&rest[..open]);
+                out.push_str(&format!("`{}`", command(name)));
+            }
+            None => out.push_str(&rest[..rest.len() - after.len()]),
+        }
+        rest = after;
     }
     out.push_str(rest);
     out
@@ -372,6 +380,11 @@ mod tests {
             "{text}"
         );
         assert!(!text.contains("references/"), "{text}");
+        // a link to a section too, with the text after it
+        assert!(
+            text.contains("`pinrail docs delegating` shows, because"),
+            "{text}"
+        );
     }
 
     #[test]
