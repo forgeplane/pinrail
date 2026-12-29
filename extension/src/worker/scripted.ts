@@ -7,6 +7,7 @@
 
 import { hasDebugger } from "../shared/debugger";
 import { outline, type DomNode } from "../shared/outline";
+import { captureScreenshot } from "./captureTab";
 import type { Params } from "./debuggee";
 import { fit, MAX_SAVED, MAX_SHOWN, saved } from "./fit";
 import { CommandError, type Command, type CommandResult } from "./link";
@@ -286,6 +287,7 @@ export async function runWithoutDebugger(
     case "eval":
       return evaluate(tabId, params);
     case "screenshot":
+      if (!hasDebugger()) return captureScreenshot(tabId, params);
       // an element, the whole page, or another width or color scheme needs the debugger
       return params.selector || params.full_page || params.width || params.scheme ? null : screenshot(tabId, mayShow);
     case "reload":

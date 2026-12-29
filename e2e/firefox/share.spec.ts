@@ -1,4 +1,5 @@
 import type { Page } from "puppeteer-core";
+import fs from "node:fs";
 import path from "node:path";
 import { pinrail, pinrailJson, pinrailWhileLoading } from "../helpers/pinrail";
 import { scratch } from "../helpers/scratch";
@@ -6,11 +7,11 @@ import { attribute, expect, openPanel, press, test, text } from "./fixtures";
 
 type Site = { url: string; other: string };
 
-/** Opens the shop page, and the panel beside it at the session of a new agent. */
-async function beside(page: Page, panel: Page, site: Site, name: string, query = "") {
+/** Opens a test page, the shop's unless `page` names another, and the panel beside it at the session of a new agent. */
+async function beside(page: Page, panel: Page, site: Site, name: string, { page: file = "shop.html" } = {}) {
   const env = { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: `firefox-${name}-${Date.now()}` };
   expect(pinrail(["status", "--start", `Fix the ${name} checkout`], { env }).code).toBe(0);
-  await page.goto(`${site.url}/shop.html${query}`);
+  await page.goto(`${site.url}/${file}`);
   // the panel is a page of its own here, so it is told which tab it is beside
   const tab = await panel.evaluate(
     async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id,
@@ -90,4 +91,63 @@ test("an agent runs JavaScript in a shared tab, and opens pages in it", async ({
   const refused = pinrail(["browser", "throttle", "--cpu", "4"], { env });
   expect(refused.code).not.toBe(0);
   expect(refused.stderr).toContain("needs Chrome or another Chromium browser");
+});
+
+test("screenshots show an element, the whole page and a tab in the background", async ({ firefox, panel, site }) => {
+  const page = await firefox.newPage();
+  const env = await beside(page, panel, site, "picture", { page: "shots.html" });
+  await share(page, panel, "Share read only");
+  await page.evaluate(() => scrollTo(0, 500));
+
+  /** The colours down the left edge of a screenshot, every ten CSS pixels, each run of one with its length. */
+  const column = async (args: string[]) => {
+    const file = path.join(scratch("pinrail-shot-"), "shot.png");
+    const shot = await pinrailWhileLoading(["browser", "screenshot", ...args, "--out", file], env);
+    const url = `data:image/png;base64,${fs.readFileSync(file, "base64")}`;
+    const colors = await page.evaluate(
+      async (url, height) => {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        [canvas.width, canvas.height] = [1, image.height];
+        const drawn = canvas.getContext("2d")!;
+        drawn.drawImage(image, 0, 0);
+        const { data } = drawn.getImageData(0, 0, 1, image.height);
+        return Array.from({ length: Math.floor(height / 10) }, (_, i) => {
+          const at = Math.floor(((i * 10 + 5) / height) * image.height) * 4;
+          return `${data[at]},${data[at + 1]},${data[at + 2]}`;
+        });
+      },
+      url,
+      shot.height as number,
+    );
+    const runs: [string, number][] = [];
+    for (const color of colors) {
+      if (runs.at(-1)?.[0] === color) runs.at(-1)![1]++;
+      else runs.push([color, 1]);
+    }
+    return runs;
+  };
+
+  // an image below the fold, which loads late, and an element taller than the screen, without the header
+  expect(await column(["#picture"])).toEqual([
+    ["0,128,0", 20],
+    ["255,0,0", 20],
+  ]);
+  const rows = await column(["#rows"]);
+  expect(rows).toHaveLength(12);
+  expect(rows.every(([, length]) => length === 15)).toBe(true);
+  // another tab comes to the front
+  const front = await firefox.newPage();
+  await front.bringToFront();
+  expect(await column(["#rows"])).toEqual(rows);
+
+  // the header shows once, at the top, and the page is scrolled back after
+  await page.evaluate(() => scrollTo(0, 500));
+  const whole = await column(["--full-page"]);
+  expect(whole[0]).toEqual(["0,0,0", 6]);
+  expect(whole.filter(([color]) => color === "0,0,0")).toHaveLength(1);
+  expect(await page.evaluate(() => scrollY)).toBe(500);
+  expect(await page.evaluate(() => document.querySelectorAll("[data-pinrail-hidden]").length)).toBe(0);
 });
