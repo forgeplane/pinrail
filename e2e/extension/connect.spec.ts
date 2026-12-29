@@ -30,6 +30,29 @@ test("the side panel finds the app on the port set in the options, and offers to
   await expect(panel.getByRole("button", { name: "Connect to Pinrail" })).toBeVisible();
 });
 
+test("the header's status and buttons do not overlap in a narrow panel", async ({ context, extensionId, worker }) => {
+  await worker.evaluate((port) => chrome.storage.local.set({ port }), loadState().port);
+  const panel = await context.newPage();
+  await panel.goto(`chrome-extension://${extensionId}/panel.html`);
+  await expect(panel.locator("#status")).toHaveText("Not connected");
+  for (const width of [400, 340, 290, 220]) {
+    await panel.setViewportSize({ width, height: 600 });
+    if (process.env.SHOTS) await panel.screenshot({ path: `${process.env.SHOTS}/head-${width}.png` });
+    // the text of the status is measured, as it can stick out of its box
+    const parts = await panel.locator(".panel-head").evaluate((head) =>
+      Array.from(head.children, (child) => {
+        const { left, right } = child.getBoundingClientRect();
+        const cut = getComputedStyle(child).overflowX !== "visible";
+        return { left, right: cut ? right : Math.max(right, left + child.scrollWidth) };
+      }),
+    );
+    for (const [i, part] of parts.entries())
+      expect(part.right, `part ${i} at ${width} pixels`).toBeLessThanOrEqual(parts[i + 1]?.left ?? width);
+    await expect(panel.getByRole("button", { name: "Pick", exact: true })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Record", exact: true })).toBeVisible();
+  }
+});
+
 test("the side panel says when the app does not answer", async ({ context, extensionId, worker }) => {
   await worker.evaluate(() => chrome.storage.local.set({ port: 9 }));
   const panel = await context.newPage();

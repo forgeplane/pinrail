@@ -84,7 +84,7 @@ export function Panel() {
         <span className="panel-title">Pinrail</span>
         <span className="panel-status" id="status" data-state={state.kind} title={status.full}>
           <span className="status-dot" aria-hidden />
-          {status.label}
+          <span className="status-label">{status.label}</span>
         </span>
         {state.kind !== "offline" ? <ClearMarkersButton /> : null}
         {state.kind !== "offline" ? <PickButton picking={picking.picking} onClick={picking.toggle} /> : null}

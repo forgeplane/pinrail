@@ -79,7 +79,7 @@ export function RecordButton({ recording, onClick }: { recording: boolean; onCli
       }
     >
       {recording ? <Square size={11} fill="currentColor" /> : <Circle size={12} />}
-      {recording ? "Stop" : "Record"}
+      <span className="head-label">{recording ? "Stop" : "Record"}</span>
     </button>
   );
 }

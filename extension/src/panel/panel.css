@@ -38,6 +38,48 @@ html body {
   white-space: nowrap;
 }
 
+.status-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* a narrow panel, such as Firefox's sidebar at its first width: the buttons
+   keep their size, the status goes down to its dot, and then the buttons to
+   their icons. What is left out is still read aloud. */
+.panel-head > :not(.panel-status) {
+  flex: none;
+}
+
+@media (max-width: 345px) {
+  .panel-head .panel-status {
+    flex: none;
+  }
+
+  .panel-head .status-label {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+
+.panel-head .button {
+  min-height: 27px;
+}
+
+@media (max-width: 298px) {
+  .panel-head .head-label {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+
+/* Clear markers takes some of the space */
+@media (max-width: 332px) {
+  .panel-head:has(.clear-markers) .head-label {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+
 .status-dot {
   flex: none;
   width: 7px;

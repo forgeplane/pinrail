@@ -79,7 +79,7 @@ export function PickButton({ picking, onClick }: { picking: boolean; onClick: ()
       }
     >
       <Crosshair size={14} />
-      Pick
+      <span className="head-label">Pick</span>
     </button>
   );
 }
