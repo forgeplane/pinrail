@@ -2,21 +2,12 @@
 // tab in the person's browser, in a tab group named after the session,
 // shared with the session with actions allowed, and `close` closes it.
 import { pinrail, pinrailJson, pinrailWhileLoading } from "../helpers/pinrail";
+import { letAgentsOpenTabs } from "../helpers/agentTabs";
 import { loadState, personToken } from "../helpers/state";
 import { expect, test } from "./fixtures";
 import { pair } from "./pairing";
 
 const agent = (id: string) => ({ CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: id });
-
-/** Turns the setting that lets agents open tabs on or off, as the person does in Settings. */
-async function letAgentsOpenTabs(on: boolean) {
-  const response = await fetch(`${loadState().url}/api/v1/settings`, {
-    method: "PATCH",
-    headers: { Authorization: `Bearer ${personToken}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ browser: { agent_tabs: on } }),
-  });
-  expect(response.ok).toBe(true);
-}
 
 test.afterEach(() => letAgentsOpenTabs(false));
 

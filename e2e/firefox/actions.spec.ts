@@ -1,3 +1,4 @@
+import { letAgentsOpenTabs } from "../helpers/agentTabs";
 import { pinrail, pinrailWhileLoading } from "../helpers/pinrail";
 import { beside, share } from "./sharing";
 import { attribute, expect, press, test } from "./fixtures";
@@ -83,4 +84,54 @@ test("an agent acts on a shared tab", async ({ firefox, panel, site }) => {
   await run("click", "#next");
   await left;
   expect(page.url()).toBe(`${site.url}/blank.html`);
+});
+
+test("an agent checks accessibility, finds sources and replays what the person did", async ({
+  firefox,
+  panel,
+  site,
+}) => {
+  const page = await firefox.newPage();
+  const env = await beside(page, panel, site, "checks", { page: "form.html" });
+  await share(page, panel, "Share with actions");
+  const run = (...args: string[]) => pinrailWhileLoading(["browser", ...args], env);
+
+  // the form's fields have no labels
+  expect(JSON.stringify(await run("a11y"))).toContain("label");
+  await page.evaluate(() => {
+    document.getElementById("save")!.setAttribute("data-source", "/app/src/Save.tsx:12:4");
+  });
+  expect(JSON.stringify(await run("source", "#save"))).toContain("/app/src/Save.tsx");
+  await run("scroll", "#next");
+
+  await press(panel, "Record what happens");
+  await expect.poll(() => attribute(panel, '[aria-label^="Record what happens"]', "aria-pressed")).toBe("true");
+  await page.click("#save");
+  await expect
+    .poll(async () => JSON.stringify(await run("replay", "--last", "1m")), { timeout: 15_000 })
+    .toContain("Save draft");
+});
+
+test.describe(() => {
+  test.afterEach(() => letAgentsOpenTabs(false));
+
+  test("an agent opens a tab of its own, acts in it and closes it", async ({ firefox, panel, site }) => {
+    const page = await firefox.newPage();
+    const env = await beside(page, panel, site, "own tab");
+    await letAgentsOpenTabs(true);
+    await panel.evaluate(() => chrome.alarms.create("check-now", { when: Date.now() }));
+    const open = () => pinrailWhileLoading(["browser", "open", `${site.url}/form.html`], env);
+    let opened: { tab: number } | undefined;
+    await expect.poll(async () => (opened = await open().catch(() => undefined)), { timeout: 15_000 }).toBeDefined();
+    const tab = String(opened!.tab);
+    const run = (...args: string[]) => pinrailWhileLoading(["browser", ...args, "--tab", tab], env);
+
+    await run("type", "#email", "ada@example.com", "--clear");
+    expect((await run("eval", "document.getElementById('email').value")).value).toBe("ada@example.com");
+    const full = pinrail(["browser", "capture", "full", "--tab", tab], { env });
+    expect(full.stderr).toContain("Full capture needs Chrome");
+    await run("close");
+    const left = await panel.evaluate(async () => (await chrome.tabs.query({})).map((t) => t.id));
+    expect(left).not.toContain(opened!.tab);
+  });
 });
