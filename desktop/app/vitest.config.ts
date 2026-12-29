@@ -7,6 +7,8 @@ import { defineConfig } from "vitest/config";
 import { SHARED } from "./vite.config";
 
 export default defineConfig({
+  // JSX as the app builds it, also in the packages, which have no tsconfig
+  esbuild: { jsx: "automatic" },
   resolve: {
     alias: {
       "pinrail-sdk/host": path.resolve(__dirname, "..", "..", "sdk", "host", "host.js"),

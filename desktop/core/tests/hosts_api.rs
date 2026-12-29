@@ -142,6 +142,7 @@ async fn only_the_person_reads_and_changes_the_hosts() {
     for (method, path) in [
         ("GET", "/api/v1/hosts"),
         ("POST", "/api/v1/hosts"),
+        ("GET", "/api/v1/hosts/startable"),
         ("GET", "/api/v1/hosts/ssh-config"),
         ("POST", "/api/v1/hosts/pairings"),
         ("GET", "/api/v1/hosts/pairings/hp_1"),

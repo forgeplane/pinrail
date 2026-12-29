@@ -1003,3 +1003,39 @@ async fn an_extension_that_may_start_agents_lists_the_recent_folders() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body["folders"].is_array(), "{body}");
 }
+
+#[tokio::test]
+async fn an_extension_that_may_start_agents_reads_the_hosts_they_can_start_on() {
+    let app = app();
+    let target = Some(json!({"target": "me@build.invalid", "name": "build-box"}));
+    let (status, added) = common::call(&app, "POST", "/api/v1/hosts", target).await;
+    assert_eq!(status, StatusCode::CREATED, "{added}");
+    let host = added["id"].as_str().unwrap();
+    let startable = "/api/v1/hosts/startable".to_string();
+    let agents = format!("/api/v1/hosts/{host}/agents");
+    let folders = format!("/api/v1/hosts/{host}/folders");
+
+    let (plain, _) = pair(&app, CHROME, &["sessions:read"]).await;
+    for path in [&startable, &agents, &folders] {
+        let (status, refused) = send_as(&app, CHROME, Some(&plain), "GET", path, None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path} {refused}");
+    }
+
+    let (token, _) = pair(&app, CHROME, &["sessions:read", "runs:control"]).await;
+    let (status, body) = send_as(&app, CHROME, Some(&token), "GET", &startable, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["hosts"][0]["id"], "local", "{body}");
+    assert_eq!(body["hosts"][0]["ready"], true, "{body}");
+    assert_eq!(body["hosts"][1]["name"], "build-box", "{body}");
+    assert_eq!(body["hosts"][1]["ready"], false, "{body}");
+    // not how the host is reached
+    assert!(!body.to_string().contains("build.invalid"), "{body}");
+    // past the scope: the host is not connected
+    for path in [&agents, &folders] {
+        let (status, body) = send_as(&app, CHROME, Some(&token), "GET", path, None).await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY, "{path} {body}");
+    }
+    // the person's own list of hosts stays theirs
+    let (status, _) = send_as(&app, CHROME, Some(&token), "GET", "/api/v1/hosts", None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}

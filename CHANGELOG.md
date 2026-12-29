@@ -32,6 +32,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Offer to move the work items and reviews of a repository that has another name
   now, for example because its checkout got a remote. Click **Move…** on the
   card in the sidebar.
+- Choose the host in the browser extension's **New session** page, to start an
+  agent on a remote host.
 - Merge a repository into another one, with **Merge into repository…** in its
   menu in **Settings › Projects**.
 

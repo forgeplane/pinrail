@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use super::ApiState;
 use super::error::ApiError;
-use super::guard::Person;
+use super::guard::{Authorized, Person, RunsControl};
 use crate::Pinrail;
 use crate::db::HostKind;
 use crate::db::{HostError, HostRow};
@@ -24,6 +24,7 @@ use crate::runtime::LOCAL;
 pub fn routes() -> Router<ApiState> {
     Router::new()
         .route("/api/v1/hosts", get(list).post(add))
+        .route("/api/v1/hosts/startable", get(startable))
         .route("/api/v1/hosts/ssh-config", get(ssh_hosts))
         .route("/api/v1/hosts/try", post(try_target))
         .route("/api/v1/hosts/pairings", post(start_pairing))
@@ -167,6 +168,41 @@ async fn list(State(state): State<Arc<Pinrail>>, _person: Person) -> Result<Json
         .map_err(Error::Database)?
         .iter()
         .map(|host| host_json(&state, host))
+        .collect();
+    Ok(Json(json!({ "hosts": hosts })))
+}
+
+/// The hosts an agent can start on, this computer first, for the browser
+/// extension's New session page: each with its name and icon, whether it is
+/// `ready`, and the ids of the `agents` its last probe found. How a host is
+/// reached is the person's alone, and is left out.
+async fn startable(
+    State(state): State<Arc<Pinrail>>,
+    _allowed: Authorized<RunsControl>,
+) -> Result<Json<Value>, ApiError> {
+    let hosts: Vec<Value> = state
+        .runtime()
+        .hosts()
+        .hosts()
+        .map_err(Error::Database)?
+        .iter()
+        .map(|host| {
+            let shown = host_json(&state, host);
+            let link = &shown["link"];
+            let agents: Vec<&Value> = link["probe"]["agents"]
+                .as_array()
+                .map(|found| found.iter().map(|agent| &agent["id"]).collect())
+                .unwrap_or_default();
+            json!({
+                "id": shown["id"],
+                "name": shown["name"],
+                "kind": shown["kind"],
+                "icon": shown["icon"],
+                "system": shown["system"],
+                "ready": host.id == LOCAL || link["connection"]["state"] == "ready",
+                "agents": agents,
+            })
+        })
         .collect();
     Ok(Json(json!({ "hosts": hosts })))
 }
@@ -797,7 +833,7 @@ async fn call_machine(
 /// parent and its subfolders, for the New session page to browse.
 async fn folders(
     State(state): State<Arc<Pinrail>>,
-    _person: Person,
+    _allowed: Authorized<RunsControl>,
     Path(id): Path<String>,
     Query(query): Query<std::collections::HashMap<String, String>>,
 ) -> Result<Json<Value>, ApiError> {
@@ -814,7 +850,7 @@ async fn folders(
 /// lists those of this computer.
 async fn agents(
     State(state): State<Arc<Pinrail>>,
-    _person: Person,
+    _allowed: Authorized<RunsControl>,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
     let link = server_link(&state, &id)?;

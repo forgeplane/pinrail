@@ -109,6 +109,8 @@ Click **New session** on the host's page, or open **New session** from the sideb
 
 To start an agent on a remote host for a work item, click the arrow beside **Start** in the item's panel, or beside **Add and start**, and choose the host. See [Work items](/docs/using/work-items/). In **New session**, type `#` and the item's key in the first message instead.
 
+You can also choose the host in **New session** in the side panel of the [browser extension](/docs/browser/).
+
 From a script, or for an agent that [starts other agents](/docs/using/delegation/), use `--host` with the host's name:
 
 ```sh

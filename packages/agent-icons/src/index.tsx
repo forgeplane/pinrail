@@ -67,3 +67,5 @@ export function AgentIcon({ requestedBy, size = 13 }: { requestedBy?: string | n
     />
   );
 }
+
+export { HOST_ICON_BY_NAME, HOST_ICONS, HostIcon, type HostIconOf } from "./HostIcon";

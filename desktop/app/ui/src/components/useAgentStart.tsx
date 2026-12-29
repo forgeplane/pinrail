@@ -9,6 +9,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { inTauri } from "../api/client";
 import {
   defaultAgent,
+  LOCAL,
+  mustConnect,
+  onServer,
   runtime,
   type Host,
   type HostAgent,
@@ -19,7 +22,7 @@ import { itemTask, type TaskItem } from "../lib/itemTask";
 import { useToast } from "../state/toasts";
 import { AgentIcon } from "@pinrail/agent-icons";
 import { HostIcon } from "./HostIcon";
-import { baseName, LOCAL, mustConnect, onServer, refusal } from "./NewSession";
+import { baseName, refusal } from "./NewSession";
 import type { MenuEntry } from "./PopoverMenu";
 import { sessionGrid } from "./session/startRun";
 import { onWindows, stateLine } from "./settings/hosts/format";
@@ -131,7 +134,9 @@ export function useAgentStart(repo: string, enabled = true) {
   /** Whether what the chosen host has is known. */
   const known = !server || !!read;
 
-  const installed = (server ? onServer(agents, server, read?.agents ?? null) : agents).filter((a) => a.installed);
+  const installed = (server ? onServer(agents, server.link.probe?.agents ?? [], read?.agents ?? null) : agents).filter(
+    (a) => a.installed,
+  );
   // on a server, an agent that must be connected first cannot start yet
   const startable = server ? installed.filter((a) => !mustConnect(a)) : installed;
   // the agent chosen, or the default where the server does not have it

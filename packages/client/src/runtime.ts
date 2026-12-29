@@ -185,6 +185,14 @@ export type HostAgent = {
   state: "absent" | "connected" | "outdated" | "theirs";
 };
 
+/** A host an agent can start on, as the browser extension reads it. */
+export type StartableHost = Pick<Host, "id" | "name" | "kind" | "icon" | "system"> & {
+  /** whether it is connected */
+  ready: boolean;
+  /** the ids of the agents its last probe found */
+  agents: string[];
+};
+
 /** What a server has, as a probe over SSH read it. */
 export type HostProbe = {
   system: string;
@@ -365,6 +373,10 @@ export const runtime = {
   /** The local terminal host: what it says of itself, while the app is
    *  linked to it. */
   host: () => request<HostStatus>("GET", "/api/v1/hosts/local", undefined, { asPerson: true }),
+  /** The hosts an agent can start on, this computer first, for a browser
+   *  extension that may start agents. */
+  startableHosts: async () =>
+    (await request<{ hosts: StartableHost[] }>("GET", "/api/v1/hosts/startable", undefined, { asPerson: true })).hosts,
   hosts: async () => (await request<{ hosts: Host[] }>("GET", "/api/v1/hosts", undefined, { asPerson: true })).hosts,
   sshConfigHosts: async () =>
     (await request<{ hosts: SshConfigHost[] }>("GET", "/api/v1/hosts/ssh-config", undefined, { asPerson: true })).hosts,
@@ -494,3 +506,38 @@ export const runtime = {
  *  installed. */
 export const defaultAgent = (agents: StartableAgent[]): StartableAgent | undefined =>
   agents.find((a) => a.preferred && a.installed) ?? agents.find((a) => a.installed);
+
+/** The id of this computer among the hosts. */
+export const LOCAL = "local";
+
+/** The agents as a server has them: installed when it or its probe over
+ *  SSH, `probed`, found them, and reporting when they are connected there. A
+ *  server paired with a code has no probe. */
+export function onServer(
+  agents: StartableAgent[],
+  probed: { id: string }[],
+  there: HostAgent[] | null,
+): StartableAgent[] {
+  return agents.map((agent) => {
+    const its = there?.find((a) => a.id === agent.id);
+    const state = its?.state;
+    return {
+      ...agent,
+      installed: !!its?.found || probed.some((a) => a.id === agent.id),
+      version: null,
+      preferred: false,
+      // an agent Pinrail installs nothing for keeps its null
+      reports:
+        agent.reports === null || state === undefined
+          ? (agent.reports ?? null)
+          : state === "theirs"
+            ? null
+            : state !== "absent",
+    };
+  });
+}
+
+/** Whether an agent must be connected before it starts: one that chooses its
+ *  own session's id tells Pinrail only through its hooks, and without them
+ *  its session would never show. */
+export const mustConnect = (agent: StartableAgent) => agent.names_session === false && agent.reports === false;

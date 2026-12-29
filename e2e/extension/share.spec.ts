@@ -1159,6 +1159,84 @@ test("a pick on the new session page shows in the task, and reaches the agent on
     .toMatch(/^Why is <pinrail-pick n="1" label="button\.checkout/);
 });
 
+test("a session starts on the remote host chosen in the side panel", async ({ context, extensionId, site, worker }) => {
+  const { panel } = await beside(context, extensionId, worker, site, "remote", ["runs:control"]);
+  const claude = { id: "claude-code", name: "Claude Code", program: "claude", installed: true, version: "2.0" };
+  const codex = { id: "codex", name: "Codex", program: "codex", installed: false, version: null };
+  await panel.route(/\/api\/v1\/agents\/startable/, (route) =>
+    route.fulfill({
+      json: {
+        agents: [
+          { ...claude, preferred: true },
+          { ...codex, preferred: false, names_session: false, reports: false },
+        ],
+      },
+    }),
+  );
+  // the app's list has this computer alone: a remote host needs a machine
+  const real = panel.waitForResponse(/\/api\/v1\/hosts\/startable/);
+  await panel.getByRole("button", { name: "All sessions" }).click();
+  await panel.getByRole("button", { name: "New session" }).click();
+  expect((await (await real).json()).hosts).toMatchObject([{ id: "local", kind: "local", ready: true, agents: [] }]);
+  await expect(panel.getByRole("button", { name: "Folder", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Host", exact: true })).toHaveCount(0);
+
+  await panel.route(/\/api\/v1\/hosts\/startable/, (route) =>
+    route.fulfill({
+      json: {
+        hosts: [
+          { id: "local", name: "This computer", kind: "local", icon: null, system: null, ready: true, agents: [] },
+          { id: "h_1", name: "build-box", kind: "ssh", icon: null, system: "linux", ready: true, agents: [] },
+          { id: "h_2", name: "gpu-lab", kind: "ssh", icon: "gpu", system: "linux", ready: false, agents: [] },
+        ],
+      },
+    }),
+  );
+  let connected = "absent";
+  await panel.route(/\/api\/v1\/hosts\/h_1\/agents/, (route) =>
+    route.fulfill({ json: { agents: [{ id: "codex", name: "Codex", found: true, skill: "", state: connected }] } }),
+  );
+  await panel.route(/\/api\/v1\/folders\/recent\?host=h_1/, (route) => route.fulfill({ json: { folders: [] } }));
+  await panel.route(/\/api\/v1\/hosts\/h_1\/folders/, (route) => {
+    const asked = new URL(route.request().url()).searchParams.get("path")!;
+    return route.fulfill({ json: { path: asked.replace("~", "/home/me"), parent: null, folders: [] } });
+  });
+  let started: any = null;
+  await panel.route(/\/api\/v1\/runs$/, (route) => {
+    started = route.request().postDataJSON();
+    return route.fulfill({ status: 500, json: { error: "stop here" } });
+  });
+
+  const open = async () => {
+    await panel.getByRole("button", { name: "All sessions" }).click();
+    await panel.getByRole("button", { name: "New session" }).click();
+    await panel.getByRole("button", { name: "Host", exact: true }).click();
+  };
+  await open();
+  await expect(panel.getByRole("option", { name: /gpu-lab/ })).toBeDisabled();
+  if (shots) await panel.screenshot({ path: `${shots}/new-session-host.png` });
+  await panel.getByRole("option", { name: /build-box/ }).click();
+  // the host has Codex alone, which it must connect first, and starts in its home folder
+  await expect(panel.getByRole("button", { name: "Agent", exact: true })).toContainText("Codex");
+  await expect(panel.getByRole("button", { name: "Folder", exact: true })).toContainText("me");
+  await expect(panel.getByText(/Connect Codex on build-box first/)).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Start" })).toBeDisabled();
+  if (shots) await panel.screenshot({ path: `${shots}/new-session-host-unconnected.png` });
+
+  connected = "connected";
+  await open();
+  await panel.getByRole("option", { name: /build-box/ }).click();
+  await panel.getByRole("button", { name: "Folder", exact: true }).click();
+  await panel.keyboard.type("~/code/shop");
+  await panel.keyboard.press("Enter");
+  await expect(panel.getByRole("button", { name: "Folder", exact: true })).toContainText("shop");
+  await panel.getByRole("button", { name: "How to share" }).click();
+  await panel.getByRole("option", { name: /^Don't share/ }).click();
+  if (shots) await panel.screenshot({ path: `${shots}/new-session-host-chosen.png` });
+  await panel.getByRole("button", { name: "Start" }).click();
+  await expect.poll(() => started).toMatchObject({ host: "h_1", agent: "codex", folder: "/home/me/code/shop" });
+});
+
 test("a session started with Don't share leaves the tab unshared", async ({ context, extensionId, site, worker }) => {
   const { panel, host } = await beside(context, extensionId, worker, site, "unshared", ["runs:control"]);
   await panel.route(/\/api\/v1\/agents\/startable/, (route) =>

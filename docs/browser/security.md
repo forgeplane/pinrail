@@ -12,7 +12,7 @@ When you click **Connect to Pinrail** in Chrome, the desktop app shows a matchin
 | Access level | Capabilities |
 |---|---|
 | **Always included** | See your sessions and threads, send messages to agents, attach files and screenshots, and share picked elements, recordings and tabs |
-| **Chosen during pairing** | Watch and type into agents' terminals; answer agents' questions; start, resume and stop agents; add work items |
+| **Chosen during pairing** | Watch and type into agents' terminals; answer agents' questions; start, resume and stop agents, on this computer and on your remote hosts; add work items |
 | **Never allowed** | Change Pinrail settings, install plugins, or decide reviews (reviews always open in the desktop app) |
 
 Open *Settings › Browser* in Pinrail to manage **Let agents open tabs** and see every connected browser. Expand a browser to check its permissions. Click **Remove** inside the expanded row to disconnect that browser and revoke its token immediately.

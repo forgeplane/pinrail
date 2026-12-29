@@ -1,11 +1,22 @@
-// Starting an agent from the side panel: the agent and the folder it works
-// in, each chosen from a menu, and its first task in the message box, where
-// picks show as pills. The new session opens once it starts. A task with
+// Starting an agent from the side panel: the host it runs on, when there are
+// remote ones, the agent and the folder it works in, each chosen from a
+// menu, and its first task in the message box, where picks show as pills. The new session opens once it starts. A task with
 // picks or recordings goes to the agent as its first message, with them,
 // since they are saved with the session.
 
-import { AgentIcon } from "@pinrail/agent-icons";
-import { errorMessage, runtime, type RecentFolder, type StartableAgent } from "@pinrail/client";
+import { AgentIcon, HostIcon } from "@pinrail/agent-icons";
+import {
+  defaultAgent,
+  errorMessage,
+  LOCAL,
+  mustConnect,
+  onServer,
+  runtime,
+  type HostAgent,
+  type RecentFolder,
+  type StartableAgent,
+  type StartableHost,
+} from "@pinrail/client";
 import {
   ArrowLeft,
   Check,
@@ -37,7 +48,10 @@ import { sendComposed } from "./sendComposed";
 import { useActiveTab } from "./useTab";
 
 /** The last part of a folder's path, which names it. */
-const folderName = (folder: string) => folder.split("/").filter(Boolean).pop() ?? folder;
+const folderName = (folder: string) => folder.split(/[\\/]/).filter(Boolean).pop() ?? folder;
+
+/** Whether `typed` is a path rather than words to filter by, on any system. */
+const isPath = (typed: string) => /^(?:~|[A-Za-z]:[\\/]|[\\/])/.test(typed);
 
 /** Closes a menu on Escape and on a click outside `around`. */
 function useDismiss(open: boolean, around: RefObject<HTMLElement | null>, close: () => void) {
@@ -168,12 +182,18 @@ function SharePicker({
 }
 
 export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef) => void; onCancel: () => void }) {
-  const [agents, setAgents] = useState<StartableAgent[]>([]);
+  const [localAgents, setAgents] = useState<StartableAgent[]>([]);
+  const [hosts, setHosts] = useState<StartableHost[]>([]);
+  const [host, setHost] = useState(LOCAL);
+  // the agents the chosen remote host has, once it has answered
+  const [hostAgents, setHostAgents] = useState<HostAgent[] | null>(null);
+  // what is being read from the chosen remote host
+  const [reading, setReading] = useState(false);
   const [folders, setFolders] = useState<RecentFolder[]>([]);
   const [agent, setAgent] = useState("");
   const [folder, setFolder] = useState("");
   const [task, setTask] = useState("");
-  const [menu, setMenu] = useState<"agent" | "folder" | null>(null);
+  const [menu, setMenu] = useState<"host" | "agent" | "folder" | null>(null);
   const [query, setQuery] = useState("");
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -201,31 +221,93 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
     void chrome.storage.session.set({ [PICK_NUMBER_FROM]: 1 });
   }, []);
 
+  const loadHosts = () =>
+    void runtime.startableHosts().then(setHosts, () => {
+      // without the list, sessions start on this computer
+    });
+
   useEffect(() => {
     void runtime.startable().then((list) => {
       setAgents(list);
-      const installed = list.filter((a) => a.installed);
-      setAgent((installed.find((a) => a.preferred) ?? installed[0])?.id ?? "");
+      setAgent((chosen) => chosen || (defaultAgent(list)?.id ?? ""));
     });
-    runtime.recentFolders().then(
-      (list) => {
-        const existing = list.filter((f) => f.exists);
-        setFolders(existing);
-        setFolder((f) => f || existing[0]?.folder || "");
-      },
-      (e: unknown) => setError(errorMessage(e, "The recent folders could not be loaded.")),
-    );
+    loadHosts();
   }, []);
 
-  const chosen = agents.find((a) => a.id === agent);
+  const server = host === LOCAL ? undefined : hosts.find((h) => h.id === host);
+
+  // the folders of the chosen host, and the agents of a remote one
+  useEffect(() => {
+    let current = true;
+    const remote = host !== LOCAL;
+    const failed = (e: unknown) => {
+      if (current) setError(errorMessage(e, "The recent folders could not be loaded."));
+      return [] as RecentFolder[];
+    };
+    const read = async () => {
+      const [list, there] = await Promise.all([
+        runtime.recentFolders(remote ? host : undefined).catch(failed),
+        remote ? runtime.hostAgents(host).catch(() => null) : null,
+      ]);
+      if (!current) return;
+      const existing = list.filter((f) => f.exists);
+      setFolders(existing);
+      setHostAgents(there);
+      // the folder used last, or else a remote host's home folder
+      const first =
+        existing[0]?.folder ??
+        (remote
+          ? await runtime.hostFolders(host, "~").then(
+              (home) => home.path,
+              () => "",
+            )
+          : "");
+      if (!current) return;
+      setFolder((typed) => typed || first);
+      setReading(false);
+    };
+    void read();
+    return () => {
+      current = false;
+    };
+  }, [host]);
+
+  const chooseHost = (id: string) => {
+    setMenu(null);
+    if (id === host) return;
+    setHost(id);
+    // a folder of one host is no folder of another
+    setFolder("");
+    setFolders([]);
+    setHostAgents(null);
+    setQuery("");
+    setError(null);
+    setReading(id !== LOCAL);
+  };
+
+  const agents = server
+    ? onServer(
+        localAgents,
+        server.agents.map((id) => ({ id })),
+        hostAgents,
+      )
+    : localAgents;
+  // the agent chosen, while the host has it installed, or the host's first
+  const picked = agents.find((a) => a.id === agent && a.installed) ?? defaultAgent(agents);
+  const chosen = picked ?? (server ? undefined : agents.find((a) => a.id === agent));
+  // on a remote host, an agent that Pinrail would never hear from
+  const unconnected = Boolean(server && !reading && chosen && mustConnect(chosen));
   const recent = folders.find((f) => f.folder === folder);
   const matching = folders.filter((f) =>
     `${f.folder} ${f.repo ?? ""}`.toLowerCase().includes(query.trim().toLowerCase()),
   );
-  const ready = Boolean(agent && folder.trim()) && !starting;
+  const ready =
+    Boolean(chosen?.installed && folder.trim()) &&
+    !starting &&
+    (host === LOCAL || Boolean(server?.ready && !reading && !unconnected));
 
   const start = async () => {
-    if (!ready) return;
+    if (!ready || !chosen) return;
     const sharing = share !== "none" && tab?.origin ? tab : null;
     setError(null);
     if (sharing?.origin) {
@@ -240,8 +322,9 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
     const attached = batch.length > 0 || message.includes("<pinrail-recording");
     try {
       const { session } = await runtime.start({
-        agent,
+        agent: chosen.id,
         folder: folder.trim(),
+        host: server?.id,
         task: attached ? undefined : message || undefined,
         browser_tab: sharing ? { tab: sharing.id, url: sharing.url, title } : undefined,
         cols: 100,
@@ -267,6 +350,18 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
     } catch (e: unknown) {
       setStarting(false);
       setError(errorMessage(e, "The agent could not be started."));
+    }
+  };
+
+  // a path typed from the home folder of a remote host, as that host has it
+  const chooseTyped = async (typed: string) => {
+    if (!server || !typed.startsWith("~")) return chooseFolder(typed);
+    setError(null);
+    try {
+      chooseFolder((await runtime.hostFolders(server.id, typed)).path);
+    } catch (e: unknown) {
+      setMenu(null);
+      setError(errorMessage(e, `${typed} could not be opened on ${server.name}.`));
     }
   };
 
@@ -303,6 +398,43 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
           ?
         </h3>
         <div className="new-session-pickers">
+          {hosts.some((h) => h.kind !== "local") ? (
+            <Picker
+              label="Host"
+              open={menu === "host"}
+              setOpen={(open) => {
+                setMenu(open ? "host" : null);
+                // a host may have connected since
+                if (open) loadHosts();
+              }}
+              button={
+                <>
+                  <HostIcon host={server ?? hosts.find((h) => h.kind === "local")} size={14} />
+                  <span className="picker-text">{server?.name ?? "This computer"}</span>
+                </>
+              }
+            >
+              <ul className="picker-menu" role="listbox" aria-label="Hosts">
+                {hosts.map((h) => (
+                  <li key={h.id}>
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={h.id === host}
+                      className="picker-item"
+                      disabled={!h.ready}
+                      onClick={() => chooseHost(h.id)}
+                    >
+                      <HostIcon host={h} size={14} />
+                      <span className="picker-item-name is-host">{h.kind === "local" ? "This computer" : h.name}</span>
+                      <span className="picker-hint">{h.ready ? "" : "Not connected"}</span>
+                      <span className="picker-tick">{h.id === host ? <Check size={13} aria-hidden /> : null}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </Picker>
+          ) : null}
           <Picker
             label="Agent"
             open={menu === "agent"}
@@ -320,7 +452,7 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
                   <button
                     type="button"
                     role="option"
-                    aria-selected={a.id === agent}
+                    aria-selected={a.id === chosen?.id}
                     className="picker-item"
                     disabled={!a.installed}
                     onClick={() => {
@@ -331,7 +463,7 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
                     <AgentIcon requestedBy={a.id} size={15} />
                     <span className="picker-item-name">{a.name}</span>
                     <span className="picker-hint">{a.installed ? (a.version ?? "") : "Not installed"}</span>
-                    <span className="picker-tick">{a.id === agent ? <Check size={13} aria-hidden /> : null}</span>
+                    <span className="picker-tick">{a.id === chosen?.id ? <Check size={13} aria-hidden /> : null}</span>
                   </button>
                 </li>
               ))}
@@ -362,7 +494,7 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
                     if (event.key !== "Enter") return;
                     event.preventDefault();
                     const typed = query.trim();
-                    if (typed.startsWith("/") || typed.startsWith("~")) chooseFolder(typed);
+                    if (isPath(typed)) void chooseTyped(typed);
                     else if (matching[0]) chooseFolder(matching[0].folder);
                   }}
                 />
@@ -399,7 +531,11 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
                 ))}
                 {matching.length === 0 ? (
                   <li className="picker-none">
-                    {query.trim() ? "Press Enter to use this path." : "No folder was used lately."}
+                    {reading
+                      ? "Reading the folders…"
+                      : query.trim()
+                        ? "Press Enter to use this path."
+                        : "No folder was used lately."}
                   </li>
                 ) : null}
               </ul>
@@ -436,6 +572,20 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
                 {notice.action.label}
               </button>
             ) : null}
+          </p>
+        ) : null}
+        {server && !server.ready ? (
+          <p className="notice notice-warning new-session-note" role="status">
+            <TriangleAlert size={14} />
+            <span>{server.name} is not connected.</span>
+          </p>
+        ) : null}
+        {unconnected ? (
+          <p className="notice notice-warning new-session-note" role="status">
+            <TriangleAlert size={14} />
+            <span>
+              Connect {chosen?.name} on {server?.name} first, in Settings › Hosts in the Pinrail app.
+            </span>
           </p>
         ) : null}
         {starting ? <p className="muted new-session-note">Starting {chosen?.name ?? "the agent"}…</p> : null}

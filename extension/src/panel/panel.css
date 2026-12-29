@@ -1792,6 +1792,7 @@ html body {
 .new-session-pickers {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   min-width: 0;
@@ -1801,6 +1802,13 @@ html body {
 /* the menus open under the row of pickers, at its left */
 .picker-wrap {
   min-width: 0;
+  max-width: 100%;
+}
+
+.new-session .host-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--dim);
 }
 
 .picker {
@@ -1914,6 +1922,15 @@ html body {
 
 .picker-item-name {
   flex: none;
+}
+
+/* a host's name can be long; the menu's width cuts it */
+.picker-item-name.is-host {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .picker-hint {

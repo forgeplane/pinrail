@@ -10,6 +10,9 @@ import { useLocation, useNavigate } from "react-router";
 import { api, ApiError, inTauri } from "../api/client";
 import {
   defaultAgent,
+  LOCAL,
+  mustConnect,
+  onServer,
   runtime,
   type Host,
   type HostAgent,
@@ -67,38 +70,6 @@ function keepDraft(change: Draft) {
 let knownAgents: StartableAgent[] = [];
 let knownFolders: RecentFolder[] = [];
 let knownHosts: Host[] = [];
-
-/** The id of this computer among the hosts. */
-export const LOCAL = "local";
-
-/** The agents as a server has them: installed when it or its probe over
- *  SSH found them, and reporting when they are connected there. A server
- *  paired with a code has no probe. */
-export function onServer(agents: StartableAgent[], server: Host, there: HostAgent[] | null): StartableAgent[] {
-  const found = server.link.probe?.agents ?? [];
-  return agents.map((agent) => {
-    const its = there?.find((a) => a.id === agent.id);
-    const state = its?.state;
-    return {
-      ...agent,
-      installed: !!its?.found || found.some((a) => a.id === agent.id),
-      version: null,
-      preferred: false,
-      // an agent Pinrail installs nothing for keeps its null
-      reports:
-        agent.reports === null || state === undefined
-          ? (agent.reports ?? null)
-          : state === "theirs"
-            ? null
-            : state !== "absent",
-    };
-  });
-}
-
-/** Whether an agent must be connected before it starts: one that chooses its
- *  own session's id tells Pinrail only through its hooks, and without them
- *  its session would never show. */
-export const mustConnect = (agent: StartableAgent) => agent.names_session === false && agent.reports === false;
 
 /** Where the files attached in the box are kept until the session starts. */
 const FILES_KEY = "pinrail:draft:files:new-session";
@@ -163,7 +134,7 @@ export function NewSession() {
   const [serverAgents, setServerAgents] = useState<HostAgent[] | null>(null);
   const [serverHome, setServerHome] = useState("");
   const agents = useMemo(
-    () => (server ? onServer(localAgents, server, serverAgents) : localAgents),
+    () => (server ? onServer(localAgents, server.link.probe?.agents ?? [], serverAgents) : localAgents),
     [localAgents, server, serverAgents],
   );
   const folders = useMemo(
