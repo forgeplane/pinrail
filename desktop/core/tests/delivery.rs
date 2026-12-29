@@ -737,7 +737,9 @@ async fn a_message_waits_while_the_agent_asks_something_at_its_start() {
     let folder = app.dir.path().join("app");
     let session = recording(&app, &folder).await;
 
-    // idle at first, then a menu opens before the message is typed
+    // idle at first, then a menu opens before the message is typed, which
+    // waits while the agent draws
+    std::fs::write(folder.join("drawing"), "").unwrap();
     report(&app, &session, "started", json!({})).await;
     let sent = send(&app, &session, "Use the v2 endpoint.").await;
     message_becomes(&app, &session, &sent["id"], |m| m["state"] == "typing").await;
@@ -750,6 +752,7 @@ async fn a_message_waits_while_the_agent_asks_something_at_its_start() {
     assert!(!folder.join("heard").exists(), "typed into the menu");
 
     // the person answers the menu
+    std::fs::remove_file(folder.join("drawing")).unwrap();
     common::record(&folder, "state=idle:app=claude-code").await;
     heard_text(&folder, "Use the v2 endpoint.").await;
 }

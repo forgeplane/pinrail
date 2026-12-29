@@ -2630,8 +2630,16 @@ async fn a_server_that_another_computer_unpaired_this_one_from_connects_over_ssh
 
     unpair_elsewhere(&linked.server, app).await;
     routed(app, host, "ssh").await;
-    let (_, listed) = call(app, "GET", &format!("/api/v1/hosts/{host}"), None).await;
-    assert_eq!(listed["unpaired"], true, "{listed}");
+    // the server's list of devices, read once it is linked, says so
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let (_, listed) = call(app, "GET", &format!("/api/v1/hosts/{host}"), None).await;
+        if listed["unpaired"] == true {
+            break;
+        }
+        assert!(Instant::now() < deadline, "not unpaired: {listed}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     // and it stays removed, over reconnects too
     let paths =
         pinrail_host::paths::Paths::new(&linked.server.state.join("home/.local/share/pinrail"));
