@@ -91,6 +91,12 @@ The `pinrail` command ships inside the app and carries the app's version.
 - List the worktrees of a repository without a remote under the name of its main
   checkout. Each was listed under its own folder's name.
 
+### Security
+
+- Update the `zbus` crate for RUSTSEC-2026-0724. On Linux, a message from
+  another program could stop the app's D-Bus connection, which it uses for
+  notifications.
+
 ## [0.9.0] - 2026-12-27
 
 ### Highlights
