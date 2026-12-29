@@ -24,6 +24,11 @@ The `pinrail` command ships inside the app and carries the app's version.
   and in `pinrail browser tabs`. Update the skill in Settings › Agents, which
   now lists what does not work in Firefox.
 
+### Changed
+
+- Size a terminal to the browser's side panel as soon as you open it there. Click
+  it in the app to size it to the app again.
+
 ### Fixed
 
 - Take the keyboard when you click the empty space beside a terminal's text.

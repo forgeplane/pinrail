@@ -82,7 +82,7 @@ When the browser has permission to start, resume and stop agents, click **+ New 
 
 ### The terminal
 
-The terminal in the side panel is the agent's own terminal, synced live with the desktop app. You watch it at first; click or type to take control, which sizes the terminal to the side panel. The app window and the side panel can show the same terminal at once — one types while the other watches.
+The terminal in the side panel is the agent's own terminal, synced live with the desktop app. When you open it, the side panel takes control, and the terminal takes the size of the side panel. Click the terminal in the app to size it to the app again. The app window and the side panel can show the same terminal at once — one types while the other watches.
 
 ![Chrome running Northwind Billing on localhost:3000 beside the Pinrail side panel showing Claude Code's live terminal after updating the revenue chart.](screenshot:browser-workspace "A live agent terminal in Chrome's side panel beside the app you are building.")
 

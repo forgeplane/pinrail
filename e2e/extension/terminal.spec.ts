@@ -158,19 +158,21 @@ test("a session started in the side panel takes control of its terminal, which f
   await panel.getByRole("button", { name: "Start" }).click();
 
   await expect(panel.getByRole("tab", { name: "Terminal" })).toHaveAttribute("aria-selected", "true");
-  await expect.poll(() => controls).toEqual([true]);
+  await expect.poll(() => controls).toContain(true);
 });
 
-test("a session opened from the list only watches its terminal", async ({ context, worker, extensionId }) => {
+test("a session opened from the list takes control of its terminal, which fits the panel", async ({
+  context,
+  worker,
+  extensionId,
+}) => {
   const session = await startedSession("Watch from the panel");
   const controls: boolean[] = [];
   const panel = await pairedPanel(context, worker, extensionId, [...BASE, "terminals:attach"], async (page) => {
     await standInRun(page, session, controls);
   });
   await panel.getByRole("button", { name: /Watch from the panel/ }).click();
-  await expect(panel.getByTestId("terminal-bar").getByRole("status")).toHaveText(/click to take control/);
-  await panel.waitForTimeout(500);
-  expect(controls).toEqual([]);
+  await expect.poll(() => controls).toContain(true);
 });
 
 test("a browser not granted terminals shows the thread alone", async ({ context, worker, extensionId }) => {

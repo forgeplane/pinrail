@@ -92,13 +92,10 @@ export function SessionView({
   canAnswer,
   canRun,
   canAddItems,
-  started = false,
   onBack,
   onLost,
 }: {
   session: SessionRef;
-  /** whether the panel has just started the session, whose terminal then fits the panel */
-  started?: boolean;
   summary: Session | undefined;
   /** goes up with each change the app announces, which loads the thread again */
   changes: number;
@@ -394,7 +391,7 @@ export function SessionView({
         ) : null}
         <ShareTab session={session} name={shown ? sessionLabel(shown) : "this session"} tab={activeTab} />
         <AgentTabs session={session} tab={activeTab} />
-        {terminal && showing === "terminal" ? <SessionTerminal terminal={terminal} takeControl={started} /> : null}
+        {terminal && showing === "terminal" ? <SessionTerminal terminal={terminal} /> : null}
         {showing === "picks" ? (
           <PicksView
             session={session}

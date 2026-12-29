@@ -1,9 +1,8 @@
 // A session's live terminal in the side panel, when Pinrail runs its agent
-// and the person let this browser attach to terminals. The panel watches at
-// first: typing or a click takes control, which sizes the terminal to the
-// panel. A session the panel started takes control at once, so that its
-// terminal fits the panel. Open in tab shows the same terminal at a tab's
-// width.
+// and the person let this browser attach to terminals. It takes control when
+// it opens, which sizes the terminal to the panel, also from the app's
+// window, which takes it back when it is clicked. Open in tab shows the same
+// terminal at a tab's width.
 
 import { runtime, type Run } from "@pinrail/client";
 import { HostedTerminal } from "@pinrail/terminal/HostedTerminal";
@@ -32,19 +31,11 @@ export function useLiveRun(session: SessionRef, changes: number): Run | null | u
   return run;
 }
 
-export function SessionTerminal({
-  terminal,
-  autoFocus = false,
-  takeControl = false,
-}: {
-  terminal: string;
-  autoFocus?: boolean;
-  takeControl?: boolean;
-}) {
+export function SessionTerminal({ terminal }: { terminal: string }) {
   registerTerminalHost();
   return (
     <div className="session-terminal" data-testid="session-terminal">
-      <HostedTerminal terminal={terminal} settings={PANEL_TERMINAL} autoFocus={autoFocus} takeControl={takeControl} />
+      <HostedTerminal terminal={terminal} settings={PANEL_TERMINAL} takeControl takeFreeControl />
     </div>
   );
 }

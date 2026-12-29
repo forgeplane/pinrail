@@ -62,8 +62,6 @@ export function Sessions({
   const [sessions, setSessions] = useState<Session[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<SessionRef | null>(sessionInAddress);
-  /** the session the panel started last, whose terminal fits the panel */
-  const [started, setStarted] = useState<SessionRef | null>(null);
   /** what the panel says of the session remembered for the site */
   const [remembered, setRemembered] = useState<string | null>(null);
   const [changes, setChanges] = useState(0);
@@ -191,10 +189,8 @@ export function Sessions({
         canAnswer={canAnswer}
         canRun={canRun}
         canAddItems={canAddItems}
-        started={started?.agent === open.agent && started.id === open.id}
         onBack={() => {
           setOpen(null);
-          setStarted(null);
         }}
         onLost={onLost}
       />
@@ -214,7 +210,6 @@ export function Sessions({
         onCancel={() => setCreating(false)}
         onStarted={(ref) => {
           setCreating(false);
-          setStarted(ref);
           void load();
           choose({ ...ref } as Session);
         }}
