@@ -207,11 +207,14 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
       const installed = list.filter((a) => a.installed);
       setAgent((installed.find((a) => a.preferred) ?? installed[0])?.id ?? "");
     });
-    void runtime.recentFolders().then((list) => {
-      const existing = list.filter((f) => f.exists);
-      setFolders(existing);
-      setFolder((f) => f || existing[0]?.folder || "");
-    });
+    runtime.recentFolders().then(
+      (list) => {
+        const existing = list.filter((f) => f.exists);
+        setFolders(existing);
+        setFolder((f) => f || existing[0]?.folder || "");
+      },
+      (e: unknown) => setError(errorMessage(e, "The recent folders could not be loaded.")),
+    );
   }, []);
 
   const chosen = agents.find((a) => a.id === agent);

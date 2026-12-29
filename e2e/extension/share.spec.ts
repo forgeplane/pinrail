@@ -1,4 +1,5 @@
 import type { BrowserContext, Page, Worker } from "@playwright/test";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -981,8 +982,15 @@ test("a session started from the side panel gets the tab beside it shared", asyn
   worker,
 }) => {
   const { page, panel, env, host } = await beside(context, extensionId, worker, site, "started", ["runs:control"]);
+  // a project an agent worked in, which is not in a temporary folder: the
+  // app leaves those out of the recent ones
+  const { url, dataDir } = loadState();
+  const folder = path.join(path.dirname(dataDir), `shop-${Date.now()}`);
+  fs.mkdirSync(folder);
+  execFileSync("git", ["init", "--quiet"], { cwd: folder });
+  const earlier = pinrail(["status", "--start", "Set up the shop"], { env: agent(path.basename(folder)), cwd: folder });
+  expect(earlier.code).toBe(0);
   // the session the start makes, as the app would answer
-  const { url } = loadState();
   const { sessions } = (await (await fetch(`${url}/api/v1/sessions`)).json()) as {
     sessions: { id: string; agent_session: string | null }[];
   };
@@ -1003,13 +1011,6 @@ test("a session started from the side panel gets the tab beside it shared", asyn
       },
     }),
   );
-  await panel.route(/\/api\/v1\/folders\/recent/, (route) =>
-    route.fulfill({
-      json: {
-        folders: [{ folder: os.tmpdir(), repo: null, branch: null, exists: true, used_at: new Date().toISOString() }],
-      },
-    }),
-  );
   let started: any = null;
   await panel.route(/\/api\/v1\/runs$/, (route) => {
     started = route.request().postDataJSON();
@@ -1022,7 +1023,7 @@ test("a session started from the side panel gets the tab beside it shared", asyn
           agent: "claude-code",
           state: "starting",
           terminal: null,
-          folder: os.tmpdir(),
+          folder,
         },
         session: { agent: "claude-code", id, agent_session: env.CLAUDE_CODE_SESSION_ID },
       },
@@ -1031,6 +1032,15 @@ test("a session started from the side panel gets the tab beside it shared", asyn
 
   await panel.getByRole("button", { name: "All sessions" }).click();
   await panel.getByRole("button", { name: "New session" }).click();
+  // the app lists the recent folders and one is chosen: the shop's, or a
+  // newer one from the agents' own history on the computer running the tests
+  const picker = panel.getByRole("button", { name: "Folder", exact: true });
+  await expect(picker).not.toContainText("Choose a folder");
+  await picker.click();
+  await panel
+    .getByRole("option")
+    .filter({ has: panel.getByText(folder, { exact: true }) })
+    .click();
   // the site shares with actions, unless it was shared another way before
   const how = panel.getByRole("button", { name: `How to share ${host}` });
   await expect(how).toContainText("With actions");
@@ -1042,6 +1052,7 @@ test("a session started from the side panel gets the tab beside it shared", asyn
   await panel.getByRole("textbox", { name: "Task" }).fill("Why is the price missing?");
   await panel.getByRole("button", { name: "Start" }).click();
 
+  await expect.poll(() => started?.folder).toBe(folder);
   await expect.poll(() => started?.browser_tab).toEqual({ tab: expect.any(Number), url: page.url(), title: "Shop" });
   await expect.poll(() => pinrailJson(["browser", "tabs"], { env }).tabs.length).toBe(1);
   expect(pinrailJson(["browser", "tabs"], { env }).tabs[0]).toMatchObject({ url: page.url(), state: "shared" });

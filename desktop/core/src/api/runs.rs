@@ -661,10 +661,11 @@ async fn usage(
 }
 
 /// The folders agents worked in lately, for the New session page: on this
-/// computer, or on the server `host`, whose host reads their state.
+/// computer, or on the server `host`, whose host reads their state. A
+/// browser extension needs `runs:control`, as it does to start an agent.
 async fn recent_folders(
     State(state): State<Arc<Pinrail>>,
-    _person: Person,
+    _allowed: Authorized<super::guard::RunsControl>,
     Query(query): Query<std::collections::HashMap<String, String>>,
 ) -> Result<Json<Value>, ApiError> {
     let host = query.get("host").map_or(LOCAL, String::as_str);

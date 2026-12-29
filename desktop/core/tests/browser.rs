@@ -987,3 +987,19 @@ async fn an_extension_starts_agents_and_adds_items_only_when_granted() {
         send_as(&app, CHROME, Some(&token), "POST", "/api/v1/items", item()).await;
     assert_eq!(status, StatusCode::CREATED, "{added}");
 }
+
+#[tokio::test]
+async fn an_extension_that_may_start_agents_lists_the_recent_folders() {
+    let app = app();
+    let path = "/api/v1/folders/recent";
+
+    let (plain, _) = pair(&app, CHROME, &["sessions:read"]).await;
+    let (status, refused) = send_as(&app, CHROME, Some(&plain), "GET", path, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+    assert_eq!(refused["error"], "scope");
+
+    let (token, _) = pair(&app, CHROME, &["sessions:read", "runs:control"]).await;
+    let (status, body) = send_as(&app, CHROME, Some(&token), "GET", path, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body["folders"].is_array(), "{body}");
+}

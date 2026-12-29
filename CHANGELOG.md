@@ -90,6 +90,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   Idle and stopped sessions stayed under the old name.
 - List the worktrees of a repository without a remote under the name of its main
   checkout. Each was listed under its own folder's name.
+- Show the recent folders on the browser extension's **New session** page. The
+  list was empty, and **Start** stayed disabled until you typed a path.
 
 ### Security
 
