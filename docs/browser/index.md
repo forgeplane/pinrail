@@ -5,7 +5,7 @@ description: "Run your coding agents in Chrome's side panel beside the page you 
 
 The Pinrail browser extension puts your coding agents in Chrome's side panel, beside the page you are developing. You can follow sessions, watch and type into an agent's terminal, pick elements on the page and send them with a screenshot, record and replay bugs, and share a tab so the agent inspects and automates it directly with `pinrail browser` — without installing an MCP server.
 
-The extension works in Chrome and other Chromium browsers, such as Edge, Brave and Arc. It talks to the Pinrail app running on your computer.
+The extension works in Chrome and other Chromium browsers, such as Edge, Brave and Arc. It also works in [Firefox](#firefox), with some limits. It talks to the Pinrail app running on your computer.
 
 ![A 75-second walkthrough of the Pinrail Chrome extension: picking a React chart straight to its component file, replaying a 500 error on Export CSV, and restyling live Hacker News with every command logged in the side panel.](video:browser-launch "The browser extension in action: picking an element to its source file, replaying a bug, and running live JavaScript.")
 
@@ -33,6 +33,28 @@ The browser stays connected when you restart Chrome or Pinrail. To disconnect it
 :::note[Pinrail must be running]
 The extension connects only to the Pinrail app on your own computer (`127.0.0.1:4747`). If Pinrail listens on another port, set it under **Settings › More options** in the side panel.
 :::
+
+### Firefox
+
+The extension works in Firefox 140 and later, where Pinrail opens in the sidebar. To install it:
+
+:::steps
+1. Download `pinrail-extension-firefox-<version>.zip` from the [Pinrail release](https://github.com/forgeplane/pinrail/releases/latest) and unzip it.
+2. Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and choose the `manifest.json` file in the unzipped folder. Firefox removes a temporary add-on when it quits, so repeat this step after you restart Firefox.
+3. Click the Pinrail icon in the toolbar, and connect to Pinrail as in Chrome.
+:::
+
+Firefox does not let extensions use its debugger. An agent can still read a shared tab, take screenshots, act on the page and run JavaScript, with these differences:
+
+| Feature | In Firefox |
+|---|---|
+| Full capture | Not available. Agents cannot read request and response bodies, WebSocket frames or `HttpOnly` cookies. |
+| `click`, `hover`, `type`, `press`, `select` and `drag` | Pinrail creates the events in the page. A page can tell them from your own input, because `isTrusted` is `false`, and may ignore them. `hover` does not apply `:hover` styles. |
+| Dialogs such as `confirm` | You answer them yourself. |
+| `upload`, `throttle` and `dom --a11y` | Not available. |
+| Screenshots with `--width` or `--scheme` | Not available. |
+| `styles` | Shows the file of each rule, without the line. |
+| Dictation | Not available. |
 
 ## Sessions in the side panel
 

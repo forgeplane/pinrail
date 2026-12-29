@@ -1,8 +1,8 @@
 # Pinrail browser extension
 
-The Pinrail extension for Chromium browsers (Chrome, Edge, Brave, Arc). It
-connects to the Pinrail app on this computer and shows your agent sessions
-in the browser's side panel.
+The Pinrail extension for Chromium browsers (Chrome, Edge, Brave, Arc) and
+Firefox. It connects to the Pinrail app on this computer and shows your agent
+sessions in the browser's side panel.
 
 ## Build and load it
 
@@ -18,6 +18,31 @@ has a fixed `key`.
 
 The extension looks for the app on port 4747. If the app uses another port,
 set it on the extension's options page.
+
+### Build it for Firefox
+
+The build needs Node.js 24 and Zig 0.17, on macOS or Linux. From the root of
+the repository, or of the source archive attached to a release:
+
+```sh
+sh scripts/ghostty-wasm.sh
+cd extension
+npm ci
+npm run build:firefox
+```
+
+The first command builds the terminal's WebAssembly file from the version of
+libghostty-vt that `desktop/screen/ghostty.lock` names. The build is written
+to `extension/dist-firefox`. To load it in Firefox 140 or later, open
+`about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and
+choose `extension/dist-firefox/manifest.json`. Firefox removes a temporary
+add-on when it quits.
+
+`firefox.mjs` makes this build from the Chromium one. It writes a Manifest V2
+manifest and adds `firefoxChrome.js`, which gives the scripts the `chrome`
+object they use. Firefox does not give extensions its debugger, so
+`src/worker/scripted.ts`, `scriptedActions.ts`, `captureTab.ts` and
+`pageStyles.ts` do in the page what the debugger does in Chromium.
 
 ## Pick elements
 
@@ -117,16 +142,28 @@ This runs the type check and the unit tests, builds the extension, and loads
 it into Playwright's Chromium against a headless Pinrail server
 (`e2e/extension/`).
 
+```sh
+mise run test:firefox
+```
+
+This builds the extension for Firefox and tests it in the Firefox installed on
+this computer (`e2e/firefox/`). Set `FIREFOX_BIN` to use another one.
+
 ## Release it
 
 The extension is released with the app and carries the app's version.
 `scripts/set-version.mjs` sets it in `public/manifest.json` and
 `package.json`; a prerelease's full name goes in the manifest's
 `version_name`, since Chrome takes only numbers as the version. The release
-workflow builds the extension and attaches `pinrail-extension-<version>.zip`
-to the draft release.
+workflow builds the extension and attaches `pinrail-extension-<version>.zip`,
+`pinrail-extension-firefox-<version>.zip` and
+`pinrail-extension-firefox-<version>-source.zip` to the draft release.
 
 To publish a release to the Chrome Web Store, upload that zip in the
 developer dashboard. The first upload gives the store's public key for the
 extension: put it in `public/manifest.json` as `key`, in place of the
 development key, so that unpacked builds keep the store's extension id.
+
+To publish a release on addons.mozilla.org, upload the Firefox zip in the
+developer hub. Answer that the source code is needed, upload the source zip,
+and refer the reviewers to "Build it for Firefox" in this file.

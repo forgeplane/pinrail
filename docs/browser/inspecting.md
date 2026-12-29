@@ -27,6 +27,8 @@ Once shared, the tab bar shows the site name, any detected framework badge, four
 
 In **light capture**, the extension reads console messages and network requests through site access and attaches Chrome's debugger only briefly for DOM, style, screenshot or reload commands. In **full capture**, Chrome keeps the debugger attached continuously and shows its debugging banner across tabs while it is on. You can switch **Allow actions** and **Full capture** at any time from the icon toggles on the shared-tab bar.
 
+Full capture is not available in [Firefox](/docs/browser/#firefox).
+
 ### Multiple sessions, site changes and stopping
 
 - **Share one tab with several sessions.** Open another session beside the tab and click **Share**. The tab is added to that session while existing sessions keep it, and each session keeps its own permissions and activity log. Full capture stays active while any of the tab's sessions has it on.

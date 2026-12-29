@@ -17,6 +17,9 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 ### Added
 
+- Install the browser extension in Firefox 140 and later. Agents can read a
+  shared tab and act on it, but full capture and some commands need Chrome. See
+  the [docs](https://pinrail.dev/docs/browser/#firefox).
 - Show which browser a shared tab is in, in the prompt that an agent receives
   and in `pinrail browser tabs`. Update the skill in Settings › Agents, which
   now lists what does not work in Firefox.

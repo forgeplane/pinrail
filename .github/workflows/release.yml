@@ -817,8 +817,10 @@ jobs:
             desktop/target/universal-apple-darwin/release/bundle/dmg/*.dmg
             cli-dist/*
 
-  # The browser extension, unpacked, as a zip on the release: until it is in
-  # the Chrome Web Store, a person loads it from there in Developer mode.
+  # The browser extension, unpacked, as a zip on the release for Chromium and
+  # one for Firefox. addons.mozilla.org also asks for the source code of an
+  # extension that is bundled, with the steps to build it, which are in
+  # extension/README.md.
   # It bundles libghostty-vt's WebAssembly, which needs Zig.
   extension:
     needs: [draft]
@@ -844,7 +846,7 @@ jobs:
         run: |
           npm ci
           npm test
-          npm run build
+          npm run build:firefox
       - name: Upload the extension
         env:
           GH_TOKEN: ${{ github.token }}
@@ -852,7 +854,13 @@ jobs:
         run: |
           set -eu
           (cd extension/dist && zip -qr "../../pinrail-extension-$VERSION.zip" .)
-          gh release upload "$GITHUB_REF_NAME" "pinrail-extension-$VERSION.zip" --repo "$GITHUB_REPOSITORY" --clobber
+          (cd extension/dist-firefox && zip -qr "../../pinrail-extension-firefox-$VERSION.zip" .)
+          git archive --format=zip --output "pinrail-extension-firefox-$VERSION-source.zip" HEAD -- \
+            . ':!website' ':!docs' ':!.github/assets'
+          gh release upload "$GITHUB_REF_NAME" "pinrail-extension-$VERSION.zip" \
+            "pinrail-extension-firefox-$VERSION.zip" "pinrail-extension-firefox-$VERSION-source.zip" \
+            --repo "$GITHUB_REPOSITORY" --clobber
+
   checksums:
     # the CI passed, on main or here. always(), as a test job skipped
     # because main's CI ran would otherwise skip this job too

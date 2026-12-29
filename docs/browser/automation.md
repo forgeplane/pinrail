@@ -25,6 +25,8 @@ pinrail browser navigate http://localhost:3000/settings
 
 If an action triggers a JavaScript `alert`, `confirm` or `prompt` dialog, the command returns immediately with the dialog's type and message so the agent can answer it with `pinrail browser dialog accept` or `dismiss`.
 
+In Firefox, the events are not trusted, and some commands are not available. See [Firefox](/docs/browser/#firefox).
+
 :::tip[Turn a one-off task into a reusable script]
 Because every browser action is a plain `pinrail browser` command, you can record a workflow once, have an agent turn it into a shell script, and re-run it whenever you need it again:
 
