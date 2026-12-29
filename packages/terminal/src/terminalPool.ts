@@ -104,6 +104,13 @@ export class PooledTerminal {
     });
     // a click in an observer's terminal takes control, as a key does
     this.element.addEventListener("pointerdown", () => this.takeControl());
+    // and the keyboard goes to the terminal, also from a click beside its
+    // rows, where the renderer hears nothing
+    this.element.addEventListener("mousedown", (event) => {
+      if (event.button !== 0 || event.defaultPrevented) return;
+      event.preventDefault();
+      this.view.focus();
+    });
     // files and images on the clipboard, before the renderer sees the paste
     this.element.addEventListener("paste", (event) => pasteInto(this.view, event), { capture: true });
     // files dropped on it, by their paths

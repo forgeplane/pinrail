@@ -24,6 +24,10 @@ The `pinrail` command ships inside the app and carries the app's version.
   and in `pinrail browser tabs`. Update the skill in Settings › Agents, which
   now lists what does not work in Firefox.
 
+### Fixed
+
+- Take the keyboard when you click the empty space beside a terminal's text.
+
 ## [0.9.1] - 2026-12-29
 
 ### Added

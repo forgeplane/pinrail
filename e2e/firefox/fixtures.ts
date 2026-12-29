@@ -80,7 +80,7 @@ export const test = base.extend<Fixtures>({
     const approved = await fetch(`${url}/api/v1/browser/pairings/${id}/approve`, {
       method: "POST",
       headers: { Authorization: `Bearer ${personToken}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ scopes: ["sessions:read", "sessions:message", "browser:link"] }),
+      body: JSON.stringify({ scopes: ["sessions:read", "sessions:message", "browser:link", "terminals:attach"] }),
     });
     expect(approved.status, await approved.text()).toBeLessThan(300);
     await expect.poll(() => attribute(panel, "#status", "title")).toMatch(/^Connected to Pinrail /);

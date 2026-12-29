@@ -152,6 +152,13 @@ export class Pointer {
     private readonly options: PointerOptions,
   ) {
     this.on("pointerdown", (e) => this.down(e as PointerEvent));
+    // the browser moves the focus and starts a selection of its own on the
+    // mouse's event, which Firefox does even after a cancelled pointer's; a
+    // cancelled pointer's event would keep this one from coming
+    this.on("mousedown", (e) => {
+      const press = e as MouseEvent;
+      if (press.button === 0 || this.reportsTo(press)) press.preventDefault();
+    });
     this.on("pointermove", (e) => this.move(e as PointerEvent));
     this.on("pointerup", (e) => this.up(e as PointerEvent));
     this.on("pointercancel", () => this.stopDrag());
@@ -223,7 +230,6 @@ export class Pointer {
     if (e.button === 0 && (this.options.mac ? e.metaKey : e.ctrlKey)) {
       const link = this.linkAt(cell);
       if (link) {
-        e.preventDefault();
         this.options.onLink(link.uri, e);
         return;
       }
@@ -233,11 +239,9 @@ export class Pointer {
       this.lastReported = cell;
       this.capture(e.pointerId);
       this.report(e, "press", buttonOf(e.button));
-      e.preventDefault();
       return;
     }
     if (e.button !== 0) return;
-    e.preventDefault();
     this.capture(e.pointerId);
     this.lastPress = pressOf(this.lastPress, e);
     this.clicks = this.lastPress.count;

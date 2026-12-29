@@ -98,6 +98,13 @@ test("a session's live terminal shows in the side panel, and takes typing", asyn
   await panel.keyboard.type("ls");
   await expect.poll(() => received.join("")).toBe("ls");
 
+  // a click below its rows gives it the keyboard too
+  const pane = (await panel.locator(".terminal-surface").boundingBox())!;
+  await panel.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await panel.mouse.click(pane.x + 40, pane.y + pane.height - 10);
+  await panel.keyboard.type(" -A");
+  await expect.poll(() => received.join("")).toBe("ls -A");
+
   // the thread is a click away, and opens at its newest entry
   await panel.getByRole("tab", { name: "Thread" }).click();
   await expect(panel.getByLabel("Thread").getByText("Step 40", { exact: true })).toBeInViewport();
