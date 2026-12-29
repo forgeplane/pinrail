@@ -62,22 +62,23 @@ pub fn confirms(prompt: &str, typed: &str, cut: bool) -> bool {
 /// (`/…/sessions/<agent>/<session>/files/<name>`, quoted or not), and
 /// without the `[Image #N]` placeholders an agent shows for an image.
 fn without_attachments(text: &str) -> String {
-    let kept: Vec<&str> = text.lines().filter(|l| !attached_path(l)).collect();
+    // the placeholders first: Claude Code puts one on the line of a path
     let mut out = String::new();
-    let mut rest = kept.join("\n");
+    let mut rest = text;
     while let Some(at) = rest.find("[Image #") {
         let after = &rest[at + "[Image #".len()..];
         let digits = after.chars().take_while(char::is_ascii_digit).count();
         if digits > 0 && after[digits..].starts_with(']') {
             out.push_str(&rest[..at]);
-            rest = after[digits + 1..].to_string();
+            rest = &after[digits + 1..];
         } else {
             out.push_str(&rest[..at + 1]);
-            rest = rest[at + 1..].to_string();
+            rest = &rest[at + 1..];
         }
     }
-    out.push_str(&rest);
-    out
+    out.push_str(rest);
+    let kept: Vec<&str> = out.lines().filter(|l| !attached_path(l)).collect();
+    kept.join("\n")
 }
 
 /// Whether a line is only the path of a file attached to a session.
@@ -361,7 +362,7 @@ impl super::Runtime {
                     )?;
                 }
             }
-            Err(RunError::NotTyped(why @ "not_foreground")) => {
+            Err(RunError::NotTyped(why @ ("not_foreground" | "needs_input"))) => {
                 self.move_message(agent, session, message, &["typing"], back(Some(why)))?;
             }
             Err(RunError::NotTyped("exited")) => {
@@ -431,7 +432,7 @@ impl super::Runtime {
     /// Delivers the message being typed into the session's agent, now that
     /// its terminal reports work: Pinrail types only into an idle agent, so
     /// the work is the message's. Hooks off, nothing else confirms it.
-    pub fn confirm_by_work(&self, agent: &str, session: &str) -> Result<(), RunError> {
+    pub(super) fn confirm_by_work(&self, agent: &str, session: &str) -> Result<(), RunError> {
         let typed = self.db.typed_messages(agent, session)?;
         if let Some(message) = typed.iter().find(|m| m.state == "typing") {
             self.move_message(
@@ -579,6 +580,13 @@ mod tests {
         ));
         // files alone
         assert!(confirms("[Image #1]", image, false));
+        // the image shown on the line of the other file's path
+        let folder = "/data/sessions/claude-code/ses_1/files";
+        assert!(confirms(
+            &format!("[Image #4] {folder}/notes v2.md"),
+            &format!("{folder}/notes v2.md\n\n{image}"),
+            false
+        ));
         assert!(!confirms(
             "Something else",
             &format!("Look\n\n{image}"),

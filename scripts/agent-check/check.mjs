@@ -3,7 +3,7 @@
 //
 //   node scripts/agent-check/check.mjs                 # every installed agent
 //   node scripts/agent-check/check.mjs claude-code     # only these
-//   node scripts/agent-check/check.mjs --no-build      # the desktop binary as it is
+//   node scripts/agent-check/check.mjs --no-build      # the desktop and host binaries as they are
 //   AGENT_CHECK_DIR=~/agent-check node scripts/agent-check/check.mjs   # the scratch folder
 //
 // A Pinrail core of its own runs headless on a scratch data directory, with
@@ -15,7 +15,7 @@
 // in is skipped.
 
 import { execFileSync, spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -91,6 +91,8 @@ async function startCore() {
   if (!args.includes("--no-build")) {
     console.log("agent-check: building the desktop app");
     execFileSync("cargo", ["build", "--quiet", "-p", "pinrail-desktop"], { cwd: desktop, stdio: "inherit" });
+    // the terminal host the core starts, which the desktop build leaves out
+    execFileSync("node", ["scripts/build-host.mjs", "--dev"], { cwd: path.join(desktop, "app"), stdio: "inherit" });
   }
   const bin = path.join(desktop, "target", "debug", "Pinrail");
   const hostBin = path.join(desktop, "target", "debug", "pinrail-host");
@@ -582,6 +584,104 @@ async function workItem(app, ctx) {
   return `${item.key} is claimed by the session`;
 }
 
+/** Claude Code asks how to resume an old, long session that it saved a
+ *  summary of: a message waits until the person has answered. The session is
+ *  made to look old and long in its transcript, with a summary beside it. */
+async function resumeMenu(app, ctx) {
+  if (ctx.id !== "claude-code") return "not asked by this agent";
+  if (!ctx.session) throw Object.assign(new Error("needs a new session"), { needs: true });
+  await app.api("POST", `/api/v1/runs/${ctx.run.id}/stop`, { force: true });
+  await ended(app, ctx.run);
+  const base = `/api/v1/sessions/${ctx.session.agent}/${ctx.session.id}`;
+  const agentSession = ctx.session.agent_session;
+  const projects = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"), "projects");
+  const transcript = fs
+    .readdirSync(projects)
+    .map((d) => path.join(projects, d, `${agentSession}.jsonl`))
+    .find((f) => fs.existsSync(f));
+  if (!transcript) throw new Error("the session's transcript was not found");
+  const text = fs
+    .readFileSync(transcript, "utf8")
+    .replace(/"timestamp":"([^"]+)"/g, (_, at) => `"timestamp":"${new Date(Date.parse(at) - 2 * 864e5).toISOString()}"`)
+    .replace(/"cache_read_input_tokens":\d+/g, '"cache_read_input_tokens":327000');
+  fs.writeFileSync(transcript, text);
+  const last = text
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l))
+    .findLast((r) => r.type === "assistant");
+  const createdAt = new Date(Date.parse(last.timestamp) + 1_000).toISOString();
+  const summaryText = "The person asked for single words, and the agent replied with them.";
+  const folder = transcript.replace(/\.jsonl$/, "");
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(
+    path.join(folder, "precompact.json"),
+    JSON.stringify({
+      version: 7,
+      sessionId: agentSession,
+      agentKey: "main",
+      model: last.message.model,
+      cliVersion: last.version,
+      createdAt,
+      precomputedAtUuid: last.uuid,
+      preCompactTokens: 324_000,
+      readyDurationMs: 30_000,
+      summaryText,
+      summaryMessages: [
+        {
+          type: "user",
+          message: { role: "user", content: summaryText },
+          isVisibleInTranscriptOnly: true,
+          isCompactSummary: true,
+          uuid: randomUUID(),
+          timestamp: createdAt,
+        },
+      ],
+      preserveUuids: [last.uuid],
+      attempt: 1,
+      groupsPreserved: 1,
+      totalGroups: 2,
+      forkAssistantMessageCount: 1,
+      totalUsage: last.message.usage,
+      leavesOutBlockedPrompts: true,
+    }),
+  );
+  const { run } = await app.api("POST", `${base}/resume`, { cols: 120, rows: 40 });
+  ctx.run = run;
+  const prompt = "Reply with only the word PURPLE, in capitals, and nothing else.";
+  const sent = await app.api("POST", `${base}/messages`, { text: prompt });
+  const message = async () => (await thread(app, ctx)).messages.find((m) => m.id === sent.id);
+  const menu = /Resume full session as-is/;
+  await until(async () => menu.test(await screen(app, run)), "Claude Code to ask how to resume", 30_000);
+  await until(async () => (await message()).held === "needs_input", "the message to wait for the answer", 10_000).catch(
+    async (error) => {
+      throw new Error(`${error.message}: ${JSON.stringify(await message())}`);
+    },
+  );
+  // longer than a message waits before it is typed
+  await sleep(3_000);
+  if (!menu.test(await screen(app, run))) throw new Error("the menu was answered without the person");
+  await press(app, run, ["\r"]);
+  const delivered = await until(
+    async () => {
+      const m = await message();
+      return m.state === "delivered" ? m : null;
+    },
+    "the message to be delivered after the answer",
+    60_000,
+  );
+  await shownOnce(app, ctx, delivered, prompt);
+  await waitForScreen(
+    app,
+    ctx,
+    run,
+    ctx.agent,
+    { test: (t) => /\bPURPLE\b/.test(answer(t)) },
+    "the agent to answer PURPLE",
+  );
+  return "the message waited for the person's answer";
+}
+
 /** The checks, in order: a check may use what an earlier one left in `ctx`. */
 const CHECKS = [
   ["New session", newSession],
@@ -591,6 +691,7 @@ const CHECKS = [
   ["Message while working", busyMessage],
   ["Message with files", filesMessage],
   ["Files alone", filesAlone],
+  ["Message at a resume menu", resumeMenu],
   ["Start on a work item", workItem],
 ];
 

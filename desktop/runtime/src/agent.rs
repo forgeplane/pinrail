@@ -474,6 +474,9 @@ pub struct SubmitPlan {
     pub clear: &'static str,
     /// The hook event, as Pinrail names it, that reports the prompt.
     pub confirms: Option<&'static str>,
+    /// Whether the agent's `blocked` records can be trusted to mean that it
+    /// waits for the person, so that nothing is typed after one.
+    pub trusts_blocked: bool,
 }
 
 /// The plan of Claude Code and Codex: a bracketed paste, 150 ms for the
@@ -486,6 +489,7 @@ pub(crate) const PASTE_AND_ENTER: SubmitPlan = SubmitPlan {
     submit: "\r",
     clear: "",
     confirms: Some("prompt"),
+    trusts_blocked: true,
 };
 
 /// Adds the first task to a command as its last argument, after `--`, so

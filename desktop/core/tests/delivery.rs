@@ -714,6 +714,90 @@ async fn without_hooks_the_terminal_confirms_a_typed_message_and_lets_the_next_t
     }
 }
 
+/// Starts the stand-in `claude` in `folder`, which writes the status records
+/// a test gives it and what it hears, and returns its session.
+async fn recording(app: &App, folder: &std::path::Path) -> String {
+    std::fs::create_dir_all(folder).unwrap();
+    std::fs::write(folder.join("records"), "").unwrap();
+    let (status, started) = call(
+        app,
+        "POST",
+        "/api/v1/runs",
+        Some(json!({"agent": "claude-code", "folder": folder})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{started}");
+    file(folder.join("token")).await;
+    started["session"]["id"].as_str().unwrap().to_string()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_waits_while_the_agent_asks_something_at_its_start() {
+    let app = linked().await;
+    let folder = app.dir.path().join("app");
+    let session = recording(&app, &folder).await;
+
+    // idle at first, then a menu opens before the message is typed
+    report(&app, &session, "started", json!({})).await;
+    let sent = send(&app, &session, "Use the v2 endpoint.").await;
+    message_becomes(&app, &session, &sent["id"], |m| m["state"] == "typing").await;
+    common::record(
+        &folder,
+        "state=blocked:app=claude-code:msg=ZGlhbG9nIG9wZW4=",
+    )
+    .await;
+    message_becomes(&app, &session, &sent["id"], |m| m["held"] == "needs_input").await;
+    assert!(!folder.join("heard").exists(), "typed into the menu");
+
+    // the person answers the menu
+    common::record(&folder, "state=idle:app=claude-code").await;
+    heard_text(&folder, "Use the v2 endpoint.").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn work_that_is_not_the_message_s_does_not_confirm_it() {
+    let app = linked().await;
+    let folder = app.dir.path().join("app");
+    let session = recording(&app, &folder).await;
+    let transcript = app.dir.path().join("transcript.jsonl");
+    let prompt = |id: &str, text: &str| {
+        let line = json!({"type": "user", "promptId": id, "origin": {"kind": "human"},
+            "isSidechain": false, "timestamp": chrono::Utc::now().to_rfc3339(),
+            "message": {"role": "user", "content": text}});
+        format!("{line}\n")
+    };
+    let first = prompt("p1", "Check the release notes");
+    std::fs::write(&transcript, &first).unwrap();
+    report(
+        &app,
+        &session,
+        "started",
+        json!({ "transcript_path": transcript }),
+    )
+    .await;
+    let sent = send(&app, &session, "Use the v2 endpoint.").await;
+    heard_text(&folder, "Use the v2 endpoint.").await;
+
+    // the agent works, but its last prompt is still the one before
+    common::record(&folder, "state=working:app=claude-code").await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    message_becomes(&app, &session, &sent["id"], |m| m["state"] == "typing").await;
+
+    // its prompt hook was lost: the transcript has the message at the end
+    std::fs::write(&transcript, first + &prompt("p2", "Use the v2 endpoint.")).unwrap();
+    common::record(&folder, "state=done:app=claude-code").await;
+    message_becomes(&app, &session, &sent["id"], |m| m["state"] == "delivered").await;
+
+    // a command of the agent's own is no prompt: its work confirms it
+    let command = send(&app, &session, "/compact").await;
+    heard_text(&folder, "/compact").await;
+    common::record(&folder, "state=working:app=claude-code").await;
+    message_becomes(&app, &session, &command["id"], |m| {
+        m["state"] == "delivered"
+    })
+    .await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_message_waits_for_the_agent_to_start_and_can_be_typed_sooner() {
     let app = linked().await;

@@ -122,7 +122,7 @@ pub enum RunError {
     /// Pinrail cannot resume the session, as the message says.
     NotResumable(String),
     /// The host did not type the message: `used_since_idle`,
-    /// `not_foreground`, `exited`, `busy`, or `not_typed` for an agent
+    /// `not_foreground`, `needs_input`, `exited`, `busy`, or `not_typed` for an agent
     /// Pinrail does not type into.
     NotTyped(&'static str),
     Core(Error),
@@ -168,6 +168,7 @@ impl std::fmt::Display for RunError {
                 match *code {
                     "used_since_idle" => "You used the terminal after the agent finished.",
                     "not_foreground" => "Another program holds the agent's terminal.",
+                    "needs_input" => "The agent waits for your answer in its terminal.",
                     "exited" => "The agent has exited.",
                     "busy" => "Another message is being typed.",
                     _ => "Pinrail does not type messages into this agent.",
@@ -712,6 +713,7 @@ impl super::Runtime {
                     "expect_pid": row.process.as_ref().map(|(pid, _)| pid),
                     "idle_since": idle_since.map(crate::reviews::iso),
                     "anyway": anyway,
+                    "unless_blocked": plan.trusts_blocked,
                 }),
             )
             .await;
@@ -720,6 +722,7 @@ impl super::Runtime {
             Err(HostError::Refused { code, message }) => Err(match code.as_str() {
                 "used_since_idle" => RunError::NotTyped("used_since_idle"),
                 "not_foreground" => RunError::NotTyped("not_foreground"),
+                "needs_input" => RunError::NotTyped("needs_input"),
                 "busy" => RunError::NotTyped("busy"),
                 "exited" | "not_found" => RunError::NotTyped("exited"),
                 _ => RunError::StartFailed(message),
@@ -754,6 +757,7 @@ impl super::Runtime {
                 "expect_pid": row.process.as_ref().map(|(pid, _)| pid),
                 "idle_since": crate::reviews::iso(typed_at),
                 "anyway": false,
+                "unless_blocked": plan.trusts_blocked,
             }),
         )
         .await
@@ -762,6 +766,7 @@ impl super::Runtime {
             HostError::Refused { code, message } => match code.as_str() {
                 "used_since_idle" => RunError::NotTyped("used_since_idle"),
                 "not_foreground" => RunError::NotTyped("not_foreground"),
+                "needs_input" => RunError::NotTyped("needs_input"),
                 "busy" => RunError::NotTyped("busy"),
                 "exited" | "not_found" => RunError::NotTyped("exited"),
                 _ => RunError::StartFailed(message),

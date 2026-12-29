@@ -458,6 +458,7 @@ fn message(text: &str, settle: Duration) -> Submit {
         expect_pid: None,
         idle_since: None,
         anyway: false,
+        unless_blocked: false,
     }
 }
 
@@ -473,6 +474,33 @@ async fn the_person_s_keys_wait_until_the_message_is_submitted() {
     typed.await.unwrap();
     let screen = shows(&terminal, "got:").await;
     assert!(screen.contains("got: a b \\r Z Y"), "{screen}");
+}
+
+// ConPTY drops the status records a program writes
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_is_not_typed_into_a_menu_that_opens_while_it_waits() {
+    // the menu opens after the message starts to wait for the program to go
+    // quiet, and reads one key
+    let (terminal, _dir) = terminal(
+        "stty raw -echo; echo ready; sleep 0.3; \
+         printf '\\033]7501;state=blocked:app=claude-code\\033\\\\menu'; \
+         r=$(dd bs=1 count=1 2>/dev/null | od -An -c | tr -s ' \\n' ' '); \
+         printf '\\r\\ngot:%s\\r\\n' \"$r\"; sleep 5",
+    );
+    shows(&terminal, "ready").await;
+    let waiting = Submit {
+        startup_quiet: Duration::from_millis(800),
+        unless_blocked: true,
+        ..message("ab", Duration::ZERO)
+    };
+    let typed = terminal.submit(waiting);
+    shows(&terminal, "menu").await;
+    // what the person presses in the menu meanwhile still reaches it
+    terminal.input(b"2".to_vec(), Input::Person);
+    assert_eq!(typed.await, Err(SubmitError::NeedsInput));
+    let screen = shows(&terminal, "got:").await;
+    assert!(screen.contains("got: 2"), "{screen}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

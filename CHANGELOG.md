@@ -104,6 +104,9 @@ The `pinrail` command ships inside the app and carries the app's version.
   checkout. Each was listed under its own folder's name.
 - Show the recent folders on the browser extension's **New session** page. The
   list was empty, and **Start** stayed disabled until you typed a path.
+- Fix a message lost when a long Claude Code session is resumed. It was typed
+  into the menu that asks how to resume, and showed as received. It now waits
+  until you answer the menu.
 
 ### Security
 

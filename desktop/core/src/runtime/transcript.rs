@@ -67,6 +67,40 @@ impl Runtime {
         self.ready_link(host).map(Transcripts::Server)
     }
 
+    /// Confirms the messages typed into the session's agent when its
+    /// terminal reports work, or the end of a turn, for a prompt whose hook
+    /// was lost. Work can be the agent's own, such as a compaction, so the
+    /// prompt in its transcript decides. Only when no transcript can be read
+    /// does the work itself confirm the message.
+    pub async fn confirm_by_terminal(
+        &self,
+        transcripts: Option<&Transcripts>,
+        agent: &str,
+        session: &str,
+        working: bool,
+    ) -> Result<(), super::runs::RunError> {
+        let typed = self.db.typed_messages(agent, session)?;
+        let Some(last) = typed.last() else {
+            return Ok(());
+        };
+        // the agent's own commands, such as /compact, are no prompts
+        let command = last.text.starts_with(['/', '!']);
+        if !command
+            && let Some(transcripts) = transcripts
+            && let Some(path) = self.db.transcript_path(agent, session)?
+            && let Some(turn) = transcripts.turn(agent, &path).await
+        {
+            if let Some(prompt) = &turn.prompt {
+                self.confirm(agent, session, prompt, false)?;
+            }
+            return Ok(());
+        }
+        if working {
+            self.confirm_by_work(agent, session)?;
+        }
+        Ok(())
+    }
+
     /// Completes the terminal's `report` for the session from the agent's
     /// transcript: its turn end takes the reply of the open turn, which no
     /// hook ended. Answers the report of the prompt to record first when the

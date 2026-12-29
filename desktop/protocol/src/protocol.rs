@@ -82,6 +82,7 @@ pub const METHODS: &[Method] = &[
             "expect_pid",
             "idle_since",
             "anyway",
+            "unless_blocked",
         ],
     },
     Method {

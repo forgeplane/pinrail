@@ -833,10 +833,11 @@ async fn record_program_status(app: &Arc<Pinrail>, host: &str, params: &Value) {
                 .as_bool()
                 .unwrap_or(true);
             // what a lost hook report would have said
-            let (prompt, texts) = match app.runtime().transcripts(host) {
+            let transcripts = app.runtime().transcripts(host);
+            let (prompt, texts) = match &transcripts {
                 Some(transcripts) => {
                     app.runtime()
-                        .from_transcript(&transcripts, &agent, &session, &mut report)
+                        .from_transcript(transcripts, &agent, &session, &mut report)
                         .await
                 }
                 None => (None, false),
@@ -858,9 +859,13 @@ async fn record_program_status(app: &Arc<Pinrail>, host: &str, params: &Value) {
             {
                 tracing::warn!("recording a program status failed: {error:?}");
             }
-            // the work confirms the message just typed
-            if report.event == crate::db::ReportEvent::Working
-                && let Err(error) = app.runtime().confirm_by_work(&agent, &session)
+            // the work, or the turn that ended, can be the typed message's
+            let working = report.event == crate::db::ReportEvent::Working;
+            if (working || matches!(report.event, crate::db::ReportEvent::TurnEnded { .. }))
+                && let Err(error) = app
+                    .runtime()
+                    .confirm_by_terminal(transcripts.as_ref(), &agent, &session, working)
+                    .await
             {
                 tracing::warn!("confirming a typed message failed: {error}");
             }

@@ -296,6 +296,9 @@ pub struct Submit {
     pub idle_since: Option<String>,
     /// Types even if the person used the terminal since `idle_since`.
     pub anyway: bool,
+    /// Refuses once the program reports that it waits for the person, as
+    /// with a menu it opens at its start, which would take the text's Enter.
+    pub unless_blocked: bool,
 }
 
 /// Why a message was not typed.
@@ -309,6 +312,8 @@ pub enum SubmitError {
     UsedSinceIdle,
     /// Another message is being typed.
     Busy,
+    /// The program waits for the person's answer.
+    NeedsInput,
 }
 
 impl SubmitError {
@@ -318,6 +323,7 @@ impl SubmitError {
             SubmitError::NotForeground => "not_foreground",
             SubmitError::UsedSinceIdle => "used_since_idle",
             SubmitError::Busy => "busy",
+            SubmitError::NeedsInput => "needs_input",
         }
     }
 }
@@ -538,6 +544,7 @@ impl Terminal {
             size: (cols, rows),
             ended: false,
             focus_reporting: false,
+            blocked: false,
             focus_asks: FocusAsks::default(),
             focused: false,
             kept: None,
@@ -804,6 +811,9 @@ struct Actor {
     for_viewers: Vec<u8>,
     /// Whether the program asked for focus reports (mode 1004).
     focus_reporting: bool,
+    /// Whether the program's last status record says it waits for the
+    /// person.
+    blocked: bool,
     /// The program's requests for focus reports, read across its output.
     focus_asks: FocusAsks,
     /// Whether a controlling viewer's window is focused and shows the
@@ -1420,6 +1430,17 @@ impl Actor {
 
     /// Writes the paste or the submit keys, when their time has come.
     fn type_on(&mut self) {
+        // the program can open a menu while the message waits: refused at
+        // once, so that the person's keys, held meanwhile, reach the menu
+        if self.blocked
+            && self
+                .typing
+                .as_ref()
+                .is_some_and(|t| t.submit.unless_blocked)
+        {
+            self.end_typing(Err(SubmitError::NeedsInput));
+            return;
+        }
         let Some(due) = self.typing_due() else {
             return;
         };
@@ -1465,15 +1486,24 @@ impl Actor {
             return;
         }
         let _ = input.send(keys(&typing.submit.submit, kitty));
-        if typing.focus_lent && self.focus_reporting && !self.focused {
-            let _ = input.send(b"\x1b[O".to_vec());
+        self.end_typing(Ok(()));
+    }
+
+    /// Ends the typing of a message with `result`: takes back the focus lent
+    /// for it, and writes the person's keys held meanwhile.
+    fn end_typing(&mut self, result: Result<(), SubmitError>) {
+        let Some(typing) = self.typing.take() else {
+            return;
+        };
+        if let Some(input) = &self.input {
+            if typing.focus_lent && self.focus_reporting && !self.focused {
+                let _ = input.send(b"\x1b[O".to_vec());
+            }
+            for held in self.held.drain(..) {
+                let _ = input.send(held);
+            }
         }
-        for held in self.held.drain(..) {
-            let _ = input.send(held);
-        }
-        if let Some(typing) = self.typing.take() {
-            let _ = typing.reply.send(Ok(()));
-        }
+        let _ = typing.reply.send(result);
     }
 
     /// Takes program output. While a viewer waits for a snapshot that the
@@ -1582,9 +1612,14 @@ impl Actor {
                 }),
             ),
             Signal::ProgramStatus(status) => {
+                let state = format!("{:?}", status.state).to_lowercase();
+                // a child's record, such as a subagent's, has an id
+                if status.id.is_empty() {
+                    self.blocked = state == "blocked";
+                }
                 let mut params = json!({
                     "terminal": terminal,
-                    "state": format!("{:?}", status.state).to_lowercase(),
+                    "state": state,
                 });
                 if let Some(wait) = status.wait {
                     params["kind"] = json!(format!("{wait:?}").to_lowercase());
@@ -1597,6 +1632,9 @@ impl Actor {
                     params["msg"] = json!(trimmed(&status.message, 240));
                 }
                 events.emit("program_status", params);
+                if self.blocked {
+                    self.type_on();
+                }
             }
             // a program that asks for focus reports learns at once whether
             // a focused viewer controls the terminal

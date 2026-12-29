@@ -321,6 +321,10 @@ pub(super) async fn submit(params: &Value, shared: &Shared) -> Result<Value, Fai
             .get("anyway")
             .and_then(Value::as_bool)
             .unwrap_or(false),
+        unless_blocked: params
+            .get("unless_blocked")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
     };
     let typed = with_terminal(params, shared, |t| Ok(t.submit(request)))?;
     typed

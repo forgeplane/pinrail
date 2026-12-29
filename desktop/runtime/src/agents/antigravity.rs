@@ -194,6 +194,8 @@ impl Agent for Antigravity {
     fn submit(&self) -> Option<SubmitPlan> {
         Some(SubmitPlan {
             confirms: Some("invocation"),
+            // it reports a plan approval while it is idle: `check_blocked`
+            trusts_blocked: false,
             ..PASTE_AND_ENTER
         })
     }
