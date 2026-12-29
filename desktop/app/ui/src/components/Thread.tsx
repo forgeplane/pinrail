@@ -1,17 +1,7 @@
 // An agent session's thread: the questions it asked, as the agent's
 // messages, and the reviews it sent, oldest first. Questions are answered
 // here, each with its chips or a reply box, and sent as a set.
-import {
-  ArrowDown,
-  ChevronDown,
-  Expand,
-  GitBranch,
-  MoreHorizontal,
-  PanelRightClose,
-  PanelRightOpen,
-  Pencil,
-  X,
-} from "lucide-react";
+import { ArrowDown, Expand, GitBranch, MoreHorizontal, PanelRightClose, PanelRightOpen, Pencil, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, type To } from "react-router";
 import { api, ApiError, errorMessage, inTauri } from "../api/client";
@@ -40,8 +30,7 @@ import { runtime } from "../api/runtime";
 import { MuteToggle } from "./MuteToggle";
 import { sessionGrid } from "./session/startRun";
 import { canOpenWhileRunning, canResume, resumeProblem } from "../lib/resume";
-import { agentWorks, STATE_LABEL, stateOf } from "../lib/sidebarSessions";
-import { useSessionList } from "../lib/useSessionList";
+import { agentWorks } from "../lib/sidebarSessions";
 import { isStopKey } from "../lib/terminalKeys";
 import { TerminalPane } from "./terminal/TerminalPane";
 import { finder, type Finder, type Found } from "../lib/findText";
@@ -66,7 +55,7 @@ import { ItemOpener, itemPath, useItemLinkClick } from "./ItemChip";
 import { ReviewOpener } from "./ReviewOpener";
 import { SessionMenu } from "./SessionMenu";
 import { AgentIcon, agentOf } from "@pinrail/agent-icons";
-import { PopoverMenu } from "./PopoverMenu";
+import { StartedSessions } from "./thread/StartedSessions";
 import { useDelegated } from "./thread/useDelegated";
 import { useToggleArchive } from "./ArchiveButton";
 import { PresenceChip } from "./PresenceChip";
@@ -1106,69 +1095,6 @@ function Repo({ repo, reference }: { repo: string; reference: string | null }) {
 /** The work items a session holds, on its header's meta line: one by its
  *  key and title, several by their first two keys and how many more, with
  *  every title on hover. */
-/** The sessions this session started, as a button that lists them with
- *  their states. Nothing shows while it has started none. */
-function StartedSessions({ session }: { session: Session }) {
-  const [total, setTotal] = useState(0);
-  const listed = useSessionList(50, true, null, (_, all) => setTotal(all), `${session.agent}/${session.id}`);
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const navigate = useNavigate();
-  // those that need the person first, then the rest as listed, newest first
-  const started = useMemo(
-    () =>
-      listed && [
-        ...listed.filter((s) => stateOf(s) === "needs_you"),
-        ...listed.filter((s) => stateOf(s) !== "needs_you"),
-      ],
-    [listed],
-  );
-  if (!started?.length) return null;
-  const all = Math.max(total, started.length);
-  const count = all === 1 ? "1 started session" : `${all} started sessions`;
-  const agents = [...new Set(started.map((s) => s.agent))];
-  return (
-    <span className="thread-meta-children">
-      <button
-        type="button"
-        className="thread-meta-children-button"
-        aria-haspopup="menu"
-        aria-expanded={anchor !== null}
-        data-testid="thread-started-sessions"
-        onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
-      >
-        <span className="thread-meta-children-agents" aria-hidden>
-          {agents.slice(0, 3).map((agent) => (
-            <AgentIcon key={agent} requestedBy={agent} size={13} />
-          ))}
-        </span>
-        {agents.length > 3 ? <span className="thread-meta-children-more">+{agents.length - 3}</span> : null}
-        {count}
-        <ChevronDown size={12} aria-hidden />
-      </button>
-      {anchor ? (
-        <PopoverMenu
-          anchor={anchor}
-          label="Started sessions"
-          onClose={() => setAnchor(null)}
-          entries={started.map((s) => {
-            const state = stateOf(s);
-            return {
-              label: sessionLabel(s),
-              mark: (
-                <span className={`agent-mark is-${state}`} role="img" aria-label={STATE_LABEL[state]}>
-                  <AgentIcon requestedBy={s.agent} size={14} />
-                </span>
-              ),
-              hint: `${STATE_LABEL[state]} · ${age(s.last_at)} ago`,
-              onPick: () => navigate(sessionPath(s)),
-            };
-          })}
-        />
-      ) : null}
-    </span>
-  );
-}
-
 function HeldItems({ items }: { items: { key: string; title: string }[] }) {
   const onLinkClick = useItemLinkClick();
   const shown = items.length === 1 ? items : items.slice(0, 2);

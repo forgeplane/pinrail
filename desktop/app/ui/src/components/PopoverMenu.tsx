@@ -8,6 +8,8 @@ import { useWindowKey } from "../lib/useWindowKey";
 import { createPortal } from "react-dom";
 import { viewportRect } from "../lib/viewport";
 
+type Fold = { open: boolean; onToggle: () => void };
+
 export type MenuEntry =
   | {
       kind?: "item";
@@ -36,6 +38,15 @@ export type MenuEntry =
       asks?: boolean;
       /** the pick leaves the menu open: one of several choices to check */
       stays?: boolean;
+      /** a second line, such as what a session is doing */
+      detail?: string;
+      /** the detail asks something of the person */
+      asks_person?: boolean;
+      /** how deep it is nested under the entries before it */
+      depth?: number;
+      /** the entries nested under it, which its count shows and hides, as →
+       *  and ← do */
+      branch?: Fold & { count: number; needs: boolean };
     }
   | {
       /** opens the entries beside it, on hover, on a click or with → */
@@ -44,7 +55,9 @@ export type MenuEntry =
       mark?: ReactNode;
       entries: MenuEntry[];
     }
-  | { kind: "heading"; label: string }
+  | { kind: "heading"; label: string; count?: number; needs?: boolean }
+  /** shows and hides the entries after it, which its holder lists */
+  | ({ kind: "fold"; label: string; count: number } & Fold)
   | { kind: "separator" };
 
 /** How long the pointer may cross other rows on its way to an open submenu
@@ -69,6 +82,7 @@ export function PopoverMenu({
   onClose,
   align = "left",
   fill = false,
+  className = "",
 }: {
   anchor: HTMLElement;
   label: string;
@@ -78,6 +92,7 @@ export function PopoverMenu({
   align?: "left" | "right";
   /** the menu is at least as wide as the button */
   fill?: boolean;
+  className?: string;
 }) {
   const menu = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number; maxHeight?: number } | null>(null);
@@ -161,6 +176,12 @@ export function PopoverMenu({
         requestAnimationFrame(() => focused.parentElement?.querySelector<HTMLElement>(".menu-submenu button")?.focus());
         return;
       }
+      const fold = focused.querySelector<HTMLElement>(".menu-branch") ?? focused.closest<HTMLElement>(".menu-fold");
+      if (fold && (event.key === "ArrowRight" || event.key === "ArrowLeft")) {
+        event.preventDefault();
+        if ((focused.getAttribute("aria-expanded") === "true") === (event.key === "ArrowLeft")) fold.click();
+        return;
+      }
       if (event.key === "ArrowLeft" && list?.classList.contains("menu-submenu")) {
         event.preventDefault();
         list.parentElement?.querySelector<HTMLElement>(":scope > button")?.focus();
@@ -182,9 +203,29 @@ export function PopoverMenu({
       if (entry.kind === "separator") return <hr key={i} className="menu-separator" />;
       if (entry.kind === "heading")
         return (
-          <div key={i} className="menu-heading">
-            {entry.label}
+          <div key={i} className={`menu-heading ${entry.needs ? "is-needs_you" : ""}`}>
+            {entry.count === undefined ? (
+              entry.label
+            ) : (
+              <span>
+                {entry.label} <span className="menu-count">{entry.count}</span>
+              </span>
+            )}
           </div>
+        );
+      if (entry.kind === "fold")
+        return (
+          <button
+            key={i}
+            type="button"
+            role="menuitem"
+            aria-expanded={entry.open}
+            className="menu-item menu-fold"
+            onClick={entry.onToggle}
+          >
+            <ChevronRight size={12} className="menu-fold-chevron" aria-hidden />
+            {entry.label} <span className="menu-count">{entry.count}</span>
+          </button>
         );
       if (entry.kind === "submenu")
         return (
@@ -213,12 +254,30 @@ export function PopoverMenu({
           </div>
         );
       const Icon = entry.icon;
+      const { branch, depth = 0 } = entry;
+      const toggle = branch ? (
+        // the arrow keys do the same from the row, which has the focus
+        <span
+          className={`menu-branch ${branch.needs && !branch.open ? "is-needs_you" : ""}`}
+          title={branch.open ? "Hide the sessions it started" : "Show the sessions it started"}
+          onClick={(event) => {
+            event.stopPropagation();
+            branch.onToggle();
+          }}
+        >
+          <ChevronRight size={12} className="menu-fold-chevron" aria-hidden />
+          {branch.count}
+        </span>
+      ) : null;
+      const name = <span className="menu-label truncate">{entry.label}</span>;
       return (
         <button
           key={i}
           type="button"
           role="menuitem"
-          className={`menu-item ${entry.danger ? "is-danger" : ""}`}
+          className={`menu-item ${entry.danger ? "is-danger" : ""} ${entry.detail ? "has-detail" : ""}`}
+          style={depth ? { paddingLeft: 8 + depth * 20 } : undefined}
+          aria-expanded={branch?.open}
           disabled={!!entry.disabled}
           title={entry.disabled ?? entry.tooltip}
           aria-label={entry.action ? `${entry.action} ${entry.label}` : undefined}
@@ -227,13 +286,29 @@ export function PopoverMenu({
             entry.onPick();
           }}
         >
+          {Array.from({ length: depth }, (_, level) => (
+            <span key={level} className="menu-rail" style={{ left: 16 + level * 20 }} aria-hidden />
+          ))}
           {Icon ? <Icon size={14} className="menu-icon" aria-hidden /> : null}
           {entry.mark ? (
             <span className="menu-mark" aria-hidden="true">
               {entry.mark}
             </span>
           ) : null}
-          <span className="menu-label truncate">{entry.label}</span>
+          {entry.detail ? (
+            <span className="menu-lines">
+              <span className="menu-line">
+                {name}
+                {toggle}
+              </span>
+              <span className={`menu-detail truncate ${entry.asks_person ? "is-needs_you" : ""}`}>{entry.detail}</span>
+            </span>
+          ) : (
+            <>
+              {name}
+              {toggle}
+            </>
+          )}
           {entry.hint ? <span className="menu-hint">{entry.hint}</span> : null}
           {entry.action ? <span className="menu-action">{entry.action}</span> : null}
           {/* beside a shortcut, the check follows the name, and the shortcuts
@@ -262,7 +337,7 @@ export function PopoverMenu({
   return createPortal(
     <div
       ref={menu}
-      className={`menu-popup ${align === "right" ? "opens-left" : ""}`}
+      className={`menu-popup ${align === "right" ? "opens-left" : ""} ${className}`}
       role="menu"
       aria-label={label}
       style={{

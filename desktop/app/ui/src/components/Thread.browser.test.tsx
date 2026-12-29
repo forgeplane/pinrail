@@ -630,12 +630,37 @@ test("a started session names the session that started it, and that session list
   // the session that started two
   core.answer("session", () => ({ ...shown, session: session({ id: "p", title: "Delegate the fixes" }) }));
   core.answer("items", { items: [] });
-  // two of the many it started, newest first, with one needing the person
+  const working = (id: string, title: string, text: string) => ({
+    ...session({ id, title, attention: "working" }),
+    status: { id: 1, kind: "step" as const, text, at: "2026-11-19T09:00:00Z" },
+    presence: {
+      state: "working" as const,
+      wait: null,
+      stop_reason: null,
+      since: "2026-11-19T09:00:00Z",
+      turn: 1,
+      turn_started: null,
+      finished_at: null,
+      seen_at: null,
+      updated_at: "2026-11-19T09:00:00Z",
+      attention: "working" as const,
+    },
+  });
+  // some of the many it started, newest first
   const started = [
     session({ id: "c-2", title: "Fix the cache", attention: "finished" }),
     session({ id: "c-1", agent: "codex", title: "Fix the login", waiting: { questions: 1, reviews: 0 } }),
     session({ id: "c-3", agent: "antigravity", title: "Fix the docs" }),
     session({ id: "c-4", agent: "opencode", title: "Fix the paths" }),
+    working("c-5", "Fix the tests", "Running them again"),
+    { ...working("c-6", "Fix the build", ""), attention: "stopped" as const },
+    // what one of them started, which asks the person something
+    session({
+      id: "g-1",
+      title: "Find the flaky test",
+      parent: { agent: "claude-code", id: "c-5" },
+      waiting: { questions: 1, reviews: 0 },
+    }),
   ];
   core.answer("sessions", { sessions: started, total: 60 });
   await render(<Thread session={{ agent: "claude-code", id: "p" }} />, { route: "/sessions/claude-code/p" });
@@ -645,16 +670,32 @@ test("a started session names the session that started it, and that session list
   expect(button.element().textContent).toContain("+1");
   await button.click();
   const menu = page.getByRole("menu", { name: "Started sessions" });
-  // the one that needs the person first
+  // by state: those that need the person first, or that started one that
+  // does, and the stopped ones left out
+  const CLOSED = ["Fix the login", "Fix the tests", "Fix the cache", "Fix the docs", "Fix the paths", undefined];
   const entries = () =>
     menu
       .getByRole("menuitem")
       .elements()
       .map((e) => e.querySelector(".menu-label")?.textContent);
-  await expect.poll(entries).toEqual(["Fix the login", "Fix the cache", "Fix the docs", "Fix the paths"]);
-  await expect
-    .poll(() => menu.getByRole("menuitem", { name: /Fix the login/ }).element().textContent)
-    .toContain("Needs you");
+  await expect.poll(entries).toEqual(CLOSED);
+  const headings = () => [...menu.element().querySelectorAll(".menu-heading")].map((e) => e.textContent);
+  expect(headings()).toEqual(["Needs you 2", "Finished and idle 3"]);
+  expect(button.element().textContent).toContain("2 need you");
+  const row = (name: RegExp) => menu.getByRole("menuitem", { name });
+  expect(row(/Fix the login/).element().textContent).toContain("1 question for you");
+  expect(row(/Fix the tests/).element().textContent).toContain("Running them again");
+
+  // what one started shows under it, and hides again with the keyboard
+  await row(/Fix the tests/)
+    .getByTitle("Show the sessions it started")
+    .click();
+  await expect.poll(entries).toEqual(["Fix the login", "Fix the tests", "Find the flaky test", ...CLOSED.slice(2)]);
+  (row(/Fix the tests/).element() as HTMLElement).focus();
+  await userEvent.keyboard("{ArrowLeft}");
+  await expect.poll(entries).toEqual(CLOSED);
+  await row(/Stopped/).click();
+  await expect.element(row(/Fix the build/)).toBeVisible();
   await menu.getByRole("menuitem", { name: /Fix the cache/ }).click();
   await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
 });

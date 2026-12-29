@@ -56,7 +56,7 @@ const listed = (sessions: Session[] | null, notice: Notice) => {
 /** The first `limit` sessions, with the archived ones when asked, read
  *  again on `reload` and on the notices that can change them. `onRead` is
  *  called with each list read, and how many sessions match in all. `parent`, as `agent/id`, keeps the sessions
- *  that session started: such a list is read again only for a notice about
+ *  that session started, at any depth: such a list is read again only for a notice about
  *  one of them or for a new run. */
 export function useSessionList(
   limit: number,
@@ -100,6 +100,7 @@ export function useSessionList(
             limit: String(limit),
             include_archived: archived ? "true" : undefined,
             parent,
+            nested: parent ? "true" : undefined,
             workspace,
           });
           if (!open.current) return;

@@ -34,6 +34,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   card in the sidebar.
 - Choose the host in the browser extension's **New session** page, to start an
   agent on a remote host.
+- Group the sessions that a session started by state in its header's list, with
+  what each agent is doing. The list also shows the sessions that those started.
 - Add `pinrail archive` and `pinrail unarchive`. An agent can archive the
   sessions it started, and bring them back. Update the skill in Settings ›
   Agents.

@@ -765,6 +765,7 @@ async fn sessions(
                     .ok_or_else(|| Error::invalid("parent", "must be agent/session"))?,
             ),
         },
+        nested: params.get("nested").is_some_and(|v| v == "true"),
         agent: text("agent"),
         repo: text("repo"),
         project: text("project"),

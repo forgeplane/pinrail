@@ -2516,6 +2516,36 @@ async fn parent_session(app: &App) -> String {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_sessions_a_session_started_list_those_below_them_when_asked() {
+    let app = linked().await;
+    let parent = parent_session(&app).await;
+    let work = folder(&app, "app");
+    let start = async |parent: &str| {
+        let body = json!({"agent": "claude-code", "folder": work,
+                          "parent": {"agent": "claude-code", "session": parent}});
+        let (status, started) = call(&app, "POST", "/api/v1/runs", Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{started}");
+        started["session"]["id"].as_str().unwrap().to_string()
+    };
+    let child = start(&parent).await;
+    let grandchild = start(&child).await;
+    let below = start(&grandchild).await;
+
+    let listed = async |query: &str| {
+        let path = format!("/api/v1/sessions?parent=claude-code/{parent}{query}");
+        let (_, list) = call(&app, "GET", &path, None).await;
+        let ids = list["sessions"].as_array().unwrap().iter();
+        ids.map(|s| s["id"].as_str().unwrap().to_string())
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    assert_eq!(listed("").await, [child.clone()].into());
+    assert_eq!(
+        listed("&nested=true").await,
+        [child, grandchild, below].into()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_run_started_from_a_session_records_it_as_its_parent() {
     let app = linked().await;
     let parent = parent_session(&app).await;

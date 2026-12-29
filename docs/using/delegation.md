@@ -29,7 +29,11 @@ To list every session on its own row instead, turn off **Nest started sessions**
 
 ### In the session that started them
 
-The header of a session that started others shows their agents' icons and how many there are, such as **3 started sessions**. Click it to list them, with the state of each and when it last changed; the sessions that need you come first. Click one to open it.
+The header of a session that started others shows their agents' icons and how many there are, such as **3 started sessions**. Beside the number, it shows how many need you or, when none does, how many are working. Click it to list them, and click a session to open it.
+
+The list groups the sessions by state, and those that need you come first. The line under a name shows what the agent is doing or what it needs from you. The stopped sessions are hidden until you click **Stopped**.
+
+A number beside a name shows how many sessions that session started in turn. Click the number to show them under it. The number is yellow when one of them needs you.
 
 ![The header of the session that started three others, with its list open. It lists the three sessions, each with its state, such as Finished or Stopped, and when it last changed.](screenshot:delegation-started "The list of the sessions it started, with the state of each.")
 

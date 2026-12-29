@@ -1383,6 +1383,97 @@ a.ref-pill:hover {
   font-size: var(--text-xs);
   color: var(--faint);
 }
+.menu-count {
+  margin-left: 2px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.menu-heading.is-needs_you,
+.menu-heading.is-needs_you .menu-count,
+.menu-detail.is-needs_you {
+  color: var(--attention-warn);
+}
+/* a row that shows and hides those after it, under a line */
+.menu-fold {
+  position: relative;
+  gap: 5px;
+  margin-top: 9px;
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+.menu-fold::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--border);
+}
+.menu-item[aria-expanded="true"] .menu-fold-chevron {
+  transform: rotate(90deg);
+}
+/* an entry with a second line, whose mark and time stay on the first */
+.menu-item.has-detail {
+  align-items: flex-start;
+}
+.menu-item.has-detail > .menu-mark {
+  flex: none;
+  margin-top: 3px;
+}
+.menu-lines {
+  display: grid;
+  min-width: 0;
+}
+.menu-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.menu-detail {
+  color: var(--faint);
+  font-size: var(--text-sm);
+}
+/* how many entries are nested under one, which shows and hides them */
+.menu-branch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 18px;
+  padding: 0 5px 0 2px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--dim);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.menu-branch:hover {
+  color: var(--text);
+}
+.menu-branch.is-needs_you {
+  color: var(--attention-warn);
+}
+.menu-rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--border);
+}
+/* the sessions a session started: as wide whatever is open in it */
+.started-sessions-menu {
+  --mark-ring: var(--bg-panel);
+  width: min(400px, calc(100vw - 8px));
+}
+.started-sessions-menu .menu-item {
+  position: relative;
+}
+.started-sessions-menu .menu-hint {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
 .menu-reset {
   border: 0;
   background: none;
@@ -12904,6 +12995,12 @@ body.is-resizing-rows {
   margin-left: -2px;
   color: var(--faint);
   font-size: var(--text-xs);
+}
+.thread-meta-children-now {
+  color: var(--faint);
+}
+.thread-meta-children-now.is-needs_you {
+  color: var(--attention-warn);
 }
 /* without the start time before it, it is a part of the line of its own */
 @container (max-width: 680px) {

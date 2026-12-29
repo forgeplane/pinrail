@@ -250,6 +250,8 @@ pub struct SessionFilters {
     pub element: Option<u32>,
     /// only the sessions this session started, as `(agent, id)`
     pub parent: Option<(String, String)>,
+    /// with `parent`, also the sessions those started, at any depth
+    pub nested: bool,
     /// only sessions with something waiting for the person
     pub waiting: bool,
     /// only sessions whose agent runs in Pinrail's terminal host
@@ -808,12 +810,26 @@ impl Db {
         if let Some((agent, id)) = &filters.parent {
             args.push(agent.clone());
             args.push(id.clone());
-            wheres.push(format!(
-                "EXISTS (SELECT 1 FROM run_sessions b JOIN run_parents rp ON rp.run_id = b.run_id
-                 WHERE b.agent = s.agent AND b.session = s.id AND rp.agent = ?{} AND rp.session = ?{})",
-                args.len() - 1,
-                args.len()
-            ));
+            let (agent, id) = (args.len() - 1, args.len());
+            wheres.push(if filters.nested {
+                format!(
+                    "(s.agent, s.id) IN (
+                       WITH RECURSIVE below(agent, id) AS (
+                         VALUES (?{agent}, ?{id})
+                         UNION
+                         SELECT b.agent, b.session FROM below
+                         JOIN run_parents rp ON rp.agent = below.agent AND rp.session = below.id
+                         JOIN run_sessions b ON b.run_id = rp.run_id
+                       )
+                       SELECT agent, id FROM below WHERE NOT (agent = ?{agent} AND id = ?{id}))"
+                )
+            } else {
+                format!(
+                    "EXISTS (SELECT 1 FROM run_sessions b JOIN run_parents rp ON rp.run_id = b.run_id
+                     WHERE b.agent = s.agent AND b.session = s.id
+                       AND rp.agent = ?{agent} AND rp.session = ?{id})"
+                )
+            });
         }
         if let Some(text) = &filters.text {
             for word in text.split_whitespace() {
