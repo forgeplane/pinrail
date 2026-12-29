@@ -3957,7 +3957,7 @@ checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pinrail-channel"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "snow",
  "tokio",
@@ -3965,7 +3965,7 @@ dependencies = [
 
 [[package]]
 name = "pinrail-core"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -4004,7 +4004,7 @@ dependencies = [
 
 [[package]]
 name = "pinrail-desktop"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "base64 0.22.1",
  "block2",
@@ -4043,7 +4043,7 @@ dependencies = [
 
 [[package]]
 name = "pinrail-format"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "chrono",
  "jsonschema",
@@ -4058,7 +4058,7 @@ dependencies = [
 
 [[package]]
 name = "pinrail-host"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "async-compression",
  "base64 0.22.1",
@@ -4081,7 +4081,7 @@ dependencies = [
 
 [[package]]
 name = "pinrail-host-client"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -4099,7 +4099,7 @@ dependencies = [
 
 [[package]]
 name = "pinrail-protocol"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "async-compression",
  "base64 0.22.1",
@@ -4110,7 +4110,7 @@ dependencies = [
 
 [[package]]
 name = "pinrail-runtime"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "chrono",
  "libc",
@@ -4124,7 +4124,7 @@ dependencies = [
 
 [[package]]
 name = "pinrail-screen"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "proptest",
  "serde_json",
