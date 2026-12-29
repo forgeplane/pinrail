@@ -23,6 +23,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Show which browser a shared tab is in, in the prompt that an agent receives
   and in `pinrail browser tabs`. Update the skill in Settings › Agents, which
   now lists what does not work in Firefox.
+- Attach files to a page with `pinrail browser upload` in Firefox, and from an
+  agent on a remote host.
 
 ### Changed
 

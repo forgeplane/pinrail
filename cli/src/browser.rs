@@ -11,7 +11,9 @@ use clap::{Args, Subcommand, ValueEnum};
 use serde_json::{Value, json};
 
 use crate::Output;
-use crate::api::Client;
+use crate::api::{ApiError, Client};
+use crate::attachments;
+use pinrail_format::attachments::MAX_PAGE_FILES_BYTES;
 use pinrail_runtime::detect as agent;
 
 #[derive(Args, Debug)]
@@ -491,7 +493,9 @@ enum BrowserCommand {
     },
     /// Attach local file(s) to an <input type="file"> element
     ///
-    /// Needs the person's permission for actions on the tab.
+    /// Needs the person's permission for actions on the tab. In Firefox, the
+    /// files can be 20 MB together at most. From a remote host, each file can
+    /// be 2.5 MB at most.
     ///
     ///     pinrail browser upload "input[type=file]" ./report.pdf
     #[command(verbatim_doc_comment)]
@@ -1172,8 +1176,8 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
         }
         BrowserCommand::Upload { selector, files } => {
             let mut resolved = Vec::with_capacity(files.len());
-            for path in files {
-                let abs = std::path::absolute(&path)
+            for path in &files {
+                let abs = std::path::absolute(path)
                     .with_context(|| format!("resolving {}", path.display()))?;
                 if !abs.is_file() {
                     anyhow::bail!("{} is not an existing file", path.display());
@@ -1181,7 +1185,13 @@ pub fn run(client: &Client, args: BrowserArgs, output: Output) -> Result<u8> {
                 resolved.push(abs.display().to_string());
             }
             let params = json!({ "selector": selector, "files": resolved });
-            output.data(&session.command("upload", params)?.0, uploaded);
+            let answer = match session.command("upload", params.clone()) {
+                Err(e) if needs_files(&e) => {
+                    session.command("upload", with_content(client, &files, params)?)?
+                }
+                answered => answered?,
+            };
+            output.data(&answer.0, uploaded);
         }
         BrowserCommand::Drag {
             source,
@@ -3016,6 +3026,50 @@ fn selected(answer: &Value) -> String {
     }
     dialog_notice(answer, &mut out);
     out
+}
+
+/// Whether the browser cannot read files by their paths, as Firefox never
+/// can, and no browser can when the agent runs on another machine.
+fn needs_files(error: &anyhow::Error) -> bool {
+    error
+        .downcast_ref::<ApiError>()
+        .is_some_and(|refusal| refusal.body["error"] == "files_needed")
+}
+
+/// The params of `upload` with the files' content, which this uploads to
+/// the app first.
+fn with_content(client: &Client, files: &[PathBuf], mut params: Value) -> Result<Value> {
+    let mut total = 0;
+    for path in files {
+        total += std::fs::metadata(path)
+            .with_context(|| format!("reading {}", path.display()))?
+            .len();
+    }
+    anyhow::ensure!(
+        total <= MAX_PAGE_FILES_BYTES,
+        "the files are {} together; this browser takes {} at most",
+        attachments::human(total),
+        attachments::human(MAX_PAGE_FILES_BYTES)
+    );
+    let mut sent = Vec::with_capacity(files.len());
+    // one at a time, as two files of different folders can have one name
+    for path in files {
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let source = attachments::Source {
+            path: path.clone(),
+            media_type: None,
+        };
+        let read = attachments::read(&[(name, source)].into())?;
+        attachments::upload(client, &read)?;
+        sent.extend(read.iter().map(|file| {
+            json!({ "name": file.name, "sha256": file.sha256, "media_type": file.media_type })
+        }));
+    }
+    params["attachments"] = json!(sent);
+    Ok(params)
 }
 
 fn uploaded(answer: &Value) -> String {

@@ -1,5 +1,9 @@
+import { createHash, randomBytes } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { letAgentsOpenTabs } from "../helpers/agentTabs";
 import { pinrail, pinrailWhileLoading } from "../helpers/pinrail";
+import { scratch } from "../helpers/scratch";
 import { beside, share } from "./sharing";
 import { attribute, expect, press, test } from "./fixtures";
 
@@ -70,12 +74,38 @@ test("an agent acts on a shared tab", async ({ firefox, panel, site }) => {
     ["card", "dragend"],
   ]);
 
+  // files, which Firefox lets no extension read: two of one name, and one of some size
+  const folder = scratch("pinrail-upload-");
+  fs.mkdirSync(path.join(folder, "old"));
+  const files = ["receipt.txt", "old/receipt.txt", "scan.png"].map((name) => path.join(folder, name));
+  fs.writeFileSync(files[0], "paid: 42 €");
+  fs.writeFileSync(files[1], "paid: 7 €");
+  const scan = randomBytes(6 * 1024 * 1024);
+  fs.writeFileSync(files[2], scan);
+  expect((await run("upload", "#receipts", ...files)).files).toHaveLength(3);
+  expect(await heard()).toEqual([
+    [
+      "receipts",
+      "change",
+      "receipt.txt text/plain 12",
+      "receipt.txt text/plain 11",
+      `scan.png image/png ${scan.length}`,
+    ],
+  ]);
+  const read = await page.evaluate(async () => {
+    const [first, second, image] = (document.getElementById("receipts") as HTMLInputElement).files!;
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", await image.arrayBuffer()));
+    return [await first.text(), await second.text(), [...hash].map((b) => b.toString(16).padStart(2, "0")).join("")];
+  });
+  expect(read).toEqual(["paid: 42 €", "paid: 7 €", createHash("sha256").update(scan).digest("hex")]);
+  expect(pinrail(["browser", "upload", "#email", files[0]], { env }).stderr).toContain("not a file input");
+  fs.truncateSync(files[2], 21 * 1024 * 1024);
+  expect(pinrail(["browser", "upload", "#receipts", files[2]], { env }).stderr).toContain("20 MB at most");
+
   // what Firefox leaves to the person
-  for (const args of [
-    ["upload", "#email", __filename],
-    ["dialog", "accept"],
-  ])
-    expect(pinrail(["browser", ...args], { env }).stderr).toContain("needs Chrome or another Chromium browser");
+  expect(pinrail(["browser", "dialog", "accept"], { env }).stderr).toContain(
+    "needs Chrome or another Chromium browser",
+  );
   page.once("dialog", (dialog) => setTimeout(() => void dialog.accept(), 8_000));
   await expect(run("click", "#remove")).rejects.toThrow("the person must answer it");
   await expect.poll(heard, { timeout: 10_000 }).toEqual([["remove", true]]);

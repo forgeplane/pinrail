@@ -262,7 +262,7 @@ async function navigate(tabId: number, params: Params): Promise<CommandResult> {
 }
 
 /** The commands that no browser without a debugger can run. */
-const DEBUGGER_ONLY = ["throttle", "body", "upload", "dialog"];
+const DEBUGGER_ONLY = ["throttle", "body", "dialog"];
 
 /** Names what a command asks for that only the debugger can do, for a browser without one, or null. */
 export function onlyWithDebugger({ command, params }: Pick<Command, "command" | "params">): string | null {

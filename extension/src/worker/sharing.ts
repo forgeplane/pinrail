@@ -40,7 +40,7 @@ import {
 } from "../shared/share";
 import type { ConsoleEntry } from "../shared/capture";
 import { RECORD_REQUESTS, RECORDING_NOW, type RecordingNow, type RecordRequest, type Step } from "../shared/recording";
-import type { DialogContext, OpenDialog } from "./actions";
+import { contentsOf, type DialogContext, type OpenDialog } from "./actions";
 import { runA11yCommand } from "./a11y";
 import { describe, runCommand, runSourceCommand } from "./commands";
 import { injectCapture, registerCapture, sitePattern, unregisterCapture, watchRequests } from "./light";
@@ -253,6 +253,9 @@ async function run(command: Command): Promise<CommandResult> {
       const only = onlyWithDebugger(command);
       if (only) throw new CommandError("invalid", needsDebugger(only));
     }
+    // the agent then sends the files themselves
+    if (command.command === "upload" && !contentsOf(command.params) && (command.params.remote || !hasDebugger()))
+      throw new CommandError("files_needed", "The browser cannot read the files by their paths. Send their content.");
     if (command.command === "throttle") {
       const answer = await throttle(command.tab, throttleOf(command.params));
       record(command.tab, session, { ...done, ms: Date.now() - started });
@@ -318,6 +321,7 @@ async function run(command: Command): Promise<CommandResult> {
     if (!openDialogs.has(command.tab)) void spotlightCommand(command.tab, command, share, entry);
     return answer;
   } catch (error) {
+    if (error instanceof CommandError && error.kind === "files_needed") throw error;
     const refused = error instanceof CommandError && error.kind === "actions_not_allowed";
     record(command.tab, session, {
       ...done,

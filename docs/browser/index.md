@@ -49,9 +49,10 @@ Firefox does not let extensions use its debugger. An agent can still read a shar
 | Feature | In Firefox |
 |---|---|
 | Full capture | Not available. Agents cannot read request and response bodies, WebSocket frames or `HttpOnly` cookies. |
-| `click`, `hover`, `type`, `press`, `select` and `drag` | Pinrail creates the events in the page. A page can tell them from your own input, because `isTrusted` is `false`, and may ignore them. `hover` does not apply `:hover` styles. |
+| `click`, `hover`, `type`, `press`, `select`, `upload` and `drag` | Pinrail creates the events in the page. A page can tell them from your own input, because `isTrusted` is `false`, and may ignore them. `hover` does not apply `:hover` styles. |
 | Dialogs such as `confirm` | You answer them yourself. |
-| `upload`, `throttle` and `dom --a11y` | Not available. |
+| `upload` | The files can be 20 MB together at most. |
+| `throttle` and `dom --a11y` | Not available. |
 | Screenshots with `--width` or `--scheme` | Not available. |
 | `styles` | Shows the file of each rule, without the line. |
 | Dictation | Not available. |

@@ -1429,6 +1429,11 @@ impl BrowserLink {
                 let (extension, number) = (held.extension.clone(), held.tab);
                 // the person's list shows what the agent was refused
                 if let Some(link) = inner.links.get(&extension) {
+                    let mut params = params;
+                    // the list shows an upload's names, not its content
+                    if let Some(params) = params.as_object_mut() {
+                        params.remove("contents");
+                    }
                     let refused = json!({
                         "t": "activity", "tab": number, "agent": agent, "session": session,
                         "command": command, "params": params, "title": title,

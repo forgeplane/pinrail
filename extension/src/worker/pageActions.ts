@@ -57,6 +57,33 @@ export function measureBox(this: unknown): BoxInfo {
   };
 }
 
+/** A file to attach, with its content in base64. */
+export type Content = { name: string; type: string; data: string };
+
+export type Attached =
+  { ok: true; files: { name: string; size: number; type: string }[] } | { ok: false; message: string };
+
+/** Attaches files to a file input from their content, and tells the page. */
+export function attachFiles(this: unknown, contents: Content[]): Attached {
+  const element = this instanceof Element ? this : (globalThis as { pinrailElement?: Element }).pinrailElement!;
+  if (!(element instanceof HTMLInputElement) || element.type !== "file")
+    return { ok: false, message: 'The element is not a file input (<input type="file">).' };
+  if (element.disabled) return { ok: false, message: "The file input is disabled." };
+  if (contents.length > 1 && !element.multiple)
+    return { ok: false, message: "The file input does not accept multiple files." };
+  const chosen = new DataTransfer();
+  for (const { name, type, data } of contents) {
+    const text = atob(data);
+    const bytes = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+    chosen.items.add(new File([bytes], name, { type }));
+  }
+  element.files = chosen.files;
+  element.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+  element.dispatchEvent(new Event("change", { bubbles: true }));
+  return { ok: true, files: Array.from(element.files ?? []).map(({ name, size, type }) => ({ name, size, type })) };
+}
+
 /** Picks the options of a select element, and tells the page. */
 export function chooseOptions(this: unknown, wanted: string[], mode: string): Chosen {
   const element = this instanceof Element ? this : (globalThis as { pinrailElement?: Element }).pinrailElement!;

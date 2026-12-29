@@ -17,10 +17,10 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
-type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
+pub(crate) type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 /// The origin of the extension that pairs, and of another one.
-const CHROME: &str = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+pub(crate) const CHROME: &str = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
 const OTHER: &str = "chrome-extension://ponmlkjihgfedcbaponmlkjihgfedcba";
 
 /// The secret the extension keeps, as it presents it.
@@ -29,9 +29,9 @@ const SECRET: &str = "5ec2e75ec2e75ec2e75ec2e75ec2e75ec2e75ec2e75ec2e75ec2e75ec2
 const AGENT: &str = "claude-code";
 
 /// A core served on a port of its own.
-struct Served {
-    app: App,
-    port: u16,
+pub(crate) struct Served {
+    pub(crate) app: App,
+    pub(crate) port: u16,
 }
 
 async fn served() -> Served {
@@ -51,7 +51,7 @@ async fn served_with(adjust: impl FnOnce(&mut Config)) -> Served {
 
 /// Pairs the extension at `origin` with these scopes, and answers its
 /// token and its id.
-async fn pair(app: &App, origin: &str, scopes: &[&str]) -> (String, String) {
+pub(crate) async fn pair(app: &App, origin: &str, scopes: &[&str]) -> (String, String) {
     let asking = json!({
         "name": "Pinrail",
         "browser": "Chrome",
@@ -84,7 +84,7 @@ async fn pair(app: &App, origin: &str, scopes: &[&str]) -> (String, String) {
 
 /// A session of the agent, as its first status creates it: the agent's own
 /// id for it is `name`. Answers Pinrail's id.
-async fn session(app: &App, name: &str) -> String {
+pub(crate) async fn session(app: &App, name: &str) -> String {
     let path = format!("/api/v1/sessions/{AGENT}/{name}/status");
     let status = json!({ "text": "Fix the header", "kind": "start" });
     let (status, body) = call_as(app, "POST", &path, Some(status), &[]).await;
@@ -123,7 +123,7 @@ impl Served {
     }
 
     /// Opens the link of the extension with `token`, sharing these tabs.
-    async fn link(&self, token: &str, tabs: Value) -> Socket {
+    pub(crate) async fn link(&self, token: &str, tabs: Value) -> Socket {
         let ticket = self.ticket(token).await;
         let mut socket = self.connect(&ticket, Some(CHROME)).await;
         let hello = hear(&mut socket).await;
@@ -141,7 +141,7 @@ impl Served {
     }
 }
 
-async fn say(socket: &mut Socket, message: Value) {
+pub(crate) async fn say(socket: &mut Socket, message: Value) {
     socket
         .send(Message::Text(message.to_string().into()))
         .await
@@ -149,7 +149,7 @@ async fn say(socket: &mut Socket, message: Value) {
 }
 
 /// The next JSON message the core sends.
-async fn hear(socket: &mut Socket) -> Value {
+pub(crate) async fn hear(socket: &mut Socket) -> Value {
     let message = tokio::time::timeout(Duration::from_secs(5), socket.next())
         .await
         .expect("the core sent nothing");
@@ -173,7 +173,7 @@ async fn closed(socket: &mut Socket) -> u16 {
     }
 }
 
-fn tab(number: i64, session: &str) -> Value {
+pub(crate) fn tab(number: i64, session: &str) -> Value {
     shared_with(number, &[session])
 }
 
@@ -1143,6 +1143,66 @@ async fn a_commands_title_reaches_the_extension_and_a_refused_action_is_listed_t
     assert_eq!(told["params"]["expression"], "1");
     assert_eq!(told["title"], "Count the rows");
     assert_eq!(told["refused"], true);
+}
+
+#[tokio::test]
+async fn an_upload_carries_the_content_of_the_files_when_the_extension_asks_for_it() {
+    let served = served().await;
+    let (token, _) = pair(&served.app, CHROME, &["browser:link"]).await;
+    let id = session(&served.app, "abc").await;
+    let mut shared = tab(7, &id);
+    shared["sessions"][0]["actions"] = json!(true);
+    let mut socket = served.link(&token, json!([shared])).await;
+    let params = json!({ "selector": "#file", "files": ["/work/notes.txt"] });
+
+    // by its path first, which this extension cannot read
+    let asked = command(
+        &served,
+        json!({ "command": "upload", "params": params.clone() }),
+    );
+    let sent = hear(&mut socket).await;
+    assert_eq!(sent["params"]["files"], params["files"]);
+    assert_eq!(sent["params"]["remote"], false);
+    assert!(sent["params"].get("contents").is_none());
+    say(
+        &mut socket,
+        json!({ "t": "reply", "id": sent["id"], "ok": false, "error": "files_needed", "message": "Send them." }),
+    )
+    .await;
+    let response = asked.await.unwrap();
+    assert_eq!(response.status(), StatusCode::CONFLICT);
+    assert_eq!(json_of(response).await["error"], "files_needed");
+
+    // a file that was not uploaded is refused
+    let sha256 = pinrail_core::runtime::digest("hello");
+    let mut with_file = params;
+    with_file["attachments"] =
+        json!([{ "name": "notes.txt", "sha256": sha256, "media_type": "text/plain" }]);
+    let asking = json!({ "command": "upload", "params": with_file });
+    let response = command(&served, asking.clone()).await.unwrap();
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+    let request = axum::http::Request::put(format!("/api/v1/attachments/{sha256}"))
+        .header("host", "127.0.0.1:4747")
+        .header("content-type", "application/octet-stream")
+        .body(axum::body::Body::from("hello"))
+        .unwrap();
+    let stored = tower::ServiceExt::oneshot(served.app.router.clone(), request)
+        .await
+        .unwrap();
+    assert_eq!(stored.status(), StatusCode::CREATED);
+    let asked = command(&served, asking);
+    let sent = hear(&mut socket).await;
+    assert_eq!(
+        sent["params"]["contents"],
+        json!([{ "name": "notes.txt", "type": "text/plain", "data": "aGVsbG8=" }])
+    );
+    say(
+        &mut socket,
+        json!({ "t": "reply", "id": sent["id"], "ok": true, "result": {} }),
+    )
+    .await;
+    assert_eq!(asked.await.unwrap().status(), StatusCode::OK);
 }
 
 #[tokio::test]

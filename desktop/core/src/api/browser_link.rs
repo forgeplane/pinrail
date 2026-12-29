@@ -27,6 +27,8 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 
@@ -39,6 +41,7 @@ use crate::browser_link::{
     AGENT_TABS, ConsoleQuery, Frame, LinkError, MAX_FROM_EXTENSION, MAX_LIMIT, NetworkQuery, close,
 };
 use crate::error::Error;
+use pinrail_format::attachments::MAX_PAGE_FILES_BYTES;
 
 /// How long the core waits for a reload that waits for the page. A command's
 /// answer waits as long as the configuration says.
@@ -176,6 +179,7 @@ impl IntoResponse for LinkError {
                     "not_found" => StatusCode::NOT_FOUND,
                     "invalid" => StatusCode::UNPROCESSABLE_ENTITY,
                     "actions_not_allowed" => StatusCode::FORBIDDEN,
+                    "files_needed" => StatusCode::CONFLICT,
                     _ => StatusCode::BAD_GATEWAY,
                 };
                 (status, kind, message)
@@ -310,6 +314,56 @@ fn session(
         }
     }
     session.ok_or(LinkError::NoSharedTab)
+}
+
+/// What the extension gets for an `upload`: the files' content in
+/// `contents`, in base64, for the uploaded `attachments` that the request
+/// names. Without them the extension has only the paths, which `remote`
+/// says are on another machine. It answers `files_needed` when it cannot
+/// read them.
+fn upload_params(state: &Pinrail, mut params: Value, remote: bool) -> Result<Value, LinkError> {
+    let Some(given) = params.as_object_mut() else {
+        return Err(Error::invalid("/params", "must be an object").into());
+    };
+    given.remove("contents");
+    given.insert("remote".to_string(), json!(remote));
+    let Some(attachments) = given.remove("attachments") else {
+        return Ok(params);
+    };
+    let Some(attachments) = attachments.as_array() else {
+        return Err(Error::invalid("/params/attachments", "must be an array").into());
+    };
+    let mut files = Vec::with_capacity(attachments.len());
+    let mut total = 0;
+    for (index, file) in attachments.iter().enumerate() {
+        let at = format!("/params/attachments/{index}");
+        let sha256 = file["sha256"].as_str().unwrap_or("");
+        let Some(blob) = state.attachments().confirm(sha256)? else {
+            return Err(Error::invalid(format!("{at}/sha256"), "is not an uploaded file").into());
+        };
+        let Some(name) = file["name"].as_str().filter(|name| !name.is_empty()) else {
+            return Err(Error::invalid(format!("{at}/name"), "must be the file's name").into());
+        };
+        total += blob.size;
+        files.push((name, file["media_type"].as_str().unwrap_or(""), blob));
+    }
+    if total > MAX_PAGE_FILES_BYTES {
+        return Err(Error::invalid(
+            "/params/attachments",
+            format!(
+                "the files may be {} together at most",
+                guard::megabytes(MAX_PAGE_FILES_BYTES as usize)
+            ),
+        )
+        .into());
+    }
+    let mut contents = Vec::with_capacity(files.len());
+    for (name, media_type, blob) in files {
+        let bytes = std::fs::read(state.attachments().path(&blob.sha256)).map_err(Error::from)?;
+        contents.push(json!({ "name": name, "type": media_type, "data": BASE64.encode(bytes) }));
+    }
+    params["contents"] = json!(contents);
+    Ok(params)
 }
 
 /// The entries after a cursor such as `c_1042`, as its number.
@@ -607,6 +661,12 @@ async fn command(
         let id = params["request"].as_str().unwrap_or("");
         let found = link.request(&agent, &session, tab, id)?;
         json!({ "key": found["key"], "has_body": found["has_body"] == true })
+    } else if command == "upload" {
+        let remote = match run_token(&headers) {
+            Some(token) => state.runtime().is_remote_token(token)?,
+            None => false,
+        };
+        upload_params(&state, params, remote)?
     } else {
         params
     };

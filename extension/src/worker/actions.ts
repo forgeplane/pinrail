@@ -5,7 +5,15 @@
 import { charKeyDefinition, MODIFIER_SHIFT, parseKeyChord, parseModifiers, type KeySpec } from "../shared/keys";
 import { debuggerMessage, type Params, type Send, type Target } from "./debuggee";
 import { CommandError, type CommandResult } from "./link";
-import { chooseOptions, measureBox, type BoxInfo, type Chosen } from "./pageActions";
+import {
+  attachFiles,
+  chooseOptions,
+  measureBox,
+  type Attached,
+  type BoxInfo,
+  type Chosen,
+  type Content,
+} from "./pageActions";
 
 export type OpenDialog = {
   type: string;
@@ -391,6 +399,11 @@ export async function selectOption(target: Target, find: ElementFinder, params: 
   };
 }
 
+/** The content of the files to attach, or null when the browser is to read them by their paths. */
+export function contentsOf(params: Params): Content[] | null {
+  return Array.isArray(params.contents) ? (params.contents as Content[]) : null;
+}
+
 export async function uploadFiles(target: Target, find: ElementFinder, params: Params): Promise<CommandResult> {
   const selector = String(params.selector ?? "").trim();
   if (!selector) throw new CommandError("invalid", "Name the file input with a selector.");
@@ -398,6 +411,18 @@ export async function uploadFiles(target: Target, find: ElementFinder, params: P
   if (files.length === 0) throw new CommandError("invalid", "Provide at least one local file path to upload.");
 
   const { objectId, matches } = await find(target.send, selector);
+  const contents = contentsOf(params);
+  if (contents) {
+    const { result } = await target.send("Runtime.callFunctionOn", {
+      objectId,
+      returnByValue: true,
+      arguments: [{ value: contents }],
+      functionDeclaration: String(attachFiles),
+    });
+    const attached = result.value as Attached;
+    if (!attached.ok) throw new CommandError("invalid", attached.message);
+    return { result: { selector, matches, files: attached.files } };
+  }
   const { result: check } = await target.send("Runtime.callFunctionOn", {
     objectId,
     returnByValue: true,

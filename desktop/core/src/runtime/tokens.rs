@@ -47,6 +47,12 @@ impl super::Runtime {
         Ok(run.map(|run| run.session))
     }
 
+    /// Whether a token belongs to a live run on another machine.
+    pub fn is_remote_token(&self, token: &str) -> Result<bool, crate::error::Error> {
+        let run = self.db.run_for_token(&digest(token), Utc::now())?;
+        Ok(run.is_some_and(|run| run.host != super::LOCAL))
+    }
+
     /// The session a report names by the agent and the agent's own id for
     /// it, `agent_session`, by Pinrail's id. Sent with the token of a run,
     /// from the run's own process, the report is for the run's session,

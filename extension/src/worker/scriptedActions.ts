@@ -5,11 +5,11 @@
 // styles or open the browser's own menus.
 
 import { charKeyDefinition, MODIFIER_SHIFT, parseKeyChord, type KeySpec } from "../shared/keys";
-import { choiceOf, clickOf } from "./actions";
+import { choiceOf, clickOf, contentsOf } from "./actions";
 import type { Params } from "./debuggee";
 import { forgetElement, keepElement, run } from "./keptElement";
 import { CommandError, type CommandResult } from "./link";
-import { chooseOptions, measureBox } from "./pageActions";
+import { attachFiles, chooseOptions, measureBox } from "./pageActions";
 
 /** How long an action has in the page, in milliseconds: less than the app waits for the answer. */
 const WITHIN = 6_000;
@@ -458,6 +458,14 @@ async function select(tabId: number, params: Params): Promise<CommandResult> {
   return { result: { selector, matches, selected: chosen.selected } };
 }
 
+async function upload(tabId: number, params: Params): Promise<CommandResult> {
+  const selector = named(params.selector, "the file input");
+  const matches = await keepElement(tabId, selector);
+  const attached = await run(tabId, attachFiles, [contentsOf(params) ?? []]);
+  if (!attached.ok) throw new CommandError("invalid", attached.message);
+  return { result: { selector, matches, files: attached.files } };
+}
+
 async function drag(tabId: number, params: Params): Promise<CommandResult> {
   const source = named(params.source, "the element to drag");
   const target = named(params.target, "the element to drop it on");
@@ -477,6 +485,7 @@ const ACTS: Record<string, (tabId: number, params: Params) => Promise<CommandRes
   type,
   press,
   select,
+  upload,
   drag,
 };
 

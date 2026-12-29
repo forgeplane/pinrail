@@ -999,6 +999,41 @@ async fn has_stage(app: &App, title: &str) -> bool {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_upload_from_a_server_tells_the_extension_that_the_files_are_elsewhere() {
+    use crate::browser_link::{CHROME, Served, hear, pair, say, tab};
+    let linked = linked().await;
+    let folder = linked.server.state.join("home/project");
+    std::fs::create_dir_all(&folder).unwrap();
+    let run = linked.start(&folder).await;
+    let token = written(&folder, "token").await;
+    let url = written(&folder, "url").await;
+    let session = run["session"]["agent_session"].as_str().unwrap();
+    let id = common::sid(&linked.app, "claude-code", session);
+    let served = Served {
+        app: linked.app,
+        port: linked.port,
+    };
+    let (browser, _) = pair(&served.app, CHROME, &["browser:link"]).await;
+    let mut shared = tab(7, &id);
+    shared["sessions"][0]["actions"] = json!(true);
+    let mut socket = served.link(&browser, json!([shared])).await;
+
+    let path = format!("/api/v1/sessions/claude-code/{session}/browser/commands");
+    let asking =
+        json!({"command": "upload", "params": {"selector": "#f", "files": ["/srv/a.txt"]}});
+    let asked = tokio::spawn(async move { forwarded(&url, &path, Some(&token), asking).await });
+    let sent = hear(&mut socket).await;
+    assert_eq!(sent["params"]["remote"], true, "{sent}");
+    say(
+        &mut socket,
+        json!({"t": "reply", "id": sent["id"], "ok": false, "error": "files_needed", "message": "Send them."}),
+    )
+    .await;
+    let (code, answer) = asked.await.unwrap();
+    assert_eq!((code, &answer["error"]), (409, &json!("files_needed")));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_pinrail_command_on_a_server_reaches_the_core_and_waits_while_the_link_is_down() {
     let linked = linked().await;
     let folder = linked.server.state.join("home/project");

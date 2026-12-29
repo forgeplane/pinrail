@@ -1,5 +1,6 @@
 import type { BrowserContext, Page, Worker } from "@playwright/test";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -2290,6 +2291,33 @@ test("structured actions click, type, press, select, upload, drag, dialog and wa
   const uploaded = pinrailJson(["browser", "upload", "#act-file", uploadPath], { env });
   expect(uploaded.files).toMatchObject([{ name: "demo-report.txt", size: 12 }]);
 
+  // and from its content, as for an agent on another machine
+  const content = "from a server";
+  const sha256 = createHash("sha256").update(content).digest("hex");
+  const { url: app } = loadState();
+  const stored = await fetch(`${app}/api/v1/attachments/${sha256}`, {
+    method: "PUT",
+    headers: { "content-type": "application/octet-stream" },
+    body: content,
+  });
+  expect(stored.ok).toBe(true);
+  const sent = await fetch(`${app}/api/v1/sessions/claude-code/${env.CLAUDE_CODE_SESSION_ID}/browser/commands`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      command: "upload",
+      params: {
+        selector: "#act-file",
+        files: ["/srv/server.txt"],
+        attachments: [{ name: "server.txt", sha256, media_type: "text/plain" }],
+      },
+    }),
+  });
+  expect(await sent.json()).toMatchObject({ files: [{ name: "server.txt", size: 13, type: "text/plain" }] });
+  expect(await page.evaluate(() => (document.getElementById("act-file") as HTMLInputElement).files![0].text())).toBe(
+    content,
+  );
+
   // 6. Drag: pointer-event drag AND HTML5 draggable drop
   const ptrDrag = pinrailJson(["browser", "drag", "#ptr-src", "#ptr-dst", "--steps", "6"], { env });
   expect(ptrDrag).toMatchObject({ source: "#ptr-src", target: "#ptr-dst", html5: false });
@@ -2320,7 +2348,7 @@ test("structured actions click, type, press, select, upload, drag, dialog and wa
   expect(results.keyDowns.some((k: any) => k.key === "k" && k.ctrl && k.trusted)).toBe(true);
   expect(results.inputs.some((i: any) => i.value === "ada@example.com" && i.trusted)).toBe(true);
   expect(results.selectChanges).toEqual(["pro", ["a", "c"]]);
-  expect(results.uploads).toEqual([["demo-report.txt"]]);
+  expect(results.uploads).toEqual([["demo-report.txt"], ["server.txt"]]);
   expect(results.pointerDrop).toBe(true);
   expect(results.html5Drop).toBe("card-42");
   expect(results.confirmResult).toBe(true);

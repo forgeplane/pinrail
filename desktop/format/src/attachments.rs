@@ -9,6 +9,10 @@ pub const MAX_COUNT: usize = 32;
 /// The most one attached file may be, 100 MB: a model, a recording, a
 /// document with its images.
 pub const MAX_ATTACHMENT_BYTES: u64 = 100 * 1024 * 1024;
+/// The most the files that an agent attaches to a page's file input may be
+/// together, 20 MB, when their content is sent to the browser: they cross
+/// the browser's link in one message.
+pub const MAX_PAGE_FILES_BYTES: u64 = 20 * 1024 * 1024;
 
 /// The SDK's schema of a reference to an attached file,
 /// `{ "$attachment": "<name>" }`, which a payload schema copies for each of

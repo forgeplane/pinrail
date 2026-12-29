@@ -186,17 +186,17 @@ extensions no debugger, so these do not work there:
 
 - Full capture, and what needs it: `request --body`, `frames`, `HttpOnly`
   cookies in `storage` and the messages the browser logs itself.
-- `upload`, `throttle` and `dom --a11y`. The `a11y` command works.
+- `throttle` and `dom --a11y`. The `a11y` command works.
 - `--width` and `--scheme`, on any command.
 - `dialog`. When an action opens a dialog, the command fails after a few
   seconds: ask the person to answer the dialog.
 
 `source --debugger` works as `source` does, and `styles` gives a rule's
-file without its line. The events of `click`, `hover`, `type`, `press`,
-`select` and `drag` are not trusted (`isTrusted` is `false`), so a page can
-ignore them, and `hover` does not apply `:hover` styles. If an action has
-no effect, ask the person to do that step, or to share the page from
-Chrome.
+file without its line. `upload` takes files of 20 MB together at most. The
+events of `click`, `hover`, `type`, `press`, `select`, `upload` and `drag`
+are not trusted (`isTrusted` is `false`), so a page can ignore them, and
+`hover` does not apply `:hover` styles. If an action has no effect, ask the
+person to do that step, or to share the page from Chrome.
 
 ## Actions
 

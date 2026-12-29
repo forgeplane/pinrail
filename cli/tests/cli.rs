@@ -7346,6 +7346,56 @@ fn browser_storage_prints_cookies_web_storage_and_indexeddb() {
 }
 
 #[test]
+fn browser_upload_sends_the_files_when_the_browser_cannot_read_them() {
+    let sent = Arc::new(Mutex::new(Vec::<serde_json::Value>::new()));
+    let seen = sent.clone();
+    let server = MockServer::start(Box::new(move |method, _, body| {
+        match method {
+            "HEAD" => return (404, String::new()),
+            "PUT" => return (201, "{}".to_string()),
+            _ => {}
+        }
+        let asked: serde_json::Value = serde_json::from_str(body).unwrap();
+        seen.lock().unwrap().push(asked.clone());
+        if asked["params"]["attachments"].is_null() {
+            let refusal = serde_json::json!({ "error": "files_needed", "message": "Send them." });
+            return (409, refusal.to_string());
+        }
+        let files = serde_json::json!({ "selector": "#f", "files": [{ "name": "notes.txt" }] });
+        (200, files.to_string())
+    }));
+    let dir = tempdir();
+    let file = dir.join("notes.txt");
+    std::fs::write(&file, "hello").unwrap();
+    let path = file.to_str().unwrap();
+    let (code, stdout, stderr) = browser(&server, &["upload", "#f", path], &[]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(stdout, "Attached 1 file to `#f`: notes.txt.\n");
+    let hash = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+    assert_eq!(
+        sent.lock().unwrap()[1]["params"]["attachments"],
+        serde_json::json!([{ "name": "notes.txt", "sha256": hash, "media_type": "text/plain" }])
+    );
+    let uploaded = format!("PUT /api/v1/attachments/{hash}");
+    assert!(
+        server.requests().iter().any(|r| r.starts_with(&uploaded)),
+        "{:?}",
+        server.requests()
+    );
+
+    // more than a browser takes is refused before anything is uploaded
+    let before = server.requests().len();
+    std::fs::File::create(&file)
+        .unwrap()
+        .set_len(20 * 1024 * 1024 + 1)
+        .unwrap();
+    let (code, _, stderr) = browser(&server, &["upload", "#f", path], &[]);
+    assert_eq!(code, 1);
+    assert!(stderr.contains("20 MB at most"), "{stderr}");
+    assert_eq!(server.requests().len(), before + 1);
+}
+
+#[test]
 fn browser_actions_and_wait_send_params_and_print_results() {
     let sent = Arc::new(Mutex::new(Vec::<serde_json::Value>::new()));
     let seen = sent.clone();
