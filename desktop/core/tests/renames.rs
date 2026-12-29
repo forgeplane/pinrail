@@ -176,10 +176,14 @@ async fn a_renamed_repository_s_items_and_reviews_move_with_their_keys() {
     set_remote(&deep, "me/blink");
     app.state.projects().follow_checkouts().unwrap();
 
-    let renamed = &listing(&app).await["renamed"];
+    let mut renamed = listing(&app).await["renamed"].take();
+    // git and `canonicalize` write the same folder differently on Windows
+    let folder = renamed[0]["folder"].take();
+    let folder = std::path::Path::new(folder.as_str().unwrap());
+    assert_eq!(folder.canonicalize().unwrap(), deep);
     assert_eq!(
-        *renamed,
-        json!([{"from": "deep", "to": "me/blink", "folder": deep, "items": 2, "reviews": 1,
+        renamed,
+        json!([{"from": "deep", "to": "me/blink", "folder": null, "items": 2, "reviews": 1,
                 "sessions": 0, "prefix": "DEE", "new_prefix": null}])
     );
     let into = json!({"into": "me/blink"});
