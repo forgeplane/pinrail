@@ -36,6 +36,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   agent on a remote host.
 - Group the sessions that a session started by state in its header's list, with
   what each agent is doing. The list also shows the sessions that those started.
+- Show the messages an agent sent to other sessions in its thread. Click **Show
+  more** to read all of a long one.
 - Add `pinrail archive` and `pinrail unarchive`. An agent can archive the
   sessions it started, and bring them back. Update the skill in Settings ›
   Agents.

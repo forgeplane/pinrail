@@ -703,6 +703,7 @@ test("a started session names the session that started it, and that session list
 test("the thread shows the sessions its agent started, messaged and stopped, and reads them again on its messages", async () => {
   const me = { agent: "claude-code", id: "s-1" };
   const child = { agent: "codex", id: "c-1", agent_session: null, name: "Fix the login" };
+  const LONG = `Now **say goodbye** in \`bye.ts\`:\n\n${"- once more\n".repeat(8)}\nThen stop.`;
   delegated.answer = {
     runs: [
       {
@@ -726,7 +727,7 @@ test("the thread shows the sessions its agent started, messaged and stopped, and
     sent: [
       {
         to: { agent: "codex", id: "c-1", name: "Fix the login" },
-        message: { id: 3, text: "Now **say goodbye** in `bye.ts`:\n\n- once", sent_at: "2026-11-19T09:03:00Z" },
+        message: { id: 3, text: LONG, sent_at: "2026-11-19T09:03:00Z" },
       },
     ],
   };
@@ -740,13 +741,16 @@ test("the thread shows the sessions its agent started, messaged and stopped, and
   // the first task on one line
   expect(first.querySelector(".thread-line-excerpt")?.textContent).toMatch(/^Reply with hello\s+and stop\.\s*$/);
 
-  // the message's Markdown, on its line and in its tooltip
-  const message = lines.elements()[1].querySelector<HTMLElement>(".thread-line-excerpt")!;
+  // the message's Markdown under its line, folded until it is opened
+  const message = lines.elements()[1];
+  expect(message.textContent).toContain("Message toFix the login");
+  expect(message.querySelector("a")?.getAttribute("href")).toBe("/sessions/codex/c-1");
   expect(message.querySelector("strong")?.textContent).toBe("say goodbye");
-  expect(message.textContent).not.toContain("**");
-  expect(lines.elements()[1].getBoundingClientRect().height).toBeLessThan(30);
-  await userEvent.hover(message);
-  await expect.element(page.getByRole("tooltip").getByRole("listitem")).toHaveTextContent("once");
+  expect(message.querySelectorAll("li")).toHaveLength(8);
+  const folded = message.getBoundingClientRect().height;
+  await page.elementLocator(message).getByRole("button", { name: "Show more" }).click();
+  await expect.element(page.elementLocator(message).getByRole("button", { name: "Show less" })).toBeVisible();
+  expect(message.getBoundingClientRect().height).toBeGreaterThan(folded + 50);
 
   // a message another session sent reads nothing; one this session sent does
   const reads = delegated.reads;

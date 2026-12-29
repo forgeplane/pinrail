@@ -4,13 +4,11 @@ import {
   CircleCheck,
   CircleSlash,
   CircleX,
-  CornerDownRight,
   Hourglass,
   KeyRound,
   MessageCircleQuestion,
   Play,
   Power,
-  Send,
   ShieldAlert,
   Square,
   TriangleAlert,
@@ -47,11 +45,11 @@ export function lasted(ms: number): string {
 
 /** A prompt, folded to about four lines until it is opened, with what it
  *  names as pills. */
-function Excerpt({ text, cut }: { text: string; cut: boolean }) {
+function Excerpt({ text, cut, className = "thread-turn-text" }: { text: string; cut: boolean; className?: string }) {
   // the attached files and images show as badges under the text
   const attached = attachedParts(text);
   return (
-    <div className="thread-turn-text">
+    <div className={className}>
       <Folded cut={cut ? "message" : undefined}>
         <MessageMarkdown text={attached.text} />
       </Folded>
@@ -346,28 +344,44 @@ export const TurnReplyEntry = memo(function TurnReplyEntry({
   );
 });
 
-const DELEGATED_ICONS = { started: CornerDownRight, sent: Send, stopped: Square } as const;
-const DELEGATED_TEXT = { started: "Started", sent: "Sent", stopped: "Stopped" } as const;
+const DELEGATED_TEXT = { started: "Started", sent: "Message to", stopped: "Stopped" } as const;
+
+/** What the agent did, over the top right of the other agent's icon: a plus
+ *  for a session it started, a speech bubble for a message, and a red
+ *  square for a session it stopped. */
+const DELEGATED_MARKS = {
+  started: (
+    <>
+      <circle cx="6" cy="6" r="5.5" />
+      <path className="is-cut" d="M6 3.4v5.2M3.4 6h5.2" />
+    </>
+  ),
+  sent: (
+    <path d="M2.2 1h7.600A1.7 1.7 0 0 1 11.5 2.700v4.300a1.7 1.7 0 0 1-1.7 1.700H6.400L3.2 11.500V8.700h-1A1.7 1.7 0 0 1 .5 7V2.700A1.7 1.7 0 0 1 2.2 1z" />
+  ),
+  stopped: <rect x="1.5" y="1.5" width="9" height="9" rx="2" />,
+} as const;
 
 /** A session the agent started or stopped, or a message it sent one: what
- *  it did, the session, which opens its thread, and the first task or the
- *  message on one line. */
+ *  it did and the session, which opens its thread, with the first task on
+ *  the same line, or the message under it, folded to its first lines. */
 export const DelegatedLine = memo(function DelegatedLine({ delegation }: { delegation: Delegation }) {
   const { action, session, text } = delegation;
-  const Icon = DELEGATED_ICONS[action];
-  return (
+  const line = (
     <ThreadLine
-      icon={<Icon size={13} aria-hidden />}
+      icon={
+        <span className={`delegated-icon is-${action}`} aria-hidden>
+          <AgentIcon requestedBy={session.agent} size={15} />
+          <svg viewBox="0 0 12 12">{DELEGATED_MARKS[action]}</svg>
+        </span>
+      }
       at={delegation.at}
-      className={`thread-delegated is-${action}`}
-      data-testid="thread-delegated"
     >
       {DELEGATED_TEXT[action]}
       <Link to={sessionPath(session)} className="thread-line-session">
-        <AgentIcon requestedBy={session.agent} size={13} />
         {session.name ?? "a session"}
       </Link>
-      {text ? (
+      {text && action !== "sent" ? (
         <Tooltip
           label={
             <span className="message-queue-tip">
@@ -383,6 +397,12 @@ export const DelegatedLine = memo(function DelegatedLine({ delegation }: { deleg
         </Tooltip>
       ) : null}
     </ThreadLine>
+  );
+  return (
+    <div className={`thread-delegated is-${action}`} data-testid="thread-delegated">
+      {line}
+      {text && action === "sent" ? <Excerpt text={text} cut={false} className="thread-sent-text" /> : null}
+    </div>
   );
 });
 

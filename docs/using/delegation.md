@@ -33,14 +33,14 @@ The header of a session that started others shows their agents' icons and how ma
 
 The list groups the sessions by state, and those that need you come first. The line under a name shows what the agent is doing or what it needs from you. The stopped sessions are hidden until you click **Stopped**.
 
-A number beside a name shows how many sessions that session started in turn. Click the number to show them under it. The number is yellow when one of them needs you.
+A number beside a name shows how many sessions that session started in turn. Click the number to show them under it. The number is orange when one of them needs you.
 
-![The header of the session that started three others, with its list open. It lists the three sessions, each with its state, such as Finished or Stopped, and when it last changed.](screenshot:delegation-started "The list of the sessions it started, with the state of each.")
+![The header of the session that started three others, with its list open. The sessions are grouped by state, each with when it last changed.](screenshot:delegation-started "The list of the sessions it started, grouped by state.")
 
 Its thread has a line for each thing its agent did with another session, in order with its statuses:
 
 - **Started**, with the session and the task the agent gave it.
-- **Sent**, with the session and the message the agent sent it.
+- **Message to**, with the session and the message the agent sent it. A long message shows its first lines. Click **Show more** to read all of it.
 - **Stopped**, when the agent stopped a session it had started.
 
 A session you stopped yourself, or one that ended by itself, adds no line here. Its own thread says so.

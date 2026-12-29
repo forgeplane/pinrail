@@ -1214,6 +1214,7 @@ a.ref-pill:hover {
 }
 /* in a sent message, on the bubble's own colour */
 .thread-message-bubble .ref-pill,
+.thread-sent-text .ref-pill,
 .thread-turn-text .ref-pill {
   border-color: rgba(127, 127, 127, 0.18);
   background: rgba(127, 127, 127, 0.1);
@@ -4791,10 +4792,10 @@ body.is-resizing iframe {
   overflow-wrap: anywhere;
 }
 /* code and a work item's key in a message, on the bubble's own colour */
-.thread-message-bubble .message-markdown :is(code, pre, a.item-ref) {
+:is(.thread-message-bubble, .thread-sent-text) .message-markdown :is(code, pre, a.item-ref) {
   background: rgba(127, 127, 127, 0.14);
 }
-.thread-message-bubble .message-markdown pre code {
+:is(.thread-message-bubble, .thread-sent-text) .message-markdown pre code {
   background: none;
 }
 /* the files attached to a message or a prompt, under its text */
@@ -4996,13 +4997,15 @@ button.thread-line:hover strong {
   gap: 4px;
 }
 .thread-items
-  > :is(.thread-line, .thread-lines, .thread-turn:has(> .thread-line))
-  + :is(.thread-line, .thread-lines, .thread-turn:has(> .thread-line)) {
+  > :is(.thread-line, .thread-lines, .thread-turn:has(> .thread-line), .thread-delegated:not(.is-sent))
+  + :is(.thread-line, .thread-lines, .thread-turn:has(> .thread-line), .thread-delegated:not(.is-sent)) {
   margin-top: -14px;
 }
 /* a line that begins something has more room above it, and one hairline
    from its text to the thread's right edge */
-.thread-items > :is(.thread-line, .thread-lines, .thread-turn:has(> .thread-line)) + .thread-line.is-start {
+.thread-items
+  > :is(.thread-line, .thread-lines, .thread-turn:has(> .thread-line), .thread-delegated:not(.is-sent))
+  + .thread-line.is-start {
   margin-top: -8px;
 }
 .thread-line.is-start .thread-line-text {
@@ -13017,6 +13020,48 @@ body.is-resizing-rows {
 
 /* a session the agent started or stopped, or a message it sent one, on one
    line: the first task or the message gives way first */
+/* a message the agent sent to another session, under its line */
+.thread-sent-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 5px 0 0 38px;
+  padding: 9px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+  font-size: var(--text-base);
+  overflow-wrap: anywhere;
+}
+/* the other session's agent, with what was done to it over its corner */
+.delegated-icon {
+  position: relative;
+  display: inline-flex;
+}
+.delegated-icon > svg:last-child {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  width: 10px;
+  height: 10px;
+  overflow: visible;
+  /* a ring of the page's colour, which parts it from the agent's icon */
+  stroke: var(--bg);
+  stroke-width: 3px;
+  paint-order: stroke;
+}
+.delegated-icon.is-started > svg:last-child {
+  fill: var(--ok);
+}
+.delegated-icon.is-sent > svg:last-child {
+  fill: var(--accent);
+}
+.delegated-icon.is-stopped > svg:last-child {
+  fill: var(--danger);
+}
+.delegated-icon .is-cut {
+  stroke-width: 1.8px;
+  stroke-linecap: round;
+}
 .thread-delegated .thread-line-text {
   display: flex;
   align-items: baseline;
