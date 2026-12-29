@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { api, sessionLabel } from "@pinrail/client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { hasDebugger } from "../shared/debugger";
 import type { SessionRef } from "../shared/originMemory";
 import {
   ACTIVITY,
@@ -37,6 +38,7 @@ import {
   sendShare,
   sessionKey,
   sessionOf,
+  shareLevels,
   throttleText,
   type Activities,
   type ShareRequest,
@@ -57,6 +59,9 @@ const site = (origin: string) => origin.replace(/^https?:\/\//, "");
 
 /** One of a shared tab's options, as a toggle button in its row. */
 type Toggle = { label: string; detail: string; icon: LucideIcon; on: boolean; set: (on: boolean) => void };
+
+/** The option that keeps the debugger on the tab, which only some browsers have. */
+const FULL_CAPTURE = "Full capture";
 
 /** How long ago a time was, as the shared tab's row says it. */
 function ago(at: number, now: number): string {
@@ -131,7 +136,7 @@ function ShareButton({
       </button>
       {open ? (
         <div className="settings-menu share-menu" role="menu" aria-label="Ways to share">
-          {SHARE_LEVELS.map((option) => (
+          {shareLevels().map((option) => (
             <button
               key={option.level}
               type="button"
@@ -155,9 +160,6 @@ function ShareButton({
     </div>
   );
 }
-
-/** Whether this browser can share a tab: it offers the debugger, as Chromium browsers do. */
-const canShare = (chrome.runtime.getManifest().permissions ?? []).includes("debugger");
 
 /** The names the app gives these sessions now, by `<agent>/<id>`. A share
  *  keeps the name a session had when the tab was shared with it, which may
@@ -315,7 +317,7 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
           ),
       },
       {
-        label: "Full capture",
+        label: FULL_CAPTURE,
         detail:
           !mine.full && share.mode === "full"
             ? "Adds the browser's warnings, response bodies and HttpOnly cookies. It is on for this tab because another session turned it on."
@@ -336,6 +338,7 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
         set: (recording) => void ask({ type: "set-recording", tabId: tab.id, recording }),
       },
     ];
+    const offered = hasDebugger() ? toggles : toggles.filter(({ label }) => label !== FULL_CAPTURE);
     const recording = share.recording === true && !paused;
     return (
       <section className="share is-shared" aria-label="Shared tab">
@@ -366,7 +369,7 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
           {paused ? null : <FrameworkBadge framework={framework} />}
           {paused ? null : (
             <span className="share-toggles" role="group" aria-label="Sharing options">
-              {toggles.map(({ label, detail, icon: Icon, on, set }) => (
+              {offered.map(({ label, detail, icon: Icon, on, set }) => (
                 <button
                   key={label}
                   type="button"
@@ -489,15 +492,6 @@ export function ShareTab({ session, name, tab }: { session: SessionRef; name: st
     );
   }
 
-  // sharing reads the tab through the browser's debugger, which Firefox has not
-  if (!canShare)
-    return (
-      <section className="share" aria-label="Share this tab">
-        <p className="share-what">
-          Sharing a tab with the agent needs Chrome or another Chromium browser. Picks work here.
-        </p>
-      </section>
-    );
   return (
     <section className="share is-unshared" aria-label="Share this tab">
       <div className="share-row">

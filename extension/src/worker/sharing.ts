@@ -11,6 +11,7 @@ import { runScrollCommand } from "./scroll";
 import { activityLabel } from "../shared/actions";
 import { ACTIONS, keptResult, resultSize, RESULTS, withResult, type Results } from "../shared/activityRows";
 import { appUrl } from "../shared/app";
+import { hasDebugger, needsDebugger } from "../shared/debugger";
 import { savedConnection } from "../shared/connection";
 import { originOf, type SessionRef } from "../shared/originMemory";
 import {
@@ -46,7 +47,7 @@ import { PROTOCOL, debuggerMessage, heard, send, target, type Params } from "./d
 import { createForwarder } from "./forwarding";
 import { FRAMEWORK_TRIES_MS, frameworkIn } from "../shared/framework";
 import { withoutDrawings } from "./cleanPage";
-import { debuggerRefusal, runWithoutDebugger } from "./scripted";
+import { debuggerRefusal, onlyWithDebugger, runWithoutDebugger } from "./scripted";
 import { CommandError, createLink, type Command, type CommandResult, type LinkTab } from "./link";
 import { clearSpotlight, spotlightCommand } from "./spotlight";
 import { LeftTab, whileOn, type MayShow } from "./visibleTab";
@@ -246,6 +247,10 @@ async function run(command: Command): Promise<CommandResult> {
     if (ACTIONS.includes(command.command) && !entry.actions)
       throw new CommandError("actions_not_allowed", "The person has not allowed actions on this tab.");
     const share = shares[command.tab];
+    if (!hasDebugger()) {
+      const only = onlyWithDebugger(command);
+      if (only) throw new CommandError("invalid", needsDebugger(only));
+    }
     if (command.command === "throttle") {
       const answer = await throttle(command.tab, throttleOf(command.params));
       record(command.tab, session, { ...done, ms: Date.now() - started });
@@ -277,7 +282,7 @@ async function run(command: Command): Promise<CommandResult> {
             command.params,
             share.mode === "full"
               ? (work) => work(target(command.tab))
-              : command.params.debugger
+              : command.params.debugger && hasDebugger()
                 ? (work) => whileAttached(command.tab, () => work(target(command.tab)))
                 : undefined,
           )
@@ -359,6 +364,7 @@ async function addressed(tabId: number): Promise<{ url: string; title: string; a
     if (tab.status === "complete" || Date.now() > until) break;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
+  if (!hasDebugger()) throw new CommandError("browser_failed", "The new tab did not start loading the page.");
   if (!attached.has(tabId)) {
     await chrome.debugger.attach({ tabId }, PROTOCOL);
     attached.add(tabId);
@@ -421,6 +427,7 @@ async function setOwnCapture(command: Command, entry: ShareSession): Promise<Com
       "This tab is the person's, who turns full capture on in the side panel. You change it only in the tabs you opened.",
     );
   const full = command.params.full === true;
+  if (full && !hasDebugger()) throw new CommandError("invalid", needsDebugger("Full capture"));
   const share = shares[command.tab];
   if (!full && !(await hasSiteAccess(share.origin)))
     throw new CommandError(
@@ -453,6 +460,7 @@ async function detachIfIdle(tabId: number) {
 
 /** Runs `work` with the debugger attached to a light share's tab, and lets it go after. */
 async function whileAttached<T>(tabId: number, work: () => Promise<T>): Promise<T> {
+  if (!hasDebugger()) throw new CommandError("invalid", needsDebugger("This command"));
   const held = holding.get(tabId) ?? 0;
   holding.set(tabId, held + 1);
   try {
@@ -591,7 +599,7 @@ async function share(
   seen?: { url: string; title: string },
 ): Promise<ShareAnswer> {
   listen();
-  if (!chrome.debugger) return { ok: false, error: "Allow Pinrail to use the debugger to share a tab." };
+  if (full && !hasDebugger()) return { ok: false, error: needsDebugger("Full capture") };
   const tab = seen ?? (await chrome.tabs.get(tabId).catch(() => undefined));
   const origin = originOf(tab?.url);
   if (!tab || !origin) return { ok: false, error: "Pinrail can share web pages only." };
@@ -919,6 +927,7 @@ function onRecordedStep(tabId: number | undefined, frameId: number | undefined, 
 async function setMode(tabId: number, session: SessionRef, full: boolean): Promise<ShareAnswer> {
   const entry = sessionOf(shares[tabId], session);
   if (!entry) return NOT_SHARED;
+  if (full && !hasDebugger()) return { ok: false, error: needsDebugger("Full capture") };
   shares = { ...shares, [tabId]: withSession(shares[tabId], session, { full }) };
   const answer = await applyMode(tabId);
   if (!answer.ok) shares = { ...shares, [tabId]: withSession(shares[tabId], session, { full: entry.full }) };

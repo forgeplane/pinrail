@@ -3,26 +3,14 @@
 // keeps, without the browser's debugger. The relay script in the extension's
 // world takes them on to the extension. It runs before the page's scripts.
 
-type StackFrame = { function: string; url: string; line: number; column: number };
+import { errorText, frames } from "./stack";
 
 const MAX_MESSAGE = 8 * 1024;
-const MAX_STACK = 20;
 const MAX_DEPTH = 3;
 const MAX_PROPERTIES = 5;
 const EVENT = "pinrail:console";
 
 const scope = globalThis as typeof globalThis & { pinrailConsole?: boolean };
-
-/** The frames of a V8 stack, from `skip` on. */
-function frames(stack: string | undefined, skip: number): StackFrame[] {
-  const found: StackFrame[] = [];
-  for (const line of (stack ?? "").split("\n").slice(1 + skip)) {
-    const m = /^\s*at (?:(.*?) \()?(.*?):(\d+):(\d+)\)?$/.exec(line);
-    if (m) found.push({ function: m[1] ?? "", url: m[2], line: Number(m[3]), column: Number(m[4]) });
-    if (found.length >= MAX_STACK) break;
-  }
-  return found;
-}
 
 /** A value as the browser's console previews it: `{items: 2, coupon: null}`. */
 function describe(value: unknown, depth: number, seen: Set<unknown>): string {
@@ -32,7 +20,7 @@ function describe(value: unknown, depth: number, seen: Set<unknown>): string {
   if (typeof value === "function") return `ƒ ${value.name || "anonymous"}()`;
   if (typeof value === "bigint") return `${value}n`;
   if (typeof value !== "object") return String(value);
-  if (value instanceof Error) return depth === 0 ? (value.stack ?? String(value)) : `${value.name}: ${value.message}`;
+  if (value instanceof Error) return depth === 0 ? errorText(value) : `${value.name}: ${value.message}`;
   if (seen.has(value)) return "[Circular]";
   if (depth >= MAX_DEPTH) return Array.isArray(value) ? "[…]" : "{…}";
   seen.add(value);
@@ -103,7 +91,7 @@ if (!scope.pinrailConsole) {
         const asserted = method === "assert";
         if (!asserted || !args[0]) {
           const said = asserted ? ["Assertion failed:", ...args.slice(1)] : args;
-          // this function and the Error's own line are not the page's
+          // the first frame is this function, not the page's
           const stack = frames(new Error().stack, 1);
           const top = stack[0];
           emit({

@@ -34,7 +34,7 @@ import type { SessionRef } from "../shared/originMemory";
 import {
   DEFAULT_SHARE_LEVEL,
   rememberSiteLevel,
-  SHARE_LEVELS,
+  shareLevels,
   sendShare,
   siteLevel,
   type ShareLevel,
@@ -134,7 +134,7 @@ function SharePicker({
   const around = useRef<HTMLDivElement>(null);
   useDismiss(open, around, () => setOpen(false));
   const options: { choice: ShareChoice; label: string; detail: string }[] = [
-    ...SHARE_LEVELS.map((option) => ({ choice: option.level as ShareChoice, ...option })),
+    ...shareLevels().map((option) => ({ choice: option.level as ShareChoice, ...option })),
     { choice: "none", label: "Don't share", detail: `Start the session without sharing ${site}.` },
   ];
   return (

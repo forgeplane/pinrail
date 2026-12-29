@@ -6,7 +6,7 @@
 import { Circle, Square } from "lucide-react";
 import { useEffect, useState } from "react";
 import { RECORDED, RECORDING_NOW, sendRecord, type Draft, type RecordingNow } from "../shared/recording";
-import { sitePattern } from "./allowSharing";
+import { allowSite } from "./allowSharing";
 import { useActiveTab } from "./useTab";
 
 /** A value of the extension's session storage, as it changes. */
@@ -42,7 +42,7 @@ export function useRecording() {
   const start = async () => {
     if (!tab?.origin) return setError("Pinrail records web pages only.");
     // asked first, while the click still counts
-    const allowed = await chrome.permissions.request({ origins: [sitePattern(tab.origin)] }).catch(() => false);
+    const allowed = await allowSite(tab.origin);
     if (!allowed) return setError(`Pinrail needs access to ${tab.origin.replace(/^https?:\/\//, "")} to record it.`);
     const found = await chrome.tabs.get(tab.id);
     const answer = await sendRecord({

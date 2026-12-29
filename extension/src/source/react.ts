@@ -38,7 +38,7 @@ export const react: Detector = (element) => {
   for (let f: Any | null = fiber; f && !where; f = f.return) {
     const stack = (f._debugStack as Error | undefined)?.stack;
     if (!stack) continue;
-    for (const frame of stack.split("\n").slice(1)) {
+    for (const frame of stack.split("\n")) {
       if (/node_modules|\/@vite\/|react-jsx|react-dom|\.vite\/deps/.test(frame)) continue;
       where = located(frame);
       if (where) break;

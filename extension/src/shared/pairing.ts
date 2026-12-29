@@ -30,9 +30,11 @@ export function browserName(nav: Navigator = navigator): string {
   const data = (nav as Navigator & { userAgentData?: { brands: { brand: string }[]; platform: string } }).userAgentData;
   const brands = data?.brands.map((b) => b.brand) ?? [];
   const browser =
+    (/ Firefox\//.test(nav.userAgent) ? "Firefox" : undefined) ??
     ["Microsoft Edge", "Brave", "Opera", "Vivaldi", "Arc", "Google Chrome", "Chromium"].find((name) =>
       brands.includes(name),
-    ) ?? "Chrome";
+    ) ??
+    "Chrome";
   const shown = browser === "Google Chrome" ? "Chrome" : browser === "Microsoft Edge" ? "Edge" : browser;
   const platform = data?.platform || nav.platform;
   const system = /mac/i.test(platform)

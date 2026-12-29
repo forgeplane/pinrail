@@ -5,6 +5,7 @@
 // has a frame, as password managers do, and shows its debugging bar while
 // it is attached, so a light share uses it only for what needs it.
 
+import { hasDebugger } from "../shared/debugger";
 import { outline, type DomNode } from "../shared/outline";
 import type { Params } from "./debuggee";
 import { fit, MAX_SAVED, MAX_SHOWN, saved } from "./fit";
@@ -86,8 +87,12 @@ async function evaluateInPage(expression: string): Promise<Evaluated> {
     if (value && typeof (value as { then?: unknown }).then === "function") value = await value;
   } catch (error) {
     // a page whose policy forbids eval is evaluated by the debugger
-    if (error instanceof EvalError && /unsafe-eval|Content Security Policy/i.test(error.message)) return { csp: true };
-    return { threw: error instanceof Error ? (error.stack ?? String(error)) : String(error) };
+    if (error instanceof EvalError && /unsafe-eval|Content Security Policy|blocked by CSP/i.test(error.message))
+      return { csp: true };
+    if (!(error instanceof Error)) return { threw: String(error) };
+    // Firefox's stack leaves out the message
+    const said = String(error);
+    return { threw: !error.stack || error.stack.includes(said) ? (error.stack ?? said) : `${said}\n${error.stack}` };
   }
   let json: string | undefined;
   try {
@@ -98,9 +103,17 @@ async function evaluateInPage(expression: string): Promise<Evaluated> {
   return { type: typeof value, json, description: json === undefined ? String(value) : undefined };
 }
 
-async function inPage<A extends unknown[], R>(tabId: number, func: (...args: A) => R, args: A): Promise<Awaited<R>> {
-  const [ran] = await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, world: "MAIN", func, args });
+async function inPage<A extends unknown[], R>(
+  tabId: number,
+  func: (...args: A) => R,
+  args: A,
+  world: "MAIN" | "ISOLATED" = "MAIN",
+): Promise<Awaited<R>> {
+  const [ran] = await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, world, func, args });
   if (!ran) throw new CommandError("browser_failed", "The page did not answer.");
+  // Firefox answers with what the script threw, where Chrome throws it
+  const threw = (ran as { error?: { message?: string } }).error;
+  if (threw) throw new CommandError("browser_failed", threw.message ?? String(threw));
   return ran.result as Awaited<R>;
 }
 
@@ -128,6 +141,27 @@ async function dom(tabId: number, params: Params): Promise<CommandResult> {
   return { result: { ...about, depth, ...outline(found.value as DomNode) } };
 }
 
+/** Runs in Firefox's world for the extension's scripts, where a page's policy
+ *  does not reach: evaluates an expression with the page's globals in scope. */
+async function evaluateOutside(expression: string): Promise<Evaluated> {
+  let value: unknown;
+  try {
+    // the page's own window, whose eval is the one the policy forbids
+    value = (0, eval)(`with (window.wrappedJSObject) {${expression}\n}`);
+    if (value && typeof (value as { then?: unknown }).then === "function") value = await value;
+  } catch (error) {
+    const { name, message } = error as Error;
+    return { threw: message === undefined ? String(error) : `${name}: ${message}` };
+  }
+  let json: string | undefined;
+  try {
+    json = JSON.stringify(value);
+  } catch {
+    json = undefined;
+  }
+  return { type: typeof value, json, description: json === undefined ? String(value) : undefined };
+}
+
 /** Evaluates JavaScript in the page, or answers null where the page's policy forbids it. */
 async function evaluate(tabId: number, params: Params): Promise<CommandResult | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -137,9 +171,12 @@ async function evaluate(tabId: number, params: Params): Promise<CommandResult | 
       EVAL_WITHIN,
     );
   });
-  const answer = await Promise.race([inPage(tabId, evaluateInPage, [String(params.expression ?? "")]), late]).finally(
-    () => clearTimeout(timer),
-  );
+  const expression = String(params.expression ?? "");
+  const run = async () => {
+    const answer = await inPage(tabId, evaluateInPage, [expression]);
+    return "csp" in answer && !hasDebugger() ? inPage(tabId, evaluateOutside, [expression], "ISOLATED") : answer;
+  };
+  const answer = await Promise.race([run(), late]).finally(() => clearTimeout(timer));
   if ("csp" in answer) return null;
   if ("threw" in answer) return { result: { threw: fit(answer.threw, false) } };
   const value = answer.json === undefined ? undefined : JSON.parse(answer.json);
@@ -219,6 +256,18 @@ async function navigate(tabId: number, params: Params): Promise<CommandResult> {
   const load = loaded(tabId);
   await chrome.tabs.update(tabId, { url });
   return { result: { navigated: url, loaded: await load } };
+}
+
+/** The actions that send the browser input, through the debugger. */
+const INPUT = ["click", "hover", "type", "press", "select", "upload", "drag", "dialog"];
+
+/** Names what a command asks for that only the debugger can do, for a browser without one, or null. */
+export function onlyWithDebugger({ command, params }: Pick<Command, "command" | "params">): string | null {
+  if (INPUT.includes(command) || command === "throttle" || command === "body") return `pinrail browser ${command}`;
+  if (params.width != null) return "Another screen width";
+  if (params.scheme) return "Another color scheme";
+  if (command === "dom" && params.a11y) return "The accessibility tree";
+  return null;
 }
 
 /** Runs a command on a light share's tab without the debugger, or answers

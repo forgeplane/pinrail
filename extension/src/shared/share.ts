@@ -5,6 +5,7 @@
 // extension's session storage, so they outlast a restart of the service
 // worker and end with the browser.
 
+import { hasDebugger } from "./debugger";
 import type { SessionRef } from "./originMemory";
 
 /** A session, with the name the panel shows for it. */
@@ -241,6 +242,9 @@ export const SHARE_LEVELS: { level: ShareLevel; label: string; detail: string }[
       "Actions, and full capture: the browser's warnings, response bodies and HttpOnly cookies. Chrome shows its debugging bar.",
   },
 ];
+
+/** The ways to share a tab in this browser: full capture needs the debugger. */
+export const shareLevels = () => SHARE_LEVELS.filter(({ level }) => level !== "full" || hasDebugger());
 
 /** The way a tab is shared when the person has not chosen one for its site. */
 export const DEFAULT_SHARE_LEVEL: ShareLevel = "actions";
