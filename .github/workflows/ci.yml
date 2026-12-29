@@ -475,6 +475,13 @@ jobs:
           cd e2e
           npx playwright install chromium
           npx playwright test -c extension.config.ts
+      # Its Firefox build, in the Firefox of the runner's image.
+      - name: Browser extension in Firefox
+        if: ${{ !cancelled() && matrix.suite == 'extension' }}
+        run: |
+          (cd extension && node firefox.mjs)
+          cd e2e
+          npx playwright test -c firefox.config.ts
       # The traces of the tests that ran again after a failure, kept also
       # when the retry passed, so a flaky test can be looked into. A run
       # where nothing failed has none.

@@ -71,6 +71,11 @@ description = "The browser extension: its type check and unit tests, then the un
 dir = "{{config_root}}/extension"
 run = ["npm test", "npm run build", "cd ../e2e && npx playwright test -c extension.config.ts"]
 
+[tasks."test:firefox"]
+description = "The browser extension's Firefox build, in the installed Firefox against a headless server"
+dir = "{{config_root}}/extension"
+run = ["npm run build:firefox", "cd ../e2e && npx playwright test -c firefox.config.ts"]
+
 [tasks.e2e]
 description = "End to end: the CLI against the desktop app's server, run headless"
 dir = "{{config_root}}/e2e"
@@ -238,6 +243,7 @@ run = [
   { task = "e2e" },
   { task = "e2e:shell" },
   { task = "test:extension" },
+  { task = "test:firefox" },
 ]
 
 [tasks."docs:generate"]

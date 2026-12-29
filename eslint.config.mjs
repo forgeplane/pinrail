@@ -47,7 +47,7 @@ export default tseslint.config(
   },
   // the browser extension, and the tests that run code in its service worker
   {
-    files: ["extension/src/**", "e2e/extension/**"],
+    files: ["extension/src/**", "extension/firefoxChrome.js", "e2e/extension/**", "e2e/firefox/**"],
     languageOptions: { globals: { ...globals.browser, ...globals.webextensions } },
   },
   // code that runs in Node: scripts, tests, the SDK's tools, build configs

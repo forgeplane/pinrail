@@ -83,7 +83,7 @@ function sampleBrowser(profile: string) {
 }
 
 /** Serves the test pages on a free port of this computer. */
-function servePages(): Promise<http.Server> {
+export function servePages(): Promise<http.Server> {
   const server = http.createServer((request, response) => {
     const address = new URL(request.url ?? "/", "http://localhost");
     const name = path.basename(address.pathname);
