@@ -52,6 +52,9 @@ chrome.storage.local.onChanged.addListener((changes) => {
 const microphone = document.getElementById("allow-microphone") as HTMLButtonElement;
 const heard = document.getElementById("microphone-status")!;
 
+// the browser turns the speech into text, which Firefox does not offer
+document.getElementById("microphone")!.hidden = !("webkitSpeechRecognition" in window || "SpeechRecognition" in window);
+
 async function showMicrophone() {
   const state = await navigator.permissions.query({ name: "microphone" as PermissionName }).then(
     (p) => p.state,

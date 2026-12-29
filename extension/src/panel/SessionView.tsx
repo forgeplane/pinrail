@@ -431,7 +431,7 @@ export function SessionView({
           <p className="notice notice-warning" role="status">
             <TriangleAlert size={14} />
             <span>
-              The picks went without a screenshot: Chrome lets Pinrail capture a tab only with your permission.
+              The picks went without a screenshot: the browser lets Pinrail capture a tab only with your permission.
             </span>
             <button
               type="button"

@@ -181,7 +181,7 @@ export function useSentPicks(session: SessionRef, changes: number) {
         if (!captured.ok && !quiet)
           setNote({
             text: captured.needsPermission
-              ? "Pinrail checked where each element is, without a screenshot: Chrome lets it capture a tab only with your permission."
+              ? "Pinrail checked where each element is, without a screenshot: the browser lets it capture a tab only with your permission."
               : captured.error,
             permission: captured.needsPermission,
           });
