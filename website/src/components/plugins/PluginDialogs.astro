@@ -99,6 +99,9 @@ import "../../styles/plugins.css";
       }
     });
     dialog.addEventListener("close", () => {
+      // the event comes after close() returns: Forward can have opened the
+      // dialog again by then
+      if (dialog.open) return;
       document.title = galleryTitle;
       // closed with Escape or a click: step back to the gallery's address
       if (!leaving && history.state?.plugin === name) history.back();
