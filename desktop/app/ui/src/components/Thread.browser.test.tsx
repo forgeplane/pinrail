@@ -729,6 +729,14 @@ test("the thread shows the sessions its agent started, messaged and stopped, and
         to: { agent: "codex", id: "c-1", name: "Fix the login" },
         message: { id: 3, text: LONG, sent_at: "2026-11-19T09:03:00Z" },
       },
+      {
+        to: { agent: "codex", id: "c-2", name: "Fix the cache" },
+        message: { id: 4, text: LONG, sent_at: "2026-11-19T09:03:01Z" },
+      },
+      {
+        to: { agent: "codex", id: "c-3", name: "Fix the docs" },
+        message: { id: 5, text: LONG, sent_at: "2026-11-19T09:03:02Z" },
+      },
     ],
   };
   await open([step(2, "Reading what the sessions did")]);
@@ -738,19 +746,30 @@ test("the thread shows the sessions its agent started, messaged and stopped, and
     .toEqual(["started", "sent", "stopped"]);
   const first = lines.elements()[0];
   expect(first.querySelector("a")?.getAttribute("href")).toBe("/sessions/codex/c-1");
-  // the first task on one line
+  // the task on one line, whole once the line is clicked
+  const task = page.elementLocator(first);
   expect(first.querySelector(".thread-line-excerpt")?.textContent).toMatch(/^Reply with hello\s+and stop\.\s*$/);
+  await userEvent.click(first.querySelector(".thread-line-excerpt")!);
+  await expect.element(task.getByRole("button", { name: "Hide the task" })).toBeVisible();
+  expect(first.querySelector(".thread-sent-text")?.textContent).toContain("and stop.");
 
-  // the message's Markdown under its line, folded until it is opened
+  // one message sent to three sessions, once, on one line
   const message = lines.elements()[1];
-  expect(message.textContent).toContain("Message toFix the login");
-  expect(message.querySelector("a")?.getAttribute("href")).toBe("/sessions/codex/c-1");
+  const sentLine = page.elementLocator(message);
+  expect(message.textContent).toMatch(/Message to\s*Fix the login\s*and 2 more/);
   expect(message.querySelector("strong")?.textContent).toBe("say goodbye");
+  expect(message.getBoundingClientRect().height).toBeLessThan(30);
+  await sentLine.getByRole("button", { name: "Show the message" }).click();
   expect(message.querySelectorAll("li")).toHaveLength(8);
-  const folded = message.getBoundingClientRect().height;
-  await page.elementLocator(message).getByRole("button", { name: "Show more" }).click();
-  await expect.element(page.elementLocator(message).getByRole("button", { name: "Show less" })).toBeVisible();
-  expect(message.getBoundingClientRect().height).toBeGreaterThan(folded + 50);
+  const recipients = [...message.querySelectorAll(".thread-sent-to a")];
+  expect(recipients.map((a) => a.getAttribute("href"))).toEqual([
+    "/sessions/codex/c-1",
+    "/sessions/codex/c-2",
+    "/sessions/codex/c-3",
+  ]);
+  expect(recipients[2].textContent).toContain("Fix the docs");
+  await sentLine.getByRole("button", { name: "Hide the message" }).click();
+  expect(message.getBoundingClientRect().height).toBeLessThan(30);
 
   // a message another session sent reads nothing; one this session sent does
   const reads = delegated.reads;

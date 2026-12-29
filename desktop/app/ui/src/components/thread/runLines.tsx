@@ -1,6 +1,7 @@
 // A session's turns and the runs Pinrail started for it, in its thread.
 
 import {
+  ChevronRight,
   CircleCheck,
   CircleSlash,
   CircleX,
@@ -31,7 +32,6 @@ import { attachedParts } from "@pinrail/client";
 import { AttachedBadges } from "./AttachedText";
 import { MessageMarkdown } from "./MessageMarkdown";
 import { Folded } from "@pinrail/thread";
-import { Tooltip } from "@pinrail/terminal/ui/Tooltip";
 
 /** How long something lasted, in the largest unit that fits. */
 export function lasted(ms: number): string {
@@ -45,16 +45,27 @@ export function lasted(ms: number): string {
 
 /** A prompt, folded to about four lines until it is opened, with what it
  *  names as pills. */
-function Excerpt({ text, cut, className = "thread-turn-text" }: { text: string; cut: boolean; className?: string }) {
+function Excerpt({ text, cut }: { text: string; cut: boolean }) {
   // the attached files and images show as badges under the text
   const attached = attachedParts(text);
   return (
-    <div className={className}>
+    <div className="thread-turn-text">
       <Folded cut={cut ? "message" : undefined}>
         <MessageMarkdown text={attached.text} />
       </Folded>
       <AttachedBadges files={attached.files} images={attached.images} />
     </div>
+  );
+}
+
+/** A whole message, with what is attached to it as badges. */
+function MessageText({ text }: { text: string }) {
+  const attached = attachedParts(text);
+  return (
+    <>
+      <MessageMarkdown text={attached.text} />
+      <AttachedBadges files={attached.files} images={attached.images} />
+    </>
   );
 }
 
@@ -362,46 +373,70 @@ const DELEGATED_MARKS = {
   stopped: <rect x="1.5" y="1.5" width="9" height="9" rx="2" />,
 } as const;
 
-/** A session the agent started or stopped, or a message it sent one: what
- *  it did and the session, which opens its thread, with the first task on
- *  the same line, or the message under it, folded to its first lines. */
+/** A session the agent started or stopped, or a message it sent one or
+ *  several: what it did and the session, which opens its thread, with the
+ *  first task or the message on the same line. A click on the line shows
+ *  the whole text under it, and every session a message went to. */
 export const DelegatedLine = memo(function DelegatedLine({ delegation }: { delegation: Delegation }) {
-  const { action, session, text } = delegation;
-  const line = (
-    <ThreadLine
-      icon={
-        <span className={`delegated-icon is-${action}`} aria-hidden>
-          <AgentIcon requestedBy={session.agent} size={15} />
-          <svg viewBox="0 0 12 12">{DELEGATED_MARKS[action]}</svg>
-        </span>
-      }
-      at={delegation.at}
-    >
-      {DELEGATED_TEXT[action]}
-      <Link to={sessionPath(session)} className="thread-line-session">
-        {session.name ?? "a session"}
-      </Link>
-      {text && action !== "sent" ? (
-        <Tooltip
-          label={
-            <span className="message-queue-tip">
-              <Folded button={false}>
-                <MessageMarkdown text={attachedParts(text).text} inTooltip />
-              </Folded>
-            </span>
-          }
-        >
-          <span className="thread-line-excerpt">
-            <MessageLine text={text} />
-          </span>
-        </Tooltip>
-      ) : null}
-    </ThreadLine>
+  const { action, session, also = [], text } = delegation;
+  const [open, setOpen] = useState(false);
+  const what = action === "sent" ? "message" : "task";
+  const link = (to: Delegation["session"]) => (
+    <Link to={sessionPath(to)} className="thread-line-session" onClick={(e) => e.stopPropagation()}>
+      {to.name ?? "a session"}
+    </Link>
   );
   return (
-    <div className={`thread-delegated is-${action}`} data-testid="thread-delegated">
-      {line}
-      {text && action === "sent" ? <Excerpt text={text} cut={false} className="thread-sent-text" /> : null}
+    <div className={`thread-delegated is-${action} ${open ? "is-open" : ""}`} data-testid="thread-delegated">
+      <div className={text ? "thread-delegated-line" : undefined} onClick={text ? () => setOpen(!open) : undefined}>
+        <ThreadLine
+          icon={
+            <span className={`delegated-icon is-${action}`} aria-hidden>
+              <AgentIcon requestedBy={session.agent} size={15} />
+              <svg viewBox="0 0 12 12">{DELEGATED_MARKS[action]}</svg>
+            </span>
+          }
+          at={delegation.at}
+          after={
+            text ? (
+              // the line's click does the same, and reaches it from here
+              <button
+                type="button"
+                className="thread-delegated-toggle"
+                aria-expanded={open}
+                aria-label={`${open ? "Hide" : "Show"} the ${what}`}
+              >
+                <ChevronRight size={13} aria-hidden />
+              </button>
+            ) : null
+          }
+        >
+          {DELEGATED_TEXT[action]}
+          {link(session)}
+          {also.length ? <span className="thread-delegated-also">and {also.length} more</span> : null}
+          {text && !open ? (
+            <span className="thread-line-excerpt">
+              <MessageLine text={text} />
+            </span>
+          ) : null}
+        </ThreadLine>
+      </div>
+      {text && open ? (
+        <div className="thread-sent-text">
+          {also.length ? (
+            <div className="thread-sent-to">
+              To
+              {[session, ...also].map((to) => (
+                <Link key={`${to.agent}/${to.id}`} to={sessionPath(to)}>
+                  <AgentIcon requestedBy={to.agent} size={13} />
+                  {to.name ?? "a session"}
+                </Link>
+              ))}
+            </div>
+          ) : null}
+          <MessageText text={text} />
+        </div>
+      ) : null}
     </div>
   );
 });

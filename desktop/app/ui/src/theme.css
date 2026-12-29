@@ -4997,14 +4997,14 @@ button.thread-line:hover strong {
   gap: 4px;
 }
 .thread-items
-  > :is(.thread-line, .thread-lines, .thread-turn:has(> .thread-line), .thread-delegated:not(.is-sent))
-  + :is(.thread-line, .thread-lines, .thread-turn:has(> .thread-line), .thread-delegated:not(.is-sent)) {
+  > :is(.thread-line, .thread-lines, .thread-turn:has(> .thread-line), .thread-delegated:not(.is-open))
+  + :is(.thread-line, .thread-lines, .thread-turn:has(> .thread-line), .thread-delegated:not(.is-open)) {
   margin-top: -14px;
 }
 /* a line that begins something has more room above it, and one hairline
    from its text to the thread's right edge */
 .thread-items
-  > :is(.thread-line, .thread-lines, .thread-turn:has(> .thread-line), .thread-delegated:not(.is-sent))
+  > :is(.thread-line, .thread-lines, .thread-turn:has(> .thread-line), .thread-delegated:not(.is-open))
   + .thread-line.is-start {
   margin-top: -8px;
 }
@@ -13020,7 +13020,52 @@ body.is-resizing-rows {
 
 /* a session the agent started or stopped, or a message it sent one, on one
    line: the first task or the message gives way first */
-/* a message the agent sent to another session, under its line */
+/* the line opens the whole text under it */
+.thread-delegated-line {
+  cursor: pointer;
+}
+.thread-delegated-also {
+  margin-left: 5px;
+}
+.thread-delegated-toggle {
+  display: inline-flex;
+  align-self: center;
+  margin-left: 4px;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--faint);
+  cursor: pointer;
+}
+.thread-delegated-line:hover .thread-delegated-toggle,
+.thread-delegated-toggle:focus-visible {
+  color: var(--text);
+}
+.thread-delegated.is-open .thread-delegated-toggle svg {
+  transform: rotate(90deg);
+}
+/* every session a message went to */
+.thread-sent-to {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  margin-bottom: 4px;
+  color: var(--dim);
+  font-size: var(--text-sm);
+}
+.thread-sent-to a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text);
+  text-decoration: none;
+}
+.thread-sent-to a:hover {
+  text-decoration: underline;
+}
+/* the whole message or task, under its line */
 .thread-sent-text {
   display: flex;
   flex-direction: column;

@@ -40,8 +40,10 @@ A number beside a name shows how many sessions that session started in turn. Cli
 Its thread has a line for each thing its agent did with another session, in order with its statuses:
 
 - **Started**, with the session and the task the agent gave it.
-- **Message to**, with the session and the message the agent sent it. A long message shows its first lines. Click **Show more** to read all of it.
+- **Message to**, with the session and the message the agent sent it. A message sent to several sessions at once has one line, such as **and 3 more**.
 - **Stopped**, when the agent stopped a session it had started.
+
+Click a line to read the whole task or message, and to see every session a message went to.
 
 A session you stopped yourself, or one that ended by itself, adds no line here. Its own thread says so.
 

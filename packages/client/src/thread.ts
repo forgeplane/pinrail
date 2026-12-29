@@ -44,11 +44,18 @@ export type Delegation = {
   action: "started" | "sent" | "stopped";
   at: string;
   session: { agent: string; id: string; name?: string };
+  /** the other sessions the same message went to */
+  also?: { agent: string; id: string; name?: string }[];
   text: string | null;
 };
 
+/** How long after a message the same text sent to another session still
+ *  counts as the same message. */
+const SAME_MESSAGE_MS = 60_000;
+
 /** The lines of what the session's agent did with other sessions: each
- *  session it started, each message it sent, and each it stopped. */
+ *  session it started, each message it sent, and each it stopped. A message
+ *  sent to several sessions at once is one line. */
 export function delegations(delegated: Delegated): Delegation[] {
   const lines: Delegation[] = [];
   for (const run of delegated.runs) {
@@ -65,8 +72,25 @@ export function delegations(delegated: Delegated): Delegation[] {
     if (run.ended_at && stopper && stopper.agent === run.parent?.agent && stopper.id === run.parent?.id)
       lines.push({ key: `stop-${run.id}`, action: "stopped", at: run.ended_at, session: run.session, text: null });
   }
-  for (const { to, message } of delegated.sent)
-    lines.push({ key: `sent-${message.id}`, action: "sent", at: message.sent_at, session: to, text: message.text });
+  // the latest line of each text
+  const said = new Map<string, Delegation>();
+  for (const { to, message } of delegated.sent) {
+    const same = said.get(message.text);
+    const known = same && [same.session, ...(same.also ?? [])].some((s) => s.agent === to.agent && s.id === to.id);
+    if (same && !known && Math.abs(Date.parse(message.sent_at) - Date.parse(same.at)) <= SAME_MESSAGE_MS) {
+      same.also = [...(same.also ?? []), to];
+      continue;
+    }
+    const line: Delegation = {
+      key: `sent-${message.id}`,
+      action: "sent",
+      at: message.sent_at,
+      session: to,
+      text: message.text,
+    };
+    said.set(message.text, line);
+    lines.push(line);
+  }
   return lines;
 }
 

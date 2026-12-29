@@ -705,6 +705,30 @@ describe("delegations", () => {
     expect(lines.find((l) => l.action === "stopped")?.at).toBe("2026-12-06T10:20:00Z");
   });
 
+  test("a message sent to several sessions at once is one line", () => {
+    const sent = (id: number, to: string, text: string, at: string) => ({
+      to: { agent: "codex", id: to, name: to },
+      message: { id, text, sent_at: `2026-12-06T10:${at}Z` } as never,
+    });
+    const lines = delegations({
+      runs: [],
+      sent: [
+        sent(1, "a", "Two jobs at once", "10:00"),
+        sent(2, "a", "Go on", "10:01"),
+        sent(3, "b", "Two jobs at once", "10:02"),
+        // the same session again, and the same text much later
+        sent(4, "b", "Two jobs at once", "10:03"),
+        sent(5, "c", "Two jobs at once", "15:00"),
+      ],
+    });
+    expect(lines.map((l) => [l.key, l.text, [l.session, ...(l.also ?? [])].map((s) => s.id)])).toEqual([
+      ["sent-1", "Two jobs at once", ["a", "b"]],
+      ["sent-2", "Go on", ["a"]],
+      ["sent-4", "Two jobs at once", ["b"]],
+      ["sent-5", "Two jobs at once", ["c"]],
+    ]);
+  });
+
   test("they sit in the thread at their times", () => {
     const lines = delegations({
       runs: [run("1", { stopped_by: parent })],
