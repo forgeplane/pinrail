@@ -397,6 +397,10 @@ pinrail resume login-fix --task "Check the new tests." --wait
 - **Leave the person's part to them.** When a wait prints `needs you`, the
   agent asked the person something or waits for a permission. Tell the
   person, then wait again. Do not answer for them.
+- **Tell the person only about agents you started.** `pinrail list` also
+  shows the questions and reviews of the person's other sessions in the
+  project: leave those alone. `pinrail list --mine` lists only those of the
+  agents you started.
 - **Check before you send again.** After a wait times out, read the
   agent's session first: `pinrail session show` lists the messages the agent
   has not received. Do not send one of those again, because the agent still

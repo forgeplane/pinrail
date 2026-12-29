@@ -573,15 +573,9 @@ pub fn send(client: &Client, args: SendArgs, output: Output) -> Result<u8> {
 /// The sessions this agent's session started that run now, by their handles
 /// or else their ids.
 fn running_children(client: &Client) -> Result<Vec<String>> {
-    let Some(me) = acting_session() else {
-        bail!(
-            "pinrail send --mine sends to the sessions an agent's session started, and no \
-             agent session was found: run it from an agent that sets its session id, such as \
-             CLAUDE_CODE_SESSION_ID"
-        );
-    };
-    let part = |field: &str| me[field].as_str().unwrap_or_default().to_string();
-    let me = format!("{}/{}", part("agent"), part("session"));
+    let me = acting_session_path(
+        "pinrail send --mine sends to the sessions an agent's session started",
+    )?;
     let live = [("state", "live".to_string()), ("children_of", me)];
     let runs = client.get("/api/v1/runs", &live)?;
     let targets: Vec<String> = runs["runs"]
@@ -1275,4 +1269,18 @@ pub(crate) fn acting_session() -> Option<Value> {
     let agent = pinrail_runtime::detect::detect()?;
     let session = pinrail_runtime::detect::session()?;
     Some(serde_json::json!({"agent": agent, "session": session}))
+}
+
+/// The session of the agent the CLI runs under, as `<agent>/<session>`, for
+/// a command with --mine; `what` says what the command does, for the error
+/// when no agent session is found.
+pub(crate) fn acting_session_path(what: &str) -> Result<String> {
+    let Some(me) = acting_session() else {
+        bail!(
+            "{what}, and no agent session was found: run it from an agent that sets its \
+             session id, such as CLAUDE_CODE_SESSION_ID"
+        );
+    };
+    let part = |field: &str| me[field].as_str().unwrap_or_default().to_string();
+    Ok(format!("{}/{}", part("agent"), part("session")))
 }

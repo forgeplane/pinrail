@@ -148,6 +148,8 @@ pub fn child_messages(messages: &Value) -> String {
 pub struct Scope {
     pub status: Option<String>,
     pub repo: Option<String>,
+    /// only those of the agents that this session started
+    pub mine: bool,
     /// narrowed by the defaults rather than the flags given
     pub narrowed: bool,
 }
@@ -167,13 +169,22 @@ pub fn listing(rows: &Value, page: &Value, scope: &Scope) -> String {
         .as_deref()
         .map(|r| format!(" in {}", if r == "-" { "no project" } else { r }))
         .unwrap_or_default();
-    let mut out = if shown as u64 == total {
-        format!("{total} {what}{place}")
+    let from = if scope.mine {
+        " from the agents this session started"
     } else {
-        format!("{shown} of {total} {what}{place}, newest first")
+        ""
+    };
+    let mut out = if shown as u64 == total {
+        format!("{total} {what}{from}{place}")
+    } else {
+        format!("{shown} of {total} {what}{from}{place}, newest first")
     };
     if scope.narrowed {
-        out.push_str("; --all for every review");
+        out.push_str(if scope.mine {
+            "; --all for those that ended too"
+        } else {
+            "; --all for every review"
+        });
     }
     out.push_str(if shown == 0 { ".\n" } else { ".\n\n" });
     out.push_str(&reviews(rows));

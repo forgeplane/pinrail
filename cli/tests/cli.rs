@@ -6277,17 +6277,68 @@ fn runs_mine_prints_where_each_agent_stands() {
 }
 
 #[test]
-fn runs_mine_needs_an_agent_session() {
+fn list_mine_lists_the_reviews_of_the_agents_this_session_started() {
+    let server = MockServer::start(Box::new(|method, path, _| {
+        assert_eq!(method, "GET");
+        // of every project: an agent can work in another one
+        match path {
+            "/api/v1/reviews?status=pending&children_of=claude-code%2Fc-1" => (
+                200,
+                r#"{"reviews":[{"id":"r_1","status":"pending","kind":"question",
+                    "title":"Which port?"}],"total":1,"has_more":false}"#
+                    .into(),
+            ),
+            "/api/v1/reviews?children_of=claude-code%2Fc-1" => {
+                (200, r#"{"reviews":[],"total":0,"has_more":false}"#.into())
+            }
+            other => panic!("unexpected {other}"),
+        }
+    }));
+    let list = |args: &[&str]| {
+        let out = pinrail()
+            .args(["list", "--mine"])
+            .args(args)
+            .env("PINRAIL_JSON", "0")
+            .env("PINRAIL_URL", &server.url)
+            .env("CLAUDECODE", "1")
+            .env("CLAUDE_CODE_SESSION_ID", "c-1")
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(0), "{stderr}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let pending = list(&[]);
+    assert!(
+        pending.starts_with(
+            "1 pending review from the agents this session started; --all for those that ended too.\n\n\
+             - r_1 · pending · questions · Which port?"
+        ),
+        "{pending}"
+    );
+    assert_eq!(
+        list(&["--all"]),
+        "0 reviews from the agents this session started.\n"
+    );
+}
+
+#[test]
+fn mine_needs_an_agent_session() {
     let data = data_dir_with_token("person-secret");
-    let out = pinrail()
-        .args(["runs", "--mine"])
-        .env("PINRAIL_URL", "http://127.0.0.1:9")
-        .env("PINRAIL_DATA_DIR", &data.0)
-        .output()
-        .unwrap();
-    assert_eq!(out.status.code(), Some(1));
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("--mine"), "{stderr}");
+    for command in ["runs", "list"] {
+        let out = pinrail()
+            .args([command, "--mine"])
+            .env("PINRAIL_URL", "http://127.0.0.1:9")
+            .env("PINRAIL_DATA_DIR", &data.0)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1));
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.contains(&format!("pinrail {command} --mine")),
+            "{stderr}"
+        );
+    }
 }
 
 #[test]

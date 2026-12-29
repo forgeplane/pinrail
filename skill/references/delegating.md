@@ -109,6 +109,10 @@ pinrail session wait login-fix --timeout 900
 - When the session prints `needs you`, the agent asked the person a
   question or waits for a permission. Tell the person, then wait again. Do
   not answer for them.
+- Tell the person only about agents you started. To see what those agents
+  are waiting for, run `pinrail list --mine`. Without `--mine`, `pinrail
+  list` also shows the questions and reviews of the person's other sessions
+  in the project: leave those alone.
 - After a timeout, read the session before you send the agent anything
   again. Send a message again only when the session shows that the agent
   did not receive it, never on the chance that it did not.

@@ -3118,6 +3118,42 @@ async fn what_waits_for_the_person_and_a_finished_turn_are_news() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_reviews_of_the_sessions_a_session_started_are_listed_alone() {
+    let app = linked().await;
+    parent_session(&app).await;
+    let work = folder(&app, "app");
+    let child = start_child(&app, &work, "api").await;
+    let child = child["session"]["agent_session"].as_str().unwrap();
+    let ask = async |session: &str, title: &str| {
+        // all of one repository, which does not tell them apart
+        let body = json!({"kind": "question", "title": title, "requested_by": "claude-code",
+                          "session": session, "origin": {"repo": "acme/app"},
+                          "payload": {"questions": [{"id": "q", "question": title, "answer": "text"}]}});
+        let (status, asked) = call(&app, "POST", "/api/v1/reviews", Some(body)).await;
+        assert!(status.is_success(), "{asked}");
+    };
+    ask(child, "Which port?").await;
+    ask("parent-1", "Which plan?").await;
+    ask("unrelated-1", "Which name?").await;
+
+    let titles = async |of: &str| -> Vec<String> {
+        let path = format!("/api/v1/reviews?status=pending&children_of={of}");
+        let (status, body) = call(&app, "GET", &path, None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let reviews = body["reviews"].as_array().unwrap();
+        assert_eq!(body["total"], reviews.len(), "{body}");
+        reviews
+            .iter()
+            .map(|r| r["title"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(titles("claude-code/parent-1").await, ["Which port?"]);
+    // a session that started none, and one Pinrail does not know
+    assert!(titles("claude-code/unrelated-1").await.is_empty());
+    assert!(titles("claude-code/nobody").await.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_sessions_a_session_started_are_listed_with_their_latest_run_and_where_they_stand() {
     let app = linked().await;
     parent_session(&app).await;

@@ -369,17 +369,10 @@ pub fn runs(client: &Client, args: RunsArgs, output: Output) -> Result<u8> {
         query.push(("state", "live".to_string()));
     }
     if args.mine {
-        let Some(mine) = crate::sessions::acting_session() else {
-            anyhow::bail!(
-                "pinrail runs --mine lists the runs an agent's session started, and no \
-                 agent session was found: run it from an agent that sets its session id, \
-                 such as CLAUDE_CODE_SESSION_ID"
-            );
-        };
-        query.push((
-            "children_of",
-            format!("{}/{}", text(&mine["agent"]), text(&mine["session"])),
-        ));
+        let me = crate::sessions::acting_session_path(
+            "pinrail runs --mine lists the runs an agent's session started",
+        )?;
+        query.push(("children_of", me));
         if args.all {
             query.push(("all", "true".to_string()));
         }

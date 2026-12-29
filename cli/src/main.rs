@@ -510,6 +510,9 @@ enum Command {
     /// there is no remote. Outside a git checkout, the command lists the
     /// pending reviews of every project. Use --status and --repo to choose
     /// other reviews, and --all to list every review.
+    ///
+    /// An agent that started other agents lists what they are waiting for
+    /// with --mine, which leaves out the person's other sessions.
     List(ListArgs),
     /// Record a decision from a test or a tool
     ///
@@ -728,6 +731,10 @@ struct ListArgs {
     /// List only the reviews and questions of this work item, by its key
     #[arg(long, value_name = "ITEM")]
     item: Option<String>,
+    /// List only the reviews and questions of the agents that this agent's
+    /// session started, in every project unless --repo names one
+    #[arg(long)]
+    mine: bool,
     /// List every review, of any status and project unless --status or
     /// --repo limits them, and every page unless --limit caps the number
     #[arg(long)]
@@ -1434,8 +1441,16 @@ fn run(cli: Cli) -> Result<u8> {
             let repo = args
                 .repo
                 .clone()
-                .or_else(|| (!args.all).then(origin::repo).flatten());
+                .or_else(|| (!args.all && !args.mine).then(origin::repo).flatten());
+            let children_of = if args.mine {
+                Some(sessions::acting_session_path(
+                    "pinrail list --mine lists the reviews of the agents an agent's session started",
+                )?)
+            } else {
+                None
+            };
             let scope = md::Scope {
+                mine: args.mine,
                 status: status.clone(),
                 repo: repo.clone(),
                 narrowed: !args.all
@@ -1451,6 +1466,7 @@ fn run(cli: Cli) -> Result<u8> {
                 ("plugin", args.plugin),
                 ("q", args.q),
                 ("item", args.item),
+                ("children_of", children_of),
                 ("cursor", args.cursor),
                 ("limit", args.limit.map(|n| n.to_string())),
             ] {

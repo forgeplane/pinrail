@@ -34,6 +34,9 @@ The `pinrail` command ships inside the app and carries the app's version.
   card in the sidebar.
 - Choose the host in the browser extension's **New session** page, to start an
   agent on a remote host.
+- Add `pinrail list --mine`, which lists only the reviews and questions of the
+  agents that an agent started. The skill tells agents to leave those of your
+  other sessions alone. Update the skill in Settings › Agents.
 - Merge a repository into another one, with **Merge into repository…** in its
   menu in **Settings › Projects**.
 

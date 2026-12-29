@@ -18,6 +18,9 @@ pub struct Filters {
     /// The agent that sent them, and with it, the session they came from.
     pub agent: Option<String>,
     pub session: Option<String>,
+    /// Only the reviews from the sessions this session started, as
+    /// `(agent, id)`, by Pinrail's id.
+    pub parent: Option<(String, String)>,
     pub repo: Option<String>,
     /// Only the reviews from the repositories of this project, by its id.
     pub project: Option<String>,
@@ -523,6 +526,14 @@ impl Db {
                 let n = push(v);
                 sql.push_str(&format!(" AND {column} = ?{n}"));
             }
+        }
+        if let Some((agent, id)) = &filters.parent {
+            let (agent, id) = (push(agent), push(id));
+            sql.push_str(&format!(
+                " AND EXISTS (SELECT 1 FROM run_sessions b JOIN run_parents rp ON rp.run_id = b.run_id
+                   WHERE b.agent = r.requested_by AND b.session = r.session
+                     AND rp.agent = ?{agent} AND rp.session = ?{id})"
+            ));
         }
         if let Some(repo) = repo {
             let n = push(repo);

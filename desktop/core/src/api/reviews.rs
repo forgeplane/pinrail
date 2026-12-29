@@ -138,6 +138,18 @@ async fn list(
     {
         filters.session = Some(found);
     }
+    // the reviews of the sessions that this session started
+    if let Some(of) = params.get("children_of").filter(|of| !of.is_empty()) {
+        match state.reviews().known_session(of)? {
+            Some(found) => filters.parent = Some(found),
+            // a session Pinrail does not know started none
+            None => {
+                return Ok(Json(json!({
+                    "reviews": [], "total": 0, "has_more": false, "next_cursor": null,
+                })));
+            }
+        }
+    }
     // the reviews of a work item, by its key, or its number in `repo`
     if let Some(item) = params.get("item").filter(|i| !i.is_empty()) {
         let item = crate::items::ItemRef::parse(item).map_err(|e| Error::invalid("/item", e))?;
@@ -540,6 +552,7 @@ fn filters(params: &HashMap<String, String>) -> Result<Filters, ApiError> {
         kind,
         agent: text("agent"),
         session: text("session"),
+        parent: None,
         repo: text("repo"),
         project: text("project"),
         workspace: text("workspace"),
