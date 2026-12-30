@@ -378,7 +378,9 @@ export function CommandPalette({
       for (const s of sorted) out.push(sessionItem(s, SECTION_LABEL[sectionOf(s)]));
     }
     if (filter === "sessions" && !q && onNewSession) {
-      const folder = listed?.find(isShown)?.folder ?? undefined;
+      const current = listed?.find(isShown);
+      // a chat's folder is its own
+      const folder = (!current?.chat && current?.folder) || undefined;
       out.push({
         key: "new-session",
         group: "sessions",

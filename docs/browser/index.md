@@ -73,7 +73,7 @@ Click a session to open its thread and message box. When Pinrail runs the agent,
 When the browser has permission to start, resume and stop agents, click **+ New session** at the top of the sessions list to launch an agent directly from Chrome without switching to Pinrail:
 
 :::steps
-1. Choose the **Agent** (such as Claude Code, Codex, Antigravity CLI or OpenCode) and the **Folder** it should work in. If you have added [remote hosts](/docs/using/remote-hosts/), first choose the **Host** on which the agent runs. The menus then list the agents and folders of that host. You cannot choose a host that is not connected.
+1. Choose the **Agent** (such as Claude Code, Codex, Antigravity CLI or OpenCode) and the **Folder** it should work in, or **No folder** to start a [chat](/docs/using/sessions/#start-a-chat-without-a-folder). If you have added [remote hosts](/docs/using/remote-hosts/), first choose the **Host** on which the agent runs. The menus then list the agents and folders of that host. You cannot choose a host that is not connected.
 2. Write the first task in the message box. You can also click **Pick** or **Record** before starting — picked elements and recordings appear as pills in the task box and go to the agent as its first message.
 3. Choose how the new session shares the tab beside the panel (**Share with actions**, **Share read only**, **Share for full debugging**, or **Don't share**), starting from how you last shared that site.
 4. Press <kbd>Enter</kbd> or click the arrow button. The session starts in Pinrail, shares the tab if chosen, and opens directly in the side panel.

@@ -4,7 +4,15 @@
 // An agent that names its session only once it starts, such as Codex, is
 // waited for until it does.
 
-import { ArrowUp, ChevronDown, ChevronLeft, ChevronRight, FolderOpen, Lightbulb } from "lucide-react";
+import {
+  ArrowUp,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  FolderOpen,
+  MessageSquareText,
+  Lightbulb,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { api, ApiError, inTauri } from "../api/client";
@@ -47,11 +55,11 @@ import { MessageFileChips, useMessageFiles, type FileStore } from "./thread/mess
 export const NEW_SESSION_PATH = "/sessions/new";
 
 /** What the page opens with, such as a run to start again after an edit. */
-export type NewSessionInitial = { folder?: string; agent?: string; task?: string; host?: string };
+export type NewSessionInitial = { folder?: string; agent?: string; task?: string; host?: string; chat?: boolean };
 
 /** What the person typed and chose on the page, kept while the window is
  *  open until the session starts. */
-type Draft = { task?: string; agent?: string; folder?: string; files?: string; host?: string };
+type Draft = { task?: string; agent?: string; folder?: string; files?: string; host?: string; chat?: boolean };
 const DRAFT_KEY = "pinrail:draft:new-session";
 
 function readDraft(): Draft {
@@ -149,6 +157,9 @@ export function NewSession() {
   const [folder, setFolder] = useState(
     () => initial.folder ?? draft.folder ?? knownFolders.find((f) => f.exists && shows(f.repo))?.folder ?? "",
   );
+  // no folder: a chat, which only this computer can start
+  const [noFolder, setNoFolder] = useState(() => initial.chat ?? (initial.folder ? false : (draft.chat ?? false)));
+  const chat = noFolder && !remote;
   const [agent, setAgent] = useState<string | null>(
     () => initial.agent ?? draft.agent ?? defaultAgent(knownAgents)?.id ?? null,
   );
@@ -254,7 +265,7 @@ export function NewSession() {
   const effective = agents.some((a) => a.id === agent && a.installed) ? agent : (defaultAgent(agents)?.id ?? agent);
   const chosen = agents.find((a) => a.id === effective);
   const chosenArgs = chosen ? settings.agents.args[chosen.id] : undefined;
-  const known = folders.find((f) => f.folder === folder);
+  const known = chat ? undefined : folders.find((f) => f.folder === folder);
   const folderGone = !!known && !known.exists;
   // # lists the work items, the folder's repository's first
   const picker = useItemPicker({ box: message, value: task, onChange: setTask, repo: known?.repo ?? null });
@@ -267,7 +278,7 @@ export function NewSession() {
   // what connecting it installs for its status, which the notice names
   const installs = chosen?.installs ?? "hooks";
   const ready =
-    !!folder.trim() &&
+    (chat || !!folder.trim()) &&
     !!chosen?.installed &&
     !folderGone &&
     !starting &&
@@ -312,7 +323,7 @@ export function NewSession() {
     try {
       const session = await startRun({
         agent: chosen.id,
-        folder: folder.trim(),
+        ...(chat ? { chat } : { folder: folder.trim() }),
         host: remote ? host : undefined,
         task: task.trim() ? withReviewHint(task.trim()) : undefined,
         files: attached.files.length
@@ -390,7 +401,7 @@ export function NewSession() {
       <div className="new-session-column">
         <h1 className="new-session-title">
           What should <em>{chosen?.name ?? "the agent"}</em> work on
-          {folder ? (
+          {folder && !chat ? (
             <>
               {" "}
               in <em>{baseName(folder)}</em>
@@ -442,14 +453,17 @@ export function NewSession() {
           <FolderPicker
             folder={folder}
             folders={folders}
+            chat={chat}
+            offersChat={!remote}
             browse={remote ? (path) => runtime.hostFolders(host, path) : undefined}
             home={probedHome ?? serverHome}
             windows={!!server && onWindows(server)}
             open={folderOpen}
             onOpen={setFolderOpen}
             onChoose={(picked) => {
-              setFolder(picked);
-              keepDraft({ folder: picked });
+              setNoFolder(!picked);
+              if (picked) setFolder(picked);
+              keepDraft(picked ? { folder: picked, chat: false } : { chat: true });
               setFolderOpen(false);
               message.current?.focus();
             }}
@@ -606,6 +620,8 @@ export function NewSession() {
 function FolderPicker({
   folder,
   folders,
+  chat,
+  offersChat,
   browse,
   home,
   windows,
@@ -615,6 +631,9 @@ function FolderPicker({
 }: {
   folder: string;
   folders: RecentFolder[];
+  /** no folder is chosen: the session is a chat */
+  chat: boolean;
+  offersChat: boolean;
   browse?: (path: string) => Promise<HostFolders>;
   home?: string;
   windows?: boolean;
@@ -622,7 +641,7 @@ function FolderPicker({
   onOpen: (open: boolean) => void;
   onChoose: (folder: string) => void;
 }) {
-  const known = folders.find((f) => f.folder === folder);
+  const known = chat ? undefined : folders.find((f) => f.folder === folder);
   const chooseFolder = async () => {
     const { open: pick } = await import("@tauri-apps/plugin-dialog");
     const picked = await pick({ directory: true, multiple: false, title: "Choose a folder" });
@@ -634,14 +653,14 @@ function FolderPicker({
       <button
         type="button"
         className="new-session-picker"
-        aria-label={`Folder: ${folder || "none"}`}
+        aria-label={`Folder: ${(!chat && folder) || "none"}`}
         aria-expanded={open}
         aria-controls="new-session-folders"
-        title={folder}
+        title={chat ? "Pinrail makes a folder for the chat" : folder}
         onClick={() => onOpen(!open)}
       >
-        <FolderOpen size={14} aria-hidden="true" />
-        <span>{folder ? baseName(folder) : "Choose a folder"}</span>
+        {chat ? <MessageSquareText size={14} aria-hidden="true" /> : <FolderOpen size={14} aria-hidden="true" />}
+        <span>{chat ? "No folder" : folder ? baseName(folder) : "Choose a folder"}</span>
         {known?.repo || known?.branch ? (
           <span className="faint">{[known.repo, known.branch].filter(Boolean).join(" · ")}</span>
         ) : null}
@@ -652,6 +671,8 @@ function FolderPicker({
           id="new-session-folders"
           folder={folder}
           folders={folders}
+          noFolder={offersChat}
+          chat={chat}
           browse={browse}
           home={home}
           windows={windows}

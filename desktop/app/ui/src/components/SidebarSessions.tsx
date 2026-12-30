@@ -12,6 +12,7 @@ import {
   CornerDownRight,
   FilterX,
   FolderGit2,
+  MessageSquareText,
   GitBranch,
   MoreHorizontal,
   Pin,
@@ -519,6 +520,7 @@ export const SidebarSessions = memo(function SidebarSessions({ shown }: { shown:
         ) : (
           <button type="button" className="sidebar-group-name" onClick={() => toggleGroup(group)}>
             {group.kind === "pinned" ? <Pin size={14} strokeWidth={1.75} /> : null}
+            {group.kind === "chats" ? <MessageSquareText size={14} strokeWidth={1.75} /> : null}
             <span className="sidebar-review-title truncate" data-testid="sidebar-group-name">
               {group.label}
             </span>

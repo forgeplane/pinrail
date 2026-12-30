@@ -20,6 +20,8 @@ const NAME_MAX: usize = 120;
 #[derive(Debug)]
 pub struct SessionFiles {
     root: PathBuf,
+    /// the folders of the chats, see [`chats`]
+    chats: PathBuf,
     db: Arc<Db>,
 }
 
@@ -31,9 +33,13 @@ pub struct Saving {
 }
 
 impl SessionFiles {
-    /// The files under `root`, one folder per agent and session.
-    pub fn new(root: PathBuf, db: Arc<Db>) -> Self {
-        Self { root, db }
+    /// The files under `data_dir`, one folder per agent and session.
+    pub fn new(data_dir: &Path, db: Arc<Db>) -> Self {
+        Self {
+            root: root(data_dir),
+            chats: chats(data_dir),
+            db,
+        }
     }
 
     /// The folder of a session's files, which may not exist yet. `None`
@@ -83,10 +89,11 @@ impl SessionFiles {
         Ok((plain && self.db.has_session(agent, id)?).then_some(path))
     }
 
-    /// Deletes a session's files.
+    /// Deletes a session's files, and the folder it had as a chat.
     pub fn remove(&self, agent: &str, id: &str) {
         if let Some(folder) = self.folder(agent, id) {
             let _ = fs::remove_dir_all(folder.parent().unwrap_or(&folder));
+            let _ = fs::remove_dir_all(self.chats.join(id));
         }
     }
 
@@ -94,11 +101,18 @@ impl SessionFiles {
     /// they went. Returns how many sessions' files it deleted.
     pub fn sweep(&self) -> Result<usize, Error> {
         let mut deleted = 0;
-        let Ok(agents) = fs::read_dir(&self.root) else {
-            return Ok(0);
-        };
         // a link is never followed, so that nothing outside is deleted
         let folders = |entry: &fs::DirEntry| entry.file_type().is_ok_and(|t| t.is_dir());
+        for chat in fs::read_dir(&self.chats).into_iter().flatten().flatten() {
+            let id = chat.file_name().to_string_lossy().into_owned();
+            if folders(&chat) && !self.db.has_session_id(&id)? {
+                let _ = fs::remove_dir_all(chat.path());
+                deleted += 1;
+            }
+        }
+        let Ok(agents) = fs::read_dir(&self.root) else {
+            return Ok(deleted);
+        };
         for agent in agents.flatten().filter(folders) {
             if agent.file_name() == STAGED {
                 deleted += sweep_drafts(&agent.path());
@@ -354,6 +368,12 @@ fn cut(text: &str, max: usize) -> &str {
 /// The folder of every session's files, under the data directory.
 pub fn root(data_dir: &Path) -> PathBuf {
     data_dir.join("sessions")
+}
+
+/// The folder, under the data directory, of the chats' own folders: each
+/// chat works in one named by its session's id.
+pub fn chats(data_dir: &Path) -> PathBuf {
+    data_dir.join("chats")
 }
 
 #[cfg(test)]

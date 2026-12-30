@@ -255,6 +255,8 @@ export type Session = {
   ref: string | null;
   /** the folder the agent works in, as the CLI found it */
   folder: string | null;
+  /** a session started with no folder of the person's, in one Pinrail made */
+  chat?: boolean;
   /** what the agent last said it is doing */
   status: SessionStatus | null;
   /** the stage the agent last said it started */

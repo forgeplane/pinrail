@@ -13,7 +13,7 @@ Click **New session** in the sidebar, or press <kbd>⌘N</kbd>.
 
 - **Host:** the machine on which the agent runs: this computer, or a [remote host](/docs/using/remote-hosts/#start-a-session-on-a-remote-host). It shows once you have added a remote host in [Settings › Hosts](/docs/using/settings/#hosts).
 - **Agent:** the agents on your computer that Pinrail can start. The page opens with the one you used most in the last 30 days. [Supported agents](/docs/agents/supported/) lists them. An agent starts with the arguments that you gave it in [Settings › Agents](/docs/using/settings/#agents), such as `--model opus`, and its tooltip shows them.
-- **Folder:** where the agent works. Choose one of the folders your agents worked in, filter the list, or type a path.
+- **Folder:** where the agent works. Choose one of the folders your agents worked in, filter the list, or type a path. Choose **No folder** to start a [chat](#start-a-chat-without-a-folder).
 - **First message:** the task, which becomes the agent's first prompt. Type `#` to name a work item, or `@` to name another session or a review. To attach files, paste them, drop them on the message, or use the paperclip. Leave the message empty to start the agent without a task.
 
 Press <kbd>Enter</kbd> in the first message, or click the arrow, to start. <kbd>⇧Enter</kbd> starts a new line. The agent's session opens at once, in its terminal unless you changed **Open an agent you start in** in [Settings › Terminal](/docs/using/settings/#terminal).
@@ -23,6 +23,15 @@ Before your first message, Pinrail gives the agent a short note that says how to
 Codex and Antigravity CLI tell Pinrail their session only through its hooks. When one of them is not connected yet, the page says so and offers **Connect**, which turns the reports on.
 
 You can also start an agent on a work item, from the item's panel or with **Add and start** in the quick add. See [Work items](/docs/using/work-items/#an-items-panel).
+
+### Start a chat without a folder
+
+A chat is a session for a question or a throwaway task that belongs to none of your projects. Choose **No folder** in the folder picker, or run `pinrail start <agent> --chat`.
+
+- Pinrail creates an empty folder for the chat in its own data folder, and the agent works there. Deleting the session deletes the folder and the files in it.
+- A chat has no repository. It shows in every workspace, and in the **Chats** group when sessions are grouped by project or by repository.
+- Agents that ask whether you trust a new folder do not ask about a chat's folder. For Claude Code and Copilot CLI, Pinrail adds its folder of chats to the trusted folders in the agent's own configuration. For Antigravity CLI and Grok, it starts the agent with an argument that trusts the folder.
+- A chat runs on this computer. The folder picker does not offer **No folder** for a remote host.
 
 ## The Summary and Terminal views
 

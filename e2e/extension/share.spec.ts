@@ -1280,6 +1280,15 @@ test("a session started with Don't share leaves the tab unshared", async ({ cont
   await panel.getByRole("button", { name: "Start" }).click();
   await expect.poll(() => started).not.toBeNull();
   expect(started.browser_tab).toBeUndefined();
+
+  // no folder starts a chat
+  started = null;
+  await panel.getByRole("button", { name: "Folder", exact: true }).click();
+  await panel.getByRole("option", { name: /^No folder/ }).click();
+  await expect(panel.getByRole("button", { name: "Folder", exact: true })).toContainText("No folder");
+  await panel.getByRole("button", { name: "Start" }).click();
+  await expect.poll(() => started).toMatchObject({ chat: true });
+  expect(started.folder).toBeUndefined();
 });
 
 test.describe(() => {

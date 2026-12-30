@@ -20,11 +20,11 @@ pub const SUGGESTED: usize = 8;
 /// still exists. After the ones Pinrail has seen come the ones the agents
 /// under `history`, the person's home folder, worked in without it, which
 /// are still there; each of those names its agent. Temporary folders
-/// outside the home folder and the worktrees agents make for themselves
-/// are left out.
-pub fn recent(db: &Db, history: Option<&Path>) -> rusqlite::Result<Vec<Value>> {
+/// outside the home folder, the worktrees agents make for themselves and
+/// the folders under `chats`, Pinrail's own, are left out.
+pub fn recent(db: &Db, history: Option<&Path>, chats: &Path) -> rusqlite::Result<Vec<Value>> {
     let folders: Vec<Value> = db
-        .recent_folders(crate::runtime::LOCAL, RECENT)?
+        .recent_folders(crate::runtime::LOCAL, RECENT, Some(chats))?
         .into_iter()
         // a temporary folder is no project's, unless the home folder is in
         // one, as a test's is
@@ -58,6 +58,7 @@ pub fn recent(db: &Db, history: Option<&Path>) -> rusqlite::Result<Vec<Value>> {
         .map(|home| pinrail_runtime::history::recent_folders(home, SUGGESTED))
         .unwrap_or_default()
         .into_iter()
+        .filter(|used| !pinrail_runtime::history::under(Path::new(&used.folder), chats))
         .map(|used| Suggested {
             branch: branch(Path::new(&used.folder)),
             folder: used.folder,

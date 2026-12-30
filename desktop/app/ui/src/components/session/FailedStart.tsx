@@ -13,7 +13,7 @@ import type { NewSessionInitial } from "../NewSession";
 import { sessionPath } from "../Thread";
 import { startRun } from "./startRun";
 
-export function FailedStart({ run }: { run: Run }) {
+export function FailedStart({ run, chat = false }: { run: Run; chat?: boolean }) {
   const navigate = useNavigate();
   const name = agentOf(run.agent)?.label ?? run.agent;
   const [output, setOutput] = useState<string | null>(null);
@@ -46,7 +46,7 @@ export function FailedStart({ run }: { run: Run }) {
     try {
       const session = await startRun({
         agent: run.agent,
-        folder: run.folder,
+        ...(chat ? { chat } : { folder: run.folder }),
         task: fresh ? undefined : (launch!.task ?? undefined),
         args: fresh ? [] : launch!.args,
         local_id: crypto.randomUUID(),
@@ -61,7 +61,7 @@ export function FailedStart({ run }: { run: Run }) {
 
   const edit = () => {
     const initial: NewSessionInitial = {
-      folder: run.folder,
+      ...(chat ? { chat } : { folder: run.folder }),
       agent: run.agent,
       task: launch?.task ?? undefined,
     };

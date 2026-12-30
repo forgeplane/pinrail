@@ -714,6 +714,7 @@ pub(crate) fn session_json(session: &SessionRow) -> Value {
         "element": session.element,
         "archived_at": session.archived_at.map(crate::reviews::iso),
         "pinned_at": session.pinned_at.map(crate::reviews::iso),
+        "chat": session.chat,
         "project": session.project.as_ref().map(crate::db::ProjectRef::to_json),
         "first_at": iso(session.first_at),
         "last_at": iso(session.last_at),

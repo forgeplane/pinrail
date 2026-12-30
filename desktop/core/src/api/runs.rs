@@ -410,14 +410,22 @@ fn parse_start(body: &Value) -> Result<Start, RunError> {
             .ok_or_else(|| invalid("args", "must be a list of strings"))?,
         Some(_) => return Err(invalid("args", "must be a list of strings")),
     };
+    let chat = match body.get("chat") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(chat)) => *chat,
+        Some(_) => return Err(invalid("chat", "must be true or false")),
+    };
     Ok(Start {
         host,
         agent: text("agent")
             .ok_or_else(|| invalid("agent", "is required"))?
             .to_string(),
-        folder: text("folder")
-            .ok_or_else(|| invalid("folder", "is required"))?
-            .to_string(),
+        folder: match text("folder") {
+            Some(folder) => folder.to_string(),
+            None if chat => String::new(),
+            None => return Err(invalid("folder", "is required")),
+        },
+        chat,
         task: text("task").map(str::to_string),
         item: None,
         args,

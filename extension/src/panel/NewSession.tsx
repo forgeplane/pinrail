@@ -24,6 +24,7 @@ import {
   Folder,
   FolderGit2,
   GitBranch,
+  MessageSquareText,
   Search,
   Share2,
   TriangleAlert,
@@ -193,6 +194,9 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
   const [folders, setFolders] = useState<RecentFolder[]>([]);
   const [agent, setAgent] = useState("");
   const [folder, setFolder] = useState("");
+  // no folder: a chat, which only this computer can start
+  const [noFolder, setNoFolder] = useState(false);
+  const chat = noFolder && host === LOCAL;
   const [task, setTask] = useState("");
   const [menu, setMenu] = useState<"host" | "agent" | "folder" | null>(null);
   const [query, setQuery] = useState("");
@@ -298,12 +302,13 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
   const chosen = picked ?? (server ? undefined : agents.find((a) => a.id === agent));
   // on a remote host, an agent that Pinrail would never hear from
   const unconnected = Boolean(server && !reading && chosen && mustConnect(chosen));
-  const recent = folders.find((f) => f.folder === folder);
+  const recent = chat ? undefined : folders.find((f) => f.folder === folder);
+  const offersChat = host === LOCAL && "no folder".includes(query.trim().toLowerCase());
   const matching = folders.filter((f) =>
     `${f.folder} ${f.repo ?? ""}`.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const ready =
-    Boolean(chosen?.installed && folder.trim()) &&
+    Boolean(chosen?.installed && (chat || folder.trim())) &&
     !starting &&
     (host === LOCAL || Boolean(server?.ready && !reading && !unconnected));
 
@@ -324,7 +329,7 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
     try {
       const { session } = await runtime.start({
         agent: chosen.id,
-        folder: folder.trim(),
+        ...(chat ? { chat } : { folder: folder.trim() }),
         host: server?.id,
         task: attached ? undefined : message || undefined,
         browser_tab: sharing ? { tab: sharing.id, url: sharing.url, title, browser: browserAlone() } : undefined,
@@ -333,7 +338,7 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
         local_id: crypto.randomUUID(),
       });
       if (sharing) {
-        const name = task.trim().split("\n")[0].slice(0, 60) || folderName(folder);
+        const name = task.trim().split("\n")[0].slice(0, 60) || (chat ? "Chat" : folderName(folder));
         await sendShare({
           type: "share-tab",
           tabId: sharing.id,
@@ -366,7 +371,14 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
     }
   };
 
+  const chooseChat = () => {
+    setNoFolder(true);
+    setQuery("");
+    setMenu(null);
+  };
+
   const chooseFolder = (path: string) => {
+    setNoFolder(false);
     setFolder(path);
     setQuery("");
     setMenu(null);
@@ -390,7 +402,7 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
       >
         <h3 className="new-session-question">
           What should <em>{chosen?.name ?? "the agent"}</em> work on
-          {folder ? (
+          {folder && !chat ? (
             <>
               {" "}
               in <em>{folderName(folder)}</em>
@@ -476,8 +488,16 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
             setOpen={(open) => setMenu(open ? "folder" : null)}
             button={
               <>
-                {recent?.repo ? <FolderGit2 size={14} aria-hidden /> : <Folder size={14} aria-hidden />}
-                <span className="picker-text">{folder ? folderName(folder) : "Choose a folder"}</span>
+                {chat ? (
+                  <MessageSquareText size={14} aria-hidden />
+                ) : recent?.repo ? (
+                  <FolderGit2 size={14} aria-hidden />
+                ) : (
+                  <Folder size={14} aria-hidden />
+                )}
+                <span className="picker-text">
+                  {chat ? "No folder" : folder ? folderName(folder) : "Choose a folder"}
+                </span>
                 {recent?.repo ? <span className="picker-detail">{recent.repo}</span> : null}
               </>
             }
@@ -496,17 +516,38 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
                     event.preventDefault();
                     const typed = query.trim();
                     if (isPath(typed)) void chooseTyped(typed);
+                    else if (offersChat) chooseChat();
                     else if (matching[0]) chooseFolder(matching[0].folder);
                   }}
                 />
               </label>
               <ul role="listbox" aria-label="Recent folders">
+                {offersChat ? (
+                  <li>
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={chat}
+                      className="picker-item is-folder"
+                      onClick={chooseChat}
+                    >
+                      <MessageSquareText size={14} aria-hidden />
+                      <span className="picker-folder">
+                        <span className="picker-folder-first">
+                          <span className="picker-item-name">No folder</span>
+                        </span>
+                        <span className="picker-path">Start a chat, for a question or a throwaway task</span>
+                      </span>
+                      <span className="picker-tick">{chat ? <Check size={13} aria-hidden /> : null}</span>
+                    </button>
+                  </li>
+                ) : null}
                 {matching.map((f) => (
                   <li key={f.folder}>
                     <button
                       type="button"
                       role="option"
-                      aria-selected={f.folder === folder}
+                      aria-selected={!chat && f.folder === folder}
                       className="picker-item is-folder"
                       onClick={() => chooseFolder(f.folder)}
                     >
@@ -525,12 +566,12 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
                         </span>
                       ) : null}
                       <span className="picker-tick">
-                        {f.folder === folder ? <Check size={13} aria-hidden /> : null}
+                        {!chat && f.folder === folder ? <Check size={13} aria-hidden /> : null}
                       </span>
                     </button>
                   </li>
                 ))}
-                {matching.length === 0 ? (
+                {matching.length === 0 && !offersChat ? (
                   <li className="picker-none">
                     {reading
                       ? "Reading the folders…"

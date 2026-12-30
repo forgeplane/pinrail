@@ -3479,3 +3479,107 @@ async fn the_agent_that_sent_a_message_reads_its_state_and_withdraws_it() {
     assert_eq!(read(persons).await.1["state"], "queued");
     assert_eq!(read(9999).await.0, StatusCode::NOT_FOUND);
 }
+
+/// A folder with a git checkout in it.
+fn folder_of_checkout(app: &App) -> String {
+    let checkout = folder(app, "checkout");
+    let made = std::process::Command::new("git")
+        .args(["init", "-q", &checkout])
+        .status();
+    assert!(made.unwrap().success());
+    checkout
+}
+
+/// Starts a chat, and returns its run and its path in the API.
+async fn start_chat(app: &App) -> (Value, String) {
+    let body = json!({"agent": "claude-code", "chat": true});
+    let (status, started) = call(app, "POST", "/api/v1/runs", Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{started}");
+    let session = started["session"]["id"].as_str().unwrap();
+    let path = format!("/api/v1/sessions/claude-code/{session}");
+    (started["run"].clone(), path)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_has_a_folder_of_its_own_and_no_repository() {
+    let app = linked().await;
+    let (run, path) = start_chat(&app).await;
+    let folder = run["folder"].as_str().unwrap();
+    let chats = app.state.config().data_dir.join("chats");
+    assert_eq!(std::path::Path::new(folder).parent(), Some(&*chats));
+    token(folder).await;
+
+    // whatever repository its agent names, by its own id for the session
+    let (_, thread) = call(&app, "GET", &path, None).await;
+    let own = thread["session"]["agent_session"].as_str().unwrap();
+    let by_agent = format!("/api/v1/sessions/claude-code/{own}/status");
+    // and the checkout it runs a command from
+    let checkout = folder_of_checkout(&app);
+    let origin = json!({"repo": "made/up", "ref": "main", "folder": checkout});
+    let status = json!({"text": "Working", "origin": origin});
+    let (code, answer) = call(&app, "POST", &by_agent, Some(status)).await;
+    assert!(code.is_success(), "{answer}");
+    let review = json!({
+        "plugin": "list", "title": "Names", "origin": origin,
+        "requested_by": "claude-code", "session": own,
+        "payload": {"groups": [{"title": "g", "items": [{"id": 1, "title": "x"}]}]}
+    });
+    let (code, review) = call(&app, "POST", "/api/v1/reviews", Some(review)).await;
+    assert_eq!(code, StatusCode::CREATED, "{review}");
+    assert_eq!(review["origin"]["repo"], Value::Null, "{review}");
+    let (_, thread) = call(&app, "GET", &path, None).await;
+    let shown = &thread["session"];
+    assert_eq!(shown["chat"], true);
+    assert_eq!(shown["repo"], Value::Null);
+    assert_eq!(shown["folder"], folder);
+
+    // its folder is offered for no other session, and goes with it
+    let (_, recent) = call(&app, "GET", "/api/v1/folders/recent", None).await;
+    assert_eq!(recent["folders"], json!([]));
+    app.state.session_files().sweep().unwrap();
+    assert!(std::path::Path::new(folder).is_dir());
+    let id = run["id"].as_str().unwrap();
+    call(&app, "POST", &format!("/api/v1/runs/{id}/stop"), None).await;
+    run_becomes(&app, id, |r| r["state"] == "ended").await;
+    let (code, answer) = call(&app, "DELETE", &path, None).await;
+    assert!(code.is_success(), "{answer}");
+    assert!(!std::path::Path::new(folder).exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_resumed_in_a_chosen_folder_is_a_session_of_its_repository() {
+    let app = linked().await;
+    let (run, path) = start_chat(&app).await;
+    let own = std::path::PathBuf::from(run["folder"].as_str().unwrap());
+    token(own.to_str().unwrap()).await;
+    let resumed = async |body: Value| {
+        let (_, thread) = call(&app, "GET", &path, None).await;
+        let (_, runs) = call(&app, "GET", "/api/v1/runs?state=live", None).await;
+        for run in runs["runs"].as_array().unwrap() {
+            let id = run["id"].as_str().unwrap();
+            call(&app, "POST", &format!("/api/v1/runs/{id}/stop"), None).await;
+            run_becomes(&app, id, |r| r["state"] == "ended").await;
+        }
+        let (code, answer) = call(&app, "POST", &format!("{path}/resume"), Some(body)).await;
+        assert!(code.is_success(), "{answer} {thread}");
+        call(&app, "GET", &path, None).await.1["session"].clone()
+    };
+    // in its own folder, made again if it is gone
+    std::fs::remove_dir_all(&own).unwrap();
+    let session = resumed(json!({})).await;
+    assert_eq!(session["chat"], true);
+    assert!(own.is_dir());
+
+    let chosen = folder(&app, "notes");
+    let session = resumed(json!({"folder": chosen})).await;
+    assert_eq!(session["chat"], false);
+    assert_eq!(session["folder"], chosen);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_takes_no_folder() {
+    let app = linked().await;
+    let body = json!({"agent": "claude-code", "chat": true, "folder": folder(&app, "app")});
+    let (status, refused) = call(&app, "POST", "/api/v1/runs", Some(body)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+}

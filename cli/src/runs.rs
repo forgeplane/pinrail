@@ -22,6 +22,11 @@ pub struct StartArgs {
     /// --host, a folder on that host
     #[arg(long)]
     folder: Option<PathBuf>,
+    /// Start a chat: a session with no folder of yours and no repository,
+    /// for a question or a throwaway task. Pinrail makes a folder for it,
+    /// and deletes it with the session
+    #[arg(long, conflicts_with_all = ["folder", "host"])]
+    chat: bool,
     /// The host to start it on, by its name or id in Settings › Hosts;
     /// this computer by default. Needs --folder: quote one that starts
     /// with ~, for the home folder on the host
@@ -243,6 +248,10 @@ pub fn start(client: &Client, args: StartArgs, output: Output) -> Result<u8> {
         "cols": cols,
         "rows": rows,
     });
+    if args.chat {
+        body["chat"] = json!(true);
+        body["folder"] = Value::Null;
+    }
     if let Some(task) = args.task {
         body["task"] = json!(task);
     }

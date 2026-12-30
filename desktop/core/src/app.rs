@@ -279,10 +279,7 @@ impl Pinrail {
             telemetry.clone(),
         );
         let picks = crate::picks::Picks::new(db.clone());
-        let session_files = crate::session_files::SessionFiles::new(
-            crate::session_files::root(&config.data_dir),
-            db.clone(),
-        );
+        let session_files = crate::session_files::SessionFiles::new(&config.data_dir, db.clone());
         // the agents it runs, and their hooks and pinrail commands, reach
         // this core through its server.json, whatever other server the
         // computer runs
@@ -296,9 +293,9 @@ impl Pinrail {
             events.bus(),
             run_env,
             config.session_env.clone(),
-            crate::session_files::root(&config.data_dir),
             browser_link.clone(),
             &config.data_dir,
+            config.agent_history.clone(),
         );
         let logins = crate::hosts::login::Logins::new(config.ssh_program.clone(), &config.data_dir);
         Ok(Self {

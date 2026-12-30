@@ -423,3 +423,29 @@ test("without servers, the page offers no host choice", async () => {
   await expect.element(page.getByRole("button", { name: "Agent: Claude Code" })).toBeVisible();
   await expect.element(page.getByRole("button", { name: /^Host:/ })).not.toBeInTheDocument();
 });
+
+test("No folder starts a chat, and is kept until the session starts", async () => {
+  app.agents = [agent("claude-code", "Claude Code", true, true)];
+  const first = await render(<NewSession />);
+  await userEvent.click(page.getByRole("button", { name: "Folder: /work/api" }));
+  await userEvent.click(page.getByRole("option", { name: /^No folder/ }));
+  await expect.element(page.getByRole("heading")).toHaveTextContent("What should Claude Code work on?");
+  await first.unmount();
+
+  await render(<NewSession />);
+  await expect.element(page.getByRole("button", { name: "Folder: none" })).toBeVisible();
+  await userEvent.click(startButton());
+  await expect.poll(() => app.started.length).toBe(1);
+  expect(app.started[0]).toMatchObject({ agent: "claude-code", chat: true });
+  expect(app.started[0]).not.toHaveProperty("folder");
+});
+
+test("a server offers no chat", async () => {
+  withBox(["claude-code"]);
+  await render(<NewSession />);
+  await userEvent.click(page.getByRole("button", { name: "Host: This computer" }));
+  await userEvent.click(page.getByRole("menuitem", { name: "box" }));
+  await userEvent.click(page.getByRole("button", { name: /^Folder:/ }));
+  await expect.element(page.getByRole("combobox", { name: "Folder" })).toBeVisible();
+  await expect.element(page.getByRole("option", { name: /^No folder/ })).not.toBeInTheDocument();
+});

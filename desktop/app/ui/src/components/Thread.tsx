@@ -889,7 +889,7 @@ export function Thread({
                     ) : terminal ? (
                       <TerminalPane terminal={terminal} autoFocus />
                     ) : failed ? (
-                      <FailedStart run={failed} />
+                      <FailedStart run={failed} chat={session?.chat} />
                     ) : movedOn ? (
                       <MovedRun agent={named!.agent} to={movedOn} />
                     ) : ended && outside !== "open" ? (

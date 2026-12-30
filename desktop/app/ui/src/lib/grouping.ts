@@ -8,8 +8,19 @@ import type { ProjectRef } from "../api/types";
 /** How a list of reviews or sessions is laid out. */
 export type Layout = "project" | "repository" | "list";
 
-/** The group an item goes in: `project:<id>` for a project's, or its repository, "" for none. */
-export function groupKey(layout: Layout, repo: string | null | undefined, project: ProjectRef | null | undefined) {
+/** The group of the chats, the sessions started with no folder. No
+ *  repository has this name, which has no `/`. */
+export const CHATS = "chats:";
+
+/** The group an item goes in: `project:<id>` for a project's, or its
+ *  repository, "" for none, or `CHATS` for a chat. */
+export function groupKey(
+  layout: Layout,
+  repo: string | null | undefined,
+  project: ProjectRef | null | undefined,
+  chat = false,
+) {
+  if (chat) return CHATS;
   return layout === "project" && project ? `project:${project.id}` : (repo ?? "");
 }
 

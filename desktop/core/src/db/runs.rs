@@ -641,7 +641,9 @@ impl Db {
         &self,
         host: &str,
         limit: usize,
+        chats: Option<&std::path::Path>,
     ) -> rusqlite::Result<Vec<(String, Option<String>, String)>> {
+        let chats = chats.map(|c| c.join("").to_string_lossy().into_owned());
         let conn = self.conn();
         let repo = super::repos::name_of("s.repo_id");
         let mut stmt = conn.prepare(&format!(
@@ -659,9 +661,11 @@ impl Db {
              SELECT u.folder, MAX(u.at) AS at,
                (SELECT v.repo FROM used v WHERE v.folder = u.folder AND v.repo IS NOT NULL
                 ORDER BY v.at DESC LIMIT 1)
-             FROM used u GROUP BY u.folder ORDER BY at DESC LIMIT ?1"
+             FROM used u
+             WHERE ?3 IS NULL OR substr(u.folder, 1, length(?3)) <> ?3
+             GROUP BY u.folder ORDER BY at DESC LIMIT ?1"
         ))?;
-        stmt.query_map(rusqlite::params![limit as i64, host], |r| {
+        stmt.query_map(rusqlite::params![limit as i64, host, chats], |r| {
             Ok((r.get(0)?, r.get(2)?, r.get(1)?))
         })?
         .collect()

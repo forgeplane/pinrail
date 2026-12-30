@@ -183,6 +183,11 @@ impl Agent for Grok {
             .then(|| vec!["grok".to_string(), "-r".to_string(), session.to_string()])
     }
 
+    /// Grok trusts the folder it starts in, and remembers it.
+    fn trust_args(&self, _folder: &str) -> Vec<String> {
+        vec!["--trust".to_string()]
+    }
+
     /// A bracketed paste and Enter, which Grok takes as one prompt with its
     /// line breaks, confirmed by `UserPromptSubmit`. A message sent while it
     /// works waits in Grok's queue.

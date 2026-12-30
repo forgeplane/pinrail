@@ -11630,6 +11630,9 @@ a.session-ref {
 .new-session-folders li > :first-child {
   font: var(--text-sm) var(--mono);
 }
+.new-session-folders li.is-none > :first-child {
+  font-family: var(--font);
+}
 .new-session-folders li > .dim {
   font-size: var(--text-xs);
 }

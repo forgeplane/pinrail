@@ -381,3 +381,19 @@ describe("chipOf", () => {
     expect(chipOf(session("a", { status: status(1, "done") }), NOW)).toBeNull();
   });
 });
+
+test("chats have a group of their own by project and by repository, apart from other sessions of no repository", () => {
+  const chat = session("chat", { last: 1 }, { repo: null, chat: true });
+  const stray = session("stray", { last: 2 }, { repo: null });
+  for (const grouping of ["project", "repository"] as const) {
+    const groups = arrange([chat, stray, session("api", { last: 3 })], [], choose({ grouping }), NOW);
+    expect(ids(groups)).toEqual([
+      ["Chats", ["chat"]],
+      ["No repository", ["stray"]],
+      ["acme/api", ["api"]],
+    ]);
+    expect(groups[0].kind).toBe("chats");
+  }
+  const [recent] = arrange([chat], [], choose({ grouping: "updated" }), NOW);
+  expect(recent.label).not.toBe("Chats");
+});

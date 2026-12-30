@@ -174,6 +174,12 @@ impl Agent for Antigravity {
         resumable_id(session).then(|| vec!["agy".to_string(), format!("--conversation={session}")])
     }
 
+    /// A folder added to the workspace is not asked about, and agy does not
+    /// remember it.
+    fn trust_args(&self, folder: &str) -> Vec<String> {
+        vec!["--add-dir".to_string(), folder.to_string()]
+    }
+
     /// The flags Pinrail sets to name, resume or prompt the session.
     fn own_flags(&self) -> &'static [&'static str] {
         &["--conversation", "--prompt-interactive"]

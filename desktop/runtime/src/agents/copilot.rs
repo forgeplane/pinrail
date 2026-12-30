@@ -41,6 +41,27 @@ impl Agent for Copilot {
         )
     }
 
+    /// `trustedFolders` in its `config.json`, which covers the folders in
+    /// each one.
+    fn trust_folder(&self, home: &Path, env: Env, folder: &str) -> std::io::Result<bool> {
+        let Some(config) = self.config_folder(home, env) else {
+            return Ok(false);
+        };
+        crate::trusted::edit(&config.join("config.json"), |config| {
+            let trusted = config
+                .entry("trustedFolders")
+                .or_insert_with(|| serde_json::json!([]));
+            let Some(trusted) = trusted.as_array_mut() else {
+                return false;
+            };
+            let known = trusted.iter().any(|t| t.as_str() == Some(folder));
+            if !known {
+                trusted.push(folder.into());
+            }
+            !known
+        })
+    }
+
     fn parse_hook(&self, event: &str, input: &Value, _env: Env) -> Option<HookReport> {
         // a subagent's hook does not speak for the session; Copilot's hooks
         // carry no session id in the environment to check them against

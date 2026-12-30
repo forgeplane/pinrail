@@ -375,6 +375,21 @@ pub trait Agent: Send + Sync {
         &[]
     }
 
+    /// The arguments with which the agent works in `folder` without first
+    /// asking the person to trust it, for a folder Pinrail made; none for
+    /// an agent that does not ask, or has no such argument.
+    fn trust_args(&self, _folder: &str) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// Has the agent trust `folder`, and every folder in it, through its own
+    /// configuration under `home`, for one that asks about each new folder
+    /// and has no argument to skip that. Answers whether it changed the
+    /// configuration.
+    fn trust_folder(&self, _home: &Path, _env: Env, _folder: &str) -> std::io::Result<bool> {
+        Ok(false)
+    }
+
     /// `resume`'s command with the person's arguments `extra`, after it by
     /// default; `None` for an agent Pinrail does not resume.
     fn resume_with(&self, session: &str, extra: &[String]) -> Option<Vec<String>> {

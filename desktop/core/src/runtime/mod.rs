@@ -48,6 +48,10 @@ pub struct Runtime {
     /// The folder of the files attached to sessions, which every run may
     /// read.
     session_files: std::path::PathBuf,
+    /// the folder of the chats' own folders
+    chats: std::path::PathBuf,
+    /// the person's home folder, where the agents keep their configuration
+    home: Option<std::path::PathBuf>,
     browser_link: Arc<crate::browser_link::BrowserLink>,
     spawns: Mutex<runs::Spawns>,
     startable: Mutex<runs::Startable>,
@@ -88,9 +92,9 @@ impl Runtime {
         bus: Bus,
         run_env: BTreeMap<String, String>,
         session_env: BTreeMap<String, String>,
-        session_files: std::path::PathBuf,
         browser_link: Arc<crate::browser_link::BrowserLink>,
         data_dir: &std::path::Path,
+        home: Option<std::path::PathBuf>,
     ) -> Self {
         Runtime {
             link: Mutex::new(None),
@@ -102,7 +106,9 @@ impl Runtime {
             bus,
             run_env,
             session_env,
-            session_files,
+            session_files: crate::session_files::root(data_dir),
+            chats: crate::session_files::chats(data_dir),
+            home,
             browser_link,
             spawns: Mutex::default(),
             startable: Mutex::default(),
@@ -347,7 +353,7 @@ impl Runtime {
         &self,
         history: Option<&std::path::Path>,
     ) -> Result<Vec<Value>, crate::error::Error> {
-        Ok(crate::folders::recent(&self.db, history)?)
+        Ok(crate::folders::recent(&self.db, history, &self.chats)?)
     }
 
     /// The folders the sessions on the server `host` worked in lately, most
@@ -357,7 +363,7 @@ impl Runtime {
         &self,
         host: &str,
     ) -> Result<Vec<(String, Option<String>, String)>, crate::error::Error> {
-        Ok(self.db.recent_folders(host, crate::folders::RECENT)?)
+        Ok(self.db.recent_folders(host, crate::folders::RECENT, None)?)
     }
 
     /// The running session of `parent` that has `handle`.

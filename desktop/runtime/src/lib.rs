@@ -15,6 +15,7 @@ pub mod registry;
 pub mod scrub;
 pub mod setup;
 pub mod skills;
+mod trusted;
 pub mod usage;
 
 pub use agent::{

@@ -6077,6 +6077,38 @@ fn an_agent_starts_sends_and_lists_runs_from_its_own_session() {
 }
 
 #[test]
+fn start_starts_a_chat_with_no_folder() {
+    let server = MockServer::start(Box::new(|method, path, body| match (method, path) {
+        ("POST", "/api/v1/runs") => {
+            let body: serde_json::Value = serde_json::from_str(body).unwrap();
+            assert_eq!(body["chat"], true);
+            assert_eq!(body["folder"], serde_json::Value::Null);
+            (
+                201,
+                r#"{"run":{"id":"run_1","agent":"codex","state":"running",
+                        "folder":"/data/chats/ses_2"},
+                    "session":{"agent":"codex","id":"ses_2"}}"#
+                    .into(),
+            )
+        }
+        other => panic!("unexpected request {other:?}"),
+    }));
+    let data = data_dir_with_token("tok");
+    let start = |args: &[&str]| {
+        pinrail()
+            .args(["start", "codex", "--chat"])
+            .args(args)
+            .env("PINRAIL_URL", &server.url)
+            .env("PINRAIL_DATA_DIR", &data.0)
+            .output()
+            .unwrap()
+    };
+    let out = start(&["--task", "What is a monad?"]);
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "{said}");
+}
+
+#[test]
 fn start_starts_an_agent_in_a_folder_of_a_server() {
     let server = MockServer::start(Box::new(|method, path, body| match (method, path) {
         ("GET", "/api/v1/hosts") => (

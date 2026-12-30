@@ -125,6 +125,7 @@ fn start(agent: &str, folder: &Path) -> Start {
         parent: None,
         files: None,
         browser_tab: None,
+        chat: false,
     }
 }
 
@@ -2232,4 +2233,26 @@ async fn on_a_server_only_the_terminals_of_its_own_runs_are_stopped() {
         .reconcile(&server.id, None, &listed, listing)
         .unwrap();
     assert_eq!(reconciled.orphans, ["t_mine"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_s_agent_trusts_its_folder_without_asking() {
+    let setup = Setup::new();
+    setup.turn_on().await;
+    for (agent, trusts) in [("grok", "--trust\n"), ("agy", "--add-dir\n")] {
+        let chat = Start {
+            folder: String::new(),
+            chat: true,
+            ..start(agent, Path::new(""))
+        };
+        let run = setup.app.runtime().start(&chat).await.unwrap();
+        let argv = file(Path::new(&run.folder).join("argv")).await;
+        assert!(argv.contains(trusts), "{argv}");
+        // only a folder Pinrail made is trusted so
+        let folder = setup.folder(agent);
+        let start = start(agent, &folder);
+        setup.app.runtime().start(&start).await.unwrap();
+        let argv = file(folder.join("argv")).await;
+        assert!(!argv.contains(trusts), "{argv}");
+    }
 }

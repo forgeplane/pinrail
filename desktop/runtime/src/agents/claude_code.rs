@@ -296,6 +296,31 @@ impl Agent for ClaudeCode {
         Some("--model opus")
     }
 
+    /// `hasTrustDialogAccepted` of the folder in `~/.claude.json`, which
+    /// Claude Code reads for the folders above the one it starts in too.
+    fn trust_folder(&self, home: &Path, env: Env, folder: &str) -> std::io::Result<bool> {
+        let file = env("CLAUDE_CONFIG_DIR")
+            .filter(|d| !d.is_empty())
+            .map_or_else(|| home.to_path_buf(), Into::into)
+            .join(".claude.json");
+        crate::trusted::edit(&file, |config| {
+            let projects = config
+                .entry("projects")
+                .or_insert_with(|| serde_json::json!({}));
+            let Some(projects) = projects.as_object_mut() else {
+                return false;
+            };
+            let project = projects
+                .entry(folder.replace('\\', "/"))
+                .or_insert_with(|| serde_json::json!({}));
+            let Some(project) = project.as_object_mut() else {
+                return false;
+            };
+            let trusted = Value::Bool(true);
+            project.insert("hasTrustDialogAccepted".into(), trusted.clone()) != Some(trusted)
+        })
+    }
+
     /// The flags Pinrail sets to name, resume or prompt the session.
     fn own_flags(&self) -> &'static [&'static str] {
         &["--session-id", "--resume", "-r", "--continue", "-c"]

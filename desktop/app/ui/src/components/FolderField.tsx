@@ -44,6 +44,8 @@ export function FolderField({
   id,
   folder,
   folders,
+  noFolder = false,
+  chat = false,
   browse,
   home,
   windows = false,
@@ -58,6 +60,10 @@ export function FolderField({
   id: string;
   folder: string;
   folders: RecentFolder[];
+  /** offers No folder first, which chooses "" */
+  noFolder?: boolean;
+  /** whether No folder is what is chosen */
+  chat?: boolean;
   browse?: (path: string) => Promise<HostFolders>;
   /** the server's home folder, which a leading `~` stands for */
   home?: string;
@@ -119,7 +125,9 @@ export function FolderField({
           .map((name) => paths.join(listing.found.path, name))
           .filter((path) => path !== expanded && !listed.some((f) => f.folder === path))
       : [];
+  const offersNone = noFolder && "no folder".includes(query);
   const choices = [
+    ...(offersNone ? [""] : []),
     ...(asTyped ? [expanded] : []),
     ...continued,
     ...listed.filter((f) => f.exists).map((f) => f.folder),
@@ -160,13 +168,27 @@ export function FolderField({
             e.preventDefault();
             const step = e.key === "ArrowDown" ? 1 : -1;
             setActive((i) => Math.max(0, Math.min(choices.length - 1, i + step)));
-          } else if (e.key === "Enter" && choices[active]) {
+          } else if (e.key === "Enter" && choices[active] !== undefined) {
             e.preventDefault();
             onChoose(choices[active]);
           }
         }}
       />
       <ul id={list} role="listbox" aria-label="Recent folders">
+        {offersNone ? (
+          <li
+            role="option"
+            aria-selected={chat}
+            className={`is-none ${active === 0 ? "is-active" : ""}`.trim()}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              onChoose("");
+            }}
+          >
+            <span>No folder</span>
+            <span className="dim">Start a chat, for a question or a throwaway task</span>
+          </li>
+        ) : null}
         {asTyped ? (
           <li
             role="option"
@@ -204,7 +226,7 @@ export function FolderField({
             <li
               key={f.folder}
               role="option"
-              aria-selected={f.folder === folder}
+              aria-selected={!chat && f.folder === folder}
               aria-disabled={!f.exists}
               className={[f.exists ? "" : "is-gone", at === active ? "is-active" : ""].join(" ").trim() || undefined}
               onMouseDown={(e) => {

@@ -15,6 +15,7 @@ import type {
   SidebarSessionChoices,
 } from "../api/types";
 import { age } from "./format";
+import { CHATS } from "./grouping";
 
 export type Grouping = SidebarGrouping;
 export type Ordering = SidebarOrdering;
@@ -176,8 +177,8 @@ export type Row = {
 export type Group = {
   key: string;
   label: string;
-  /** the pinned sessions, a project, a repository, or a status or a time */
-  kind: "pinned" | "project" | "repository" | "other";
+  /** the pinned sessions, a project, a repository, the chats, or a status or a time */
+  kind: "pinned" | "project" | "repository" | "chats" | "other";
   /** a project whose sessions and reviews come from more than one repository */
   mixed: boolean;
   /** the project, for a project's group */
@@ -289,9 +290,11 @@ export function arrange(sessions: Session[], pending: Review[], choices: Choices
           ? "pinned"
           : key.startsWith("project:")
             ? "project"
-            : choices.grouping === "repository" || choices.grouping === "project"
-              ? "repository"
-              : "other";
+            : key === CHATS
+              ? "chats"
+              : choices.grouping === "repository" || choices.grouping === "project"
+                ? "repository"
+                : "other";
       group = { key, label, kind, mixed: false, rows: [], loose: [], waiting: 0 };
       if (kind === "project" && project) group.project = project;
       groups.set(key, group);
@@ -308,6 +311,9 @@ export function arrange(sessions: Session[], pending: Review[], choices: Choices
     repo: string | null | undefined,
   ): [string, string] => (project ? [`project:${project.id}`, project.name] : [repo ?? "", repo ?? "No repository"]);
   const keyOf = (row: Row): [string, string] => {
+    if (row.session.chat && (choices.grouping === "project" || choices.grouping === "repository")) {
+      return [CHATS, "Chats"];
+    }
     switch (choices.grouping) {
       case "project":
         return projectKey(row.session.project, row.session.repo);

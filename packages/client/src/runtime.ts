@@ -312,7 +312,10 @@ export type RecentFolder = {
 
 export type StartRequest = {
   agent: string;
-  folder: string;
+  /** The folder it works in; none for a chat */
+  folder?: string;
+  /** Start in a folder Pinrail makes, with no repository */
+  chat?: boolean;
   /** The host to start on, a server's id; this computer when left out */
   host?: string;
   task?: string;

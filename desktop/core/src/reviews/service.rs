@@ -476,8 +476,9 @@ impl Reviews {
         let text = |key: &str| attrs.get(key).and_then(Value::as_str);
         let origin = match (text("requested_by"), text("session")) {
             (Some(agent), Some(session)) => {
-                let session = self.db.find_session(agent.trim(), session.trim())?;
-                self.origin_of(attrs.get("origin"), agent.trim(), session.as_deref())?
+                let session = self.db.known_session(Some(agent.trim()), session.trim())?;
+                let session = session.as_ref().map(|(_, id)| id.as_str());
+                self.origin_of(attrs.get("origin"), agent.trim(), session)?
             }
             _ => Review::normalize_origin(attrs.get("origin")),
         };
@@ -495,7 +496,7 @@ impl Reviews {
 
     /// The `origin` of a request as it is kept, with the session's own
     /// repository when it comes from a clone nested in the session's
-    /// checkout.
+    /// checkout, and with none when it comes from a chat.
     fn origin_of(
         &self,
         given: Option<&Value>,
@@ -506,6 +507,12 @@ impl Reviews {
         let inside = given.and_then(|o| o.get("inside")).and_then(Value::as_str);
         if let (Some(inside), Some(session)) = (inside, session) {
             self.db.stay(agent, session, inside, &mut origin)?;
+        }
+        if let Some(session) = session
+            && self.db.is_chat(agent, session)?
+        {
+            origin.remove("repo");
+            origin.remove("ref");
         }
         Ok(origin)
     }

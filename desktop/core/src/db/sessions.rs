@@ -56,6 +56,9 @@ pub struct SessionRow {
     pub archived_at: Option<DateTime<Utc>>,
     /// when the person pinned the session, if they did
     pub pinned_at: Option<DateTime<Utc>>,
+    /// whether it is a chat: it has no repository, and its folder is one
+    /// Pinrail made for it
+    pub chat: bool,
     /// the project its repository is in
     pub project: Option<super::ProjectRef>,
     /// what its agent's hooks reported, if they ever did
@@ -305,7 +308,8 @@ pub(super) fn stay(
     Ok(())
 }
 
-/// `origin` as the hooks report it, after [`stay`].
+/// `origin` as the hooks report it, after [`stay`]. A chat keeps its own
+/// folder, and takes no repository.
 pub(super) fn settled(
     conn: &Connection,
     agent: &str,
@@ -313,10 +317,24 @@ pub(super) fn settled(
     origin: &Map<String, Value>,
 ) -> rusqlite::Result<Map<String, Value>> {
     let mut settled = origin.clone();
-    if let Some(inside) = origin.get("inside").and_then(Value::as_str) {
+    if is_chat(conn, agent, id)? {
+        for key in ["repo", "ref", "folder", "inside"] {
+            settled.remove(key);
+        }
+    } else if let Some(inside) = origin.get("inside").and_then(Value::as_str) {
         stay(conn, agent, id, inside, &mut settled)?;
     }
     Ok(settled)
+}
+
+/// Whether the session is a chat, which has no repository whatever its
+/// agent reports.
+fn is_chat(conn: &Connection, agent: &str, id: &str) -> rusqlite::Result<bool> {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM sessions WHERE agent = ?1 AND id = ?2 AND chat = 1)",
+        params![agent, id],
+        |r| r.get(0),
+    )
 }
 
 /// Creates the session, or records what it reports now: the project, the
@@ -459,6 +477,36 @@ impl Db {
         now: DateTime<Utc>,
     ) -> rusqlite::Result<(String, bool)> {
         find_or_create(&self.conn(), agent, agent_session, now)
+    }
+
+    /// Creates a chat in `folder`, hidden until its run is recorded.
+    pub fn create_chat(
+        &self,
+        agent: &str,
+        id: &str,
+        folder: &str,
+        now: DateTime<Utc>,
+    ) -> rusqlite::Result<()> {
+        self.conn().execute(
+            "INSERT INTO sessions (agent, id, folder, first_at, last_at, hidden, chat)
+             VALUES (?1, ?2, ?3, ?4, ?4, 1, 1)",
+            params![agent, id, folder, activity(now)],
+        )?;
+        Ok(())
+    }
+
+    /// Whether the session is a chat.
+    pub fn is_chat(&self, agent: &str, id: &str) -> rusqlite::Result<bool> {
+        is_chat(&self.read(), agent, id)
+    }
+
+    /// Whether Pinrail knows a session of any agent with Pinrail's `id`.
+    pub fn has_session_id(&self, id: &str) -> rusqlite::Result<bool> {
+        self.read().query_row(
+            "SELECT EXISTS (SELECT 1 FROM sessions WHERE id = ?1)",
+            params![id],
+            |r| r.get(0),
+        )
     }
 
     /// Whether Pinrail knows the session of `agent` with Pinrail's `id`.
@@ -683,7 +731,7 @@ impl Db {
     /// it in when its own was gone.
     pub fn set_session_folder(&self, agent: &str, id: &str, folder: &str) -> rusqlite::Result<()> {
         self.conn().execute(
-            "UPDATE sessions SET folder = ?3 WHERE agent = ?1 AND id = ?2",
+            "UPDATE sessions SET folder = ?3, chat = 0 WHERE agent = ?1 AND id = ?2",
             params![agent, id, folder],
         )?;
         Ok(())
@@ -1250,7 +1298,7 @@ fn select(one: bool) -> String {
     {title} AS title,
     s.archived_at,
     {project},
-    s.pinned_at AS pinned_at,
+    s.pinned_at AS pinned_at, s.chat AS chat,
     ({attention}) AS attention,
     p.state AS p_state, p.wait_kind AS p_wait_kind, p.wait_tool AS p_wait_tool,
     p.wait_summary AS p_wait_summary, p.stop_reason AS p_stop_reason, p.source AS p_source,
@@ -1336,6 +1384,7 @@ fn row_to_session(row: &rusqlite::Row<'_>) -> rusqlite::Result<SessionRow> {
         pinned_at: row
             .get::<_, Option<String>>("pinned_at")?
             .and_then(|s| parse_datetime(&s)),
+        chat: row.get("chat")?,
         project: super::ProjectRef::from_column(row.get(17)?),
         attention: row.get("attention")?,
         parent: row

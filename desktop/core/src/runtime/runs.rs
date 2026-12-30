@@ -32,7 +32,10 @@ pub struct Start {
     /// The host to start on: [`LOCAL`], or the id of a server.
     pub host: String,
     pub agent: String,
+    /// The folder to start in; empty for a chat.
     pub folder: String,
+    /// Whether to start a chat, in a folder of its own that Pinrail makes.
+    pub chat: bool,
     /// The first task, typed in as the agent's first prompt.
     pub task: Option<String>,
     /// The work item the session is started for, by its key: its note
@@ -264,6 +267,28 @@ impl super::Runtime {
         Ok(crate::preamble::combine(&parts).map(|note| crate::preamble::before(&note, task)))
     }
 
+    /// Has the agent trust the folder of the chats, so that it does not ask
+    /// the person about each one. When that fails, it asks.
+    async fn trust_chats(&self, agent: &'static dyn pinrail_runtime::Agent) {
+        let Some(home) = self.home.clone() else {
+            return;
+        };
+        let chats = self.chats.clone();
+        let trusted = tokio::task::spawn_blocking(move || {
+            // the agent names the folder it is in by its real path
+            let chats = std::fs::canonicalize(chats)?;
+            let env = |key: &str| std::env::var(key).ok();
+            let chats = chats.to_string_lossy();
+            // without the prefix Windows gives a real path
+            let chats = chats.strip_prefix(r"\\?\").unwrap_or(&chats);
+            agent.trust_folder(&home, &env, chats)
+        })
+        .await;
+        if let Ok(Err(error)) = trusted {
+            tracing::info!("{} may ask about a chat's folder: {error}", agent.spec().id);
+        }
+    }
+
     /// Starts `start.agent` in a new terminal of the host, and returns its
     /// run: `running`, or still `starting` when the host's reply was lost,
     /// which the next reconnect settles.
@@ -292,10 +317,22 @@ impl super::Runtime {
             .chain(&start.args)
             .cloned()
             .collect();
-        if start.folder.trim().is_empty() {
-            return Err(RunError::invalid("folder", "name the folder to start in"));
-        }
         let remote = start.host != LOCAL;
+        match (start.chat, start.folder.trim().is_empty()) {
+            (false, true) => {
+                return Err(RunError::invalid("folder", "name the folder to start in"));
+            }
+            (true, false) => {
+                return Err(RunError::invalid(
+                    "folder",
+                    "a chat has a folder of its own",
+                ));
+            }
+            (true, true) if remote => {
+                return Err(RunError::invalid("chat", "starts on this computer only"));
+            }
+            _ => {}
+        }
         if remote
             && self
                 .db
@@ -328,6 +365,18 @@ impl super::Runtime {
             }
             _ => start,
         };
+        let folder = if start.chat {
+            // known first, or the sweep would delete its new folder
+            let folder = self.chats.join(&session).to_string_lossy().into_owned();
+            self.db
+                .create_chat(&start.agent, &session, &folder, Utc::now())?;
+            make_chat_folder(&folder)?;
+            self.trust_chats(agent).await;
+            folder
+        } else {
+            start.folder.clone()
+        };
+        let args = [args, trust_args(agent, start.chat, &folder)].concat();
         let session_id = new_uuid();
         let task = self.noted_task(start)?;
         let plan = pinrail_runtime::start_plan(
@@ -348,7 +397,7 @@ impl super::Runtime {
         } else {
             (
                 self.with_session_files(agent, plan.argv),
-                checkout_of(&start.folder).await,
+                checkout_of(&folder).await,
             )
         };
         let id = crate::id::next_run();
@@ -363,7 +412,7 @@ impl super::Runtime {
                     host: &start.host,
                     agent: &start.agent,
                     kind: "start",
-                    folder: &start.folder,
+                    folder: &folder,
                     argv: &argv,
                     task: start.task.as_deref(),
                     args: &args,
@@ -557,8 +606,12 @@ impl super::Runtime {
                 "Pinrail does not know the agent's own id for this session.".into(),
             )
         })?;
+        // a chat resumed in a folder the person chose is one no longer
+        let chat = session.chat && resume.folder.as_ref().is_none_or(|f| f.is_empty());
+        let trust = trust_args(agent, chat, session.folder.as_deref().unwrap_or_default());
+        let args = [resume.agent_args.clone(), trust].concat();
         let argv = agent
-            .resume_with(&agent_session, &resume.agent_args)
+            .resume_with(&agent_session, &args)
             .ok_or_else(cannot)?;
         // the host of the session's latest run, which has its folder
         let host = self.session_host(&key.0, &key.1)?;
@@ -631,6 +684,9 @@ impl super::Runtime {
                         RunError::NotResumable("Pinrail does not know the session's folder.".into())
                     })?,
             };
+            if chat {
+                make_chat_folder(&folder)?;
+            }
             // a server's host says when the folder is gone
             if !remote && !std::path::Path::new(&folder).is_dir() {
                 return Err(RunError::FolderMissing(folder));
@@ -1809,6 +1865,22 @@ fn startable_list(
 
 /// The git checkout `folder` is in, read off the async threads, since git
 /// runs as a process.
+/// Makes the folder of a chat, unless it is there.
+fn make_chat_folder(folder: &str) -> Result<(), RunError> {
+    std::fs::create_dir_all(folder)
+        .map_err(|e| RunError::invalid("chat", format!("Pinrail could not make its folder: {e}")))
+}
+
+/// The arguments with which the agent trusts a chat's `folder` without
+/// asking the person; none for any other session.
+fn trust_args(agent: &dyn pinrail_runtime::Agent, chat: bool, folder: &str) -> Vec<String> {
+    if chat {
+        agent.trust_args(folder)
+    } else {
+        Vec::new()
+    }
+}
+
 async fn checkout_of(folder: &str) -> Option<pinrail_runtime::checkout::Checkout> {
     let folder = std::path::PathBuf::from(folder);
     tokio::task::spawn_blocking(move || pinrail_runtime::checkout::of(&folder))
