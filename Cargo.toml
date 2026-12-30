@@ -1,28 +1,28 @@
 [workspace]
 resolver = "3"
 members = [
-  "cli",
-  "desktop/channel",
-  "desktop/core",
-  "desktop/format",
-  "desktop/host",
-  "desktop/host-client",
-  "desktop/protocol",
-  "desktop/runtime",
-  "desktop/screen",
-  "desktop/app/src-tauri",
+  "crates/cli",
+  "crates/channel",
+  "crates/core",
+  "crates/format",
+  "crates/host",
+  "crates/host-client",
+  "crates/protocol",
+  "crates/runtime",
+  "crates/screen",
+  "desktop/src-tauri",
 ]
 # all but the CLI, which has profiles of its own, below
 default-members = [
-  "desktop/channel",
-  "desktop/core",
-  "desktop/format",
-  "desktop/host",
-  "desktop/host-client",
-  "desktop/protocol",
-  "desktop/runtime",
-  "desktop/screen",
-  "desktop/app/src-tauri",
+  "crates/channel",
+  "crates/core",
+  "crates/format",
+  "crates/host",
+  "crates/host-client",
+  "crates/protocol",
+  "crates/runtime",
+  "crates/screen",
+  "desktop/src-tauri",
 ]
 
 [workspace.package]

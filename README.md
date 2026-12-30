@@ -277,8 +277,9 @@ built with React, Vue, Svelte or any other framework. See
 
 | Directory | Contents |
 |---|---|
-| [`desktop/`](desktop/) | The app: a Rust core (API, storage, plugins), a Tauri shell and a React UI. |
-| [`cli/`](cli/README.md) | The `pinrail` command that agents run. |
+| [`desktop/`](desktop/) | The app: a Tauri shell and a React UI. |
+| [`crates/`](crates/) | The Rust crates: the app's core (API, storage, plugins), the terminal host and what they share. |
+| [`crates/cli/`](crates/cli/README.md) | The `pinrail` command that agents run. |
 | [`extension/`](extension/README.md) | The Chrome and Chromium browser extension. |
 | [`plugins/`](plugins/README.md) | The core plugins. |
 | [`packages/`](packages/) | Shared UI and client packages (API client, terminal, thread, markdown, agent icons). |

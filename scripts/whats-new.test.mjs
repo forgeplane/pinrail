@@ -24,7 +24,7 @@ test("a release keeps the notes of the newest three releases up to it, and remov
   const n = notes(["0.3.0", "0.4.0", "0.10.0", "0.5.0", "0.9.0"]);
   const removed = prune(n.root, "0.10.0");
   assert.deepEqual(n.left(), ["0.10.0", "0.10.0.json", "0.5.0", "0.5.0.json", "0.9.0", "0.9.0.json", "README.md"]);
-  const base = path.join("desktop", "app", "ui", "src", "whats-new");
+  const base = path.join("desktop", "ui", "src", "whats-new");
   assert.deepEqual(
     removed.sort(),
     [

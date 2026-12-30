@@ -23,15 +23,15 @@ export default tseslint.config(
   // code that runs in a browser: the app's UI, plugin views, the SDK's bridge
   {
     files: [
-      "desktop/app/ui/**",
+      "desktop/ui/**",
       "packages/*/src/**",
       "plugins/*/view/**",
       "plugins/*/src/**",
       "sdk/src/**",
       "sdk/host/**",
       "sdk/shell/inspector.js",
-      "cli/templates/*/src/**",
-      "cli/templates/*/view/**",
+      "crates/cli/templates/*/src/**",
+      "crates/cli/templates/*/view/**",
       "docs/examples/*/*/src/**",
       "website/public/**",
     ],
@@ -40,7 +40,7 @@ export default tseslint.config(
   // a plugin view's scripts share the page: the SDK's Pinrail global, and
   // a module check so the same file loads under Node for its tests
   {
-    files: ["plugins/*/view/**", "plugins/*/src/**", "cli/templates/*/view/**", "sdk/src/**"],
+    files: ["plugins/*/view/**", "plugins/*/src/**", "crates/cli/templates/*/view/**", "sdk/src/**"],
     languageOptions: { globals: { Pinrail: "readonly", module: "readonly" } },
     // a plain view's types come from a triple-slash reference to the SDK's
     rules: { "@typescript-eslint/triple-slash-reference": "off" },
@@ -73,7 +73,7 @@ export default tseslint.config(
   },
   // React: the rules of hooks, and complete dependency lists
   {
-    files: ["**/*.tsx", "**/*.jsx", "desktop/app/ui/**/*.ts", "packages/*/src/**/*.ts", "plugins/artifact/src/**/*.ts"],
+    files: ["**/*.tsx", "**/*.jsx", "desktop/ui/**/*.ts", "packages/*/src/**/*.ts", "plugins/artifact/src/**/*.ts"],
     plugins: { "react-hooks": reactHooks },
     rules: {
       "react-hooks/rules-of-hooks": "error",
@@ -84,21 +84,21 @@ export default tseslint.config(
   // Compiler's, so that the code stays as the compiler can read it, with
   // complete dependency lists
   {
-    files: ["desktop/app/ui/**/*.ts", "desktop/app/ui/**/*.tsx", "packages/*/src/**/*.ts", "packages/*/src/**/*.tsx"],
+    files: ["desktop/ui/**/*.ts", "desktop/ui/**/*.tsx", "packages/*/src/**/*.ts", "packages/*/src/**/*.tsx"],
     rules: { ...reactHooks.configs["recommended-latest"].rules, "react-hooks/exhaustive-deps": "error" },
   },
   // the terminal: only a renderer's adapter, in its own folder, may import
   // a terminal library; the rest of the UI uses TerminalView
   {
     files: [
-      "desktop/app/ui/**/*.ts",
-      "desktop/app/ui/**/*.tsx",
+      "desktop/ui/**/*.ts",
+      "desktop/ui/**/*.tsx",
       "packages/terminal/**/*.ts",
       "packages/terminal/**/*.tsx",
       "extension/src/**",
     ],
     // and the benchmark's comparison renderers, which the app never loads
-    ignores: ["packages/terminal/src/renderers/*/**", "desktop/app/ui/bench/terminal/adapters/**"],
+    ignores: ["packages/terminal/src/renderers/*/**", "desktop/ui/bench/terminal/adapters/**"],
     rules: {
       "no-restricted-imports": [
         "error",

@@ -38,7 +38,7 @@ cp "$built/release-cli/pinrail$exe" "$staging/"
 # the ConPTY that the host's build put beside it, which the host loads
 if [ -n "$windows" ]; then cp -R "$built/release/conpty" "$staging/"; fi
 cp "$root/LICENSE" "$root/NOTICE" "$staging/"
-notices="$root/desktop/app/notices/THIRD_PARTY_NOTICES.txt"
+notices="$root/desktop/notices/THIRD_PARTY_NOTICES.txt"
 if [ -f "$notices" ]; then cp "$notices" "$staging/"; fi
 
 # each reports the version the archive is named for

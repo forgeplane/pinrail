@@ -32,7 +32,7 @@ npm run build:firefox
 ```
 
 The first command builds the terminal's WebAssembly file from the version of
-libghostty-vt that `desktop/screen/ghostty.lock` names. The build is written
+libghostty-vt that `crates/screen/ghostty.lock` names. The build is written
 to `extension/dist-firefox`. To load it in Firefox 140 or later, open
 `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and
 choose `extension/dist-firefox/manifest.json`. Firefox removes a temporary

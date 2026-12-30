@@ -113,7 +113,7 @@ export async function startApp({ build = true } = {}) {
         "--data-dir",
         data,
         "--sdk-dir",
-        path.join(root, "desktop", "app", "sdk", "v1"),
+        path.join(root, "desktop", "sdk", "v1"),
         "--person-token-file",
         tokenFile,
       ],
@@ -149,9 +149,9 @@ export async function startApp({ build = true } = {}) {
   await startCore();
   let vite = null;
   try {
-    execFileSync("npm", ["run", "--silent", "sdk:build"], { cwd: path.join(root, "desktop", "app"), stdio: "inherit" });
+    execFileSync("npm", ["run", "--silent", "sdk:build"], { cwd: path.join(root, "desktop"), stdio: "inherit" });
     vite = spawn("npx", ["vite", "--host", "127.0.0.1", "--port", String(uiPort), "--strictPort"], {
-      cwd: path.join(root, "desktop", "app"),
+      cwd: path.join(root, "desktop"),
       env: { ...process.env, VITE_PINRAIL_URL: core, VITE_PINRAIL_TOKEN: token },
       stdio: ["ignore", "ignore", "inherit"],
     });

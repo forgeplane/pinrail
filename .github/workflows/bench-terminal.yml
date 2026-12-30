@@ -13,10 +13,10 @@ on:
     branches: [main]
     paths:
       - "packages/terminal/**"
-      - "desktop/app/ui/bench/terminal/**"
-      - "desktop/app/package-lock.json"
-      - "desktop/screen/**"
-      - "desktop/host/**"
+      - "desktop/ui/bench/terminal/**"
+      - "desktop/package-lock.json"
+      - "crates/screen/**"
+      - "crates/host/**"
       - "scripts/ghostty-wasm.sh"
       - ".github/actions/ghostty-lib/**"
       - ".github/actions/ghostty-wasm/**"
@@ -24,10 +24,10 @@ on:
   pull_request:
     paths:
       - "packages/terminal/**"
-      - "desktop/app/ui/bench/terminal/**"
-      - "desktop/app/package-lock.json"
-      - "desktop/screen/**"
-      - "desktop/host/**"
+      - "desktop/ui/bench/terminal/**"
+      - "desktop/package-lock.json"
+      - "crates/screen/**"
+      - "crates/host/**"
       - "scripts/ghostty-wasm.sh"
       - ".github/actions/ghostty-lib/**"
       - ".github/actions/ghostty-wasm/**"
@@ -57,7 +57,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: desktop/app/package-lock.json
+          cache-dependency-path: desktop/package-lock.json
       # the host's terminal makes the attach snapshots
       - name: Rust toolchain
         run: rustup toolchain install
@@ -75,7 +75,7 @@ jobs:
       # unchanged, as the ci workflow restores it
       - uses: ./.github/actions/ghostty-wasm # zizmor: ignore[self-repository]
       - name: The shell's packages and WebKit
-        working-directory: desktop/app
+        working-directory: desktop
         run: |
           npm ci
           npx playwright install --with-deps webkit
@@ -96,7 +96,7 @@ jobs:
       # every case but the replays and screenshots, which measure no budget,
       # best of three
       - name: Benchmark
-        working-directory: desktop/app
+        working-directory: desktop
         run: |
           args=(--adapters ghostty --cases "load,burst,stream,idle,input,attach,memory,switch,agents"
             --repeat 3 --skip-budgets --no-fail --write-baseline ../../bench-terminal-results.json)
@@ -110,7 +110,7 @@ jobs:
         if: always()
         with:
           name: bench-terminal-results
-          path: desktop/app/ui/bench/terminal/results/latest.*
+          path: desktop/ui/bench/terminal/results/latest.*
           if-no-files-found: ignore
       # what is worse than the baseline, as a warning and in the summary
       - name: Report

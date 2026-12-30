@@ -53,8 +53,8 @@ Remove the link to go back: `pinrail plugins remove review`.
 
 Node and Zig are pinned in `mise.toml`, and Rust in `rust-toolchain.toml`,
 which [rustup](https://rustup.rs) reads on its own. Zig builds
-libghostty-vt, the terminal emulator in `desktop/screen`, which the first
-build downloads and checks against `desktop/screen/ghostty.lock`. For a
+libghostty-vt, the terminal emulator in `crates/screen`, which the first
+build downloads and checks against `crates/screen/ghostty.lock`. For a
 build without network, run `mise run ghostty:fetch` first. With rustup and
 [mise](https://mise.jdx.dev) installed, run:
 
@@ -92,8 +92,9 @@ linters need it, so run it once after cloning, and again when a
 
 The repository contains:
 
-- `desktop/`: the desktop app
-- `cli/`: the `pinrail` command
+- `desktop/`: the desktop app, its UI and its Tauri shell
+- `crates/`: the Rust crates, such as the app's core (`core`), the terminal
+  host (`host`) and the `pinrail` command (`cli`)
 - `sdk/`: the plugin SDK
 - `plugins/`: the official plugins
 - `e2e/`: the end-to-end tests
@@ -159,7 +160,7 @@ rewrite them:
 - the Markdown an agent gets for a decided review: each
   `plugins/*/fixtures/*.decided.json` against the `.decided.md` beside it;
 - the server's answer to a new review, against
-  `desktop/core/tests/fixtures/api/create-ok.txt`.
+  `crates/core/tests/fixtures/api/create-ok.txt`.
 
 When a change is meant to alter that output, run `UPDATE_FIXTURES=1 cargo
 test` from the root, and check the difference before you commit it. The

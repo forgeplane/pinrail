@@ -36,7 +36,7 @@ function build(command, args, cwd) {
 const locked = process.env.CI ? ["--locked"] : [];
 build("cargo", ["build", "-q", "-p", "pinrail-desktop", ...locked], root);
 build("cargo", ["build", "-q", "-p", "pinrail", "--profile", "dev-cli", ...locked], root);
-build("npm", ["run", "sdk:build", "--silent"], path.join(root, "desktop", "app"));
+build("npm", ["run", "sdk:build", "--silent"], path.join(root, "desktop"));
 if (runScript(path.join(root, "scripts", "ghostty-wasm.sh"), [], { cwd: root }) !== 0) {
   console.error("run-shell: scripts/ghostty-wasm.sh failed");
   process.exit(1);

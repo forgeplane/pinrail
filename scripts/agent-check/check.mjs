@@ -92,7 +92,7 @@ async function startCore() {
     console.log("agent-check: building the desktop app");
     execFileSync("cargo", ["build", "--quiet", "-p", "pinrail-desktop"], { cwd: root, stdio: "inherit" });
     // the terminal host the core starts, which the desktop build leaves out
-    execFileSync("node", ["scripts/build-host.mjs", "--dev"], { cwd: path.join(desktop, "app"), stdio: "inherit" });
+    execFileSync("node", ["scripts/build-host.mjs", "--dev"], { cwd: desktop, stdio: "inherit" });
   }
   const bin = path.join(root, "target", "debug", "Pinrail");
   const hostBin = path.join(root, "target", "debug", "pinrail-host");

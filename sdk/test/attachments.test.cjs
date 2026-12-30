@@ -8,10 +8,7 @@ const { TYPES } = require("../lib/attachments.cjs");
 
 /** The extensions and media types in `media_type` of the format crate. */
 function rustTypes() {
-  const source = fs.readFileSync(
-    path.join(__dirname, "..", "..", "desktop", "format", "src", "attachments.rs"),
-    "utf8",
-  );
+  const source = fs.readFileSync(path.join(__dirname, "..", "..", "crates", "format", "src", "attachments.rs"), "utf8");
   const body = source.slice(source.indexOf("pub fn media_type"));
   const types = {};
   for (const [, exts, type] of body.matchAll(/^\s+((?:"\w+"(?:\s*\|\s*)?)+)\s*=>\s*"([^"]+)",$/gm)) {

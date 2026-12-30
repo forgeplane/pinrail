@@ -1,16 +1,16 @@
 #!/bin/sh
-# Downloads the libghostty-vt tarballs desktop/screen/ghostty.lock pins and
+# Downloads the libghostty-vt tarballs crates/screen/ghostty.lock pins and
 # checks their SHA-256 sums, so that a later build needs no network.
 #
 #   sh scripts/ghostty-fetch.sh [folder]
 #
-# Without a folder, they go where desktop/screen's build looks first,
+# Without a folder, they go where crates/screen's build looks first,
 # target/ghostty/<version>. With one, point the build at it with
 # PINRAIL_GHOSTTY_SRC=<folder>.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-lock="$root/desktop/screen/ghostty.lock"
+lock="$root/crates/screen/ghostty.lock"
 # the SHA-256 of a file: sha256sum where there is one, as on Linux and in
 # Git for Windows, else shasum, as on macOS
 sha256() {

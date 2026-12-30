@@ -104,7 +104,7 @@ jobs:
           tagged="${GITHUB_REF_NAME#v}"
           found=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           test "$found" = "$tagged" || { echo "the tag says $tagged, Cargo.toml says $found"; exit 1; }
-          app=$(jq -r .version desktop/app/src-tauri/tauri.conf.json)
+          app=$(jq -r .version desktop/src-tauri/tauri.conf.json)
           test "$app" = "$tagged" || { echo "the tag says $tagged, tauri.conf.json says $app"; exit 1; }
           echo "version=$tagged" >> "$GITHUB_OUTPUT"
       - name: Create the draft release
@@ -218,7 +218,7 @@ jobs:
         with: # zizmor: ignore[cache-poisoning]
           node-version: 24
           cache: npm
-          cache-dependency-path: desktop/app/package-lock.json
+          cache-dependency-path: desktop/package-lock.json
       # the version rust-toolchain.toml pins
       - name: Rust toolchain
         run: rustup toolchain install
@@ -253,7 +253,7 @@ jobs:
       # from main's cache while their sources are unchanged
       - uses: ./.github/actions/plugin-views # zizmor: ignore[self-repository]
       - name: Install the shell's dependencies
-        working-directory: desktop/app
+        working-directory: desktop
         run: npm ci
       # the release build writes the third-party notices it bundles
       - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
@@ -261,12 +261,12 @@ jobs:
           tool: cargo-about
       # the CLI ships inside the bundle as the pinrail-cli sidecar
       - name: Build the CLI
-        working-directory: desktop/app
+        working-directory: desktop
         run: npm run cli:build -- ${{ matrix.triple }}
       # and the terminal host, the pinrail-host sidecar, which the core copies
       # into the data folder and starts from there
       - name: Build the terminal host
-        working-directory: desktop/app
+        working-directory: desktop
         run: npm run host:build -- ${{ matrix.triple }}
       # a tag that cannot sign is a mistake, not an unsigned release
       - name: Refuse to build a tag with nowhere to upload
@@ -306,7 +306,7 @@ jobs:
           # desktop has these (tauri-apps/tauri#15976)
           LINUXDEPLOY_EXCLUDED_LIBRARIES: "libwayland-client.so*;libwayland-cursor.so*;libwayland-egl.so*;libwayland-server.so*;libxkbcommon.so*;libxcb-randr.so*;libxcb-render.so*;libxcb-shm.so*;libXau.so*;libXdmcp.so*"
         with:
-          projectPath: desktop/app
+          projectPath: desktop
           tauriScript: npx tauri
           # no version in the files' names, so the site links to
           # releases/latest/download/<name> and never goes stale; latest.json
@@ -409,14 +409,14 @@ jobs:
           set -eu
           staging=$(mktemp -d)
           mkdir -p cli-dist
-          cp LICENSE NOTICE desktop/app/notices/THIRD_PARTY_NOTICES.txt "$staging/"
+          cp LICENSE NOTICE desktop/notices/THIRD_PARTY_NOTICES.txt "$staging/"
           if [ "$RUNNER_OS" = Windows ]; then
-            cp "desktop/app/src-tauri/binaries/pinrail-cli-$TRIPLE.exe" "$staging/pinrail.exe"
+            cp "desktop/src-tauri/binaries/pinrail-cli-$TRIPLE.exe" "$staging/pinrail.exe"
             "$staging/pinrail.exe" --version
             (cd "$staging" && 7z a -tzip "$OLDPWD/cli-dist/pinrail-cli-$TRIPLE.zip" . > /dev/null)
             exit 0
           fi
-          cp "desktop/app/src-tauri/binaries/pinrail-$TRIPLE" "$staging/pinrail"
+          cp "desktop/src-tauri/binaries/pinrail-$TRIPLE" "$staging/pinrail"
           "$staging/pinrail" --version
           tar -czf "cli-dist/pinrail-cli-$TRIPLE.tar.gz" -C "$staging" .
       # What the app installs on a server: on Linux, static builds, which
@@ -439,7 +439,7 @@ jobs:
           sh scripts/host-archive.sh "$MUSL" cli-dist
       - name: Sign the host for servers
         if: (matrix.musl || runner.os == 'Windows') && env.UPDATER == 'true'
-        working-directory: desktop/app
+        working-directory: desktop
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -517,7 +517,7 @@ jobs:
         with: # zizmor: ignore[cache-poisoning]
           node-version: 24
           cache: npm
-          cache-dependency-path: desktop/app/package-lock.json
+          cache-dependency-path: desktop/package-lock.json
       # the version rust-toolchain.toml pins, and the target
       - name: Rust toolchain
         run: |
@@ -533,7 +533,7 @@ jobs:
       # from main's cache while their sources are unchanged
       - uses: ./.github/actions/plugin-views # zizmor: ignore[self-repository]
       - name: Install the shell's dependencies
-        working-directory: desktop/app
+        working-directory: desktop
         run: npm ci
       # the release build writes the third-party notices it bundles
       - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
@@ -541,14 +541,14 @@ jobs:
           tool: cargo-about
       # the app's build looks for the CLI and the host, so they come first
       - name: Build the CLI
-        working-directory: desktop/app
+        working-directory: desktop
         run: npm run cli:build -- "$TRIPLE"
       - name: Build the terminal host
-        working-directory: desktop/app
+        working-directory: desktop
         run: npm run host:build -- "$TRIPLE"
       # with the configuration the macos job bundles with, which the app embeds
       - name: Build the app
-        working-directory: desktop/app
+        working-directory: desktop
         run: npx tauri build --no-bundle --target "$TRIPLE" --config src-tauri/tauri.release.conf.json -- --locked
       # by their paths in target/<triple>/, where the macos job needs them
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -592,7 +592,7 @@ jobs:
         with: # zizmor: ignore[cache-poisoning]
           node-version: 24
           cache: npm
-          cache-dependency-path: desktop/app/package-lock.json
+          cache-dependency-path: desktop/package-lock.json
       # Tauri refuses a universal build without both targets installed
       - name: Rust toolchain
         run: |
@@ -605,7 +605,7 @@ jobs:
       # main's cache while the pin is unchanged
       - uses: ./.github/actions/ghostty-wasm # zizmor: ignore[self-repository]
       - name: Install the shell's dependencies
-        working-directory: desktop/app
+        working-directory: desktop
         run: npm ci
       # the release build writes the third-party notices it bundles
       - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
@@ -624,7 +624,7 @@ jobs:
         run: chmod +x target/*/release-cli/pinrail target/*/release/{pinrail-host,Pinrail}
       # the CLI ships inside the bundle as the pinrail-cli sidecar
       - name: Build the CLI
-        working-directory: desktop/app
+        working-directory: desktop
         run: npm run cli:build -- universal-apple-darwin
       # and the terminal host, Pinrail Host.app in Contents/Helpers, which the
       # core copies into the data folder and starts from there. Tauri does
@@ -633,7 +633,7 @@ jobs:
       # its own that is removed again before Tauri makes its keychain for
       # the app
       - name: Build the terminal host
-        working-directory: desktop/app
+        working-directory: desktop
         env:
           TRIPLE: universal-apple-darwin
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -722,7 +722,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          projectPath: desktop/app
+          projectPath: desktop
           tauriScript: npx tauri
           # no version in the file's name, as in the build job:
           # pinrail-app-universal.dmg
@@ -773,7 +773,7 @@ jobs:
           set -eu
           staging=$(mktemp -d)
           mkdir -p cli-dist
-          cp LICENSE NOTICE desktop/app/notices/THIRD_PARTY_NOTICES.txt "$staging/"
+          cp LICENSE NOTICE desktop/notices/THIRD_PARTY_NOTICES.txt "$staging/"
           app=$(find target/universal-apple-darwin/release/bundle/macos -maxdepth 1 -name '*.app' | head -1)
           cp "$app/Contents/MacOS/pinrail-cli" "$staging/pinrail"
           "$staging/pinrail" --version

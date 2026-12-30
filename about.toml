@@ -1,5 +1,5 @@
 # cargo-about: the Rust half of the third-party notices shipped with the app.
-# desktop/app/scripts/build-notices.mjs runs it over the workspace, and
+# desktop/scripts/build-notices.mjs runs it over the workspace, and
 # adds the accepted licences from deny.toml's allow list, which
 # CI enforces, so the two cannot drift apart.
 

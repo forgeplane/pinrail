@@ -11,13 +11,13 @@ on:
   push:
     branches: [main]
     paths:
-      - "desktop/host/**"
-      - "desktop/screen/**"
+      - "crates/host/**"
+      - "crates/screen/**"
       - ".github/workflows/bench-host.yml"
   pull_request:
     paths:
-      - "desktop/host/**"
-      - "desktop/screen/**"
+      - "crates/host/**"
+      - "crates/screen/**"
       - ".github/workflows/bench-host.yml"
 
 concurrency:
@@ -64,7 +64,7 @@ jobs:
           path: bench-host-baseline.json
           key: bench-host-baseline-${{ runner.os }}-${{ runner.arch }}-${{ steps.cpu.outputs.model }}-${{ github.sha }}
           restore-keys: bench-host-baseline-${{ runner.os }}-${{ runner.arch }}-${{ steps.cpu.outputs.model }}-
-      # cargo bench runs the bench in desktop/host, so the paths are absolute
+      # cargo bench runs the bench in crates/host, so the paths are absolute
       - name: Benchmark
         run: |
           set -o pipefail

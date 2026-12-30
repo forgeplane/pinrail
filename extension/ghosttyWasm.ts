@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 
-const BUILT = fileURLToPath(new URL("../desktop/app/ui/public/ghostty/ghostty-vt.wasm", import.meta.url));
+const BUILT = fileURLToPath(new URL("../desktop/ui/public/ghostty/ghostty-vt.wasm", import.meta.url));
 
 export function ghosttyWasm(outDir: string): Plugin {
   return {

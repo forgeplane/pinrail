@@ -28,9 +28,9 @@ is the package's own, for a plugin's author.
 `src/` is the only copy of the SDK. Nothing else in the repository holds
 one, and each user of the SDK takes it from here:
 
-- **The app.** Its build, `desktop/app/scripts/build-sdk.mjs`, run by
+- **The app.** Its build, `desktop/scripts/build-sdk.mjs`, run by
   `npm run dev` and `npm run build`, copies `src/` into
-  `desktop/app/sdk/v1/`, which is not versioned. It also bundles the
+  `desktop/sdk/v1/`, which is not versioned. It also bundles the
   Markdown parser into `markdown.js` and highlight.js into `highlight.js`,
   and adds the typeface the stylesheet
   uses. The app carries that folder and serves it at `/sdk/v1/`.

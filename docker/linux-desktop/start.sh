@@ -31,7 +31,7 @@ rsync -a --delete --exclude node_modules --exclude target --exclude dist \
   --exclude .git --exclude 'website/' /src/ /work/
 
 echo "pinrail: building the UI"
-(cd /work/desktop/app && npm ci --no-audit --no-fund --loglevel=error && npm run build)
+(cd /work/desktop && npm ci --no-audit --no-fund --loglevel=error && npm run build)
 
 echo "pinrail: building the app and the CLI (the first build takes a while)"
 # custom-protocol serves the built UI, where a plain debug build would

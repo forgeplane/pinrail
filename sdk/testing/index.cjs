@@ -40,7 +40,7 @@ function normalizeKeys(keys) {
 }
 
 /** The keys the app keeps for itself, and so never forwards to a view; the
- *  same as APP_KEYS in desktop/app/ui/src/lib/shortcuts.ts. */
+ *  same as APP_KEYS in desktop/ui/src/lib/shortcuts.ts. */
 const PRIMARY = MAC ? "cmd" : "ctrl";
 const APP_KEYS = new Set([
   ...["k", ",", "i", "b", "d", "f", "[", "]", "q", "w", "m", "z", "x", "c", "v", "a"].map((k) =>
@@ -75,7 +75,7 @@ const mime = {
   ".woff2": "font/woff2",
 };
 
-/** The policy the app serves a plugin's files with (desktop/core/src/api/files.rs):
+/** The policy the app serves a plugin's files with (crates/core/src/api/files.rs):
  *  the bundle's own path and the SDK's, and nothing else. */
 function csp(bundle) {
   const own = `${ORIGIN}${bundle}`;

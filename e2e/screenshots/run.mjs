@@ -14,7 +14,7 @@
 // a docs page shows it as screenshot:<name>, into
 // website/src/assets/screenshots when the scene marks it `site: true`, for
 // the landing pages, where Astro optimizes it, and into
-// desktop/app/ui/src/whats-new/<version>/ as WebP, about a third of the
+// desktop/ui/src/whats-new/<version>/ as WebP, about a third of the
 // size of the PNG, when a release's What's new card uses it as its image
 // and the release is still to come: a released one's pictures stay as
 // they were.
@@ -84,8 +84,8 @@ function docsShots(dir = path.join(root, "docs")) {
 }
 const inDocs = docsShots();
 
-const appVersion = JSON.parse(fs.readFileSync(path.join(root, "desktop", "app", "package.json"), "utf8")).version;
-const whatsNewDir = path.join(root, "desktop", "app", "ui", "src", "whats-new");
+const appVersion = JSON.parse(fs.readFileSync(path.join(root, "desktop", "package.json"), "utf8")).version;
+const whatsNewDir = path.join(root, "desktop", "ui", "src", "whats-new");
 const releasedNotes = new Set(released(root, appVersion));
 
 /** Maps each image that What's new shows to the folder of every release whose card uses it: the releases still to come, or with `done` the released ones. */

@@ -56,7 +56,7 @@ jobs:
       # the lock files are enough: npm audit needs no install
       - name: npm advisories
         run: |
-          for dir in desktop/app sdk plugins/change-map plugins/markdown website; do
+          for dir in desktop sdk plugins/change-map plugins/markdown website; do
             echo "::group::$dir"
             (cd "$dir" && npm audit --omit=dev --audit-level=high) || failed=1
             echo "::endgroup::"

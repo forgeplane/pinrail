@@ -11,7 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const flag = (name) => process.argv.includes(`--${name}`) || process.env[`usage_${name}`] === "true";
-const app = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "desktop", "app");
+const app = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "desktop");
 const data = path.join(os.tmpdir(), "pinrail-telemetry");
 
 if (flag("fresh")) fs.rmSync(data, { recursive: true, force: true });

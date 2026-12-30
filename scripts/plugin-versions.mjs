@@ -118,11 +118,11 @@ export function stampChangelogs(root, names, appVersion) {
   return changed;
 }
 
-/** The plugins the app's catalog carries, as desktop/core/build.rs lists them. */
+/** The plugins the app's catalog carries, as crates/core/build.rs lists them. */
 export function catalog(root) {
-  const build = fs.readFileSync(path.join(root, "desktop/core/build.rs"), "utf8");
+  const build = fs.readFileSync(path.join(root, "crates/core/build.rs"), "utf8");
   const list = /const CATALOG: &\[&str\] = &\[([^\]]*)\]/.exec(build);
-  if (!list) throw new Error("no CATALOG in desktop/core/build.rs");
+  if (!list) throw new Error("no CATALOG in crates/core/build.rs");
   return [...list[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
 }
 

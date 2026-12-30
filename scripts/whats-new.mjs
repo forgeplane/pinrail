@@ -16,7 +16,7 @@ const compare = (a, b) => {
   return 0;
 };
 
-export const notesDir = (root) => path.join(root, "desktop", "app", "ui", "src", "whats-new");
+export const notesDir = (root) => path.join(root, "desktop", "ui", "src", "whats-new");
 
 /**
  * The releases up to `version`, the app's own, that have notes. Their

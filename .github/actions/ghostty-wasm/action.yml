@@ -14,7 +14,7 @@ runs:
       with:
         path: target/ghostty/*/wasm
         enableCrossOsArchive: true
-        key: ghostty-wasm-${{ hashFiles('desktop/screen/ghostty.lock', 'scripts/ghostty-wasm.sh') }}
+        key: ghostty-wasm-${{ hashFiles('crates/screen/ghostty.lock', 'scripts/ghostty-wasm.sh') }}
     # made here when the cache had none, so that main can save it
     - name: Build libghostty-vt as WebAssembly
       if: steps.wasm.outputs.cache-hit != 'true'

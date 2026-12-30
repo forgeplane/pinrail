@@ -5,7 +5,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const templates = path.resolve(__dirname, "..", "..", "cli", "templates");
+const templates = path.resolve(__dirname, "..", "..", "crates", "cli", "templates");
 
 /** "ticket_triage" → "Ticket triage" */
 const titleOf = (name) => name.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());

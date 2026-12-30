@@ -56,7 +56,7 @@ if [ ! -f "$archives/$archive" ]; then
 fi
 
 [ -f "$dir/key" ] || ssh-keygen -q -t ed25519 -N "" -C pinrail-test -f "$dir/key"
-docker build --quiet -t "$name" -f "$root/desktop/core/tests/server/Dockerfile" "$root/desktop/core/tests" > /dev/null
+docker build --quiet -t "$name" -f "$root/crates/core/tests/server/Dockerfile" "$root/crates/core/tests" > /dev/null
 docker rm -f "$name" > /dev/null 2>&1 || true
 docker run --detach --name "$name" --publish 127.0.0.1::22 \
   --env AUTHORIZED_KEY="$(cat "$dir/key.pub")" "$name" > /dev/null

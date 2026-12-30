@@ -19,7 +19,7 @@ plugins that are not here yet are in
 | [`sampler`](sampler/README.md) | A test fixture: a plugin that takes files and declares a verdict. |
 
 The core embeds the official plugins when it is built; the list is
-`CATALOG` in `desktop/core/build.rs`. An installed copy is offered an update
+`CATALOG` in `crates/core/build.rs`. An installed copy is offered an update
 when a newer app carries a higher version, so a change to an official plugin
 between two releases of the app also raises the version in its manifest.
 

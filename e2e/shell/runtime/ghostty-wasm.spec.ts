@@ -5,9 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "../fixtures";
 
-const conf = JSON.parse(
-  fs.readFileSync(path.join(__dirname, "../../../desktop/app/src-tauri/tauri.conf.json"), "utf8"),
-);
+const conf = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../desktop/src-tauri/tauri.conf.json"), "utf8"));
 const CSP: string = conf.app.security.csp;
 
 /** Compiles the served file on a page under `csp`, and says how it went. */

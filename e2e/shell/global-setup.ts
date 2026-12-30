@@ -110,7 +110,7 @@ export default async function globalSetup(config: FullConfig) {
             "--data-dir",
             data,
             "--sdk-dir",
-            path.join(root, "desktop", "app", "sdk", "v1"),
+            path.join(root, "desktop", "sdk", "v1"),
             "--catalog-dir",
             catalog,
             "--person-token-file",

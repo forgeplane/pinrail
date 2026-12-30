@@ -1,4 +1,4 @@
-# The static library of libghostty-vt that desktop/screen/build.rs builds
+# The static library of libghostty-vt that crates/screen/build.rs builds
 # with Zig and the terminal host links, from the cache while the pin and
 # the build script are unchanged: Zig takes minutes, longer than the rest
 # of the workspace. It is kept outside the target folder, from which the
@@ -20,7 +20,7 @@ runs:
       id: lib
       with:
         path: ${{ runner.temp }}/ghostty-lib
-        key: ghostty-lib-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('desktop/screen/ghostty.lock', 'desktop/screen/build.rs') }}
+        key: ghostty-lib-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/screen/ghostty.lock', 'crates/screen/build.rs') }}
     # made here when the cache had none, so that main can save it
     - name: Build libghostty-vt
       if: steps.lib.outputs.cache-hit != 'true'

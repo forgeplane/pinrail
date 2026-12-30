@@ -93,7 +93,7 @@ export interface TerminalView {
 }
 
 /** What a renderer's views tell the terminal benchmark
- *  (`desktop/app/ui/bench/terminal`): when they draw, where keys go, and how
+ *  (`desktop/ui/bench/terminal`): when they draw, where keys go, and how
  *  they draw. The app itself never calls these. */
 export interface BenchHooks {
   /** Called after the view has drawn a frame. */

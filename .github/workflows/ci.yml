@@ -83,10 +83,10 @@ jobs:
           cache: npm
           cache-dependency-path: |
             package-lock.json
-            desktop/app/package-lock.json
+            desktop/package-lock.json
       # the UI's type check, then its unit tests
       - name: Type check and unit-test the shell
-        working-directory: desktop/app
+        working-directory: desktop
         run: |
           npm ci
           npm test
@@ -136,7 +136,7 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: |
-            desktop/app/package-lock.json
+            desktop/package-lock.json
             e2e/package-lock.json
             sdk/package-lock.json
       # the Windows install script, in Windows PowerShell, which install.sh's
@@ -148,7 +148,7 @@ jobs:
       - name: Rust toolchain
         run: rustup toolchain install
       # Zig at the version mise.toml pins, which builds libghostty-vt as
-      # WebAssembly for the window's terminal, and for desktop/screen,
+      # WebAssembly for the window's terminal, and for crates/screen,
       # which the terminal host links
       - uses: ./.github/actions/setup-zig # zizmor: ignore[self-repository]
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
@@ -182,13 +182,13 @@ jobs:
       - uses: ./.github/actions/plugin-views # zizmor: ignore[self-repository]
       # the app crate embeds dist/ at compile time
       - name: Build the shell
-        working-directory: desktop/app
+        working-directory: desktop
         run: |
           npm ci
           npm run build
       # what the build made of libghostty-vt is the release the host pins
       - name: Check libghostty-vt's WebAssembly build
-        working-directory: desktop/app
+        working-directory: desktop
         run: npx vitest run scripts
       # The browsers the tests run, Chromium's headless shell and, but on
       # Windows, WebKit, kept per Playwright version: the app's, which the
@@ -196,7 +196,7 @@ jobs:
       # caches, after the end-to-end packages installed theirs.
       - name: Playwright version
         id: playwright
-        working-directory: desktop/app
+        working-directory: desktop
         # the app has playwright itself, for Vitest, not @playwright/test;
         # a lookup that fails stops here rather than making an empty key
         run: |
@@ -215,7 +215,7 @@ jobs:
       # Windows, where the window is WebView2 (vitest.browser.config.ts
       # picks it)
       - name: UI browser tests
-        working-directory: desktop/app
+        working-directory: desktop
         env:
           CACHED: ${{ steps.browser.outputs.cache-hit }}
         run: |
@@ -232,7 +232,7 @@ jobs:
         if: failure()
         with:
           name: browser-test-attachments-${{ matrix.os }}
-          path: desktop/app/.vitest/attachments
+          path: desktop/.vitest/attachments
           if-no-files-found: ignore
       # the benches and examples alone, which the tests do not build, linted
       # as the build compiles them. A build, unlike cargo clippy's check,
@@ -337,14 +337,14 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: |
-            desktop/app/package-lock.json
+            desktop/package-lock.json
             e2e/package-lock.json
             sdk/package-lock.json
       # the version rust-toolchain.toml pins, with rustfmt and clippy
       - name: Rust toolchain
         run: rustup toolchain install
       # Zig at the version mise.toml pins, which builds libghostty-vt as
-      # WebAssembly for the window's terminal, and for desktop/screen,
+      # WebAssembly for the window's terminal, and for crates/screen,
       # which the terminal host links
       - uses: ./.github/actions/setup-zig # zizmor: ignore[self-repository]
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
@@ -368,7 +368,7 @@ jobs:
       - uses: ./.github/actions/plugin-views # zizmor: ignore[self-repository]
       # the app crate embeds dist/ at compile time
       - name: Build the shell
-        working-directory: desktop/app
+        working-directory: desktop
         run: |
           npm ci
           npm run build
@@ -378,7 +378,7 @@ jobs:
       # caches, after the end-to-end packages installed theirs.
       - name: Playwright version
         id: playwright
-        working-directory: desktop/app
+        working-directory: desktop
         # the app has playwright itself, for Vitest, not @playwright/test;
         # a lookup that fails stops here rather than making an empty key
         run: |

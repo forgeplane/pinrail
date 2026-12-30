@@ -36,7 +36,7 @@ const SAMPLES = [
   "calendar",
   "trade",
 ];
-// the setup installs these (desktop/core/src/plugins/catalog.rs)
+// the setup installs these (crates/core/src/plugins/catalog.rs)
 const RECOMMENDED = new Set(["list", "feedback", "code-review", "markdown"]);
 // the screenshot run's view shots, where a plugin's name is not the shot's
 const SHOT = { "code-review": "review-view", "model-3d": "model-view" };

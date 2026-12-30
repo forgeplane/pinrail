@@ -66,7 +66,7 @@ export default defineConfig({
       // dev server, which compiles every module again for each page a test
       // opens
       command: `${process.env.SHELL_SDK_BUILT ? "" : "npm run sdk:build && npm run ghostty:wasm && "}npx vite build --outDir "${ui}" --emptyOutDir --logLevel error && npx vite preview --outDir "${ui}" --host 127.0.0.1 --port ${uiPort} --strictPort`,
-      cwd: path.join(root, "desktop", "app"),
+      cwd: path.join(root, "desktop"),
       // feedback goes to an address the tests answer, never to the service
       env: { VITE_PINRAIL_FEEDBACK_URL: feedbackUrl },
       url: `http://127.0.0.1:${uiPort}`,

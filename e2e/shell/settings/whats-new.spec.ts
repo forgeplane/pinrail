@@ -28,7 +28,7 @@ const seenNow = async (page: Page) =>
 test.afterEach(({ page }) => setSeen(page, "999.0.0"));
 
 /** The folder of the notes the app carries: one file a release. */
-const notesDir = path.join(__dirname, "..", "..", "..", "desktop", "app", "ui", "src", "whats-new");
+const notesDir = path.join(__dirname, "..", "..", "..", "desktop", "ui", "src", "whats-new");
 /** The releases with notes, oldest first. A release removes the oldest. */
 const releases = fs
   .readdirSync(notesDir)

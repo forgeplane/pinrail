@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds libghostty-vt as WebAssembly for the window's terminal renderer,
-# from the release desktop/screen/ghostty.lock pins, and puts it with its
-# BUILD_INFO where the app serves it, desktop/app/ui/public/ghostty/. The
+# from the release crates/screen/ghostty.lock pins, and puts it with its
+# BUILD_INFO where the app serves it, desktop/ui/public/ghostty/. The
 # build is kept in target/ghostty/<version>/wasm/ and made again
 # only when the pin changes; the same tag and Zig give the same file.
 #
@@ -9,7 +9,7 @@
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-lock="$root/desktop/screen/ghostty.lock"
+lock="$root/crates/screen/ghostty.lock"
 # the SHA-256 of a file: sha256sum where there is one, as on Linux and in
 # Git for Windows, else shasum, as on macOS
 sha256() {
@@ -75,7 +75,7 @@ sha256 = "$sum"
 INFO
 }
 
-out="$root/desktop/app/ui/public/ghostty"
+out="$root/desktop/ui/public/ghostty"
 cache="$root/target/ghostty/$version/wasm"
 info_of() { sed -n "s/^$2 = \"\(.*\)\"$/\1/p" "$1/BUILD_INFO" 2>/dev/null | head -n 1; }
 

@@ -32,9 +32,9 @@ if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) {
 const released = [
   "Cargo.toml",
   "Cargo.lock",
-  "desktop/app/src-tauri/tauri.conf.json",
-  "desktop/app/package.json",
-  "desktop/app/package-lock.json",
+  "desktop/src-tauri/tauri.conf.json",
+  "desktop/package.json",
+  "desktop/package-lock.json",
   "extension/public/manifest.json",
   "extension/package.json",
   "extension/package-lock.json",
@@ -75,9 +75,9 @@ const write = (file, pattern, replacement) => {
 
 // the version every crate of the workspace takes
 write("Cargo.toml", /^version = "[^"]*"$/m, `version = "${version}"`);
-write("desktop/app/src-tauri/tauri.conf.json", /("version":\s*)"[^"]*"/, `$1"${version}"`);
+write("desktop/src-tauri/tauri.conf.json", /("version":\s*)"[^"]*"/, `$1"${version}"`);
 // npm writes the package's version and its lock file's two copies of it
-run("npm", ["version", version, "--no-git-tag-version", "--allow-same-version"], path.join(root, "desktop", "app"));
+run("npm", ["version", version, "--no-git-tag-version", "--allow-same-version"], path.join(root, "desktop"));
 // the browser extension ships with the app: Chrome takes up to four numbers
 // as its version, so a prerelease's name goes in version_name
 run("npm", ["version", version, "--no-git-tag-version", "--allow-same-version"], path.join(root, "extension"));
