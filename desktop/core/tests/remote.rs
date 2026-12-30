@@ -3116,3 +3116,126 @@ async fn an_agent_with_its_own_pinrail_skill_on_a_server_just_added_is_left_alon
         .join("home/.claude/skills/pinrail/SKILL.md");
     assert_eq!(std::fs::read_to_string(kept).unwrap(), own);
 }
+
+/// Starts a chat on the server; its answer, and its folder there.
+async fn chat_on(linked: &Linked) -> (Value, PathBuf) {
+    let (status, started) = call(
+        &linked.app,
+        "POST",
+        "/api/v1/runs",
+        Some(
+            json!({"host": linked.host, "agent": "claude-code", "chat": true,
+                    "cols": 80, "rows": 24}),
+        ),
+    )
+    .await;
+    assert_eq!(status, 201, "{started}");
+    let folder = linked
+        .server
+        .state
+        .join("home/.local/share/pinrail/host/chats")
+        .join(started["session"]["id"].as_str().unwrap());
+    assert_eq!(started["run"]["folder"], json!(folder), "{started}");
+    assert!(folder.is_dir());
+    (started, folder)
+}
+
+async fn gone_within(folder: &Path) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while folder.exists() {
+        assert!(
+            Instant::now() < deadline,
+            "{} is still there",
+            folder.display()
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_on_a_server_has_a_trusted_folder_there_that_goes_with_its_session() {
+    let linked = linked_to(|server| {
+        std::fs::write(server.state.join("home/.claude.json"), "{}").unwrap();
+    })
+    .await;
+    let (started, folder) = chat_on(&linked).await;
+    let session = format!(
+        "/api/v1/sessions/claude-code/{}",
+        started["session"]["id"].as_str().unwrap()
+    );
+    let (_, shown) = call(&linked.app, "GET", &session, None).await;
+    assert_eq!(shown["session"]["chat"], true, "{shown}");
+    assert_eq!(shown["session"]["repo"], Value::Null, "{shown}");
+    let config = std::fs::read(linked.server.state.join("home/.claude.json")).unwrap();
+    let config: Value = serde_json::from_slice(&config).unwrap();
+    let chats = std::fs::canonicalize(folder.parent().unwrap()).unwrap();
+    assert_eq!(
+        config["projects"][chats.to_str().unwrap()]["hasTrustDialogAccepted"],
+        true,
+        "{config}"
+    );
+    let recent = format!("/api/v1/folders/recent?host={}", linked.host);
+    let (status, recent) = call(&linked.app, "GET", &recent, None).await;
+    assert_eq!(status, 200, "{recent}");
+    assert_eq!(recent["folders"], json!([]), "{recent}");
+
+    // resumed once its folder was deleted there, it has it again
+    let run = started["run"]["id"].as_str().unwrap();
+    let stop = format!("/api/v1/runs/{run}/stop");
+    let (status, stopped) = call(&linked.app, "POST", &stop, Some(json!({"force": true}))).await;
+    assert!(status.is_success(), "{stopped}");
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let (_, shown) = call(&linked.app, "GET", &format!("/api/v1/runs/{run}"), None).await;
+        if shown["run"]["state"] == "ended" || shown["state"] == "ended" {
+            break;
+        }
+        assert!(Instant::now() < deadline, "still running: {shown}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    std::fs::remove_dir_all(&folder).unwrap();
+    let size = json!({"cols": 80, "rows": 24});
+    let resume = format!("{session}/resume");
+    let (status, resumed) = call(&linked.app, "POST", &resume, Some(size)).await;
+    assert_eq!(status, 201, "{resumed}");
+    assert!(folder.is_dir());
+
+    let (status, _) = call(&linked.app, "DELETE", &session, None).await;
+    assert_eq!(status, 204);
+    gone_within(&folder).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_folder_of_a_chat_deleted_while_its_server_is_away_goes_when_it_connects_again() {
+    let linked = linked().await;
+    let (kept, kept_folder) = chat_on(&linked).await;
+    let (started, folder) = chat_on(&linked).await;
+    assert_ne!(kept["session"]["id"], started["session"]["id"]);
+    linked.server.refuse_ssh();
+    linked.server.drop_link();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let (_, listed) = call(&linked.app, "GET", "/api/v1/hosts", None).await;
+        let hosts = listed["hosts"].as_array().unwrap();
+        let host = hosts
+            .iter()
+            .find(|h| h["id"] == json!(linked.host))
+            .unwrap();
+        if host["link"]["connection"]["state"] != "ready" {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the link is still there");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let session = format!(
+        "/api/v1/sessions/claude-code/{}",
+        started["session"]["id"].as_str().unwrap()
+    );
+    let (status, _) = call(&linked.app, "DELETE", &session, None).await;
+    assert_eq!(status, 204);
+    assert!(folder.is_dir());
+
+    std::fs::remove_file(linked.server.state.join("offline")).unwrap();
+    gone_within(&folder).await;
+    assert!(kept_folder.is_dir());
+}

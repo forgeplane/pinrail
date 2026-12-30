@@ -6079,8 +6079,15 @@ fn an_agent_starts_sends_and_lists_runs_from_its_own_session() {
 #[test]
 fn start_starts_a_chat_with_no_folder() {
     let server = MockServer::start(Box::new(|method, path, body| match (method, path) {
+        ("GET", "/api/v1/hosts") => (
+            200,
+            r#"{"hosts":[{"id":"local","name":"This computer"},{"id":"h_1","name":"Build"}]}"#
+                .into(),
+        ),
         ("POST", "/api/v1/runs") => {
             let body: serde_json::Value = serde_json::from_str(body).unwrap();
+            let there = body["task"] == "How full is the disk?";
+            assert_eq!(body["host"], if there { "h_1" } else { "local" });
             assert_eq!(body["chat"], true);
             assert_eq!(body["folder"], serde_json::Value::Null);
             (
@@ -6103,9 +6110,14 @@ fn start_starts_a_chat_with_no_folder() {
             .output()
             .unwrap()
     };
-    let out = start(&["--task", "What is a monad?"]);
-    let said = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(out.status.code(), Some(0), "{said}");
+    for args in [
+        &["--task", "What is a monad?"][..],
+        &["--task", "How full is the disk?", "--host", "build"],
+    ] {
+        let out = start(args);
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(0), "{said}");
+    }
 }
 
 #[test]

@@ -104,7 +104,7 @@ Click **New session** on the host's page, or open **New session** from the sideb
 ![The New session page with the Host menu open. It lists this computer and three remote hosts, with build-box chosen, beside the agent and the folder on the host.](screenshot:new-session-host "Choose the host, the agent and a folder on that host.")
 
 - **Agent** lists the agents that are installed on the host.
-- **Folder** offers the folders on the host in which you or its agents worked before. You can also type a path, such as `~/code/app`, which Pinrail completes from the folders on the host.
+- **Folder** offers the folders on the host in which you or its agents worked before. You can also type a path, such as `~/code/app`, which Pinrail completes from the folders on the host. Choose **No folder** to start a [chat](/docs/using/sessions/#start-a-chat-without-a-folder) on the host.
 - **Files** that you attach to a message are uploaded to the host, and the agent receives their path there.
 
 To start an agent on a remote host for a work item, click the arrow beside **Start** in the item's panel, or beside **Add and start**, and choose the host. See [Work items](/docs/using/work-items/). In **New session**, type `#` and the item's key in the first message instead.

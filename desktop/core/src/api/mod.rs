@@ -265,6 +265,7 @@ pub async fn serve(
                 });
                 // the files of sessions deleted some other way than by the person
                 sweep_step("session files", || app.session_files().sweep());
+                crate::runtime::remove_chats_later(app.clone());
                 sweep_step("events", || app.events().sweep(chrono::Utc::now()));
                 app.browser().sweep(chrono::Utc::now());
                 // what no hook reports: an agent gone, an interrupt

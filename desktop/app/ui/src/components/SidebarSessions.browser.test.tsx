@@ -161,7 +161,7 @@ test("pinned sessions and chats have sections of their own, which fold, and New 
   await expect.element(page.getByText("Disk cleanup")).toBeVisible();
 
   await page.getByRole("button", { name: "New chat" }).click();
-  expect(opened).toEqual([{ chat: true, host: "local" }]);
+  expect(opened).toEqual([{ chat: true }]);
   window.removeEventListener("pinrail:start-agent", open);
 });
 

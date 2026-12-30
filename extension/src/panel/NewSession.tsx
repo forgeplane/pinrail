@@ -194,9 +194,8 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
   const [folders, setFolders] = useState<RecentFolder[]>([]);
   const [agent, setAgent] = useState("");
   const [folder, setFolder] = useState("");
-  // no folder: a chat, which only this computer can start
-  const [noFolder, setNoFolder] = useState(false);
-  const chat = noFolder && host === LOCAL;
+  // no folder: a chat
+  const [chat, setChat] = useState(false);
   const [task, setTask] = useState("");
   const [menu, setMenu] = useState<"host" | "agent" | "folder" | null>(null);
   const [query, setQuery] = useState("");
@@ -303,7 +302,7 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
   // on a remote host, an agent that Pinrail would never hear from
   const unconnected = Boolean(server && !reading && chosen && mustConnect(chosen));
   const recent = chat ? undefined : folders.find((f) => f.folder === folder);
-  const offersChat = host === LOCAL && "no folder".includes(query.trim().toLowerCase());
+  const offersChat = "no folder".includes(query.trim().toLowerCase());
   const matching = folders.filter((f) =>
     `${f.folder} ${f.repo ?? ""}`.toLowerCase().includes(query.trim().toLowerCase()),
   );
@@ -372,13 +371,13 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
   };
 
   const chooseChat = () => {
-    setNoFolder(true);
+    setChat(true);
     setQuery("");
     setMenu(null);
   };
 
   const chooseFolder = (path: string) => {
-    setNoFolder(false);
+    setChat(false);
     setFolder(path);
     setQuery("");
     setMenu(null);

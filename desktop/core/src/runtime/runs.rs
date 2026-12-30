@@ -275,13 +275,8 @@ impl super::Runtime {
         };
         let chats = self.chats.clone();
         let trusted = tokio::task::spawn_blocking(move || {
-            // the agent names the folder it is in by its real path
-            let chats = std::fs::canonicalize(chats)?;
             let env = |key: &str| std::env::var(key).ok();
-            let chats = chats.to_string_lossy();
-            // without the prefix Windows gives a real path
-            let chats = chats.strip_prefix(r"\\?\").unwrap_or(&chats);
-            agent.trust_folder(&home, &env, chats)
+            pinrail_runtime::trust_chats(agent, &home, &env, &chats)
         })
         .await;
         if let Ok(Err(error)) = trusted {
@@ -328,9 +323,6 @@ impl super::Runtime {
                     "a chat has a folder of its own",
                 ));
             }
-            (true, true) if remote => {
-                return Err(RunError::invalid("chat", "starts on this computer only"));
-            }
             _ => {}
         }
         if remote
@@ -365,11 +357,16 @@ impl super::Runtime {
             }
             _ => start,
         };
-        let folder = if start.chat {
+        let folder = if start.chat && remote {
+            let folder = server_chat_folder(&link, &start.agent, &session).await?;
+            self.db
+                .create_chat(&start.agent, &session, &folder, &start.host, Utc::now())?;
+            folder
+        } else if start.chat {
             // known first, or the sweep would delete its new folder
             let folder = self.chats.join(&session).to_string_lossy().into_owned();
             self.db
-                .create_chat(&start.agent, &session, &folder, Utc::now())?;
+                .create_chat(&start.agent, &session, &folder, LOCAL, Utc::now())?;
             make_chat_folder(&folder)?;
             self.trust_chats(agent).await;
             folder
@@ -617,6 +614,9 @@ impl super::Runtime {
         let host = self.session_host(&key.0, &key.1)?;
         let remote = host != LOCAL;
         let link = self.ready_link(&host).ok_or(RunError::HostOffline)?;
+        if chat && remote {
+            server_chat_folder(&link, &resume.agent, &resume.session).await?;
+        }
         let argv = if remote {
             self.with_server_files(&link, agent, argv).await
         } else {
@@ -684,7 +684,7 @@ impl super::Runtime {
                         RunError::NotResumable("Pinrail does not know the session's folder.".into())
                     })?,
             };
-            if chat {
+            if chat && !remote {
                 make_chat_folder(&folder)?;
             }
             // a server's host says when the folder is gone
@@ -1863,8 +1863,33 @@ fn startable_list(
         .collect()
 }
 
-/// The git checkout `folder` is in, read off the async threads, since git
-/// runs as a process.
+/// Has the server's host make the folder of a chat there, unless it is
+/// there, and returns its path.
+async fn server_chat_folder(
+    link: &HostLink,
+    agent: &str,
+    session: &str,
+) -> Result<String, RunError> {
+    let made = link
+        .call(
+            "machine.chat",
+            serde_json::json!({ "agent": agent, "session": session }),
+        )
+        .await
+        .map_err(|error| match error {
+            // a host from before chats
+            HostError::Refused { code, .. } if code == "unsupported" => RunError::invalid(
+                "host",
+                "The Pinrail on this host is too old to start a chat. Choose Reinstall Pinrail in its menu in Settings › Hosts",
+            ),
+            error => RunError::StartFailed(format!("the host could not make the chat's folder: {error}")),
+        })?;
+    made["path"]
+        .as_str()
+        .map(str::to_string)
+        .ok_or_else(|| RunError::StartFailed("the host named no folder for the chat".into()))
+}
+
 /// Makes the folder of a chat, unless it is there.
 fn make_chat_folder(folder: &str) -> Result<(), RunError> {
     std::fs::create_dir_all(folder)
@@ -1881,6 +1906,8 @@ fn trust_args(agent: &dyn pinrail_runtime::Agent, chat: bool, folder: &str) -> V
     }
 }
 
+/// The git checkout `folder` is in, read off the async threads, since git
+/// runs as a process.
 async fn checkout_of(folder: &str) -> Option<pinrail_runtime::checkout::Checkout> {
     let folder = std::path::PathBuf::from(folder);
     tokio::task::spawn_blocking(move || pinrail_runtime::checkout::of(&folder))

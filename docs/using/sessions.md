@@ -28,10 +28,9 @@ You can also start an agent on a work item, from the item's panel or with **Add 
 
 A chat is a session for a question or a throwaway task that belongs to none of your projects. Choose **No folder** in the folder picker, or run `pinrail start <agent> --chat`.
 
-- Pinrail creates an empty folder for the chat in its own data folder, and the agent works there. Deleting the session deletes the folder and the files in it.
+- Pinrail creates an empty folder for the chat in its own data folder, and the agent works there. Deleting the session deletes the folder and the files in it. On a [remote host](/docs/using/remote-hosts/), the folder is on that host. If the host is not connected when you delete the session, Pinrail deletes the folder the next time it connects.
 - A chat has no repository. It shows in every workspace, and in the **Chats** section of the sidebar when sessions are grouped by project or by repository.
 - Agents that ask whether you trust a new folder do not ask about a chat's folder. For Claude Code and Copilot CLI, Pinrail adds its folder of chats to the trusted folders in the agent's own configuration. For Antigravity CLI and Grok, it starts the agent with an argument that trusts the folder.
-- A chat runs on this computer. The folder picker does not offer **No folder** for a remote host.
 
 ## The Summary and Terminal views
 

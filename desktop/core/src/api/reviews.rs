@@ -927,6 +927,7 @@ async fn delete_session(
     state.reviews().delete_session(&agent, &id)?;
     state.browser_link().forget_session(&agent, &id);
     state.session_files().remove(&agent, &id);
+    crate::runtime::remove_chats_later(state.clone());
     Ok(StatusCode::NO_CONTENT)
 }
 

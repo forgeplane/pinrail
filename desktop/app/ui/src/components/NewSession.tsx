@@ -164,9 +164,8 @@ function NewSessionPage({ initial }: { initial: NewSessionInitial }) {
   const [folder, setFolder] = useState(
     () => initial.folder ?? draft.folder ?? knownFolders.find((f) => f.exists && shows(f.repo))?.folder ?? "",
   );
-  // no folder: a chat, which only this computer can start
-  const [noFolder, setNoFolder] = useState(() => initial.chat ?? (initial.folder ? false : (draft.chat ?? false)));
-  const chat = noFolder && !remote;
+  // no folder: a chat
+  const [chat, setChat] = useState(() => initial.chat ?? (initial.folder ? false : (draft.chat ?? false)));
   const [agent, setAgent] = useState<string | null>(
     () => initial.agent ?? draft.agent ?? defaultAgent(knownAgents)?.id ?? null,
   );
@@ -407,7 +406,7 @@ function NewSessionPage({ initial }: { initial: NewSessionInitial }) {
     <div className="new-session">
       <div className="new-session-column">
         <h1 className="new-session-title">
-          What should <em>{chosen?.name ?? "the agent"}</em> work on
+          What should <em>{chosen?.name ?? "the agent"}</em> {chat && server ? "do" : "work on"}
           {folder && !chat ? (
             <>
               {" "}
@@ -461,14 +460,13 @@ function NewSessionPage({ initial }: { initial: NewSessionInitial }) {
             folder={folder}
             folders={folders}
             chat={chat}
-            offersChat={!remote}
             browse={remote ? (path) => runtime.hostFolders(host, path) : undefined}
             home={probedHome ?? serverHome}
             windows={!!server && onWindows(server)}
             open={folderOpen}
             onOpen={setFolderOpen}
             onChoose={(picked) => {
-              setNoFolder(!picked);
+              setChat(!picked);
               if (picked) setFolder(picked);
               keepDraft(picked ? { folder: picked, chat: false } : { chat: true });
               setFolderOpen(false);
@@ -628,7 +626,6 @@ function FolderPicker({
   folder,
   folders,
   chat,
-  offersChat,
   browse,
   home,
   windows,
@@ -640,7 +637,6 @@ function FolderPicker({
   folders: RecentFolder[];
   /** no folder is chosen: the session is a chat */
   chat: boolean;
-  offersChat: boolean;
   browse?: (path: string) => Promise<HostFolders>;
   home?: string;
   windows?: boolean;
@@ -678,7 +674,7 @@ function FolderPicker({
           id="new-session-folders"
           folder={folder}
           folders={folders}
-          noFolder={offersChat}
+          noFolder
           chat={chat}
           browse={browse}
           home={home}

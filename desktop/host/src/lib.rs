@@ -24,6 +24,7 @@ pub use pinrail_protocol::{GENERATION, IN_USE, TAKEN_OVER, UNPAIRED, compress, f
 
 pub mod agents;
 mod budget;
+mod chats;
 pub mod code_pairing;
 pub mod direct;
 pub mod events;

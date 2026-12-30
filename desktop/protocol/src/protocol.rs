@@ -201,6 +201,16 @@ pub const METHODS: &[Method] = &[
         optional: &[],
     },
     Method {
+        name: "machine.chat",
+        required: &["agent", "session"],
+        optional: &[],
+    },
+    Method {
+        name: "machine.chat_remove",
+        required: &["session"],
+        optional: &[],
+    },
+    Method {
         name: "machine.upload",
         required: &["agent", "session", "name", "offset", "data"],
         optional: &["upload"],

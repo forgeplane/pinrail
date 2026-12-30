@@ -25,3 +25,4 @@ pub use agent::{
 };
 pub use agents::is_cursor_command;
 pub use registry::{AgentSpec, Folders, all, find};
+pub use trusted::trust_chats;

@@ -588,7 +588,7 @@ export const SidebarSessions = memo(function SidebarSessions({ shown }: { shown:
                 onClick={() =>
                   window.dispatchEvent(
                     new CustomEvent<NewSessionInitial>("pinrail:start-agent", {
-                      detail: { chat: true, host: "local" },
+                      detail: { chat: true },
                     }),
                   )
                 }

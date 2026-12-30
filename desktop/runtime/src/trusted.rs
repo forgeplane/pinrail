@@ -8,6 +8,22 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{Map, Value};
 
+/// Has `agent` trust `chats`, the folder of the chats' folders, which must
+/// exist. Answers whether that changed its configuration.
+pub fn trust_chats(
+    agent: &dyn crate::Agent,
+    home: &Path,
+    env: crate::agent::Env,
+    chats: &Path,
+) -> io::Result<bool> {
+    // the agent names the folder it is in by its real path
+    let chats = std::fs::canonicalize(chats)?;
+    let chats = chats.to_string_lossy();
+    // without the prefix Windows gives a real path
+    let chats = chats.strip_prefix(r"\\?\").unwrap_or(&chats);
+    agent.trust_folder(home, env, chats)
+}
+
 /// How long to wait for the agent to finish writing its file.
 const LOCK_WAIT: Duration = Duration::from_secs(2);
 

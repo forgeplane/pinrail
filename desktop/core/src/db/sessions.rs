@@ -479,19 +479,47 @@ impl Db {
         find_or_create(&self.conn(), agent, agent_session, now)
     }
 
-    /// Creates a chat in `folder`, hidden until its run is recorded.
+    /// Creates a chat in `folder` on `host`, hidden until its run is
+    /// recorded.
     pub fn create_chat(
         &self,
         agent: &str,
         id: &str,
         folder: &str,
+        host: &str,
         now: DateTime<Utc>,
     ) -> rusqlite::Result<()> {
-        self.conn().execute(
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        tx.execute(
             "INSERT INTO sessions (agent, id, folder, first_at, last_at, hidden, chat)
              VALUES (?1, ?2, ?3, ?4, ?4, 1, 1)",
             params![agent, id, folder, activity(now)],
         )?;
+        if host != crate::runtime::LOCAL {
+            tx.execute(
+                "INSERT INTO chat_folders (session, host_id) VALUES (?1, ?2)",
+                params![id, host],
+            )?;
+        }
+        tx.commit()
+    }
+
+    /// The chats whose session is gone, however it went, and whose folder
+    /// is still on `host`.
+    pub fn chats_to_remove(&self, host: &str) -> rusqlite::Result<Vec<String>> {
+        let conn = self.read();
+        let mut stmt = conn.prepare(
+            "SELECT session FROM chat_folders WHERE host_id = ?1
+             AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.id = chat_folders.session)",
+        )?;
+        stmt.query_map([host], |r| r.get(0))?.collect()
+    }
+
+    /// Records that a chat's folder on its host is gone.
+    pub fn chat_removed(&self, session: &str) -> rusqlite::Result<()> {
+        self.conn()
+            .execute("DELETE FROM chat_folders WHERE session = ?1", [session])?;
         Ok(())
     }
 

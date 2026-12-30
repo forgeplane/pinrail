@@ -662,7 +662,9 @@ impl Db {
                (SELECT v.repo FROM used v WHERE v.folder = u.folder AND v.repo IS NOT NULL
                 ORDER BY v.at DESC LIMIT 1)
              FROM used u
-             WHERE ?3 IS NULL OR substr(u.folder, 1, length(?3)) <> ?3
+             WHERE (?3 IS NULL OR substr(u.folder, 1, length(?3)) <> ?3)
+               -- nor the folder of a chat on another host
+               AND (?2 = 'local' OR replace(u.folder, '\\', '/') NOT LIKE '%/host/chats/ses%')
              GROUP BY u.folder ORDER BY at DESC LIMIT ?1"
         ))?;
         stmt.query_map(rusqlite::params![limit as i64, host, chats], |r| {

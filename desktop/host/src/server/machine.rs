@@ -18,6 +18,8 @@ pub(super) async fn answer(
         | "machine.update_skills"
         | "machine.folders"
         | "machine.folder_states"
+        | "machine.chat"
+        | "machine.chat_remove"
         | "machine.transcript_turn"
         | "machine.turn_reply"
         | "machine.history" => {
@@ -197,8 +199,10 @@ pub(super) fn machine(method: &str, params: &Value, shared: &Shared) -> Result<V
         // the folders the agents here worked in, with their branch now
         "machine.history" => {
             let limit = params["limit"].as_u64().unwrap_or(8) as usize;
+            let chats = crate::chats::root(&data_dir(shared));
             let found: Vec<Value> = pinrail_runtime::history::recent_folders(&home, limit)
                 .into_iter()
+                .filter(|used| !pinrail_runtime::history::under(Path::new(&used.folder), &chats))
                 .map(|used| {
                     json!({
                         "branch": pinrail_runtime::checkout::branch(Path::new(&used.folder)),
@@ -220,6 +224,14 @@ pub(super) fn machine(method: &str, params: &Value, shared: &Shared) -> Result<V
             let turn = params["agent_turn"].as_str();
             Ok(json!(adapter.turn_reply(Path::new(text("path")), turn)))
         }
+        "machine.chat" => crate::chats::make(
+            &data_dir(shared),
+            &home,
+            &vars(),
+            text("agent"),
+            text("session"),
+        ),
+        "machine.chat_remove" => crate::chats::remove(&data_dir(shared), text("session")),
         "machine.folder_states" => {
             let folders: Vec<String> = serde_json::from_value(params["folders"].clone())
                 .map_err(|_| "folders must be a list of paths")?;
