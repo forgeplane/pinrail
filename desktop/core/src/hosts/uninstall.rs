@@ -73,7 +73,8 @@ if [ -e "$d/pinrail.db" ]; then echo app=yes; else echo app=no; fi
 
 /// Stops the host, then deletes its files, the programs, and the link
 /// `~/.local/bin/pinrail` when it leads to them. A folder goes only once
-/// nothing else is in it.
+/// nothing else is in it, and a chat's stays when it is not empty: what an
+/// agent made there is the person's.
 fn remove_script() -> String {
     format!(
         r#"{{
@@ -96,7 +97,15 @@ fi
 l="$HOME/.local/bin/pinrail"
 if [ -L "$l" ] && [ "$(readlink "$l")" = "$b/pinrail" ]; then rm -f "$l"; fi
 if grep -q "\"forwarder\":true" "$d/server.json" 2>/dev/null; then rm -f "$d/server.json"; fi
-rm -rf "$d/host" "$d/sessions"
+rm -rf "$d/sessions"
+if [ -d "$d/host" ]; then
+  find "$d/host" -mindepth 1 -maxdepth 1 ! -name chats -exec rm -rf {{}} +
+  if [ -d "$d/host/chats" ]; then
+    find "$d/host/chats" -mindepth 1 -maxdepth 1 -type d -exec rmdir {{}} \; 2>/dev/null || true
+    rmdir "$d/host/chats" 2>/dev/null || true
+  fi
+  rmdir "$d/host" 2>/dev/null || true
+fi
 rm -rf "$b/Pinrail Host.app" "$b/.previous.app" "$b"/.install.*
 rm -f "$b/pinrail" "$b/pinrail-host"
 rmdir "$b" 2>/dev/null || true
@@ -128,7 +137,7 @@ fn windows_app_script() -> String {
 /// host's firewall rules go too, when an administrator uninstalls. The
 /// host's processes can take a moment to let go of their files once it
 /// stopped, so a folder still in use is deleted again for up to 15
-/// seconds.
+/// seconds. The folders of chats that are not empty stay.
 fn windows_remove_script() -> String {
     format!(
         r#"$ErrorActionPreference = 'Stop'
@@ -153,14 +162,22 @@ $s = Join-Path $d 'server.json'
 if ((Test-Path -LiteralPath $s) -and (Select-String -LiteralPath $s -SimpleMatch '"forwarder":true' -Quiet)) {{
   Remove-Item -LiteralPath $s
 }}
-foreach ($p in (Join-Path $d 'host'), (Join-Path $d 'sessions'), $b) {{
+$o = Join-Path $d 'host'
+$chats = Join-Path $o 'chats'
+$gone = @(Get-ChildItem -LiteralPath $o -Force -ErrorAction SilentlyContinue |
+  Where-Object {{ $_.Name -ne 'chats' }} | ForEach-Object {{ $_.FullName }})
+foreach ($p in $gone + (Join-Path $d 'sessions') + $b) {{
   for ($i = 0; Test-Path -LiteralPath $p; $i++) {{
     try {{ Remove-Item -LiteralPath $p -Recurse -Force }}
     catch {{ if ($i -ge 15) {{ throw }}; Start-Sleep -Seconds 1 }}
   }}
 }}
-if ((Test-Path -LiteralPath $d) -and -not (Get-ChildItem -LiteralPath $d -Force)) {{
-  Remove-Item -LiteralPath $d
+$empty = @(Get-ChildItem -LiteralPath $chats -Directory -Force -ErrorAction SilentlyContinue |
+  ForEach-Object {{ $_.FullName }})
+foreach ($p in $empty + $chats + $o + $d) {{
+  if ((Test-Path -LiteralPath $p) -and -not (Get-ChildItem -LiteralPath $p -Force)) {{
+    Remove-Item -LiteralPath $p
+  }}
 }}
 Get-NetFirewallRule -DisplayName 'Pinrail host (TCP *)' -ErrorAction SilentlyContinue |
   Remove-NetFirewallRule -ErrorAction SilentlyContinue
@@ -217,6 +234,45 @@ mod windows_tests {
         }
         assert!(windows_remove_script().contains(r"'.local\bin\pinrail.exe'"));
     }
+
+    #[cfg(windows)]
+    #[test]
+    fn uninstalling_from_windows_keeps_the_files_agents_made_in_chats() {
+        let home = tempfile::tempdir().unwrap();
+        let data = home.path().join("dev.pinrail.desktop");
+        let host = data.join("host");
+        std::fs::create_dir_all(host.join("chats/ses_1")).unwrap();
+        std::fs::create_dir_all(host.join("chats/ses_2")).unwrap();
+        std::fs::create_dir_all(host.join("bin")).unwrap();
+        std::fs::write(host.join("host.json"), "{}").unwrap();
+        let made = host.join("chats/ses_1/plan.md");
+        std::fs::write(&made, "plan").unwrap();
+        // all but the firewall, which is the computer's own
+        let whole = windows_remove_script();
+        let files = whole.split("Get-NetFirewallRule").next().unwrap();
+        let script = home.path().join("remove.ps1");
+        std::fs::write(&script, files).unwrap();
+        let remove = || {
+            let out = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+                .arg(&script)
+                .env("LOCALAPPDATA", home.path())
+                .env("USERPROFILE", home.path())
+                .env_remove("PINRAIL_DATA_DIR")
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{out:?}");
+        };
+        remove();
+        assert_eq!(std::fs::read_to_string(&made).unwrap(), "plan");
+        assert!(!host.join("chats/ses_2").exists());
+        assert!(!host.join("bin").exists() && !host.join("host.json").exists());
+
+        // with no file in a chat, nothing stays
+        std::fs::remove_file(&made).unwrap();
+        remove();
+        assert!(!data.exists());
+    }
 }
 
 #[cfg(all(test, unix))]
@@ -259,5 +315,30 @@ mod tests {
         std::fs::create_dir_all(&units).unwrap();
         std::fs::write(units.join("pinrail-host.service"), "").unwrap();
         assert_eq!(removed_in(home.path()), "service remove\nstop --data-dir\n");
+    }
+
+    #[test]
+    fn uninstalling_keeps_the_files_agents_made_in_chats() {
+        let home = tempfile::tempdir().unwrap();
+        let data = home.path().join(".local/share/pinrail");
+        let made = data.join("host/chats/ses_1/notes/plan.md");
+        std::fs::create_dir_all(made.parent().unwrap()).unwrap();
+        std::fs::write(&made, "plan").unwrap();
+        std::fs::create_dir_all(data.join("host/chats/ses_2")).unwrap();
+        std::fs::create_dir_all(data.join("host/bin")).unwrap();
+        std::fs::write(data.join("host/host.json"), "{}").unwrap();
+        removed_in(home.path());
+        assert_eq!(std::fs::read_to_string(&made).unwrap(), "plan");
+        let left = |folder: &str| -> Vec<_> {
+            let inside = std::fs::read_dir(data.join(folder)).unwrap();
+            inside.map(|e| e.unwrap().file_name()).collect()
+        };
+        assert_eq!(left("host"), ["chats"]);
+        assert_eq!(left("host/chats"), ["ses_1"]);
+
+        // with no file in a chat, nothing stays
+        std::fs::remove_dir_all(data.join("host/chats/ses_1/notes")).unwrap();
+        removed_in(home.path());
+        assert!(!data.exists());
     }
 }

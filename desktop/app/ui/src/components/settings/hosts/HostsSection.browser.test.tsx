@@ -845,6 +845,7 @@ test("Uninstall names what stops, says why it failed, and leaves the server to i
   await expect.element(dialog.getByRole("listitem").last()).toHaveTextContent("siteTerminal");
   expect(dialog.getByRole("listitem").elements()).toHaveLength(2);
   await expect.element(dialog.getByText("loginctl disable-linger")).toBeVisible();
+  await expect.element(dialog.getByText("~/.local/share/pinrail/host/chats")).toBeVisible();
   const confirm = dialog.getByRole("button", { name: "Uninstall", exact: true });
   await confirm.click();
   await expect.element(dialog.getByText("The Pinrail app keeps its data on this host.")).toBeVisible();

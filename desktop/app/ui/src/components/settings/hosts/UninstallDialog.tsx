@@ -64,6 +64,15 @@ export function UninstallDialog({ host, onDone }: { host: Host; onDone: () => vo
         the <span className="mono">pinrail</span> command and its copies of the files you attached to sessions. The host
         stays in the list, and its sessions stay in Pinrail.
       </p>
+      <p className="dim">
+        Files that agents made in chats are not deleted. They stay on the host, in{" "}
+        <span className="mono">
+          {host.link.probe?.system === "Windows"
+            ? "%LOCALAPPDATA%\\dev.pinrail.desktop\\host\\chats"
+            : "~/.local/share/pinrail/host/chats"}
+        </span>
+        .
+      </p>
       {stops.length ? (
         <div className="host-stops">
           <p>These agents and terminals will stop:</p>

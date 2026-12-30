@@ -188,7 +188,7 @@ When a remote host has a newer Pinrail than the app, its page says so. Update th
 
 Click **Remove from Pinrail** in the **…** menu of the host's page. Pinrail forgets the host and removes this computer from its paired devices. Sessions that ran on the host stay in Pinrail, and you can add the host again later. If Pinrail cannot reach the host, the dialog shows the command to run there to remove this computer from its paired devices.
 
-Removing a remote host leaves Pinrail installed there. To delete Pinrail from a host added with SSH, click **Uninstall Pinrail** in the same menu first, while the host is connected. This stops the agents and terminals that run there, stops Pinrail's terminal host and deletes Pinrail's programs and files on the host. On Windows, it also removes the startup task and the firewall rules when your account is an administrator.
+Removing a remote host leaves Pinrail installed there. To delete Pinrail from a host added with SSH, click **Uninstall Pinrail** in the same menu first, while the host is connected. This stops the agents and terminals that run there, stops Pinrail's terminal host and deletes Pinrail's programs and files on the host. The files that agents made in [chats](/docs/using/sessions/#start-a-chat-without-a-folder) stay there, in `~/.local/share/pinrail/host/chats`, or `%LOCALAPPDATA%\dev.pinrail.desktop\host\chats` on Windows. On Windows, it also removes the startup task and the firewall rules when your account is an administrator.
 
 ## Windows hosts
 
