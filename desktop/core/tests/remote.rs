@@ -3239,3 +3239,28 @@ async fn the_folder_of_a_chat_deleted_while_its_server_is_away_goes_when_it_conn
     gone_within(&folder).await;
     assert!(kept_folder.is_dir());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_on_a_server_moves_to_a_repository_there() {
+    let linked = linked().await;
+    let (started, own) = chat_on(&linked).await;
+    let checkout = linked.server.state.join("home/api");
+    let made = std::process::Command::new("git")
+        .args(["init", "-q", checkout.to_str().unwrap()])
+        .status();
+    assert!(made.unwrap().success());
+    let id = started["session"]["id"].as_str().unwrap();
+    let session = format!("/api/v1/sessions/claude-code/{id}");
+    let to = format!("{session}/repository");
+    let (status, answer) = call(&linked.app, "PUT", &to, Some(json!({"folder": checkout}))).await;
+    assert_eq!(status, 204, "{answer}");
+    let (_, shown) = call(&linked.app, "GET", &session, None).await;
+    assert_eq!(shown["session"]["chat"], false, "{shown}");
+    assert_eq!(shown["session"]["repo"], "api", "{shown}");
+    assert_eq!(shown["session"]["folder"], json!(checkout), "{shown}");
+    // the folder it had as a chat still goes with it
+    let (status, _) = call(&linked.app, "DELETE", &session, None).await;
+    assert_eq!(status, 204);
+    gone_within(&own).await;
+    assert!(checkout.join(".git").exists());
+}

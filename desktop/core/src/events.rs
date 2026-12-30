@@ -49,6 +49,8 @@ pub const SESSION_PINNED: &str = "session_pinned";
 pub const SESSION_UNPINNED: &str = "session_unpinned";
 /// The person renamed a session, or gave it back the name Pinrail gave it.
 pub const SESSION_RENAMED: &str = "session_renamed";
+/// The person moved a chat to a repository, or kept it as a chat.
+pub const SESSION_MOVED: &str = "session_moved";
 /// The person deleted a session.
 pub const SESSION_DELETED: &str = "session_deleted";
 /// Pinrail started an agent in a terminal of a host; the run moved to
@@ -176,6 +178,7 @@ impl Notice {
                 SESSION_PINNED,
                 SESSION_UNPINNED,
                 SESSION_RENAMED,
+                SESSION_MOVED,
                 SESSION_DELETED,
                 SESSION_PRESENCE,
                 SESSION_TURN,

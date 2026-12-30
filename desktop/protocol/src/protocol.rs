@@ -176,6 +176,11 @@ pub const METHODS: &[Method] = &[
         optional: &[],
     },
     Method {
+        name: "machine.checkout",
+        required: &["folder"],
+        optional: &[],
+    },
+    Method {
         name: "machine.folder_states",
         required: &["folders"],
         optional: &[],

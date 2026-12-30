@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { ApiError } from "../api/client";
 import type { Run } from "../api/runtime";
 import type { ServerSettings, Session } from "../api/types";
 import { core } from "../testing/core";
@@ -20,12 +21,17 @@ vi.mock("../lib/clipboard", () => ({
   copyText: async (text: string) => void clipboard.copied.push(text),
 }));
 
-const app = vi.hoisted(() => ({ runs: [] as Run[], hosts: [] as unknown[] }));
+const app = vi.hoisted(() => ({ runs: [] as Run[], hosts: [] as unknown[], folders: [] as unknown[] }));
 vi.mock("../api/runtime", async (real) => {
   const actual = await real<typeof import("../api/runtime")>();
   return {
     ...actual,
-    runtime: { ...actual.runtime, runs: async () => ({ runs: app.runs }), hosts: async () => app.hosts },
+    runtime: {
+      ...actual.runtime,
+      runs: async () => ({ runs: app.runs }),
+      hosts: async () => app.hosts,
+      recentFolders: async () => app.folders,
+    },
   };
 });
 
@@ -267,5 +273,48 @@ describe("marking a session unread", () => {
     await inAct(() => show(session({ id: "s-2", ...turn(true) })));
     await inAct(() => show(session({ id: "s-1", ...turn(false) })));
     await expect.poll(seenCalls, { timeout: 3000 }).toEqual([false, true]);
+  });
+});
+
+describe("moving a chat to a repository", () => {
+  const found = { repo: "acme/api", ref: "main", folder: "/code/api", kept: true };
+  const chat = { chat: true, repo: null, ref: null };
+  const openDialog = async (fields: Partial<Session>) => {
+    core.answer("moveChat", undefined);
+    const { onClose } = await menu("/", fields);
+    await userEvent.click(page.getByRole("menuitem", { name: "Move to a repository…" }));
+    return { onClose, dialog: page.getByRole("dialog", { name: "Move to a repository" }) };
+  };
+
+  test("is offered for a chat only", async () => {
+    await menu("/");
+    await expect.element(page.getByRole("menuitem", { name: "Rename" })).toBeVisible();
+    expect(page.getByRole("menuitem", { name: "Move to a repository…" }).query()).toBeNull();
+  });
+
+  test("starts with the repository its agent works in", async () => {
+    const { dialog, onClose } = await openDialog({ ...chat, chat_repo: found });
+    await expect.element(dialog.getByRole("button", { name: "Repository: acme/api" })).toBeVisible();
+    await userEvent.click(dialog.getByRole("button", { name: "Move", exact: true }));
+    await expect.poll(() => core.calls("moveChat")).toEqual([["claude-code", "s-1", "/code/api"]]);
+    await expect.element(page.getByTestId("toasts")).toHaveTextContent("Moved to acme/api");
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  test("takes a repository the person picks, and shows why one is refused", async () => {
+    app.folders = [{ folder: "/code/web", repo: "acme/web", branch: "main", exists: true }];
+    const { dialog } = await openDialog(chat);
+    const move = dialog.getByRole("button", { name: "Move", exact: true });
+    await expect.element(move).toBeDisabled();
+    await userEvent.click(dialog.getByRole("button", { name: "Repository: none" }));
+    await userEvent.click(dialog.getByRole("option", { name: /^\/code\/web/ }));
+    await expect.element(dialog.getByRole("button", { name: "Repository: acme/web" })).toBeVisible();
+    core.answer("moveChat", () => {
+      throw new ApiError(422, {
+        violations: [{ path: "/folder", message: "This folder is not in a Git repository." }],
+      });
+    });
+    await userEvent.click(move);
+    await expect.element(dialog.getByRole("alert")).toHaveTextContent("This folder is not in a Git repository.");
   });
 });

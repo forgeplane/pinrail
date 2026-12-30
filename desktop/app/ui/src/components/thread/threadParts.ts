@@ -174,6 +174,7 @@ export function change(notice: Notice, item: boolean): Change {
     case "session_unarchived":
     case "session_pinned":
     case "session_unpinned":
+    case "session_moved":
       return { load: SESSION };
   }
   if (MESSAGES.has(notice.kind)) return { messages: true };

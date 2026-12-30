@@ -1,12 +1,13 @@
 // A session's menu in the sidebar, from the ⋯ button on its row or a
-// right-click, and in its header: rename or archive it, mark it read or
-// unread, copy its agent's id for it, open a terminal in its folder, stop or resume its agent when it runs
+// right-click, and in its header: rename or archive it, move a chat to a
+// repository, mark it read or unread, copy its agent's id for it, open a terminal in its folder, stop or resume its agent when it runs
 // in Pinrail, and delete it, after asking.
 
 import {
   Archive,
   ArchiveRestore,
   Copy,
+  FolderGit2,
   Mail,
   MailOpen,
   Pencil,
@@ -30,6 +31,7 @@ import { useBusy } from "../lib/useBusy";
 import { useToast } from "../state/toasts";
 import { useToggleArchive } from "./ArchiveButton";
 import { Dialog } from "./Dialog";
+import { MoveChatDialog } from "./MoveChatDialog";
 import { PopoverMenu, type MenuEntry } from "./PopoverMenu";
 import { sessionGrid } from "./session/startRun";
 import { useTerminalHere } from "./terminal/useTerminalHere";
@@ -99,6 +101,7 @@ export function SessionMenu({
 
   // Delete asks first, and leaves the session's page if it shows
   const [deleting, setDeleting] = useState(false);
+  const [moving, setMoving] = useState(false);
   const label = sessionLabel(session);
   const remove = () =>
     once("delete", async () => {
@@ -140,6 +143,8 @@ export function SessionMenu({
       onPick: () => toggleArchive(session),
     },
   ];
+  if (session.chat)
+    entries.push({ label: "Move to a repository…", icon: FolderGit2, asks: true, onPick: () => setMoving(true) });
   if (unread || seen)
     entries.push({
       label: unread ? "Mark as read" : "Mark as unread",
@@ -188,6 +193,7 @@ export function SessionMenu({
   );
 
   const keep = useRef<HTMLButtonElement>(null);
+  if (moving) return <MoveChatDialog session={session} onClose={onClose} />;
   if (deleting)
     return (
       <Dialog labelledBy="menu-delete-title" className="discard-dialog" initialFocus={keep} onClose={onClose}>

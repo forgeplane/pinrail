@@ -32,6 +32,16 @@ A chat is a session for a question or a throwaway task that belongs to none of y
 - A chat has no repository. It shows in every workspace, and in the **Chats** section of the sidebar when sessions are grouped by project or by repository.
 - Agents that ask whether you trust a new folder do not ask about a chat's folder. For Claude Code and Copilot CLI, Pinrail adds its folder of chats to the trusted folders in the agent's own configuration. For Antigravity CLI and Grok, it starts the agent with an argument that trusts the folder.
 
+### Move a chat to a repository
+
+A chat can turn into work on a repository, for example when its agent creates or clones one. Once the agent runs a `pinrail` command in a repository, or its hooks report that it works there, the chat shows a notice that names the repository. Click **Move** to move the chat there, or **Keep as a chat** to hide the notice.
+
+You can also move a chat at any time: choose **Move to a repository…** in the session's **…** menu, pick the repository, and click **Move**.
+
+- The session then belongs to the repository and is no longer under **Chats**. If its agent is running, it keeps running. It starts in the repository's folder the next time you resume it.
+- Reviews and questions that the chat sent before the move keep having no repository.
+- A chat cannot move to a repository inside the folder that Pinrail created for it, because deleting the session deletes that folder. Move the repository to another folder first.
+
 ## The Summary and Terminal views
 
 A session that Pinrail runs has three views, which the buttons at the right of its header switch between: **Summary**, **Terminal** and **Split view**. [The Summary and Terminal views](/docs/concepts/sessions/#the-summary-and-terminal-views) says what each one shows and when to use it.

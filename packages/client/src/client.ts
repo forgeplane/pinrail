@@ -388,6 +388,9 @@ export const api = {
   /** pins a session to the top of the session lists, or unpins it */
   pinSession: (agent: string, id: string, pinned: boolean) =>
     request<void>(pinned ? "PUT" : "DELETE", `/api/v1/sessions/${seg(agent)}/${seg(id)}/pin`),
+  /** moves a chat to the repository of a folder, or with null keeps it as a chat */
+  moveChat: (agent: string, id: string, folder: string | null) =>
+    request<void>("PUT", `/api/v1/sessions/${seg(agent)}/${seg(id)}/repository`, { folder }),
   /** renames a session, or with null gives it back the name Pinrail gave it */
   renameSession: (agent: string, id: string, name: string | null) =>
     request<void>("PATCH", `/api/v1/sessions/${seg(agent)}/${seg(id)}`, { name }),
@@ -699,6 +702,7 @@ export function subscribe(handlers: {
       "session_pinned",
       "session_unpinned",
       "session_renamed",
+      "session_moved",
       "session_deleted",
       "run_started",
       "run_bound",

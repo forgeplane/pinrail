@@ -87,6 +87,7 @@ pub fn routes() -> Router<ApiState> {
             put(archive).delete(unarchive),
         )
         .route("/api/v1/sessions/{agent}/{id}/pin", put(pin).delete(unpin))
+        .route("/api/v1/sessions/{agent}/{id}/repository", put(move_chat))
 }
 
 async fn submit(State(state): State<Arc<Pinrail>>, body: Bytes) -> Result<Response, ApiError> {
@@ -715,6 +716,7 @@ pub(crate) fn session_json(session: &SessionRow) -> Value {
         "archived_at": session.archived_at.map(crate::reviews::iso),
         "pinned_at": session.pinned_at.map(crate::reviews::iso),
         "chat": session.chat,
+        "chat_repo": session.chat_repo.as_ref().map(crate::db::ChatRepo::to_json),
         "project": session.project.as_ref().map(crate::db::ProjectRef::to_json),
         "first_at": iso(session.first_at),
         "last_at": iso(session.last_at),
@@ -966,6 +968,76 @@ async fn unpin(
 ) -> Result<StatusCode, ApiError> {
     state.reviews().pin_session(&agent, &id, false)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Moves a chat to the repository `folder` is in, on the host the session
+/// runs on, or with null keeps it as a chat: 204. Its agent keeps running.
+async fn move_chat(
+    _person: super::guard::Person,
+    State(state): State<Arc<Pinrail>>,
+    Path((agent, id)): Path<(String, String)>,
+    Json(body): Json<Value>,
+) -> Result<StatusCode, ApiError> {
+    let (agent, id) = known(&state, agent, id)?;
+    let to = match body.get("folder") {
+        Some(Value::Null) => None,
+        Some(Value::String(folder)) if !folder.trim().is_empty() => Some(
+            repo_of(
+                &state,
+                &state.reviews().session_row(&agent, &id)?,
+                folder.trim(),
+            )
+            .await?,
+        ),
+        _ => return Err(Error::invalid("/folder", "must be a folder or null").into()),
+    };
+    state.reviews().move_chat(&agent, &id, to.as_ref())?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The repository `folder` is in, on the host the session runs on.
+async fn repo_of(
+    state: &Pinrail,
+    session: &SessionRow,
+    folder: &str,
+) -> Result<crate::db::ChatRepo, ApiError> {
+    if crate::db::in_chat_folder(&session.id, folder) {
+        return Err(Error::invalid("/folder", crate::db::IN_CHAT_FOLDER).into());
+    }
+    // the one its agent reported needs no look at the host
+    if let Some(reported) = session.chat_repo.clone().filter(|r| r.folder == folder) {
+        return Ok(reported);
+    }
+    let found = match &session.host {
+        Some(host) => super::hosts::server_link(state, host)?
+            .call("machine.checkout", json!({ "folder": folder }))
+            .await
+            .map_err(|error| match error {
+                pinrail_host_client::link::HostError::Refused { code, .. } if code == "unsupported" => Error::invalid(
+                    "/folder",
+                    "The Pinrail on this host is too old to look for a repository. Choose Reinstall Pinrail in its menu in Settings › Hosts",
+                ),
+                error => Error::Unavailable(error.to_string()),
+            })?,
+        None => {
+            let folder = std::path::PathBuf::from(folder);
+            tokio::task::spawn_blocking(move || pinrail_runtime::checkout::of(&folder))
+                .await
+                .ok()
+                .flatten()
+                .map(|found| json!({ "repo": found.repo, "ref": found.reference }))
+                .unwrap_or_default()
+        }
+    };
+    let Some(repo) = found["repo"].as_str() else {
+        return Err(Error::invalid("/folder", "This folder is not in a Git repository.").into());
+    };
+    Ok(crate::db::ChatRepo {
+        repo: repo.to_string(),
+        reference: found["ref"].as_str().map(str::to_string),
+        folder: folder.to_string(),
+        kept: false,
+    })
 }
 
 /// The stages agents started in any session, newest first: `stages`, each

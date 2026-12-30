@@ -25,6 +25,7 @@ const CHANGES = new Set([
   "session_pinned",
   "session_unpinned",
   "session_renamed",
+  "session_moved",
   "session_deleted",
   "repository_deleted",
   "projects_changed",

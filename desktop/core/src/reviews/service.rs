@@ -478,7 +478,15 @@ impl Reviews {
             (Some(agent), Some(session)) => {
                 let session = self.db.known_session(Some(agent.trim()), session.trim())?;
                 let session = session.as_ref().map(|(_, id)| id.as_str());
-                self.origin_of(attrs.get("origin"), agent.trim(), session)?
+                let mut origin = self.origin_of(attrs.get("origin"), agent.trim(), session)?;
+                // what a chat sends is in no repository
+                if let Some(session) = session
+                    && self.db.is_chat(agent.trim(), session)?
+                {
+                    origin.remove("repo");
+                    origin.remove("ref");
+                }
+                origin
             }
             _ => Review::normalize_origin(attrs.get("origin")),
         };
@@ -496,7 +504,7 @@ impl Reviews {
 
     /// The `origin` of a request as it is kept, with the session's own
     /// repository when it comes from a clone nested in the session's
-    /// checkout, and with none when it comes from a chat.
+    /// checkout.
     fn origin_of(
         &self,
         given: Option<&Value>,
@@ -507,12 +515,6 @@ impl Reviews {
         let inside = given.and_then(|o| o.get("inside")).and_then(Value::as_str);
         if let (Some(inside), Some(session)) = (inside, session) {
             self.db.stay(agent, session, inside, &mut origin)?;
-        }
-        if let Some(session) = session
-            && self.db.is_chat(agent, session)?
-        {
-            origin.remove("repo");
-            origin.remove("ref");
         }
         Ok(origin)
     }
@@ -1188,6 +1190,25 @@ impl Reviews {
         };
         self.bus
             .publish(Notice::new(event_id, events::SESSION_RENAMED, &attrs));
+        Ok(())
+    }
+
+    /// Moves a chat to a repository, or with `None` keeps it as a chat, and
+    /// stops offering to move it.
+    pub fn move_chat(
+        &self,
+        agent: &str,
+        id: &str,
+        to: Option<&crate::db::ChatRepo>,
+    ) -> Result<(), Error> {
+        let Some(event_id) = self.db.move_chat(agent, id, to)? else {
+            return Err(Error::invalid("", "only a chat moves to a repository"));
+        };
+        self.bus.publish(Notice::new(
+            event_id,
+            events::SESSION_MOVED,
+            &serde_json::json!({ "agent": agent, "id": id }),
+        ));
         Ok(())
     }
 

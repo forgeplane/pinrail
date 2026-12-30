@@ -603,6 +603,11 @@ impl super::Runtime {
                 "Pinrail does not know the agent's own id for this session.".into(),
             )
         })?;
+        if let Some(folder) = &resume.folder
+            && crate::db::in_chat_folder(&resume.session, folder)
+        {
+            return Err(RunError::invalid("folder", crate::db::IN_CHAT_FOLDER));
+        }
         // a chat resumed in a folder the person chose is one no longer
         let chat = session.chat && resume.folder.as_ref().is_none_or(|f| f.is_empty());
         let trust = trust_args(agent, chat, session.folder.as_deref().unwrap_or_default());

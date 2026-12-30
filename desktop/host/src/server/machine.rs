@@ -18,6 +18,7 @@ pub(super) async fn answer(
         | "machine.update_skills"
         | "machine.folders"
         | "machine.folder_states"
+        | "machine.checkout"
         | "machine.chat"
         | "machine.chat_remove"
         | "machine.transcript_turn"
@@ -232,6 +233,14 @@ pub(super) fn machine(method: &str, params: &Value, shared: &Shared) -> Result<V
             text("session"),
         ),
         "machine.chat_remove" => crate::chats::remove(&data_dir(shared), text("session")),
+        // the repository a folder is in, and its branch; null outside one
+        "machine.checkout" => {
+            let found = pinrail_runtime::checkout::of(Path::new(text("folder")));
+            Ok(found.map_or(
+                Value::Null,
+                |f| json!({ "repo": f.repo, "ref": f.reference }),
+            ))
+        }
         "machine.folder_states" => {
             let folders: Vec<String> = serde_json::from_value(params["folders"].clone())
                 .map_err(|_| "folders must be a list of paths")?;

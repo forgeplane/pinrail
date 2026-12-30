@@ -13,6 +13,28 @@ use super::messages::MessageRow;
 use crate::attachments::ReviewAttachment;
 use crate::reviews::parse_datetime;
 
+/// The repository a chat's agent works in, and the one it moves to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatRepo {
+    pub repo: String,
+    /// the branch
+    pub reference: Option<String>,
+    pub folder: String,
+    /// whether the person chose to keep the session as a chat
+    pub kept: bool,
+}
+
+impl ChatRepo {
+    pub fn to_json(&self) -> Value {
+        json!({
+            "repo": self.repo,
+            "ref": self.reference,
+            "folder": self.folder,
+            "kept": self.kept,
+        })
+    }
+}
+
 /// What pinning or unpinning a session did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pinned {
@@ -59,6 +81,8 @@ pub struct SessionRow {
     /// whether it is a chat: it has no repository, and its folder is one
     /// Pinrail made for it
     pub chat: bool,
+    /// the repository a chat's agent was last seen working in
+    pub chat_repo: Option<ChatRepo>,
     /// the project its repository is in
     pub project: Option<super::ProjectRef>,
     /// what its agent's hooks reported, if they ever did
@@ -309,7 +333,8 @@ pub(super) fn stay(
 }
 
 /// `origin` as the hooks report it, after [`stay`]. A chat keeps its own
-/// folder, and takes no repository.
+/// folder, and takes no repository: the one it reports is recorded, for the
+/// person to move the chat to.
 pub(super) fn settled(
     conn: &Connection,
     agent: &str,
@@ -318,6 +343,7 @@ pub(super) fn settled(
 ) -> rusqlite::Result<Map<String, Value>> {
     let mut settled = origin.clone();
     if is_chat(conn, agent, id)? {
+        record_repo(conn, agent, id, origin)?;
         for key in ["repo", "ref", "folder", "inside"] {
             settled.remove(key);
         }
@@ -325,6 +351,46 @@ pub(super) fn settled(
         stay(conn, agent, id, inside, &mut settled)?;
     }
     Ok(settled)
+}
+
+/// Records the repository a chat's agent works in, unless it is in the
+/// chat's own folder, or around it, as when the home folder is a repository.
+fn record_repo(
+    conn: &Connection,
+    agent: &str,
+    id: &str,
+    origin: &Map<String, Value>,
+) -> rusqlite::Result<()> {
+    let field = |key: &str| {
+        let value = origin.get(key).and_then(Value::as_str);
+        value.filter(|v| !v.is_empty())
+    };
+    let (Some(repo), Some(folder)) = (field("repo"), field("folder")) else {
+        return Ok(());
+    };
+    if in_chat_folder(id, folder) {
+        return Ok(());
+    }
+    conn.execute(
+        "INSERT INTO chat_repos (agent, session, repo, ref, folder)
+         SELECT agent, id, ?3, ?4, ?5 FROM sessions
+         WHERE agent = ?1 AND id = ?2
+           AND substr(COALESCE(folder, ''), 1, length(?5)) <> ?5
+         ON CONFLICT (agent, session) DO UPDATE SET
+           repo = excluded.repo, ref = excluded.ref, folder = excluded.folder",
+        params![agent, id, repo, field("ref"), folder],
+    )?;
+    Ok(())
+}
+
+/// Why a chat does not move to a folder in its own.
+pub const IN_CHAT_FOLDER: &str = "This folder is in the one that Pinrail deletes with the chat. Move the repository to another folder first.";
+
+/// Whether `folder` is the one Pinrail made for the chat `id`, or in it: it
+/// is deleted with the session, so the session does not move there. The
+/// chat's folder is named by the session's id.
+pub fn in_chat_folder(id: &str, folder: &str) -> bool {
+    folder.split(['/', '\\']).any(|part| part == id)
 }
 
 /// Whether the session is a chat, which has no repository whatever its
@@ -763,6 +829,44 @@ impl Db {
             params![agent, id, folder],
         )?;
         Ok(())
+    }
+
+    /// Moves a chat to the repository `to` names, or with `None` records
+    /// that the person keeps it as a chat. The event's id; `None` when
+    /// there is no such chat.
+    pub fn move_chat(
+        &self,
+        agent: &str,
+        id: &str,
+        to: Option<&ChatRepo>,
+    ) -> rusqlite::Result<Option<i64>> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        if !is_chat(&tx, agent, id)? {
+            return Ok(None);
+        }
+        if let Some(to) = to {
+            let repo_id = super::repos::ensure(&tx, Some(&to.repo), Utc::now())?;
+            tx.execute(
+                "UPDATE sessions SET chat = 0, repo_id = ?3, ref = ?4, folder = ?5
+                 WHERE agent = ?1 AND id = ?2",
+                params![agent, id, repo_id, to.reference, to.folder],
+            )?;
+            tx.execute(
+                "DELETE FROM chat_repos WHERE agent = ?1 AND session = ?2",
+                params![agent, id],
+            )?;
+        } else {
+            tx.execute(
+                "UPDATE chat_repos SET kept = 1 WHERE agent = ?1 AND session = ?2",
+                params![agent, id],
+            )?;
+        }
+        let attrs = json!({ "agent": agent, "id": id });
+        let actor = EventActor::person(Some("person"));
+        let event_id = session_event(&tx, id, crate::events::SESSION_MOVED, actor, &attrs)?;
+        tx.commit()?;
+        Ok(Some(event_id))
     }
 
     /// The session's name: the person's, else the one Pinrail derives;
@@ -1327,6 +1431,7 @@ fn select(one: bool) -> String {
     s.archived_at,
     {project},
     s.pinned_at AS pinned_at, s.chat AS chat,
+    q.repo AS q_repo, q.ref AS q_ref, q.folder AS q_folder, q.kept AS q_kept,
     ({attention}) AS attention,
     p.state AS p_state, p.wait_kind AS p_wait_kind, p.wait_tool AS p_wait_tool,
     p.wait_summary AS p_wait_summary, p.stop_reason AS p_stop_reason, p.source AS p_source,
@@ -1348,7 +1453,8 @@ fn select(one: bool) -> String {
       ORDER BY r.started_at DESC, r.id DESC LIMIT 1) AS run_end
   FROM sessions s
   LEFT JOIN c ON c.agent = s.agent AND c.id = s.id
-  LEFT JOIN session_presence p ON p.agent = s.agent AND p.session = s.id",
+  LEFT JOIN session_presence p ON p.agent = s.agent AND p.session = s.id
+  LEFT JOIN chat_repos q ON q.agent = s.agent AND q.session = s.id AND s.chat = 1",
         attention = ATTENTION,
         id = status("id"),
         text = status("text"),
@@ -1413,6 +1519,15 @@ fn row_to_session(row: &rusqlite::Row<'_>) -> rusqlite::Result<SessionRow> {
             .get::<_, Option<String>>("pinned_at")?
             .and_then(|s| parse_datetime(&s)),
         chat: row.get("chat")?,
+        chat_repo: match row.get("q_repo")? {
+            None => None,
+            Some(repo) => Some(ChatRepo {
+                repo,
+                reference: row.get("q_ref")?,
+                folder: row.get("q_folder")?,
+                kept: row.get("q_kept")?,
+            }),
+        },
         project: super::ProjectRef::from_column(row.get(17)?),
         attention: row.get("attention")?,
         parent: row

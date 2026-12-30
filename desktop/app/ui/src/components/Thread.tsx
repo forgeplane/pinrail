@@ -10,6 +10,7 @@ import { ResumeProblem } from "./session/ResumeProblem";
 import { useToast } from "../state/toasts";
 import { useNotice } from "../state/live";
 import { elementOf, useElements } from "../lib/elements";
+import { ChatRepoNotice } from "./ChatRepoNotice";
 import { ElementTile } from "./ElementTile";
 import type { Review, Session } from "../api/types";
 import { age, stamp } from "../lib/format";
@@ -855,6 +856,7 @@ export function Thread({
               </span>
             </header>
             {error ? <p className="notice notice-danger">{error}</p> : null}
+            {session && !focus ? <ChatRepoNotice session={session} /> : null}
             {resumeError ? (
               <ResumeProblem
                 message={resumeError}
