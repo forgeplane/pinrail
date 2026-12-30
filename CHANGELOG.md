@@ -39,6 +39,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 ### Fixed
 
 - Take the keyboard when you click the empty space beside a terminal's text.
+- Open the New session page with ⌘N while the keyboard is in a review's view on
+  macOS.
 
 ## [0.9.1] - 2026-12-29
 

@@ -1035,6 +1035,7 @@ pub fn run() {
                     | "go-session"
                     | "settings"
                     | "add-item"
+                    | "start-agent"
                     | "go-inbox"
                     | "go-sessions"
                     | "go-items"
@@ -1171,6 +1172,7 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
                 Some("CmdOrCtrl+P"),
             )?,
             &MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?,
+            &MenuItem::with_id(app, "start-agent", "New Session", true, Some("CmdOrCtrl+N"))?,
             &MenuItem::with_id(
                 app,
                 "add-item",

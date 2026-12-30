@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { COMMANDS } from "./commands";
 import { isMac } from "./keys";
 import { SHORTCUTS } from "./shortcuts";
+import shell from "../../../src-tauri/src/lib.rs?raw";
 
 describe("the commands", () => {
   test("list every key they answer in the shortcuts the ? dialog shows", () => {
@@ -34,5 +35,19 @@ describe("the commands", () => {
     expect(by("c", mod)).toEqual([]);
     expect(by("K", { ...mod, shiftKey: true })).toEqual(isMac ? [] : ["search"]);
     expect(by("3")).toEqual([]);
+  });
+
+  // while a plugin view has the keyboard, only the native menu's keys reach the app
+  test("are in the native menu when it sends them, New session among them", () => {
+    const sent = COMMANDS.filter((c) => c.menu).map((c) => c.id);
+    expect(sent).toContain("start-agent");
+    const emitted = shell.slice(
+      shell.indexOf("if matches!(\n                id,"),
+      shell.indexOf("app.emit(COMMAND_EVENT, id"),
+    );
+    for (const id of sent) {
+      expect(shell, id).toMatch(new RegExp(`MenuItem::with_id\\(\\s*app,\\s*"${id}"`));
+      expect(emitted, id).toContain(`"${id}"`);
+    }
   });
 });

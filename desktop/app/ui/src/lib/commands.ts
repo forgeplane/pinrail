@@ -110,7 +110,7 @@ export const COMMANDS: Command[] = [
     matches: withMod("c", true),
     menu: true,
   },
-  { id: "start-agent", label: "New session", keys: [[MOD, "N"]], matches: withMod("n") },
+  { id: "start-agent", label: "New session", keys: [[MOD, "N"]], matches: withMod("n"), menu: true },
   { id: "settings", label: "Open settings", keys: [[MOD, ","]], matches: withMod(","), menu: true },
   { id: "toggle-theme", label: "Switch theme", keys: [[MOD, SHIFT, "L"]], matches: withMod("l", true), menu: true },
   { id: "toggle-sidebar", label: "Show or hide the sidebar", keys: [[MOD, "B"]], matches: withMod("b"), menu: true },
