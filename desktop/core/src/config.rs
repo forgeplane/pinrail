@@ -159,7 +159,9 @@ impl Config {
             .map(PathBuf::from)
             .or_else(|| {
                 cfg!(debug_assertions).then(|| {
-                    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../target/host-archives")
+                    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                        .with_file_name("target")
+                        .join("host-archives")
                 })
             });
         config.host_binary = env::var_os("PINRAIL_HOST_BIN").map(PathBuf::from);

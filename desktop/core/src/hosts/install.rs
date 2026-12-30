@@ -123,6 +123,16 @@ impl Stage {
 /// What an install reports its stage to.
 pub type Report = std::sync::Arc<dyn Fn(Stage) + Send + Sync>;
 
+/// The command that builds the archive for `target` from the source.
+fn archive_command(target: &str) -> String {
+    let arch = target.split('-').next().unwrap_or_default();
+    if target.contains("windows") {
+        format!("`mise run host:archive:windows {arch}` on Windows")
+    } else {
+        format!("`mise run host:archive {arch}`")
+    }
+}
+
 /// The archive for `target`: from `local`, a development build's folder of
 /// archives, as it is; else from the cache in `cache`, or the release,
 /// with its signature checked.
@@ -135,11 +145,14 @@ pub async fn archive(
 ) -> Result<Vec<u8>, String> {
     let name = archive_name(version, target);
     if let Some(dir) = local {
-        return std::fs::read(dir.join(&name)).map_err(|e| {
-            format!(
-                "{} cannot be read ({e}). Build it with `mise run host:archive`.",
-                dir.join(&name).display()
-            )
+        let path = dir.join(&name);
+        return std::fs::read(&path).map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => format!(
+                "This development build of Pinrail needs a host archive that is not built yet. Run {}, then try again. The archive is expected at {}.",
+                archive_command(target),
+                path.display()
+            ),
+            _ => format!("{} cannot be read: {e}.", path.display()),
         });
     }
     let key = updater_key();
@@ -632,6 +645,29 @@ mod tests {
             archive_name("0.7.0", "aarch64-pc-windows-msvc"),
             "pinrail-host-0.7.0-aarch64-pc-windows-msvc.zip"
         );
+    }
+
+    #[tokio::test]
+    async fn a_missing_local_archive_names_the_command_that_builds_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let report: Report = std::sync::Arc::new(|_| {});
+        for (target, command) in [
+            (
+                "x86_64-unknown-linux-musl",
+                "`mise run host:archive x86_64`",
+            ),
+            (
+                "aarch64-pc-windows-msvc",
+                "`mise run host:archive:windows aarch64` on Windows",
+            ),
+        ] {
+            let said = archive(Some(dir.path()), dir.path(), "0.9.1", target, &report)
+                .await
+                .unwrap_err();
+            assert!(said.contains("development build"), "{said}");
+            assert!(said.contains(command), "{said}");
+            assert!(said.contains(&archive_name("0.9.1", target)), "{said}");
+        }
     }
 
     #[test]
