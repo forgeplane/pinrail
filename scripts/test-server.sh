@@ -30,7 +30,7 @@ dir=${2:?the folder for the key and the archive}
 mkdir -p "$dir"
 dir=$(cd "$dir" && pwd)
 
-version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/desktop/Cargo.toml" | head -n 1)
+version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/Cargo.toml" | head -n 1)
 arch=$(uname -m)
 [ "$arch" = arm64 ] && arch=aarch64
 archive="pinrail-host-$version-$arch-unknown-linux-musl.tar.gz"
@@ -38,15 +38,15 @@ archives=${PINRAIL_HOST_ARCHIVES:-}
 if [ -z "$archives" ]; then
   if [ "$(uname -s)" = Linux ]; then
     archives="$dir/archives"
-    cargo build --quiet --locked --manifest-path "$root/desktop/Cargo.toml" -p pinrail-host --bin pinrail-host >&2
-    cargo build --quiet --locked --manifest-path "$root/cli/Cargo.toml" >&2
+    cargo build --quiet --locked --manifest-path "$root/Cargo.toml" -p pinrail-host --bin pinrail-host >&2
+    cargo build --quiet --locked --manifest-path "$root/Cargo.toml" -p pinrail --profile dev-cli >&2
     staging=$(mktemp -d)
-    cp "$root/desktop/target/debug/pinrail-host" "$root/cli/target/debug/pinrail" "$staging/"
+    cp "$root/target/debug/pinrail-host" "$root/target/dev-cli/pinrail" "$staging/"
     mkdir -p "$archives"
     (cd "$staging" && tar -czf - -- *) > "$archives/$archive"
     rm -rf "$staging"
   else
-    archives="$root/desktop/target/host-archives"
+    archives="$root/target/host-archives"
     sh "$root/scripts/host-archive-docker.sh" "$arch" >&2
   fi
 fi

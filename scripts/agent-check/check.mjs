@@ -90,12 +90,12 @@ async function until(test, what, ms = 120_000) {
 async function startCore() {
   if (!args.includes("--no-build")) {
     console.log("agent-check: building the desktop app");
-    execFileSync("cargo", ["build", "--quiet", "-p", "pinrail-desktop"], { cwd: desktop, stdio: "inherit" });
+    execFileSync("cargo", ["build", "--quiet", "-p", "pinrail-desktop"], { cwd: root, stdio: "inherit" });
     // the terminal host the core starts, which the desktop build leaves out
     execFileSync("node", ["scripts/build-host.mjs", "--dev"], { cwd: path.join(desktop, "app"), stdio: "inherit" });
   }
-  const bin = path.join(desktop, "target", "debug", "Pinrail");
-  const hostBin = path.join(desktop, "target", "debug", "pinrail-host");
+  const bin = path.join(root, "target", "debug", "Pinrail");
+  const hostBin = path.join(root, "target", "debug", "pinrail-host");
   const stopHost = () => {
     try {
       execFileSync(hostBin, ["stop", "--data-dir", data], { stdio: "ignore", timeout: 20_000 });

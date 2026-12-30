@@ -45,20 +45,22 @@ async function waitFor(url, what, timeout = 120_000) {
 }
 
 export async function startApp({ build = true } = {}) {
-  const desktop = path.join(root, "desktop");
-  const bin = path.join(desktop, "target", "debug", "Pinrail");
+  const bin = path.join(root, "target", "debug", "Pinrail");
   if (build) {
     console.log("screenshots: building the desktop app");
-    execFileSync("cargo", ["build", "--quiet", "-p", "pinrail-desktop"], { cwd: desktop, stdio: "inherit" });
+    execFileSync("cargo", ["build", "--quiet", "-p", "pinrail-desktop"], { cwd: root, stdio: "inherit" });
     // the pinrail command, whose hook the stand-in agents report through
-    execFileSync("cargo", ["build", "--quiet"], { cwd: path.join(root, "cli"), stdio: "inherit" });
+    execFileSync("cargo", ["build", "--quiet", "-p", "pinrail", "--profile", "dev-cli"], {
+      cwd: root,
+      stdio: "inherit",
+    });
   }
   const data = path.join(root, "e2e", ".state", "screenshots-data");
   // the core starts a terminal host for its data directory, which outlives
   // it, as it is made to: this run stops its own, and first the one an
   // earlier run left, while its registration is still there to find it by
   const stopHost = () => {
-    const host = path.join(desktop, "target", "debug", "pinrail-host");
+    const host = path.join(root, "target", "debug", "pinrail-host");
     try {
       if (fs.existsSync(host)) execFileSync(host, ["stop", "--data-dir", data], { stdio: "ignore", timeout: 20_000 });
     } catch {
@@ -111,7 +113,7 @@ export async function startApp({ build = true } = {}) {
         "--data-dir",
         data,
         "--sdk-dir",
-        path.join(desktop, "app", "sdk", "v1"),
+        path.join(root, "desktop", "app", "sdk", "v1"),
         "--person-token-file",
         tokenFile,
       ],
@@ -147,9 +149,9 @@ export async function startApp({ build = true } = {}) {
   await startCore();
   let vite = null;
   try {
-    execFileSync("npm", ["run", "--silent", "sdk:build"], { cwd: path.join(desktop, "app"), stdio: "inherit" });
+    execFileSync("npm", ["run", "--silent", "sdk:build"], { cwd: path.join(root, "desktop", "app"), stdio: "inherit" });
     vite = spawn("npx", ["vite", "--host", "127.0.0.1", "--port", String(uiPort), "--strictPort"], {
-      cwd: path.join(desktop, "app"),
+      cwd: path.join(root, "desktop", "app"),
       env: { ...process.env, VITE_PINRAIL_URL: core, VITE_PINRAIL_TOKEN: token },
       stdio: ["ignore", "ignore", "inherit"],
     });

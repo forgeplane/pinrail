@@ -68,7 +68,6 @@ jobs:
         with:
           shared-key: bench-terminal-${{ runner.os }}-${{ runner.arch }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          workspaces: desktop
       # libghostty-vt as a static library, which the terminal host links,
       # from main's cache while the pin is unchanged
       - uses: ./.github/actions/ghostty-lib # zizmor: ignore[self-repository]

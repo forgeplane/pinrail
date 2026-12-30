@@ -43,10 +43,13 @@ function runAsync(command: string, args: string[], options: SpawnOptions & { tim
 }
 
 function buildCli(): string {
-  const cli = process.env.PINRAIL_CLI ?? path.join(root, "cli", "target", "debug", `pinrail${exe}`);
+  const cli = process.env.PINRAIL_CLI ?? path.join(root, "target", "dev-cli", `pinrail${exe}`);
   if (!process.env.PINRAIL_CLI) {
     console.log("e2e: building the CLI");
-    execFileSync("cargo", ["build", "--quiet"], { cwd: path.join(root, "cli"), stdio: "inherit" });
+    execFileSync("cargo", ["build", "--quiet", "-p", "pinrail", "--profile", "dev-cli"], {
+      cwd: root,
+      stdio: "inherit",
+    });
   }
   if (!fs.existsSync(cli)) throw new Error(`CLI binary not found at ${cli}`);
   return cli;
@@ -54,11 +57,11 @@ function buildCli(): string {
 
 /** The desktop app, which the CLI starts headless as the server. */
 function buildDesktop(): string {
-  const bin = process.env.PINRAIL_DESKTOP_BIN ?? path.join(root, "desktop", "target", "debug", `Pinrail${exe}`);
+  const bin = process.env.PINRAIL_DESKTOP_BIN ?? path.join(root, "target", "debug", `Pinrail${exe}`);
   if (!process.env.PINRAIL_DESKTOP_BIN) {
     console.log("e2e: building the desktop app");
     execFileSync("cargo", ["build", "--quiet", "-p", "pinrail-desktop"], {
-      cwd: path.join(root, "desktop"),
+      cwd: root,
       stdio: "inherit",
     });
   }

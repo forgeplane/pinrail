@@ -1,7 +1,7 @@
 # What Pinrail's Rust dependencies must meet: the desktop workspace and the
 # CLI, which ships inside the app. CI runs, for each of the two,
 #
-#   cargo deny --manifest-path desktop/Cargo.toml --config deny.toml check licenses bans sources
+#   cargo deny --config deny.toml check licenses bans sources
 #
 # in its lint job, and `check advisories` in the advisories workflow, weekly
 # and when a lock file changes, since a new advisory needs no change here.

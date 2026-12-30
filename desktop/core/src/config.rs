@@ -152,16 +152,14 @@ impl Config {
             })
             .or_else(|| {
                 cfg!(debug_assertions).then(|| {
-                    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../cli/target/debug/pinrail")
+                    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/dev-cli/pinrail")
                 })
             });
         config.host_archives = env::var_os("PINRAIL_HOST_ARCHIVES")
             .map(PathBuf::from)
             .or_else(|| {
                 cfg!(debug_assertions).then(|| {
-                    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                        .with_file_name("target")
-                        .join("host-archives")
+                    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/host-archives")
                 })
             });
         config.host_binary = env::var_os("PINRAIL_HOST_BIN").map(PathBuf::from);

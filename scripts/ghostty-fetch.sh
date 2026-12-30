@@ -5,7 +5,7 @@
 #   sh scripts/ghostty-fetch.sh [folder]
 #
 # Without a folder, they go where desktop/screen's build looks first,
-# desktop/target/ghostty/<version>. With one, point the build at it with
+# target/ghostty/<version>. With one, point the build at it with
 # PINRAIL_GHOSTTY_SRC=<folder>.
 set -eu
 
@@ -18,7 +18,7 @@ sha256() {
 }
 value() { sed -n "/^\[$1\]/,/^\[/s/^$2 = \"\(.*\)\"$/\1/p" "$lock" | head -n 1; }
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$lock" | head -n 1)
-dir=${1:-"$root/desktop/target/ghostty/$version"}
+dir=${1:-"$root/target/ghostty/$version"}
 mkdir -p "$dir"
 
 for part in source deps; do

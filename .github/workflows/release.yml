@@ -15,7 +15,7 @@
 # updater, which reads it from the latest published release.
 # SHA256SUMS comes last, once every build and the CI passed: a draft without it
 # must not be published. The draft is published by hand after a smoke test. The tag has to name
-# the version in desktop/Cargo.toml and tauri.conf.json.
+# the version in Cargo.toml and tauri.conf.json.
 #
 # The macOS build is signed with the Developer ID certificate and notarized
 # with an App Store Connect key, both from the repository's secrets. A build
@@ -102,10 +102,8 @@ jobs:
         id: version
         run: |
           tagged="${GITHUB_REF_NAME#v}"
-          for file in desktop/Cargo.toml cli/Cargo.toml; do
-            found=$(sed -n 's/^version = "\(.*\)"/\1/p' "$file" | head -1)
-            test "$found" = "$tagged" || { echo "the tag says $tagged, $file says $found"; exit 1; }
-          done
+          found=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          test "$found" = "$tagged" || { echo "the tag says $tagged, Cargo.toml says $found"; exit 1; }
           app=$(jq -r .version desktop/app/src-tauri/tauri.conf.json)
           test "$app" = "$tagged" || { echo "the tag says $tagged, tauri.conf.json says $app"; exit 1; }
           echo "version=$tagged" >> "$GITHUB_OUTPUT"
@@ -156,9 +154,9 @@ jobs:
             # pinrail-desktop and /usr/bin/pinrail: the command is the CLI's
             args: --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.release.linux.conf.json
             bundles: |
-              desktop/target/release/bundle/appimage/*.AppImage
-              desktop/target/release/bundle/deb/*.deb
-              desktop/target/release/bundle/rpm/*.rpm
+              target/release/bundle/appimage/*.AppImage
+              target/release/bundle/deb/*.deb
+              target/release/bundle/rpm/*.rpm
           - name: linux-arm
             # the same as linux, built on an ARM64 runner of the same Ubuntu
             runner: ubuntu-22.04-arm
@@ -166,9 +164,9 @@ jobs:
             musl: aarch64-unknown-linux-musl
             args: --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.release.linux.conf.json
             bundles: |
-              desktop/target/release/bundle/appimage/*.AppImage
-              desktop/target/release/bundle/deb/*.deb
-              desktop/target/release/bundle/rpm/*.rpm
+              target/release/bundle/appimage/*.AppImage
+              target/release/bundle/deb/*.deb
+              target/release/bundle/rpm/*.rpm
           # a per-user NSIS installer, with the CLI, the host and ConPTY;
           # not signed yet, so SmartScreen warns on the first run
           - name: windows
@@ -176,13 +174,13 @@ jobs:
             triple: x86_64-pc-windows-msvc
             args: --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.release.windows.conf.json
             bundles: |
-              desktop/target/release/bundle/nsis/*.exe
+              target/release/bundle/nsis/*.exe
           - name: windows-arm
             runner: windows-11-arm
             triple: aarch64-pc-windows-msvc
             args: --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.release.windows.conf.json
             bundles: |
-              desktop/target/release/bundle/nsis/*.exe
+              target/release/bundle/nsis/*.exe
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     # the steps are written for a Unix shell, which is Git Bash on Windows
@@ -241,11 +239,8 @@ jobs:
           # Never the cache CI saves: the key includes the job's environment
           # and the runner image, which differ, and CI's debug build would
           # not help. A manual run on main saves one, which a tag restores
-          # while the lock files are unchanged.
+          # while the lock file is unchanged.
           shared-key: pinrail-${{ matrix.runner }}
-          workspaces: |
-            desktop
-            cli
           # a failed build would save a cache without some dependencies
           cache-on-failure: false
           # a cache written under a tag is visible to that tag alone, so a
@@ -349,7 +344,7 @@ jobs:
             echo
             curl -fsS -o /dev/null "http://127.0.0.1:$1/sdk/v1/pinrail-plugin.js"
           }
-          bundle=desktop/target/release/bundle
+          bundle=target/release/bundle
           sudo apt-get install -y --no-install-recommends "./$(ls $bundle/deb/*.deb)" xvfb
           pinrail --version
 
@@ -380,7 +375,7 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           set -eu
-          installer=$(ls desktop/target/release/bundle/nsis/*.exe)
+          installer=$(ls target/release/bundle/nsis/*.exe)
           cmd //c "$(cygpath -w "$installer") /S"
           dir="$LOCALAPPDATA/Pinrail"
           for file in Pinrail.exe pinrail-cli.exe pinrail-host.exe conpty/conpty.dll sdk/v1/pinrail-plugin.js; do
@@ -555,14 +550,14 @@ jobs:
       - name: Build the app
         working-directory: desktop/app
         run: npx tauri build --no-bundle --target "$TRIPLE" --config src-tauri/tauri.release.conf.json -- --locked
-      # by their paths in the repository, where the macos job needs them
+      # by their paths in target/<triple>/, where the macos job needs them
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: binaries-${{ matrix.triple }}
           path: |
-            cli/target/${{ matrix.triple }}/release/pinrail
-            desktop/target/${{ matrix.triple }}/release/pinrail-host
-            desktop/target/${{ matrix.triple }}/release/Pinrail
+            target/${{ matrix.triple }}/release-cli/pinrail
+            target/${{ matrix.triple }}/release/pinrail-host
+            target/${{ matrix.triple }}/release/Pinrail
           if-no-files-found: error
           retention-days: 1
 
@@ -618,11 +613,15 @@ jobs:
           tool: cargo-about
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: binaries-*
-          merge-multiple: true
+          name: binaries-aarch64-apple-darwin
+          path: target/aarch64-apple-darwin
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: binaries-x86_64-apple-darwin
+          path: target/x86_64-apple-darwin
       # an artifact does not keep the permission to run
       - name: Make the programs executable
-        run: chmod +x cli/target/*/release/pinrail desktop/target/*/release/{pinrail-host,Pinrail}
+        run: chmod +x target/*/release-cli/pinrail target/*/release/{pinrail-host,Pinrail}
       # the CLI ships inside the bundle as the pinrail-cli sidecar
       - name: Build the CLI
         working-directory: desktop/app
@@ -743,7 +742,7 @@ jobs:
       - name: Check the signature and the notarization
         if: env.SIGNED == 'true'
         run: |
-          app=$(find desktop/target/universal-apple-darwin/release/bundle/macos -maxdepth 1 -name '*.app' | head -1)
+          app=$(find target/universal-apple-darwin/release/bundle/macos -maxdepth 1 -name '*.app' | head -1)
           test -n "$app" || { echo "no .app was built"; exit 1; }
           codesign --verify --deep --strict --verbose=2 "$app"
           codesign -dvv "$app" 2>&1 | grep -E 'Authority|TeamIdentifier'
@@ -775,7 +774,7 @@ jobs:
           staging=$(mktemp -d)
           mkdir -p cli-dist
           cp LICENSE NOTICE desktop/app/notices/THIRD_PARTY_NOTICES.txt "$staging/"
-          app=$(find desktop/target/universal-apple-darwin/release/bundle/macos -maxdepth 1 -name '*.app' | head -1)
+          app=$(find target/universal-apple-darwin/release/bundle/macos -maxdepth 1 -name '*.app' | head -1)
           cp "$app/Contents/MacOS/pinrail-cli" "$staging/pinrail"
           "$staging/pinrail" --version
           tar -czf cli-dist/pinrail-cli-universal-apple-darwin.tar.gz -C "$staging" .
@@ -792,7 +791,7 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
-            desktop/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            target/universal-apple-darwin/release/bundle/dmg/*.dmg
             cli-dist/*
       - name: Wait before attesting again
         if: steps.attest.outcome == 'failure'
@@ -804,7 +803,7 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
-            desktop/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            target/universal-apple-darwin/release/bundle/dmg/*.dmg
             cli-dist/*
       - name: Wait before the last try
         if: steps.attest-again.outcome == 'failure'
@@ -814,7 +813,7 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
-            desktop/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            target/universal-apple-darwin/release/bundle/dmg/*.dmg
             cli-dist/*
 
   # The browser extension, unpacked, as a zip on the release for Chromium and

@@ -24,7 +24,7 @@
 //   node scripts/build-host.mjs --dev                    # a debug build, as target/debug/Pinrail Host.app on macOS
 //
 // With PREBUILT set, a release build takes the binaries that are already in
-// desktop/target, which the release's macOS job gets from a job for each
+// target/, which the release's macOS job gets from a job for each
 // architecture.
 //
 // The release build merges src-tauri/tauri.release.conf.json (and, on Linux,
@@ -35,9 +35,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const app = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const workspace = path.resolve(app, "..");
+const workspace = path.resolve(app, "..", "..");
 const out = path.join(app, "src-tauri", "binaries");
-const macos = path.join(workspace, "host", "macos");
+const macos = path.join(workspace, "desktop", "host", "macos");
 
 const run = (cmd, args) => execFileSync(cmd, args, { stdio: "inherit" });
 const host = () => /host: (\S+)/.exec(execFileSync("rustc", ["-vV"], { encoding: "utf8" }))[1];
@@ -63,7 +63,7 @@ function build(target, { dev = false } = {}) {
   return path.join(workspace, "target", target, "release", exe(target));
 }
 
-/** The version of the desktop workspace, which the host reports. */
+/** The version of the workspace, which the host reports. */
 function version() {
   const manifest = fs.readFileSync(path.join(workspace, "Cargo.toml"), "utf8");
   return /^version = "([^"]+)"/m.exec(manifest)[1];

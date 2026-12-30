@@ -3956,6 +3956,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
+name = "pinrail"
+version = "0.9.1"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "clap",
+ "libc",
+ "pinrail-format",
+ "pinrail-runtime",
+ "serde_json",
+ "sha2 0.10.9",
+ "tungstenite",
+ "ureq",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "pinrail-channel"
 version = "0.9.1"
 dependencies = [

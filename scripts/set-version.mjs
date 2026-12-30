@@ -27,13 +27,11 @@ if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) {
   process.exit(1);
 }
 
-// what a release commit holds: the files this script writes, the lock files
+// what a release commit holds: the files this script writes, the lock file
 // cargo rewrites, and the changelog written for it beforehand
 const released = [
-  "desktop/Cargo.toml",
-  "desktop/Cargo.lock",
-  "cli/Cargo.toml",
-  "cli/Cargo.lock",
+  "Cargo.toml",
+  "Cargo.lock",
   "desktop/app/src-tauri/tauri.conf.json",
   "desktop/app/package.json",
   "desktop/app/package-lock.json",
@@ -75,9 +73,8 @@ const write = (file, pattern, replacement) => {
   fs.writeFileSync(full, before.replace(pattern, replacement));
 };
 
-// the first `version = "…"` in a manifest is the package's own
-write("desktop/Cargo.toml", /^version = "[^"]*"$/m, `version = "${version}"`);
-write("cli/Cargo.toml", /^version = "[^"]*"$/m, `version = "${version}"`);
+// the version every crate of the workspace takes
+write("Cargo.toml", /^version = "[^"]*"$/m, `version = "${version}"`);
 write("desktop/app/src-tauri/tauri.conf.json", /("version":\s*)"[^"]*"/, `$1"${version}"`);
 // npm writes the package's version and its lock file's two copies of it
 run("npm", ["version", version, "--no-git-tag-version", "--allow-same-version"], path.join(root, "desktop", "app"));
@@ -106,9 +103,8 @@ for (const file of stamping ? prune(root, version) : []) {
   console.log(`removed ${file}`);
 }
 
-// cargo writes the lock files, so a release still builds --locked
-run("cargo", ["update", "--workspace", "--offline", "--quiet"], path.join(root, "desktop"));
-run("cargo", ["update", "--workspace", "--offline", "--quiet"], path.join(root, "cli"));
+// cargo writes the lock file, so a release still builds --locked
+run("cargo", ["update", "--workspace", "--offline", "--quiet"], root);
 console.log(`version ${version}`);
 
 if (alsoTag) {

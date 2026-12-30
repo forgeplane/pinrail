@@ -201,7 +201,7 @@ test("a review withdrawn elsewhere turns the open view read-only", async ({ page
 });
 
 test("an agent waiting in the CLI wakes with what the person decided in the app", async ({ page }) => {
-  const cli = path.join(root, "cli", "target", "debug", "pinrail");
+  const cli = path.join(root, "target", "dev-cli", "pinrail");
   const payload = path.join(scratch("pinrail-decide-"), "payload.json");
   fs.writeFileSync(payload, JSON.stringify({ message: "Ship it?" }));
   const agent = spawn(cli, ["submit", "hello", "--title", "Decide: from the CLI", "--data", payload, "--wait"], {

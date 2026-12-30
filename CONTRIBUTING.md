@@ -162,7 +162,7 @@ rewrite them:
   `desktop/core/tests/fixtures/api/create-ok.txt`.
 
 When a change is meant to alter that output, run `UPDATE_FIXTURES=1 cargo
-test` from `desktop/`, and check the difference before you commit it. The
+test` from the root, and check the difference before you commit it. The
 other recorded answers in `tests/fixtures/api`, the wording of refusals, are
 edited by hand.
 
@@ -198,7 +198,7 @@ on ARM virtual machine that has everything above installs itself:
 ```sh
 scripts/windows-vm/create.sh ~/Downloads/Win11_ARM64.iso
 scripts/windows-vm/sync.sh             # copy your working tree to C:\dev\pinrail in the VM
-ssh dev@<address> 'cd /c/dev/pinrail/desktop && cargo nextest run'
+ssh dev@<address> 'cd /c/dev/pinrail && cargo nextest run'
 scripts/windows-vm/desktop.sh run 'C:\path\to\Pinrail.exe'
 scripts/windows-vm/desktop.sh shot     # a screenshot of the VM's desktop
 ```

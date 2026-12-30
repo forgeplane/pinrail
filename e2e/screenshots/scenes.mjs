@@ -2153,13 +2153,17 @@ export const scenes = [
       fs.rmSync(dir, { recursive: true, force: true });
       fs.mkdirSync(app.code, { recursive: true });
       // written as a person would, by the command this checkout builds
-      const cli = path.join(app.root, "cli");
-      execFileSync("cargo", ["build", "--quiet", "--manifest-path", path.join(cli, "Cargo.toml")], {
+      execFileSync("cargo", ["build", "--quiet", "-p", "pinrail", "--profile", "dev-cli"], {
+        cwd: app.root,
         stdio: "inherit",
       });
-      execFileSync(path.join(cli, "target", "debug", "pinrail"), ["plugins", "new", "ticket_triage", "--dir", dir], {
-        stdio: "ignore",
-      });
+      execFileSync(
+        path.join(app.root, "target", "dev-cli", "pinrail"),
+        ["plugins", "new", "ticket_triage", "--dir", dir],
+        {
+          stdio: "ignore",
+        },
+      );
       const manifest = JSON.parse(fs.readFileSync(path.join(dir, "manifest.json"), "utf8"));
       fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ ...manifest, icon: "ticket" }, null, 2));
       await page.goto(`${app.ui}/#/`);

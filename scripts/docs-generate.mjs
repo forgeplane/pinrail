@@ -14,31 +14,9 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const out = path.join(root, "docs", "reference");
 
 const pages = {
-  "cli.md": ["--manifest-path", "cli/Cargo.toml", "--features", "docs", "--", "--markdown-help"],
-  "settings.md": [
-    "--manifest-path",
-    "desktop/Cargo.toml",
-    "-p",
-    "pinrail-core",
-    "--features",
-    "docs",
-    "--bin",
-    "pinrail-docs",
-    "--",
-    "settings",
-  ],
-  "manifest.md": [
-    "--manifest-path",
-    "desktop/Cargo.toml",
-    "-p",
-    "pinrail-core",
-    "--features",
-    "docs",
-    "--bin",
-    "pinrail-docs",
-    "--",
-    "manifest",
-  ],
+  "cli.md": ["-p", "pinrail", "--profile", "dev-cli", "--features", "docs", "--", "--markdown-help"],
+  "settings.md": ["-p", "pinrail-core", "--features", "docs", "--bin", "pinrail-docs", "--", "settings"],
+  "manifest.md": ["-p", "pinrail-core", "--features", "docs", "--bin", "pinrail-docs", "--", "manifest"],
 };
 
 fs.mkdirSync(out, { recursive: true });

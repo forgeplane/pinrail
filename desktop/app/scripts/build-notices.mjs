@@ -40,11 +40,11 @@ function aboutConfig() {
 
 const config = aboutConfig();
 
-/** cargo-about's licences for one workspace's dependencies, as {text, name, packages}. */
+/** cargo-about's licences for the workspace's dependencies, as {text, name, packages}. */
 function rust(manifest) {
   const json = execFileSync(
     "cargo",
-    ["about", "generate", "--format", "json", "--config", config, "--manifest-path", manifest, "--fail"],
+    ["about", "generate", "--format", "json", "--config", config, "--workspace", "--manifest-path", manifest, "--fail"],
     { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "inherit"] },
   );
   return JSON.parse(json)
@@ -81,8 +81,7 @@ if (!fs.existsSync(npmFile)) {
 }
 
 const entries = [
-  ...rust(path.join(root, "desktop", "Cargo.toml")),
-  ...rust(path.join(root, "cli", "Cargo.toml")),
+  ...rust(path.join(root, "Cargo.toml")),
   ...JSON.parse(fs.readFileSync(npmFile, "utf8")).map((d) => ({
     name: d.license,
     id: d.license,

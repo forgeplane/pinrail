@@ -12,7 +12,7 @@ if [ "$(id -u)" = 0 ]; then
   mkdir -p /work /cache
   chown -R pinrail:pinrail /work /cache
   # the CLI, for `docker exec -u pinrail pinrail-linux pinrail …`
-  ln -sf /cache/target/debug/pinrail /usr/local/bin/pinrail
+  ln -sf /cache/target/dev-cli/pinrail /usr/local/bin/pinrail
   exec runuser -u pinrail -- "$0" "$@"
 fi
 
@@ -36,8 +36,8 @@ echo "pinrail: building the UI"
 echo "pinrail: building the app and the CLI (the first build takes a while)"
 # custom-protocol serves the built UI, where a plain debug build would
 # look for the Vite dev server
-(cd /work/desktop && cargo build -p pinrail-desktop --features tauri/custom-protocol)
-(cd /work/cli && cargo build)
+(cd /work && cargo build -p pinrail-desktop --features tauri/custom-protocol)
+(cd /work && cargo build -p pinrail --profile dev-cli)
 
 echo "pinrail: starting the display"
 Xvfb :99 -screen 0 1440x900x24 -nolisten tcp &

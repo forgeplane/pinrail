@@ -1,6 +1,6 @@
 # cargo-about: the Rust half of the third-party notices shipped with the app.
-# desktop/app/scripts/build-notices.mjs runs it over the desktop workspace and
-# the CLI, and adds the accepted licences from deny.toml's allow list, which
+# desktop/app/scripts/build-notices.mjs runs it over the workspace, and
+# adds the accepted licences from deny.toml's allow list, which
 # CI enforces, so the two cannot drift apart.
 
 # only what ships: the platforms Pinrail is built for, and no crates that run

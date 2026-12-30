@@ -47,7 +47,6 @@ jobs:
           # the release build of the host, apart from the test builds
           shared-key: bench-host-${{ runner.os }}-${{ runner.arch }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          workspaces: desktop
       # libghostty-vt as a static library, which the terminal host links,
       # from main's cache while the pin is unchanged
       - uses: ./.github/actions/ghostty-lib # zizmor: ignore[self-repository]
@@ -67,7 +66,6 @@ jobs:
           restore-keys: bench-host-baseline-${{ runner.os }}-${{ runner.arch }}-${{ steps.cpu.outputs.model }}-
       # cargo bench runs the bench in desktop/host, so the paths are absolute
       - name: Benchmark
-        working-directory: desktop
         run: |
           set -o pipefail
           args=(--skip-budgets --no-fail --write-baseline "$GITHUB_WORKSPACE/bench-host-results.json")

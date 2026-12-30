@@ -22,8 +22,13 @@ run = [
 
 [tasks."test:cli"]
 description = "CLI tests against a scripted HTTP server"
-dir = "{{config_root}}/cli"
-run = "cargo test"
+dir = "{{config_root}}"
+run = "cargo test -p pinrail --profile dev-cli"
+
+[tasks."build:cli"]
+description = "The pinrail command, a debug build, in target/dev-cli"
+dir = "{{config_root}}"
+run = "cargo build -p pinrail --profile dev-cli"
 
 [tasks."test:sdk"]
 description = "The pinrail-sdk package: unit tests, then the harness and the dev shell in a browser"
@@ -83,17 +88,21 @@ run = "npm test"
 
 [tasks."test:desktop"]
 description = "Desktop app: core crate tests, the UI's type check and unit tests, and the terminal renderers' contract in the window's engine (WebKit, or Chromium on Windows)"
-dir = "{{config_root}}/desktop"
-run = ["cargo nextest run --workspace", "npm --prefix app test", "npm --prefix app run test:browser"]
+dir = "{{config_root}}"
+run = [
+  "cargo nextest run --workspace --exclude pinrail",
+  "npm --prefix desktop/app test",
+  "npm --prefix desktop/app run test:browser",
+]
 
 [tasks."test:server"]
 description = "Agents on a server: start the Docker test server of scripts/test-server.sh, run the core's test against it over SSH, and remove the server"
 dir = "{{config_root}}"
 run = """
 set -e
-eval "$(sh scripts/test-server.sh start desktop/target/test-server)"
+eval "$(sh scripts/test-server.sh start target/test-server)"
 trap 'sh scripts/test-server.sh stop' EXIT
-cargo nextest run --manifest-path desktop/Cargo.toml -p pinrail-core --test integration server::
+cargo nextest run -p pinrail-core --test integration server::
 """
 
 [tasks."e2e:shell"]
@@ -103,11 +112,11 @@ run = "node run-shell.mjs"
 
 [tasks."build:desktop"]
 description = "Desktop app: build the UI and the app binary"
-dir = "{{config_root}}/desktop"
-run = ["npm --prefix app run build", "cargo build -p pinrail-desktop"]
+dir = "{{config_root}}"
+run = ["npm --prefix desktop/app run build", "cargo build -p pinrail-desktop"]
 
 [tasks."build:release"]
-description = "Desktop app: a fresh release bundle for this Mac, as the release workflow builds it, unsigned and without update bundles, in desktop/target/release/bundle"
+description = "Desktop app: a fresh release bundle for this Mac, as the release workflow builds it, unsigned and without update bundles, in target/release/bundle"
 dir = "{{config_root}}/desktop/app"
 # the CLI and the terminal host go in the bundle; the update bundles need
 # the signing key only CI has. It uses the installed dependencies, which
@@ -119,18 +128,18 @@ run = [
 ]
 
 [tasks."host:archive"]
-description = "The archive Pinrail installs on a Linux server, built in Docker as the release builds it, in desktop/target/host-archives: mise run host:archive [aarch64|x86_64]. On Apple silicon, x86_64 is cross-compiled."
+description = "The archive Pinrail installs on a Linux server, built in Docker as the release builds it, in target/host-archives: mise run host:archive [aarch64|x86_64]. On Apple silicon, x86_64 is cross-compiled."
 dir = "{{config_root}}"
 run = "sh scripts/host-archive-docker.sh {{arg(name='arch', default='aarch64')}}"
 
 [tasks."host:archive:windows"]
-description = "The archive Pinrail installs on a Windows server, built on Windows as the release builds it, in desktop/target/host-archives: mise run host:archive:windows <aarch64|x86_64>. The archive's programs are run once, so the CPU has to run them."
+description = "The archive Pinrail installs on a Windows server, built on Windows as the release builds it, in target/host-archives: mise run host:archive:windows <aarch64|x86_64>. The archive's programs are run once, so the CPU has to run them."
 dir = "{{config_root}}"
-run = "node scripts/sh.mjs scripts/host-archive.sh {{arg(name='arch')}}-pc-windows-msvc desktop/target/host-archives"
+run = "node scripts/sh.mjs scripts/host-archive.sh {{arg(name='arch')}}-pc-windows-msvc target/host-archives"
 
 [tasks."bench:host"]
 description = "Terminal host: check the performance budgets; --baseline <file> also compares with a baseline"
-dir = "{{config_root}}/desktop"
+dir = "{{config_root}}"
 run = "cargo bench -q -p pinrail-host --bench host --"
 
 [tasks."bench:terminal"]
@@ -148,7 +157,7 @@ run = "node ui/bench/terminal/check.mjs"
 
 [tasks."check:views"]
 description = "Plugin views: what they can send to the network from the app's web view, with listeners on this computer only"
-dir = "{{config_root}}/desktop"
+dir = "{{config_root}}"
 run = "cargo run -q -p pinrail-desktop --example view_network"
 
 [tasks."dev:desktop"]
@@ -188,15 +197,12 @@ description = "What CI enforces: rustfmt, clippy with warnings denied, the shell
 # libghostty-vt is not built for clippy, so lint needs no Zig
 env = { PINRAIL_GHOSTTY_STUB = "1" }
 run = [
-  "cargo fmt --check --manifest-path {{config_root}}/cli/Cargo.toml",
-  "cargo fmt --all --check --manifest-path {{config_root}}/desktop/Cargo.toml",
-  "cargo clippy --manifest-path {{config_root}}/cli/Cargo.toml --all-targets -- -D warnings",
-  "cargo clippy --manifest-path {{config_root}}/desktop/Cargo.toml --workspace --all-targets -- -D warnings",
+  "cargo fmt --all --check --manifest-path {{config_root}}/Cargo.toml",
+  "cargo clippy --manifest-path {{config_root}}/Cargo.toml --workspace --all-targets -- -D warnings",
   "npm --prefix {{config_root}}/desktop/app test",
   "npm --prefix {{config_root}} run lint",
   "npm --prefix {{config_root}} run format:check",
-  "cargo deny --manifest-path {{config_root}}/desktop/Cargo.toml --config {{config_root}}/deny.toml check licenses bans sources",
-  "cargo deny --manifest-path {{config_root}}/cli/Cargo.toml --config {{config_root}}/deny.toml check licenses bans sources",
+  "cargo deny --manifest-path {{config_root}}/Cargo.toml --config {{config_root}}/deny.toml check licenses bans sources",
 ]
 
 [tasks.format]
@@ -204,11 +210,10 @@ description = "Format the JavaScript, TypeScript and CSS with Prettier"
 run = "npm --prefix {{config_root}} run format"
 
 [tasks.audit]
-description = "Known vulnerabilities in the dependencies: RustSec advisories for both Rust workspaces, and npm audit for the packages that ship"
+description = "Known vulnerabilities in the dependencies: RustSec advisories for the Rust workspace, and npm audit for the packages that ship"
 dir = "{{config_root}}"
 run = [
-  "cargo deny --manifest-path desktop/Cargo.toml --config deny.toml check advisories",
-  "cargo deny --manifest-path cli/Cargo.toml --config deny.toml check advisories",
+  "cargo deny --config deny.toml check advisories",
   "cd desktop/app && npm audit --omit=dev --audit-level=high",
   "cd sdk && npm audit --omit=dev --audit-level=high",
   "cd plugins/change-map && npm audit --omit=dev --audit-level=high",

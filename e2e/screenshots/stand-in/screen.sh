@@ -21,7 +21,7 @@ rule() {
 # started AGENT JSON: tells Pinrail the session its run is in, as the
 # agent's session-start hook does, with this process as the agent's own
 started() {
-  pinrail="$(cd "$(dirname "$0")/../../.." && pwd)/cli/target/debug/pinrail"
+  pinrail="$(cd "$(dirname "$0")/../../.." && pwd)/target/dev-cli/pinrail"
   [ -x "$pinrail" ] || return 0
   "$pinrail" hook "$1" session-start <<JSON
 $2

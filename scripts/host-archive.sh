@@ -20,29 +20,23 @@ set -eu
 target=${1:?the target, such as x86_64-unknown-linux-musl}
 out=${2:?the folder the archive goes in}
 root=$(cd "$(dirname "$0")/.." && pwd)
-version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/desktop/Cargo.toml" | head -n 1)
-cli_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/cli/Cargo.toml" | head -n 1)
-if [ "$version" != "$cli_version" ]; then
-  echo "host-archive: the app is $version but the CLI is $cli_version" >&2
-  exit 1
-fi
+version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/Cargo.toml" | head -n 1)
 
 case "$target" in
   *-pc-windows-msvc) windows=yes exe=.exe ;;
   *) windows='' exe='' ;;
 esac
 
-cargo build --release --locked --target "$target" --manifest-path "$root/desktop/Cargo.toml" -p pinrail-host
-cargo build --release --locked --target "$target" --manifest-path "$root/cli/Cargo.toml"
-target_dir() { cargo metadata --format-version 1 --no-deps --manifest-path "$1" | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p'; }
+cargo build --release --locked --target "$target" --manifest-path "$root/Cargo.toml" -p pinrail-host
+cargo build --profile release-cli --locked --target "$target" --manifest-path "$root/Cargo.toml" -p pinrail
+built=$(cargo metadata --format-version 1 --no-deps --manifest-path "$root/Cargo.toml" | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')/$target
 
 staging=$(mktemp -d)
 trap 'rm -rf "$staging"' EXIT
-host_release="$(target_dir "$root/desktop/Cargo.toml")/$target/release"
-cp "$host_release/pinrail-host$exe" "$staging/"
-cp "$(target_dir "$root/cli/Cargo.toml")/$target/release/pinrail$exe" "$staging/"
+cp "$built/release/pinrail-host$exe" "$staging/"
+cp "$built/release-cli/pinrail$exe" "$staging/"
 # the ConPTY that the host's build put beside it, which the host loads
-if [ -n "$windows" ]; then cp -R "$host_release/conpty" "$staging/"; fi
+if [ -n "$windows" ]; then cp -R "$built/release/conpty" "$staging/"; fi
 cp "$root/LICENSE" "$root/NOTICE" "$staging/"
 notices="$root/desktop/app/notices/THIRD_PARTY_NOTICES.txt"
 if [ -f "$notices" ]; then cp "$notices" "$staging/"; fi

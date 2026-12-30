@@ -2,7 +2,7 @@
 # Builds libghostty-vt as WebAssembly for the window's terminal renderer,
 # from the release desktop/screen/ghostty.lock pins, and puts it with its
 # BUILD_INFO where the app serves it, desktop/app/ui/public/ghostty/. The
-# build is kept in desktop/target/ghostty/<version>/wasm/ and made again
+# build is kept in target/ghostty/<version>/wasm/ and made again
 # only when the pin changes; the same tag and Zig give the same file.
 #
 #   sh scripts/ghostty-wasm.sh
@@ -43,7 +43,7 @@ build() {
       ;;
   esac
   # the tarballs, checked against ghostty.lock
-  dir="$root/desktop/target/ghostty/$version"
+  dir="$root/target/ghostty/$version"
   sh "$root/scripts/ghostty-fetch.sh" "$dir" >/dev/null
   # resolved, as Zig's relative paths break across /var and /private/var
   work=$(cd "$(mktemp -d)" && pwd -P)
@@ -76,7 +76,7 @@ INFO
 }
 
 out="$root/desktop/app/ui/public/ghostty"
-cache="$root/desktop/target/ghostty/$version/wasm"
+cache="$root/target/ghostty/$version/wasm"
 info_of() { sed -n "s/^$2 = \"\(.*\)\"$/\1/p" "$1/BUILD_INFO" 2>/dev/null | head -n 1; }
 
 # a build of the pinned release, kept until the pin or the optimize mode changes

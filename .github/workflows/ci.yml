@@ -68,9 +68,7 @@ jobs:
       - name: Rust toolchain
         run: rustup toolchain install
       - name: rustfmt
-        run: |
-          cargo fmt --check --manifest-path cli/Cargo.toml
-          cargo fmt --all --check --manifest-path desktop/Cargo.toml
+        run: cargo fmt --all --check
       - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-deny
@@ -78,9 +76,7 @@ jobs:
       # crates.io, with no version wildcards; advisories have a workflow
       # of their own, since a new one needs no change here
       - name: Dependency licences and sources
-        run: |
-          cargo deny --manifest-path desktop/Cargo.toml --config deny.toml check licenses bans sources
-          cargo deny --manifest-path cli/Cargo.toml --config deny.toml check licenses bans sources
+        run: cargo deny --config deny.toml check licenses bans sources
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24
@@ -169,10 +165,7 @@ jobs:
           # only main saves: every branch and pull request restores main's
           # cache, and none of them crowd the repository's cache quota
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          workspaces: |
-            desktop
-            cli
-      # Clippy as the compiler of the workspaces' own crates, so that the
+      # Clippy as the compiler of the workspace's own crates, so that the
       # build for the tests lints them too, rather than a second build for
       # clippy alone. It is set after the cache's step, whose key would
       # otherwise include it and no longer match the release's.
@@ -246,7 +239,7 @@ jobs:
       # reuses the dependencies the cache restored and the libraries the
       # tests build next.
       - name: Build the benches and examples
-        run: cargo build --manifest-path desktop/Cargo.toml --workspace --bench '*' --example '*' --locked
+        run: cargo build --workspace --exclude pinrail --bench '*' --example '*' --locked
       - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-nextest@0.9.152
@@ -281,26 +274,26 @@ jobs:
         run: |
           sh scripts/test-server.sh start "$RUNNER_TEMP/test-server" \
             | sed 's/^export //' >> "$GITHUB_ENV"
-      # both workspaces, so that one run shows every error, clippy's
+      # the CLI and the rest, so that one run shows every error, clippy's
       # findings among them
       - name: Build the Rust tests
         run: |
           failed=0
-          cargo test --manifest-path cli/Cargo.toml --locked --no-run || failed=1
-          cargo nextest run --manifest-path desktop/Cargo.toml --workspace --locked --no-run || failed=1
+          cargo test -p pinrail --profile dev-cli --locked --no-run || failed=1
+          cargo nextest run --workspace --exclude pinrail --locked --no-run || failed=1
           exit $failed
       # every dependency is built, so the Rust cache is worth saving even if
       # a test fails: its step reads this variable when the job ends
       - name: Save the Rust cache even if a test fails
         run: echo "CACHE_ON_FAILURE=true" >> "$GITHUB_ENV"
-      # every test binary of both workspaces, so that one run shows every
+      # every test binary of the CLI and the rest, so that one run shows every
       # failure; the step fails at the end if any did. nextest runs the
       # desktop's test binaries in parallel, which have no doc tests
       - name: Rust tests
         run: |
           failed=0
-          cargo test --manifest-path cli/Cargo.toml --locked --no-fail-fast || failed=1
-          cargo nextest run --manifest-path desktop/Cargo.toml --workspace --locked --no-fail-fast || failed=1
+          cargo test -p pinrail --profile dev-cli --locked --no-fail-fast || failed=1
+          cargo nextest run --workspace --exclude pinrail --locked --no-fail-fast || failed=1
           exit $failed
   # The CLI, the shell and, on one Linux runner, the browser extension,
   # driven end to end against the headless desktop core, beside the desktop
@@ -364,9 +357,6 @@ jobs:
           # the desktop job saves it, with the tests' dependencies, which
           # this job does not build
           save-if: false
-          workspaces: |
-            desktop
-            cli
       # libghostty-vt as a static library, which the terminal host links,
       # from main's cache while the pin is unchanged
       - uses: ./.github/actions/ghostty-lib # zizmor: ignore[self-repository]
@@ -406,8 +396,8 @@ jobs:
       # run; the suites' own builds then find them built
       - name: Build the core and the CLI
         run: |
-          cargo build --manifest-path desktop/Cargo.toml --workspace --bins --locked
-          cargo build --manifest-path cli/Cargo.toml --locked
+          cargo build --workspace --exclude pinrail --bins --locked
+          cargo build -p pinrail --profile dev-cli --locked
       # the shell suite checks fixtures with the plugin SDK's harness, which
       # needs the package's own dependencies
       - name: Install the end-to-end packages
@@ -524,11 +514,10 @@ jobs:
           # turned on once the CLI is built, as in the desktop job
           cache-on-failure: false
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          workspaces: cli
       - name: Build the CLI
         run: |
-          cargo build --manifest-path cli/Cargo.toml --locked
-          echo "$PWD/cli/target/debug" >> "$GITHUB_PATH"
+          cargo build -p pinrail --profile dev-cli --locked
+          echo "$PWD/target/dev-cli" >> "$GITHUB_PATH"
           echo "CACHE_ON_FAILURE=true" >> "$GITHUB_ENV"
       # what `pinrail plugins new` writes, in each template, builds where it
       # has a build and passes the check before a line of it is changed

@@ -1,6 +1,29 @@
 [workspace]
 resolver = "3"
-members = ["channel", "core", "format", "host", "host-client", "protocol", "runtime", "screen", "app/src-tauri"]
+members = [
+  "cli",
+  "desktop/channel",
+  "desktop/core",
+  "desktop/format",
+  "desktop/host",
+  "desktop/host-client",
+  "desktop/protocol",
+  "desktop/runtime",
+  "desktop/screen",
+  "desktop/app/src-tauri",
+]
+# all but the CLI, which has profiles of its own, below
+default-members = [
+  "desktop/channel",
+  "desktop/core",
+  "desktop/format",
+  "desktop/host",
+  "desktop/host-client",
+  "desktop/protocol",
+  "desktop/runtime",
+  "desktop/screen",
+  "desktop/app/src-tauri",
+]
 
 [workspace.package]
 version = "0.9.1"
@@ -35,3 +58,15 @@ opt-level = 3
 # unoptimised
 [profile.dev.package.libsqlite3-sys]
 opt-level = 1
+
+# The CLI is built with these two, as `cargo build -p pinrail --profile
+# dev-cli`. Each has its own folder in target/: on macOS and Windows, where
+# case does not tell file names apart, `pinrail` would replace the app's
+# `Pinrail` in the app's. Its builds then do not wait for the app's either.
+[profile.dev-cli]
+inherits = "dev"
+
+[profile.release-cli]
+inherits = "release"
+strip = true
+lto = true

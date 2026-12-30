@@ -3,8 +3,8 @@
 # release builds it on Ubuntu, for development: arm64 by default, or
 # x86-64. Zig crashes under Rosetta, so on Apple silicon the x86-64 archive
 # is cross-compiled in an arm64 container, with `zig cc` as the C compiler
-# and the linker. The archive goes in desktop/target/host-archives/, and the
-# build is kept in desktop/target/host-archive-build/.
+# and the linker. The archive goes in target/host-archives/, and the
+# build is kept in target/host-archive-build/.
 #
 #   sh scripts/host-archive-docker.sh [aarch64|x86_64]
 set -eu
@@ -22,14 +22,14 @@ esac
 root=$(cd "$(dirname "$0")/.." && pwd)
 rust=$(sed -n 's/^channel = "\(.*\)"$/\1/p' "$root/rust-toolchain.toml")
 zig=$(sed -n 's/^zig = "\(.*\)"$/\1/p' "$root/mise.toml")
-build="$root/desktop/target/host-archive-build/$arch"
+build="$root/target/host-archive-build/$arch"
 if [ "$arch" != "$native" ]; then build="$build-cross"; fi
-mkdir -p "$build" "$root/desktop/target/host-archives"
+mkdir -p "$build" "$root/target/host-archives"
 
 docker run --rm --platform "$platform" \
   -v "$root":/src:ro \
   -v "$build":/build \
-  -v "$root/desktop/target/host-archives":/out \
+  -v "$root/target/host-archives":/out \
   -v pinrail-host-archive-cargo:/usr/local/cargo/registry \
   -e CARGO_TARGET_DIR=/build \
   -e ARCH="$arch" -e NATIVE="$native" -e ZIG_VERSION="$zig" \

@@ -34,8 +34,8 @@ function build(command, args, cwd) {
 
 // CI builds from the lock file as it is
 const locked = process.env.CI ? ["--locked"] : [];
-build("cargo", ["build", "-q", "-p", "pinrail-desktop", ...locked], path.join(root, "desktop"));
-build("cargo", ["build", "-q", ...locked], path.join(root, "cli"));
+build("cargo", ["build", "-q", "-p", "pinrail-desktop", ...locked], root);
+build("cargo", ["build", "-q", "-p", "pinrail", "--profile", "dev-cli", ...locked], root);
 build("npm", ["run", "sdk:build", "--silent"], path.join(root, "desktop", "app"));
 if (runScript(path.join(root, "scripts", "ghostty-wasm.sh"), [], { cwd: root }) !== 0) {
   console.error("run-shell: scripts/ghostty-wasm.sh failed");

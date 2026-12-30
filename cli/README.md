@@ -35,15 +35,21 @@ The app installs the command. See
 checkout instead, with the Rust version pinned in `rust-toolchain.toml`:
 
 ```sh
-cargo install --path cli
+cargo install --path cli --profile release-cli
 ```
 
 ## Development
 
+From the root of the repository:
+
 ```sh
-cargo build                 # target/debug/pinrail
-cargo test                  # against a scripted HTTP server, with no app running
+mise run build:cli          # target/dev-cli/pinrail
+mise run test:cli           # against a scripted HTTP server, with no app running
 ```
+
+The command has Cargo profiles of its own, `dev-cli` and `release-cli`. On
+macOS and Windows a plain `cargo build -p pinrail` replaces the app's binary,
+`Pinrail`, in `target/debug`.
 
 The end-to-end tests in [`e2e/`](../e2e/README.md) run the built CLI against
 the app's server. [CONTRIBUTING.md](../CONTRIBUTING.md) describes every test
