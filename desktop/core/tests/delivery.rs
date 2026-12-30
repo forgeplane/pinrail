@@ -740,6 +740,7 @@ async fn a_message_waits_while_the_agent_asks_something_at_its_start() {
     // idle at first, then a menu opens before the message is typed, which
     // waits while the agent draws
     std::fs::write(folder.join("drawing"), "").unwrap();
+    file(folder.join("drawn")).await;
     report(&app, &session, "started", json!({})).await;
     let sent = send(&app, &session, "Use the v2 endpoint.").await;
     message_becomes(&app, &session, &sent["id"], |m| m["state"] == "typing").await;

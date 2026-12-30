@@ -419,7 +419,7 @@ if (fs.existsSync("listen")) {
   hear(() => {});
   setInterval(() => {
     // still starting: nothing is typed until its output stops
-    if (fs.existsSync("drawing")) process.stdout.write("\x1b[0m");
+    if (fs.existsSync("drawing")) { process.stdout.write("\x1b[0m"); fs.writeFileSync("drawn", "yes"); }
     if (fs.existsSync("record")) { process.stdout.write("\x1b]7501;" + fs.readFileSync("record", "utf8") + "\x1b\\"); fs.rmSync("record"); }
     if (fs.existsSync("notify")) { process.stdout.write("\x1b]777;notify;" + fs.readFileSync("notify", "utf8") + "\x1b\\"); fs.rmSync("notify"); }
   }, 50);

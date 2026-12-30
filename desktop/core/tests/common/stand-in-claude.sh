@@ -22,6 +22,8 @@ if [ -f records ]; then
   exec 3<&0
   (while IFS= read -r line; do printf '%s\n' "$line" >> heard; done) <&3 &
   while :; do
+    # still starting: nothing is typed until its output stops
+    if [ -f drawing ]; then printf '\033[0m'; echo yes > drawn; fi
     if [ -f record ]; then printf '\033]7501;%s\033\\' "$(cat record)"; rm record; fi
     if [ -f notify ]; then printf '\033]777;notify;%s\033\\' "$(cat notify)"; rm notify; fi
     sleep 0.05
