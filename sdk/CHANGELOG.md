@@ -6,6 +6,12 @@ change to the protocol is a new major and a new path.
 
 ## [Unreleased]
 
+### Added
+
+- A view sends the app's shortcuts, such as Ctrl+N, to the app on Windows and
+  Linux. The app lists them in `init.app_keys`. `connectFrame` and
+  `mountPlugin` take them as `appKeys`.
+
 ### Fixed
 
 - A host whose view's page loads again while a decision is on its way

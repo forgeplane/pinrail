@@ -96,3 +96,40 @@ test("Esc goes up from a view that leaves it alone, so the app can close its pan
   await page.waitForTimeout(100);
   expect(await escapes()).toBe(1);
 });
+
+test("the shortcuts the app lists go up from a view, a text field too, unless the view keeps them", async ({
+  page,
+}) => {
+  // Ctrl is the modifier everywhere but on macOS
+  await page.addInitScript(() => Object.defineProperty(navigator, "platform", { value: "Win32" }));
+  const dir = view();
+  const file = path.join(dir, "view", "index.html");
+  fs.writeFileSync(
+    file,
+    fs.readFileSync(file, "utf8").replace(
+      "// this view answers ] itself",
+      `document.addEventListener("keydown", (e) => { if (e.ctrlKey && e.key === "b") e.preventDefault(); });
+  // this view answers ] itself`,
+    ),
+  );
+  const plugin = await mountPlugin(page, dir, {
+    review: { payload: {} },
+    appKeys: ["k", "b", "shift+l", "shift+BracketLeft"],
+  });
+  const f = plugin.frame;
+  await expect(f.locator("#ready")).toHaveText("ready");
+  const keys = async () =>
+    (await plugin.messages())
+      .filter((m: any) => m.type === "key" && m.ctrlKey)
+      .map((m: any) => (m.shiftKey ? "shift+" : "") + m.code);
+
+  await f.locator("#ready").click();
+  await page.keyboard.press("Control+k");
+  await page.keyboard.press("Control+b"); // the view keeps this one
+  await page.keyboard.press("Control+l"); // listed with Shift only
+  await page.keyboard.press("Control+Alt+k");
+  await f.locator("#field").click();
+  await page.keyboard.press("Control+Shift+L");
+  await page.keyboard.press("Control+Shift+BracketLeft");
+  await expect.poll(keys).toEqual(["KeyK", "shift+KeyL", "shift+BracketLeft"]);
+});

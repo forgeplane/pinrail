@@ -225,6 +225,7 @@ async function mountPlugin(page, pluginDir, opts) {
     draft: opts.draft ?? null,
     settings: opts.settings ?? {},
     dictation: !!opts.dictation,
+    appKeys: opts.appKeys ?? [],
     // the app copies only for a plugin that declares the capability
     clipboard: Array.isArray(manifest.capabilities) && manifest.capabilities.includes("clipboard"),
   };

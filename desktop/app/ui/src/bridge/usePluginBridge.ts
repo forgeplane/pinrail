@@ -13,7 +13,7 @@
 //                    found {req, count, current} |
 //                    clipboard_write {req, text} | {req, attachment}
 //   shell -> plugin: init {review, previous, readonly, draft, settings, app_origin,
-//                          capabilities} |
+//                          capabilities, app_keys} |
 //                    violations {errors} | submitted {decision} | collect {req} |
 //                    appearance {theme} | settings {settings} |
 //                    attachment {req, ok, name, media_type, size, bytes} | {req, ok: false, error} |
@@ -35,6 +35,7 @@ import { api } from "../api/client";
 import type { Decision, Review, Violation } from "../api/types";
 import { currentTheme, currentTokens } from "../lib/theme";
 import { modalOpen } from "../lib/keys";
+import { VIEW_KEYS } from "../lib/commands";
 import { copyImage, copyText } from "../lib/clipboard";
 import { canDictate, listen } from "../lib/dictation";
 import { useLatest } from "../lib/useLatest";
@@ -44,6 +45,15 @@ import { useLatest } from "../lib/useLatest";
  *  find come with ⌘ or Ctrl. */
 const VIEW_APP_KEYS = ["?", "[", "]", "j", "k", "Escape"];
 const VIEW_APP_MOD_KEYS = ["d", "f"];
+
+/** Whether a view may send a key press to the app. */
+function isAppKey({ key, code, metaKey, ctrlKey, shiftKey }: KeyPress) {
+  if (!metaKey && !ctrlKey) return VIEW_APP_KEYS.includes(key);
+  if (!shiftKey && VIEW_APP_MOD_KEYS.includes(key)) return true;
+  const shift = shiftKey ? "shift+" : "";
+  return VIEW_KEYS.includes(shift + key.toLowerCase()) || VIEW_KEYS.includes(shift + code);
+}
+type KeyPress = { key: string; code?: string; metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean };
 
 const DRAFT_PREFIX = "pinrail:draft:";
 
@@ -267,18 +277,18 @@ export function usePluginBridge(options: Options): Bridge {
           }
         : undefined,
       label: setHandoverLabel,
+      appKeys: () => VIEW_KEYS,
       // one of the app's own keys, pressed inside the view: the app acts on
       // it as if pressed in its window; nothing else is accepted
       appKey: (message) => {
-        const mod = !!message.metaKey || !!message.ctrlKey;
-        if (!(mod ? VIEW_APP_MOD_KEYS : VIEW_APP_KEYS).includes(message.key)) return;
+        if (!isAppKey(message)) return;
         window.dispatchEvent(
           new KeyboardEvent("keydown", {
             key: message.key,
             code: typeof message.code === "string" ? message.code : "",
             metaKey: !!message.metaKey,
             ctrlKey: !!message.ctrlKey,
-            shiftKey: !mod && !!message.shiftKey,
+            shiftKey: !!message.shiftKey,
             bubbles: true,
             cancelable: true,
           }),

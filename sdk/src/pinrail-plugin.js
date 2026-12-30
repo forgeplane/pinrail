@@ -115,6 +115,7 @@
       theme: (env.initialTheme && env.initialTheme()) || "dark",
       settings: {},
       capabilities: [],
+      appKeys: [],
     };
     // the active dictation: its request number, the field it writes into,
     // the text before and after the cursor at its start, and how to resolve it
@@ -206,6 +207,7 @@
           state.readonly = !!data.readonly;
           state.settings = settingsOf(data.settings);
           state.capabilities = Array.isArray(data.capabilities) ? data.capabilities.slice() : [];
+          state.appKeys = Array.isArray(data.app_keys) ? data.app_keys.slice() : [];
           // a review that became read-only accepts no more dictation
           if (state.readonly && speaking) stopDictating();
           // every JSON value a view kept comes back as it was, false and 0 too
@@ -324,7 +326,13 @@
     if (env.onLink) keep(env.onLink(open));
     // the app's own keys on the review screen reach it from inside the view
     // too, ⌘/Ctrl+Enter among them: the app starts the hand-over
-    if (env.onAppKey) keep(env.onAppKey((key) => post(Object.assign({ type: "key" }, key))));
+    if (env.onAppKey)
+      keep(
+        env.onAppKey(
+          (key) => post(Object.assign({ type: "key" }, key)),
+          () => state.appKeys,
+        ),
+      );
     post({ type: "ready" });
 
     /* The bytes of a file the review carries, from the shell: a view's
@@ -1060,8 +1068,10 @@
       // goes up from anywhere, a text field too: it is the hand-over. So
       // does ⌘D, Ctrl+D off macOS, which discards the review, and ⌘F or
       // Ctrl+F, which opens the find bar; on macOS, Ctrl+D in a text field
-      // deletes forward, and stays in the view.
-      onAppKey: (fn) => {
+      // deletes forward, and stays in the view. The app's other shortcuts,
+      // which init lists where the app's own menu does not receive them, go
+      // up from anywhere too.
+      onAppKey: (fn, listed) => {
         const mac = /Mac/i.test((win.navigator && win.navigator.platform) || "");
         const listener = (e) => {
           if (e.defaultPrevented || e.pinrailForwarded) return;
@@ -1089,6 +1099,22 @@
               altKey: false,
               shiftKey: false,
             });
+            return;
+          }
+          if ((mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey) {
+            const shift = e.shiftKey ? "shift+" : "";
+            const keys = listed();
+            if (keys.includes(shift + e.key.toLowerCase()) || keys.includes(shift + e.code)) {
+              e.preventDefault();
+              fn({
+                key: e.key,
+                code: e.code || "",
+                metaKey: e.metaKey,
+                ctrlKey: e.ctrlKey,
+                altKey: false,
+                shiftKey: e.shiftKey,
+              });
+            }
             return;
           }
           if (e.metaKey || e.ctrlKey || e.altKey) return;

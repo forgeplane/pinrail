@@ -39,7 +39,7 @@ sequenceDiagram
 
 | Type | Fields | When |
 |---|---|---|
-| `init` | `review`, `previous`, `readonly`, `draft`, `settings`, `app_origin`, `capabilities` | In answer to `ready`. It comes again, with `readonly: true`, when the review stops being pending while the view is open, for example when the agent withdraws it. After the view's own hand-over, `submitted` comes instead. |
+| `init` | `review`, `previous`, `readonly`, `draft`, `settings`, `app_origin`, `capabilities`, `app_keys` | In answer to `ready`. It comes again, with `readonly: true`, when the review stops being pending while the view is open, for example when the agent withdraws it. After the view's own hand-over, `submitted` comes instead. |
 | `attachment` | `req`, `ok`, and `name`, `media_type`, `size`, `bytes`; or `error` | The answer to the view's `attachment`, with the same `req`. `bytes` is an `ArrayBuffer`, transferred. |
 | `collect` | `req` | The person pressed the hand-over button, or <kbd>⌘↵</kbd>. The view answers with `submit` or `defer` and the same `req`. |
 | `violations` | `errors: [{ path, message }]` | A submitted decision failed the decision schema. |
@@ -64,6 +64,7 @@ sequenceDiagram
 | `settings` | object | The plugin's own settings: every key the manifest declares, with its current value. |
 | `app_origin` | string | The app's origin. Accept messages from it alone. |
 | `capabilities` | string array | What the app can do beyond the messages that every app answers. `"dictation"` means it can turn speech into text for the view, with `dictation_start`. `"clipboard"` means it copies for the view, with `clipboard_write`; the app offers it only to a plugin whose manifest declares the `clipboard` capability. A later addition is named here too, so a view can tell whether the app it runs in has it. |
+| `app_keys` | string array | The app's shortcuts that the view must send to the app as `key` messages, such as `"n"` or `"shift+c"`. Each is pressed with <kbd>Ctrl</kbd>, or <kbd>⌘</kbd> on macOS, and names the key's character or its `code`. The list is empty where the app's menus receive the shortcuts. The SDK sends them. |
 
 `review` and `previous` have these fields, and no others:
 
@@ -155,7 +156,7 @@ The SDK answers `find` for you. It searches the text the view shows, ignoring ca
 | `submit` | `req`, `data` | The decision, in answer to the `collect` with the same `req`. Validated against the decision schema. |
 | `defer` | `req` | Nothing to hand over for the `collect` with the same `req` yet. |
 | `settings_set` | `req`, `patch` | Writes the plugin's own settings. The app answers with `settings` and the same `req`, and everyone hears the values as they now stand as `settings`. With the SDK, `plugin.setSetting` returns a promise of the settings. |
-| `key` | `key`, `code`, `metaKey`, `ctrlKey`, `altKey`, `shiftKey` | One of the app's own keys on the review screen, <kbd>?</kbd>, <kbd>[</kbd>, <kbd>]</kbd>, <kbd>J</kbd>, <kbd>K</kbd> or <kbd>Esc</kbd>, pressed in the view outside a text field and left alone by it, or <kbd>⌘↵</kbd>, <kbd>⌘D</kbd> or <kbd>⌘F</kbd> pressed anywhere in the view and left alone by it. The SDK sends it; the app acts on it as if pressed in its window: <kbd>⌘↵</kbd> starts the hand-over, <kbd>⌘D</kbd> asks to discard the review, and <kbd>⌘F</kbd> opens the find bar. |
+| `key` | `key`, `code`, `metaKey`, `ctrlKey`, `altKey`, `shiftKey` | One of the app's own keys on the review screen, <kbd>?</kbd>, <kbd>[</kbd>, <kbd>]</kbd>, <kbd>J</kbd>, <kbd>K</kbd> or <kbd>Esc</kbd>, pressed in the view outside a text field and left alone by it, or <kbd>⌘↵</kbd>, <kbd>⌘D</kbd>, <kbd>⌘F</kbd> or a shortcut in `init.app_keys`, pressed anywhere in the view and left alone by it. The SDK sends it; the app acts on it as if pressed in its window: <kbd>⌘↵</kbd> starts the hand-over, <kbd>⌘D</kbd> asks to discard the review, and <kbd>⌘F</kbd> opens the find bar. |
 | `found` | `req`, `count`, `current` | The answer to the `find` with the same `req`: how many matches there are, at most 1,000, and which one is current, counted from 1, or 0 when there are none. The view sends it again when its content changes. |
 | `open` | `url` | Asks the app to open a link in the person's browser. Only `http`, `https` and `mailto` addresses are considered. The app asks the person first, unless they allowed the address's origin for this plugin. It always asks about a `mailto` address and an address longer than 2,000 characters, and it ignores `open` messages that arrive while it is asking. |
 | `attachment` | `req`, `name`, and `round: "previous"` for a file of the round this one revises | Asks for the bytes of a file the review carries. The app answers with `attachment` and the same `req`. |
@@ -236,7 +237,7 @@ const post = (msg) => parent.postMessage({ pinrail: 1, ...msg }, shell ?? "*");
 post({ type: "ready" });
 ```
 
-Without the SDK, your view must also do the following: apply the theme before the first paint, forward links with `open`, forward <kbd>⌘↵</kbd>, <kbd>⌘D</kbd> and <kbd>⌘F</kbd> to the app as `key`, and answer `find` with `found`, or the find bar finds nothing in it.
+Without the SDK, your view must also do the following: apply the theme before the first paint, forward links with `open`, forward <kbd>⌘↵</kbd>, <kbd>⌘D</kbd>, <kbd>⌘F</kbd> and the shortcuts in `init.app_keys` to the app as `key`, and answer `find` with `found`, or the find bar finds nothing in it.
 
 ## Versions
 

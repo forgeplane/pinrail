@@ -33,7 +33,11 @@ export default defineConfig({
   // which have no tsconfig.json of their own
   esbuild: { jsx: "automatic" },
   // the packages the app shares with the browser extension, and their tests
-  server: { fs: { allow: [__dirname, path.resolve(__dirname, "..", "..", "packages")] } },
+  server: {
+    fs: {
+      allow: [__dirname, path.resolve(__dirname, "..", "..", "packages"), path.resolve(__dirname, "..", "..", "sdk")],
+    },
+  },
   resolve: {
     alias: {
       "pinrail-sdk/host": path.resolve(__dirname, "..", "..", "sdk", "host", "host.js"),

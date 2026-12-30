@@ -158,7 +158,7 @@ export type Key = {
 
 /** Shell → plugin, over `postMessage`. */
 export type AppMessage =
-  | ({ pinrail: Protocol; type: "init"; app_origin: string; capabilities?: Capability[] } & Init)
+  | ({ pinrail: Protocol; type: "init"; app_origin: string; capabilities?: Capability[]; app_keys?: string[] } & Init)
   | {
       pinrail: Protocol;
       type: "attachment";

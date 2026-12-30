@@ -284,6 +284,7 @@ export const APP_KEYS = new Set([
     "q",
     "w",
     "j",
+    "n",
     ...(isMac ? ["t"] : []),
     "m",
     "z",

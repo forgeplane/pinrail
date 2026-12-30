@@ -48,6 +48,9 @@ export type HostOptions = {
   label?: (text: string) => void;
   /** one of the app's own keys, pressed inside the view */
   appKey?: (message: Extract<PluginMessage, { type: "key" }>) => void;
+  /** the host's shortcuts that the view sends to it, given to the view as
+   *  `init.app_keys` */
+  appKeys?: () => string[];
   /** ⌘/Ctrl+Enter pressed inside the view; without it, the host asks for
    *  the decision itself */
   handOverKey?: () => void;

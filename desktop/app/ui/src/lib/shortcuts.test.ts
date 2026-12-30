@@ -75,6 +75,7 @@ describe("the app's own keys", () => {
   test("are the platform's: ⌘ on macOS, Ctrl on Linux", async () => {
     const mac = await on("MacIntel");
     expect(mac.isShadowed("cmd+k")).toBe(true);
+    expect(mac.isShadowed("cmd+n")).toBe(true);
     expect(mac.isShadowed("ctrl+k")).toBe(false);
     // modifiers in the order the core writes them too: ctrl, alt, shift, cmd
     expect(mac.isShadowed("shift+cmd+h")).toBe(true);

@@ -82,6 +82,7 @@ export function createHost(options) {
     label,
     appKey,
     handOverKey,
+    appKeys = () => [],
     onFound,
     onDefer,
     onReady,
@@ -180,6 +181,7 @@ export function createHost(options) {
       settings: settings() ?? {},
       app_origin: origin,
       capabilities: capabilitiesNow(),
+      app_keys: appKeys(),
     });
   }
 

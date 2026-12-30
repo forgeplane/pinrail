@@ -153,3 +153,22 @@ export const COMMANDS: Command[] = [
 
 /** A command by its id. */
 export const command = (id: CommandId): Command => COMMANDS.find((c) => c.id === id)!;
+
+/** The shortcuts a plugin's view sends to the app while it has the keyboard,
+ *  each pressed with Ctrl: "n", "shift+c", or a key's code where Shift changes
+ *  its character. On macOS the native menu receives them. Closing a terminal
+ *  needs the keyboard in the terminals, so it is not among them. */
+export const VIEW_KEYS: string[] = isMac
+  ? []
+  : [
+      ...COMMANDS.filter((c) => c.id !== "close-terminal")
+        .flatMap((c) => c.keys ?? [])
+        .filter((keys) => keys[0] === MOD)
+        .map((keys) => {
+          const key = keys[keys.length - 1].toLowerCase();
+          if (!keys.includes(SHIFT)) return key;
+          return `shift+${{ "[": "BracketLeft", "]": "BracketRight" }[key] ?? key}`;
+        }),
+      // maximizes the view, which the review's screen handles
+      "shift+m",
+    ];

@@ -49,6 +49,7 @@ function keyMessage(combo) {
 }
 
 const host = connectFrame(frame, {
+  appKeys: () => (pending && pending.appKeys) || [],
   origin: location.origin,
   review: () => pending && pending.review,
   previous: () => (pending && pending.previous) || null,

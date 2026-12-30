@@ -22,6 +22,9 @@ export type MountOptions = {
   /** offer dictation to the view: "dictation" is listed in `init.capabilities`,
    *  and the test sends text with `say()` */
   dictation?: boolean;
+  /** the app's shortcuts that the view sends to it, as `init.app_keys`:
+   *  `["n", "shift+c"]` */
+  appKeys?: string[];
 };
 
 export type Message = PluginMessage;

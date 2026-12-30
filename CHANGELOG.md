@@ -41,6 +41,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Take the keyboard when you click the empty space beside a terminal's text.
 - Open the New session page with ⌘N while the keyboard is in a review's view on
   macOS.
+- Run the app's shortcuts, such as Ctrl+N and Ctrl+K, while the keyboard is in a
+  review's view on Windows.
 
 ## [0.9.1] - 2026-12-29
 
