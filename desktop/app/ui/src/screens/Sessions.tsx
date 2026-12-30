@@ -108,7 +108,7 @@ export function Sessions() {
   const layout = prefs.sessions.layout;
   const groups = useMemo(() => {
     const fetched = data?.sessions ?? [];
-    return layout === "list" ? null : grouped(fetched, (s) => groupKey(layout, s.repo, s.project, s.chat));
+    return layout === "list" ? null : grouped(fetched, (s) => groupKey(layout, s.repo, s.project, s.kind === "chat"));
   }, [data, layout]);
   const sessions = useMemo(
     () => (groups ? groups.flatMap(([, items]) => items) : (data?.sessions ?? [])),

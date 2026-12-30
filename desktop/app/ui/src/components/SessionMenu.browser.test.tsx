@@ -277,8 +277,7 @@ describe("marking a session unread", () => {
 });
 
 describe("moving a chat to a repository", () => {
-  const found = { repo: "acme/api", ref: "main", folder: "/code/api", kept: true };
-  const chat = { chat: true, repo: null, ref: null };
+  const chat = { kind: "chat", repo: null, ref: null } as const;
   const openDialog = async (fields: Partial<Session>) => {
     core.answer("moveChat", undefined);
     const { onClose } = await menu("/", fields);
@@ -292,21 +291,19 @@ describe("moving a chat to a repository", () => {
     expect(page.getByRole("menuitem", { name: "Move to a repository…" }).query()).toBeNull();
   });
 
-  test("starts with the repository its agent works in", async () => {
-    const { dialog, onClose } = await openDialog({ ...chat, chat_repo: found });
-    await expect.element(dialog.getByRole("button", { name: "Repository: acme/api" })).toBeVisible();
-    await userEvent.click(dialog.getByRole("button", { name: "Move", exact: true }));
-    await expect.poll(() => core.calls("moveChat")).toEqual([["claude-code", "s-1", "/code/api"]]);
-    await expect.element(page.getByTestId("toasts")).toHaveTextContent("Moved to acme/api");
-    expect(onClose).toHaveBeenCalled();
-  });
-
   test("takes a repository the person picks, and shows why one is refused", async () => {
-    app.folders = [{ folder: "/code/web", repo: "acme/web", branch: "main", exists: true }];
-    const { dialog } = await openDialog(chat);
+    app.folders = [
+      { folder: "/code/web", repo: "acme/web", branch: "main", exists: true },
+      // one that Pinrail has seen no session in
+      { folder: "/code/new", repo: null, branch: "main", exists: true },
+      { folder: "/notes", repo: null, branch: null, exists: true },
+    ];
+    const { dialog, onClose } = await openDialog(chat);
     const move = dialog.getByRole("button", { name: "Move", exact: true });
     await expect.element(move).toBeDisabled();
     await userEvent.click(dialog.getByRole("button", { name: "Repository: none" }));
+    await expect.element(dialog.getByRole("option", { name: /^\/code\/new/ })).toBeVisible();
+    expect(dialog.getByRole("option", { name: /^\/notes/ }).query()).toBeNull();
     await userEvent.click(dialog.getByRole("option", { name: /^\/code\/web/ }));
     await expect.element(dialog.getByRole("button", { name: "Repository: acme/web" })).toBeVisible();
     core.answer("moveChat", () => {
@@ -316,5 +313,16 @@ describe("moving a chat to a repository", () => {
     });
     await userEvent.click(move);
     await expect.element(dialog.getByRole("alert")).toHaveTextContent("This folder is not in a Git repository.");
+    core.answer("moveChat", undefined);
+    await userEvent.click(move);
+    await expect.element(page.getByTestId("toasts")).toHaveTextContent("Moved to acme/web");
+    expect(core.calls("moveChat").at(-1)).toEqual(["claude-code", "s-1", "/code/web"]);
+    expect(onClose).toHaveBeenCalled();
   });
+});
+
+test("deleting a chat says where its files stay", async () => {
+  await menu("/", { kind: "chat", repo: null, folder: "/data/chats/ses_1" });
+  await userEvent.click(page.getByRole("menuitem", { name: "Delete…" }));
+  await expect.element(page.getByRole("dialog")).toMatchTextContent("are not deleted: /data/chats/ses_1");
 });

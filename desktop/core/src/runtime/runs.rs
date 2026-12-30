@@ -360,13 +360,13 @@ impl super::Runtime {
         let folder = if start.chat && remote {
             let folder = server_chat_folder(&link, &start.agent, &session).await?;
             self.db
-                .create_chat(&start.agent, &session, &folder, &start.host, Utc::now())?;
+                .create_chat(&start.agent, &session, &folder, Utc::now())?;
             folder
         } else if start.chat {
-            // known first, or the sweep would delete its new folder
+            // known first, or the sweep would remove its new, empty folder
             let folder = self.chats.join(&session).to_string_lossy().into_owned();
             self.db
-                .create_chat(&start.agent, &session, &folder, LOCAL, Utc::now())?;
+                .create_chat(&start.agent, &session, &folder, Utc::now())?;
             make_chat_folder(&folder)?;
             self.trust_chats(agent).await;
             folder
@@ -412,7 +412,8 @@ impl super::Runtime {
                     folder: &folder,
                     argv: &argv,
                     task: start.task.as_deref(),
-                    args: &args,
+                    // what starting it again needs: the rest is added then
+                    args: &start.args,
                     created_by: &start.created_by,
                     token_digest: &super::digest(&token),
                     session: Some(&session),
@@ -603,14 +604,17 @@ impl super::Runtime {
                 "Pinrail does not know the agent's own id for this session.".into(),
             )
         })?;
+        let own = session.folder.clone().unwrap_or_default();
+        let is_chat = session.kind == crate::db::SessionKind::Chat;
         if let Some(folder) = &resume.folder
-            && crate::db::in_chat_folder(&resume.session, folder)
+            && is_chat
+            && crate::db::in_chat_folder(&own, folder)
         {
             return Err(RunError::invalid("folder", crate::db::IN_CHAT_FOLDER));
         }
         // a chat resumed in a folder the person chose is one no longer
-        let chat = session.chat && resume.folder.as_ref().is_none_or(|f| f.is_empty());
-        let trust = trust_args(agent, chat, session.folder.as_deref().unwrap_or_default());
+        let chat = is_chat && resume.folder.as_ref().is_none_or(|f| f.is_empty());
+        let trust = trust_args(agent, chat, &own);
         let args = [resume.agent_args.clone(), trust].concat();
         let argv = agent
             .resume_with(&agent_session, &args)
@@ -620,7 +624,10 @@ impl super::Runtime {
         let remote = host != LOCAL;
         let link = self.ready_link(&host).ok_or(RunError::HostOffline)?;
         if chat && remote {
-            server_chat_folder(&link, &resume.agent, &resume.session).await?;
+            // the one a chat continued after /clear works in has the name of
+            // the session before it
+            let made_for = own.rsplit(['/', '\\']).next().unwrap_or(&resume.session);
+            server_chat_folder(&link, &resume.agent, made_for).await?;
         }
         let argv = if remote {
             self.with_server_files(&link, agent, argv).await

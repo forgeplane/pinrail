@@ -255,11 +255,9 @@ export type Session = {
   ref: string | null;
   /** the folder the agent works in, as the CLI found it */
   folder: string | null;
-  /** a session started with no folder of the person's, in one Pinrail made */
-  chat?: boolean;
-  /** the repository a chat's agent was last seen working in, and whether the
-   *  person chose to keep the session as a chat */
-  chat_repo?: { repo: string; ref: string | null; folder: string; kept: boolean } | null;
+  /** `chat` for a session started with no folder of the person's, in one
+   *  Pinrail made */
+  kind?: "session" | "chat";
   /** what the agent last said it is doing */
   status: SessionStatus | null;
   /** the stage the agent last said it started */

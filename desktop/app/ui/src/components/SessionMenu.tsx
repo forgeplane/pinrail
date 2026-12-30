@@ -143,7 +143,8 @@ export function SessionMenu({
       onPick: () => toggleArchive(session),
     },
   ];
-  if (session.chat)
+  const chat = session.kind === "chat";
+  if (chat)
     entries.push({ label: "Move to a repository…", icon: FolderGit2, asks: true, onPick: () => setMoving(true) });
   if (unread || seen)
     entries.push({
@@ -205,6 +206,11 @@ export function SessionMenu({
           and reviews that still wait are withdrawn. Its decided reviews stay in History, and the work items it holds
           are given up. This cannot be undone.
         </p>
+        {chat && session.folder ? (
+          <p className="dim menu-delete-files">
+            Files in the chat's folder are not deleted: <code>{session.folder}</code>
+          </p>
+        ) : null}
         <div className="dialog-actions">
           <button ref={keep} type="button" className="chrome-button" onClick={onClose}>
             Keep it

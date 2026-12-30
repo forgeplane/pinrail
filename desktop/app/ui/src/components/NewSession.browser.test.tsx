@@ -440,6 +440,20 @@ test("No folder starts a chat, and is kept until the session starts", async () =
   expect(app.started[0]).not.toHaveProperty("folder");
 });
 
+test("a filter for a folder does not choose No folder", async () => {
+  app.agents = [agent("claude-code", "Claude Code", true, true)];
+  await render(<NewSession />);
+  await userEvent.click(page.getByRole("button", { name: "Folder: /work/api" }));
+  const none = page.getByRole("option", { name: /^No folder/ });
+  await expect.element(none).toBeVisible();
+  await userEvent.keyboard("w");
+  await expect.element(none).not.toBeInTheDocument();
+  await userEvent.keyboard("{Backspace}o");
+  await expect.element(none).not.toBeInTheDocument();
+  await userEvent.keyboard("{Backspace}no f");
+  await expect.element(none).toBeVisible();
+});
+
 test("a chat starts on a server", async () => {
   app.agents = [agent("claude-code", "Claude Code", true, true)];
   app.boxAgents = [{ id: "claude-code", name: "Claude Code", found: true, skill: "", state: "connected" }];

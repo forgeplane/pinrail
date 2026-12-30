@@ -383,7 +383,7 @@ describe("chipOf", () => {
 });
 
 test("chats have a group of their own by project and by repository, apart from other sessions of no repository", () => {
-  const chat = session("chat", { last: 1 }, { repo: null, chat: true });
+  const chat = session("chat", { last: 1 }, { repo: null, kind: "chat" });
   const stray = session("stray", { last: 2 }, { repo: null });
   for (const grouping of ["project", "repository"] as const) {
     const groups = arrange([chat, stray, session("api", { last: 3 })], [], choose({ grouping }), NOW);

@@ -380,7 +380,7 @@ export function CommandPalette({
     if (filter === "sessions" && !q && onNewSession) {
       const current = listed?.find(isShown);
       // a chat's folder is its own
-      const folder = (!current?.chat && current?.folder) || undefined;
+      const folder = (current?.kind !== "chat" && current?.folder) || undefined;
       out.push({
         key: "new-session",
         group: "sessions",

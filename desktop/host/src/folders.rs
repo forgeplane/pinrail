@@ -12,7 +12,7 @@ const LISTED: usize = 500;
 
 /// `path` with a leading `~` read as the home folder; an empty path is the
 /// home folder itself. On Windows, `~\` leads a path too.
-fn expand(path: &str, home: &Path) -> PathBuf {
+pub fn expand(path: &str, home: &Path) -> PathBuf {
     match path.trim() {
         "" | "~" => home.to_path_buf(),
         path => match path

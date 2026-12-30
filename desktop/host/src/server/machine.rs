@@ -20,7 +20,6 @@ pub(super) async fn answer(
         | "machine.folder_states"
         | "machine.checkout"
         | "machine.chat"
-        | "machine.chat_remove"
         | "machine.transcript_turn"
         | "machine.turn_reply"
         | "machine.history" => {
@@ -201,9 +200,8 @@ pub(super) fn machine(method: &str, params: &Value, shared: &Shared) -> Result<V
         "machine.history" => {
             let limit = params["limit"].as_u64().unwrap_or(8) as usize;
             let chats = crate::chats::root(&data_dir(shared));
-            let found: Vec<Value> = pinrail_runtime::history::recent_folders(&home, limit)
+            let found: Vec<Value> = pinrail_runtime::history::recent_folders(&home, limit, &chats)
                 .into_iter()
-                .filter(|used| !pinrail_runtime::history::under(Path::new(&used.folder), &chats))
                 .map(|used| {
                     json!({
                         "branch": pinrail_runtime::checkout::branch(Path::new(&used.folder)),
@@ -232,13 +230,13 @@ pub(super) fn machine(method: &str, params: &Value, shared: &Shared) -> Result<V
             text("agent"),
             text("session"),
         ),
-        "machine.chat_remove" => crate::chats::remove(&data_dir(shared), text("session")),
         // the repository a folder is in, and its branch; null outside one
         "machine.checkout" => {
-            let found = pinrail_runtime::checkout::of(Path::new(text("folder")));
+            let folder = crate::folders::expand(text("folder"), &home);
+            let found = pinrail_runtime::checkout::of(&folder);
             Ok(found.map_or(
                 Value::Null,
-                |f| json!({ "repo": f.repo, "ref": f.reference }),
+                |f| json!({ "repo": f.repo, "ref": f.reference, "folder": folder }),
             ))
         }
         "machine.folder_states" => {

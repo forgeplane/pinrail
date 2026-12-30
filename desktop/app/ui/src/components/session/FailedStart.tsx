@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { errorMessage } from "../../api/client";
-import { runtime, type Run } from "../../api/runtime";
+import { LOCAL, runtime, type Run } from "../../api/runtime";
 import { exitText } from "../../lib/failedStart";
 import { agentOf } from "@pinrail/agent-icons";
 import type { NewSessionInitial } from "../NewSession";
@@ -37,6 +37,12 @@ export function FailedStart({ run, chat = false }: { run: Run; chat?: boolean })
   }, [run.id]);
 
   const resumed = run.kind === "resume";
+  // where it was to run: on the same host, in the same folder or a new one
+  // for a chat
+  const place = {
+    ...(chat ? { chat } : { folder: run.folder }),
+    ...(run.host !== LOCAL ? { host: run.host } : {}),
+  };
 
   /** Starts the agent in the run's folder: as it was, or afresh. */
   const again = async (fresh: boolean) => {
@@ -46,7 +52,7 @@ export function FailedStart({ run, chat = false }: { run: Run; chat?: boolean })
     try {
       const session = await startRun({
         agent: run.agent,
-        ...(chat ? { chat } : { folder: run.folder }),
+        ...place,
         task: fresh ? undefined : (launch!.task ?? undefined),
         args: fresh ? [] : launch!.args,
         local_id: crypto.randomUUID(),
@@ -61,7 +67,7 @@ export function FailedStart({ run, chat = false }: { run: Run; chat?: boolean })
 
   const edit = () => {
     const initial: NewSessionInitial = {
-      ...(chat ? { chat } : { folder: run.folder }),
+      ...place,
       agent: run.agent,
       task: launch?.task ?? undefined,
     };

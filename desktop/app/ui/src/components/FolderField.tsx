@@ -125,7 +125,9 @@ export function FolderField({
           .map((name) => paths.join(listing.found.path, name))
           .filter((path) => path !== expanded && !listed.some((f) => f.folder === path))
       : [];
-  const offersNone = noFolder && "no folder".includes(query);
+  // named by its first letters, so that a filter for a folder does not
+  // choose it on Enter
+  const offersNone = noFolder && (!query || (query.length > 1 && "no folder".startsWith(query)));
   const choices = [
     ...(offersNone ? [""] : []),
     ...(asTyped ? [expanded] : []),

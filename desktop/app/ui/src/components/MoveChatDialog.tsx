@@ -1,5 +1,4 @@
-// The dialog that moves a chat to a repository, from the session's menu. It
-// starts with the repository the agent works in, when Pinrail knows it.
+// The dialog that moves a chat to a repository, from the session's menu.
 
 import { ChevronDown, FolderGit2 } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
@@ -16,9 +15,8 @@ export function MoveChatDialog({ session, onClose }: { session: Session; onClose
   const toast = useToast();
   const titleId = useId();
   const name = agentOf(session.agent)?.label ?? session.agent;
-  const suggested = session.chat_repo ?? null;
   const { host } = session;
-  const [folder, setFolder] = useState(suggested?.folder ?? "");
+  const [folder, setFolder] = useState("");
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +24,7 @@ export function MoveChatDialog({ session, onClose }: { session: Session; onClose
   useEffect(() => {
     let current = true;
     runtime.recentFolders(host ?? undefined).then(
-      (found) => current && setFolders(found.filter((f) => f.repo)),
+      (found) => current && setFolders(found.filter((f) => f.repo || f.branch)),
       () => {},
     );
     return () => {
@@ -48,10 +46,7 @@ export function MoveChatDialog({ session, onClose }: { session: Session; onClose
   }, [host]);
   const browse = useCallback((path: string) => runtime.hostFolders(host!, path), [host]);
 
-  const isSuggested = !!suggested && folder === suggested.folder;
-  const known = isSuggested
-    ? { repo: suggested.repo, branch: suggested.ref }
-    : folders.find((f) => f.folder === folder);
+  const known = folders.find((f) => f.folder === folder);
   const choose = (picked: string) => {
     setFolder(picked);
     setError(null);
@@ -81,7 +76,7 @@ export function MoveChatDialog({ session, onClose }: { session: Session; onClose
       </div>
       <p className="dim">
         The session leaves <b>Chats</b> and belongs to the repository from now on. If {name} is running, it keeps
-        running. It starts in this folder the next time you resume it.
+        running. Pinrail starts it in this folder the next time you resume it.
       </p>
       <div className="new-session-folder">
         <button
@@ -95,11 +90,7 @@ export function MoveChatDialog({ session, onClose }: { session: Session; onClose
           <FolderGit2 size={15} aria-hidden />
           <span>
             {known?.repo ?? (folder ? baseName(folder) : "Choose a repository")}
-            {folder ? (
-              <small>
-                {[folder, known?.branch, isSuggested ? `${name} works here` : null].filter(Boolean).join(" · ")}
-              </small>
-            ) : null}
+            {folder ? <small>{[folder, known?.branch].filter(Boolean).join(" · ")}</small> : null}
           </span>
           <ChevronDown size={14} aria-hidden />
         </button>

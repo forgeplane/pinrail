@@ -59,8 +59,8 @@ pub use runs::{
 pub use schema::LATEST_MIGRATION;
 pub use search::{Found, ItemSearch};
 pub use sessions::{
-    Added, ChatRepo, DeletedSession, IN_CHAT_FOLDER, OpenStage, Pinned, SessionFilters, SessionRow,
-    StageRow, StatusKind, StatusRow, delivered_notice, in_chat_folder, status_notice,
+    Added, DeletedSession, IN_CHAT_FOLDER, MoveTo, OpenStage, Pinned, SessionFilters, SessionKind,
+    SessionRow, StageRow, StatusKind, StatusRow, delivered_notice, in_chat_folder, status_notice,
 };
 pub use workspaces::{WorkspaceChange, WorkspaceRefused, WorkspaceRow};
 

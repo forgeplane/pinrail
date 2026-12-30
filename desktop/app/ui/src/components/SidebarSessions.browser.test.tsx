@@ -136,7 +136,7 @@ test("pinned sessions and chats have sections of their own, which fold, and New 
   const sessions = [
     session({ id: "a", title: "Fix the login" }),
     session({ id: "p", title: "Disk cleanup", pinned_at: "2026-11-19T09:00:00Z" }),
-    session({ id: "c", title: "Explain lifetimes", repo: null, chat: true }),
+    session({ id: "c", title: "Explain lifetimes", repo: null, kind: "chat" }),
   ];
   core.answer("sessions", { sessions, total: sessions.length });
   core.answer("listReviews", { reviews: [], total: 0 });

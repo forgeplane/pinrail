@@ -11674,6 +11674,9 @@ a.session-ref {
   cursor: default;
   opacity: 0.6;
 }
+.menu-delete-files code {
+  overflow-wrap: anywhere;
+}
 .move-chat-dialog > p {
   margin: 0;
 }
@@ -11714,32 +11717,6 @@ a.session-ref {
   font-size: var(--text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.chat-repo-notice {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 8px 16px;
-  padding: 7px 8px 7px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg-raised);
-  font-size: var(--text-sm);
-}
-.chat-repo-notice p {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  color: var(--dim);
-  overflow-wrap: anywhere;
-}
-.chat-repo-notice b {
-  color: var(--text);
-  font-weight: 600;
-}
-.chat-repo-notice > svg {
-  flex: none;
-  color: var(--accent);
 }
 .new-session-choose {
   display: flex;

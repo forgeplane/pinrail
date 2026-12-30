@@ -3490,6 +3490,17 @@ fn folder_of_checkout(app: &App) -> String {
     checkout
 }
 
+/// Empties the folder of a chat, once its agent wrote its last file there.
+async fn empty(folder: &std::path::Path) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !folder.join("on_path").exists() {
+        assert!(Instant::now() < deadline, "the agent is still writing");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    std::fs::remove_dir_all(folder).unwrap();
+    std::fs::create_dir(folder).unwrap();
+}
+
 /// Starts a chat, and returns its run and its path in the API.
 async fn start_chat(app: &App) -> (Value, String) {
     let body = json!({"agent": "claude-code", "chat": true});
@@ -3529,11 +3540,11 @@ async fn a_chat_has_a_folder_of_its_own_and_no_repository() {
     assert_eq!(review["origin"]["repo"], Value::Null, "{review}");
     let (_, thread) = call(&app, "GET", &path, None).await;
     let shown = &thread["session"];
-    assert_eq!(shown["chat"], true);
+    assert_eq!(shown["kind"], "chat");
     assert_eq!(shown["repo"], Value::Null);
     assert_eq!(shown["folder"], folder);
 
-    // its folder is offered for no other session, and goes with it
+    // its folder is offered for no other session, and what is in it stays
     let (_, recent) = call(&app, "GET", "/api/v1/folders/recent", None).await;
     assert_eq!(recent["folders"], json!([]));
     app.state.session_files().sweep().unwrap();
@@ -3543,6 +3554,11 @@ async fn a_chat_has_a_folder_of_its_own_and_no_repository() {
     run_becomes(&app, id, |r| r["state"] == "ended").await;
     let (code, answer) = call(&app, "DELETE", &path, None).await;
     assert!(code.is_success(), "{answer}");
+    assert!(std::path::Path::new(folder).join("argv").exists());
+    // once it is empty, it goes
+    std::fs::remove_dir_all(folder).unwrap();
+    std::fs::create_dir(folder).unwrap();
+    app.state.session_files().sweep().unwrap();
     assert!(!std::path::Path::new(folder).exists());
 }
 
@@ -3565,21 +3581,16 @@ async fn a_chat_resumed_in_a_chosen_folder_is_a_session_of_its_repository() {
         call(&app, "GET", &path, None).await.1["session"].clone()
     };
     // in its own folder, made again if it is gone
-    std::fs::remove_dir_all(&own).unwrap();
+    empty(&own).await;
+    std::fs::remove_dir(&own).unwrap();
     let session = resumed(json!({})).await;
-    assert_eq!(session["chat"], true);
+    assert_eq!(session["kind"], "chat");
     assert!(own.is_dir());
 
     let chosen = folder(&app, "notes");
     let session = resumed(json!({"folder": chosen})).await;
-    assert_eq!(session["chat"], false);
+    assert_eq!(session["kind"], "session");
     assert_eq!(session["folder"], chosen);
-}
-
-/// The chat's agent says it works in `folder`, a checkout of `repo`.
-async fn works_in(app: &App, path: &str, repo: &str, folder: &str) -> Value {
-    let origin = json!({"repo": repo, "ref": "main", "folder": folder});
-    says(app, path, origin).await
 }
 
 /// The chat's agent sends a status from `origin`, by its own id for the
@@ -3595,40 +3606,64 @@ async fn says(app: &App, path: &str, origin: Value) -> Value {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_chat_moves_to_the_repository_its_agent_works_in_while_it_runs() {
+async fn a_chat_moves_to_a_repository_while_its_agent_runs() {
     let app = linked().await;
     let (run, path) = start_chat(&app).await;
     let own = run["folder"].as_str().unwrap();
     token(own).await;
-    let (_, thread) = call(&app, "GET", &path, None).await;
-    assert_eq!(thread["session"]["chat_repo"], Value::Null);
-    // a repository around the chat's folder is not one the agent works in
-    let around = std::path::Path::new(own).parent().unwrap();
-    let session = works_in(&app, &path, "dot/files", around.to_str().unwrap()).await;
-    assert_eq!(session["chat_repo"], Value::Null);
-
     let checkout = folder_of_checkout(&app);
-    let session = works_in(&app, &path, "acme/api", &checkout).await;
-    let offered = json!({"repo": "acme/api", "ref": "main", "folder": checkout, "kept": false});
-    assert_eq!(session["chat_repo"], offered);
+    // what its agent reports leaves it where it is
+    let session = says(
+        &app,
+        &path,
+        json!({"repo": "acme/api", "ref": "main", "folder": checkout}),
+    )
+    .await;
+    assert_eq!(session["kind"], "chat");
+    let id = session["id"].as_str().unwrap().to_string();
+    let filed = |repo: Option<&str>| {
+        let conn = rusqlite::Connection::open(app.state.config().db_path());
+        let found: Option<String> = conn
+            .unwrap()
+            .query_row(
+                "SELECT (SELECT name FROM repos WHERE id = n.repo_id) FROM notifications n
+                 WHERE session_id = ?1",
+                [&id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(found.as_deref(), repo);
+    };
+    common::db(&app)
+        .add_status(
+            "claude-code",
+            &id,
+            "A note",
+            pinrail_core::db::StatusKind::Note,
+            &Default::default(),
+            &[],
+        )
+        .unwrap()
+        .unwrap();
+    filed(None);
 
-    // kept as a chat, it is not offered again, and can still move
     let to = format!("{path}/repository");
-    let (code, answer) = call(&app, "PUT", &to, Some(json!({"folder": null}))).await;
-    assert_eq!(code, StatusCode::NO_CONTENT, "{answer}");
-    let session = works_in(&app, &path, "acme/api", &checkout).await;
-    assert_eq!(session["chat"], true);
-    assert_eq!(session["chat_repo"]["kept"], true);
-
+    for refused in [
+        json!({}),
+        json!({"folder": null}),
+        json!({"folder": folder(&app, "notes")}),
+    ] {
+        let (code, answer) = call(&app, "PUT", &to, Some(refused)).await;
+        assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY, "{answer}");
+    }
     let (code, answer) = call(&app, "PUT", &to, Some(json!({"folder": checkout}))).await;
     assert_eq!(code, StatusCode::NO_CONTENT, "{answer}");
     let (_, thread) = call(&app, "GET", &path, None).await;
     let session = &thread["session"];
-    assert_eq!(session["chat"], false);
-    assert_eq!(session["repo"], "acme/api");
-    assert_eq!(session["ref"], "main");
+    assert_eq!(session["kind"], "session");
+    assert_eq!(session["repo"], "checkout");
     assert_eq!(session["folder"], checkout);
-    assert_eq!(session["chat_repo"], Value::Null);
+    filed(Some("checkout"));
     let id = run["id"].as_str().unwrap();
     let (_, now) = call(&app, "GET", &format!("/api/v1/runs/{id}"), None).await;
     assert_ne!(now["state"], "ended", "{now}");
@@ -3636,10 +3671,48 @@ async fn a_chat_moves_to_the_repository_its_agent_works_in_while_it_runs() {
     // it stays there while its agent still runs in the chat's folder
     let session = says(&app, &path, json!({"folder": own})).await;
     assert_eq!(session["folder"], checkout);
-    assert_eq!(session["repo"], "acme/api");
+    assert_eq!(session["repo"], "checkout");
     // and it moves only once
     let (code, _) = call(&app, "PUT", &to, Some(json!({"folder": checkout}))).await;
     assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_cleared_goes_on_as_a_chat_in_the_same_folder() {
+    let app = linked().await;
+    let (run, path) = start_chat(&app).await;
+    let own = run["folder"].as_str().unwrap();
+    let token = token(own).await;
+    let id = run["id"].as_str().unwrap();
+    let process = common::db(&app).run(id).unwrap().unwrap().process.unwrap();
+    let cleared = json!({"event": "started", "source": "clear"});
+    let (status, _) = report(&app, "s-2", cleared, &process, &token).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let run = run_becomes(&app, id, |r| r["session"]["agent_session"] == "s-2").await;
+    let next = format!(
+        "/api/v1/sessions/claude-code/{}",
+        run["session"]["id"].as_str().unwrap()
+    );
+    let (_, thread) = call(&app, "GET", &next, None).await;
+    assert_eq!(thread["session"]["kind"], "chat");
+    assert_eq!(thread["session"]["folder"], own);
+
+    // the first session takes neither the folder nor, once empty, its place
+    empty(std::path::Path::new(own)).await;
+    let (code, answer) = call(&app, "DELETE", &path, None).await;
+    assert!(code.is_success(), "{answer}");
+    app.state.session_files().sweep().unwrap();
+    assert!(std::path::Path::new(own).is_dir());
+
+    // and a repository in it is still in the chat's own folder
+    let clone = std::path::Path::new(own).join("api");
+    let made = std::process::Command::new("git")
+        .args(["init", "-q", clone.to_str().unwrap()])
+        .status();
+    assert!(made.unwrap().success());
+    let to = format!("{next}/repository");
+    let (code, refused) = call(&app, "PUT", &to, Some(json!({"folder": clone}))).await;
+    assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -3654,21 +3727,15 @@ async fn a_chat_does_not_move_into_its_own_folder() {
         .status();
     assert!(made.unwrap().success());
 
-    // which would delete the repository with the session
-    let session = works_in(&app, &path, "acme/api", clone.to_str().unwrap()).await;
-    assert_eq!(session["chat_repo"], Value::Null);
     let to = json!({"folder": clone});
     for (method, action) in [("PUT", "repository"), ("POST", "resume")] {
         let at = format!("{path}/{action}");
         let (code, refused) = call(&app, method, &at, Some(to.clone())).await;
         assert!(code.is_client_error(), "{action}: {refused}");
-        assert!(
-            refused.to_string().contains("deletes with the chat"),
-            "{refused}"
-        );
+        assert!(refused.to_string().contains("own data folder"), "{refused}");
     }
     let (_, thread) = call(&app, "GET", &path, None).await;
-    assert_eq!(thread["session"]["chat"], true);
+    assert_eq!(thread["session"]["kind"], "chat");
 }
 
 #[tokio::test(flavor = "multi_thread")]

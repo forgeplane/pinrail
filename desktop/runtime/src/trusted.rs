@@ -39,6 +39,7 @@ pub(crate) fn edit(
     file: &Path,
     change: impl FnOnce(&mut Map<String, Value>) -> bool,
 ) -> io::Result<bool> {
+    // beside the path as given: Claude Code locks a link, not its target
     let _lock = Lock::take(file)?;
     // a link to the file stays one
     let file = std::fs::canonicalize(file)?;
@@ -67,7 +68,12 @@ pub(crate) fn edit(
 /// Writes `text` to the new file `fresh`, which only those who may read
 /// `file` can read.
 fn write_as(fresh: &Path, text: &str, file: &Path) -> io::Result<()> {
-    let mut out = std::fs::File::create(fresh)?;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    // never readable by others, even before it has the file's permissions
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut out = options.open(fresh)?;
     out.set_permissions(std::fs::metadata(file)?.permissions())?;
     out.write_all(text.as_bytes())?;
     out.sync_all()
@@ -185,6 +191,27 @@ mod tests {
         }
         // the others need no entry
         assert!(!trust("codex", home.path(), "/data/chats").unwrap());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_file_is_locked_beside_the_link_and_stays_linked() {
+        let home = tempfile::tempdir().unwrap();
+        let dotfiles = tempfile::tempdir().unwrap();
+        let real = dotfiles.path().join("claude.json");
+        std::fs::write(&real, "{}").unwrap();
+        let link = home.path().join(".claude.json");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let lock = Lock::take(&link).unwrap();
+        std::thread::scope(|scope| {
+            let trusting = scope.spawn(|| trust("claude-code", home.path(), "/data/chats"));
+            std::thread::sleep(Duration::from_millis(100));
+            assert_eq!(std::fs::read_to_string(&real).unwrap(), "{}");
+            drop(lock);
+            assert!(trusting.join().unwrap().unwrap());
+        });
+        assert!(link.is_symlink());
+        assert!(read(&real)["projects"]["/data/chats"].is_object());
     }
 
     #[test]

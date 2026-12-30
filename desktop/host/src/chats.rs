@@ -1,6 +1,7 @@
 //! The folders of the chats another computer starts here: sessions with no
 //! folder of the person's. They are kept apart from those of a Pinrail app
-//! on this machine, which deletes the ones it does not know.
+//! on this machine, which removes the empty ones it does not know. The files
+//! in them are the person's, and nothing here deletes them.
 
 use std::path::{Path, PathBuf};
 
@@ -44,20 +45,12 @@ pub fn make(
     Ok(json!({ "path": folder }))
 }
 
-/// Deletes the folder of the chat `session`, if it is there.
-pub fn remove(data_dir: &Path, session: &str) -> Result<Value, String> {
-    match std::fs::remove_dir_all(folder(data_dir, session)?) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
-        _ => Ok(json!({})),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn only_a_chats_own_folder_is_made_and_removed() {
+    fn only_a_folder_named_by_a_session_is_made() {
         let home = tempfile::tempdir().unwrap();
         let data = home.path().join("data");
         let made = make(&data, home.path(), &[], "codex", "ses_01A").unwrap();
@@ -68,12 +61,6 @@ mod tests {
                 make(&data, home.path(), &[], "codex", other).is_err(),
                 "{other}"
             );
-            assert!(remove(&data, other).is_err(), "{other}");
         }
-        assert!(folder.is_dir());
-        remove(&data, "ses_01A").unwrap();
-        assert!(!folder.exists());
-        // again, as when the answer was lost
-        remove(&data, "ses_01A").unwrap();
     }
 }

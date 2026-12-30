@@ -2248,6 +2248,9 @@ async fn a_chat_s_agent_trusts_its_folder_without_asking() {
         let run = setup.app.runtime().start(&chat).await.unwrap();
         let argv = file(Path::new(&run.folder).join("argv")).await;
         assert!(argv.contains(trusts), "{argv}");
+        // and starting it again adds it for the new folder only
+        let (_, args) = setup.app.runtime().run_launch(&run.id).unwrap().unwrap();
+        assert_eq!(args, [""; 0]);
         // only a folder Pinrail made is trusted so
         let folder = setup.folder(agent);
         let start = start(agent, &folder);

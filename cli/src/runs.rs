@@ -24,7 +24,7 @@ pub struct StartArgs {
     folder: Option<PathBuf>,
     /// Start a chat: a session with no folder of yours and no repository,
     /// for a question or a throwaway task. Pinrail makes a folder for it,
-    /// and deletes it with the session
+    /// and never deletes the files in it
     #[arg(long, conflicts_with = "folder")]
     chat: bool,
     /// The host to start it on, by its name or id in Settings › Hosts;

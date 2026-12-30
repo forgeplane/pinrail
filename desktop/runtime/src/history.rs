@@ -34,27 +34,40 @@ pub struct Used {
 /// there, the most recent first, at most `limit` of them. A folder two
 /// agents worked in is its most recent user's. Scratch folders, the
 /// worktrees agents make for themselves, the home folder itself and the
-/// root are left out: they are no project's.
-pub fn recent_folders(home: &Path, limit: usize) -> Vec<Used> {
+/// root are left out: they are no project's. So are those under `chats`,
+/// Pinrail's own.
+pub fn recent_folders(home: &Path, limit: usize, chats: &Path) -> Vec<Used> {
     // a home folder that is itself in a temporary folder, as a test's is,
     // has its projects there
-    recent_where(home, limit, &|folder| {
+    // an agent names the folder it is in by its real path
+    let real = std::fs::canonicalize(chats).unwrap_or_else(|_| chats.to_path_buf());
+    let of_chat = |folder: &Path| under(folder, chats) || under(folder, &real);
+    recent_where(home, limit, &of_chat, &|folder| {
         (!is_scratch(folder) || under(folder, home)) && !is_agent_worktree(folder)
     })
 }
 
-/// [`recent_folders`], keeping the folders `keep` says to.
-fn recent_where(home: &Path, limit: usize, keep: &dyn Fn(&Path) -> bool) -> Vec<Used> {
+/// [`recent_folders`], keeping the folders `keep` says to. Those `skip` names
+/// do not count among the newest entries a reader looks at.
+fn recent_where(
+    home: &Path,
+    limit: usize,
+    skip: &dyn Fn(&Path) -> bool,
+    keep: &dyn Fn(&Path) -> bool,
+) -> Vec<Used> {
     let mut found: Vec<Used> = Vec::new();
     let readers: [(&'static str, Vec<(String, SystemTime)>); 5] = [
         (
             "claude-code",
-            session_folders(&home.join(".claude/projects")),
+            session_folders(&home.join(".claude/projects"), skip),
         ),
-        ("codex", codex(&home.join(".codex/sessions"))),
+        ("codex", codex(&home.join(".codex/sessions"), skip)),
         ("opencode", opencode(&home.join(".local/share/opencode"))),
-        ("grok", grok(&home.join(".grok/sessions"))),
-        ("pi", session_folders(&home.join(".pi/agent/sessions"))),
+        ("grok", grok(&home.join(".grok/sessions"), skip)),
+        (
+            "pi",
+            session_folders(&home.join(".pi/agent/sessions"), skip),
+        ),
     ];
     for (agent, folders) in readers {
         for (folder, at) in folders {
@@ -62,7 +75,7 @@ fn recent_where(home: &Path, limit: usize, keep: &dyn Fn(&Path) -> bool) -> Vec<
             if !path.is_absolute() || path.parent().is_none() || same_folder(path, home) {
                 continue;
             }
-            if !path.is_dir() || !keep(path) {
+            if !path.is_dir() || skip(path) || !keep(path) {
                 continue;
             }
             let used_at = DateTime::<Utc>::from(at);
@@ -173,8 +186,8 @@ pub fn is_agent_worktree(folder: &Path) -> bool {
 }
 
 /// The entries of `dir` that `wanted` keeps, each with when it last
-/// changed, the newest first, and at most [`NEWEST`] of them.
-fn newest(dir: &Path, wanted: &dyn Fn(&Path) -> bool) -> Vec<(PathBuf, SystemTime)> {
+/// changed, the newest first.
+fn by_age(dir: &Path, wanted: &dyn Fn(&Path) -> bool) -> Vec<(PathBuf, SystemTime)> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -188,6 +201,12 @@ fn newest(dir: &Path, wanted: &dyn Fn(&Path) -> bool) -> Vec<(PathBuf, SystemTim
         })
         .collect();
     found.sort_by_key(|(_, at)| std::cmp::Reverse(*at));
+    found
+}
+
+/// [`by_age`], at most [`NEWEST`] of them.
+fn newest(dir: &Path, wanted: &dyn Fn(&Path) -> bool) -> Vec<(PathBuf, SystemTime)> {
+    let mut found = by_age(dir, wanted);
     found.truncate(NEWEST);
     found
 }
@@ -215,19 +234,21 @@ fn folder_in(session: &Path) -> Option<String> {
 /// the project's path with its separators lost, which holds a file for
 /// each session. The newest session of each of the newest projects says
 /// where it ran.
-fn session_folders(root: &Path) -> Vec<(String, SystemTime)> {
-    newest(root, &|path| path.is_dir())
+fn session_folders(root: &Path, skip: &dyn Fn(&Path) -> bool) -> Vec<(String, SystemTime)> {
+    by_age(root, &|path| path.is_dir())
         .into_iter()
         .filter_map(|(project, _)| {
             let (session, at) = newest(&project, &is_session_file).into_iter().next()?;
             Some((folder_in(&session)?, at))
         })
+        .filter(|(folder, _)| !skip(Path::new(folder)))
+        .take(NEWEST)
         .collect()
 }
 
 /// Codex: a session file in a folder for its year, month and day under
 /// `root`. The newest days are read until enough sessions are found.
-fn codex(root: &Path) -> Vec<(String, SystemTime)> {
+fn codex(root: &Path, skip: &dyn Fn(&Path) -> bool) -> Vec<(String, SystemTime)> {
     // the names sort as the dates do
     let latest = |dir: &Path| -> Vec<PathBuf> {
         let mut dirs: Vec<PathBuf> = std::fs::read_dir(dir)
@@ -245,8 +266,10 @@ fn codex(root: &Path) -> Vec<(String, SystemTime)> {
     for year in latest(root) {
         for month in latest(&year) {
             for day in latest(&month) {
-                for (session, at) in newest(&day, &is_session_file) {
-                    if let Some(folder) = folder_in(&session) {
+                for (session, at) in by_age(&day, &is_session_file) {
+                    if let Some(folder) =
+                        folder_in(&session).filter(|folder| !skip(Path::new(folder)))
+                    {
                         found.push((folder, at));
                     }
                     if found.len() >= NEWEST {
@@ -261,13 +284,15 @@ fn codex(root: &Path) -> Vec<(String, SystemTime)> {
 
 /// Grok: a folder for each project under `root`, named after the project's
 /// path, percent-encoded.
-fn grok(root: &Path) -> Vec<(String, SystemTime)> {
-    newest(root, &|path| path.is_dir())
+fn grok(root: &Path, skip: &dyn Fn(&Path) -> bool) -> Vec<(String, SystemTime)> {
+    by_age(root, &|path| path.is_dir())
         .into_iter()
         .filter_map(|(project, at)| {
             let name = project.file_name()?.to_str()?;
             Some((percent_decoded(name)?, at))
         })
+        .filter(|(folder, _)| !skip(Path::new(folder)))
+        .take(NEWEST)
         .collect()
 }
 
@@ -444,7 +469,7 @@ mod tests {
             options.open(path).unwrap().set_modified(at).unwrap();
         }
         fn recent(&self, limit: usize) -> Vec<(String, &'static str)> {
-            recent_where(self.path(), limit, &|_| true)
+            recent_where(self.path(), limit, &|_| false, &|_| true)
                 .into_iter()
                 .map(|used| (used.folder, used.agent))
                 .collect()
@@ -614,9 +639,44 @@ mod tests {
         assert_eq!(home.recent(1), [(api, "pi")]);
         // a computer with no agent has no history
         assert_eq!(
-            recent_where(tempfile::tempdir().unwrap().path(), 8, &|_| true),
+            recent_where(tempfile::tempdir().unwrap().path(), 8, &|_| false, &|_| {
+                true
+            }),
             []
         );
+    }
+
+    #[test]
+    fn many_chats_do_not_hide_the_projects_used_before_them() {
+        let home = Home::new();
+        let (api, web) = (home.project("api"), home.project("web"));
+        let cwd = |folder: &str| format!("{{\"cwd\": {}}}\n", serde_json::json!(folder));
+        let codex = |n: usize, folder: &str, minutes| {
+            let file = format!(".codex/sessions/2026/12/30/{n}.jsonl");
+            home.file(&file, &cwd(folder), minutes);
+        };
+        home.file(".claude/projects/-api/a.jsonl", &cwd(&api), 90);
+        codex(99, &web, 90);
+        let chats = home.path().join("data/chats");
+        for n in 0..NEWEST + 2 {
+            let chat = chats.join(format!("ses_{n}"));
+            std::fs::create_dir_all(&chat).unwrap();
+            // the real path, as an agent names it
+            let chat = std::fs::canonicalize(chat).unwrap().display().to_string();
+            let chat = chat.trim_start_matches(r"\\?\");
+            home.file(
+                &format!(".claude/projects/-chat-{n}/a.jsonl"),
+                &cwd(chat),
+                1,
+            );
+            codex(n, chat, 1);
+        }
+        let mut found: Vec<String> = recent_folders(home.path(), 8, &chats)
+            .into_iter()
+            .map(|used| used.folder)
+            .collect();
+        found.sort();
+        assert_eq!(found, [api, web]);
     }
 
     #[test]

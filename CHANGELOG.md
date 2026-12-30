@@ -30,9 +30,8 @@ The `pinrail` command ships inside the app and carries the app's version.
   --chat`, on this computer or on a remote host. Chats have their own section in
   the sidebar and their own group on the Sessions page. See the
   [docs](https://pinrail.dev/docs/using/sessions/#start-a-chat-without-a-folder).
-- Move a chat to a repository, with **Move** in the notice that shows when its
-  agent works in one, or with **Move to a repository…** in the session's menu.
-  See the
+- Move a chat to a repository with **Move to a repository…** in the session's
+  menu. See the
   [docs](https://pinrail.dev/docs/using/sessions/#move-a-chat-to-a-repository).
 
 ### Changed

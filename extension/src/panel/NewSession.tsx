@@ -302,10 +302,11 @@ export function NewSession({ onStarted, onCancel }: { onStarted: (s: SessionRef)
   // on a remote host, an agent that Pinrail would never hear from
   const unconnected = Boolean(server && !reading && chosen && mustConnect(chosen));
   const recent = chat ? undefined : folders.find((f) => f.folder === folder);
-  const offersChat = "no folder".includes(query.trim().toLowerCase());
-  const matching = folders.filter((f) =>
-    `${f.folder} ${f.repo ?? ""}`.toLowerCase().includes(query.trim().toLowerCase()),
-  );
+  // named by its first letters, so that a filter for a folder does not
+  // choose it on Enter
+  const filter = query.trim().toLowerCase();
+  const offersChat = !filter || (filter.length > 1 && "no folder".startsWith(filter));
+  const matching = folders.filter((f) => `${f.folder} ${f.repo ?? ""}`.toLowerCase().includes(filter));
   const ready =
     Boolean(chosen?.installed && (chat || folder.trim())) &&
     !starting &&

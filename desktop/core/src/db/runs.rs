@@ -629,6 +629,9 @@ impl Db {
             return Ok(RunResolved::Mismatch(Box::new(row)));
         }
         let (id, created) = super::sessions::find_or_create(&tx, agent, agent_session, now)?;
+        if let Some((_, from)) = row.session.as_ref().filter(|_| created) {
+            super::sessions::continue_chat(&tx, agent, from, &id)?;
+        }
         let bound = bind_in(&tx, &row, &id, origin, now)?;
         tx.commit()?;
         Ok(RunResolved::Session { id, created, bound })

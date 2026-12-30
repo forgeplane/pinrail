@@ -861,27 +861,3 @@ test("switching back to the summary focuses this thread's reply box", async () =
     other.remove();
   }
 });
-
-describe("a chat whose agent works in a repository", () => {
-  const chat_repo = { repo: "acme/api", ref: "main", folder: "/code/api", kept: false };
-  const notice = () => page.getByRole("region", { name: "Move this chat to a repository" });
-
-  test("offers to move there, or to stay a chat", async () => {
-    core.answer("moveChat", undefined);
-    await open([], { id: "s-1", chat: true, repo: null, chat_repo });
-    await expect.element(notice()).toMatchTextContent("Claude Code now works in acme/api");
-    await userEvent.click(notice().getByRole("button", { name: "Move", exact: true }));
-    await userEvent.click(notice().getByRole("button", { name: "Keep as a chat" }));
-    await expect
-      .poll(() => core.calls("moveChat"))
-      .toEqual([
-        ["claude-code", "s-1", "/code/api"],
-        ["claude-code", "s-1", null],
-      ]);
-  });
-
-  test("does not ask again once kept as a chat", async () => {
-    await open([], { id: "s-1", chat: true, repo: null, chat_repo: { ...chat_repo, kept: true } });
-    expect(notice().query()).toBeNull();
-  });
-});

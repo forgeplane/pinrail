@@ -55,10 +55,9 @@ pub fn recent(db: &Db, history: Option<&Path>, chats: &Path) -> rusqlite::Result
         })
         .collect();
     let suggested = history
-        .map(|home| pinrail_runtime::history::recent_folders(home, SUGGESTED))
+        .map(|home| pinrail_runtime::history::recent_folders(home, SUGGESTED, chats))
         .unwrap_or_default()
         .into_iter()
-        .filter(|used| !pinrail_runtime::history::under(Path::new(&used.folder), chats))
         .map(|used| Suggested {
             branch: branch(Path::new(&used.folder)),
             folder: used.folder,

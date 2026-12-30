@@ -1193,14 +1193,8 @@ impl Reviews {
         Ok(())
     }
 
-    /// Moves a chat to a repository, or with `None` keeps it as a chat, and
-    /// stops offering to move it.
-    pub fn move_chat(
-        &self,
-        agent: &str,
-        id: &str,
-        to: Option<&crate::db::ChatRepo>,
-    ) -> Result<(), Error> {
+    /// Moves a chat to a repository.
+    pub fn move_chat(&self, agent: &str, id: &str, to: &crate::db::MoveTo) -> Result<(), Error> {
         let Some(event_id) = self.db.move_chat(agent, id, to)? else {
             return Err(Error::invalid("", "only a chat moves to a repository"));
         };

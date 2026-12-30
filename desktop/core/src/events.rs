@@ -49,7 +49,7 @@ pub const SESSION_PINNED: &str = "session_pinned";
 pub const SESSION_UNPINNED: &str = "session_unpinned";
 /// The person renamed a session, or gave it back the name Pinrail gave it.
 pub const SESSION_RENAMED: &str = "session_renamed";
-/// The person moved a chat to a repository, or kept it as a chat.
+/// The person moved a chat to a repository.
 pub const SESSION_MOVED: &str = "session_moved";
 /// The person deleted a session.
 pub const SESSION_DELETED: &str = "session_deleted";

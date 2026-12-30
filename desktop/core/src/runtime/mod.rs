@@ -1193,7 +1193,6 @@ impl Follower {
             // a server's agents take the app's skill as it is now
             Side::Server(_) => {
                 update_skills_later(app.clone(), host.clone());
-                remove_chats_later(app.clone());
                 pair_later(app.clone(), host.clone());
             }
         }
@@ -1252,33 +1251,6 @@ impl Follower {
             _ => {}
         }
     }
-}
-
-/// Deletes, in the background, the folders of the chats whose session is
-/// gone on the servers that are linked. The others' go once they are.
-pub fn remove_chats_later(app: Arc<Pinrail>) {
-    tokio::spawn(async move {
-        let runtime = app.runtime();
-        for host in runtime.db.hosts().unwrap_or_default() {
-            let gone = runtime.db.chats_to_remove(&host.id).unwrap_or_default();
-            let Some(link) = runtime.ready_link(&host.id).filter(|_| !gone.is_empty()) else {
-                continue;
-            };
-            for session in gone {
-                let removed = link
-                    .call(
-                        "machine.chat_remove",
-                        serde_json::json!({ "session": session }),
-                    )
-                    .await;
-                if let Err(error) = removed {
-                    tracing::warn!("deleting a chat's folder on {} failed: {error}", host.id);
-                } else if let Err(error) = runtime.db.chat_removed(&session) {
-                    tracing::warn!("recording a chat's deleted folder failed: {error}");
-                }
-            }
-        }
-    });
 }
 
 /// Asks the host again which agents it finds, in the background, unless

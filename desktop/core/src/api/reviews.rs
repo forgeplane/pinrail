@@ -19,7 +19,8 @@ use super::guard::{Authorized, SessionsMessage};
 use super::parse_body;
 use crate::Pinrail;
 use crate::db::{
-    MessageRow, OpenStage, Report, ReportEvent, SessionFilters, SessionRow, StageRow, StatusKind,
+    MessageRow, OpenStage, Report, ReportEvent, SessionFilters, SessionKind, SessionRow, StageRow,
+    StatusKind,
 };
 use crate::error::Error;
 use crate::markdown::Head;
@@ -715,8 +716,7 @@ pub(crate) fn session_json(session: &SessionRow) -> Value {
         "element": session.element,
         "archived_at": session.archived_at.map(crate::reviews::iso),
         "pinned_at": session.pinned_at.map(crate::reviews::iso),
-        "chat": session.chat,
-        "chat_repo": session.chat_repo.as_ref().map(crate::db::ChatRepo::to_json),
+        "kind": session.kind.as_str(),
         "project": session.project.as_ref().map(crate::db::ProjectRef::to_json),
         "first_at": iso(session.first_at),
         "last_at": iso(session.last_at),
@@ -929,7 +929,6 @@ async fn delete_session(
     state.reviews().delete_session(&agent, &id)?;
     state.browser_link().forget_session(&agent, &id);
     state.session_files().remove(&agent, &id);
-    crate::runtime::remove_chats_later(state.clone());
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -971,7 +970,7 @@ async fn unpin(
 }
 
 /// Moves a chat to the repository `folder` is in, on the host the session
-/// runs on, or with null keeps it as a chat: 204. Its agent keeps running.
+/// runs on: 204. Its agent keeps running.
 async fn move_chat(
     _person: super::guard::Person,
     State(state): State<Arc<Pinrail>>,
@@ -980,33 +979,25 @@ async fn move_chat(
 ) -> Result<StatusCode, ApiError> {
     let (agent, id) = known(&state, agent, id)?;
     let to = match body.get("folder") {
-        Some(Value::Null) => None,
-        Some(Value::String(folder)) if !folder.trim().is_empty() => Some(
-            repo_of(
-                &state,
-                &state.reviews().session_row(&agent, &id)?,
-                folder.trim(),
-            )
-            .await?,
-        ),
-        _ => return Err(Error::invalid("/folder", "must be a folder or null").into()),
+        Some(Value::String(folder)) if !folder.trim().is_empty() => {
+            let session = state.reviews().session_row(&agent, &id)?;
+            checkout_of(&state, &session, folder.trim()).await?
+        }
+        _ => return Err(Error::invalid("/folder", "must be a folder").into()),
     };
-    state.reviews().move_chat(&agent, &id, to.as_ref())?;
+    state.reviews().move_chat(&agent, &id, &to)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// The repository `folder` is in, on the host the session runs on.
-async fn repo_of(
+/// The checkout `folder` is in, on the host the chat runs on.
+async fn checkout_of(
     state: &Pinrail,
     session: &SessionRow,
     folder: &str,
-) -> Result<crate::db::ChatRepo, ApiError> {
-    if crate::db::in_chat_folder(&session.id, folder) {
+) -> Result<crate::db::MoveTo, ApiError> {
+    let own = session.folder.as_deref().unwrap_or_default();
+    if session.kind == SessionKind::Chat && crate::db::in_chat_folder(own, folder) {
         return Err(Error::invalid("/folder", crate::db::IN_CHAT_FOLDER).into());
-    }
-    // the one its agent reported needs no look at the host
-    if let Some(reported) = session.chat_repo.clone().filter(|r| r.folder == folder) {
-        return Ok(reported);
     }
     let found = match &session.host {
         Some(host) => super::hosts::server_link(state, host)?
@@ -1032,11 +1023,11 @@ async fn repo_of(
     let Some(repo) = found["repo"].as_str() else {
         return Err(Error::invalid("/folder", "This folder is not in a Git repository.").into());
     };
-    Ok(crate::db::ChatRepo {
+    Ok(crate::db::MoveTo {
         repo: repo.to_string(),
         reference: found["ref"].as_str().map(str::to_string),
-        folder: folder.to_string(),
-        kept: false,
+        // as a host reads it, without a leading ~
+        folder: found["folder"].as_str().unwrap_or(folder).to_string(),
     })
 }
 

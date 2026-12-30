@@ -315,7 +315,7 @@ export function arrange(sessions: Session[], pending: Review[], choices: Choices
     repo: string | null | undefined,
   ): [string, string] => (project ? [`project:${project.id}`, project.name] : [repo ?? "", repo ?? "No repository"]);
   const keyOf = (row: Row): [string, string] => {
-    if (row.session.chat && (choices.grouping === "project" || choices.grouping === "repository")) {
+    if (row.session.kind === "chat" && (choices.grouping === "project" || choices.grouping === "repository")) {
       return [CHATS, "Chats"];
     }
     switch (choices.grouping) {

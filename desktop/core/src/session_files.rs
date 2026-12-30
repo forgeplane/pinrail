@@ -89,12 +89,33 @@ impl SessionFiles {
         Ok((plain && self.db.has_session(agent, id)?).then_some(path))
     }
 
-    /// Deletes a session's files, and the folder it had as a chat.
+    /// Deletes a session's files, and the folder it had as a chat when
+    /// that is empty.
     pub fn remove(&self, agent: &str, id: &str) {
         if let Some(folder) = self.folder(agent, id) {
             let _ = fs::remove_dir_all(folder.parent().unwrap_or(&folder));
-            let _ = fs::remove_dir_all(self.chats.join(id));
         }
+        if let Err(error) = self.sweep_chats() {
+            tracing::warn!("removing the empty folders of chats failed: {error}");
+        }
+    }
+
+    /// Removes the folders of chats that are empty and that no session or
+    /// running agent works in. One that holds a file stays: what an agent
+    /// made in a chat is the person's.
+    fn sweep_chats(&self) -> Result<(), Error> {
+        for chat in fs::read_dir(&self.chats).into_iter().flatten().flatten() {
+            let folder = chat.path();
+            // a link is no folder Pinrail made
+            let plain = chat.file_type().is_ok_and(|t| t.is_dir());
+            let empty =
+                plain && fs::read_dir(&folder).is_ok_and(|mut inside| inside.next().is_none());
+            if empty && !self.db.uses_folder(&folder.to_string_lossy())? {
+                // which refuses a folder that is not empty
+                let _ = fs::remove_dir(&folder);
+            }
+        }
+        Ok(())
     }
 
     /// Deletes the files of the sessions the core no longer knows, however
@@ -103,13 +124,7 @@ impl SessionFiles {
         let mut deleted = 0;
         // a link is never followed, so that nothing outside is deleted
         let folders = |entry: &fs::DirEntry| entry.file_type().is_ok_and(|t| t.is_dir());
-        for chat in fs::read_dir(&self.chats).into_iter().flatten().flatten() {
-            let id = chat.file_name().to_string_lossy().into_owned();
-            if folders(&chat) && !self.db.has_session_id(&id)? {
-                let _ = fs::remove_dir_all(chat.path());
-                deleted += 1;
-            }
-        }
+        self.sweep_chats()?;
         let Ok(agents) = fs::read_dir(&self.root) else {
             return Ok(deleted);
         };
