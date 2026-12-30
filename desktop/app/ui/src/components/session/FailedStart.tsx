@@ -99,7 +99,7 @@ export function FailedStart({ run, chat = false }: { run: Run; chat?: boolean })
             disabled={starting}
             onClick={() => void again(true)}
           >
-            {starting ? `Starting ${name}…` : "Start a new session in this folder"}
+            {starting ? `Starting ${name}…` : chat ? "Start a new chat" : "Start a new session in this folder"}
           </button>
         ) : (
           <>

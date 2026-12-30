@@ -31,14 +31,14 @@ A chat is a session for a question or a throwaway task that belongs to none of y
 - Pinrail creates an empty folder for the chat in its own data folder, and the agent works there. On a [remote host](/docs/using/remote-hosts/), the folder is on that host.
 - Deleting the session does not delete the files in the chat's folder. The dialog that confirms it shows the path. On this computer, Pinrail removes the folder once it is empty.
 - A chat has no repository. It shows in every workspace, and in the **Chats** section of the sidebar when sessions are grouped by project or by repository.
-- Claude Code, Copilot CLI, Antigravity CLI and Grok do not ask whether you trust a chat's folder. Other agents, such as Cursor, may ask. For Claude Code and Copilot CLI, Pinrail adds its folder of chats to the trusted folders in the agent's own configuration. For Antigravity CLI and Grok, it starts the agent with an argument that trusts the folder. This entry stays in the configuration, and covers everything in the folder of chats, such as a repository that an agent clones there.
+- Claude Code, Copilot CLI, Antigravity CLI and Grok do not ask whether you trust a chat's folder. Other agents, such as Cursor, may ask. For Antigravity CLI and Grok, Pinrail starts the agent with an argument that trusts the folder. For Claude Code and Copilot CLI, it adds its folder of chats to the trusted folders in the agent's own configuration. This entry stays there until you remove it, and covers everything in the folder of chats, such as a repository that an agent clones there. If Pinrail cannot change the configuration, the agent asks as usual.
 
 ### Move a chat to a repository
 
 A chat can turn into work on a repository, for example when its agent creates or clones one. Choose **Move to a repository…** in the session's **…** menu, pick the repository, and click **Move**.
 
 - The session then belongs to the repository and is no longer under **Chats**. If its agent is running, it keeps running. Pinrail starts it in the repository's folder the next time you resume it.
-- Agents treat the new folder differently when they resume. Claude Code continues in the repository. Codex asks which of the two folders to use. Pi asks whether to fork the session into the repository, which adds a second session in Pinrail. Copilot CLI and OpenCode continue in the chat's folder, so tell them to work in the repository. Other agents may ask whether you trust the repository's folder.
+- Agents treat the new folder differently when they resume. Claude Code continues in the repository. Codex asks which of the two folders to use. Pi asks whether to fork the session into the repository, which adds a second session in Pinrail. Copilot CLI and OpenCode continue in the chat's folder, so tell them to work in the repository. If that folder was empty, Pinrail removes it once the agent stops: Copilot CLI then continues in the repository, and OpenCode asks you to choose a folder. Other agents may ask whether you trust the repository's folder.
 - Reviews and questions that the chat sent before the move keep having no repository.
 - A chat cannot move to a repository inside the folder that Pinrail created for it, because that folder is part of Pinrail's own data. Ask the agent to move the repository to a folder of yours, then move the chat there.
 

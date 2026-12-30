@@ -604,6 +604,7 @@ impl super::Runtime {
                 "Pinrail does not know the agent's own id for this session.".into(),
             )
         })?;
+        let before = session.clone();
         let own = session.folder.clone().unwrap_or_default();
         let is_chat = session.kind == crate::db::SessionKind::Chat;
         if let Some(folder) = &resume.folder
@@ -741,6 +742,11 @@ impl super::Runtime {
             .spawn(&link, run, &argv, resume.cols, resume.rows, token)
             .await;
         self.spawns().resuming.remove(&key);
+        if result.is_err() && resume.folder.as_ref().is_some_and(|f| !f.is_empty()) {
+            // it did not start in the chosen folder: the next resume is in
+            // the session's own again
+            self.db.restore_session_folder(&before)?;
+        }
         result
     }
 

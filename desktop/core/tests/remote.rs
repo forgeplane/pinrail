@@ -3193,9 +3193,20 @@ async fn a_chat_on_a_server_has_a_trusted_folder_there_that_stays() {
         assert!(Instant::now() < deadline, "still running: {shown}");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    std::fs::remove_dir_all(&folder).unwrap();
     let size = json!({"cols": 80, "rows": 24});
     let resume = format!("/api/v1/sessions/claude-code/{next}/resume");
+
+    // refused in a folder the server does not have, it stays a chat
+    let gone = json!({"cols": 80, "rows": 24, "folder": "/no/such/folder"});
+    let (status, refused) = call(&linked.app, "POST", &resume, Some(gone)).await;
+    assert_eq!(status, 422, "{refused}");
+    assert_eq!(refused["error"], "folder_missing");
+    let next_session = format!("/api/v1/sessions/claude-code/{next}");
+    let (_, shown) = call(&linked.app, "GET", &next_session, None).await;
+    assert_eq!(shown["session"]["kind"], "chat", "{shown}");
+    assert_eq!(shown["session"]["folder"], json!(folder), "{shown}");
+
+    std::fs::remove_dir_all(&folder).unwrap();
     let (status, resumed) = call(&linked.app, "POST", &resume, Some(size)).await;
     assert_eq!(status, 201, "{resumed}");
     assert_eq!(resumed["run"]["folder"], json!(folder), "{resumed}");

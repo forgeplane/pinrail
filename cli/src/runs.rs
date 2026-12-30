@@ -28,8 +28,8 @@ pub struct StartArgs {
     #[arg(long, conflicts_with = "folder")]
     chat: bool,
     /// The host to start it on, by its name or id in Settings › Hosts;
-    /// this computer by default. Needs --folder: quote one that starts
-    /// with ~, for the home folder on the host
+    /// this computer by default. Needs --folder or --chat: quote a
+    /// folder that starts with ~, for the home folder on the host
     #[arg(long, requires = "folder")]
     host: Option<String>,
     /// The first task, typed in as the agent's first prompt

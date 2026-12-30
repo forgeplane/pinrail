@@ -812,6 +812,27 @@ impl Db {
         Ok(())
     }
 
+    /// Puts back the folder, the kind and the repository that `before` has,
+    /// after a resume in another folder failed.
+    pub fn restore_session_folder(&self, before: &SessionRow) -> rusqlite::Result<()> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let repo_id = super::repos::ensure(&tx, before.repo.as_deref(), Utc::now())?;
+        tx.execute(
+            "UPDATE sessions SET folder = ?3, kind = ?4, repo_id = ?5, ref = ?6
+             WHERE agent = ?1 AND id = ?2",
+            params![
+                before.agent,
+                before.id,
+                before.folder,
+                before.kind.as_str(),
+                repo_id,
+                before.reference
+            ],
+        )?;
+        tx.commit()
+    }
+
     /// Moves a chat, with its notifications, to the repository `to` names.
     /// The event's id; `None` when there is no such chat.
     pub fn move_chat(&self, agent: &str, id: &str, to: &MoveTo) -> rusqlite::Result<Option<i64>> {
