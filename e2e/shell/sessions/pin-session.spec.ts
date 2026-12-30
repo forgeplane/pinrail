@@ -1,5 +1,5 @@
 // Pinning a session: from a sidebar row's menu and the session header's,
-// the Pinned group at the top of the sidebar, live updates, and archiving,
+// the Pinned section at the top of the sidebar, live updates, and archiving,
 // which unpins it.
 
 import { expect, test, type APIRequestContext, type Page } from "../fixtures";
@@ -21,7 +21,7 @@ const sidebar = (page: Page) => page.getByRole("region", { name: "Repositories" 
 const firstGroup = (page: Page) => sidebar(page).locator(".sidebar-group").first();
 const row = (page: Page, title: string) => sidebar(page).locator(".sidebar-session-item").filter({ hasText: title });
 
-test("a session pinned from its sidebar row moves to the Pinned group, and is unpinned from its header", async ({
+test("a session pinned from its sidebar row moves to the Pinned section, and is unpinned from its header", async ({
   page,
 }) => {
   const run = Date.now();
@@ -34,7 +34,7 @@ test("a session pinned from its sidebar row moves to the Pinned group, and is un
   await row(page, title).getByTestId("sidebar-session-menu").click();
   await page.getByRole("menuitem", { name: "Pin", exact: true }).click();
   await expect(page.getByText(`Pinned ${title}`)).toBeVisible();
-  await expect(firstGroup(page).getByTestId("sidebar-group-name")).toHaveText("Pinned");
+  await expect(sidebar(page).getByRole("heading").first()).toHaveText("Pinned");
   await expect(firstGroup(page).locator(".sidebar-session-item").filter({ hasText: title })).toHaveCount(1);
   await expect(row(page, title)).toHaveCount(1);
   await expect(row(page, title).getByTestId("sidebar-session-pin")).toBeVisible();
@@ -46,11 +46,7 @@ test("a session pinned from its sidebar row moves to the Pinned group, and is un
   await page.getByRole("menuitem", { name: "Unpin" }).click();
   await expect(page.getByText(`Unpinned ${title}`)).toBeVisible();
   await expect(row(page, title).getByTestId("sidebar-session-pin")).toHaveCount(0);
-  await expect(
-    sidebar(page)
-      .getByTestId("sidebar-group-name")
-      .filter({ hasText: /^Pinned$/ }),
-  ).toHaveCount(0);
+  await expect(sidebar(page).getByRole("heading").filter({ hasText: "Pinned" })).toHaveCount(0);
 });
 
 test("a pin made elsewhere shows at once, and archiving the session unpins it", async ({ page }) => {

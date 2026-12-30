@@ -211,6 +211,10 @@ const sessionKey = (agent: string, id: string) => `${agent}/${id}`;
 
 /** The Pinned group's key, which no project, repository, status or time has. */
 export const PINNED_KEY = ":pinned";
+
+/** Whether a group is a section of the sidebar with a heading of its own,
+ *  beside the one that holds the other groups. */
+export const isSection = (group: Group) => group.kind === "pinned" || group.kind === "chats";
 const pinned = (row: Row) => !!row.session.pinned_at && !row.session.archived_at;
 
 function updatedKey(iso: string, now: number): string {
@@ -366,8 +370,9 @@ export function arrange(sessions: Session[], pending: Review[], choices: Choices
   const fixed = choices.grouping === "status" ? STATUS_GROUPS : choices.grouping === "updated" ? UPDATED_GROUPS : null;
   const all = [...groups.values()];
   if (fixed) all.sort((a, b) => fixed.findIndex((g) => g.key === a.key) - fixed.findIndex((g) => g.key === b.key));
-  // the Pinned group above the others, whatever the grouping
-  return [...all.filter((g) => g.kind === "pinned"), ...all.filter((g) => g.kind !== "pinned")];
+  // the pinned sessions above the others, whatever the grouping, then the chats
+  const first = (kind: Group["kind"]) => all.filter((g) => g.kind === kind);
+  return [...first("pinned"), ...first("chats"), ...all.filter((g) => !isSection(g))];
 }
 
 /**

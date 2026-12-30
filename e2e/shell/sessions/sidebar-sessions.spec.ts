@@ -142,9 +142,7 @@ test("the heading's menu groups, shows and filters the sessions, and the setting
   await report(page.request, "codex", theirs, { text: "Tidy up", kind: "start", origin: { repo, ref: "tidy-up" } });
 
   await page.goto("/#/");
-  const heading = region(page)
-    .getByRole("heading", { level: 2 })
-    .filter({ has: page.getByRole("button", { name: "Sessions options" }) });
+  const heading = region(page).getByRole("heading", { level: 2 }).last();
   await expect(heading).toHaveText("Repositories");
 
   // grouping by status names the heading after it, and survives a reload
@@ -230,9 +228,7 @@ test("grouped by project, a project's repositories share a group, and each sessi
   try {
     await setChoices(page.request, { grouping: "project" });
     await page.goto("/#/");
-    const heading = region(page)
-      .getByRole("heading", { level: 2 })
-      .filter({ has: page.getByRole("button", { name: "Sessions options" }) });
+    const heading = region(page).getByRole("heading", { level: 2 }).last();
     await expect(heading).toHaveText("Projects");
     await expect(group(page, name)).toBeVisible();
     // its avatar's letter stays white, whatever colour the row gives its icons
@@ -446,7 +442,7 @@ test("a change made elsewhere while the app saves its own is shown once the save
     };
   });
   await page.goto("/#/");
-  const clear = page.locator(".sidebar-sessions > h2").getByRole("button", { name: "Clear the sidebar's filters" });
+  const clear = region(page).getByRole("button", { name: "Clear the sidebar's filters" });
   await expect(clear).toBeVisible();
 
   // the core stores the app's save of the cleared filters, and its answer is held
@@ -475,11 +471,10 @@ test("a change made elsewhere while the app saves its own is shown once the save
   await expect(clear).toBeVisible();
 });
 
-test("a Clear filters button shows in the heading while a filter is on, and clears them", async ({ page }) => {
+test("a Clear filters button shows beside the options while a filter is on, and clears them", async ({ page }) => {
   await page.goto("/#/");
-  // the heading names what the sessions are grouped by
-  const heading = page.locator(".sidebar-sessions > h2");
-  const clear = heading.getByRole("button", { name: "Clear the sidebar's filters" });
+  const heading = region(page).getByRole("heading", { level: 2 }).last();
+  const clear = region(page).getByRole("button", { name: "Clear the sidebar's filters" });
   await expect(heading).toBeVisible();
   await expect(clear).toHaveCount(0);
 
@@ -496,10 +491,10 @@ test("a Clear filters button shows in the heading while a filter is on, and clea
   await clear.click();
   await settingSaved(page.request, (s) => s.sidebar.sessions.agents.length, 0);
   await settingSaved(page.request, (s) => s.sidebar.sessions.grouping, "status");
-  // beside the options button, at the heading's end
+  // beside the options button
   await setChoices(page.request, { ...DEFAULTS, agents: ["codex"] });
   await expect(clear).toBeVisible();
-  const options = heading.getByRole("button", { name: "Sessions options" });
+  const options = region(page).getByRole("button", { name: "Sessions options" });
   const [a, b] = [await clear.boundingBox(), await options.boundingBox()];
   expect(b!.x - (a!.x + a!.width)).toBeLessThan(6);
 });

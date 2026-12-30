@@ -29,7 +29,7 @@ You can also start an agent on a work item, from the item's panel or with **Add 
 A chat is a session for a question or a throwaway task that belongs to none of your projects. Choose **No folder** in the folder picker, or run `pinrail start <agent> --chat`.
 
 - Pinrail creates an empty folder for the chat in its own data folder, and the agent works there. Deleting the session deletes the folder and the files in it.
-- A chat has no repository. It shows in every workspace, and in the **Chats** group when sessions are grouped by project or by repository.
+- A chat has no repository. It shows in every workspace, and in the **Chats** section of the sidebar when sessions are grouped by project or by repository.
 - Agents that ask whether you trust a new folder do not ask about a chat's folder. For Claude Code and Copilot CLI, Pinrail adds its folder of chats to the trusted folders in the agent's own configuration. For Antigravity CLI and Grok, it starts the agent with an argument that trusts the folder.
 - A chat runs on this computer. The folder picker does not offer **No folder** for a remote host.
 
@@ -147,11 +147,11 @@ With nothing typed, <kbd>⌘K</kbd> also lists the sessions that need you, above
 
 ## Sessions in the sidebar
 
-The sidebar lists every session that is not archived, under its repository, in the *Repositories* section. Click a repository's name to see its reviews in the inbox, and click the arrow beside it to collapse or expand it. Click a session to open its thread.
+The sidebar lists every session that is not archived, under its repository, in the *Repositories* section. Pinned sessions and [chats](#start-a-chat-without-a-folder) have their own sections above it. Click a section's heading to collapse or expand it, and click **+** beside *Chats* to start a chat. Click a repository's name to see its reviews in the inbox, and click the arrow beside it to collapse or expand it. Click a session to open its thread.
 
 The agent's icon shows what the session is doing, as the agent's hooks or, for an agent that runs in Pinrail, its terminal report it: working, needs you, finished, idle or stopped. A session whose agent reports neither shows only what waits in it, because a status names the work and does not say whether the agent is still working. An amber count at the end of the row says how many questions and reviews wait in the session, and they are listed under it, each opening where you answer or decide it. A review that came from no session is listed under its repository. Hover over a session to see its full title, its state and what it waits for, its agent and its branch. A session on a remote host shows the host's name at the end of its row.
 
-The button at the right of the section's heading opens a menu:
+The button at the right of the first heading opens a menu:
 
 - **Grouping** groups the sessions by project, by repository, by status, by when they were last updated, or not at all. The heading takes the grouping's name. Grouped by project, a repository in no project is a group of its own, and in a project with several repositories each session names its repository.
 - **Ordering** chooses **Priority**, which lists the sessions that need you first, or the most recently updated first.

@@ -27,8 +27,9 @@ The `pinrail` command ships inside the app and carries the app's version.
   agent on a remote host.
 - Start a chat, a session without a folder or a repository, with **No folder**
   in the New session page's folder picker or with `pinrail start <agent>
-  --chat`. Chats have their own group in the sidebar and on the Sessions page.
-  See the [docs](https://pinrail.dev/docs/using/sessions/#start-a-chat-without-a-folder).
+  --chat`. Chats have their own section in the sidebar and their own group on the
+  Sessions page. See the
+  [docs](https://pinrail.dev/docs/using/sessions/#start-a-chat-without-a-folder).
 
 ### Changed
 

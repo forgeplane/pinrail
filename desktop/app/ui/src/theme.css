@@ -366,7 +366,7 @@ h1 {
   min-height: 0;
   overflow-y: auto;
   /* the last row comes to rest above the foot's fade */
-  padding: 4px 10px 20px;
+  padding: 0 10px 20px;
   /* a focused row is clear of the fades */
   scroll-padding: 8px 0 20px;
 }
@@ -643,36 +643,63 @@ h1 {
 }
 /* the sessions: groups that collapse, a session a row, and what waits under it */
 .sidebar-sessions {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
-/* outside what scrolls: inside, it would move as the scrolling bounces at
-   either end */
+.sidebar-section + .sidebar-section {
+  margin-top: 14px;
+}
 .sidebar-sessions h2 {
-  position: relative;
-  z-index: 1;
-  flex: none;
   display: flex;
   align-items: center;
+  box-sizing: border-box;
+  height: 30px;
+  margin: 0;
+  padding: 0 4px 0 10px;
   font-size: var(--text-2xs);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--faint);
-  margin: 0 10px;
-  padding: 4px 4px 4px 10px;
 }
-/* the sessions fade out as they pass under it */
-.sidebar-sessions h2::after {
+/* the list fades out at its top as it scrolls */
+.sidebar-sessions::before {
   content: "";
   position: absolute;
-  top: 100%;
+  z-index: 1;
+  top: 0;
   right: 0;
   left: 0;
   height: 8px;
   background: linear-gradient(to bottom, var(--sidebar), transparent);
   pointer-events: none;
+}
+/* folds the section; the arrow shows on hover and while it is folded */
+.sidebar-section-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+.sidebar-section-name:hover {
+  color: var(--dim);
+}
+.sidebar-section-name svg {
+  opacity: 0;
+}
+.sidebar-section-name:hover svg,
+.sidebar-section-name:focus-visible svg,
+.sidebar-section-name[aria-expanded="false"] svg {
+  opacity: 1;
 }
 /* the heading's buttons, together at its end */
 .sidebar-sessions-actions {

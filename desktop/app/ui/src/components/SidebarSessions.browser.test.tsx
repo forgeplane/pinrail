@@ -131,3 +131,50 @@ test("a session on a server names the server on its row", async () => {
   await expect.element(rows.nth(0).getByTitle("Runs on the host box")).toBeVisible();
   expect(rows.nth(1).getByTitle("Runs on the host box").query()).toBeNull();
 });
+
+test("pinned sessions and chats have sections of their own, which fold, and New chat starts one", async () => {
+  const sessions = [
+    session({ id: "a", title: "Fix the login" }),
+    session({ id: "p", title: "Disk cleanup", pinned_at: "2026-11-19T09:00:00Z" }),
+    session({ id: "c", title: "Explain lifetimes", repo: null, chat: true }),
+  ];
+  core.answer("sessions", { sessions, total: sessions.length });
+  core.answer("listReviews", { reviews: [], total: 0 });
+  const opened: unknown[] = [];
+  const open = (event: Event) => opened.push((event as CustomEvent).detail);
+  window.addEventListener("pinrail:start-agent", open);
+  await render(<SidebarSessions shown={null} />, { route: "/" });
+
+  await expect.element(page.getByRole("heading", { name: /^Chats/ })).toBeVisible();
+  const headings = page.getByRole("heading", { level: 2 });
+  expect(headings.elements().map((h) => h.textContent)).toEqual(["Pinned", "Chats", "Repositories"]);
+  // only the repository is a group
+  expect(
+    page
+      .getByTestId("sidebar-group-name")
+      .elements()
+      .map((e) => e.textContent),
+  ).toEqual(["acme/app"]);
+
+  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  await expect.element(page.getByText("Explain lifetimes")).not.toBeInTheDocument();
+  await expect.element(page.getByText("Disk cleanup")).toBeVisible();
+
+  await page.getByRole("button", { name: "New chat" }).click();
+  expect(opened).toEqual([{ chat: true, host: "local" }]);
+  window.removeEventListener("pinrail:start-agent", open);
+});
+
+test("without pinned sessions or chats, the sidebar has the one heading", async () => {
+  core.answer("sessions", { sessions: [session({ id: "a", title: "Fix the login" })], total: 1 });
+  core.answer("listReviews", { reviews: [], total: 0 });
+  await render(<SidebarSessions shown={null} />, { route: "/" });
+  await expect.element(page.getByText("Fix the login")).toBeVisible();
+  expect(
+    page
+      .getByRole("heading", { level: 2 })
+      .elements()
+      .map((h) => h.textContent),
+  ).toEqual(["Repositories"]);
+  await expect.element(page.getByRole("button", { name: "Repositories", exact: true })).not.toBeInTheDocument();
+});

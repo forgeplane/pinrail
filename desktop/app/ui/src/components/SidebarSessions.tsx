@@ -12,10 +12,10 @@ import {
   CornerDownRight,
   FilterX,
   FolderGit2,
-  MessageSquareText,
   GitBranch,
   MoreHorizontal,
   Pin,
+  Plus,
   SlidersHorizontal,
 } from "lucide-react";
 import { Fragment, memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -30,10 +30,10 @@ import {
   DETAILS,
   HEADINGS,
   NO_FILTERS,
-  PINNED_KEY,
   STATE_LABEL,
   arrange,
   filtersSet,
+  isSection,
   steadyOrder,
   waitingOf,
 } from "../lib/sidebarSessions";
@@ -41,6 +41,7 @@ import { NO_PROJECT } from "../lib/url";
 import { usePending, useProjects } from "../state/live";
 import { useSettings } from "../state/settings";
 import { AgentIcon } from "@pinrail/agent-icons";
+import type { NewSessionInitial } from "./NewSession";
 import { ReviewIcon } from "./ReviewIcon";
 import { SessionMenu } from "./SessionMenu";
 import { SidebarSessionsMenu, type ScopeChoice } from "./SidebarSessionsMenu";
@@ -367,6 +368,17 @@ function sameRow(a: RowProps, b: RowProps): boolean {
 /** No sessions, the same array each time, while none have loaded. */
 const NO_SESSIONS: Session[] = [];
 
+/** A part of the list with a heading: the pinned sessions, the chats, or
+ *  the groups. */
+type Section = {
+  key: string;
+  label: string;
+  groups: Group[];
+  /** whether each group has a heading of its own */
+  headed: boolean;
+  chats: boolean;
+};
+
 /** The sessions in the sidebar, drawn again only when what they show
  *  changes, not when a count beside another link does. */
 export const SidebarSessions = memo(function SidebarSessions({ shown }: { shown: string | null }) {
@@ -429,18 +441,15 @@ export const SidebarSessions = memo(function SidebarSessions({ shown }: { shown:
   }, [sessions, namedProjects]);
 
   const change = (patch: Partial<Choices & { collapsed: string[] }>) => update({ sidebar: { sessions: patch } });
-  // the Pinned group stays folded or open whatever the grouping
-  const keyOf = (group: Group) => (group.kind === "pinned" ? PINNED_KEY : `${choices.grouping}:${group.key}`);
+  // the pinned sessions and the chats stay folded or open whatever the grouping
+  const keyOf = (group: Group) => (isSection(group) ? group.key : `${choices.grouping}:${group.key}`);
   const collapsed = new Set(choices.collapsed);
   const collapsedAll = groups.length > 0 && groups.every((g) => collapsed.has(keyOf(g)));
-  const toggleGroup = (group: Group) => {
-    const key = keyOf(group);
+  const toggleKey = (key: string) =>
     change({
       collapsed: collapsed.has(key) ? choices.collapsed.filter((k) => k !== key) : [...choices.collapsed, key],
     });
-  };
-  // with no grouping, the Pinned group and the other sessions get headings
-  const grouped = choices.grouping !== "none" || groups.some((g) => g.kind === "pinned");
+  const toggleGroup = (group: Group) => toggleKey(keyOf(group));
   // the sessions an agent started, hidden under it
   const foldKey = (row: Row) => `children:${row.session.agent}/${row.session.id}`;
   const latestCollapsed = useLatest(choices.collapsed);
@@ -519,8 +528,6 @@ export const SidebarSessions = memo(function SidebarSessions({ shown }: { shown:
           </NavLink>
         ) : (
           <button type="button" className="sidebar-group-name" onClick={() => toggleGroup(group)}>
-            {group.kind === "pinned" ? <Pin size={14} strokeWidth={1.75} /> : null}
-            {group.kind === "chats" ? <MessageSquareText size={14} strokeWidth={1.75} /> : null}
             <span className="sidebar-review-title truncate" data-testid="sidebar-group-name">
               {group.label}
             </span>
@@ -531,6 +538,138 @@ export const SidebarSessions = memo(function SidebarSessions({ shown }: { shown:
     );
   };
 
+  // the pinned sessions and the chats are sections of their own, and the
+  // other groups share the one named after the grouping
+  const rest = groups.filter((g) => !isSection(g));
+  const sections: Section[] = groups
+    .filter(isSection)
+    .map((g) => ({ key: keyOf(g), label: g.label, groups: [g], headed: false, chats: g.kind === "chats" }));
+  if (rest.length || !sections.length) {
+    const ungrouped = choices.grouping === "none";
+    sections.push({
+      key: ungrouped ? "none:" : "section:groups",
+      label: ungrouped && rest.length ? rest[0].label : HEADINGS[choices.grouping],
+      groups: rest,
+      headed: !ungrouped,
+      chats: false,
+    });
+  }
+  // the only section has nothing to make room for, and does not fold
+  const folds = sections.length > 1 || !sections[0].groups.some((g) => !isSection(g));
+  const sectionOpen = (section: Section) => !folds || !collapsed.has(section.key);
+
+  const sectionHead = (section: Section, buttons?: ReactNode) => {
+    const open = sectionOpen(section);
+    const Chevron = open ? ChevronDown : ChevronRight;
+    const waiting = section.headed && open ? 0 : section.groups.reduce((n, g) => n + g.waiting, 0);
+    return (
+      <h2>
+        {folds && section.groups.length ? (
+          <button
+            type="button"
+            className="sidebar-section-name"
+            aria-expanded={open}
+            onClick={() => toggleKey(section.key)}
+          >
+            {section.label}
+            <Chevron size={12} aria-hidden="true" />
+          </button>
+        ) : (
+          section.label
+        )}
+        <span className="sidebar-sessions-actions">
+          {waiting > 0 && folds ? <CountBadge count={waiting} /> : null}
+          {section.chats ? (
+            <Tooltip label="New chat" side="bottom">
+              <button
+                type="button"
+                className="bar-button sidebar-sessions-button"
+                aria-label="New chat"
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent<NewSessionInitial>("pinrail:start-agent", {
+                      detail: { chat: true, host: "local" },
+                    }),
+                  )
+                }
+              >
+                <Plus size={13} />
+              </button>
+            </Tooltip>
+          ) : null}
+          {buttons}
+        </span>
+      </h2>
+    );
+  };
+
+  /** A group's rows, below its own heading when its section has several. */
+  const groupRows = (group: Group, headed: boolean) => {
+    const open = !headed || !collapsed.has(keyOf(group));
+    return (
+      <div
+        key={group.key || "none"}
+        className={`sidebar-group ${choices.nest && group.rows.some((r) => r.children) ? "has-tree" : ""}`}
+      >
+        {headed ? groupHead(group) : null}
+        {open ? (
+          <>
+            {group.loose.map((r) => reviewLink(r, shown))}
+            {visible(group.rows).map(({ row, folded, hiddenNeedsYou }) => (
+              <SessionRow
+                key={`${row.session.agent}/${row.session.id}`}
+                row={row}
+                mixed={group.mixed}
+                grouped={headed}
+                choices={choices}
+                now={now}
+                shown={shown}
+                onMenu={setSessionMenu}
+                folded={folded}
+                hiddenNeedsYou={hiddenNeedsYou}
+                onFold={onFold}
+                startedFrom={startedFrom(row)}
+              />
+            ))}
+          </>
+        ) : null}
+      </div>
+    );
+  };
+
+  const options = (
+    <>
+      {/* while a filter hides sessions, a way to show them all again */}
+      {filtersSet(choices) ? (
+        <Tooltip label="Clear filters" side="bottom">
+          <button
+            type="button"
+            className="bar-button sidebar-sessions-button sidebar-sessions-clear"
+            aria-label="Clear the sidebar's filters"
+            onClick={() => change(NO_FILTERS)}
+          >
+            <FilterX size={13} />
+          </button>
+        </Tooltip>
+      ) : null}
+      <Tooltip label="Grouping, ordering and filters" side="bottom">
+        <button
+          type="button"
+          className={`bar-button sidebar-sessions-button ${menu ? "is-on" : ""}`}
+          aria-label="Sessions options"
+          aria-haspopup="menu"
+          aria-expanded={!!menu}
+          onClick={(e) => {
+            const anchor = e.currentTarget;
+            setMenu((m) => (m ? null : anchor));
+          }}
+        >
+          <SlidersHorizontal size={13} />
+        </button>
+      </Tooltip>
+    </>
+  );
+
   return (
     <section
       className="sidebar-sessions"
@@ -538,73 +677,14 @@ export const SidebarSessions = memo(function SidebarSessions({ shown }: { shown:
       onPointerEnter={() => setHovering(true)}
       onPointerLeave={() => setHovering(false)}
     >
-      <h2>
-        {HEADINGS[choices.grouping]}
-        <span className="sidebar-sessions-actions">
-          {/* while a filter hides sessions, a way to show them all again */}
-          {filtersSet(choices) ? (
-            <Tooltip label="Clear filters" side="bottom">
-              <button
-                type="button"
-                className="bar-button sidebar-sessions-button sidebar-sessions-clear"
-                aria-label="Clear the sidebar's filters"
-                onClick={() => change(NO_FILTERS)}
-              >
-                <FilterX size={13} />
-              </button>
-            </Tooltip>
-          ) : null}
-          <Tooltip label="Grouping, ordering and filters" side="bottom">
-            <button
-              type="button"
-              className={`bar-button sidebar-sessions-button ${menu ? "is-on" : ""}`}
-              aria-label="Sessions options"
-              aria-haspopup="menu"
-              aria-expanded={!!menu}
-              onClick={(e) => {
-                const anchor = e.currentTarget;
-                setMenu((m) => (m ? null : anchor));
-              }}
-            >
-              <SlidersHorizontal size={13} />
-            </button>
-          </Tooltip>
-        </span>
-      </h2>
       <div className="sidebar-scroll" data-testid="sidebar-scroll">
+        {sections.map((section, i) => (
+          <div key={section.key} className="sidebar-section">
+            {sectionHead(section, i ? undefined : options)}
+            {sectionOpen(section) ? section.groups.map((group) => groupRows(group, section.headed)) : null}
+          </div>
+        ))}
         {groups.length === 0 ? <p className="sidebar-empty">No sessions yet</p> : null}
-        {groups.map((group) => {
-          const open = !grouped || !collapsed.has(keyOf(group));
-          return (
-            <div
-              key={group.key || "none"}
-              className={`sidebar-group ${choices.nest && group.rows.some((r) => r.children) ? "has-tree" : ""}`}
-            >
-              {grouped ? groupHead(group) : null}
-              {open ? (
-                <>
-                  {group.loose.map((r) => reviewLink(r, shown))}
-                  {visible(group.rows).map(({ row, folded, hiddenNeedsYou }) => (
-                    <SessionRow
-                      key={`${row.session.agent}/${row.session.id}`}
-                      row={row}
-                      mixed={group.mixed}
-                      grouped={grouped}
-                      choices={choices}
-                      now={now}
-                      shown={shown}
-                      onMenu={setSessionMenu}
-                      folded={folded}
-                      hiddenNeedsYou={hiddenNeedsYou}
-                      onFold={onFold}
-                      startedFrom={startedFrom(row)}
-                    />
-                  ))}
-                </>
-              ) : null}
-            </div>
-          );
-        })}
       </div>
       {sessionMenu ? (
         <SessionMenu

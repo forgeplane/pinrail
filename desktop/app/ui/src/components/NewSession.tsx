@@ -119,8 +119,15 @@ export const baseName = (folder: string) =>
     .pop() || folder;
 
 export function NewSession() {
+  const { key, state } = useLocation();
+  const start = (state as { start?: NewSessionInitial } | null)?.start;
+  // opened again with other choices, as by New chat in the sidebar, it
+  // starts from them; the draft keeps what was typed
+  return <NewSessionPage key={start ? key : "page"} initial={start ?? {}} />;
+}
+
+function NewSessionPage({ initial }: { initial: NewSessionInitial }) {
   const navigate = useNavigate();
-  const initial = ((useLocation().state as { start?: NewSessionInitial } | null)?.start ?? {}) as NewSessionInitial;
   const [localAgents, setAgents] = useState(knownAgents);
   // the selected workspace's folders, and those of no repository it does not hold
   const { shows } = useWorkspace();

@@ -62,19 +62,10 @@ test("only the sessions scroll in the sidebar", async ({ page }) => {
   const feedback = page.getByRole("button", { name: "Send feedback" });
   await expect(settings).toBeInViewport({ ratio: 1 });
   await expect(feedback).toBeInViewport({ ratio: 1 });
-  // the pages, the heading of the list and the settings
-  const region = page.getByRole("region", { name: "Repositories" });
-  const fixed = [
-    page.getByRole("navigation", { name: "Main" }),
-    region.getByRole("button", { name: "Sessions options" }),
-    settings,
-  ];
+  // the pages and the settings
+  const fixed = [page.getByRole("navigation", { name: "Main" }), settings];
   const places = () => Promise.all(fixed.map((part) => part.boundingBox()));
   const before = await places();
-
-  // outside what scrolls: inside, the heading would move as the scrolling
-  // bounces at either end, which a headless browser does not do
-  await expect(list.getByRole("button", { name: "Sessions options" })).toHaveCount(0);
 
   // the end of the list comes to rest above them
   await list.evaluate((el) => el.scrollTo(0, el.scrollHeight));
