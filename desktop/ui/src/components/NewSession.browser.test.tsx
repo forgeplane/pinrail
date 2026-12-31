@@ -454,6 +454,17 @@ test("a filter for a folder does not choose No folder", async () => {
   await expect.element(none).toBeVisible();
 });
 
+test("the folder list is filtered by the folder's repository too", async () => {
+  app.agents = [agent("claude-code", "Claude Code", true, true)];
+  await render(<NewSession />);
+  await userEvent.click(page.getByRole("button", { name: "Folder: /work/api" }));
+  const folder = page.getByRole("option", { name: /^\/work\/api/ });
+  await userEvent.keyboard("Acme/");
+  await expect.element(folder).toBeVisible();
+  await userEvent.keyboard("x");
+  await expect.element(folder).not.toBeInTheDocument();
+});
+
 test("a chat starts on a server", async () => {
   app.agents = [agent("claude-code", "Claude Code", true, true)];
   app.boxAgents = [{ id: "claude-code", name: "Claude Code", found: true, skill: "", state: "connected" }];

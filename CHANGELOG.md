@@ -44,6 +44,7 @@ The `pinrail` command ships inside the app and carries the app's version.
   it in the app to size it to the app again.
 - Show how many projects and repositories each workspace has, in its tab in
   **Settings › Projects**.
+- Filter the folders of a new session by repository name as well as by path.
 
 ### Fixed
 

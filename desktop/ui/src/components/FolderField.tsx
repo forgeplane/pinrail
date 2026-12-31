@@ -1,6 +1,7 @@
-// The field that chooses a folder: a list of folders, filtered as a path is
-// typed. On a server, a typed path also offers the folders there that it may
-// continue with. The New session page and the start of a work item use it.
+// The field that chooses a folder: a list of folders, filtered by the path
+// or the repository that is typed. On a server, a typed path also offers the
+// folders there that it may continue with. The New session page and the
+// start of a work item use it.
 
 import { FolderOpen } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
@@ -90,7 +91,7 @@ export function FolderField({
   const [listing, setListing] = useState<{ of: string; found: HostFolders } | null>(null);
   const trimmed = typed.trim();
   const query = trimmed.toLowerCase();
-  const listed = folders.filter((f) => !query || f.folder.toLowerCase().includes(query));
+  const listed = folders.filter((f) => [f.folder, f.repo ?? ""].some((name) => name.toLowerCase().includes(query)));
   // a typed path that is no recent folder can be chosen as it is
   // a path from the root: /…, or on Windows C:\… or \\server\…; on a server, also ~/…
   const paths = serverPaths(windows);

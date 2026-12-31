@@ -13,7 +13,7 @@ Click **New session** in the sidebar, or press <kbd>⌘N</kbd>.
 
 - **Host:** the machine on which the agent runs: this computer, or a [remote host](/docs/using/remote-hosts/#start-a-session-on-a-remote-host). It shows once you have added a remote host in [Settings › Hosts](/docs/using/settings/#hosts).
 - **Agent:** the agents on your computer that Pinrail can start. The page opens with the one you used most in the last 30 days. [Supported agents](/docs/agents/supported/) lists them. An agent starts with the arguments that you gave it in [Settings › Agents](/docs/using/settings/#agents), such as `--model opus`, and its tooltip shows them.
-- **Folder:** where the agent works. Choose one of the folders your agents worked in, filter the list, or type a path. Choose **No folder** to start a [chat](#start-a-chat-without-a-folder).
+- **Folder:** where the agent works. Choose one of the folders your agents worked in, filter the list by folder or repository, or type a path. Choose **No folder** to start a [chat](#start-a-chat-without-a-folder).
 - **First message:** the task, which becomes the agent's first prompt. Type `#` to name a work item, or `@` to name another session or a review. To attach files, paste them, drop them on the message, or use the paperclip. Leave the message empty to start the agent without a task.
 
 Press <kbd>Enter</kbd> in the first message, or click the arrow, to start. <kbd>⇧Enter</kbd> starts a new line. The agent's session opens at once, in its terminal unless you changed **Open an agent you start in** in [Settings › Terminal](/docs/using/settings/#terminal).
