@@ -154,6 +154,11 @@ impl Db {
         };
         let new = id_of(&tx, repo)?.is_none();
         let to = super::repos::ensure(&tx, Some(repo), at)?.expect("a checkout's name");
+        if from == to {
+            // one was merged into the other
+            tx.commit()?;
+            return Ok(None);
+        }
         let mut moved = 0;
         for folder in folders {
             moved += tx.execute(
@@ -252,7 +257,8 @@ impl Db {
     /// Moves everything in the repository `from` to `to`: its work items,
     /// reviews and sessions, and its place in a project if `to` has none.
     /// The items keep their keys when `to` never had an item; otherwise they
-    /// take its next numbers, and their old keys still find them. Returns
+    /// take its next numbers, and their old keys still find them. What names
+    /// `from` later goes to `to` as well. Returns
     /// what moved and the event's id, or `None` when Pinrail does not know
     /// one of them.
     pub fn merge_repo(
@@ -324,6 +330,12 @@ impl Db {
             [from_id],
         )?;
         tx.execute("DELETE FROM repo_renames WHERE from_repo = ?1", [from_id])?;
+        // those merged into `from` before go there too, in one step
+        tx.execute(
+            "UPDATE repos SET merged_into = ?2 WHERE id = ?1 OR merged_into = ?1",
+            params![from_id, to_id],
+        )?;
+        tx.execute("UPDATE repos SET merged_into = NULL WHERE id = ?1", [to_id])?;
         let event_id = super::projects::changed(&tx)?;
         tx.commit()?;
         Ok(Some((moved, event_id)))

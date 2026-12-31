@@ -250,3 +250,46 @@ async fn a_repository_kept_separate_is_not_offered_again() {
     assert_eq!(listing(&app).await["renamed"], json!([]));
     assert_eq!(key_and_repo(&app, "DEE-1").await.1, "deep");
 }
+
+#[tokio::test]
+async fn what_names_a_merged_repository_goes_to_the_one_it_was_merged_into() {
+    let app = app();
+    let blink = checkout(&app, "blink");
+    set_remote(&blink, "me/blink");
+    status(&app, "main", &blink).await;
+    add_item(&app, "deep", "One").await;
+    let merge = |into: &str| Some(json!({"into": into}));
+    ok(&app, "POST", "/api/v1/repos/deep/merge", merge("me/blink")).await;
+
+    // the agent still gives the old name
+    let id = common::sid(&app, "claude-code", "main");
+    let path = format!("/api/v1/sessions/claude-code/{id}/status");
+    let body = json!({"text": "Working", "origin": {"repo": "deep"}});
+    ok(&app, "POST", &path, Some(body)).await;
+    assert_eq!(repo_of(&app, "main").await, "me/blink");
+    let review = add_review(&app, "deep").await;
+    let review = ok(&app, "GET", &format!("/api/v1/reviews/{review}"), None).await;
+    assert_eq!(review["origin"]["repo"], "me/blink");
+    let key = add_item(&app, "deep", "Two").await;
+    assert_eq!(key_and_repo(&app, &key).await.1, "me/blink");
+    for repo in ["deep", "me%2Fblink"] {
+        let of = format!("/api/v1/reviews?repo={repo}");
+        assert_eq!(ok(&app, "GET", &of, None).await["total"], 1, "{repo}");
+    }
+
+    // merged again, both names go to the last one
+    status(&app, "other", &checkout(&app, "far")).await;
+    let path = "/api/v1/repos/me%2Fblink/merge";
+    ok(&app, "POST", path, merge("far")).await;
+    for repo in ["deep", "me/blink"] {
+        let key = add_item(&app, repo, "Three").await;
+        assert_eq!(key_and_repo(&app, &key).await.1, "far", "{repo}");
+    }
+
+    // merged back, the name is a repository's own again
+    ok(&app, "POST", "/api/v1/repos/far/merge", merge("me/blink")).await;
+    for repo in ["deep", "me/blink", "far"] {
+        let key = add_item(&app, repo, "Four").await;
+        assert_eq!(key_and_repo(&app, &key).await.1, "me/blink", "{repo}");
+    }
+}

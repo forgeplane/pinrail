@@ -46,6 +46,9 @@ The `pinrail` command ships inside the app and carries the app's version.
   macOS.
 - Run the app's shortcuts, such as Ctrl+N and Ctrl+K, while the keyboard is in a
   review's view on Windows.
+- Keep a session in the repository you merged its repository into, when its agent
+  still uses the old name. If a session moved back, merge the old repository
+  again.
 
 ## [0.9.1] - 2026-12-29
 

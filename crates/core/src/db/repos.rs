@@ -6,8 +6,8 @@
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, params};
 
-/// The id of the repository named `name`, adding its row, in the default
-/// workspace, if it has none;
+/// The id of the repository named `name`, or of the one it was merged into,
+/// adding its row, in the default workspace, if it has none;
 /// `None` for no name or an empty one. Two requests naming a new
 /// repository at once share one row.
 pub(super) fn ensure(
@@ -26,11 +26,9 @@ pub(super) fn ensure(
         ),
         params![name, crate::reviews::iso(at)],
     )?;
-    conn.query_row(
-        "SELECT id FROM repos WHERE name = ?1",
-        params![name],
-        |row| row.get(0),
-    )
+    conn.query_row(&format!("SELECT {}", id_named(1)), params![name], |row| {
+        row.get(0)
+    })
     .map(Some)
 }
 
@@ -62,8 +60,14 @@ pub(super) fn name_of(id: &str) -> String {
     format!("(SELECT name FROM repos WHERE id = {id})")
 }
 
+/// The SQL for the id of the repository named by the parameter `?n`, or of
+/// the one it was merged into.
+pub(super) fn id_named(n: usize) -> String {
+    format!("(SELECT COALESCE(merged_into, id) FROM repos WHERE name = ?{n})")
+}
+
 /// The SQL that keeps rows whose repository id, the column `id`, is the
-/// repository named by the parameter `?n`.
+/// repository named by the parameter `?n`, or the one it was merged into.
 pub(super) fn named(id: &str, n: usize) -> String {
-    format!("{id} = (SELECT id FROM repos WHERE name = ?{n})")
+    format!("{id} = {}", id_named(n))
 }

@@ -227,6 +227,12 @@ fn insert_in(
             review.origin.get("repo").and_then(Value::as_str),
             review.created_at,
         )?;
+        let mut origin = review.origin.clone();
+        if let Some(id) = repo_id {
+            // the repository's own name, when it was given one merged into it
+            let name = tx.query_row("SELECT name FROM repos WHERE id = ?1", [id], |r| r.get(0))?;
+            origin.insert("repo".into(), Value::String(name));
+        }
         tx.execute(
             "INSERT INTO reviews (id, plugin, plugin_bundle, plugin_version, title, origin, requested_by, summary, revises, expires_at, created_at, session, kind, repo_id)
              VALUES (?1, ?2, ?3, ?11, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?12, ?13, ?14)",
@@ -235,7 +241,7 @@ fn insert_in(
                 review.plugin,
                 review.plugin_bundle,
                 review.title,
-                Value::Object(review.origin.clone()).to_string(),
+                Value::Object(origin).to_string(),
                 review.requested_by,
                 review.summary.as_ref().map(|s| s.to_string()),
                 review.revises,

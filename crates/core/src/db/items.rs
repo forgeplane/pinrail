@@ -537,12 +537,7 @@ pub(super) fn resolve(conn: &Connection, item: &ItemRef, repo: Option<&str>) -> 
             let Some(repo) = repo else {
                 return Ok(Err(Refused::NumberWithoutRepo(*n)));
             };
-            by_number(
-                conn,
-                "(SELECT id FROM repos WHERE name = ?1)",
-                &repo.to_string(),
-                *n,
-            )?
+            by_number(conn, &super::repos::id_named(1), &repo.to_string(), *n)?
         }
         ItemRef::Key(key) => by_number(
             conn,
