@@ -38,6 +38,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 - Size a terminal to the browser's side panel as soon as you open it there. Click
   it in the app to size it to the app again.
+- Show how many projects and repositories each workspace has, in its tab in
+  **Settings › Projects**.
 
 ### Fixed
 

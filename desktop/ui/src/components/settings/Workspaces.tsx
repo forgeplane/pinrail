@@ -6,6 +6,7 @@
 import { MoreHorizontal, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type DragEvent } from "react";
 import type { Workspace } from "../../api/types";
+import { plural } from "../../lib/format";
 import { Dialog } from "../Dialog";
 import { ProjectAvatar } from "../ProjectAvatar";
 import { Select } from "../Select";
@@ -28,8 +29,14 @@ export function reordered(ids: string[], moved: string, onto: string): string[] 
   return rest;
 }
 
-/** A tab for each workspace, with its avatar, name and number of projects,
- *  and a button that starts a new one. */
+/** What a workspace has, such as "2 projects · 5 repos". */
+const contents = ({ projects, repos }: Workspace) =>
+  [projects ? plural(projects, "project", "projects") : null, plural(repos, "repo", "repos")]
+    .filter(Boolean)
+    .join(" · ");
+
+/** A tab for each workspace, with its avatar, its name and, under it, how many
+ *  projects and repositories it has, and a button that starts a new one. */
 export function WorkspaceTabs({
   workspaces,
   current,
@@ -118,9 +125,11 @@ export function WorkspaceTabs({
             }}
             onDrop={(event) => onDrop(event, workspace.id)}
           >
-            <ProjectAvatar project={avatarOf(workspace)} size={18} />
-            <span className="workspace-tab-name truncate">{workspace.name}</span>
-            <span className="workspace-tab-count">{workspace.projects}</span>
+            <ProjectAvatar project={avatarOf(workspace)} size={24} />
+            <span className="workspace-tab-text">
+              <span className="workspace-tab-name truncate">{workspace.name}</span>
+              <span className="workspace-tab-count">{contents(workspace)}</span>
+            </span>
           </button>
         ))}
       </div>
