@@ -293,3 +293,30 @@ async fn what_names_a_merged_repository_goes_to_the_one_it_was_merged_into() {
         assert_eq!(key_and_repo(&app, &key).await.1, "me/blink", "{repo}");
     }
 }
+
+#[tokio::test]
+async fn a_repository_stays_in_its_workspace_when_another_is_merged_into_it() {
+    let app = app();
+    add_item(&app, "deep", "One").await;
+    add_item(&app, "me/blink", "Two").await;
+    let body = json!({"name": "Client", "repos": ["deep"]});
+    ok(&app, "POST", "/api/v1/projects", Some(body)).await;
+    let side = ok(
+        &app,
+        "POST",
+        "/api/v1/workspaces",
+        Some(json!({"name": "Side"})),
+    )
+    .await;
+    let path = "/api/v1/repos/me%2Fblink/workspace";
+    let body = json!({"workspace_id": side["id"]});
+    ok(&app, "PUT", path, Some(body)).await;
+
+    let into = Some(json!({"into": "me/blink"}));
+    ok(&app, "POST", "/api/v1/repos/deep/merge", into).await;
+    let listing = listing(&app).await;
+    let loose = listing["loose"].as_array().unwrap();
+    assert_eq!(loose.len(), 1, "{loose:?}");
+    assert_eq!(loose[0]["repo"], "me/blink");
+    assert_eq!(loose[0]["workspace_id"], side["id"]);
+}

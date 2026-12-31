@@ -255,12 +255,11 @@ impl Db {
     }
 
     /// Moves everything in the repository `from` to `to`: its work items,
-    /// reviews and sessions, and its place in a project if `to` has none.
-    /// The items keep their keys when `to` never had an item; otherwise they
-    /// take its next numbers, and their old keys still find them. What names
-    /// `from` later goes to `to` as well. Returns
-    /// what moved and the event's id, or `None` when Pinrail does not know
-    /// one of them.
+    /// reviews and sessions, and its project if `to` has none and is in the
+    /// same workspace. The items keep their keys when `to` never had an item;
+    /// otherwise they take its next numbers, and their old keys still find
+    /// them. What names `from` later goes to `to` as well. Returns what moved
+    /// and the event's id, or `None` when Pinrail does not know one of them.
     pub fn merge_repo(
         &self,
         from: &str,
@@ -324,7 +323,14 @@ impl Db {
                 params![from_id, to_id],
             )?;
         }
-        take_project(&tx, from_id, to_id)?;
+        // `to` stays in its workspace, which its project has to be in too
+        tx.execute(
+            "UPDATE repos SET project_id = f.project_id
+               FROM (SELECT project_id, workspace_id FROM repos WHERE id = ?1) f
+             WHERE repos.id = ?2 AND repos.project_id IS NULL
+               AND repos.workspace_id = f.workspace_id",
+            params![from_id, to_id],
+        )?;
         tx.execute(
             "UPDATE repos SET project_id = NULL WHERE id = ?1",
             [from_id],
