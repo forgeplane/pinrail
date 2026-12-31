@@ -119,6 +119,8 @@ export type ProjectRepo = {
   last_at: string | null;
   /** the prefix of its work items' keys, once it has one */
   prefix?: string | null;
+  /** the names of the repositories merged into it */
+  merged?: string[];
 };
 
 /** A named set of repositories the inbox and the sidebar can group by. */

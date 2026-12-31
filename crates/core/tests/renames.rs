@@ -320,3 +320,29 @@ async fn a_repository_stays_in_its_workspace_when_another_is_merged_into_it() {
     assert_eq!(loose[0]["repo"], "me/blink");
     assert_eq!(loose[0]["workspace_id"], side["id"]);
 }
+
+#[tokio::test]
+async fn a_merged_name_is_listed_and_can_be_a_repository_s_own_again() {
+    let app = app();
+    add_item(&app, "deep", "One").await;
+    add_item(&app, "me/blink", "Two").await;
+    let into = Some(json!({"into": "me/blink"}));
+    ok(&app, "POST", "/api/v1/repos/deep/merge", into).await;
+    let merged = |listing: &Value| listing["loose"][0]["merged"].clone();
+    assert_eq!(merged(&listing(&app).await), json!(["deep"]));
+
+    ok(&app, "DELETE", "/api/v1/repos/deep/merge", None).await;
+    let now = listing(&app).await;
+    assert_eq!(merged(&now), json!([]));
+    // what was merged stays, and what comes next is the name's own
+    assert_eq!(now["loose"].as_array().unwrap().len(), 1);
+    assert_eq!(key_and_repo(&app, "DEE-1").await.1, "me/blink");
+    let key = add_item(&app, "deep", "Three").await;
+    assert_eq!(key_and_repo(&app, &key).await.1, "deep");
+
+    for repo in ["deep", "nowhere"] {
+        let path = format!("/api/v1/repos/{repo}/merge");
+        let (status, answer) = call(&app, "DELETE", &path, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{answer}");
+    }
+}

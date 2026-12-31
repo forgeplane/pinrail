@@ -100,7 +100,10 @@ export function MergeRepoDialog({
             ) : null}
             {moves.items + moves.reviews + moves.sessions === 0 ? <li className="dim">Nothing to move</li> : null}
           </ul>
-          <p className="dim">{from} is then removed from the list of repositories.</p>
+          <p className="dim">
+            {from} is then removed from the list of repositories, and agents that still use its name work in {into}.
+            This cannot be undone.
+          </p>
         </>
       ) : null}
       {error ? <p className="notice notice-danger">{errorMessage(error)}</p> : null}

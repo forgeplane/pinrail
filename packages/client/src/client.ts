@@ -380,6 +380,8 @@ export const api = {
     request<RepoMerge>("GET", `/api/v1/repos/${seg(repo)}/merge?into=${encodeURIComponent(into)}`),
   /** moves everything in a repository to another one */
   mergeRepo: (repo: string, into: string) => request<RepoMerge>("POST", `/api/v1/repos/${seg(repo)}/merge`, { into }),
+  /** gives a merged repository's name back to it: what was merged stays */
+  releaseRepoName: (repo: string) => request<void>("DELETE", `/api/v1/repos/${seg(repo)}/merge`),
   /** stops offering to move what is left in a renamed repository */
   keepRepo: (repo: string) => request<void>("POST", `/api/v1/repos/${seg(repo)}/keep`),
   /** archives a session, or brings it back */

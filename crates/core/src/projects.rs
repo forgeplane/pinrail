@@ -137,6 +137,17 @@ impl Projects {
         Ok(moved.to_json())
     }
 
+    /// Stops sending what names a merged repository to the one it was merged
+    /// into.
+    pub fn release_name(&self, repo: &str) -> Result<(), Error> {
+        let event_id = self
+            .db
+            .release_name(repo)?
+            .ok_or_else(|| Error::NotFound(format!("merged repository {repo}")))?;
+        self.announce(event_id);
+        Ok(())
+    }
+
     /// Stops offering to move what is left in a renamed repository.
     pub fn keep_separate(&self, repo: &str) -> Result<(), Error> {
         if let Some(event_id) = self.db.keep_repo(repo, Utc::now())? {

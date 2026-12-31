@@ -67,6 +67,8 @@ pub struct RepoRow {
     pub last_at: Option<DateTime<Utc>>,
     /// the prefix of its work items' keys, once it has one
     pub prefix: Option<String>,
+    /// the names of the repositories merged into it
+    pub merged: Vec<String>,
 }
 
 impl RepoRow {
@@ -75,6 +77,7 @@ impl RepoRow {
             "repo": self.repo,
             "workspace_id": self.workspace_id,
             "prefix": self.prefix,
+            "merged": self.merged,
             "sessions": self.sessions,
             "open_items": self.open_items,
             "waiting": self.waiting,
@@ -205,7 +208,9 @@ impl Db {
                (SELECT MAX(s.last_at) FROM sessions s WHERE s.repo_id = g.id AND s.hidden = 0),
                (SELECT MAX(r.created_at) FROM reviews r WHERE r.repo_id = g.id),
                g.prefix, g.workspace_id,
-               (SELECT COUNT(*) FROM work_items w WHERE w.repo_id = g.id AND w.status IN {OPEN})
+               (SELECT COUNT(*) FROM work_items w WHERE w.repo_id = g.id AND w.status IN {OPEN}),
+               (SELECT json_group_array(name) FROM
+                 (SELECT m.name FROM repos m WHERE m.merged_into = g.id ORDER BY m.name))
              FROM repos g
              WHERE {SHOWN}
              ORDER BY g.name"
@@ -226,6 +231,7 @@ impl Db {
                     prefix: row.get(6)?,
                     workspace_id: row.get(7)?,
                     open_items: row.get::<_, i64>(8)? as usize,
+                    merged: serde_json::from_str(&row.get::<_, String>(9)?).unwrap_or_default(),
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;

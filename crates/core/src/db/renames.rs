@@ -244,6 +244,24 @@ impl Db {
         Ok(Some(event_id))
     }
 
+    /// Gives the name of a merged repository back to it: what names it from
+    /// now on is its own, and what was merged stays. `None` when `repo` was
+    /// not merged.
+    pub fn release_name(&self, repo: &str) -> rusqlite::Result<Option<i64>> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let released = tx.execute(
+            "UPDATE repos SET merged_into = NULL WHERE name = ?1 AND merged_into IS NOT NULL",
+            [repo],
+        )?;
+        if released == 0 {
+            return Ok(None);
+        }
+        let event_id = super::projects::changed(&tx)?;
+        tx.commit()?;
+        Ok(Some(event_id))
+    }
+
     /// What merging `from` into `to` moves; `None` when Pinrail does not
     /// know one of them.
     pub fn merge_preview(&self, from: &str, to: &str) -> rusqlite::Result<Option<Holds>> {

@@ -23,6 +23,7 @@ import {
   Plus,
   Search,
   Trash2,
+  Unlink,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
@@ -144,12 +145,13 @@ export function ProjectsSection({
   const loose = (listing?.loose ?? []).filter(inCurrent);
   const words = filter.trim().toLowerCase();
   const matches = (text: string) => !words || text.toLowerCase().includes(words);
+  const named = (repo: ProjectRepo) => [repo.repo, ...(repo.merged ?? [])].some(matches);
   // a project shown whole when its name matches, otherwise with the
   // repositories that do
   const shown = projects
-    .map((p) => (matches(p.name) ? p : { ...p, repos: p.repos.filter((r) => matches(r.repo)) }))
+    .map((p) => (matches(p.name) ? p : { ...p, repos: p.repos.filter(named) }))
     .filter((p) => !words || matches(p.name) || p.repos.length);
-  const shownLoose = loose.filter((r) => matches(r.repo));
+  const shownLoose = loose.filter(named);
 
   const move = useCallback(
     async (repo: string, project: string | null) => {
@@ -216,6 +218,15 @@ export function ProjectsSection({
           icon: FolderSync,
           onPick: () => setConfirm({ kind: "merge-repo", repo: row }),
         },
+        ...(row.merged ?? []).map<MenuEntry>((name) => ({
+          label: `Stop using the name ${name}`,
+          icon: Unlink,
+          onPick: () =>
+            void change(async () => {
+              await api.releaseRepoName(name);
+              toast(`New work under ${name} goes to a repository of its own again. What was merged stays in ${repo}.`);
+            }),
+        })),
         {
           label: "Delete repository…",
           icon: Trash2,
@@ -308,6 +319,9 @@ export function ProjectsSection({
             {repo.sessions ? count(repo, "/sessions", plural(repo.sessions, "session", "sessions")) : null}
             {repo.open_items ? count(repo, "/items", plural(repo.open_items, "open item", "open items")) : null}
           </span>
+          {repo.merged?.length ? (
+            <span className="project-repo-merged">Also known as {repo.merged.join(", ")}</span>
+          ) : null}
         </span>
         {repo.prefix ? (
           <Tooltip label="The prefix of its work items' keys">

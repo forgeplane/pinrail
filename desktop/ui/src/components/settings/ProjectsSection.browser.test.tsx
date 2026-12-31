@@ -31,7 +31,7 @@ beforeEach(async () => {
     projects: [],
     loose: [
       { repo: "acme/api", workspace_id: "w_work", sessions: 12, open_items: 1 },
-      { repo: "acme/empty", workspace_id: "w_work", sessions: 0, open_items: 0 },
+      { repo: "acme/empty", workspace_id: "w_work", sessions: 0, open_items: 0, merged: ["empty", "old/empty"] },
       { repo: LONG, workspace_id: "w_work", sessions: 128, open_items: 112, prefix: "LONG" },
       { repo: "me/blog", workspace_id: "w_home", sessions: 1, open_items: 3 },
     ],
@@ -116,4 +116,18 @@ test("a repository's menu merges it into the one the person picks", async () => 
   await move.click();
   await expect.element(dialog).not.toBeInTheDocument();
   expect(core.calls("mergeRepo")).toEqual([["acme/api", LONG]]);
+});
+
+test("a repository names those merged into it, and its menu gives a name back", async () => {
+  core.answer("releaseRepoName", undefined);
+  await render(<App />);
+  await expect.element(row("acme/empty")).toMatchTextContent("Also known as empty, old/empty");
+  await expect.element(row("acme/api")).not.toMatchTextContent("Also known as");
+  // the filter finds it by an old name too
+  await page.getByPlaceholder("Filter projects and repositories…").fill("old/");
+  await expect.element(row("acme/empty")).toBeVisible();
+  expect(row("acme/api").elements()).toHaveLength(0);
+  await page.getByRole("button", { name: "acme/empty actions" }).click();
+  await page.getByRole("menuitem", { name: "Stop using the name old/empty" }).click();
+  await expect.poll(() => core.calls("releaseRepoName")).toEqual([["old/empty"]]);
 });

@@ -28,7 +28,7 @@ pub fn routes() -> Router<ApiState> {
         .route("/api/v1/repos/{repo}/project", put(set_repo))
         .route(
             "/api/v1/repos/{repo}/merge",
-            get(merge_preview).post(merge_repo),
+            get(merge_preview).post(merge_repo).delete(release_name),
         )
         .route("/api/v1/repos/{repo}/keep", post(keep_repo))
         .route("/api/v1/workspaces", get(workspaces).post(create_workspace))
@@ -51,7 +51,8 @@ pub fn routes() -> Router<ApiState> {
 /// Every project with its repositories, by name, and the repositories in
 /// no project: `projects` and `loose`. Each repository and project carries
 /// its `sessions`, what is `waiting` in it and its latest activity,
-/// `last_at`. `old_prefixes` has the prefixes of old item keys that still
+/// `last_at`, and each repository the names of those `merged` into it.
+/// `old_prefixes` has the prefixes of old item keys that still
 /// find an item, each with the highest number it has given.
 async fn list(State(state): State<Arc<Pinrail>>) -> Result<Json<Value>, ApiError> {
     Ok(Json(state.projects().listing()?))
@@ -275,6 +276,18 @@ async fn merge_repo(
 ) -> Result<Json<Value>, ApiError> {
     let into = text(&parse_body(&body)?, "into")?;
     Ok(Json(state.projects().merge(&repo, &into)?))
+}
+
+/// Gives a merged repository's name back to it: what was merged stays, and
+/// what names it from now on is its own again. Answers 204, or 404 when the
+/// repository was not merged.
+async fn release_name(
+    _person: super::guard::Person,
+    State(state): State<Arc<Pinrail>>,
+    Path(repo): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    state.projects().release_name(&repo)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Keeps a renamed repository apart from its new name: the listing no longer

@@ -33,6 +33,10 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Move a chat to a repository with **Move to a repository…** in the session's
   menu. See the
   [docs](https://pinrail.dev/docs/using/sessions/#move-a-chat-to-a-repository).
+- Show the names of the repositories merged into a repository in **Settings ›
+  Projects**. **Stop using the name** in the repository's menu sends new work
+  under that name to a repository of its own again. See the
+  [docs](https://pinrail.dev/docs/using/projects/).
 
 ### Changed
 

@@ -9735,6 +9735,13 @@ button.setup-tile[aria-disabled="true"] {
   display: flex;
   gap: 6px;
 }
+/* the names of the repositories merged into it, on a line of their own */
+.project-repo-merged {
+  flex-basis: 100%;
+  color: var(--faint);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
 .project-counts:empty {
   display: none;
 }
