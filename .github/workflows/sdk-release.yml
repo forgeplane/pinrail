@@ -49,8 +49,8 @@ jobs:
         run: rustup toolchain install
       - name: Build the CLI
         run: |
-          cargo build -p pinrail --profile dev-cli --locked
-          echo "$PWD/target/dev-cli" >> "$GITHUB_PATH"
+          cargo build -p pinrail --locked
+          echo "$PWD/target/debug" >> "$GITHUB_PATH"
       - name: The package's tests
         working-directory: sdk
         run: |

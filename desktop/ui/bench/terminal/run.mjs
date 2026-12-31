@@ -305,7 +305,7 @@ const gtkRunner = {
 // with the next case's URL, and closes at the end. The app's web content
 // process is shared with its main window, so memory is not sampled.
 const APP_PAGE = "http://localhost:5173/bench/terminal/app.html";
-const APP_BINARY = join(here, "..", "..", "..", "..", "target", "debug", "Pinrail");
+const APP_BINARY = join(here, "..", "..", "..", "..", "target", "debug", "pinrail-desktop");
 /** Answers the last result with the next case's URL, or with "done". */
 let appNext = null;
 

@@ -43,13 +43,9 @@ cargo install --path crates/cli --profile release-cli
 From the root of the repository:
 
 ```sh
-mise run build:cli          # target/dev-cli/pinrail
+cargo build -p pinrail      # target/debug/pinrail
 mise run test:cli           # against a scripted HTTP server, with no app running
 ```
-
-The command has Cargo profiles of its own, `dev-cli` and `release-cli`. On
-macOS and Windows a plain `cargo build -p pinrail` replaces the app's binary,
-`Pinrail`, in `target/debug`.
 
 The end-to-end tests in [`e2e/`](../../e2e/README.md) run the built CLI against
 the app's server. [CONTRIBUTING.md](../../CONTRIBUTING.md) describes every test

@@ -45,12 +45,12 @@ async function waitFor(url, what, timeout = 120_000) {
 }
 
 export async function startApp({ build = true } = {}) {
-  const bin = path.join(root, "target", "debug", "Pinrail");
+  const bin = path.join(root, "target", "debug", "pinrail-desktop");
   if (build) {
     console.log("screenshots: building the desktop app");
     execFileSync("cargo", ["build", "--quiet", "-p", "pinrail-desktop"], { cwd: root, stdio: "inherit" });
     // the pinrail command, whose hook the stand-in agents report through
-    execFileSync("cargo", ["build", "--quiet", "-p", "pinrail", "--profile", "dev-cli"], {
+    execFileSync("cargo", ["build", "--quiet", "-p", "pinrail"], {
       cwd: root,
       stdio: "inherit",
     });

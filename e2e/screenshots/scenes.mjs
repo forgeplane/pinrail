@@ -2153,12 +2153,12 @@ export const scenes = [
       fs.rmSync(dir, { recursive: true, force: true });
       fs.mkdirSync(app.code, { recursive: true });
       // written as a person would, by the command this checkout builds
-      execFileSync("cargo", ["build", "--quiet", "-p", "pinrail", "--profile", "dev-cli"], {
+      execFileSync("cargo", ["build", "--quiet", "-p", "pinrail"], {
         cwd: app.root,
         stdio: "inherit",
       });
       execFileSync(
-        path.join(app.root, "target", "dev-cli", "pinrail"),
+        path.join(app.root, "target", "debug", "pinrail"),
         ["plugins", "new", "ticket_triage", "--dir", dir],
         {
           stdio: "ignore",

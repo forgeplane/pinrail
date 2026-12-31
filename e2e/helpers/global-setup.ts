@@ -43,10 +43,10 @@ function runAsync(command: string, args: string[], options: SpawnOptions & { tim
 }
 
 function buildCli(): string {
-  const cli = process.env.PINRAIL_CLI ?? path.join(root, "target", "dev-cli", `pinrail${exe}`);
+  const cli = process.env.PINRAIL_CLI ?? path.join(root, "target", "debug", `pinrail${exe}`);
   if (!process.env.PINRAIL_CLI) {
     console.log("e2e: building the CLI");
-    execFileSync("cargo", ["build", "--quiet", "-p", "pinrail", "--profile", "dev-cli"], {
+    execFileSync("cargo", ["build", "--quiet", "-p", "pinrail"], {
       cwd: root,
       stdio: "inherit",
     });
@@ -57,7 +57,7 @@ function buildCli(): string {
 
 /** The desktop app, which the CLI starts headless as the server. */
 function buildDesktop(): string {
-  const bin = process.env.PINRAIL_DESKTOP_BIN ?? path.join(root, "target", "debug", `Pinrail${exe}`);
+  const bin = process.env.PINRAIL_DESKTOP_BIN ?? path.join(root, "target", "debug", `pinrail-desktop${exe}`);
   if (!process.env.PINRAIL_DESKTOP_BIN) {
     console.log("e2e: building the desktop app");
     execFileSync("cargo", ["build", "--quiet", "-p", "pinrail-desktop"], {

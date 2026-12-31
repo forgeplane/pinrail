@@ -19,7 +19,7 @@ import { asPerson, corePortOf, personToken, shellOrigin } from "./helpers";
 const root = path.resolve(__dirname, "..", "..");
 const state = path.join(__dirname, "..", ".state");
 const exe = process.platform === "win32" ? ".exe" : "";
-const binary = path.join(root, "target", "debug", `Pinrail${exe}`);
+const binary = path.join(root, "target", "debug", `pinrail-desktop${exe}`);
 
 function run(command: string, args: string[], cwd: string) {
   const result = spawnSync(command, args, { cwd, stdio: "inherit" });
@@ -82,7 +82,7 @@ export default async function globalSetup(config: FullConfig) {
   stayAwake();
   if (!process.env.SHELL_BUILT) {
     run("cargo", ["build", "-q", "-p", "pinrail-desktop"], root);
-    run("cargo", ["build", "-q", "-p", "pinrail", "--profile", "dev-cli"], root);
+    run("cargo", ["build", "-q", "-p", "pinrail"], root);
   }
   fs.mkdirSync(state, { recursive: true });
   const tokenFile = path.join(state, "shell-token");

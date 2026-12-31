@@ -39,9 +39,9 @@ if [ -z "$archives" ]; then
   if [ "$(uname -s)" = Linux ]; then
     archives="$dir/archives"
     cargo build --quiet --locked --manifest-path "$root/Cargo.toml" -p pinrail-host --bin pinrail-host >&2
-    cargo build --quiet --locked --manifest-path "$root/Cargo.toml" -p pinrail --profile dev-cli >&2
+    cargo build --quiet --locked --manifest-path "$root/Cargo.toml" -p pinrail >&2
     staging=$(mktemp -d)
-    cp "$root/target/debug/pinrail-host" "$root/target/dev-cli/pinrail" "$staging/"
+    cp "$root/target/debug/pinrail-host" "$root/target/debug/pinrail" "$staging/"
     mkdir -p "$archives"
     (cd "$staging" && tar -czf - -- *) > "$archives/$archive"
     rm -rf "$staging"

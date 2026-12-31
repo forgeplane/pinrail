@@ -619,9 +619,14 @@ jobs:
         with:
           name: binaries-x86_64-apple-darwin
           path: target/x86_64-apple-darwin
-      # an artifact does not keep the permission to run
-      - name: Make the programs executable
-        run: chmod +x target/*/release-cli/pinrail target/*/release/{pinrail-host,Pinrail}
+      # An artifact does not keep the permission to run. Tauri named the app
+      # Pinrail once it was built, and joins it by the name Cargo gives it.
+      - name: Prepare the programs
+        run: |
+          for dir in target/*-apple-darwin; do
+            mv "$dir/release/Pinrail" "$dir/release/pinrail-desktop"
+            chmod +x "$dir/release-cli/pinrail" "$dir"/release/{pinrail-host,pinrail-desktop}
+          done
       # the CLI ships inside the bundle as the pinrail-cli sidecar
       - name: Build the CLI
         working-directory: desktop

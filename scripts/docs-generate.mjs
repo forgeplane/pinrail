@@ -14,7 +14,7 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const out = path.join(root, "docs", "reference");
 
 const pages = {
-  "cli.md": ["-p", "pinrail", "--profile", "dev-cli", "--features", "docs", "--", "--markdown-help"],
+  "cli.md": ["-p", "pinrail", "--features", "docs", "--", "--markdown-help"],
   "settings.md": ["-p", "pinrail-core", "--features", "docs", "--bin", "pinrail-docs", "--", "settings"],
   "manifest.md": ["-p", "pinrail-core", "--features", "docs", "--bin", "pinrail-docs", "--", "manifest"],
 };

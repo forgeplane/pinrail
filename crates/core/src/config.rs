@@ -152,7 +152,7 @@ impl Config {
             })
             .or_else(|| {
                 cfg!(debug_assertions).then(|| {
-                    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/dev-cli/pinrail")
+                    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/pinrail")
                 })
             });
         config.host_archives = env::var_os("PINRAIL_HOST_ARCHIVES")

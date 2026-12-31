@@ -445,7 +445,7 @@ test("an agent asking with pinrail ask gets the answers and the comment written 
   await openReviewsIn(page.request, "page");
   await clearInbox(page.request);
   const exe = process.platform === "win32" ? ".exe" : "";
-  const cli = path.join(__dirname, "..", "..", "..", "target", "dev-cli", `pinrail${exe}`);
+  const cli = path.join(__dirname, "..", "..", "..", "target", "debug", `pinrail${exe}`);
   const session = fresh();
   const env: NodeJS.ProcessEnv = {
     ...process.env,

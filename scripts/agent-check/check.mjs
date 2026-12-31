@@ -94,7 +94,7 @@ async function startCore() {
     // the terminal host the core starts, which the desktop build leaves out
     execFileSync("node", ["scripts/build-host.mjs", "--dev"], { cwd: desktop, stdio: "inherit" });
   }
-  const bin = path.join(root, "target", "debug", "Pinrail");
+  const bin = path.join(root, "target", "debug", "pinrail-desktop");
   const hostBin = path.join(root, "target", "debug", "pinrail-host");
   const stopHost = () => {
     try {

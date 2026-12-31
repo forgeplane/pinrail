@@ -279,7 +279,7 @@ jobs:
       - name: Build the Rust tests
         run: |
           failed=0
-          cargo test -p pinrail --profile dev-cli --locked --no-run || failed=1
+          cargo test -p pinrail --locked --no-run || failed=1
           cargo nextest run --workspace --exclude pinrail --locked --no-run || failed=1
           exit $failed
       # every dependency is built, so the Rust cache is worth saving even if
@@ -292,7 +292,7 @@ jobs:
       - name: Rust tests
         run: |
           failed=0
-          cargo test -p pinrail --profile dev-cli --locked --no-fail-fast || failed=1
+          cargo test -p pinrail --locked --no-fail-fast || failed=1
           cargo nextest run --workspace --exclude pinrail --locked --no-fail-fast || failed=1
           exit $failed
   # The CLI, the shell and, on one Linux runner, the browser extension,
@@ -397,7 +397,7 @@ jobs:
       - name: Build the core and the CLI
         run: |
           cargo build --workspace --exclude pinrail --bins --locked
-          cargo build -p pinrail --profile dev-cli --locked
+          cargo build -p pinrail --locked
       # the shell suite checks fixtures with the plugin SDK's harness, which
       # needs the package's own dependencies
       - name: Install the end-to-end packages
@@ -516,8 +516,8 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build the CLI
         run: |
-          cargo build -p pinrail --profile dev-cli --locked
-          echo "$PWD/target/dev-cli" >> "$GITHUB_PATH"
+          cargo build -p pinrail --locked
+          echo "$PWD/target/debug" >> "$GITHUB_PATH"
           echo "CACHE_ON_FAILURE=true" >> "$GITHUB_ENV"
       # what `pinrail plugins new` writes, in each template, builds where it
       # has a build and passes the check before a line of it is changed

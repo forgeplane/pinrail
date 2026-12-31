@@ -23,12 +23,7 @@ run = [
 [tasks."test:cli"]
 description = "CLI tests against a scripted HTTP server"
 dir = "{{config_root}}"
-run = "cargo test -p pinrail --profile dev-cli"
-
-[tasks."build:cli"]
-description = "The pinrail command, a debug build, in target/dev-cli"
-dir = "{{config_root}}"
-run = "cargo build -p pinrail --profile dev-cli"
+run = "cargo test -p pinrail"
 
 [tasks."test:sdk"]
 description = "The pinrail-sdk package: unit tests, then the harness and the dev shell in a browser"

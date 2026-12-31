@@ -12,10 +12,12 @@ name = "pinrail_desktop"
 # desktop only: the mobile targets would need staticlib and cdylib
 crate-type = ["rlib"]
 
-# macOS names the running process after its executable, so the binary
-# carries the product name.
+# An installed app's program is `Pinrail`, the mainBinaryName of
+# tauri.conf.json. The build does not use that name: on macOS and Windows,
+# where case does not tell file names apart, the CLI's `pinrail` would
+# replace it in target/debug.
 [[bin]]
-name = "Pinrail"
+name = "pinrail-desktop"
 path = "src/main.rs"
 
 [build-dependencies]

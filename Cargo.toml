@@ -12,18 +12,6 @@ members = [
   "crates/screen",
   "desktop/src-tauri",
 ]
-# all but the CLI, which has profiles of its own, below
-default-members = [
-  "crates/channel",
-  "crates/core",
-  "crates/format",
-  "crates/host",
-  "crates/host-client",
-  "crates/protocol",
-  "crates/runtime",
-  "crates/screen",
-  "desktop/src-tauri",
-]
 
 [workspace.package]
 version = "0.9.1"
@@ -59,13 +47,7 @@ opt-level = 3
 [profile.dev.package.libsqlite3-sys]
 opt-level = 1
 
-# The CLI is built with these two, as `cargo build -p pinrail --profile
-# dev-cli`. Each has its own folder in target/: on macOS and Windows, where
-# case does not tell file names apart, `pinrail` would replace the app's
-# `Pinrail` in the app's. Its builds then do not wait for the app's either.
-[profile.dev-cli]
-inherits = "dev"
-
+# the released CLI, stripped and smaller than the default release build
 [profile.release-cli]
 inherits = "release"
 strip = true
