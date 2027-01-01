@@ -529,7 +529,17 @@ fn a_source_with_handshakes_in_progress_up_to_its_limit_is_refused_another() {
     let folders = folders();
     let port = free_port();
     keep_direct(&folders, json!({"addresses": ["127.0.0.1"], "port": port}));
-    let _host = serve(&folders, &[]);
+    let host = serve(&folders, &[]);
+    // the host registers before it listens, and answers once it does
+    let status = Client::observe(&host.registration)
+        .unwrap()
+        .call("machine.addresses", json!({}))
+        .unwrap();
+    assert_eq!(
+        status["listening"],
+        json!([format!("127.0.0.1:{port}")]),
+        "{status}"
+    );
     let connect = || std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
     // four that never start their handshake, as many as one source may
     // have in progress
