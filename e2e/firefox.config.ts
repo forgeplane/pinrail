@@ -10,6 +10,7 @@ export default defineConfig({
   ...extension,
   testDir: "./firefox",
   workers: Number(process.env.EXTENSION_WORKERS) || 2,
-  timeout: 40_000,
+  // the first tests start Firefox too, which is slow on CI's computers
+  timeout: 90_000,
   use: {},
 });
