@@ -57,6 +57,7 @@ The `pinrail` command ships inside the app and carries the app's version.
   still uses the old name. If a session moved back, merge the old repository
   again.
 - Keep a repository in its workspace when you merge another repository into it.
+- Use the latest files of a linked plugin when several requests read it at once.
 
 ### Security
 

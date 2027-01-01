@@ -255,15 +255,20 @@ impl Registry {
         let source = install.source.clone();
         let folder = PathBuf::from(&source);
         let seen = folder_state(&folder);
-        let before = {
+        let captured = || {
             let captured = self.captured.lock().unwrap_or_else(|e| e.into_inner());
-            match captured.get(name) {
-                Some(c) if c.seen == seen => return Ok(false),
-                Some(c) => c.problem.clone(),
-                None => None,
-            }
+            captured
+                .get(name)
+                .map(|c| (c.seen == seen, c.problem.clone()))
         };
+        let unchanged = matches!(captured(), Some((true, _)));
+        // also for an unchanged folder: another capture may have read it
+        // and not yet reloaded the plugin
         let _changing = self.changing();
+        if unchanged {
+            return Ok(false);
+        }
+        let before = captured().and_then(|(_, problem)| problem);
         let (problem, moved) = match self.store_folder(&folder, name) {
             Ok(hash) if hash != install.bundle => {
                 self.db.record_install(&InstallRecord {
@@ -613,5 +618,41 @@ mod tests {
         assert!(r.fetch("broken").is_err());
         // the rest still loads
         assert!(r.fetch("list").is_ok());
+    }
+
+    #[test]
+    fn a_changed_folder_is_read_by_every_capture_at_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = Arc::new(Db::in_memory().unwrap());
+        let r = open(tmp.path(), db.clone(), vec![Catalog::builtin()]);
+        let folder = list_folder(&tmp.path().join("linked"), "linked", "1.0.0");
+        link(&r, &db, "linked", &folder);
+        r.reload().unwrap();
+        let manifest = folder.join("manifest.json");
+        let good = std::fs::read_to_string(&manifest).unwrap();
+        let stale = (0..20)
+            .filter(|round| {
+                std::fs::write(&manifest, &good).unwrap();
+                r.capture("linked").unwrap();
+                assert!(r.get("linked").unwrap().usable());
+                std::fs::write(&manifest, format!("broken {round}")).unwrap();
+                // each finds the plugin broken once its capture returns,
+                // also when another one is storing the same change
+                std::thread::scope(|scope| {
+                    let captures: Vec<_> = (0..8)
+                        .map(|i| {
+                            let r = &r;
+                            scope.spawn(move || {
+                                std::thread::sleep(std::time::Duration::from_micros(i * 300));
+                                r.capture("linked").unwrap();
+                                r.get("linked").unwrap().usable()
+                            })
+                        })
+                        .collect();
+                    captures.into_iter().any(|c| c.join().unwrap())
+                })
+            })
+            .count();
+        assert_eq!(stale, 0, "rounds where a capture left the old plugin");
     }
 }
