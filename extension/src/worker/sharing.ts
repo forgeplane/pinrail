@@ -356,6 +356,9 @@ async function checkAgentTabs() {
   else link.stop();
 }
 
+/** How long a new tab may take to load its page, in milliseconds. */
+const OPENS_WITHIN = 10_000;
+
 /**
  * A new tab's address and title, once the browser starts loading its page.
  * Chrome shows them only on a site the extension has access to; elsewhere
@@ -363,11 +366,16 @@ async function checkAgentTabs() {
  * extension has the site's access.
  */
 async function addressed(tabId: number): Promise<{ url: string; title: string; access: boolean }> {
-  const until = Date.now() + 10_000;
+  const until = Date.now() + OPENS_WITHIN;
   for (;;) {
     const tab = await chrome.tabs.get(tabId);
-    if (originOf(tab.url)) return { url: tab.url as string, title: tab.title ?? "", access: true };
-    if (tab.status === "complete" || Date.now() > until) break;
+    const late = Date.now() > until;
+    const complete = tab.status === "complete";
+    // Firefox runs no script in the page until it has loaded
+    if (originOf(tab.url) && (hasDebugger() || complete || late))
+      return { url: tab.url as string, title: tab.title ?? "", access: true };
+    // before it starts the page, Firefox has the tab as blank and complete
+    if ((complete && hasDebugger()) || late) break;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   if (!hasDebugger()) throw new CommandError("browser_failed", "The new tab did not start loading the page.");
@@ -415,9 +423,12 @@ async function openOwnTab(command: Command): Promise<CommandResult> {
     const { url: at, title, access } = await addressed(tabId);
     await groupOwnTab(tabId, session);
     const full = !access || !(await hasSiteAccess(originOf(at) as string));
+    const since = Date.now();
     const shared = await share(tabId, session, true, full, access ? undefined : { url: at, title });
     if (!shared.ok) throw new CommandError("browser_failed", shared.error);
     await changeSession(tabId, session, { actions: true, own: true });
+    // without the debugger, the next command would run in the page that goes
+    if (!hasDebugger()) await pageLoaded(tabId, since, OPENS_WITHIN);
   } catch (error) {
     await chrome.tabs.remove(tabId).catch(() => {});
     throw error;
