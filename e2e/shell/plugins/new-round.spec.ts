@@ -68,7 +68,8 @@ test("⌘[ goes back, even on a round that has an earlier one", async ({ page })
   await expect(page, "⌘] did not come back").toHaveURL(new RegExp(`#/reviews/${second}$`));
   await frames(page);
   expect(page.url(), "⌘] went on elsewhere").toMatch(new RegExp(`#/reviews/${second}$`));
-  // [ alone still moves to the earlier round
+  // [ alone still moves to the earlier round, once the page has the rounds
+  await expect(page.getByRole("navigation", { name: "Rounds" }).getByRole("link")).toHaveCount(2);
   await page.keyboard.press("BracketLeft");
   await expect(page).toHaveURL(new RegExp(`#/reviews/${first}$`));
 });
