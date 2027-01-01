@@ -58,6 +58,12 @@ The `pinrail` command ships inside the app and carries the app's version.
   again.
 - Keep a repository in its workspace when you merge another repository into it.
 
+### Security
+
+- Update the `zbus` and `zvariant` crates for RUSTSEC-2026-0752 and
+  RUSTSEC-2026-0741. The app uses them on Linux, for notifications among
+  others.
+
 ## [0.9.1] - 2026-12-29
 
 ### Added
