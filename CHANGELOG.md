@@ -37,6 +37,7 @@ The `pinrail` command ships inside the app and carries the app's version.
   Projects**. **Stop using the name** in the repository's menu sends new work
   under that name to a repository of its own again. See the
   [docs](https://pinrail.dev/docs/using/projects/).
+- Open the changelog from the **Help** menu.
 
 ### Changed
 

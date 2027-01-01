@@ -1148,6 +1148,7 @@ pub fn run() {
 fn help_link(id: &str) -> Option<&'static str> {
     match id {
         "help-docs" => Some("https://pinrail.dev/docs/"),
+        "help-changelog" => Some("https://pinrail.dev/docs/changelog/"),
         "help-blog" => Some("https://pinrail.dev/blog/"),
         _ => None,
     }
@@ -1155,7 +1156,8 @@ fn help_link(id: &str) -> Option<&'static str> {
 
 /// The standard menus plus a Navigate menu, whose accelerators reach the
 /// shell even while a plugin view has focus, and in the Help menu What's
-/// New, Send Feedback, and links to the documentation and the blog.
+/// New, Send Feedback, and links to the documentation, the changelog and
+/// the blog.
 fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::default(app)?;
     let navigate = Submenu::with_items(
@@ -1268,6 +1270,13 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             app,
             "help-blog",
             "Pinrail Blog",
+            true,
+            None::<&str>,
+        )?)?;
+        help.prepend(&MenuItem::with_id(
+            app,
+            "help-changelog",
+            "Pinrail Changelog",
             true,
             None::<&str>,
         )?)?;
@@ -1410,10 +1419,14 @@ mod tests {
     }
 
     #[test]
-    fn the_help_menu_links_to_the_docs_and_the_blog() {
+    fn the_help_menu_links_to_the_docs_the_changelog_and_the_blog() {
         assert_eq!(
             super::help_link("help-docs"),
             Some("https://pinrail.dev/docs/")
+        );
+        assert_eq!(
+            super::help_link("help-changelog"),
+            Some("https://pinrail.dev/docs/changelog/")
         );
         assert_eq!(
             super::help_link("help-blog"),
