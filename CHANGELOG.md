@@ -13,7 +13,7 @@ the version's name and date when it is tagged.
 
 The `pinrail` command ships inside the app and carries the app's version.
 
-## [Unreleased]
+## [0.9.2] - 2027-01-01
 
 ### Added
 
@@ -46,6 +46,8 @@ The `pinrail` command ships inside the app and carries the app's version.
 - Show how many projects and repositories each workspace has, in its tab in
   **Settings › Projects**.
 - Filter the folders of a new session by repository name as well as by path.
+- Show pinned sessions in a section of their own in the sidebar, above the
+  repositories. Click its heading to collapse it.
 
 ### Fixed
 
@@ -1505,6 +1507,7 @@ The `pinrail` command ships inside the app and carries the app's version.
 
 Initial version of Pinrail.
 
+[0.9.2]: https://github.com/forgeplane/pinrail/releases/tag/v0.9.2
 [0.9.1]: https://github.com/forgeplane/pinrail/releases/tag/v0.9.1
 [0.9.0]: https://github.com/forgeplane/pinrail/releases/tag/v0.9.0
 [0.8.1]: https://github.com/forgeplane/pinrail/releases/tag/v0.8.1
