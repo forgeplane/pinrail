@@ -568,6 +568,8 @@ test("a thread line's icon is centred on the capitals of its text", async ({ pag
   await report(page.request, session, { kind: "done", text: "Restyled the lines" });
   await page.goto(`/#/sessions/claude-code/${session}`);
   await expect(thread(page).getByTestId("finished")).toBeVisible();
+  // the offsets are those of the app's own font, which loads after the page
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const offsets = await thread(page)
     .locator(".thread-line")
     .evaluateAll((lines) =>

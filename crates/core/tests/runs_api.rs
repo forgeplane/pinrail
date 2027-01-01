@@ -3491,14 +3491,16 @@ fn folder_of_checkout(app: &App) -> String {
 }
 
 /// Empties the folder of a chat, once its agent wrote its last file there.
+/// The folder itself stays, since Windows deletes none that a program runs in.
 async fn empty(folder: &std::path::Path) {
     let deadline = Instant::now() + Duration::from_secs(10);
     while !folder.join("on_path").exists() {
         assert!(Instant::now() < deadline, "the agent is still writing");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    std::fs::remove_dir_all(folder).unwrap();
-    std::fs::create_dir(folder).unwrap();
+    for entry in std::fs::read_dir(folder).unwrap() {
+        std::fs::remove_file(entry.unwrap().path()).unwrap();
+    }
 }
 
 /// Starts a chat, and returns its run and its path in the API.
@@ -3568,21 +3570,24 @@ async fn a_chat_resumed_in_a_chosen_folder_is_a_session_of_its_repository() {
     let (run, path) = start_chat(&app).await;
     let own = std::path::PathBuf::from(run["folder"].as_str().unwrap());
     token(own.to_str().unwrap()).await;
-    let resumed = async |body: Value| {
-        let (_, thread) = call(&app, "GET", &path, None).await;
+    let stop = async || {
         let (_, runs) = call(&app, "GET", "/api/v1/runs?state=live", None).await;
         for run in runs["runs"].as_array().unwrap() {
             let id = run["id"].as_str().unwrap();
             call(&app, "POST", &format!("/api/v1/runs/{id}/stop"), None).await;
             run_becomes(&app, id, |r| r["state"] == "ended").await;
         }
+    };
+    let resumed = async |body: Value| {
+        let (_, thread) = call(&app, "GET", &path, None).await;
+        stop().await;
         let (code, answer) = call(&app, "POST", &format!("{path}/resume"), Some(body)).await;
         assert!(code.is_success(), "{answer} {thread}");
         call(&app, "GET", &path, None).await.1["session"].clone()
     };
     // in its own folder, made again if it is gone
-    empty(&own).await;
-    std::fs::remove_dir(&own).unwrap();
+    stop().await;
+    std::fs::remove_dir_all(&own).unwrap();
     let session = resumed(json!({})).await;
     assert_eq!(session["kind"], "chat");
     assert!(own.is_dir());

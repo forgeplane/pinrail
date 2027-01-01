@@ -395,6 +395,10 @@ whole("term_program", process.env.TERM_PROGRAM || "");
 whole("token", process.env.PINRAIL_RUN_TOKEN || "");
 whole("data_dir", process.env.PINRAIL_DATA_DIR || "");
 whole("ssh_agent", process.env.SSH_AUTH_SOCK || "");
+whole("url", process.env.PINRAIL_URL || "");
+whole("cli", process.env.PINRAIL_CLI || "");
+const programs = (process.env.PATH || "").split(";").flatMap((dir) => [".exe", ".cmd"].map((end) => dir + "\\pinrail" + end));
+whole("on_path", (programs.find((file) => fs.existsSync(file)) || "") + "\n");
 if (fs.existsSync("exit")) process.exit(Number(fs.readFileSync("exit", "utf8").trim()));
 const hear = (then) => {
   let rest = "";

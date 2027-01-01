@@ -3,7 +3,7 @@
 // its own and opens the page filtered to them, since the worker's core is
 // shared.
 
-import { expect, test, type APIRequestContext, type Page } from "../fixtures";
+import { expect, test, type APIRequestContext, type JSHandle, type Locator, type Page } from "../fixtures";
 import { core, pickIn, settingSaved, settingsDialog, settingsSection, settled, shellOrigin } from "../helpers";
 
 let counter = 0;
@@ -45,6 +45,12 @@ async function dragRow(page: Page, key: string) {
   const picked = await row(page, key).elementHandle();
   await picked!.dispatchEvent("dragstart", { dataTransfer: transfer });
   return { transfer, end: () => picked!.dispatchEvent("dragend", { dataTransfer: transfer }) };
+}
+/** Drops what is dragged on a group's heading, once the page offers it as a
+ *  target, which it does just after the drag starts. */
+async function dropOnHeading(heading: Locator, transfer: JSHandle<DataTransfer>) {
+  await expect(heading).toHaveClass(/is-drop-target/);
+  await heading.dispatchEvent("drop", { dataTransfer: transfer });
 }
 /** The rows' keys, read once: compare them with expect.poll, since the list
  *  loads after the page and changes after each action. */
@@ -856,7 +862,7 @@ test("an item dragged to another group's heading moves to its repository", async
   await expect(heading(api)).not.toHaveClass(/is-drop-target/);
   await heading(web).dispatchEvent("dragover", { dataTransfer: transfer });
   await expect(heading(web)).toHaveClass(/is-drop/);
-  await heading(web).dispatchEvent("drop", { dataTransfer: transfer });
+  await dropOnHeading(heading(web), transfer);
   await end();
   await expect(page.locator(".toast").last()).toContainText(`${moved.key} moved to ${web}`);
   const item = (await (await request.get(`${core}/api/v1/items/${moved.key}`)).json()) as { repo: string };
@@ -886,7 +892,7 @@ test("grouped by project, a drop asks which repository of a project with several
   let drag = await dragRow(page, moved.key);
   // a person drops on a heading they can see
   await heading(`Several ${run}`).scrollIntoViewIfNeeded();
-  await heading(`Several ${run}`).dispatchEvent("drop", { dataTransfer: drag.transfer });
+  await dropOnHeading(heading(`Several ${run}`), drag.transfer);
   await drag.end();
   const menu = page.getByRole("menu", { name: "Move to which repository?" });
   await expect(menu.getByRole("menuitem")).toHaveText([api, web]);
@@ -898,7 +904,7 @@ test("grouped by project, a drop asks which repository of a project with several
 
   // a project with one repository takes it there at once
   drag = await dragRow(page, item.key);
-  await heading(`Single ${run}`).dispatchEvent("drop", { dataTransfer: drag.transfer });
+  await dropOnHeading(heading(`Single ${run}`), drag.transfer);
   await drag.end();
   await expect(page.locator(".toast").last()).toContainText(`moved to ${one}`);
   // back in its first repository it has a new number; its key in the second still finds it
