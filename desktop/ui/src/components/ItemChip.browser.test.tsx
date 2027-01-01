@@ -49,6 +49,8 @@ test("the chip takes more of the accent under the pointer in a light theme", asy
   try {
     await render(<ItemChip item={{ key: "PIN-701", title: "Marketing shorts character" }} />, { bare: true });
     const chip = document.querySelector(".item-chip")!;
+    // the test before can leave the pointer where the chip now is
+    await userEvent.unhover(chip);
     const [red] = await drawnColour(chip);
     await userEvent.hover(chip);
     const [hovered] = await drawnColour(chip);
