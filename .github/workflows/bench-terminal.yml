@@ -99,13 +99,13 @@ jobs:
         working-directory: desktop
         run: |
           args=(--adapters ghostty --cases "load,burst,stream,idle,input,attach,memory,switch,agents"
-            --repeat 3 --skip-budgets --no-fail --write-baseline ../../bench-terminal-results.json)
-          if [ -f ../../bench-terminal-baseline.json ]; then
-            args+=(--baseline ../../bench-terminal-baseline.json)
+            --repeat 3 --skip-budgets --no-fail --write-baseline ../bench-terminal-results.json)
+          if [ -f ../bench-terminal-baseline.json ]; then
+            args+=(--baseline ../bench-terminal-baseline.json)
           else
             echo "No baseline yet for this CPU model: this run only records one."
           fi
-          node ui/bench/terminal/run.mjs "${args[@]}" 2> >(tee ../../bench-terminal.log >&2)
+          node ui/bench/terminal/run.mjs "${args[@]}" 2> >(tee ../bench-terminal.log >&2)
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:

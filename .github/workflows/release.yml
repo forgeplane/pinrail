@@ -445,7 +445,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           set -eu
-          for archive in ../../cli-dist/pinrail-host-*.tar.gz ../../cli-dist/pinrail-host-*.zip; do
+          for archive in ../cli-dist/pinrail-host-*.tar.gz ../cli-dist/pinrail-host-*.zip; do
             if [ -e "$archive" ]; then npx tauri signer sign "$archive"; fi
           done
       - name: Upload the CLI
