@@ -5,7 +5,7 @@ description: "Split your projects and repositories into workspaces, such as Work
 
 A workspace is a set of [projects](/docs/using/projects/) and repositories, such as those of your job or of your own projects. When you select a workspace, the inbox, the sidebar, the Sessions page, the history and the Work items page show only the work of its repositories, and their counts count only that work. Choose **All workspaces** to see everything again.
 
-Each project and each repository belongs to exactly one workspace. A repository in a project is in the project's workspace. Pinrail starts with one workspace, **Personal**, which holds every repository until you create another.
+Each project and each repository belongs to exactly one workspace. A repository in a project is in the project's workspace. A [chat](/docs/using/sessions/#start-a-chat-without-a-folder) has no repository, so it shows in every workspace. Pinrail starts with one workspace, **Personal**, which holds every repository until you create another.
 
 ![The workspace switcher at the top of the sidebar, open on its menu of workspaces.](screenshot:workspaces "The switcher lists the workspaces and what waits in each.")
 

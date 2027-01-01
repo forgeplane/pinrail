@@ -3,7 +3,7 @@ title: Sessions
 description: "What an agent session is, where its agent runs, how Pinrail knows what the agent is doing, and how you send the agent messages."
 ---
 
-A session is one run of an agent, such as a Claude Code conversation or a Codex session. Everything the agent sends you from that run belongs to it, and Pinrail shows it as one thread, in the order it happened. The thread is a summary, not a transcript of the agent's conversation. A session also shows what its agent is doing now, and it is where you send the agent messages. The [Overview](/docs/concepts/overview/) shows how sessions connect to the inbox and to work items.
+A session is one run of an agent, such as a Claude Code conversation or a Codex session. Everything the agent sends you from that run belongs to it, and Pinrail shows it as one thread, in the order it happened. The thread is a summary, not a transcript of the agent's conversation. A session also shows what its agent is doing now, and it is where you send the agent messages. A session belongs to the repository that its agent works in, except a [chat](/docs/using/sessions/#start-a-chat-without-a-folder), which has no repository. The [Overview](/docs/concepts/overview/) shows how sessions connect to the inbox and to work items.
 
 ## Where a session runs
 

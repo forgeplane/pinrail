@@ -54,6 +54,9 @@ pinrail start codex --folder ~/code/app --handle login-fix --name "Login fix" --
 
 - `--folder` is where the agent works. `--name` names its session in the
   app.
+- `--chat`, in place of `--folder`, starts a session for a question or a
+  throwaway task that belongs to no repository. Pinrail makes a folder for
+  it.
 - `--host` starts the agent on a server, by its name in Settings › Hosts.
   `--folder` is then a folder on the server: quote one that starts with
   `~`, as in `--host build --folder '~/code/app'`.
